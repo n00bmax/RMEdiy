@@ -118,6 +118,11 @@ type TotalMixService struct {
 	// nothing at this end can raise it.
 	levelMessages atomic.Uint64
 
+	// controlsDropped counts addresses refused because the mirror is full.
+	// Anything above zero means either a genuinely enormous device or
+	// someone putting junk on the OSC port, and both need to be visible.
+	controlsDropped atomic.Uint64
+
 	// controls mirrors every address TotalMix has reported, with its latest
 	// value. RME have not published a full Global OSC table, so rather than
 	// hard coding a subset, RMEdiy remembers everything the device says and
@@ -396,25 +401,30 @@ func (s *TotalMixService) Status() map[string]interface{} {
 	for k, v := range s.status {
 		reported[k] = v
 	}
+	// Read under the same lock: recordControl writes this map on every
+	// inbound OSC message, so measuring it afterwards is a data race.
+	controlCount := len(s.controls)
 	s.mu.RUnlock()
 	status := map[string]interface{}{
-		"enabled":        s.cfg.Enabled,
-		"name":           s.cfg.Name,
-		"mode":           s.cfg.Mode,
-		"observed_mode":  observed,
-		"mode_mismatch":  observed != "" && observed != s.cfg.Mode,
-		"restored":       restored,
-		"parse_errors":   oscParseFailures.Load(),
-		"level_messages": s.levelMessages.Load(),
-		"host":           s.cfg.Host,
-		"port":           s.cfg.Port,
-		"listen_port":    s.cfg.ListenPort,
-		"connected":      s.conn != nil,
-		"listening":      s.listener != nil,
-		"meters":         s.cfg.MetersEnabled(),
-		"online":         online,
-		"device":         device,
-		"master":         master,
+		"enabled":          s.cfg.Enabled,
+		"name":             s.cfg.Name,
+		"mode":             s.cfg.Mode,
+		"observed_mode":    observed,
+		"mode_mismatch":    observed != "" && observed != s.cfg.Mode,
+		"restored":         restored,
+		"parse_errors":     oscParseFailures.Load(),
+		"level_messages":   s.levelMessages.Load(),
+		"controls":         controlCount,
+		"controls_dropped": s.controlsDropped.Load(),
+		"host":             s.cfg.Host,
+		"port":             s.cfg.Port,
+		"listen_port":      s.cfg.ListenPort,
+		"connected":        s.conn != nil,
+		"listening":        s.listener != nil,
+		"meters":           s.cfg.MetersEnabled(),
+		"online":           online,
+		"device":           device,
+		"master":           master,
 	}
 	if !last.IsZero() {
 		status["last_feedback"] = last
@@ -831,6 +841,19 @@ func (s *TotalMixService) rememberControl(address string, args []interface{}, ma
 	s.mu.Lock()
 	if s.controls == nil {
 		s.controls = map[string]*TotalMixControl{}
+	}
+	limit := s.cfg.MaxControls
+	if _, known := s.controls[address]; !known && limit > 0 && len(s.controls) >= limit {
+		// Refuse the new address, keep the ones already mirrored. Updating
+		// an address we know is always allowed, so a full mirror still
+		// tracks the device it was built from.
+		s.mu.Unlock()
+		if s.controlsDropped.Add(1) == 1 {
+			klog.Warningf("the mirrored OSC address space hit max_controls (%d); "+
+				"further unknown addresses are being ignored. The listener accepts "+
+				"traffic from any host, so check who is sending to the OSC port.", limit)
+		}
+		return
 	}
 	s.controls[address] = &TotalMixControl{
 		Address: address, Value: value, Type: kind,
@@ -1354,6 +1377,15 @@ func (s *TotalMixService) meterKey(address string) (key string, normalised bool,
 		}
 		switch parts[0] {
 		case busInput, busPlayback, busOutput:
+			// Bound it the same way channel discovery is bounded. The
+			// listener accepts traffic from any host and cannot
+			// authenticate, so an unbounded index grows the meter map
+			// without limit - measured at +1500 keys from 1500 junk
+			// indices before this check existed. A meter for a channel
+			// that cannot exist carries no information anyway.
+			if !s.meterIndexInRange(index - s.cfg.ChannelBase) {
+				return "", false, false
+			}
 			return fmt.Sprintf("%s/%d", parts[0], index-s.cfg.ChannelBase), false, true
 		default:
 			return "", false, false
@@ -1380,9 +1412,23 @@ func (s *TotalMixService) meterKey(address string) (key string, normalised bool,
 	s.mu.RLock()
 	bus, bank := s.selectedBus, s.selectedBank
 	s.mu.RUnlock()
+	if !s.meterIndexInRange(bank + slot - 1) {
+		return "", false, false
+	}
 	// Each classic fader slot is a stereo pair's worth of meter data; the
 	// side suffix is kept so a stereo channel shows both halves.
 	return fmt.Sprintf("%s/%d%s", bus, bank+slot-1, side), true, true
+}
+
+// meterIndexInRange bounds a meter's channel index to the range a channel
+// could actually occupy, so the meter map cannot be grown past the channel
+// map it describes.
+func (s *TotalMixService) meterIndexInRange(index int) bool {
+	limit := s.cfg.MaxChannels
+	if limit <= 0 {
+		limit = 96
+	}
+	return index >= 0 && index < limit
 }
 
 // feedbackTarget maps an incoming address onto an internal channel id and the

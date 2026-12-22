@@ -1100,6 +1100,37 @@ Services cover what would be absurd as entities: `set_parameter`, `set_send`
 (a submix matrix on a UFX+ is tens of thousands of cells), `set_control` for
 any mirrored OSC address, `send_osc`, `scan_madi` and `sample_meter_color`.
 
+**The OSC listener is unauthenticated by necessity, and two maps grew without
+limit behind it.** TotalMix does not authenticate, so neither can RMEdiy's
+listener, and it binds all interfaces on purpose so TotalMix can live on
+another host. That means any host which can reach the port decides what goes
+into RMEdiy's memory.
+
+`max_channels` had been added for exactly this reason and bounded only channel
+discovery. Measured against the live instance:
+
+| map | before | after |
+| --- | --- | --- |
+| mirrored controls | 2000 junk addresses sent, **2000 retained** | capped at `max_controls`, default 50000 |
+| meter keys | 1500 out-of-range indices sent, **1500 retained** | 0 retained; `meterKey` bounds the index |
+
+Neither was a crash, which is why neither showed up: the console kept
+working, the meters kept moving, and the process just got bigger. The cap
+**refuses new addresses rather than evicting old ones** - evicting would let
+junk push out the real address space, where refusing keeps whatever arrived
+first and leaves updates to known addresses working, so a full mirror still
+tracks the device it was built from. `controls_dropped` in
+`/api/totalmix/status` is how a full mirror is noticed at all.
+
+`meterKey` bounds both dialects. A meter for a channel that cannot exist
+carries no information, so rejecting it costs nothing. Both bounds are
+tested, and the control-mirror test was verified against a deliberately
+uncapped build: it fails and prints "the mirror grew to 500 entries with
+max_controls = 50".
+
+Worth remembering when adding anything that keys a map on inbound OSC: the
+key comes from the network, not from the device.
+
 ## 12. Authorisation coverage
 
 Writes are gated by `requireWrite`. A route audit found three endpoints that

@@ -233,6 +233,20 @@ type TotalMixConfig struct {
 	// channel map without limit. RME's largest TotalMix hosts stay well under
 	// this per bus.
 	MaxChannels int `yaml:"max_channels" json:"max_channels"`
+	// MaxControls bounds the mirrored address space for the same reason, and
+	// it is the more exposed of the two: the OSC listener binds all
+	// interfaces so TotalMix can live on another host, it cannot
+	// authenticate because TotalMix does not, and every distinct inbound
+	// address allocates an entry that is never evicted. Without a cap any
+	// host that can reach the port grows RMEdiy's memory without limit by
+	// sending addresses that mean nothing.
+	//
+	// A real submix matrix is big - tens of thousands of cells on a UFX+ -
+	// so the default is generous. At the cap new addresses are refused while
+	// updates to addresses already known still apply, which keeps the
+	// genuine address space that arrived first rather than letting junk
+	// evict it.
+	MaxControls int `yaml:"max_controls" json:"max_controls"`
 }
 
 // MetersEnabled reports whether level meters should be streamed.
@@ -289,6 +303,9 @@ func (c *TotalMixConfig) applyDefaults() {
 	}
 	if c.FadersPerBank == 0 {
 		c.FadersPerBank = 8
+	}
+	if c.MaxControls == 0 {
+		c.MaxControls = 50000
 	}
 	if c.MaxChannels == 0 {
 		c.MaxChannels = 96

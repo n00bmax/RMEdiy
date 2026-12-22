@@ -564,3 +564,82 @@ func TestMainDestinationTakesTheLowestSeen(t *testing.T) {
 		t.Fatalf("MainDestination() = %d, want 4", got)
 	}
 }
+
+// The OSC listener binds all interfaces and cannot authenticate, because
+// TotalMix does not. Every distinct inbound address allocates a mirror entry
+// that is never evicted, so without a cap any host that can reach the port
+// grows RMEdiy's memory without limit by sending addresses that mean nothing.
+// Measured against a live instance before the cap existed: 2000 junk
+// addresses sent, 2000 retained.
+func TestTheMirroredAddressSpaceIsBounded(t *testing.T) {
+	cfg := TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal, MaxControls: 50}
+	s := NewTotalMixService(cfg)
+
+	for i := 0; i < 500; i++ {
+		s.rememberControl(fmt.Sprintf("/junk/%d/x", i), []interface{}{float32(1)}, "unmatched")
+	}
+
+	got := len(s.Controls(""))
+	if got > cfg.MaxControls {
+		t.Fatalf("the mirror grew to %d entries with max_controls = %d", got, cfg.MaxControls)
+	}
+	if dropped := s.controlsDropped.Load(); dropped == 0 {
+		t.Error("addresses were refused but controls_dropped stayed at 0, so a full mirror is invisible")
+	}
+}
+
+// Refusing new addresses must not stop the mirror tracking the device it was
+// already built from: an update to a known address still has to apply, or a
+// flood would freeze every real control at whatever value it last held.
+func TestAFullMirrorStillUpdatesTheAddressesItKnows(t *testing.T) {
+	cfg := TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal, MaxControls: 2}
+	s := NewTotalMixService(cfg)
+
+	s.rememberControl("/real/one", []interface{}{float32(1)}, "matched")
+	s.rememberControl("/real/two", []interface{}{float32(2)}, "matched")
+	for i := 0; i < 20; i++ {
+		s.rememberControl(fmt.Sprintf("/flood/%d", i), []interface{}{float32(9)}, "unmatched")
+	}
+	s.rememberControl("/real/one", []interface{}{float32(42)}, "matched")
+
+	var found bool
+	for _, c := range s.Controls("") {
+		if c.Address == "/real/one" {
+			found = true
+			if c.Value != float32(42) {
+				t.Errorf("/real/one held %v after the flood, want 42", c.Value)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("/real/one was evicted by junk; the cap must refuse new addresses, not drop known ones")
+	}
+}
+
+// The same exposure as the control mirror, on a different map: a meter index
+// arrives from an unauthenticated listener and keys an entry that is never
+// evicted. Measured against a live instance before the bound existed: 1500
+// out-of-range indices sent, 1500 meter keys retained.
+func TestAnOutOfRangeMeterIndexIsRefused(t *testing.T) {
+	cfg := TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal, MaxChannels: 96}
+	s := NewTotalMixService(cfg)
+
+	for _, address := range []string{
+		"/level/in/96",
+		"/level/in/100000",
+		"/level/out/-1",
+		"/level/pb/999999",
+	} {
+		if key, _, ok := s.meterKey(address); ok {
+			t.Errorf("meterKey(%q) was accepted as %q; it is outside max_channels", address, key)
+		}
+	}
+
+	// The channels that do exist must still meter, or the bound has broken
+	// the thing it was protecting.
+	for _, address := range []string{"/level/in/0", "/level/in/95", "/level/out/7"} {
+		if _, _, ok := s.meterKey(address); !ok {
+			t.Errorf("meterKey(%q) was refused, but it is in range", address)
+		}
+	}
+}

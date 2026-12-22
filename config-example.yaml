@@ -69,6 +69,10 @@ totalmix:
   output_count: 0
   submix_count: 0
   max_channels: 96
+  # Bounds the mirrored OSC address space. The listener accepts traffic from
+  # any host and cannot authenticate, because TotalMix does not, so this is
+  # what stops a flood of meaningless addresses growing memory without limit.
+  max_controls: 50000
 sync:
   interval: 10
   rgb:

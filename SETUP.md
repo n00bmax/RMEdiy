@@ -898,6 +898,19 @@ every 5 seconds, so "silent" genuinely means it is not running.
 key as **`X-RMEdiy-Key`** or `Authorization: Bearer` - `X-API-Key` is *not*
 read and fails silently in the sense that it simply does not authenticate.
 
+### The process keeps growing
+
+`GET /api/totalmix/status` reports `controls` and `controls_dropped`. The OSC
+listener binds all interfaces and cannot authenticate, because TotalMix does
+not, so anything on your network that can reach `listen_port` can put
+addresses into RMEdiy's mirror. `max_controls` bounds that at 50000 by
+default; `controls_dropped` above zero means the cap was reached, which is
+either a genuinely enormous device or someone sending junk. Meter indices
+outside `max_channels` are refused outright.
+
+If you do not need the listener reachable from outside the machine, firewall
+`listen_port` to the host running TotalMix.
+
 ### A change I made is not showing up
 
 Two things can serve port 3333: the installed copy under
