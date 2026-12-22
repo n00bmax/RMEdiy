@@ -78,7 +78,15 @@
             </div>
           </section>
 
+          <!-- In the left column rather than under the colour panel: Main Out
+               is short and the colour panel is long, so this is what keeps the
+               two columns near the same height. -->
           <section class="panel">
+            <h2>Clock &amp; Device</h2>
+            <div id="device-quick"></div>
+          </section>
+
+          <section class="panel" style="grid-column: 2; grid-row: 1 / span 2">
             <h2>ADI-2 Meter Colour</h2>
             <div class="sync-row">
               <button type="button" class="toggle" id="rgb-sync-toggle" title="Follow the screen colour"></button>
@@ -126,9 +134,6 @@
               <div class="region-box" id="region-box"><span class="region-grip"></span></div>
             </div>
             <p class="hint" id="region-note">Drag the rectangle to move it, or its corner to resize.</p>
-
-            <h2>Clock &amp; Device</h2>
-            <div id="device-quick"></div>
           </section>
         </div>
 

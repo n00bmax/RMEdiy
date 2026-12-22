@@ -19,6 +19,7 @@ const arg = (name, dflt) => {
 };
 const BASE = arg("base", "http://127.0.0.1:3333");
 const OUT = arg("out", "docs/img");
+const SCALE = Number(arg("scale", "2"));   // 2 for a crisp capture, 1 to keep a repo small
 const PORT = 9333;
 
 const CHROME_CANDIDATES = [
@@ -133,7 +134,7 @@ async function main() {
 
   for (const shot of SHOTS) {
     await cdp.send("Emulation.setDeviceMetricsOverride",
-      { width: shot.w, height: shot.h, deviceScaleFactor: 2, mobile: false });
+      { width: shot.w, height: shot.h, deviceScaleFactor: SCALE, mobile: false });
 
     // Seed the options, then load the view. Writing them before the first
     // paint matters: boot() reads localStorage once.
@@ -166,7 +167,7 @@ async function main() {
     const { data } = await cdp.send("Page.captureScreenshot", {
       format: "png",
       captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: shot.w, height: Math.min(contentSize.height, shot.h), scale: 2 },
+      clip: { x: 0, y: 0, width: shot.w, height: Math.min(contentSize.height, shot.h), scale: SCALE },
     });
     const path = join(OUT, shot.file);
     writeFileSync(path, Buffer.from(data, "base64"));

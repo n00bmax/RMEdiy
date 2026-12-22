@@ -174,7 +174,17 @@ func ListenMADI(seconds int) MADIScan {
 //
 // It is a write operation in the sense that it puts SysEx on the wire, but
 // 10h only requests status, so nothing is changed on any device that answers.
-func ScanMADI() MADIScan {
+// ScanMADI sweeps every model and every device id. It takes about half a
+// minute and is what the scan button runs.
+func ScanMADI() MADIScan { return scanMADI(true) }
+
+// ScanMADIQuick broadcasts to each model and listens. It is fast enough to
+// run at startup, which is the point: before this, a MADI converter was
+// invisible until somebody pressed a button, so the device rail was empty on
+// a machine that had one plugged in and working.
+func ScanMADIQuick() MADIScan { return scanMADI(false) }
+
+func scanMADI(full bool) MADIScan {
 	started := time.Now()
 	scan := MADIScan{ScanAt: started}
 
@@ -199,7 +209,7 @@ func ScanMADI() MADIScan {
 		if !ok {
 			continue
 		}
-		found, err := probeMADIPort(in.Number(), out.Number, name)
+		found, err := probeMADIPort(in.Number(), out.Number, name, full)
 		if err != nil {
 			scan.Busy = append(scan.Busy, fmt.Sprintf("%s (%v)", name, err))
 			continue
@@ -236,7 +246,7 @@ func ScanMADI() MADIScan {
 	return scan
 }
 
-func probeMADIPort(inPort, outPort int, portName string) ([]MADIDevice, error) {
+func probeMADIPort(inPort, outPort int, portName string, full bool) ([]MADIDevice, error) {
 	in, err := midi.InPort(inPort)
 	if err != nil {
 		return nil, fmt.Errorf("cannot open input: %w", err)
@@ -284,9 +294,16 @@ func probeMADIPort(inPort, outPort int, portName string) ([]MADIDevice, error) {
 	// configurable "MIDI Remote offset", and a device that only answers its
 	// own id stays silent on a broadcast - which is exactly the case a
 	// broadcast-only scan misses.
-	for model := range madiModels {
-		for device := byte(0x00); device < rmeBroadcastDevice; device++ {
-			send(model, device)
+	//
+	// It is also 16 x 127 messages a port and takes about half a minute, so
+	// it is not what runs at startup. The broadcast above is enough for a
+	// unit left at a default id, which is the common case; the full sweep
+	// stays behind the scan button for one that is not.
+	if full {
+		for model := range madiModels {
+			for device := byte(0x00); device < rmeBroadcastDevice; device++ {
+				send(model, device)
+			}
 		}
 	}
 
@@ -358,4 +375,30 @@ func parseMADIParameters(payload []byte) map[int]int {
 		return nil
 	}
 	return params
+}
+
+// StartMADIDiscovery looks for MADI converters once, shortly after startup.
+//
+// Nothing used to do this. ScanMADI was reachable only from its HTTP handler,
+// so a converter that was present, powered and answering did not appear in
+// the device rail until somebody happened to press Scan - and since the rail
+// is the only place it would have been mentioned, there was nothing to
+// suggest pressing it. The symptom was "the 6432 is working but RMEdiy does
+// not show it", which reads as a protocol failure rather than a missing call.
+//
+// It runs in a goroutine because even the quick pass puts SysEx on the bus and
+// waits for replies, and it waits a moment first so the ADI-2's own listener
+// has claimed its port and will be skipped rather than probed.
+func StartMADIDiscovery() {
+	go func() {
+		time.Sleep(3 * time.Second)
+		scan := ScanMADIQuick()
+		if len(scan.Devices) == 0 {
+			klog.V(2).Infof("MADI discovery: %s (press Scan for the full device-id sweep)", scan.Detail)
+			return
+		}
+		// No broadcast needed: the console polls /api/devices on a ticker,
+		// and the scan result is already in the registry and on disk.
+		klog.Infof("MADI discovery: %s", scan.Detail)
+	}()
 }

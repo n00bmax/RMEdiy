@@ -769,7 +769,16 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 
 /* ------------------------------------------------------------- main out */
 
-.over-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+/* align-items: start, because a grid row stretches its items by default and
+   these two panels are nowhere near the same height. Main Out is a readout,
+   a fader and five buttons; the colour panel carries a source picker, a
+   region form and two tables. Stretching made Main Out a mostly empty box
+   about 500px taller than its contents, which read as a panel that had
+   failed to load something. The columns are weighted for the same reason. */
+.over-grid {
+  display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 12px; align-items: start;
+}
 @media (max-width: 1000px) { .over-grid { grid-template-columns: 1fr; } }
 
 .main-out-body { display: flex; gap: 16px; align-items: stretch; }
