@@ -56,9 +56,10 @@ func StartTUI() {
 		AddItem(MainFlex, 0, 1, false).
 		AddItem(footer, 1, 1, false)
 
+	// The status request itself is StartADIStatusPolling's job now, so a
+	// headless run polls too; this only animates the activity gauge.
 	update := func() {
 		for range time.Tick(time.Duration(config.Sync.Interval) * time.Second) {
-			GetRMEStatus()
 			app.QueueUpdateDraw(func() {
 				actGauge.Pulse()
 			})
@@ -67,7 +68,8 @@ func StartTUI() {
 	go update()
 
 	if err := app.SetRoot(TUIMain, true).EnableMouse(true).Run(); err != nil {
-		panic(err)
+		klog.ErrorS(err, "tui runtime error")
+		return
 	}
 }
 

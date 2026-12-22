@@ -5,16 +5,35 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/julienschmidt/httprouter"
 	"k8s.io/klog/v2"
 )
 
+func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(payload); err != nil {
+		klog.ErrorS(err, "failed to write JSON response")
+	}
+}
+
+func writeAPIError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}
+
 func RmediyColor(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	// Legacy endpoint, but it still changes the device, so it is gated like
+	// any other write.
+	if !requireWrite(w, r) {
+		return
+	}
 	col, err := strconv.Atoi(ps.ByName("color"))
 	klog.V(3).Infof("got color sync  %v request\n", col)
 	if err != nil {
 		klog.Error(err)
+		http.Error(w, "invalid color", http.StatusBadRequest)
 		return
 	}
 	meterColorChangeRequest(col)
@@ -23,36 +42,685 @@ func RmediyColor(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 func RmediyStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	jData, err := json.Marshal(config.ADI)
 	if err != nil {
-		// handle error
+		klog.Error(err)
+		http.Error(w, "failed to encode status", http.StatusInternalServerError)
+		return
 	}
-	w.Write(jData)
+	w.Header().Set("Content-Type", "application/json")
+	if _, err := w.Write(jData); err != nil {
+		klog.ErrorS(err, "failed to write response")
+	}
+
+}
+
+// apiStatusPayload is the single source of truth for /api/status and for the
+// status frames pushed over the websocket, so the console sees the same shape
+// however it got there.
+func apiStatusPayload() map[string]interface{} {
+	return map[string]interface{}{
+		"adi": map[string]interface{}{
+			"id":             config.ADI.ID,
+			"name":           config.ADI.Name,
+			"midi_port_in":   config.ADI.InPort,
+			"midi_port_out":  config.ADI.OutPort,
+			"last_update":    lastUpdate,
+			"last_change":    lastChange,
+			"status_loaded":  len(CurrentDeviceStatusMap) > 0,
+			"parameter_sets": len(Parameters),
+		},
+		"totalmix":   totalMixStatus(),
+		"meter_sync": rgbSync.State(),
+		"auth": map[string]interface{}{
+			"mode":               config.Auth.Mode,
+			"admin_groups":       config.Auth.AdminGroups,
+			"reads_require_auth": config.Auth.RequireAuthForReads,
+			"login_url":          loginURL(),
+		},
+		"server": map[string]interface{}{
+			"ip":       config.Rmediator.IP,
+			"port":     config.Rmediator.Port,
+			"disabled": config.Rmediator.Disabled,
+			"auth":     config.Rmediator.APIKey != "",
+			"clients":  hub.Clients(),
+		},
+	}
+}
+
+func APIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	writeJSON(w, http.StatusOK, apiStatusPayload())
+}
+
+func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, sanitizedConfig())
+	case http.MethodPut:
+		if !requireAPIKey(w, r) {
+			return
+		}
+		var next Config
+		if err := json.NewDecoder(r.Body).Decode(&next); err != nil {
+			// Naming the offending field turns "invalid JSON config" into
+			// something a user can act on; the console shows this verbatim.
+			writeAPIError(w, http.StatusBadRequest, "invalid JSON config: "+err.Error())
+			return
+		}
+		if next.Rmediator.APIKey == "" || next.Rmediator.APIKey == "configured" {
+			next.Rmediator.APIKey = config.Rmediator.APIKey
+		}
+		// Same for the OIDC secrets: the API never hands them out, so a save
+		// round-trip must not blank them.
+		if next.Auth.OIDC.ClientSecret == "" || next.Auth.OIDC.ClientSecret == "configured" {
+			next.Auth.OIDC.ClientSecret = config.Auth.OIDC.ClientSecret
+		}
+		if next.Auth.OIDC.CookieSecret == "" || next.Auth.OIDC.CookieSecret == "configured" {
+			next.Auth.OIDC.CookieSecret = config.Auth.OIDC.CookieSecret
+		}
+		if err := saveConfig("config.yaml", next); err != nil {
+			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		config = next
+		writeJSON(w, http.StatusOK, map[string]interface{}{"config": sanitizedConfig(), "restart_required": true})
+	default:
+		writeAPIError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func APIADIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	writeJSON(w, http.StatusOK, CurrentDeviceStatusMap)
+}
+
+func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	setting := ps.ByName("setting")
+	if setting == "" || setting == "all" {
+		writeJSON(w, http.StatusOK, Parameters)
+		return
+	}
+	address, err := strconv.Atoi(setting)
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid parameter address")
+		return
+	}
+	writeJSON(w, http.StatusOK, Parameters[address])
+}
+
+// APIMIDIPorts lists the MIDI ports so the setup UI can offer real names
+// instead of bare numbers, and reports the last discovery pass.
+func APIMIDIPorts(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	inputs, outputs := ListMIDIPorts()
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"inputs":    inputs,
+		"outputs":   outputs,
+		"discovery": LastDiscovery(),
+		"active": map[string]interface{}{
+			"id":            config.ADI.ID,
+			"name":          config.ADI.Name,
+			"midi_port_in":  config.ADI.InPort,
+			"midi_port_out": config.ADI.OutPort,
+			"auto":          config.ADI.Auto,
+		},
+	})
+}
+
+// APIADIDiscover re-runs detection. It is a write operation because the probe
+// puts SysEx status requests on every candidate MIDI port.
+func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if !requireAPIKey(w, r) {
+		return
+	}
+	result := DiscoverADI(true)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"discovery": result,
+		// Detection does not re-open MIDI ports under the running TUI; apply
+		// the values in Setup and restart to switch devices.
+		"restart_required": result.Found && (result.ID != config.ADI.ID || result.InPort != config.ADI.InPort || result.OutPort != config.ADI.OutPort),
+	})
+}
+
+// APIMADIScan reports, and on POST re-runs, the search for RME Premium Line
+// devices reachable over MIDI - including MIDI embedded in a MADI stream.
+func APIMADIScan(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if r.Method == http.MethodPost {
+		if !requireWrite(w, r) {
+			return
+		}
+		// ?listen=10 watches the ports instead of querying them, which tells
+		// a silent device apart from a transport that carries no MIDI.
+		if seconds := r.URL.Query().Get("listen"); seconds != "" {
+			value, err := strconv.Atoi(seconds)
+			if err != nil {
+				writeAPIError(w, http.StatusBadRequest, "listen must be a number of seconds")
+				return
+			}
+			writeJSON(w, http.StatusOK, ListenMADI(value))
+			return
+		}
+		writeJSON(w, http.StatusOK, ScanMADI())
+		return
+	}
+	writeJSON(w, http.StatusOK, LastMADIScan())
+}
+
+func APITotalMixStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	// ?device= selects one host; without it this reports the primary, which
+	// is what every existing client expects.
+	if selected := r.URL.Query().Get("device"); selected != "" {
+		device := totalMixByID(selected)
+		if device == nil {
+			writeAPIError(w, http.StatusNotFound, fmt.Sprintf("no TotalMix device %q", selected))
+			return
+		}
+		status := device.Status()
+		status["id"] = device.cfg.ID
+		writeJSON(w, http.StatusOK, status)
+		return
+	}
+	writeJSON(w, http.StatusOK, totalMixStatus())
+}
+
+func APITotalMixChannels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if device == nil {
+		writeJSON(w, http.StatusOK, []*TotalMixChannel{})
+		return
+	}
+	writeJSON(w, http.StatusOK, device.Channels())
+}
+
+// APITotalMixSends returns the routing matrix: how much of each source
+// channel reaches each destination output pair.
+func APITotalMixSends(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if device == nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"sends": []TotalMixSend{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"main_destination": device.MainDestination(),
+		"sends":            device.Sends(),
+	})
+}
+
+// APITotalMixControls exposes every OSC address the device has reported.
+// Optional ?prefix=/mix/ narrows the list.
+// APIMeterColor reports the ADI-2 meter colour, the live screen colour the
+// sync detected and which meter colour that maps to.
+// APIMeterColorPush takes a colour from outside RMEdiy and maps it onto the
+// ADI-2's six meter colours. It exists for SignalRGB's device plugin, which
+// renders a canvas colour per frame: doing the mapping here keeps the colour
+// table in one place instead of duplicating it in JavaScript, and lets RMEdiy
+// rate-limit the writes so a 60 fps effect does not flood the MIDI port.
+func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if !requireAPIKey(w, r) {
+		return
+	}
+	var req struct {
+		R   int    `json:"r"`
+		G   int    `json:"g"`
+		B   int    `json:"b"`
+		Hex string `json:"hex"`
+		By  string `json:"by"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	if req.Hex != "" {
+		red, green, blue, err := parseHexColour(req.Hex)
+		if err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		req.R, req.G, req.B = red, green, blue
+	}
+	by := req.By
+	if by == "" {
+		by = "signalrgb"
+	}
+	// A push only takes effect when it owns the colour; otherwise the screen
+	// sampler and SignalRGB would fight over the device.
+	if source := config.Sync.RGB.ColourSource(); source != RGBSourceSignalRGB {
+		reason := fmt.Sprintf("the colour source is %q; set it to signalrgb to accept pushes", source)
+		rgbSync.NoteRefusal(reason)
+		writeAPIError(w, http.StatusConflict, reason)
+		return
+	}
+	index, err := rgbSync.Push(req.R, req.G, req.B, by)
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"index": index, "name": meterColorName(index), "sync": rgbSync.State(),
+	})
+}
+
+// parseHexColour accepts "#rrggbb" or "rrggbb".
+func parseHexColour(hex string) (int, int, int, error) {
+	hex = strings.TrimPrefix(strings.TrimSpace(hex), "#")
+	if len(hex) != 6 {
+		return 0, 0, 0, fmt.Errorf("colour %q is not six hex digits", hex)
+	}
+	value, err := strconv.ParseUint(hex, 16, 32)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("colour %q is not hexadecimal", hex)
+	}
+	return int(value >> 16 & 0xFF), int(value >> 8 & 0xFF), int(value & 0xFF), nil
+}
+
+func APIMeterColor(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	current := -1
+	if values, ok := CurrentDeviceStatusMap[12]; ok {
+		if value, ok := values[33]; ok {
+			current = value
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"current":      current,
+		"current_name": meterColorName(current),
+		"options":      meterColorNames,
+		"sync":         rgbSync.State(),
+	})
+}
+
+// APIMeterColorSync turns the sync loop on or off, or samples the screen once
+// without changing the device.
+func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if !requireAPIKey(w, r) {
+		return
+	}
+	var req struct {
+		Enabled *bool  `json:"enabled"`
+		Sample  bool   `json:"sample"`
+		Source  string `json:"source"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	if req.Source != "" {
+		if err := rgbSync.SetSource(req.Source); err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		// Choosing the screen as the source is the same gesture as asking for
+		// it to run; anything else has already stopped the sampler.
+		if req.Source == RGBSourceScreen && req.Enabled == nil {
+			enabled := true
+			req.Enabled = &enabled
+		}
+	}
+	if req.Sample {
+		state, err := rgbSync.Sample()
+		if err != nil {
+			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"sync": state})
+		return
+	}
+	if req.Enabled == nil {
+		if req.Source != "" {
+			writeJSON(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
+			return
+		}
+		writeAPIError(w, http.StatusBadRequest, "enabled, source or sample is required")
+		return
+	}
+	if err := rgbSync.Set(*req.Enabled); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
+}
+
+func APITotalMixControls(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if device == nil {
+		writeJSON(w, http.StatusOK, []TotalMixControl{})
+		return
+	}
+	writeJSON(w, http.StatusOK, device.Controls(r.URL.Query().Get("prefix")))
+}
+
+// APITotalMixSetControl writes any mirrored address, using whatever argument
+// type the device last reported for it.
+func APITotalMixSetControl(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if !requireAPIKey(w, r) {
+		return
+	}
+	if device == nil || !device.Enabled() {
+		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		return
+	}
+	var req struct {
+		Address string      `json:"address"`
+		Value   interface{} `json:"value"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	if err := device.SetControl(req.Address, req.Value); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "address": req.Address, "value": req.Value})
+}
+
+// APIADIModel serves the parameter metadata the console needs to render real
+// controls: display scale, units, steps, option lists and EQ band grouping.
+func APIADIModel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"sections":  adiModel.Sections,
+		"params":    ModelForDevice(),
+		"device":    config.ADI.Name,
+		"available": adiAvailable,
+	})
+}
+
+// APIADISetValue writes one ADI-2 parameter in display units (dB, Hz and so
+// on), converting with the parameter's scale. The raw endpoint stays available
+// for anything the model does not describe.
+func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if !requireAPIKey(w, r) {
+		return
+	}
+	var req struct {
+		Address int      `json:"address"`
+		Index   int      `json:"index"`
+		Value   *float64 `json:"value"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	if req.Value == nil {
+		writeAPIError(w, http.StatusBadRequest, "value is required")
+		return
+	}
+	meta, ok := LookupParam(req.Address, req.Index)
+	if !ok {
+		writeAPIError(w, http.StatusNotFound, fmt.Sprintf("no parameter %d.%d in the model", req.Address, req.Index))
+		return
+	}
+	value := *req.Value
+	if value < meta.Min {
+		value = meta.Min
+	}
+	if value > meta.Max {
+		value = meta.Max
+	}
+	raw := meta.Raw(value)
+	SendCommand(req.Address, req.Index, raw)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"ok": true, "address": req.Address, "index": req.Index,
+		"value": value, "raw": raw, "unit": meta.Unit,
+	})
+}
+
+func APITotalMixMeters(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if device == nil {
+		writeJSON(w, http.StatusOK, map[string]float32{})
+		return
+	}
+	writeJSON(w, http.StatusOK, device.Meters())
+}
+
+// APITotalMixOSCLog returns the most recent inbound OSC messages with what
+// RMEdiy made of each one. This is the tool for confirming an address against a
+// real device: anything tagged "unmatched" is an address this build ignores.
+func APITotalMixOSCLog(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if device == nil {
+		writeJSON(w, http.StatusOK, []OSCLogEntry{})
+		return
+	}
+	writeJSON(w, http.StatusOK, device.RecentOSC())
+}
+
+func APIADISet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if !requireAPIKey(w, r) {
+		return
+	}
+	var req MCPCommandRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	if req.Channel < 0 || req.Param < 0 {
+		writeAPIError(w, http.StatusBadRequest, "invalid channel or parameter")
+		return
+	}
+	SendCommand(req.Channel, req.Param, req.Value)
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "channel": req.Channel, "param": req.Param, "value": req.Value})
+}
+
+func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	device := totalMixFor(r)
+	if !requireAPIKey(w, r) {
+		return
+	}
+	if device == nil || !device.Enabled() {
+		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		return
+	}
+	id, err := strconv.Atoi(ps.ByName("id"))
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid channel id")
+		return
+	}
+	action := ps.ByName("action")
+	switch action {
+	case "level":
+		value, err := numberPayload(r, "value")
+		if err == nil {
+			err = device.SetChannelLevel(id, float32(value))
+		}
+		if err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	case "pan":
+		value, err := numberPayload(r, "value")
+		if err == nil {
+			err = device.SetChannelPan(id, float32(value))
+		}
+		if err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	case "mute":
+		value, err := boolPayload(r, "mute")
+		if err == nil {
+			err = device.MuteChannel(id, value)
+		}
+		if err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	case "name":
+		// A name set here is the user's, survives restarts, and is never
+		// overwritten by the device.
+		var payload struct {
+			Name  string `json:"name"`
+			Value string `json:"value"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+			return
+		}
+		name := payload.Name
+		if name == "" {
+			name = payload.Value
+		}
+		if err := device.SetChannelName(id, name); err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	case "solo":
+		value, err := boolPayload(r, "solo")
+		if err == nil {
+			err = device.SoloChannel(id, value)
+		}
+		if err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	default:
+		writeAPIError(w, http.StatusNotFound, "unknown channel action")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "id": id, "action": action})
+}
+
+func APITotalMixHardwareLevel(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	device := totalMixFor(r)
+	if !requireAPIKey(w, r) {
+		return
+	}
+	if device == nil || !device.Enabled() {
+		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		return
+	}
+	kind := ps.ByName("kind")
+	id, err := strconv.Atoi(ps.ByName("id"))
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid hardware id")
+		return
+	}
+	value, err := numberPayload(r, "value")
+	if err == nil {
+		err = device.SetHardwareLevel(kind, id, float32(value))
+	}
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "kind": kind, "id": id, "level": value})
+}
+
+// APITotalMixMixSend sets one submix send: how much of a source channel
+// reaches a destination hardware output.
+func APITotalMixMixSend(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	device := totalMixFor(r)
+	if !requireAPIKey(w, r) {
+		return
+	}
+	if device == nil || !device.Enabled() {
+		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		return
+	}
+	source, err := strconv.Atoi(ps.ByName("source"))
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid source channel")
+		return
+	}
+	destination, err := strconv.Atoi(ps.ByName("destination"))
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid destination channel")
+		return
+	}
+	value, err := numberPayload(r, "value")
+	if err == nil {
+		err = device.SetMixSend(ps.ByName("bus"), source, destination, float32(value))
+	}
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"ok": true, "bus": ps.ByName("bus"), "source": source, "destination": destination, "level": value,
+	})
+}
+
+func APITotalMixMasterLevel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if !requireAPIKey(w, r) {
+		return
+	}
+	if device == nil || !device.Enabled() {
+		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		return
+	}
+	value, err := numberPayload(r, "value")
+	if err == nil {
+		err = device.SetMasterLevel(float32(value))
+	}
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "level": value})
+}
+
+func APITotalMixOSC(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if !requireAPIKey(w, r) {
+		return
+	}
+	if device == nil || !device.Enabled() {
+		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		return
+	}
+	var req struct {
+		Address string          `json:"address"`
+		Args    json.RawMessage `json:"args"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	args, err := JSONArgs(req.Args)
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid args")
+		return
+	}
+	if err := device.Send(req.Address, args...); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "address": req.Address, "args": args})
 }
 func RmediySet(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
+	if !requireWrite(w, r) {
+		return
+	}
 
 	c, err := strconv.Atoi(ps.ByName("channel"))
 	if err != nil {
 		klog.Error(err)
+		http.Error(w, "invalid channel", http.StatusBadRequest)
 		return
 	}
 	p, err := strconv.Atoi(ps.ByName("param"))
 	if err != nil {
 		klog.Error(err)
+		http.Error(w, "invalid param", http.StatusBadRequest)
 		return
 	}
 	v, err := strconv.Atoi(ps.ByName("value"))
 	if err != nil {
 		klog.Error(err)
+		http.Error(w, "invalid value", http.StatusBadRequest)
 		return
 	}
-	opt, found := Parameters[c][p]
-	if found {
-		if v < len(opt.Options) {
-			fmt.Fprintf(w, "Succesfully sent %v request to device. Set to %v", Parameters[c][p].Name, Parameters[c][p].Options[v])
+	// safe map access
+	if optsMap, ok := Parameters[c]; ok {
+		if opt, found := optsMap[p]; found {
+			if v < len(opt.Options) {
+				fmt.Fprintf(w, "Successfully sent %v request to device. Set to %v", opt.Name, opt.Options[v])
+			} else {
+				fmt.Fprintf(w, "Successfully sent %v request to device. Set to %v", opt.Name, v)
+			}
 		} else {
-			fmt.Fprintf(w, "Succesfully sent %v request to device. Set to %v", Parameters[c][p].Name, v)
+			fmt.Fprint(w, "Attempting to send undefined parameter")
 		}
 	} else {
-		fmt.Fprint(w, "Attempting to send undefined command")
+		fmt.Fprint(w, "Attempting to send undefined channel")
 	}
 	SendCommand(c, p, v)
 
@@ -63,32 +731,249 @@ func RmediySettings(w http.ResponseWriter, r *http.Request, ps httprouter.Params
 	jData := []byte{}
 	var err error
 	if setting == "all" {
-		jData, err = json.Marshal(CurrentDeviceStatusMap)
+		jData, err = json.Marshal(Parameters)
 		if err != nil {
-			// handle error
+			klog.Error(err)
+			http.Error(w, "failed to encode settings", http.StatusInternalServerError)
+			return
 		}
 	} else if setting, err := strconv.Atoi(setting); err == nil {
 		jData, err = json.Marshal(CurrentDeviceStatusMap[setting])
 		if err != nil {
-			// handle error
+			klog.Error(err)
+			http.Error(w, "failed to encode setting", http.StatusInternalServerError)
+			return
 		}
 	}
+	w.Header().Set("Content-Type", "application/json")
 
 	w.Write(jData)
 }
+
+// MCP-compatible endpoints -------------------------------------------------
+type MCPCommandRequest struct {
+	Channel int `json:"channel"`
+	Param   int `json:"param"`
+	Value   int `json:"value"`
+}
+
+func MCPStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	jData, err := json.Marshal(CurrentDeviceStatusMap)
+	if err != nil {
+		klog.Error(err)
+		http.Error(w, "failed to encode status", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if _, err := w.Write(jData); err != nil {
+		klog.ErrorS(err, "failed to write mcp status response")
+	}
+}
+
+func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	// This puts arbitrary SysEx on the MIDI bus. It predates the role system
+	// and was left open; it is a write like any other.
+	if !requireWrite(w, r) {
+		return
+	}
+	var req MCPCommandRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		klog.ErrorS(err, "invalid mcp command request")
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+
+	// Validate minimally
+	if req.Channel < 0 || req.Param < 0 {
+		http.Error(w, "invalid parameters", http.StatusBadRequest)
+		return
+	}
+
+	// Dispatch command to device
+	go SendCommand(req.Channel, req.Param, req.Value)
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok"})
+}
+
+func MCPUnifiedStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"adi":      CurrentDeviceStatusMap,
+		"totalmix": totalMixStatus(),
+	})
+}
+
+func MCPTotalMixCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if !requireAPIKey(w, r) {
+		return
+	}
+	APITotalMixOSC(w, r, nil)
+}
+
 func initRmediator() {
 	router := httprouter.New()
-	router.GET("/status", RmediyStatus)
-	router.GET("/metercolor/:color", RmediyColor)
-	router.GET("/settings/:setting", RmediySettings)
+	router.GET("/", readGatePage(WebIndex))
+	router.GET("/app.js", readGatePage(WebAsset))
+	router.GET("/styles.css", readGatePage(WebAsset))
+	router.GET("/rme-logo.png", readGatePage(WebAsset))
+	router.GET("/status", readGate(RmediyStatus))
+	router.GET("/metercolor/:color", readGate(RmediyColor))
+	router.GET("/settings/:setting", readGate(RmediySettings))
+	router.GET("/api/status", readGate(APIStatus))
+	router.GET("/api/devices", readGate(APIDevices))
+	router.GET("/api/config", readGate(APIConfig))
+	router.PUT("/api/config", APIConfig)
+	router.GET("/api/adi/status", readGate(APIADIStatus))
+	router.GET("/api/adi/parameters", readGate(APIADIParameters))
+	router.GET("/api/adi/parameters/:setting", readGate(APIADIParameters))
+	router.POST("/api/adi/set", APIADISet)
+	router.GET("/api/midi/ports", readGate(APIMIDIPorts))
+	router.GET("/api/displays", readGate(APIDisplays))
+	router.GET("/api/displays/preview", readGate(APIDisplayPreview))
+	router.POST("/api/adi/discover", APIADIDiscover)
+	router.GET("/api/midi/madi", readGate(APIMADIScan))
+	router.POST("/api/midi/madi/scan", APIMADIScan)
+	router.GET("/api/totalmix/status", readGate(APITotalMixStatus))
+	router.GET("/api/totalmix/channels", readGate(APITotalMixChannels))
+	router.GET("/api/totalmix/meters", readGate(APITotalMixMeters))
+	router.GET("/api/totalmix/osc/log", readGate(APITotalMixOSCLog))
+
+	// Console render diagnostics. Reads and reports both change nothing on
+	// any device, so neither is gated: the setups most likely to need these
+	// numbers are the ones least likely to have a key to hand.
+	router.POST("/api/console/stats", APIConsoleStatsReport)
+	router.GET("/api/console/stats", readGate(APIConsoleStats))
+	router.POST("/api/console/error", APIConsoleErrorReport)
+	router.GET("/api/console/errors", readGate(APIConsoleErrors))
+	router.GET("/api/totalmix/sends", readGate(APITotalMixSends))
+	router.GET("/api/totalmix/controls", readGate(APITotalMixControls))
+	router.POST("/api/totalmix/control", APITotalMixSetControl)
+	router.GET("/api/adi/model", readGate(APIADIModel))
+	router.GET("/api/adi/metercolor", readGate(APIMeterColor))
+	router.GET("/api/signalrgb/plugin", readGate(APISignalRGBPlugin))
+	router.POST("/api/signalrgb/plugin/install", APISignalRGBPluginInstall)
+	router.POST("/api/adi/metercolor/sync", APIMeterColorSync)
+	router.POST("/api/adi/metercolor/push", APIMeterColorPush)
+	router.POST("/api/adi/value", APIADISetValue)
+	router.POST("/api/totalmix/channel/:id/:action", APITotalMixChannelAction)
+	router.POST("/api/totalmix/hardware/:kind/:id/level", APITotalMixHardwareLevel)
+	router.POST("/api/totalmix/master/level", APITotalMixMasterLevel)
+	router.POST("/api/totalmix/mix/:bus/:source/:destination", APITotalMixMixSend)
+	router.POST("/api/totalmix/osc", APITotalMixOSC)
+	// Live push for the console and Home Assistant: status, channel state,
+	// ADI parameters and meter frames.
+	router.GET("/ws", readGate(ServeWS))
+	// Identity and the OIDC flow.
+	router.GET("/api/auth/me", AuthMe)
+	router.GET("/auth/login", AuthLogin)
+	router.GET("/auth/callback", AuthCallback)
+	router.POST("/auth/logout", AuthLogout)
+	// MCP endpoints
+	router.GET("/mcp/status", readGate(MCPStatus))
+	router.POST("/mcp/command", MCPCommand)
+	router.GET("/mcp/unified/status", readGate(MCPUnifiedStatus))
+	router.POST("/mcp/totalmix/command", MCPTotalMixCommand)
+
 	router.POST("/set/:channel/:param/:value", RmediySet)
 
-	klog.Info("RMEdiator serving requests at ", config.Rmediator.Port)
-	go http.ListenAndServe(":"+config.Rmediator.Port, router)
+	addr := config.Rmediator.IP + ":" + config.Rmediator.Port
+	if config.Rmediator.IP == "" {
+		addr = ":" + config.Rmediator.Port
+	}
+	klog.Infof("RMEdiator serving requests at %s", addr)
+	go func() {
+		if err := http.ListenAndServe(addr, router); err != nil {
+			klog.ErrorS(err, "RMEdiator HTTP server exited")
+		}
+	}()
 }
 
 type RmediatorSettings struct {
 	Parameter
 	Current     int
 	CurrentText string
+}
+
+func sanitizedConfig() Config {
+	clean := config
+	if clean.Rmediator.APIKey != "" {
+		clean.Rmediator.APIKey = "configured"
+	}
+	if clean.Auth.OIDC.ClientSecret != "" {
+		clean.Auth.OIDC.ClientSecret = "configured"
+	}
+	if clean.Auth.OIDC.CookieSecret != "" {
+		clean.Auth.OIDC.CookieSecret = "configured"
+	}
+	return clean
+}
+
+func totalMixStatus() map[string]interface{} {
+	if totalMix == nil {
+		return map[string]interface{}{
+			"enabled":    config.TotalMix.AnyEnabled(),
+			"configured": config.TotalMix.Primary(),
+		}
+	}
+	status := totalMix.Status()
+	status["configured"] = config.TotalMix.Primary()
+	status["devices"] = len(TotalMixServices())
+	return status
+}
+
+func numberPayload(r *http.Request, field string) (float64, error) {
+	var raw interface{}
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		return 0, fmt.Errorf("invalid JSON request")
+	}
+	return valueAsNumber(raw, field)
+}
+
+func boolPayload(r *http.Request, field string) (bool, error) {
+	var raw interface{}
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		return false, fmt.Errorf("invalid JSON request")
+	}
+	return valueAsBool(raw, field)
+}
+
+func valueAsNumber(raw interface{}, field string) (float64, error) {
+	switch v := raw.(type) {
+	case float64:
+		return v, nil
+	case string:
+		return strconv.ParseFloat(strings.TrimSpace(v), 64)
+	case map[string]interface{}:
+		if value, ok := v[field]; ok {
+			return valueAsNumber(value, field)
+		}
+		if value, ok := v["value"]; ok {
+			return valueAsNumber(value, field)
+		}
+	}
+	return 0, fmt.Errorf("missing numeric field %q", field)
+}
+
+func valueAsBool(raw interface{}, field string) (bool, error) {
+	switch v := raw.(type) {
+	case bool:
+		return v, nil
+	case float64:
+		return v != 0, nil
+	case string:
+		switch strings.ToUpper(strings.TrimSpace(v)) {
+		case "ON", "TRUE", "1", "YES":
+			return true, nil
+		case "OFF", "FALSE", "0", "NO":
+			return false, nil
+		}
+	case map[string]interface{}:
+		if value, ok := v[field]; ok {
+			return valueAsBool(value, field)
+		}
+		if value, ok := v["value"]; ok {
+			return valueAsBool(value, field)
+		}
+	}
+	return false, fmt.Errorf("missing boolean field %q", field)
 }

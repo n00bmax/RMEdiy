@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RMEdiy Console</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" role="img" aria-label="RME"></span>
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <h1>diy</h1>
+          <p id="brand-sub">SYS // INIT</p>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab is-active" role="tab" data-view="overview">Overview</button>
+        <button class="tab" role="tab" data-view="mixer">Mixer</button>
+        <button class="tab" role="tab" data-view="meters">Meters</button>
+        <button class="tab" role="tab" data-view="surround">Surround</button>
+        <button class="tab" role="tab" data-view="adi">ADI-2</button>
+        <button class="tab" role="tab" data-view="eq">EQ</button>
+        <button class="tab" role="tab" data-view="osc">OSC</button>
+        <button class="tab" role="tab" data-view="device" hidden>Device</button>
+        <button class="tab" role="tab" data-view="setup">Setup</button>
+      </nav>
+
+      <div class="topbar-right">
+        <label class="field field--key">
+          <span>API key</span>
+          <input id="api-key" type="password" autocomplete="current-password" placeholder="required for writes">
+        </label>
+        <div class="identity" id="identity" hidden>
+          <span class="role" id="identity-role">viewer</span>
+          <span id="identity-user"></span>
+          <a class="chip" id="login-link" href="/auth/login" hidden>Sign in</a>
+          <button class="chip" id="logout-button" hidden>Sign out</button>
+        </div>
+        <button id="theme-toggle" class="icon-button" title="Toggle theme" aria-label="Toggle theme">◐</button>
+        <div class="link-state" id="link-state" data-state="connecting">
+          <span class="dot" aria-hidden="true"></span><span id="link-label">link</span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- Overview ------------------------------------------------------ -->
+      <section id="overview" class="view is-active">
+        <div class="device-rail" id="device-rail"></div>
+
+        <div class="over-grid">
+          <section class="panel main-out">
+            <h2>Main Out</h2>
+            <div class="main-out-body">
+              <div class="main-out-meter">
+                <div class="meter" id="main-meter" aria-hidden="true">
+                  <div class="meter-bar"><div class="meter-fill"></div><div class="meter-peak"></div></div>
+                  <div class="meter-bar"><div class="meter-fill"></div><div class="meter-peak"></div></div>
+                </div>
+                <canvas id="main-vu" class="main-vu" hidden></canvas>
+                <span class="meter-scale-label" id="main-meter-label">--</span>
+              </div>
+              <div class="main-out-controls">
+                <div class="big-readout"><span id="main-db">--</span><small>dB</small></div>
+                <div id="main-out"></div>
+                <div class="chip-row" id="main-presets">
+                  <button class="chip" data-level="-40">-40</button>
+                  <button class="chip" data-level="-30">-30</button>
+                  <button class="chip" data-level="-20">-20</button>
+                  <button class="chip" data-level="-10">-10</button>
+                  <button class="chip" data-level="0">0</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2>ADI-2 Meter Colour</h2>
+            <div class="sync-row">
+              <button type="button" class="toggle" id="rgb-sync-toggle" title="Follow the screen colour"></button>
+              <span class="sync-label">Screen sync</span>
+              <span class="swatch" id="rgb-detected" title="Detected screen colour"></span>
+              <span class="hint" id="rgb-detected-text">--</span>
+              <span class="arrow">&rarr;</span>
+              <span class="swatch" id="rgb-mapped" title="Mapped meter colour"></span>
+              <span class="hint" id="rgb-mapped-text">--</span>
+              <span class="spacer"></span>
+              <button type="button" class="chip" id="rgb-sample">Sample</button>
+            </div>
+            <div class="chip-row" id="meter-colors"></div>
+            <p class="hint" id="rgb-sync-note"></p>
+
+            <div class="source-row">
+              <span class="sync-label">Source</span>
+              <div class="segmented" id="rgb-source">
+                <button type="button" data-source="manual">Manual</button>
+                <button type="button" data-source="screen">Screen</button>
+                <button type="button" data-source="signalrgb">SignalRGB</button>
+                <button type="button" data-source="pulse">Pulse</button>
+              </div>
+            </div>
+            <p class="hint" id="rgb-source-note"></p>
+            <p class="src-status" id="rgb-live" hidden><span class="dot"></span><span id="rgb-live-text"></span></p>
+            <div class="plugin-install" id="plugin-install" hidden>
+              <span id="plugin-install-text"></span>
+              <button type="button" class="chip primary" id="plugin-install-go">Install plugin</button>
+            </div>
+
+            <p class="hint no-capture-note" id="no-capture-note" hidden></p>
+            <div class="region-controls" id="region-controls">
+              <label class="field"><span>Screen</span><select id="region-display"></select></label>
+              <label class="field"><span>X</span><input id="region-x" type="number" min="0"></label>
+              <label class="field"><span>Y</span><input id="region-y" type="number" min="0"></label>
+              <label class="field"><span>Width</span><input id="region-w" type="number" min="0"></label>
+              <label class="field"><span>Height</span><input id="region-h" type="number" min="0"></label>
+              <button type="button" class="chip" id="region-full">Whole screen</button>
+              <button type="button" class="chip" id="region-refresh">Refresh</button>
+              <button type="button" class="chip primary" id="region-apply">Apply</button>
+            </div>
+            <div class="region-stage" id="region-stage">
+              <img id="region-preview" alt="Screen preview">
+              <div class="region-box" id="region-box"><span class="region-grip"></span></div>
+            </div>
+            <p class="hint" id="region-note">Drag the rectangle to move it, or its corner to resize.</p>
+
+            <h2>Clock &amp; Device</h2>
+            <div id="device-quick"></div>
+          </section>
+        </div>
+
+        <section class="panel" style="margin-top:12px">
+          <div class="lvl-head">
+            <h2>Signal <span class="hint" id="signal-count"></span></h2>
+            <span class="spacer"></span>
+            <div class="segmented" id="signal-filter">
+              <button class="is-active" data-bus="active">Active</button>
+              <button data-bus="in">In</button>
+              <button data-bus="pb">Playback</button>
+              <button data-bus="out">Out</button>
+              <button data-bus="all">All</button>
+            </div>
+            <div class="segmented" id="overview-style" title="Meter face">
+              <button class="is-active" data-style="digital">Digital</button>
+              <button data-style="analogue">Analogue</button>
+              <button data-style="dorrough">Dorrough</button>
+            </div>
+            <label class="field"><span>Floor</span>
+              <select id="overview-scale">
+                <option value="60">-60 dB</option>
+                <option value="40">-40 dB</option>
+                <option value="90">-90 dB</option>
+              </select>
+            </label>
+            <label class="field field--check"><input id="overview-peak-hold" type="checkbox" checked><span>Peak hold</span></label>
+            <button class="chip" id="signal-reset">Reset over</button>
+            <button class="chip" id="meter-settings-open" title="Meter settings" aria-haspopup="dialog">&#9881; Settings</button>
+          </div>
+          <div class="lvl" id="overview-meters"></div>
+          <canvas id="overview-vu" class="signal-vu" hidden></canvas>
+        </section>
+
+        <details class="panel" style="margin-top:12px">
+          <summary>Live snapshot</summary>
+          <pre id="status-json" class="code"></pre>
+        </details>
+      </section>
+
+      <!-- Mixer --------------------------------------------------------- -->
+      <section id="mixer" class="view">
+        <div class="toolbar">
+          <div class="segmented" id="bus-filter" role="tablist" title="Which rows to show">
+            <button class="is-active" data-bus="all">All rows</button>
+            <button data-bus="input">In</button>
+            <button data-bus="playback">Playback</button>
+            <button data-bus="output">Out</button>
+          </div>
+          <label class="field"><span>Find</span><input id="channel-search" placeholder="name or index"></label>
+          <label class="field field--check"><input id="hide-silent" type="checkbox"><span>Hide silent</span></label>
+          <span class="spacer"></span>
+          <span class="hint" id="mixer-hint"></span>
+          <button class="chip" id="submix-clear" hidden>Clear submix</button>
+        </div>
+
+        <!-- TotalMix's three rows. Choosing a submix is clicking an output,
+             not a separate control: the two rows above then show what they
+             are sending into it. -->
+        <div class="mix-rows" id="mix-rows">
+          <section class="mix-row" data-bus="input">
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span></h3>
+            <div class="strips" id="strips-input"></div>
+          </section>
+          <section class="mix-row" data-bus="playback">
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button>Software Playback <span class="hint" id="mix-count-playback"></span></h3>
+            <div class="strips" id="strips-playback"></div>
+          </section>
+          <section class="mix-row mix-row--out" data-bus="output">
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button>Hardware Outputs
+              <span class="hint" id="mix-count-output"></span>
+              <span class="hint mix-submix-hint" id="submix-hint">click an output to see what feeds it</span>
+            </h3>
+            <div class="strips" id="strips-output"></div>
+          </section>
+        </div>
+        <p class="empty" id="mixer-empty" hidden>No channels yet.</p>
+      </section>
+
+      <!-- Meters -------------------------------------------------------- -->
+      <section id="meters" class="view">
+        <div class="toolbar">
+          <div class="segmented" id="meter-filter" role="tablist">
+            <button class="is-active" data-bus="all">All</button>
+            <button data-bus="input">In</button>
+            <button data-bus="playback">Playback</button>
+            <button data-bus="output">Out</button>
+          </div>
+          <label class="field"><span>Floor</span>
+            <select id="meter-scale">
+              <option value="60">-60 dB</option>
+              <option value="40">-40 dB</option>
+              <option value="90">-90 dB</option>
+            </select>
+          </label>
+          <label class="field field--check"><input id="peak-hold" type="checkbox" checked><span>Peak hold</span></label>
+          <label class="field field--check"><input id="hide-idle" type="checkbox" checked><span>Hide idle</span></label>
+          <span class="spacer"></span>
+          <button id="reset-peaks" class="chip">Reset peaks</button>
+        </div>
+        <div class="bridge-wrap"><canvas id="bridge" class="bridge"></canvas></div>
+        <p class="empty" id="meters-empty" hidden>
+          No level messages. In TotalMix FX &rsaquo; Options &rsaquo; Settings &rsaquo; OSC, tick
+          <strong>Send Peak Level Data</strong>.
+        </p>
+      </section>
+
+      <!-- ADI-2 --------------------------------------------------------- -->
+      <!-- Surround ------------------------------------------------------ -->
+      <section id="surround" class="view">
+        <div class="toolbar">
+          <div class="segmented" id="meter-style" role="tablist">
+            <button data-style="digital" class="is-active">Digital</button>
+            <button data-style="analogue">Analogue</button>
+            <button data-style="dorrough">Dorrough</button>
+          </div>
+          <label class="field"><span>Layout</span>
+            <select id="surround-layout">
+              <option value="stereo">Stereo</option>
+              <option value="quad">Quad</option>
+              <option value="5.1" selected>5.1</option>
+              <option value="7.1">7.1</option>
+            </select>
+          </label>
+          <label class="field"><span>Bus</span>
+            <select id="surround-bus">
+              <option value="out" selected>Output</option>
+              <option value="in">Input</option>
+              <option value="pb">Playback</option>
+            </select>
+          </label>
+          <label class="field"><span>First channel</span><input id="surround-base" type="number" min="0" value="0"></label>
+          <label class="field"><span>Floor</span>
+            <select id="surround-scale">
+              <option value="40">-40 dB</option>
+              <option value="60">-60 dB</option>
+              <option value="90">-90 dB</option>
+            </select>
+          </label>
+          <label class="field"><span>LFE trim</span>
+            <select id="surround-lfe-trim">
+              <option value="0">0 dB</option>
+              <option value="6">+6 dB</option>
+              <option value="10">+10 dB</option>
+              <option value="15">+15 dB</option>
+              <option value="20">+20 dB</option>
+            </select>
+          </label>
+          <span class="spacer"></span>
+          <button id="surround-settings-open" class="chip" aria-haspopup="dialog">&#9881; Settings</button>
+          <button id="surround-reset" class="chip">Reset peaks</button>
+        </div>
+
+        <div class="surround-grid">
+          <section class="panel">
+            <h2>Surround scope</h2>
+            <div class="scope-wrap"><canvas id="surround-scope"></canvas></div>
+            <p class="hint" id="surround-note"></p>
+          </section>
+
+          <section class="panel">
+            <h2>Channels</h2>
+            <div class="scope-wrap"><canvas id="surround-meters"></canvas></div>
+          </section>
+        </div>
+
+        <section class="panel" style="margin-top:12px">
+          <h2>Level balance <span class="hint">between pairs</span></h2>
+          <div id="surround-balance" class="balance-list"></div>
+          <p class="hint">
+            These are level differences, not phase correlation. TotalMix sends
+            peak levels over OSC, not audio, so a goniometer, a correlation
+            meter and a spectrum cannot be computed here &mdash; only what the
+            level stream actually carries.
+          </p>
+        </section>
+      </section>
+
+      <section id="adi" class="view">
+        <div class="toolbar">
+          <div class="segmented" id="adi-section" role="tablist"></div>
+          <span class="spacer"></span>
+          <span class="hint" id="adi-hint"></span>
+          <button id="refresh-adi" class="chip">Refresh</button>
+        </div>
+        <div id="adi-groups" class="groups"></div>
+      </section>
+
+      <!-- EQ ------------------------------------------------------------ -->
+      <section id="eq" class="view">
+        <div class="toolbar">
+          <div class="segmented" id="eq-channel" role="tablist"></div>
+          <div class="segmented" id="eq-side" role="tablist">
+            <button class="is-active" data-side="left">Left</button>
+            <button data-side="right">Right</button>
+          </div>
+          <span class="spacer"></span>
+          <span class="hint" id="eq-hint"></span>
+        </div>
+        <div class="eq-wrap">
+          <div>
+            <div class="eq-canvas-box"><canvas id="eq-curve" class="eq-curve"></canvas></div>
+            <div class="legend" style="margin-top:8px" id="eq-legend"></div>
+          </div>
+          <div class="panel">
+            <h2>Band Controls</h2>
+            <div id="eq-enable"></div>
+            <div class="eq-bands" id="eq-bands"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- OSC / control mirror ------------------------------------------ -->
+      <section id="osc" class="view">
+        <div class="toolbar">
+          <label class="field"><span>Filter</span><input id="osc-filter" placeholder="/mix/ or /status/"></label>
+          <label class="field field--check"><input id="osc-unmatched" type="checkbox"><span>Unmatched only</span></label>
+          <span class="spacer"></span>
+          <span class="hint" id="osc-count"></span>
+        </div>
+        <div class="split">
+          <section class="panel">
+            <h2>Control Mirror</h2>
+            <p class="hint">
+              Every OSC address TotalMix has reported, with its current value. Click a row to
+              load it below &mdash; anything here can be written back over the network.
+            </p>
+            <div class="scroll">
+              <table class="rows">
+                <thead><tr><th>Address</th><th>Value</th><th>Type</th><th>Mapped to</th></tr></thead>
+                <tbody id="osc-rows"></tbody>
+              </table>
+            </div>
+          </section>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <form id="osc-form" class="panel">
+              <h2>Send OSC</h2>
+              <label class="stack">Address <input id="osc-address" value="/mix/in/0/52/fader"></label>
+              <label class="stack">Value <input id="osc-value" value="-6"></label>
+              <button type="submit" class="primary">Send</button>
+              <p class="hint">
+                Typed automatically from what the device last reported. An address with no value is
+                refused: TotalMix reads a bare address as a write of 1.0, not a query.
+              </p>
+            </form>
+            <section class="panel">
+              <h2>Sent</h2>
+              <pre id="osc-log" class="code code--log"></pre>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- Device detail --------------------------------------------------- -->
+      <section id="device" class="view">
+        <div class="toolbar">
+          <button class="chip" id="device-back">&lsaquo; Devices</button>
+          <span class="hint" id="device-title"></span>
+          <span class="spacer"></span>
+          <button class="chip" id="device-refresh">Refresh</button>
+        </div>
+        <div id="device-detail"></div>
+      </section>
+
+      <!-- Setup --------------------------------------------------------- -->
+      <section id="setup" class="view">
+        <form id="setup-form" class="setup-grid">
+          <fieldset>
+            <legend>ADI-2</legend>
+            <label>Device ID
+              <select name="device.id">
+                <option value="0">Auto detect</option>
+                <option value="113">ADI-2 DAC (0x71)</option>
+                <option value="114">ADI-2 Pro (0x72)</option>
+                <option value="115">ADI-2/4 Pro SE (0x73)</option>
+              </select>
+            </label>
+            <label>MIDI In <input name="device.midi_port_in" type="number"></label>
+            <label>MIDI Out <input name="device.midi_port_out" type="number"></label>
+            <label>Re-detect on start
+              <select name="device.auto"><option value="false">No</option><option value="true">Yes</option></select>
+            </label>
+            <div class="chip-row">
+              <button type="button" id="discover-adi" class="chip">Detect ADI-2</button>
+              <button type="button" id="scan-madi" class="chip">Scan MADI / MIDI</button>
+            </div>
+            <p class="hint" id="discover-note">no detection run yet</p>
+            <p class="hint" id="madi-note"></p>
+          </fieldset>
+
+          <fieldset>
+            <legend>RMEdiator</legend>
+            <label>Bind IP <input name="device.server.ip"></label>
+            <label>HTTP Port <input name="device.server.port"></label>
+            <label>API Key <input name="device.server.api_key" type="password" placeholder="leave as configured to keep"></label>
+            <label>Disabled
+              <select name="device.server.disabled"><option value="false">No</option><option value="true">Yes</option></select>
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>TotalMix</legend>
+            <label>Enabled
+              <select name="totalmix.enabled"><option value="true">Yes</option><option value="false">No</option></select>
+            </label>
+            <label>Name <input name="totalmix.name"></label>
+            <label>Mode
+              <select name="totalmix.mode">
+                <option value="global">Global OSC (2.1+)</option>
+                <option value="classic">Classic paged (1.96-2.0)</option>
+              </select>
+            </label>
+            <label>Host <input name="totalmix.host"></label>
+            <label>Port incoming <input name="totalmix.port" type="number"></label>
+            <label>Port outgoing <input name="totalmix.listen_port" type="number"></label>
+            <label>Main destination <input name="totalmix.main_destination" type="number"></label>
+            <label>Meters
+              <select name="totalmix.meters"><option value="true">Yes</option><option value="false">No</option></select>
+            </label>
+            <label>Meter interval (ms) <input name="totalmix.meter_interval" type="number"></label>
+            <label>Offline after (s) <input name="totalmix.offline_after" type="number"></label>
+            <label>Faders / bank <input name="totalmix.faders_per_bank" type="number"></label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Sync</legend>
+            <label>Status interval (s) <input name="sync.interval" type="number"></label>
+            <label>RGB sync
+              <select name="sync.rgb.enabled"><option value="true">Yes</option><option value="false">No</option></select>
+            </label>
+            <label>RGB refresh (ms) <input name="sync.rgb.refreshRate" type="number"></label>
+          </fieldset>
+
+
+          <div class="actions">
+            <button type="button" id="reload-config" class="chip">Reload</button>
+            <button type="submit" class="primary">Save config</button>
+            <span id="save-note" class="hint"></span>
+          </div>
+        </form>
+
+        <details class="panel">
+          <summary>TotalMix FX checklist</summary>
+          <ol class="checklist">
+            <li>Options &rsaquo; Settings &rsaquo; OSC: pick a Remote Controller slot, tick <strong>In Use</strong>.</li>
+            <li><strong>Remote Controller Address</strong> = the machine running RMEdiy.</li>
+            <li>Note the ports shown there; they belong to the slot, not to the mode.</li>
+            <li>Tick <strong>Send Peak Level Data</strong> for meters.</li>
+            <li>Global OSC: set Compatibility (Mode) to <strong>Global OSC</strong>, then in
+              <strong>Details</strong> tick Send changes, Send all data on start and Send status
+              cyclic, and <em>untick</em> Send faders in linear scale so faders arrive in dB.</li>
+            <li>Classic: set faders per bank to match the value above.</li>
+            <li>Enable <strong>OSC Control</strong> in the Options menu.</li>
+          </ol>
+        </details>
+
+        <details class="panel">
+          <summary>Raw config JSON</summary>
+          <textarea id="config-editor" aria-label="Raw configuration (YAML)" spellcheck="false"></textarea>
+        </details>
+      </section>
+    </main>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="meter-settings" class="sheet" aria-labelledby="meter-settings-title">
+  <form method="dialog" class="sheet-body">
+    <header class="sheet-head">
+      <h2 id="meter-settings-title">Meter settings</h2>
+      <button class="chip" value="close" aria-label="Close">&times;</button>
+    </header>
+
+    <div class="sheet-grid">
+      <label class="field"><span>Orientation</span>
+        <select id="opt-orientation">
+          <option value="horizontal">Horizontal</option>
+          <option value="vertical">Vertical</option>
+        </select>
+        <small>Digital and Dorrough. The VU dial is round, so it ignores this.</small>
+      </label>
+
+      <label class="field"><span>Columns</span>
+        <select id="opt-columns">
+          <option value="0">Fit to width</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="6">6</option>
+          <option value="8">8</option>
+        </select>
+        <small>How many meters per row on the Signal and Surround walls.</small>
+      </label>
+
+      <label class="field field--check">
+        <input id="opt-auto-scale" type="checkbox">
+        <span>Auto scale</span>
+        <small>Pick the floor from the signal, so the bars use their full length. Overrides the Floor setting.</small>
+      </label>
+
+      <label class="field"><span>Floor</span>
+        <select id="opt-floor">
+          <option value="40">-40 dB</option>
+          <option value="60">-60 dB</option>
+          <option value="90">-90 dB</option>
+        </select>
+        <small>The bottom of every scale, Dorrough included.</small>
+      </label>
+
+      <label class="field"><span>Reference (0 VU)</span>
+        <select id="opt-reference">
+          <option value="-14">-14 dBFS</option>
+          <option value="-18">-18 dBFS (EBU)</option>
+          <option value="-20">-20 dBFS (SMPTE)</option>
+        </select>
+        <small>Where 0 reads on the VU and Dorrough faces.</small>
+      </label>
+
+      <label class="field field--check">
+        <input id="opt-peak-hold" type="checkbox">
+        <span>Peak hold</span>
+        <small>The floating peak segment and the peak pip.</small>
+      </label>
+
+      <label class="field"><span>Hold time</span>
+        <select id="opt-hold-ms">
+          <option value="500">0.5 s</option>
+          <option value="1200">1.2 s</option>
+          <option value="3000">3 s</option>
+          <option value="10000">10 s</option>
+        </select>
+        <small>How long a peak sits before it starts falling.</small>
+      </label>
+
+      <label class="field field--check">
+        <input id="opt-readout" type="checkbox">
+        <span>Numeric readout</span>
+        <small>The dB figure beside each meter.</small>
+      </label>
+
+      <label class="field field--check">
+        <input id="opt-stereo" type="checkbox">
+        <span>Pair stereo channels</span>
+        <small>One strip with two bars where TotalMix names a pair rather than each half. Click a strip&rsquo;s ST badge to correct a guess.</small>
+      </label>
+
+      <label class="field"><span>LFE trim</span>
+        <select id="opt-lfe-trim">
+          <option value="0">0 dB</option>
+          <option value="6">+6 dB</option>
+          <option value="10">+10 dB</option>
+          <option value="15">+15 dB</option>
+          <option value="20">+20 dB</option>
+        </select>
+        <small>Display offset for the sub, which carries a band rather than a full-range mix and so reads low on a shared scale.</small>
+      </label>
+    </div>
+
+    <h3 class="sheet-section">Ballistics</h3>
+    <p class="sheet-note">How the needle moves, not how often the data arrives.
+      TotalMix sends roughly 1.5 updates a second per channel and nothing here
+      changes that &mdash; check <code>meter_hz</code> in
+      <code>/api/console/stats</code> before blaming these.</p>
+    <div class="sheet-grid">
+      <label class="field"><span>Response</span>
+        <select id="opt-ballistics-preset">
+          <option value="fast">Fast</option>
+          <option value="standard">Standard</option>
+          <option value="slow">Slow</option>
+          <option value="custom" disabled>Custom</option>
+        </select>
+        <small>Moves all five together. Picking any value below makes it Custom.</small>
+      </label>
+
+      <label class="field"><span>Peak attack</span>
+        <select id="opt-peak-attack">
+          <option value="1">1 ms (instant)</option>
+          <option value="5">5 ms</option>
+          <option value="12">12 ms</option>
+          <option value="30">30 ms</option>
+        </select>
+        <small>How fast the digital bar rises.</small>
+      </label>
+
+      <label class="field"><span>Peak release</span>
+        <select id="opt-peak-release">
+          <option value="20">20 dB/s (slow)</option>
+          <option value="48">48 dB/s</option>
+          <option value="90">90 dB/s</option>
+          <option value="200">200 dB/s (instant)</option>
+        </select>
+        <small>How fast it falls.</small>
+      </label>
+
+      <label class="field"><span>Dorrough average</span>
+        <select id="opt-avg-tau">
+          <option value="40">40 ms</option>
+          <option value="120">120 ms</option>
+          <option value="300">300 ms</option>
+          <option value="600">600 ms</option>
+        </select>
+        <small>The bar behind the floating peak segment.</small>
+      </label>
+
+      <label class="field"><span>VU integration</span>
+        <select id="opt-vu-tau">
+          <option value="150">150 ms</option>
+          <option value="300">300 ms (standard)</option>
+          <option value="600">600 ms</option>
+        </select>
+        <small>300 ms is what makes a VU a VU. Changing it is no longer one.</small>
+      </label>
+
+      <label class="field"><span>Peak fall</span>
+        <select id="opt-peak-fall">
+          <option value="6">6 dB/s</option>
+          <option value="22">22 dB/s</option>
+          <option value="40">40 dB/s</option>
+        </select>
+        <small>How fast a held peak slides once its hold time is up.</small>
+      </label>
+    </div>
+
+    <footer class="sheet-foot">
+      <button class="chip" id="opt-reset" type="button">Reset to defaults</button>
+      <span class="spacer"></span>
+      <button class="chip chip--go" value="close">Done</button>
+    </footer>
+  </form>
+</dialog>
+
+  <!-- defer, and last in the body, on purpose. A plain <script> runs the
+       moment the parser reaches it, so every element declared below it is
+       absent when the script queries the DOM. That is exactly how the meter
+       settings dialog came to be silently unbound: it sits below this tag,
+       so $("#meter-settings") was null, the whole binding block was skipped,
+       and nothing threw. Keep defer; do not move this above any markup. -->
+  <script src="/app.js" defer></script>
+</body>
+</html>

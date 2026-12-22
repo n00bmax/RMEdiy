@@ -1,0 +1,88 @@
+# RMEdiy example configuration.
+#
+# Copy to config.yaml and edit, or just run RMEdiy: with no config.yaml it
+# writes a minimal one (127.0.0.1, no authentication) and starts.
+#
+# This file ships with every secret blank on purpose. See SETUP.md for what
+# each section does, and read the Access control section before changing
+# device.server.ip away from 127.0.0.1.
+
+device:
+  id: 114
+  midi_port_in: 5
+  midi_port_out: 6
+  auto: false
+  name: ADI-2 PRO
+  server:
+    ip: 0.0.0.0
+    port: "3333"
+    disabled: false
+    api_key: ""
+auth:
+  mode: apikey
+  admin_groups: []
+  admin_users: []
+  require_auth_for_reads: false
+  trusted_networks: []
+  forward:
+    trusted_proxies:
+    - 127.0.0.1
+    - ::1
+    user_header: Remote-User
+    groups_header: Remote-Groups
+    email_header: Remote-Email
+    name_header: Remote-Name
+  oidc:
+    issuer: ""
+    client_id: ""
+    client_secret: ""
+    client_secret_file: ""
+    redirect_url: ""
+    scopes:
+    - openid
+    - profile
+    - email
+    - groups
+    groups_claim: groups
+    cookie_secret: ""
+    cookie_secret_file: ""
+    cookie_name: rmediy_session
+    session_hours: 12
+    insecure: false
+totalmix:
+  id: totalmix-1
+  enabled: true
+  name: Fireface UFX+
+  mode: global
+  host: 127.0.0.1
+  port: 7001
+  listen_port: 9001
+  channel_base: 0
+  meters: true
+  meter_source: peak
+  meter_interval: 20
+  offline_after: 15
+  main_destination: 0
+  faders_per_bank: 8
+  input_count: 0
+  playback_count: 0
+  output_count: 0
+  submix_count: 0
+  max_channels: 96
+sync:
+  interval: 10
+  rgb:
+    enabled: false
+    refreshRate: 150
+    display: 2
+    region:
+      x: 2328
+      "y": 936
+      width: 1512
+      height: 1224
+    source: signalrgb
+    signalrgb:
+      host: ""
+      port: 0
+    pulseInterval: 1200
+    pulseColors: []

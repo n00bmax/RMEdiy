@@ -1,0 +1,387 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/julienschmidt/httprouter"
+	"k8s.io/klog/v2"
+)
+
+// Hub fans RMEdiy state out to websocket clients. Meters arrive from TotalMix
+// far faster than any browser needs to repaint, so meter frames are coalesced
+// into a snapshot and flushed on a ticker instead of being forwarded one by
+// one. Everything else (channel changes, ADI parameters, connection state) is
+// marked dirty and flushed on the same tick, which keeps a single client to
+// roughly 20 messages a second regardless of how busy the mixer is.
+type Hub struct {
+	mu      sync.Mutex
+	clients map[*hubClient]struct{}
+
+	dirty    map[string]struct{}
+	interval time.Duration
+	stopCh   chan struct{}
+	once     sync.Once
+
+	// A dropped frame was only a V(4) log line, which means in practice it
+	// was invisible: "the meters feel laggy" could not be told apart from
+	// "the hub is throwing this page's frames away". Counted so it can be
+	// read off /api/console/stats instead of argued about.
+	sent    uint64
+	dropped uint64
+}
+
+// HubClientInfo identifies one open socket.
+type HubClientInfo struct {
+	Agent   string `json:"agent"`
+	Addr    string `json:"addr"`
+	Browser bool   `json:"browser"`
+	AgeSec  int    `json:"age_s"`
+}
+
+// HubStats is what the hub will admit to.
+type HubStats struct {
+	Clients int             `json:"clients"`
+	Sent    uint64          `json:"frames_sent"`
+	Dropped uint64          `json:"frames_dropped"`
+	Browser int             `json:"browser_clients"`
+	Detail  []HubClientInfo `json:"client_detail,omitempty"`
+}
+
+// looksLikeABrowser is deliberately crude: it only has to separate a real page
+// from Home Assistant's aiohttp client and SignalRGB's XMLHttpRequest.
+func looksLikeABrowser(agent string) bool {
+	a := strings.ToLower(agent)
+	if strings.Contains(a, "python") || strings.Contains(a, "aiohttp") || strings.Contains(a, "go-http") {
+		return false
+	}
+	return strings.Contains(a, "mozilla") || strings.Contains(a, "webkit") || strings.Contains(a, "chrome")
+}
+
+// Stats reports the fan-out counters.
+func (h *Hub) Stats() HubStats {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := HubStats{Clients: len(h.clients), Sent: h.sent, Dropped: h.dropped}
+	now := time.Now()
+	for c := range h.clients {
+		browser := looksLikeABrowser(c.agent)
+		if browser {
+			out.Browser++
+		}
+		out.Detail = append(out.Detail, HubClientInfo{
+			Agent: c.agent, Addr: c.addr, Browser: browser,
+			AgeSec: int(now.Sub(c.since).Seconds()),
+		})
+	}
+	return out
+}
+
+type hubClient struct {
+	conn   *websocket.Conn
+	sendCh chan []byte
+	hub    *Hub
+
+	// Who connected, so a socket that is being fed frames but never reports
+	// back can be told apart from one that is. A browser page running current
+	// code POSTs /api/console/stats; Home Assistant and SignalRGB never do.
+	// Without this, a page on cached JavaScript looks identical to no page at
+	// all - clients:2, pages:[] - and that cost two debugging sessions.
+	agent string
+	addr  string
+	since time.Time
+}
+
+type hubMessage struct {
+	Type string      `json:"type"`
+	Data interface{} `json:"data"`
+	TS   int64       `json:"ts"`
+
+	// The build the server is serving, on every frame.
+	//
+	// A rebuilt binary used to be invisible to an open page: the websocket
+	// drops, the page reconnects to the new server and carries on running the
+	// old JavaScript, so a fix looked like it had done nothing. Stamping the
+	// asset version on each frame means a page learns within one frame of
+	// reconnecting that its code is out of date, and reloads itself. This is
+	// the cheap half of the problem solved for good - the page no longer
+	// depends on anybody remembering ctrl-shift-R.
+	AV string `json:"av,omitempty"`
+}
+
+var hub = NewHub(50 * time.Millisecond)
+
+var hubUpgrader = websocket.Upgrader{
+	ReadBufferSize:  1024,
+	WriteBufferSize: 8192,
+	// The console is served from the same origin as the API, but Home
+	// Assistant and other local clients connect cross-origin. This server is
+	// meant for a trusted LAN and write operations are gated on the API key,
+	// so any origin may read the stream.
+	CheckOrigin: func(r *http.Request) bool { return true },
+}
+
+const (
+	topicMeters   = "meters"
+	topicChannels = "channels"
+	topicSends    = "sends"
+	topicControls = "controls"
+	topicADI      = "adi"
+	topicStatus   = "status"
+)
+
+func NewHub(interval time.Duration) *Hub {
+	if interval <= 0 {
+		interval = 50 * time.Millisecond
+	}
+	return &Hub{
+		clients:  map[*hubClient]struct{}{},
+		dirty:    map[string]struct{}{},
+		interval: interval,
+		stopCh:   make(chan struct{}),
+	}
+}
+
+// SetInterval adjusts the flush cadence before Start is called.
+func (h *Hub) SetInterval(ms int) {
+	if ms <= 0 {
+		return
+	}
+	if ms < 20 {
+		ms = 20
+	}
+	h.interval = time.Duration(ms) * time.Millisecond
+}
+
+func (h *Hub) Start() {
+	h.once.Do(func() {
+		go h.flushLoop()
+		go h.watchADI()
+	})
+}
+
+func (h *Hub) Stop() {
+	close(h.stopCh)
+}
+
+// Invalidate marks a topic as changed. The next tick sends its current value,
+// so a thousand fader moves between ticks cost one message.
+func (h *Hub) Invalidate(topic string) {
+	h.mu.Lock()
+	if len(h.clients) > 0 {
+		h.dirty[topic] = struct{}{}
+	}
+	h.mu.Unlock()
+}
+
+func (h *Hub) Clients() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clients)
+}
+
+// flushLoop emits whatever is dirty, at most once per interval.
+//
+// The interval is a ceiling on how often a frame goes out, not a pace: a tick
+// with nothing dirty sends nothing. Its real cost is queuing delay - a level
+// that lands just after a tick waits for the next one - so the interval is
+// also the worst-case latency this end adds. Measured against a UFX+ the
+// source itself only manages about 4 Hz per channel with music playing, so
+// the flush rate is never the constraint; the interval is kept short purely
+// to keep that queuing delay small.
+func (h *Hub) flushLoop() {
+	ticker := time.NewTicker(h.interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-h.stopCh:
+			return
+		case <-ticker.C:
+			h.mu.Lock()
+			if len(h.clients) == 0 || len(h.dirty) == 0 {
+				// Nothing to do; drop any state queued while idle.
+				if len(h.clients) == 0 {
+					h.dirty = map[string]struct{}{}
+				}
+				h.mu.Unlock()
+				continue
+			}
+			topics := make([]string, 0, len(h.dirty))
+			for topic := range h.dirty {
+				topics = append(topics, topic)
+			}
+			h.dirty = map[string]struct{}{}
+			h.mu.Unlock()
+
+			for _, topic := range topics {
+				if payload, ok := h.snapshot(topic); ok {
+					h.broadcast(topic, payload)
+				}
+			}
+		}
+	}
+}
+
+// watchADI bridges the existing SysEx status broker onto the websocket.
+func (h *Hub) watchADI() {
+	updates := StatusBroker.Subscribe()
+	defer StatusBroker.Unsubscribe(updates)
+	for {
+		select {
+		case <-h.stopCh:
+			return
+		case <-updates:
+			h.Invalidate(topicADI)
+		}
+	}
+}
+
+func (h *Hub) snapshot(topic string) (interface{}, bool) {
+	switch topic {
+	case topicMeters:
+		if totalMix == nil {
+			return nil, false
+		}
+		return totalMix.Meters(), true
+	case topicChannels:
+		if totalMix == nil {
+			return nil, false
+		}
+		return totalMix.Channels(), true
+	case topicSends:
+		if totalMix == nil {
+			return nil, false
+		}
+		return totalMix.Sends(), true
+	case topicControls:
+		if totalMix == nil {
+			return nil, false
+		}
+		return totalMix.Controls(""), true
+	case topicADI:
+		return CurrentDeviceStatusMap, true
+	case topicStatus:
+		return apiStatusPayload(), true
+	default:
+		return nil, false
+	}
+}
+
+func (h *Hub) broadcast(topic string, payload interface{}) {
+	data, err := json.Marshal(hubMessage{Type: topic, Data: payload, TS: time.Now().UnixMilli(), AV: AssetVersion()})
+	if err != nil {
+		klog.ErrorS(err, "failed to encode websocket payload", "topic", topic)
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for client := range h.clients {
+		select {
+		case client.sendCh <- data:
+			h.sent++
+		default:
+			// A client that cannot keep up loses this frame rather than
+			// stalling the mixer; meters are sent again on the next tick.
+			h.dropped++
+			klog.V(4).Infof("dropping %s frame for a slow websocket client", topic)
+		}
+	}
+}
+
+func (h *Hub) add(client *hubClient) {
+	h.mu.Lock()
+	h.clients[client] = struct{}{}
+	h.mu.Unlock()
+}
+
+func (h *Hub) remove(client *hubClient) {
+	h.mu.Lock()
+	if _, ok := h.clients[client]; ok {
+		delete(h.clients, client)
+		close(client.sendCh)
+	}
+	h.mu.Unlock()
+}
+
+// ServeWS upgrades the connection and immediately sends a full snapshot so a
+// freshly loaded page renders without waiting for the next device change.
+func ServeWS(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	conn, err := hubUpgrader.Upgrade(w, r, nil)
+	if err != nil {
+		klog.V(2).ErrorS(err, "websocket upgrade failed")
+		return
+	}
+	client := &hubClient{
+		conn: conn, sendCh: make(chan []byte, 16), hub: hub,
+		agent: r.UserAgent(), addr: r.RemoteAddr, since: time.Now(),
+	}
+	hub.add(client)
+	klog.V(2).Infof("websocket client connected (%d total)", hub.Clients())
+
+	go client.writeLoop()
+	for _, topic := range []string{topicStatus, topicChannels, topicSends, topicADI, topicMeters} {
+		if payload, ok := hub.snapshot(topic); ok {
+			if data, err := json.Marshal(hubMessage{Type: topic, Data: payload, TS: time.Now().UnixMilli(), AV: AssetVersion()}); err == nil {
+				select {
+				case client.sendCh <- data:
+				default:
+				}
+			}
+		}
+	}
+	client.readLoop()
+}
+
+const (
+	wsWriteWait  = 10 * time.Second
+	wsPongWait   = 60 * time.Second
+	wsPingPeriod = 25 * time.Second
+)
+
+// readLoop drains incoming frames. The console never sends commands over the
+// socket (writes go through the authenticated REST endpoints), so anything
+// received is discarded; the loop exists to notice disconnects and to keep
+// pong deadlines moving.
+func (c *hubClient) readLoop() {
+	defer c.hub.remove(c)
+	c.conn.SetReadLimit(4096)
+	_ = c.conn.SetReadDeadline(time.Now().Add(wsPongWait))
+	c.conn.SetPongHandler(func(string) error {
+		return c.conn.SetReadDeadline(time.Now().Add(wsPongWait))
+	})
+	for {
+		if _, _, err := c.conn.ReadMessage(); err != nil {
+			return
+		}
+	}
+}
+
+func (c *hubClient) writeLoop() {
+	ticker := time.NewTicker(wsPingPeriod)
+	defer func() {
+		ticker.Stop()
+		_ = c.conn.Close()
+	}()
+	for {
+		select {
+		case data, ok := <-c.sendCh:
+			_ = c.conn.SetWriteDeadline(time.Now().Add(wsWriteWait))
+			if !ok {
+				_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
+				return
+			}
+			if err := c.conn.WriteMessage(websocket.TextMessage, data); err != nil {
+				return
+			}
+		case <-ticker.C:
+			_ = c.conn.SetWriteDeadline(time.Now().Add(wsWriteWait))
+			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
+		}
+	}
+}

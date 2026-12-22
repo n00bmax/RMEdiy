@@ -1,0 +1,189 @@
+/* Checks that the surround scope's outline is a simple closed curve.
+ *
+ * The scope connected its samples in channel order. For 7.1 that is
+ * L(-30) R(30) C(0) SL(-90) SR(90) RL(-150) RR(150), a path that crosses
+ * itself four times, so the display was a star of intersecting lines rather
+ * than an outline of where the energy is. Nothing threw, every other check
+ * passed, and on a quiet mix the tangle is small enough to look like noise.
+ *
+ * So this records the path, flattens its beziers, and fails if any two
+ * non-adjacent segments cross. A self-intersecting polygon is never a
+ * correct rendering of a radial plot, whatever the levels happen to be.
+ */
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const src = readFileSync("web_static/app.js", "utf8");
+
+/* Records the path instead of rasterising it, flattening each bezier into
+ * line segments so the test does not have to solve curve intersection. */
+function pathRecorder() {
+  /* Grouped by subpath. The spokes and the ring ticks all radiate from the
+   * centre, so pooling every segment in the frame would report them crossing
+   * each other - true, and entirely intended. The invariant is per path:
+   * each one beginPath() opens must be simple on its own. */
+  const groups = [];
+  let segs = [];
+  let cur = null;
+  let start = null;
+
+  const bez = (p0, c1, c2, p3, steps = 12) => {
+    const out = [];
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, u = 1 - t;
+      out.push({
+        x: u * u * u * p0.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p3.x,
+        y: u * u * u * p0.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p3.y,
+      });
+    }
+    return out;
+  };
+
+  const flush = () => { if (segs.length) groups.push(segs); segs = []; };
+
+  return {
+    groups,
+    finish() { flush(); return groups; },
+    reset() { groups.length = 0; segs = []; cur = null; start = null; },
+    ctx: {
+      canvas: { width: 900, height: 900 },
+      font: "10px monospace", textAlign: "start", textBaseline: "alphabetic",
+      lineWidth: 1, fillStyle: "", strokeStyle: "", globalAlpha: 1,
+      save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+      setTransform() {}, clip() {}, clearRect() {}, fillRect() {},
+      strokeRect() {}, fillText() {}, strokeText() {}, arc() {}, ellipse() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      measureText: (t) => ({ width: String(t).length * 6 }),
+      setLineDash() {}, stroke() {}, fill() {},
+      beginPath() { flush(); cur = null; start = null; },
+      moveTo(x, y) { cur = { x, y }; start = { x, y }; },
+      lineTo(x, y) {
+        if (cur) segs.push([cur, { x, y }]);
+        cur = { x, y };
+      },
+      bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {
+        if (!cur) { cur = { x, y }; return; }
+        let prev = cur;
+        for (const pt of bez(cur, { x: c1x, y: c1y }, { x: c2x, y: c2y }, { x, y })) {
+          segs.push([prev, pt]);
+          prev = pt;
+        }
+        cur = { x, y };
+      },
+      closePath() {
+        if (cur && start) segs.push([cur, start]);
+        cur = start;
+      },
+    },
+  };
+}
+
+/* Proper segment crossing: shared endpoints and collinear touching do not
+ * count, only a genuine crossing of the interiors. */
+function crosses(a, b) {
+  const d = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const [p1, p2] = a;
+  const [p3, p4] = b;
+  const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2);
+  const d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+  const EPS = 1e-9;
+  if (Math.abs(d1) < EPS || Math.abs(d2) < EPS || Math.abs(d3) < EPS || Math.abs(d4) < EPS) {
+    return false;
+  }
+  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+}
+
+const rec = pathRecorder();
+const canvas = { width: 420, height: 420, style: {}, parentElement: { clientWidth: 380 },
+  getContext: () => rec.ctx };
+
+const stubNode = () => ({
+  textContent: "", innerHTML: "", value: "", dataset: {}, style: {},
+  classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+  addEventListener() {}, hidden: false, querySelector: () => stubNode(),
+  querySelectorAll: () => [], appendChild() {}, getContext: () => null,
+  getBoundingClientRect: () => ({ width: 0, height: 0, left: 0, top: 0 }),
+  parentElement: null,
+});
+
+const sandbox = {
+  console, performance, Math, Date, JSON, Object, Array, Number, String, Map, Set,
+  requestAnimationFrame: () => 0,
+  setInterval: () => 0, clearInterval: () => {},
+  setTimeout: () => 0, clearTimeout: () => {},
+  WebSocket: function () { this.addEventListener = () => {}; this.readyState = 0; },
+  CSS: { escape: (v) => v },
+  location: { protocol: "http:", host: "localhost", hash: "" },
+  getComputedStyle: () => ({ getPropertyValue: () => "" }),
+  addEventListener: () => {},
+  localStorage: { getItem: () => null, setItem: () => {} },
+  fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }),
+  devicePixelRatio: 1,
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+sandbox.document = {
+  documentElement: { dataset: {}, style: {} },
+  querySelector: (sel) => (sel === "#surround-scope" ? canvas : stubNode()),
+  querySelectorAll: () => [],
+  addEventListener: () => {},
+  createElement: () => stubNode(),
+  body: stubNode(),
+};
+vm.createContext(sandbox);
+vm.runInContext(
+  src + "\n;globalThis.__api = { paintSurroundScope, SURROUND_LAYOUTS, state };",
+  sandbox, { filename: "app.js" },
+);
+const api = sandbox.__api;
+if (typeof api.paintSurroundScope !== "function") {
+  console.error("scope-check: app.js does not export paintSurroundScope");
+  process.exit(1);
+}
+
+/* Level sets chosen to be awkward: equal everywhere is symmetric and would
+ * hide an ordering fault, so these are lopsided, and one puts the rear pair
+ * far above the fronts - the case that tangled worst. */
+const CASES = {
+  "quiet mix":    [-52, -48, -58, -70, -55, -54, -60, -57],
+  "front heavy":  [-8, -10, -14, -30, -46, -44, -50, -52],
+  "rears loud":   [-44, -46, -50, -30, -9, -11, -7, -12],
+  "one hot":      [-60, -60, -60, -60, -60, -6, -60, -60],
+};
+
+let failures = 0;
+for (const [layout, speakers] of Object.entries(api.SURROUND_LAYOUTS)) {
+  for (const [name, dbs] of Object.entries(CASES)) {
+    const levels = speakers.map((sp, i) => ({
+      ...sp, key: `out/${i}`, db: dbs[i % dbs.length], present: true, raw: dbs[i % dbs.length],
+    }));
+    rec.reset();
+    api.paintSurroundScope(1000, levels);
+
+    const paths = rec.finish();
+    // The outline is the longest path in the frame; the spokes and ticks are
+    // one segment each, and the rings are arcs, which are not recorded.
+    const outline = paths.reduce((a, b) => (b.length > a.length ? b : a), []);
+    let hits = 0;
+    for (let i = 0; i < outline.length; i++) {
+      for (let j = i + 2; j < outline.length; j++) {
+        if (crosses(outline[i], outline[j])) hits++;
+      }
+    }
+    if (hits) {
+      failures++;
+      console.error(
+        `  FAIL  ${layout} / ${name}: outline crosses itself ` +
+        `(${hits} crossing${hits === 1 ? "" : "s"} across ${outline.length} segments)`);
+    } else {
+      console.log(`  ok    ${layout.padEnd(7)} ${name.padEnd(12)} ${String(outline.length).padStart(3)} segments, simple`);
+    }
+  }
+}
+
+if (failures) {
+  console.error(`\nscope check FAILED: ${failures} case${failures === 1 ? "" : "s"}`);
+  process.exit(1);
+}
+console.log("\nscope check passed: the outline is a simple closed curve in every layout");

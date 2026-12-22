@@ -1,0 +1,31 @@
+,Remap-Key Options,,,,,,,,,
+,,,,,,,,,,
+,ADI-2 DAC,,,,,,,,,
+0..9,Default,Setup 1,Setup 2,Setup 3,Setup 4,Setup 5,Setup 6,Setup 7,Setup 8,Setup 9
+10..19,Mono,Mono to L,Mute,Loudness,EQ enable,B/T enable,EQ+B/T+Ld,Toggle Ph/Line,Polarity,AutoDark
+20..29,Dim,Toggle View,Crossfeed 1,Crossfeed 2,Crossfeed 3,Crossfeed 4,Crossfeed 5,DA SD Sharp,DA SD Slow,DA Sharp
+30..39,DA Slow,DA NOS,DA SD LD (Brickwall),EQ Preset 1,EQ Preset 2,EQ Preset 3,EQ Preset 4,EQ Preset 5,EQ Preset 6,EQ Preset 7
+40..41,EQ Preset 8,EQ Preset 9,,,,,,,,
+,Default:,"10, 13, 19, 20",,,,,,,,
+,,,,,,,,,,
+,ADI-2/4 Pro SE,,,,,,,,,
+0..9,Default,Setup 1,Setup 2,Setup 3,Setup 4,Setup 5,Setup 6,Setup 7,Setup 8,Setup 9
+10..19,Mono 1/2,Mono 3/4,Mono 1/2 to L,Mono 3/4 to L,Mute 1/2,Mute 3/4,Mute all,Loudness 1/2,Loudness 3/4,EQ In 1/2
+20..29,EQ Out 1/2,EQ Out 3/4,B/T Out 1/2,B/T Out 3/4,EQ+B/T+Ld 1/2,EQ+B/T+Ld 3/4,Toggle Ph/Line,EQ+B/T+Ld 1-4,Polarity,Crossfeed 1
+30..39,Crossfeed 2,Crossfeed 3,Crossfeed 4,Crossfeed 5,DA SD Sharp,DA SD Slow,DA Sharp,DA Slow,DA SD LD,Brickwall
+40..49,DA NOS,Toggle View,DIM,Mono all,Mono all to L,Loudness all,EQ Out all,BT all,Source AES,Sourc. SPDIF c
+50..59,Source Optical,Source Analog,Sourc. USB 1/2,AutoDark,EQ Preset 1,EQ Preset 2,EQ Preset 3,EQ Preset 4,EQ Preset 5,EQ Preset 6
+60..62,EQ Preset 7,EQ Preset 8,EQ Preset 9,,,,,,,
+,Default:,"51, 48, 53, 42, 49, 50, 52",,,,,,,,
+,,,,,,,,,,
+,ADI-2 Pro,,,,,,,,,
+0..9,Default,Setup 1,Setup 2,Setup 3,Setup 4,Setup 5,Setup 6,Setup 7,Setup 8,Setup 9
+10..19,Mono 1/2,Mono 3/4,Mono 1/2 to L,Mono 3/4 to L,Mute 1/2,Mute 3/4,Mute all,Loudness 1/2,Loudness 3/4,EQ In 1/2
+20..29,EQ Out 1/2,EQ Out 3/4,B/T Out 1/2,B/T Out 3/4,EQ+B/T+Ld 1/2,EQ+B/T+Ld 3/4,Toggle Ph/Line,EQ+B/T+Ld 1-4,Polarity,Crossfeed 1
+30..39,Crossfeed 2,Crossfeed 3,Crossfeed 4,Crossfeed 5,DA SD Sharp,DA SD Slow,DA Sharp,DA Slow,DA NOS,DA SD LD
+40..49,Toggle View,DIM,Mono all,Mono all to L,Loudness all,EQ Out all,BT all,Source AES,Sourc. SPDIF c,Source Optical
+50..59,Source Analog,Sourc. USB 1/2,AutoDark,EQ Preset 1,EQ Preset 2,EQ Preset 3,EQ Preset 4,EQ Preset 5,EQ Preset 6,EQ Preset 7
+60..61,EQ Preset 8,EQ Preset 9,,,,,,,,
+,Default:,"50, 47, 52, 41, 48, 49, 51",,,,,,,,
+,,,,,,,,,,
+,,,,,,,,,,

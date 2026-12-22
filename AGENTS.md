@@ -1,0 +1,1228 @@
+# RMEdiy — design notes, protocol research and development workflow
+
+This is the working reference for RMEdiy: why it is built the way it is, what is
+known about the protocols, how to develop and test it, and what is still open.
+Read this before changing the OSC, discovery or meter code.
+
+---
+
+## 1. What RMEdiy is
+
+One Go binary that fronts two different RME control protocols and publishes them
+on one network interface.
+
+```
+            MIDI SysEx                         OSC over UDP
+   ADI-2 ◄──────────────┐              ┌──────────────────────► TotalMix FX
+   (DAC / Pro / 2-4 SE) │              │                        (any RME device)
+                        ▼              ▼
+                 ┌────────────────────────────┐
+                 │          RMEdiy            │
+                 │  rme.go / sysEx.go         │  ADI-2 backend
+                 │  totalmix.go / osc.go      │  TotalMix backend
+                 │  discovery.go              │  finds the hardware
+                 │  hub.go                    │  coalesces + fans out state
+                 │  rmediator.go              │  REST + routing
+                 │  web.go / web_static/      │  embedded console
+                 │  tui.go ...                │  terminal UI
+                 └────────────────────────────┘
+                   │          │            │
+              terminal     REST API    websocket /ws
+                              │            │
+                              └──► Home Assistant, MCP clients, SignalRGB
+```
+
+Design rule throughout: **state flows out over the websocket, control flows in
+over REST.** A dropped socket costs live updates, never control. The console and
+the Home Assistant integration both follow that split.
+
+---
+
+## 2. Hardware and constraints this was built against
+
+| | |
+| --- | --- |
+| ADI-2 | ADI-2 Pro, device id `0x72`, MIDI ports "ADI-2 Pro Midi Port 1" |
+| Interface | Fireface UFX+, MIDI ports "UFX+ Midi Port 1…4" |
+| Host | Windows PC running the RME driver and TotalMix FX |
+| Also present | an RTP-MIDI endpoint ("Udits-Desktop-RTP-midi"), so network MIDI is already available |
+
+The Windows host sleeps. That shaped several decisions:
+
+- **Offline detection is a first-class feature.** TotalMix going quiet is normal,
+  not an error, and both the console and Home Assistant have to say so rather
+  than showing stale faders. See `offline_after` and `TotalMixService.watchdog`.
+- **Headless operation matters.** `-headless` exists so RMEdiy can live on a
+  Linux box or Pi that stays awake, rather than on the machine that sleeps.
+- **A missing ADI-2 is not fatal.** The mixer, API and console run without it.
+
+### The sleeping-host problem, and the options
+
+Discussed before implementation; recorded here so it is not re-litigated.
+
+1. **Make the Linux box the USB host** and use [oscmix](https://github.com/mdhughes/oscmix)
+   (reverse-engineered, class-compliant mode). Full state at all times, but the
+   Windows PC loses the RME driver and TotalMix for that unit.
+2. **Keep Windows as host, manage it from Linux** — what RMEdiy does now. Global
+   OSC while the PC is awake; offline state while it sleeps; Wake-on-LAN from
+   Home Assistant when control is needed.
+3. **Option 2 plus a DIN MIDI cable** from the Linux box to the interface's MIDI
+   In/Out. In TotalMix's MIDI settings, selecting the interface's own port as
+   both MIDI input and output lets a controller drive TotalMix over DIN, with
+   Mackie Control feedback coming back out. RME have said Main Out volume also
+   responds to CC7 on channel 1 while the unit is offline, so volume may survive
+   the host sleeping — this needs testing on the actual unit, since whether a
+   sleeping host counts as "offline" is unverified.
+
+**Option 3 is the agreed direction and is not implemented yet.** Notes for
+whoever builds it are in §8.
+
+---
+
+## 3. Protocol research
+
+RME has not published a complete Global OSC table. What follows was gathered from
+RME's documentation, their forum and the better third-party implementations, and
+the parts marked *inferred* should be confirmed with an OSC monitor.
+
+### TotalMix FX OSC: two dialects
+
+| | Global OSC | Classic |
+| --- | --- | --- |
+| TotalMix FX | 2.1 and later | 1.96 – 2.0 |
+| Addressing | absolute (`/input/3/mute`) | navigate bus + bank, then fader slot (`/1/volume3`) |
+| Default ports | 7002 in / 9002 out | 7001 in / 9001 out |
+| Meters | every channel | only the bank in view |
+| Submix | own address per send | `/setSubmix` first |
+
+**Verified against a Fireface UFX+ running TotalMix FX Global OSC.** What the
+device actually sends differs from the third-party documentation in ways that
+matter:
+
+| | Documented guess | Observed on the wire |
+| --- | --- | --- |
+| Fader | `/input/{n}/fader` | `/mix/{in or pb}/{src}/{dst}/fader` — a matrix send, never a channel strip |
+| Fader range | −65…+6 dB | −300 (off) … +6 dB |
+| Pan | `/…/pan`, ±100 | `/…/balpan`, **−1…+1** |
+| Meters | `/level/{in,pb,out}/{n}` | confirmed, real dB, observed down to −99 |
+| Ports | 7002/9002 for Global OSC | belong to the remote-controller *slot*, not the mode |
+| Also present | — | `/mix/…/solo`, `/mix/…/groupflags`, `/snapshot/load/{1..8}`, `/status/device`, `/status/dsp`, `/status/connection` |
+
+The conceptual correction: **a fader is not a property of a channel.** It is the
+send from a source into a submix, which is why `/input/{n}/fader` never appears.
+TotalMix's own GUI shows the send for the submix in view. RMEdiy tracks the
+whole matrix and mirrors one destination — `main_destination`, defaulting to the
+lowest the device reports — onto the flat channel list.
+
+TotalMix also pings the remote roughly every two seconds with a bundle holding
+the bare address `/` and a float `0.0`. It carries no state, but it proves the
+link is alive and is what drives the online watchdog before any real data
+arrives.
+
+Two settings change the wire format:
+
+- **Send faders in linear scale** (OSC Details) makes faders arrive as
+  `faderlin`, normalised 0…1, instead of `fader` in dB. Leave it off so no taper
+  has to be guessed.
+- **Send all data on start (on enable)** is the only full dump, and it fires
+  when the remote controller is enabled. A late-starting RMEdiy therefore sees
+  nothing until something changes; toggling *In Use* re-triggers it.
+
+Channel indices are zero based; `channel_base` exists because some reports show
+one-based numbering.
+
+Because RME have published no complete table, RMEdiy does not hard code a
+subset. Every inbound address is mirrored into a control map, served by
+`/api/totalmix/controls` and writable through `/api/totalmix/control`, and the
+diagnostics ring at `/api/totalmix/osc/log` tags each message with what RMEdiy
+made of it. Anything tagged `unmatched` is an address this build ignores.
+
+Classic confirmed shapes: `/1/volume1` with feedback `/1/volume1Val` carrying a
+display string like `"-12.1 dB"`, `/1/busOutput`, `/setBankStart`,
+`/1/level{n}Left` / `/1/level{n}Right` for meters, and "Number of faders per
+bank" configurable from 8 up to 48.
+
+### Two traps worth knowing
+
+1. **A bare address is a write, not a query.** Sending an address with no
+   arguments sets that parameter to `1.0`. "Polling" that way would unmute
+   channels and slam faders to maximum. `TotalMixService.Send` refuses to send
+   an empty argument list, and there is a test for it
+   (`TestSendRefusesAnEmptyArgumentList`). State comes from the feedback stream
+   instead.
+2. **A mute change is not echoed back to the client that made it.** So the
+   coordinator and the console both apply writes optimistically rather than
+   waiting for confirmation that never comes.
+
+### Sources
+
+- [TotalMix FX OSC discussion](https://www.forum.rme-audio.de/viewtopic.php?id=18177) — classic address syntax, `/setBankStart`, the navigation model
+- [RME forum: TotalMix OSC levels](https://forum.rme-audio.de/viewtopic.php?id=30695) — `/1/level{n}Left|Right`, faders per bank
+- [bitfocus/companion-module-rme-totalmix](https://github.com/bitfocus/companion-module-rme-totalmix) — Global OSC vs classic, ports, `/mix/in/0/2/faderlin`
+- [shells-dw/streamdeck-totalmix setup guide](https://shells-dw.github.io/streamdeck-totalmix/setup.html) — the exact OSC tab checkboxes for both modes
+- [Gig Performer: TotalMix FX 2.10 Global OSC](https://community.gigperformer.com/t/rme-totalmix-fx-2-10-global-osc-and-widget-question/28507) — fader range, and that RME have not released an updated table
+- [Fireface UCX II manual](https://rme-audio.de/downloads/fface_ucx2_e.pdf) / [UFX+ product page](https://rme-audio.de/fireface-ucx-ii.html) — channel counts
+- [oscmix](https://github.com/mdhughes/oscmix) — the class-compliant alternative
+
+### ADI-2 SysEx value encoding
+
+Three bytes per parameter: address, index, and an 11 or 12 bit value. The trap
+is **byte 2 bit 4**, which RME's table describes as
+
+> Factor 10 on value (frequencies only) or highest bit for Parameter value.
+> For frequencies 11 Bit and factor-10-flag 10...20.470
+
+A frequency is therefore an 11 bit value plus a ×10 flag, reaching 20470 Hz,
+while every other parameter uses that bit as the value's top bit. An earlier
+decoder kept only four bits of the value byte and tested the wrong flag, so a
+1 kHz band frequency read as 13 — which is what made the EQ page nonsense.
+Fixed in `parseEQBytes` / `generateEQCommand`, and confirmed against the
+device: the bands now report RME's documented defaults (1000, 5000, 10000 Hz;
+bass 85; treble 6500).
+
+Display scaling is separate from the wire value, and was missing entirely —
+the reason the console could only show raw integers:
+
+| Parameter | Wire | Display |
+| --- | --- | --- |
+| Volume | −1145…60 | ÷10 dB, 0.5 steps |
+| EQ band gain | −120…120 | ÷10 dB |
+| EQ band Q | 5…99 | ÷10 |
+| EQ band freq | Hz, ×10 flag above 2047 | Hz |
+| Width, Balance | −100…100 | ÷100 |
+| Loudness bass/treble | 10…100 | ÷10 dB |
+
+`adi_params.go` holds this table, along with the parameter set for address 0
+(Input) which had no definitions at all before.
+
+### ADI-2 SysEx
+
+`static/MIDITable_ADI-2_230930.ods` is authoritative, with parsed sheets in
+`static/ods_sheets/`. Messages are `F0 00 20 0D <device-id> <command> … F7`.
+The driver hands the payload over **without the F0/F7 framing**, so in received
+data byte 0 starts the `00 20 0D` manufacturer header, the device id is byte 3
+and the command is byte 4 — which is why `SysExListener` switches on `msg[4]`.
+`deviceIDFromSysEx` in `discovery.go` relies on the same layout.
+
+---
+
+## 4. Key design decisions
+
+**Channels are discovered, not tabulated.** Hard-coding one model's channel count
+was the first implementation and it was wrong: RMEdiy should drive any RME
+interface. `input_count` and friends now default to 0, meaning "create channels
+as TotalMix mentions them", bounded by `max_channels`. Pinning counts is still
+supported, and is useful in classic mode where a silent channel never announces
+itself.
+
+**The ADI-2 is detected, not configured.** Port names first (they carry the
+model, so no wire traffic is needed), then a SysEx probe addressed to each known
+device id. There is deliberately **no positional fallback** when pairing input to
+output ports: on Windows the output list starts with "Microsoft GS Wavetable
+Synth", and an earlier version happily paired the ADI-2's input with it. Live
+hardware caught that; `TestMatchingOutPortRefusesAnUnrelatedPort` keeps it
+caught. gomidi also appends the port index to every name
+(`"ADI-2 Pro Midi Port 1 4"` in, `"… 1 5"` out), which has to be stripped before
+the two sides compare equal — `TestNormalizePortNameDropsTheTrailingIndex`.
+
+**Meters are coalesced, not forwarded.** OSC meter messages arrive far faster
+than any client needs. `hub.go` marks a topic dirty and flushes the current
+snapshot on a ticker (`meter_interval`, default 50 ms), so a thousand changes
+between ticks cost one message. Slow clients drop frames rather than stalling the
+mixer. In the browser, frames only mark state dirty; one
+`requestAnimationFrame` loop paints whichever view is visible.
+
+**Device polling belongs to a service, not to a view.** `GetRMEStatus()` used
+to be called from a ticker created inside `StartTUI`, so a `-headless` run asked
+the ADI-2 for its state once at startup and never again. Every value the
+console, the API and Home Assistant served was a shadow captured at boot: a
+colour written from the console reached the hardware and then read back as the
+old one, indistinguishable from a write that had failed. `StartADIStatusPolling`
+now runs in both modes and the TUI only animates its gauge. The ADI-2 also does
+not echo a parameter it was told to change, so `SendCommand` updates the shadow
+optimistically - the same trap as a TotalMix mute.
+
+**Colour matching is on hue, not brightness.** Three versions of
+`rgbToClosestColorIndex` got this wrong before it was right. The first needed
+all three channels below 20 to call something monochrome, so a near-black
+like 9,15,27 escaped on one channel and was then matched by Euclidean RGB
+distance against six saturated colours - all far away, winner arbitrary, and
+it came out Green. The second tested the mean instead, below 50 or above 200,
+which swung too far the other way: a dark saturated red means 46 and a pale
+cyan means 230, so both were swallowed by monochrome. Brightness was never
+the right question. Monochrome is for colours with *no hue* - white, black,
+grey - so the test is HSV saturation below 0.22, plus a value floor of 40 for
+things too dark to carry a usable hue. Everything else matches on hue angle,
+because RGB distance is itself brightness-sensitive: a dark red sits closer
+to black than to red.
+
+**The meter colour has one owner at a time.** `sync.rgb.source` is `screen`
+(RMEdiy samples a display region), `signalrgb` (SignalRGB's device plugin
+pushes a canvas colour to `POST /api/adi/metercolor/push`) or `manual` (nothing
+automatic). A push is refused with 409 in any other mode: with the sampler and
+SignalRGB both writing, the meters flicker between whatever each picked and
+neither side looks broken enough to diagnose.
+
+SignalRGB's local API has no endpoint for *setting* a colour - query params are
+ignored, PATCH no-ops, `/parameters` 404s - so integration is SignalRGB pushing
+to RMEdiy, never the reverse. `signalrgb/RMEdiy ADI-2.js` is that device
+plugin; RMEdiy does the colour mapping so the six-colour table is not
+duplicated in JavaScript, and rate-limits the writes because `Render` runs at
+the canvas frame rate.
+
+**SignalRGB sends on change *and* on a 5 s heartbeat, which is the only
+reason "connected" can be shown at all.** `Render` runs at the canvas frame
+rate; `push()` drops a frame whose colour matches the last one unless 5000 ms
+have passed, and rate-limits a *changed* colour to `minInterval` (250 ms
+default). So an idle canvas is not silent - it re-sends every five seconds,
+originally so a restarted RMEdiy would catch up.
+
+That is what makes liveness inferable. SignalRGB holds no connection open, it
+POSTs and leaves, so there is nothing to inspect; `RGBSyncState.SourceLive`
+is `time.Since(LastPush) < 15s`, three missed heartbeats. Measured on the live
+rig: pushes increment exactly once per 5 s with a static colour and
+`silent_for_s` never exceeds 4. Before this the console showed a count and a
+timestamp - "263 pushed" - and left the reader to work out whether that meant
+live or meant it stopped an hour ago. The console now distinguishes three
+states, because they need different actions: never pushed (is the device
+enabled in SignalRGB?), live, and silent for N (the last colour is still on
+the DAC).
+
+**The plugin sent its API key as `X-API-Key`, which RMEdiy does not read.**
+`presentedKey` accepts `X-RMEdiy-Key` or `Authorization: Bearer` and nothing
+else. The bug was invisible for as long as SignalRGB ran on the same machine
+as RMEdiy, because loopback is admin through `auth.trusted_networks` and the
+key was therefore never examined; point the plugin at another host, or drop
+loopback from the trusted list, and every push 401s. `tools/signalrgb-smoke.mjs`
+had a `setRequestHeader()` stub with an empty body, so no test could ever have
+caught it - the stub now records headers and the run asserts the key goes out
+under a name RMEdiy reads. Verified against the regression. The same mistake
+is easy to make from the other side: `X-API-Key` is a plausible-looking header
+that silently does nothing.
+
+**The console installs the plugin itself, by reading SignalRGB's log.**
+Because the plugin directory is a setting and a plugin in the wrong folder is
+ignored in silence, telling a user "copy this file somewhere" is the worst
+possible instruction. `signalrgbinstall.go` embeds the plugin and finds the
+folder the one reliable way - parsing `Custom Plugin File Loaded for Path:`
+out of the four newest logs under `%LOCALAPPDATA%\WhirlwindFX\SignalRgb\Logs`,
+newest first because the setting may have moved - with `Documents\WhirlwindFX`
+and its OneDrive form only as fallbacks. Verified on this rig: it found
+`C:\SRGB\WhirlwindFX\Plugins` first, ahead of both conventional paths, and
+reported the installed copy as out of date because it still carried the
+`X-API-Key` bug. Installing from the console replaced it and the endpoint then
+agreed it was current.
+
+The console offers it only when SignalRGB has never pushed, because that is
+the one state where it helps - and that state has two indistinguishable causes
+(not installed, or installed and the device switched off), which
+`GET /api/signalrgb/plugin` tells apart. Offering an install to someone whose
+lighting already works is noise.
+
+**The plugin ships from this repo and is published from it, not maintained
+twice.** `tools/export-signalrgb.sh` generates the standalone repo
+(`Plugins/`, README, LICENSE). It lives here because RMEdiy embeds it and
+because `tools/signalrgb-smoke.mjs` tests it against the server it talks to;
+it is published separately because someone installing lighting support should
+not have to clone a Go audio server. Re-run the export after changing the
+plugin.
+
+**SignalRGB's user directory is configurable, so never assume where it is.**
+The docs say `Documents\WhirlwindFX`; a OneDrive-redirected Documents moves
+that; and the setting can point anywhere - on this rig it is
+`C:\SRGB\WhirlwindFX`. A plugin in the wrong folder is ignored in silence:
+no error, the device simply never appears. The only reliable answer is
+SignalRGB's own log, under
+`%LOCALAPPDATA%\WhirlwindFX\SignalRgb\Logs`, which prints
+
+    Custom Plugin File Loaded for Path: C:/SRGB/WhirlwindFX/Plugins/....js
+
+Nor is `GET /api/v1/lighting/effects` a test of whether a local effect loaded:
+it returns the cloud library only, so a locally installed effect is absent
+from it even when the app has it.
+
+**A network plugin needs a `DiscoveryService`.** SignalRGB loads plugins by
+matching VID and PID against the USB bus; a `Type() "network"` plugin has
+nothing to match, so the discovery service is what creates the device. It
+must announce a controller carrying `{id, name, ip, port}` through
+`service.addController` and `service.announceController`. Without one the file
+is parsed and then nothing happens. `signalrgb/legacy/` keeps the working
+plugin this was derived from.
+
+**Home Assistant is local push.** The integration holds the websocket open and
+polls once a minute as a fallback. Per-channel meter sensors exist but are
+disabled by default, and listener notifications for meters are throttled to 1 Hz
+— a recorder entry per audio frame would be absurd.
+
+**Writes are authenticated, reads are not.** Any endpoint that changes the device
+(including `/api/adi/discover`, which puts SysEx on the bus) needs
+`device.server.api_key`. The websocket is read-only, so it is unauthenticated and
+accepts any origin; it is meant for a trusted LAN.
+
+---
+
+## 5. File map
+
+| File | Role |
+| --- | --- |
+| `main.go` | startup, `-headless`, graceful degradation when there is no ADI-2 |
+| `config.go` | `config.yaml`, defaults per OSC mode, `adiAvailable` |
+| `discovery.go` | ADI-2 detection: port names, SysEx probe, port pairing |
+| `rme.go`, `sysEx.go`, `bitman.go`, `device.go`, `eq.go` | ADI-2 SysEx encode/decode and parameter tables |
+| `totalmix.go` | the TotalMix service: both dialects, feedback, meters, watchdog |
+| `osc.go` | OSC 1.0 codec (int32, float32, string, bundles) |
+| `hub.go` | websocket hub: coalescing, fan-out, ping/pong |
+| `broker.go` | the original pub/sub for ADI-2 status; the hub subscribes to it |
+| `rmediator.go` | REST handlers and routing |
+| `web.go`, `web_static/` | the embedded console (`//go:embed`) |
+| `tui*.go`, `radio_button.go`, `rgb.go` | terminal UI and meter colour sync |
+| `home_assistant_rmediy/` | the Home Assistant custom integration |
+| `mcp/`, `tools/` | MCP example server, ODS parsing helpers |
+
+### Console structure
+
+`web_static/index.html` is the shell, `styles.css` is a token-based design system
+(dark by default with a light theme; every colour is a variable so both stay in
+step), and `app.js` holds the websocket client, the strip renderer, the canvas
+meter bridge and the setup form. Strips are rebuilt only when the channel set or
+filter changes; values are written into cached nodes. A control the user is
+dragging, or one with a write in flight, is never overwritten by feedback.
+
+---
+
+## 6. Development workflow
+
+```powershell
+gofmt -w .
+go vet ./...
+go test -count=1 ./...
+node tools/console-smoke.mjs      # the console actually runs
+node tools/config-path-smoke.mjs  # the setup form writes the shapes Go accepts
+node tools/signalrgb-smoke.mjs    # the SignalRGB plugin runs, not just parses
+node tools/ballistics-check.mjs   # the meters still respond like meters
+node tools/layout-check.mjs       # no face paints outside its cell
+node tools/scope-check.mjs        # the surround outline does not knot
+node tools/soak-check.mjs         # 4000 frames, nothing accumulates
+node tools/mixer-check.mjs        # the submix highlight means something
+powershell -File tools/install.ps1  # install or update as a logon app
+./tools/export-signalrgb.sh         # regenerate the standalone plugin repo
+go build -o .tmp/rmediy.exe .
+python -m compileall home_assistant_rmediy
+```
+
+**Channel names were lost to a start-up race, not to TotalMix.** `Restore()`
+skips any channel that already exists, and a meter message creates one on
+sight with a generated name. `go s.listen()` used to run *before*
+`s.Restore()`, so the few milliseconds in between were enough for the level
+stream to manufacture "Output 1", "Output 2" and so on - each of which then
+permanently blocked the saved name, because Restore would not touch a channel
+that was already there. That is why the names kept vanishing across restarts
+and had to be coaxed back by toggling *In Use*: the enable dump was the only
+thing that could overwrite them. Restore now runs first, and where a channel
+is created anyway a cached real name replaces a generated one
+(`isGeneratedName`). Verified: 119 of 196 channels keep their real names
+through a cold restart with no toggle.
+
+Worth knowing for the next idea: making TotalMix re-dump from this end does
+not work. Sending its usual `/set/level/peak 1` from a *fresh* UDP source
+port, on the theory that it would look like a new remote, produced no dump at
+all. There is no query either - a bare address is a write.
+
+**The meter rate is TotalMix's, not ours.** Measured on a UFX+ over Global
+OSC: 347 inbound `/level` messages in 10 s across 42 channels, so each
+channel updates about **0.8 times a second**. The hub can flush at 20 Hz and
+the console paints at 60 fps; neither sets the pace, and no amount of CPU
+changes it. `GET /api/totalmix/status` reports `level_messages` and
+`GET /api/console/stats` reports what the open pages are actually doing, so
+this can be measured rather than argued about. Measured end to end with music
+playing: inbound 166 `/level` messages a second over 42 channels (4 Hz each),
+the page painting at 52-54 fps with a **1 ms** paint, zero frames over 50 ms,
+and the newest data 35-250 ms old at paint time. The renderer has two orders
+of magnitude of headroom; the source does not. What the client can do is interpolate
+well across the gaps, which is why the ballistics are time-based and the
+peak attack is finite rather than instant - an instant rise meant the bar sat
+still for five frames and then jumped, which reads as lag even though the
+paint loop is healthy. RME document no setting that raises the rate.
+
+**The console's assets are cache-busted, and a stale page says so.** `app.js`
+and `styles.css` used to go out with no ETag, no Last-Modified and no
+Cache-Control at all. A response with no validators and no directive is not
+"do not cache": browsers apply heuristic freshness and serve it from disk
+without asking. So a rebuilt binary could serve new code that the open page
+never fetched, and a fix looked like it had done nothing - or, worse, like it
+had made things slower. A long debugging session went into chasing a
+rendering problem in a browser that was quietly running an older copy of the
+renderer.
+
+Assets are now hashed at startup, `index.html` is rewritten to point at
+`/app.js?v=<hash>`, hashed URLs are immutable-cached and everything else
+carries an ETag with `no-cache` (one conditional request, then a 304). The
+page reports the version it loaded, and `GET /api/console/stats` returns
+`asset_version`, `stale_pages` and `cached_pages` - **check both counts are 0
+before believing anything else that endpoint says.**
+
+`stale_pages` alone is not enough, and the claim that stood here - that a page
+too old to report a version counts as stale - was wrong. A page cached from
+before the reporting code existed reports *nothing*, so it is counted as
+neither a page nor a stale page; it appears only as a websocket client being
+fed frames. `clients: 2, pages: []` is what a dead console looks like, and it
+cannot be told from no console at all until those two numbers are compared.
+That cost a second debugging session: a settings sheet whose every control was
+correctly wired, in a page that had never loaded it. So the hub now records
+each socket's `User-Agent`, `browser_clients` counts the ones that really are
+browsers (Home Assistant's aiohttp and SignalRGB's XMLHttpRequest are not),
+and `cached_pages` is the excess of browser sockets over reporting pages. A
+reconnect does not clear it - the page re-opens the websocket without
+re-fetching `app.js` - so only a hard reload does.
+
+**Measure a meter's step response, never its autocorrelation.** Fitting a
+time constant from the lag-1 autocorrelation of the output while driving it
+with a square wave measures the *input's* period, not the filter's - a
+perfectly instant meter following a 1 Hz square comes out looking enormously
+slow, and a change that made the meters faster read as making them slower.
+`tools/ballistics-check.mjs` drives a single 20 dB step at the 4 Hz the
+source actually delivers and times 63% of it, separately for attack and
+release, and fails if a face drifts past its limit. Current:
+
+| face | attack | release |
+| --- | --- | --- |
+| digital | 17 ms | 267 ms |
+| analogue (true VU) | 150 ms | 583 ms |
+| dorrough | 133 ms | 133 ms |
+
+For reference, TotalMix's own meters measured an effective ~453 ms from a
+screen recording with both displays in frame (autocorrelation on real music,
+so a different method - useful as a target, not as a like-for-like figure).
+
+**A Dorrough average is not a VU.** Integrating amplitude and then taking the
+logarithm, as a VU must, is very slow in dB terms near the bottom of the
+scale: the Dorrough bar came out at a 1.7 s effective response that way and
+the display looked dead. `averageBallistic` smooths in the dB domain instead,
+where the response is symmetric and the constant means what it says. The true
+VU face keeps the authentic 300 ms linear integration - it is supposed to be
+slow, and the check gives it a looser limit for that reason.
+
+**One integrator per channel per frame, and only one.** The surround view
+felt sluggish while the identical data on the home page felt fine, and the
+paint was never the reason: measured from the browser it takes **0.6 ms**, at
+53 fps with no long frames. Two faults in the ballistics chain did it.
+`surroundLevels()` ran everything through `ballistic()` and then each face
+integrated *again* - `drawVU` with a 300 ms VU constant - so two low-passes
+in series and about a second of settling. And because the ballistics are
+keyed per channel in a shared map, the scope, the meter grid and the balance
+rows each calling `surroundLevels()` advanced the same integrator three times
+a frame, making the effective time constant depend on how many panels
+happened to be drawn. `resolveLevel()` is now the single place a raw level
+becomes a displayed one, called once per channel per frame in
+`paintSurround()` and handed to all three painters; the faces draw what they
+are given. It also keeps `raw` alongside `db`, because a Dorrough needs both
+- the bar is the VU average, the floating segment is the true peak, and the
+gap between them is the entire point of the display. That peak had been
+reading an already peak-smoothed value.
+
+**Paint cost is cached, not recomputed.** `cssVar()` used to call
+`getComputedStyle(document.documentElement)` on every draw call - ten or more
+per channel per frame, each forcing a style resolution. The surround view at
+six channels asked for about two thousand style recalculations a second. The
+same went for `parentElement.clientWidth`, read immediately after writing
+`canvas.style.width`, which forces a synchronous reflow. Both are cached now
+and invalidated on resize, theme change and view switch. The level-balance
+rows were rebuilt with `innerHTML` every frame and are now built once per
+layout.
+
+**A canvas overlap is a geometry bug, and the canvas will not tell you so.**
+Every face paints onto one shared bitmap, so a dial that reaches past its own
+cell looks exactly like a neighbour drawn too wide, and nothing throws. Three
+faults shipped that way. `drawVU` sized its radius from the full cell height,
+so in any cell shorter than about 110px the arc crossed the channel name - and
+a four-up grid made every cell shorter than that. Its tick labels at -5 and -3
+are two VU apart on a 23 VU scale, which collide below roughly a 90px radius;
+they are now measured with `measureText` and accepted in order of importance
+only while they still clear the numbers already placed. And cells were laid
+edge to edge, so two faces' borders shared a pixel column and a row of dials
+read as one run-together block; there is now an 8px gutter, and an analogue
+cell is `max(104, cellW * 0.72)` tall rather than `cellW * 0.62`, which left
+room for neither the label band nor a usable radius.
+
+`tools/layout-check.mjs` is what found all three. It swaps in a context that
+records the bounding box of every primitive instead of rasterising - sampling
+an arc over its swept angles, not its whole circle - then fails if any mark
+escapes the cell it was handed, if artwork runs under the channel label, or if
+two texts in a cell overlap. It reports which face, at which grid size, by how
+many pixels and in which direction.
+
+**`hidden` does not hide an element your own CSS gave a display.** The UA
+sheet's `[hidden] { display: none }` is author-overridable, so
+`.lvl { display: grid }` beat it: setting `host.hidden = true` to swap the
+digital signal list for the VU wall changed nothing on screen, and because the
+painter had already returned early to draw the canvas face instead, the ladders
+sat there frozen at their last values - which reads as "the meters stopped",
+not "a panel failed to hide". Three per-class `[hidden]` rules had been added
+one at a time as each panel was caught; there is now one
+`[hidden] { display: none !important; }` reset instead.
+
+Switching the face also has to call `invalidateWidths()`. The cache is dropped
+on resize, theme change and view switch, but a style switch swaps a DOM ladder
+for a canvas, so the cached parent widths describe a layout that no longer
+exists - and a canvas sized from the width its parent had while it was
+`display: none` paints at nothing, which is indistinguishable from a frozen
+meter. A face with no channels to show is now cleared rather than skipped, for
+the same reason: a canvas keeps its last frame forever.
+
+**A radial plot connected in channel order is a tangle, and it looks like
+noise.** The surround scope walked its samples in the order the layout table
+lists them: for 7.1 that is L(-30) R(30) C(0) SL(-90) SR(90) RL(-150) RR(150),
+a path crossing itself four times. On a quiet mix the knot is small enough to
+pass for a busy display. Side by side with DigiCheck's it is obviously not an
+outline of anything. Sort by angle.
+
+Smoothing it is where the second trap is. A closed Catmull-Rom through the
+points in Cartesian space - the obvious way to round off seven samples - still
+self-intersects: where neighbouring speakers differ sharply the curve
+overshoots and loops past the centre. `radialOutline` interpolates the
+*radius* over the angle instead, so the curve is star-shaped about the centre
+by construction and every ray meets it exactly once; it cannot knot whatever
+the levels are. The interpolated radius is also clamped between the two
+samples it joins, so smoothing may round a corner but never invents a louder
+channel. `tools/scope-check.mjs` flattens the recorded path and fails on any
+crossing of non-adjacent segments, across four layouts and four deliberately
+lopsided level sets.
+
+**The Dorrough's scale is a setting, not a constant.** A real 40-A runs -25 to
++14 VU, which at the -18 dBFS alignment bottoms out at -43 dBFS - above where
+most of this desk's channels sit, so the meter read empty on perfectly good
+programme. The top of the scale stays the hardware's, because that is where
+the reference marks and the no-dot band mean something, but the bottom now
+follows `state.meterFloor` like the digital ladders, so all three faces agree
+about what "nothing" is (-40 dB floor gives -22 VU, -90 gives -72). Peak hold
+is the shared setting too; with it off the floating segment shows the
+instantaneous peak rather than disappearing, because the gap between peak and
+average is the whole point of the display. Ticks are generated from the floor,
+and the scale end gives way to the decade tick when the two would collide -
+`layout-check` caught exactly that at -42 against -40.
+
+**Meter display settings live in the browser, not in `config.yaml`.** The
+gear on the Signal panel opens a native `<dialog>` holding orientation,
+columns, auto scale, floor, 0 VU reference, peak hold and its hold time, and
+the numeric readout; they persist to `localStorage` under `rmediy.meterOpts`.
+They are display choices, so two people watching the same RMEdiy should be
+able to disagree about whether their meters are upright.
+
+Floor and peak hold appear both in the panel header and in the sheet. Both
+write through one applier that mirrors every copy, because a setting that
+reads differently in two places is worse than one that is hard to find - and
+the markup carries the defaults, so `boot()` has to move all three controls
+onto the loaded value or a saved -90 dB floor is in effect while every select
+still reads -60.
+
+`meterGrid()` is the single cell calculator for both the Signal wall and the
+surround grid. An upright meter wants a narrow tall cell and a horizontal one
+wants a wide short cell, so the natural cell size is a function of the face
+*and* the orientation; before it existed the two walls each carried their own
+magic numbers and had already drifted. `tools/layout-check.mjs` now derives
+its cells from it instead of listing them - the old hand-written table had
+gone stale, testing a shape the grid could no longer produce while missing
+ones it did - and runs every face at both orientations: 102 combinations.
+
+`drawDigital` and `drawDorrough` dispatch on orientation to a `…V`/`…H` pair
+rather than rotating the canvas, which is the cheap way and rotates the text
+with it - a label is unreadable sideways at 8px. Upright digital has no DOM
+form, so on the overview it routes through the canvas wall: `drawn` there is
+`style !== "digital" || isVertical()`, not a list of the canvas styles.
+
+**Auto scale re-chooses twice a second with a 3 dB deadband.** A floor that
+switches on a transient makes every meter on the page jump at once, and the
+scale moving is far more distracting than a bar being short. It also has to
+`buildStrips()`, because the strips' printed scale is baked into their markup
+rather than drawn.
+
+**An L/R suffix means mono, not stereo.** TotalMix sends no stereo flag over
+Global OSC - checked on a live UFX+: `groupflags` is present on every send and
+is 0 throughout, and the matrix addressing contradicts the names (destinations
+mix even-only runs with odd indices). So pairing is inferred from the names,
+the same way a person reads it off the TotalMix window, and the first rule
+written was backwards. "Front(TV) L" and "Front(TV) R" are *two discrete mono
+speaker feeds* in a surround bed, not a 2-channel programme - DigiCheck meters
+them separately for the same reason, and naming each half individually is what
+someone does when they think of them as separate channels.
+
+A pair is stereo when TotalMix shows **one** name across both halves, which it
+does by leaving the right half on its generated default: "Spotify" +
+"Playback 64", "Main" + "Output 8", "ADAT 5/6" + "Playback 16". Two real names
+means two channels. The one case nothing can settle is a named mono beside an
+unused channel - "Back Center" + "Output 6" is indistinguishable from a named
+stereo pair - so every strip carries a clickable ST badge that overrides the
+guess, remembered in `meterOpts.pairOverrides`.
+
+**The LFE needs its own display offset.** It carries a band rather than a
+full-range mix, so on a shared scale it reads as nearly silent next to the
+other speakers. `meterOpts.lfeTrim` (default +10 dB) shifts only what is
+drawn; the figure in the note stays the true level and says so.
+
+**Two unrelated things in one colour read as one thing.** The scope's
+peak-hold trace was `--neon-2`, which is also the LFE disc in the middle of
+the same picture. It is now the `--meter-peak` white every other face uses for
+a held peak, and dashed so it cannot be taken for the live edge either.
+
+**TotalMix does say which channels are stereo - in the matrix, not a flag.**
+There is no `/stereo` address and `groupflags` is 0 on every send, so the
+first attempt guessed from names and got two wrong. The real signal is how
+TotalMix *addresses* a channel: a stereo pair is one strip, so it appears
+only at its even index, while two monos are each addressed on their own.
+`/mix/pb/62/.../fader` exists and `/mix/pb/63/...` never arrives, because
+62+63 are the one Spotify strip; output destinations 0 and 1 both exist,
+because Front L and Front R are discrete speaker feeds. Checked against
+every pairing the user confirmed - Front L/R, Center, Subwoofer mono;
+Spotify, Main, Phones 1 and 2 stereo - and it agrees with all eight, which
+the name heuristic did not. Names survive only as a fallback for the seconds
+before the dump lands, and an ST badge on each strip overrides either.
+
+**"Responsive for a few seconds then lags" is the connect burst, not a leak.**
+Worth writing down because it cost a long hunt. TotalMix dumps everything on
+enable, which feels live, then settles. Measured on this rig with music
+playing: **1.45-1.69 Hz per channel**, i.e. 600-700 ms between updates. Three
+things were ruled out with measurements rather than argument - the client
+(`tools/soak-check.mjs`, 4000 frames, frame cost and every retained Map flat),
+the hub (`frames_dropped` now in `/api/console/stats`, 0 with two clients),
+and the renderer (0.2-0.4 ms a frame). Nothing downstream of TotalMix is the
+constraint.
+
+And the bandwidth limiter result inverted: with it **on** at 500 kB/s the rate
+was 4.0 Hz per channel; with it set to none it is 1.45 Hz. Turning it off made
+things roughly 2.7x worse. Leave it on.
+
+**The ballistics are five settings, not five constants.** Peak attack and
+release, the Dorrough average, the VU integration and the peak fall rate are
+all in the settings sheet with Fast/Standard/Slow presets, because "the meters
+feel slow" was otherwise an argument rather than something anyone could
+change. `tools/ballistics-check.mjs` measures the presets and fails unless
+Fast comes out at least 1.5x quicker than Slow on every face - a dialog that
+writes somewhere the maths does not read fails silently, with the meters still
+working perfectly at their old speed.
+
+**The mixer is TotalMix's three rows, and a submix is an output you click.**
+The first version was one flat strip list with a bus filter and a Submix
+dropdown in the toolbar, and the dropdown dimmed *every* strip that was not
+feeding the chosen output - outputs included. So picking "Main" dimmed all
+the other outputs as though they were sources that had failed to route, and
+the output actually chosen looked no different from the rest. Nothing threw;
+it simply did not mean anything.
+
+TotalMix is three fixed rows - hardware in, software playback, hardware out -
+and you choose a submix by clicking an output, after which the two rows above
+show what they are sending into it. So: the rows are the layout and each
+scrolls sideways rather than wrapping (a row that wraps is no longer a row);
+the bus filter hides rows instead of filtering one list; the chosen output is
+marked `data-selected` in `--neon-2` so it cannot be confused with the
+sources lit in `--neon` that feed it; and the output row never dims, because
+those strips are other outputs, not unrouted sources. An output the matrix
+never names as a destination is marked unselectable rather than offering a
+click that does nothing.
+
+`tools/mixer-check.mjs` asserts the semantics: exactly one output selected,
+no output ever marked routed, and a source lit if and only if it has a send
+above the floor into the chosen output. A send sitting at -650 dB is routed
+but closed and must stay dark.
+
+**The same ruler thirteen times is most of what "cluttery" meant.** Every
+strip printed its own `-6 -12 -20 -30 -40 -60` scale, so a row of thirteen
+strips carried thirteen identical rulers, each eating 20px of a 104px strip.
+The scale is the same on every strip by definition, so repeating it carries
+no information. It is now one `.strip-ruler` per row, `position: sticky;
+left: 0` *inside* the scroller - which both keeps it on screen while the
+strips move and makes it a grid item, so it lines up with the strip bodies
+instead of needing an offset kept in step by hand.
+
+It still needs one number: how far down the body starts. `--strip-head-h`,
+`--strip-peak-h` and `--strip-body-h` are declared once in `:root` and the
+ruler's pad is `calc()`d from them, because a copied 46px goes silently out
+of true the first time a header grows a line.
+
+The strip also lost height it was not using - body 178px to 128px, and mute,
+solo and the fader value went from three stacked rows to one - and the meter
+went from 11px wide to 18px, taking the width the scale had been using. It is
+the thing you are meant to be reading. Rows fold from their header, and a
+folded row builds no strips at all, so folding one is cheaper as well as
+shorter.
+
+**A stub without a `dataset` turns an ordinary DOM write into a harness-only
+crash.** Both the mixer and soak harnesses had a `parentElement` that was a
+bare `{ clientWidth }`, so `section.dataset.folded = ...` threw in the test
+and worked in the browser. Stubs model elements: give them `dataset`,
+`style` and `classList` or they invent failures.
+
+**Two deployment paths fight over port 3333, and the loser fails silently.**
+Once RMEdiy is installed as a logon task there is the installed copy under
+`%LOCALAPPDATA%\Programs\RMEdiy` *and* whatever `dev-up.sh` starts. The
+second one to start cannot bind, so it exits or idles while the first keeps
+answering every endpoint - a restart that looks completely successful and
+serves the previous build. Caught only because `serving-check` compares
+hashes: "the running binary serves app.js 66110811871e but the working tree
+has 6786d84dddb3". `dev-up.sh` now reads the port's owner out of `netstat`,
+resolves its image path, and if that is the installed copy it updates *that*
+binary and restarts the task rather than starting a rival. So "restart the
+server" means one thing however the server was started.
+
+**Never debug without checking which build is running. `./tools/dev-up.sh`.**
+Two long sessions have now been lost to this, and the second was the worse
+one: an entire settings sheet declared broken, when every id matched, every
+handler was written, every function it called existed, and the page simply
+had never loaded any of it. Both failures are silent by construction - the
+server answers every endpoint, the meters move, and the thing you just wrote
+is absent with no error anywhere.
+
+Three copies of the console have to agree and nothing used to compare them:
+`web_static/app.js` on disk, the copy `//go:embed` baked into the running
+binary, and the copy the open browser is executing. `tools/serving-check.mjs`
+hashes all three the way `web.go` does - sha256, first 12 hex - and fails
+naming which pair disagrees. `./tools/dev-up.sh` is the only way the server
+should be restarted: gofmt, vet, `node --check`, build, stop, start, wait for
+health, then run that check, so a restart cannot finish quietly against a
+stale binary.
+
+The browser half is now self-healing. Every websocket frame carries the
+server's asset version in `av`, so a page learns within one frame of
+reconnecting that the binary moved underneath it, and reloads itself -
+`checkBuild` in app.js, guarded by `sessionStorage` so a reload that does not
+fix the mismatch warns once instead of looping. A rebuild therefore refreshes
+every open page by itself. The one case it cannot help is a page cached from
+before `checkBuild` existed: it has no such code, so it needs one last
+ctrl-shift-R, and `cached_pages` is what tells you it is there.
+
+**A `<script>` without `defer` cannot see markup written below it, and an
+`if (el)` guard turns that into silence.** The meter settings sheet was
+declared dead three times before this was found. Every id matched, every
+handler was written, every function they call existed, `node --check` passed,
+the Go tests passed, and the console smoke test painted every view. The
+`<script src="/app.js">` sat on line 490 and `<dialog id="meter-settings">` on
+line 491 - one line below. A classic script runs the instant the parser
+reaches it, so the dialog did not exist yet, `$("#meter-settings")` was null,
+`if (sheet && openSheet)` was false, and the entire binding block - fifteen
+controls, both gear buttons, the Response presets - was skipped without
+throwing anything. Everything else on the page worked, because everything else
+is declared above line 490.
+
+No harness could have caught it: they build their id map from the whole file,
+so document order is invisible to them by construction. `settings-check` now
+lints it directly - if app.js is loaded without `defer` (or as a module) and
+any `id=` appears below the tag, it fails and names them. The tag is now
+`defer` *and* last in the body; keep both.
+
+The diagnosis came from the page itself, which is the other half of the
+lesson. `POST /api/console/error` and `GET /api/console/errors` exist because
+a browser exception was previously invisible from here: the server answers
+every endpoint, the meters keep moving, and "that button does nothing" reads
+identically to an unbound handler, stale code, a CSS fault or a throw. The
+console now reports uncaught errors, unhandled rejections and guarded handler
+failures, plus a one-shot boot probe carrying the gear's real
+`getBoundingClientRect`, computed style and `elementFromPoint` - so a 0x0 or
+covered control is distinguishable from dead code. `reportError("gear-click",
+...)` proving the click arrived is what closed this out.
+
+Two traps in that probe worth keeping in mind: a control on a hidden view
+measures 0x0, which is correct rather than broken; and `showModal()` throws
+`InvalidStateError` on an already-open dialog, which would kill the button
+permanently, so `openTheSheet` closes first.
+
+**A handler nothing ever fires is a handler nothing ever tested.**
+`tools/console-smoke.mjs` stubs `addEventListener` as a no-op and never calls
+`wire()`, so for all its coverage it proved only that the renderers run - not
+that a single control does anything. The meter settings sheet shipped with all
+17 ids matching, every handler written, every function it calls defined, and
+`node --check`, the smoke test, the layout check and the Go tests all green.
+Whether a click reached any of it was simply never asked.
+`tools/settings-check.mjs` records listeners, dispatches real events and
+asserts the model moved: that the gear opens the dialog, that each of the 15
+controls changes `meterOpts` or `state`, that choosing a Response preset both
+applies all five numbers and survives the `syncOptForm()` rewrite that follows
+it, that the settings reach `localStorage`, and that Reset restores the
+defaults.
+
+**Run the console smoke test after touching `web_static/app.js`.** `node --check`
+proves the file parses and nothing more. An edit that updated four call sites
+but failed to insert the function they called shipped a console that threw
+`ReferenceError: ballistic is not defined` on every animation frame — while
+every Go test passed and every API endpoint answered correctly. The server was
+healthy and the page was dead.
+
+**And `node tools/signalrgb-smoke.mjs` after touching the SignalRGB plugin,**
+for exactly the same reason. The plugin shipped with `GRID`, `vLedNames` and
+`vLedPositions` used in three places and declared in none. It parsed
+perfectly, SignalRGB loaded it and created the subdevice, and then every
+`Render` threw a ReferenceError into a log nobody reads - the symptom was
+"SignalRGB colour sync is not working" with no error anywhere. The smoke test
+stubs `device`, `service` and `XMLHttpRequest`, runs the real lifecycle, and
+asserts a push reaches the right endpoint, that an unchanged canvas does not
+spam, that a dim colour is boosted, and that discovery announces a controller.
+
+`tools/console-smoke.mjs` stubs enough of a browser to load `app.js` for real,
+asserts the identifiers the renderers depend on exist, feeds it the frame
+shapes the server sends (including classic stereo meter keys and a dialect
+mismatch) and paints every view twice, so the ballistics decay path runs too.
+It exits non-zero on any ReferenceError or thrown exception.
+
+`make build`, `make build-win`, `make build-darwin`, `make install` are in the
+Makefile. CGO is required (rtmidi). `go.mod` requires Go 1.26.8, fetched
+automatically under `GOTOOLCHAIN=auto`.
+
+### Running a disposable instance
+
+Never test against the repo's own `config.yaml` — RMEdiy rewrites it when the
+console saves. Copy the binary and a modified config into a scratch directory:
+
+```bash
+mkdir -p .tmp/smoke && cp .tmp/rmediy.exe .tmp/smoke/
+sed -e 's/port: 3333/port: 3344/' -e 's/enabled: false/enabled: true/' config.yaml > .tmp/smoke/config.yaml
+(cd .tmp/smoke && ./rmediy.exe -headless > run.log 2>&1 &)
+```
+
+Background it in its own subshell and give it a few seconds; the process blocks
+on a signal, so do not wait on it from the same shell call.
+
+### Driving the OSC path without TotalMix
+
+This is how the meter pipeline was verified. It sends OSC to the port RMEdiy
+listens on, exactly as TotalMix would.
+
+```python
+import socket, struct
+
+def padded(b):
+    b += b'\x00'
+    while len(b) % 4:
+        b += b'\x00'
+    return b
+
+def osc(addr, *args):
+    out = padded(addr.encode())
+    out += padded((',' + ''.join(
+        'f' if isinstance(a, float) else 's' if isinstance(a, str) else 'i'
+        for a in args)).encode())
+    for a in args:
+        if isinstance(a, float):
+            out += struct.pack('>f', a)
+        elif isinstance(a, str):
+            out += padded(a.encode())
+        else:
+            out += struct.pack('>i', a)
+    return out
+
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+dest = ('127.0.0.1', 9002)          # totalmix.listen_port
+for packet in [
+    osc('/status/device', 'Fireface UFX+'),
+    osc('/level/in/0', -22.5),
+    osc('/level/out/0', -0.1),
+    osc('/input/0/fader', -12.0),
+    osc('/input/0/mute', 1),
+]:
+    s.sendto(packet, dest)
+```
+
+Then read it back:
+
+```bash
+curl http://localhost:3344/api/totalmix/meters    # {"in/0":-22.5,"out/0":-0.1}
+curl http://localhost:3344/api/totalmix/status    # online:true, device:"Fireface UFX+"
+curl http://localhost:3344/api/totalmix/channels
+```
+
+A raw websocket client (handshake, frame parsing, no dependencies) was used to
+confirm the push path: on connect it receives a `status`/`channels`/`adi`/`meters`
+snapshot, then live `meters` frames as OSC arrives, and a `status` frame when the
+watchdog flips `online`. If you need it again, the handshake is a plain
+`GET /ws` with `Upgrade: websocket`, `Sec-WebSocket-Key: <base64 of 16 random
+bytes>` and `Sec-WebSocket-Version: 13`; the server never masks, so frames are
+`[b1, b2, payload]` with the length in `b2 & 0x7F` (or the next 2 or 8 bytes).
+
+### What the tests cover
+
+21 tests, all fast and hardware-free:
+
+- `bitman_test.go` — SysEx encode/decode round-trips against the documented examples
+- `discovery_test.go` — port-name normalisation, in/out pairing (including the
+  refusal to pair with an unrelated port), model signatures, SysEx reply parsing
+- `totalmix_test.go` — OSC codec, display-string parsing (including `"-1,5 dB"`
+  and `"-oo dB"`), meter-key mapping in both dialects, feedback → channel state,
+  on-demand discovery and its bound, `channel_base`, the empty-argument refusal,
+  dB scaling round-trips, snapshot isolation
+
+---
+
+## 7. Operational notes
+
+- Saving config from the console writes `config.yaml` and reports
+  `restart_required`. MIDI ports, OSC ports and the HTTP bind address are only
+  read at startup.
+- The API key is never returned by `GET /api/config`; it reads as `"configured"`,
+  and sending that value back preserves the existing key.
+- The console remembers the API key and the theme in browser local storage.
+- `device.server.ip: 0.0.0.0` exposes the console on the LAN. Set an API key
+  first.
+- The OSC listener binds all interfaces, so TotalMix can be on another host.
+
+---
+
+## 8. Open work
+
+1. **The DIN MIDI / Mackie Control backend (option 3).** The agreed next feature.
+   It needs: a MIDI backend talking Mackie Control over the interface's DIN
+   ports, bank tracking (Mackie is 8 channels per bank, so full state means
+   paging), meter decoding from channel-pressure messages, CC7 on channel 1 for
+   main volume while the host is asleep, and a mode where feedback stopping
+   switches RMEdiy from OSC to volume-only. Use a class-compliant USB-MIDI
+   interface; cheap unbranded cables drop SysEx and running-status bytes.
+   Unverified: whether the unit treats a sleeping USB host as "offline" and so
+   re-enables stand-alone MIDI.
+2. **Confirm the inferred Global OSC addresses** — pan scaling especially — with
+   Protokol or TMKeyControl's OSC monitor, and fix `totalmix.go` if they differ.
+3. **Channel names from TotalMix.** Channels are currently named "Input 3" and so
+   on. If TotalMix reports the user's own names, use them.
+4. **Snapshot and workspace control**, plus the `/controlroom` extras (dim, mono,
+   speaker B). Note that loading a snapshot sends no feedback, so shadow state
+   has to be updated optimistically.
+5. **Wake-on-LAN** from RMEdiy itself, so the API can wake a sleeping TotalMix
+   host rather than leaving it to a Home Assistant automation.
+6. **CI**: GitHub Actions running `gofmt -l`, `go vet`, `go test` and
+   `compileall` on the integration.
+7. **`/api/config` validation.** A `PUT` currently trusts the body; a bad channel
+   count or port is only caught at the next start.
+8. **Low Vol Ref** reads back outside its documented −90…−20 dB range, so its
+   scale may not be ÷10 like its neighbours. Check against the device display.
+9. **Classic-mode meter curve.** Classic level messages are normalised 0…1 and
+   are converted with the fader taper, which is inferred rather than documented.
+   Global OSC sends real dB, so this only affects TotalMix 1.96–2.0.
+10. **OIDC / forward auth.** See below; the single shared API key is the only
+    authentication today.
+
+## 9. MADI devices over MIDI — investigation record
+
+RME Premium Line units (ADI-6432, ADI-648, ADI-642, ADI-8 QS, Micstasy, MADI
+Bridge) are remote controlled with a documented SysEx protocol:
+
+```
+F0 00 20 0D <model> <device> <command> ... F7
+```
+
+`00 20 0D` is the manufacturer id, `<model>` is the product (**63h = ADI-6432**,
+64h = ADI-648), `<device>` is 00h–7Eh for one unit or 7Fh to broadcast, `10h`
+requests status, `20h` sets a value and `30h` is a value response. RME embed
+MIDI invisibly in the MADI stream (channel 56 user data), so a converter on the
+far end of a MADI cable appears on a MIDI port of the host interface. On a
+Fireface UFX+ that is **MIDI Port 3 (optical) and Port 4 (coaxial)**.
+
+`madi.go` implements this: `ScanMADI` sweeps every RME-looking port, and
+`ListenMADI` watches without transmitting.
+
+**Result against the live rig (ADI-6432 + UFX+ over USB): nothing found.**
+
+| Attempt | Coverage | Result |
+| --- | --- | --- |
+| Broadcast sweep | models 60h–6Fh, device 7Fh, UFX+ ports 1–4 | no reply |
+| Device id sweep | 6 known models × device ids 00h–7Eh, all 4 ports | no reply (29 s) |
+| Passive listen | all 4 ports, 12 s, nothing transmitted | no SysEx at all |
+
+The probe itself is known-good: the identical mechanism gets a reply from the
+ADI-2 Pro (`F0 00 20 0D 72 07 15 30 …`). A passive listen seeing *nothing* is
+the telling part — if the device were present but answering differently, its
+own status messages would still appear. So the fault is the transport: MIDI
+over MADI is not reaching the driver.
+
+What to check next, in order:
+
+1. Whether RME's own `MIDIRemote.exe` (installed under
+   `Program Files (x86)/RME/MIDIRemote/`) can see the unit. It is the reference
+   implementation; if it cannot, this is not an RMEdiy problem.
+2. Whether MIDI over MADI works at all on the UFX+ **USB** driver. There is an
+   RME forum thread specifically about the port not appearing under USB.
+   A MADI out → MADI in loopback would settle it: send on Port 3/4 and see
+   whether it returns.
+3. Whether the 6432's remote control is enabled, and what its "MIDI Remote
+   offset" (device id) is set to — though the id sweep should have covered any
+   value.
+
+## 10. Multiple devices
+
+`devices.go` holds the registry: one `DeviceEntry` per piece of hardware
+whatever the transport, served at `GET /api/devices` and rendered as the
+console's device rail.
+
+**TotalMix hosts are genuinely plural.** `config.TotalMix` is a
+`TotalMixConfigs` slice with a custom unmarshaller that accepts either shape,
+so every existing config keeps working:
+
+```yaml
+totalmix:              # one device, the original form
+  enabled: true
+
+totalmix:              # several
+  - id: "ufx"
+    port: 7001
+  - id: "booth"
+    port: 7003
+```
+
+A single device marshals back as a mapping, so saving from the console does
+not rewrite a hand-written config into a list. One `TotalMixService` runs per
+enabled host; the unqualified endpoints act on the first, and `?device=<id>`
+selects another (404 for an unknown id). That keeps every existing client and
+the Home Assistant integration working untouched.
+
+**The ADI-2 path is still single-instance.** Its SysEx state lives in package
+globals — `CurrentDeviceStatusMap`, `sysexDeviceBase`, `out`, `adiAvailable`,
+roughly 66 references across nine files — so supporting several means threading
+a device context through all of it, including the terminal UI. The registry is
+already shaped to hold more than one, so that refactor will not change
+`/api/devices` or the rail when it happens. Nobody has needed two ADI-2s yet;
+the work is real but speculative.
+
+## 11. Home Assistant
+
+The integration is local push: it holds `/ws` open and polls once a minute as a
+fallback. Two devices, the ADI-2 and the mixer, plus services for the things
+that should not be entities.
+
+**Entities are built from the server's model, not a bundled copy.** The
+integration used to ship `parameters.json` and derive the display scale from
+the documented increment. That guess was wrong in both directions — a volume of
+−114.5 dB went out as the raw value −114.5 instead of −1145, and a 6 dB EQ gain
+became 12 instead of 60 — so every ADI-2 write from Home Assistant was off.
+`parameters.py` now parses `/api/adi/model` and writes through `/api/adi/value`
+in display units, which puts the scaling in exactly one place. Verified against
+the live device: Line Out volume raw −145 reads −14.5 dB, EQ gain raw 14 reads
+1.4 dB, Q raw 10 reads 1.0.
+
+318 parameters are modelled; 36 are enabled by default. Enabling all of them
+would bury everything else, so only the monitoring groups start on and the rest
+are available from the entity registry or through `rmediy.set_parameter`.
+
+Services cover what would be absurd as entities: `set_parameter`, `set_send`
+(a submix matrix on a UFX+ is tens of thousands of cells), `set_control` for
+any mirrored OSC address, `send_osc`, `scan_madi` and `sample_meter_color`.
+
+## 12. Authorisation coverage
+
+Writes are gated by `requireWrite`. A route audit found three endpoints that
+predated the role system and changed devices with no authentication at all:
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /metercolor/:color` | sets the ADI-2 meter colour |
+| `POST /mcp/command` | puts arbitrary SysEx on the MIDI bus |
+| `POST /set/:channel/:param/:value` | legacy parameter write |
+
+All three are now guarded. `TestMutatingHandlersRefuseAnonymousRequests`
+walks mutating handlers with an anonymous request and asserts 401 or 403 - but
+it does so from a **hand-written slice of 13**, while the router registers
+**19** mutating routes, so the claim that a new endpoint cannot quietly reopen
+the hole was false: four gated routes were untested and an ungated one would
+have sailed through.
+
+`TestEveryMutatingRouteIsGated` closes it properly. It parses the package with
+`go/ast`, finds every `router.POST/PUT/DELETE/PATCH` registration, resolves
+the handler, and asserts its body reaches one of `requireWrite`,
+`requireAPIKey`, `requireRole` or `requireAdmin` - following one level of
+delegation, since several handlers just call another. Adding a route is enough
+to bring it under the check. Three endpoints are exempt in `openByDesign`,
+each with a written reason: the two console diagnostics intakes (a page that
+is failing to boot has no key, and they only write to a bounded in-memory
+ring) and `AuthLogout` (ending your own session cannot require proving you
+have one). Verified against a deliberately ungated route: it fails and names
+it. Reads stay open unless
+`auth.require_auth_for_reads` is set.
+
+**`require_auth_for_reads` was an inert setting, and the websocket was never
+gated at all.** Two separate holes, both invisible, found when Udit asked that
+RMEdiy "not open at all without auth".
+
+`requireRead` existed, was written correctly, was reported back by
+`/api/auth/me` and `/api/config` - and had **zero call sites**. Setting
+`require_auth_for_reads: true` therefore did nothing: every channel name,
+fader, meter and device parameter stayed readable by anyone who could reach
+the port. An inert security setting is worse than an absent one, because it
+answers "is this closed?" with yes.
+
+`hub.go` called nothing from `auth.go`, so `/ws` - which carries the whole
+state stream - was unauthenticated by construction, independently of any
+setting.
+
+Both are now closed by wrapping at *registration* rather than inside each
+handler: `readGate` for fetched endpoints, `readGatePage` for the four a
+browser navigates to, which redirect into `/auth/login` instead of answering
+401 (a bare 401 in the address bar is a dead end - there is no route from it
+to a login). Three routes are exempt with written reasons: `/auth/login`,
+`/auth/callback` and `/api/auth/me`, because gating them makes authenticating
+impossible. Registration-level wrapping is what lets
+`TestEveryReadRouteIsGated` parse the router and prove coverage - 30 routes,
+3 exempt - the same way `TestEveryMutatingRouteIsGated` does for writes.
+
+**The Home Assistant websocket did not send the API key.** `api.py` built
+`self._headers` and passed it to every REST call but not to `ws_connect`.
+That was invisible while `/ws` was open to all; the moment reads are gated the
+upgrade is refused, the integration silently drops to its one-minute poll, and
+the symptom is "Home Assistant is laggy" rather than an auth error. Fixed.
+
+Note that gating reads needs `trusted_networks` to carry loopback if the
+machine itself is to keep working without a login - `127.0.0.1` and `::1`.
+`identify()` returns `Authenticated: true` for a trusted address, which is
+what satisfies `requireRead`.
+
+**Defender quarantines the RMEdiy binary as `Trojan:Win32/Bearfoos.A!ml`,
+and it is this binary, not Go.** Measured rather than assumed: a trivial
+`package main` that prints hello builds fine on the same machine at the same
+moment, and the RMEdiy binary built fine all morning - the code change that
+tipped it over was adding `readGate` to 33 routes. Bisected by restoring the
+pre-`readGate` sources, which build, and restoring the current ones, which do
+not. So the ML score was always marginal and a routine change crossed it; it
+will cross it again.
+
+The reason it scores at all is the feature set: RMEdiy captures the screen
+(`kbinani/screenshot`, for the meter-colour sampler), opens network listeners
+and drives MIDI devices. To a behavioural model that is an infostealer's
+shape.
+
+Symptom: `go build -o` fails with "the file contains a virus or potentially
+unwanted software" naming `a.out.exe` under Go's temp exe directory, while
+`go test` builds and runs normally - so the whole suite stays green while
+nothing deployable can be produced. `go vet`, `gofmt` and every JS harness
+also pass, which makes it look like a working tree.
+
+Do not try to build around it. Changing `GOTMPDIR` or adding `-trimpath` to
+alter the signature is evasion of the user's security software and will be
+refused. Allowing the file, or excluding the install directory, is the user's
+decision; `tools/install.ps1` detects the failure and prints where to do it.
+
+Worth re-running after adding any handler:
+
+```bash
+# list routes whose body mutates a device but never calls requireWrite
+grep -n 'router\.\(GET\|POST\|PUT\)' rmediator.go
+```
+
+## 13. Authentication options
+
+Today: one shared secret in `device.server.api_key`, required on every write,
+with reads open. That is appropriate for a trusted LAN and nothing more.
+
+Two ways to put real identity in front of it, in increasing order of effort:
+
+**Forward auth (recommended with Authelia).** Authelia's usual deployment is as
+a forward-auth endpoint behind nginx, Traefik or Caddy. The proxy authenticates
+and injects `Remote-User`, `Remote-Groups` and `Remote-Email`. RMEdiy would
+trust those headers *only* when the request arrives from a configured proxy
+address, and treat a recognised user as authorised for writes. This is roughly
+a config block and a middleware — small, and it inherits Authelia's 2FA,
+sessions and access-control rules for free. The API key stays alongside it for
+machine clients (Home Assistant, MCP) that cannot do an interactive login.
+
+**Native OIDC relying party.** RMEdiy itself performs the authorization-code
+flow with PKCE against Authelia's OIDC provider, sets a signed session cookie,
+and protects the console and the write endpoints with it. Needs
+`github.com/coreos/go-oidc/v3` plus `golang.org/x/oauth2`, a cookie session, a
+redirect endpoint, and a logout. A few hundred lines. Worth it only if RMEdiy is
+to be exposed without a reverse proxy in front.
+
+Either way the websocket needs attention: it is read-only and unauthenticated
+today. Under forward auth the proxy covers it; under native OIDC it would check
+the session cookie on upgrade. And machine access should stay on bearer tokens
+rather than being forced through an interactive flow.

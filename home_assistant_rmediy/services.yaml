@@ -1,0 +1,127 @@
+send_osc:
+  name: Send OSC
+  description: >-
+    Send a raw OSC message to TotalMix. Note that an address with no arguments
+    is refused: TotalMix reads a bare address as a write of 1.0, not a query.
+  fields:
+    address:
+      name: Address
+      description: OSC address, for example /mix/in/0/52/fader
+      required: true
+      example: "/mix/in/0/52/fader"
+      selector:
+        text:
+    args:
+      name: Arguments
+      description: List of values to send
+      example: "[-6.0]"
+      selector:
+        object:
+
+set_control:
+  name: Set control
+  description: >-
+    Write any OSC address RMEdiy has mirrored from the device. The argument
+    type follows whatever TotalMix last reported for that address, so a plain
+    number works wherever the device expects an integer.
+  fields:
+    address:
+      name: Address
+      description: Any address listed by the console's OSC tab
+      required: true
+      example: "/input/0/mute"
+      selector:
+        text:
+    value:
+      name: Value
+      required: true
+      example: 1
+      selector:
+        text:
+
+set_send:
+  name: Set submix send
+  description: How much of a source channel reaches a destination output pair, in dB.
+  fields:
+    bus:
+      name: Source bus
+      description: in for a hardware input, pb for software playback
+      required: true
+      default: "in"
+      selector:
+        select:
+          options: ["in", "pb"]
+    source:
+      name: Source channel
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 95
+          mode: box
+    destination:
+      name: Destination channel
+      description: The left channel of the output pair
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 95
+          mode: box
+    level:
+      name: Level
+      description: dB. -300 closes the send completely.
+      required: true
+      selector:
+        number:
+          min: -300
+          max: 6
+          step: 0.5
+          unit_of_measurement: dB
+          mode: box
+
+set_parameter:
+  name: Set ADI-2 parameter
+  description: >-
+    Set any ADI-2 parameter by address and index, in display units - dB, Hz or
+    an option index. Useful for parameters whose entity is disabled.
+  fields:
+    address:
+      name: Address
+      description: "0 Input, 3 Line Out, 6 Phones 1/2, 9 Phones 3/4, 12 Device, EQ on 1/2/4/5/7/8/10/11"
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 15
+          mode: box
+    index:
+      name: Parameter index
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 40
+          mode: box
+    value:
+      name: Value
+      description: In display units, for example -24.5 for dB or 1000 for Hz
+      required: true
+      selector:
+        number:
+          min: -300
+          max: 20000
+          step: 0.1
+          mode: box
+
+scan_madi:
+  name: Scan for MADI devices
+  description: >-
+    Query every RME MIDI port for Premium Line devices such as an ADI-6432,
+    including units reachable through MIDI embedded in a MADI stream.
+
+sample_meter_color:
+  name: Sample screen colour
+  description: >-
+    Read the screen's dominant colour once and report which ADI-2 meter colour
+    it maps to, without changing the device.

@@ -1,0 +1,361 @@
+package main
+
+import (
+	"fmt"
+	"sync"
+	"time"
+
+	"gitlab.com/gomidi/midi/v2"
+	"gitlab.com/gomidi/midi/v2/drivers"
+	"k8s.io/klog/v2"
+)
+
+// RME Premium Line devices (ADI-6432, ADI-648, ADI-642, ADI-8 QS, the M
+// series, the MADI Bridge) are remote controlled over MIDI with a documented
+// SysEx protocol:
+//
+//	F0 00 20 0D <model> <device> <command> ... F7
+//
+// 00 20 0D is the manufacturer id, <model> identifies the product, <device> is
+// 00h-7Eh for a specific unit or 7Fh to broadcast, and 10h asks for status.
+// 20h sets a value and 30h is a value response.
+//
+// The transport is the interesting part: RME embed MIDI invisibly into the
+// MADI stream (channel 56's user data), so a converter sitting on the far end
+// of a MADI cable appears on one of the host interface's MIDI ports. On a
+// Fireface UFX+ that is MIDI Port 3 (optical) and Port 4 (coaxial).
+
+const (
+	rmeBroadcastDevice = 0x7F
+	// rmeStatusRequest is what we send; rmeValueResponse is what a device
+	// sends back. Telling them apart matters because a MADI loop echoes our
+	// own queries straight back at us.
+	rmeStatusRequest  = 0x10
+	rmeValueResponse  = 0x30
+	rmeMinReplyLength = 8
+)
+
+// madiModels maps the documented model ids to names. The ids RME publish are
+// 63h for the ADI-6432 and 64h for the ADI-648; the rest of the Premium Line
+// sits around them, so the scan sweeps the block and reports whatever answers
+// rather than pretending to know every id.
+var madiModels = map[byte]string{
+	0x62: "ADI-642",
+	0x63: "ADI-6432",
+	0x64: "ADI-648",
+	0x65: "ADI-8 QS",
+	0x66: "Micstasy",
+	0x67: "MADI Bridge",
+}
+
+func madiModelName(id byte) string {
+	if name, ok := madiModels[id]; ok {
+		return name
+	}
+	return fmt.Sprintf("RME model %#02x", id)
+}
+
+// MADIDevice is one unit that answered a status request.
+type MADIDevice struct {
+	Model     string    `json:"model"`
+	ModelID   int       `json:"model_id"`
+	DeviceID  int       `json:"device_id"`
+	PortName  string    `json:"port_name"`
+	InPort    int       `json:"midi_port_in"`
+	OutPort   int       `json:"midi_port_out"`
+	Reply     string    `json:"reply"`
+	FirstSeen time.Time `json:"first_seen"`
+	// Parameters are the index/value pairs a value response carries. RME have
+	// not published the meaning of each index for every model, so they are
+	// exposed raw rather than guessed at.
+	Parameters map[int]int `json:"parameters,omitempty"`
+}
+
+// MADIScan is the outcome of one sweep.
+type MADIScan struct {
+	Scanned []string     `json:"scanned"`
+	Devices []MADIDevice `json:"devices"`
+	// Busy lists ports that could not be opened. On Windows a MIDI port is
+	// exclusive, so RME's own MIDI Remote holding a port looks exactly like
+	// an empty bus unless we say so.
+	Busy     []string  `json:"busy,omitempty"`
+	Detail   string    `json:"detail"`
+	ScanAt   time.Time `json:"scanned_at"`
+	Duration string    `json:"duration"`
+}
+
+var (
+	lastMADIScan   MADIScan
+	lastMADIScanMu sync.RWMutex
+)
+
+func LastMADIScan() MADIScan {
+	lastMADIScanMu.RLock()
+	defer lastMADIScanMu.RUnlock()
+	return lastMADIScan
+}
+
+// ListenMADI opens every RME-looking MIDI port and reports any SysEx that
+// arrives, without sending anything.
+//
+// This separates two very different failures. If a scan finds nothing but a
+// passive listen sees traffic, the device is there and the query is wrong. If
+// neither sees anything, the transport is not carrying MIDI at all - which on
+// a UFX+ means MIDI over MADI is not reaching the driver.
+func ListenMADI(seconds int) MADIScan {
+	if seconds <= 0 || seconds > 60 {
+		seconds = 10
+	}
+	started := time.Now()
+	scan := MADIScan{ScanAt: started}
+
+	outs := midi.GetOutPorts()
+	outList := make([]MIDIPort, 0, len(outs))
+	for _, port := range outs {
+		outList = append(outList, MIDIPort{Number: port.Number(), Name: port.String()})
+	}
+
+	var mu sync.Mutex
+	var seen []MADIDevice
+	var stops []func()
+
+	for _, in := range midi.GetInPorts() {
+		name := in.String()
+		if !looksLikeRME(name) {
+			continue
+		}
+		if adiAvailable && in.Number() == config.ADI.InPort {
+			continue
+		}
+		port, err := midi.InPort(in.Number())
+		if err != nil {
+			continue
+		}
+		scan.Scanned = append(scan.Scanned, name)
+		portName, portNumber := name, in.Number()
+		stop, err := port.Listen(func(msg []byte, _ int32) {
+			device, ok := parseMADIReply(msg)
+			if !ok {
+				device = MADIDevice{Model: "unrecognised SysEx", Reply: fmt.Sprintf("% X", msg)}
+			}
+			device.PortName = portName
+			device.InPort = portNumber
+			device.FirstSeen = time.Now()
+			mu.Lock()
+			seen = append(seen, device)
+			mu.Unlock()
+		}, drivers.ListenConfig{SysEx: true, SysExBufferSize: 2048})
+		if err != nil {
+			_ = port.Close()
+			continue
+		}
+		stops = append(stops, func() { stop(); _ = port.Close() })
+	}
+
+	time.Sleep(time.Duration(seconds) * time.Second)
+	for _, stop := range stops {
+		stop()
+	}
+
+	mu.Lock()
+	scan.Devices = seen
+	mu.Unlock()
+	scan.Duration = time.Since(started).Round(time.Millisecond).String()
+	if len(scan.Devices) == 0 {
+		scan.Detail = fmt.Sprintf("listened on %d port(s) for %ds; no SysEx arrived", len(scan.Scanned), seconds)
+	} else {
+		scan.Detail = fmt.Sprintf("saw %d message(s) while listening", len(scan.Devices))
+	}
+	klog.Infof("MADI listen: %s", scan.Detail)
+	return scan
+}
+
+// ScanMADI sweeps every RME-looking MIDI port for Premium Line devices.
+//
+// It is a write operation in the sense that it puts SysEx on the wire, but
+// 10h only requests status, so nothing is changed on any device that answers.
+func ScanMADI() MADIScan {
+	started := time.Now()
+	scan := MADIScan{ScanAt: started}
+
+	ins := midi.GetInPorts()
+	outs := midi.GetOutPorts()
+	outList := make([]MIDIPort, 0, len(outs))
+	for _, port := range outs {
+		outList = append(outList, MIDIPort{Number: port.Number(), Name: port.String()})
+	}
+
+	for _, in := range ins {
+		name := in.String()
+		if !looksLikeRME(name) {
+			continue
+		}
+		// Skip the port the ADI-2 is already using; it is held open by the
+		// SysEx listener and is not a MADI transport anyway.
+		if adiAvailable && in.Number() == config.ADI.InPort {
+			continue
+		}
+		out, ok := matchingOutPort(name, outList)
+		if !ok {
+			continue
+		}
+		found, err := probeMADIPort(in.Number(), out.Number, name)
+		if err != nil {
+			scan.Busy = append(scan.Busy, fmt.Sprintf("%s (%v)", name, err))
+			continue
+		}
+		scan.Scanned = append(scan.Scanned, name)
+		scan.Devices = append(scan.Devices, found...)
+	}
+
+	scan.Duration = time.Since(started).Round(time.Millisecond).String()
+	busy := ""
+	if len(scan.Busy) > 0 {
+		busy = fmt.Sprintf("; %d port(s) in use by another application, close it and scan again", len(scan.Busy))
+	}
+	switch {
+	case len(scan.Scanned) == 0 && len(scan.Busy) > 0:
+		scan.Detail = "every RME MIDI port is held by another application" + busy
+	case len(scan.Scanned) == 0:
+		scan.Detail = "no RME MIDI ports available to scan"
+	case len(scan.Devices) == 0:
+		scan.Detail = fmt.Sprintf("scanned %d port(s); nothing answered a status request%s", len(scan.Scanned), busy)
+	default:
+		scan.Detail = fmt.Sprintf("found %d device(s)%s", len(scan.Devices), busy)
+	}
+
+	lastMADIScanMu.Lock()
+	lastMADIScan = scan
+	lastMADIScanMu.Unlock()
+	// Finding hardware is worth remembering: a scan is a deliberate act and
+	// the result should outlive a restart.
+	if len(scan.Devices) > 0 {
+		MarkStateDirty()
+	}
+	klog.Infof("MADI scan: %s", scan.Detail)
+	return scan
+}
+
+func probeMADIPort(inPort, outPort int, portName string) ([]MADIDevice, error) {
+	in, err := midi.InPort(inPort)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open input: %w", err)
+	}
+	defer in.Close()
+	out, err := midi.OutPort(outPort)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open output: %w", err)
+	}
+	defer out.Close()
+
+	var mu sync.Mutex
+	found := map[string]MADIDevice{}
+
+	stop, err := in.Listen(func(msg []byte, _ int32) {
+		device, ok := parseMADIReply(msg)
+		if !ok {
+			return
+		}
+		device.PortName = portName
+		device.InPort, device.OutPort = inPort, outPort
+		device.FirstSeen = time.Now()
+		mu.Lock()
+		found[fmt.Sprintf("%d/%d", device.ModelID, device.DeviceID)] = device
+		mu.Unlock()
+	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: 2048})
+	if err != nil {
+		return nil, fmt.Errorf("cannot listen: %w", err)
+	}
+	defer stop()
+
+	send := func(model, device byte) {
+		query := []byte{0xF0, 0x00, 0x20, 0x0D, model, device, rmeStatusRequest, 0xF7}
+		if err := out.Send(query); err == nil {
+			time.Sleep(8 * time.Millisecond)
+		}
+	}
+
+	// Pass one: broadcast to every model in the Premium Line block.
+	for model := byte(0x60); model <= 0x6F; model++ {
+		send(model, rmeBroadcastDevice)
+	}
+
+	// Pass two: sweep device ids for the models we can name. A unit has a
+	// configurable "MIDI Remote offset", and a device that only answers its
+	// own id stays silent on a broadcast - which is exactly the case a
+	// broadcast-only scan misses.
+	for model := range madiModels {
+		for device := byte(0x00); device < rmeBroadcastDevice; device++ {
+			send(model, device)
+		}
+	}
+
+	// Replies arrive asynchronously, so collect after the whole sweep rather
+	// than waiting between queries.
+	time.Sleep(600 * time.Millisecond)
+
+	mu.Lock()
+	defer mu.Unlock()
+	devices := make([]MADIDevice, 0, len(found))
+	for _, device := range found {
+		devices = append(devices, device)
+	}
+	return devices, nil
+}
+
+// parseMADIReply recognises a Premium Line answer and pulls out the model and
+// device ids. The driver may or may not include the F0 framing byte.
+func parseMADIReply(msg []byte) (MADIDevice, bool) {
+	start := 0
+	if len(msg) > 0 && msg[0] == 0xF0 {
+		start = 1
+	}
+	if len(msg) < start+5 {
+		return MADIDevice{}, false
+	}
+	if msg[start] != SysExHeader[0] || msg[start+1] != SysExHeader[1] || msg[start+2] != SysExHeader[2] {
+		return MADIDevice{}, false
+	}
+	model := msg[start+3]
+	// An ADI-2 answering its own id is not a MADI device.
+	if _, isADI := ADIDevices[DeviceID(model)]; isADI {
+		return MADIDevice{}, false
+	}
+	if len(msg) < start+6 {
+		return MADIDevice{}, false
+	}
+	command := msg[start+5]
+	// Reject our own query coming back. A MADI chain can loop the stream, and
+	// an echoed status request is byte-identical to a device that answered -
+	// except for this byte. Without the check every id in the sweep "finds" a
+	// device, which is exactly what a live UFX+ produced.
+	if command == rmeStatusRequest {
+		return MADIDevice{}, false
+	}
+	if command != rmeValueResponse {
+		return MADIDevice{}, false
+	}
+	return MADIDevice{
+		Model:      madiModelName(model),
+		ModelID:    int(model),
+		DeviceID:   int(msg[start+4]),
+		Reply:      fmt.Sprintf("% X", msg),
+		Parameters: parseMADIParameters(msg[start+6:]),
+	}, true
+}
+
+// parseMADIParameters reads the index/value byte pairs that follow the command
+// byte of a value response, stopping at the SysEx terminator.
+func parseMADIParameters(payload []byte) map[int]int {
+	params := map[int]int{}
+	for i := 0; i+1 < len(payload); i += 2 {
+		if payload[i] == 0xF7 {
+			break
+		}
+		params[int(payload[i])] = int(payload[i+1])
+	}
+	if len(params) == 0 {
+		return nil
+	}
+	return params
+}

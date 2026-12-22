@@ -1,0 +1,25 @@
+# Without this, core.autocrlf hands a Windows clone CRLF line endings, and
+# bash refuses a script whose shebang ends "\r" - "bad interpreter". The
+# installers are the files people run first, so that failure would be the
+# first thing anyone saw.
+* text=auto
+
+# Always LF, whatever the platform: these are read by bash, node and Go.
+*.sh      text eol=lf
+*.mjs     text eol=lf
+*.js      text eol=lf
+*.go      text eol=lf
+*.py      text eol=lf
+*.yaml    text eol=lf
+*.yml     text eol=lf
+*.json    text eol=lf
+Makefile  text eol=lf
+
+# PowerShell is happiest with CRLF on Windows and this only ever runs there.
+*.ps1     text eol=crlf
+
+# Never touched.
+*.png     binary
+*.jpg     binary
+*.ods     binary
+*.ico     binary

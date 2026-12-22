@@ -1,0 +1,55 @@
+,Device parameters,,,,,,
+,,,,,,,
+,3 Bytes per parameter,Byte 1:,Bit 6..3,Address 12 (fix for device parameters),,,
+,,,Bit 2..0,Upper 3 bits of Parameter index,,,
+,,Byte 2:,Bit 6..4,Lower 3 bits of Parameter index,,,
+,,,Bit 3..0,Upper 4 bits of Parameter value,,,
+,,Byte 3:,,Lower 7 bits of Parameter value,,,
+,,,,,,,
+,Resulting metrics,Up to 64 parameters,,,,,
+,,11 Bit values 0...2047,,,,,
+,,,,,,,
+,Scaling,Send/Receive all values as increments,,,,,
+,,,,,,,
+Index,Name,Min,Max,Default,Incr.,Device specific,String Values
+1,Mute Line vs.,0,3,1,1,ADI-2 DAC,"OFF, vs. Phones, Toggle Ph/Line, Toggle plugged"
+2,Auto Standby,0,4,0,1,,"OFF, 30min, 1h, 2h, 4h"
+3,DSD Detection,0,1,1,1,,
+4,DSD Filter,0,1,0,1,,"50 kHz, 150 kHz"
+5,DSD Direct (Line),0,1,0,1,"ADI-2 DAC, ADI-2 Pro",
+6,Basic Mode,0,5,0,1,"ADI-2/4, ADI-2 Pro","Auto, AD/DA, USB, Preamp, Dig Thru, DAC"
+7,Digital Out Source,0,1,0,1,"ADI-2/4, ADI-2 Pro","Default, Main Out"
+,,,,,,,
+8,Dual Phones,,,,,"ADI-2/4, ADI-2 Pro",
+9,Bal. TRS Phones Mode,,,,,"ADI-2/4, ADI-2 Pro","OFF, ON, Auto"
+10,Toggle Phones/Line,,,,,"ADI-2/4, ADI-2 Pro","OFF, Ph 1/2, Ph 3/4, 1/2+3/4, all plugged, Line/Digit."
+11,Mute Line vs. PH12,0,1,1,1,"ADI-2/4, ADI-2 Pro",
+12,Mute LIne vs. PH 34,0,1,1,1,"ADI-2/4, ADI-2 Pro",
+,,,,,,,
+15,Clock Source,0,3,0,1,"ADI-2/4, ADI-2 Pro","Auto, INT, AES, SPDIF"
+15,Clock Source,0,3,0,1,ADI-2 DAC,"Auto, INT, SPDIF c, Optical"
+16,Sample Rate,0,9,1,1,display only,
+,,,,,,,
+25,Remap Keys,0,2,2,1,,"OFF, ON, IR-Remote"
+26,VOL (1),0,see Table,see Table,1,,see Tables
+27,I/O (2),0,see Table,see Table,1,,
+28,EQ (3),0,see Table,see Table,1,,
+29,SETUP (4),0,see Table,see Table,1,,
+22,IR 5,0,see Table,see Table,1,"ADI-2/4, ADI-2 Pro",
+23,IR 6,0,see Table,see Table,1,"ADI-2/4, ADI-2 Pro",
+24,IR 7,0,see Table,see Table,1,"ADI-2/4, ADI-2 Pro",
+,,,,,,,
+40,SPDIF Input,0,2,0,1,"ADI-2/4, ADI-2 Pro","Auto, Coax, Optical"
+41,SRC Mode,0,2,2,1,"ADI-2/4, ADI-2 Pro","OFF, AES In, SPDIF In"
+42,SRC Gain dig.,0,2,0,1,"ADI-2/4, ADI-2 Pro","0 dB, -3 dB"
+43,Optical Out Source,0,2,0,1,"ADI-2/4, ADI-2 Pro","SPDIF, ADAT"
+,,,,,,,
+32,Display Mode,0,1,0,1,,"Default, Dark"
+33,Meter Color,0,5,0,1,,"Green, Cyan, Amber, Monochrom, Red, Orange"
+34,Hor. Meter,0,3,0,1,,"Post-FX, Pre-FX, Dual, Post-FX dBu"
+35,AutoDark Mode,0,1,0,1,,
+36,Show Vol. Screen,0,1,1,1,,
+37,Lock UI,0,3,0,1,,"OFF, Remote"", Keys, Keys+Rem."
+,,,,,,,
+,,,,,,,
+,,,,,,,

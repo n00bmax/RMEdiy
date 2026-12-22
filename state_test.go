@@ -1,0 +1,125 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func withStateFile(t *testing.T) func() {
+	t.Helper()
+	old := statePath
+	statePath = filepath.Join(t.TempDir(), "state.json")
+	return func() { statePath = old }
+}
+
+// The console has to be usable while the mixer's host is asleep, so the
+// channel list and names survive a restart and are marked stale until the
+// device confirms them.
+func TestChannelsSurviveARestart(t *testing.T) {
+	defer withStateFile(t)()
+
+	first := testService(TotalMixModeGlobal)
+	first.cfg.ID = "ufx"
+	first.recordOSC("/level/in/4", []interface{}{float32(-20)})
+	first.recordOSC("/input/4/mute", []interface{}{int32(1)})
+	if err := first.SetChannelName(4, "Talkback"); err != nil {
+		t.Fatalf("SetChannelName: %v", err)
+	}
+
+	totalMixesMu.Lock()
+	totalMixes = []*TotalMixService{first}
+	totalMixesMu.Unlock()
+	defer func() {
+		totalMixesMu.Lock()
+		totalMixes = nil
+		totalMixesMu.Unlock()
+	}()
+	PersistNow()
+
+	if _, err := os.Stat(statePath); err != nil {
+		t.Fatalf("no state file written: %v", err)
+	}
+
+	// A fresh service with nothing on the wire still knows the layout.
+	second := testService(TotalMixModeGlobal)
+	second.cfg.ID = "ufx"
+	second.Restore()
+
+	ch, err := second.channel(4)
+	if err != nil {
+		t.Fatalf("restored channel missing: %v", err)
+	}
+	if ch.Name != "Talkback" {
+		t.Errorf("restored name = %q, want Talkback", ch.Name)
+	}
+	if !ch.Custom {
+		t.Error("a user-set name should be marked custom")
+	}
+	if !ch.Mute {
+		t.Error("restored mute state lost")
+	}
+	if status := second.Status(); status["restored"] != true {
+		t.Error("restored state should be flagged until the device replies")
+	}
+}
+
+// Clearing a custom name falls back to the generated one.
+func TestClearingACustomNameRestoresTheDefault(t *testing.T) {
+	defer withStateFile(t)()
+
+	s := testService(TotalMixModeGlobal)
+	if err := s.SetChannelName(2, "Guitar"); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if err := s.SetChannelName(2, ""); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	ch, err := s.channel(2)
+	if err != nil {
+		t.Fatalf("channel: %v", err)
+	}
+	if ch.Name != "Input 3" {
+		t.Errorf("name after clearing = %q, want Input 3", ch.Name)
+	}
+	if ch.Custom {
+		t.Error("cleared name should no longer be custom")
+	}
+}
+
+// A corrupt cache must not stop the server starting.
+func TestUnreadableStateIsIgnored(t *testing.T) {
+	defer withStateFile(t)()
+	if err := os.WriteFile(statePath, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if state := loadState(); len(state.Devices) != 0 {
+		t.Errorf("expected an empty state, got %#v", state.Devices)
+	}
+}
+
+// A channel the meter stream manufactured must not block its saved name.
+//
+// Restore() skips channels that already exist, and the listener used to be
+// started before Restore ran, so TotalMix's level stream had a few
+// milliseconds to create "Output 1", "Output 2" and so on. Each one then
+// permanently blocked the real name from loading, which is why the names
+// kept disappearing across restarts.
+func TestRestoreReplacesAGeneratedName(t *testing.T) {
+	if isGeneratedName("out", 0, "Output 1") != true {
+		t.Fatal(`"Output 1" at out/0 should read as generated`)
+	}
+	if isGeneratedName("out", 0, "Main Monitors") != false {
+		t.Fatal(`"Main Monitors" should not read as generated`)
+	}
+	if isGeneratedName("in", 2, "Input 3") != true {
+		t.Fatal(`"Input 3" at in/2 should read as generated`)
+	}
+	if isGeneratedName("out", 0, "") != true {
+		t.Fatal("an empty name should read as generated")
+	}
+	// And a name that merely looks similar is left alone.
+	if isGeneratedName("out", 0, "Output 1 Left") != false {
+		t.Fatal(`"Output 1 Left" should not read as generated`)
+	}
+}

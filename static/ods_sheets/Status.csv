@@ -1,0 +1,12 @@
+,Status-Message from Device,
+,,
+"The status message is sent in appr. 1 second interval, starting after first receive of at least one valid message (vendor ID and device ID matching).",,
+,,
+,Byte,
+,1..5,"SysEx-Header: 0x00, 0x20, 0x0d, DeviceID, 0x07"
+,6,"Bit 1..0: active output (DAC), for Pro active output of channel 1/2; Bit 3..2: device revision, bit 5..4 active line output, bit 6 Phones 34 active"
+,7..10,"IOStatus1 (4x7=28 bit-word), detailed description follows"
+,11..14,"IOStatus2 (4x7=28 bit-word), detailed description follows"
+,15,"Bit 2..0 current device mode, bit 3 current balanced mode, bit 6..4 DSD decode on outputs"
+,16,Protocol revision (1)
+,17,reserved

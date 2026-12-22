@@ -1,11 +1,10 @@
 package main
 
 import (
-	"time"
-
 	"github.com/gdamore/tcell/v2"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
+	"k8s.io/klog/v2"
 )
 
 func PrepareTUI(app *tview.Application) {
@@ -41,26 +40,19 @@ func PrepareDeviceLayout() *tview.Flex {
 }
 
 func prepSyncRGBButton() *tview.Checkbox {
-	rgbBt := tview.NewCheckbox().SetLabel("Meter Color Sync")
-	SyncRGB()
-	rgbBt.SetChangedFunc(func(checked bool) {
-		if checked {
-			if RGBticker == nil {
-				RGBticker = time.NewTicker(time.Duration(config.Sync.RGB.RefreshRate))
-			} else {
-				RGBticker.Reset(time.Duration(config.Sync.RGB.RefreshRate))
-			}
-			metr := GetFormItemsFromMap(12, 33)
-			metr[0].SetDisabled(true)
-		} else {
-			RGBticker.Stop()
-			metr := GetFormItemsFromMap(12, 33)
-			metr[0].SetDisabled(false)
+	checkbox := tview.NewCheckbox().SetLabel("Meter Colour Sync ")
+	checkbox.SetChecked(rgbSync.Enabled())
+	checkbox.SetChangedFunc(func(checked bool) {
+		// The service owns the loop, so the terminal UI and the web console
+		// drive the same thing and agree on its state.
+		if err := rgbSync.Set(checked); err != nil {
+			klog.ErrorS(err, "could not change meter colour sync")
+			checkbox.SetChecked(rgbSync.Enabled())
 		}
-
 	})
-	return rgbBt
+	return checkbox
 }
+
 func PrepareDeviceLayoutRight() *tview.Flex {
 	centerFormLeft := tview.NewForm()
 	AddFormItemsFromMap(centerFormLeft, 12, 8, 10)

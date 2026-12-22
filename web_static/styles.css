@@ -1,0 +1,1284 @@
+/* RMEdiy console — cyberpunk control surface.
+ *
+ * Discipline over decoration: void-black surfaces, two neon accents carrying
+ * meaning (cyan = signal/active, magenta = output/alternate bus), amber and
+ * red reserved for warning and clip. Glow is spent only on interactive
+ * elements and live data, never on static chrome. Everything is a token so
+ * the whole surface can be retuned from one block.
+ *
+ * No webfonts: this runs on a studio LAN that may be offline, so the type
+ * stack is local. The cyberpunk read comes from case, tracking and tabular
+ * numerals rather than from a downloaded face. */
+
+/* `hidden` must actually hide.
+ *
+ * The UA sheet's `[hidden] { display: none }` is an author-overridable rule,
+ * so any class of ours that sets a display silently beats it: the signal list
+ * is `.lvl { display: grid }`, so `host.hidden = true` changed nothing and the
+ * digital ladders stayed on screen - frozen, because the painter had already
+ * returned early to draw the VU face instead. Three per-class `[hidden]` rules
+ * had been added one at a time as each panel was caught; this covers the rest,
+ * including every panel not written yet. */
+[hidden] { display: none !important; }
+
+/* Strip geometry. The shared ruler has to start exactly where the strip
+   bodies do, so the heights above the body are declared once here and the
+   ruler's pad is calc'd from them - a copied 46px would silently go out of
+   true the first time the header grew. */
+:root {
+  --strip-head-h: 19px;
+  --strip-peak-h: 18px;
+  --strip-body-h: 146px;
+}
+
+:root {
+  color-scheme: dark;
+
+  --void: #04060a;
+  --bg: #070b11;
+  --panel: #0b111a;
+  --panel-2: #0e1621;
+  --sunken: #05080d;
+  --line: #16212f;
+  --line-hot: #22384f;
+
+  --text: #d8e6f2;
+  --text-dim: #7d93aa;
+  --text-faint: #4d6076;
+
+  --neon: #00e5ff;
+  --neon-ink: #00252b;
+  --neon-2: #ff2e88;
+  --ok: #27e67a;
+  --warn: #ffb020;
+  --bad: #ff3b30;
+
+  /* A meter ramp has to stay saturated the whole way across, or the blend
+   * between two hues passes through grey. Green to pink did exactly that -
+   * saturation fell to 0.12 at half scale, which is the washed-out band in
+   * the middle of every bar. Cyan to violet to pink never drops below 0.58. */
+  --meter-low: #00e5ff;
+  --meter-mid: #7a5cff;
+  --meter-high: #ff2e88;
+  --meter-clip: #ff3b30;
+  --meter-track: #070c12;
+  --meter-peak: #ffffff;
+
+  --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas,
+    "Liberation Mono", monospace;
+  --radius: 2px;
+  --glow: 0 0 12px color-mix(in srgb, var(--neon) 45%, transparent);
+  --glow-2: 0 0 12px color-mix(in srgb, var(--neon-2) 45%, transparent);
+}
+
+/* A deliberately restrained light mode. The neons stay semantic but drop to
+ * ink-safe equivalents so the surface is readable in daylight. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --void: #e7ecf2;
+  --bg: #eef2f7;
+  --panel: #ffffff;
+  --panel-2: #f5f8fb;
+  --sunken: #e3e9f0;
+  --line: #cdd8e4;
+  --line-hot: #a9bcd0;
+
+  --text: #0b1420;
+  --text-dim: #44586d;
+  --text-faint: #71859a;
+
+  --neon: #0077a8;
+  --neon-ink: #ffffff;
+  --neon-2: #b3005f;
+  --ok: #0b8a46;
+  --warn: #9a6100;
+  --bad: #c2271d;
+
+  --meter-low: #0077a8;
+  --meter-mid: #5236b8;
+  --meter-high: #c01d6b;
+  --meter-clip: #c2271d;
+  --meter-track: #d7dfe8;
+  --meter-peak: #0b1420;
+  --glow: none;
+  --glow-2: none;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 var(--mono);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Faint grid + scanlines. Purely atmospheric, so it is the first thing to go
+ * under reduced-motion/contrast preferences. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    linear-gradient(transparent 50%, rgba(0, 0, 0, 0.18) 50%) 0 0 / 100% 3px,
+    radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--neon) 6%, transparent), transparent 55%),
+    radial-gradient(circle at 85% 100%, color-mix(in srgb, var(--neon-2) 5%, transparent), transparent 50%);
+  opacity: 0.55;
+}
+:root[data-theme="light"] body::before { display: none; }
+
+main, .topbar { position: relative; z-index: 1; }
+
+h1, h2 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  color: var(--text-dim);
+}
+h1 { color: var(--text); letter-spacing: 0.3em; }
+p { margin: 0; }
+
+/* Bracketed section heads — the cheapest, most legible cyberpunk signal. */
+h2::before { content: "// "; color: var(--neon); }
+
+/* ---------------------------------------------------------------- topbar */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 9px 16px;
+  background: color-mix(in srgb, var(--void) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand p { font-size: 10px; color: var(--text-faint); letter-spacing: 0.1em; }
+/* The RME wordmark is drawn as a mask rather than an <img>, so it takes the
+   theme colour instead of staying a flat blue bitmap, and stays crisp on any
+   display. Alpha comes from the source PNG. */
+.brand .logo {
+  display: block;
+  width: 72px;
+  height: 20px;
+  background: var(--neon);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--neon) 55%, transparent));
+  -webkit-mask: url("/rme-logo.png") no-repeat center / contain;
+  mask: url("/rme-logo.png") no-repeat center / contain;
+}
+:root[data-theme="light"] .brand .logo { filter: none; }
+
+.brand .mark {
+  width: 2px; height: 20px;
+  background: linear-gradient(180deg, var(--neon), var(--neon-2));
+  box-shadow: var(--glow);
+}
+.brand h1 { font-size: 13px; }
+
+.tabs { display: flex; gap: 1px; flex-wrap: wrap; }
+.tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: color 120ms, border-color 120ms, background 120ms;
+}
+.tab:hover { color: var(--text); border-color: var(--line-hot); }
+.tab.is-active {
+  color: var(--neon);
+  border-color: color-mix(in srgb, var(--neon) 55%, transparent);
+  background: color-mix(in srgb, var(--neon) 10%, transparent);
+  box-shadow: inset 0 -2px 0 var(--neon);
+}
+
+.topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
+.link-state {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em;
+  color: var(--text-faint);
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+}
+.link-state .dot { width: 6px; height: 6px; background: var(--text-faint); }
+.link-state[data-state="live"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.link-state[data-state="live"] .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.link-state[data-state="connecting"] { color: var(--warn); }
+.link-state[data-state="connecting"] .dot { background: var(--warn); animation: blink 1s steps(2) infinite; }
+.link-state[data-state="down"] { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.link-state[data-state="down"] .dot { background: var(--bad); }
+@keyframes blink { 50% { opacity: 0.15; } }
+
+/* ---------------------------------------------------------------- shell */
+
+main { padding: 12px; max-width: none; margin: 0; }
+/* The mixer is a width-hungry view: three rows that scroll sideways. Giving
+   it the window's full width is worth more than a centred column. */
+#view-mixer { margin: 0; }
+.view { display: none; }
+.view.is-active { display: block; }
+
+.panel {
+  background: var(--panel);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  /* Clipped corner: the bracket motif, done structurally. */
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+
+  /* The outline is an inset shadow, NOT a border, and that is the whole
+     point. A 1px border is painted in the outermost pixel of the border box,
+     and this clip-path cuts at exactly that edge - so the clip and the border
+     fight over the same pixel row. At a whole-number zoom they tie; at 80%,
+     125%, 150% or on a fractional devicePixelRatio the clip is rasterised
+     with antialiasing and eats the border, which reads as edges that are
+     faded on one side, missing on another, and fine on a third. It looks
+     like a rendering glitch rather than a CSS mistake, which is why it went
+     unexplained for so long.
+
+     An inset shadow is painted inside the padding box, a pixel clear of the
+     clip boundary, so it survives any zoom. The diagonal corners carry no
+     outline either way - that is the motif, not a bug. */
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 12px; }
+
+.tile {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--line-hot);
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.tile header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tile header span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--text-faint); }
+.tile header em {
+  font-style: normal; font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em;
+  padding: 2px 6px; border: 1px solid var(--line-hot); color: var(--text-dim);
+}
+.tile strong { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.tile small { font-size: 10px; color: var(--text-faint); }
+.tile[data-state="good"] { border-left-color: var(--ok); }
+.tile[data-state="good"] header em { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.tile[data-state="warn"] { border-left-color: var(--warn); }
+.tile[data-state="warn"] header em { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.tile[data-state="bad"] { border-left-color: var(--bad); }
+.tile[data-state="bad"] header em { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+
+/* ---------------------------------------------------------------- inputs */
+
+input, select, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px 7px;
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+  outline: 1px solid var(--neon);
+  outline-offset: 1px;
+  box-shadow: var(--glow);
+}
+input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; padding: 0; }
+
+.field { display: inline-flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--text-faint); }
+.field > span { text-transform: uppercase; letter-spacing: 0.14em; }
+.field--key input { width: 160px; }
+.field--check { flex-direction: row; align-items: center; gap: 6px; }
+
+.icon-button {
+  width: 28px; height: 28px; display: grid; place-items: center;
+  background: var(--sunken); border: 1px solid var(--line);
+  color: var(--text-dim); cursor: pointer; font-size: 13px;
+}
+.icon-button:hover { color: var(--neon); border-color: var(--neon); }
+
+.toolbar {
+  display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap;
+  padding: 9px 12px; margin-bottom: 12px;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.spacer { flex: 1; }
+.hint { font-size: 10px; color: var(--text-faint); letter-spacing: 0.04em; }
+
+.segmented { display: inline-flex; background: var(--sunken); border: 1px solid var(--line); }
+.segmented button {
+  appearance: none; border: 0; background: transparent; color: var(--text-dim);
+  font: inherit; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em;
+  padding: 5px 11px; cursor: pointer;
+}
+.segmented button:hover { color: var(--text); }
+.segmented button.is-active { background: color-mix(in srgb, var(--neon) 16%, transparent); color: var(--neon); }
+
+button.chip, .chip {
+  appearance: none; background: var(--sunken); border: 1px solid var(--line);
+  color: var(--text-dim); font: inherit; font-size: 10px;
+  text-transform: uppercase; letter-spacing: 0.12em;
+  padding: 5px 10px; cursor: pointer;
+}
+.chip:hover { color: var(--neon); border-color: var(--neon); }
+.chip.is-on { color: var(--neon); border-color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, transparent); }
+.chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+button.primary {
+  appearance: none; background: var(--neon); color: var(--neon-ink);
+  border: 0; font: inherit; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.14em;
+  padding: 7px 14px; cursor: pointer;
+}
+button.primary:hover { box-shadow: var(--glow); }
+
+/* ------------------------------------------------------------- controls */
+
+/* One parameter: label, control, live readout. */
+.ctl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.ctl:last-child { border-bottom: 0; }
+.ctl-label { font-size: 11px; color: var(--text-dim); letter-spacing: 0.04em; }
+.ctl-value {
+  font-size: 12px; color: var(--neon); text-align: right;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ctl-input { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.ctl-input input[type="range"] { flex: 1; }
+.ctl-input select { flex: 1; min-width: 0; }
+
+/* Toggle switch */
+.toggle {
+  position: relative; width: 38px; height: 18px; flex: none;
+  background: var(--sunken); border: 1px solid var(--line);
+  cursor: pointer; padding: 0;
+}
+.toggle::after {
+  content: ""; position: absolute; top: 1px; left: 1px;
+  width: 14px; height: 14px; background: var(--text-faint);
+  transition: transform 120ms, background 120ms;
+}
+.toggle.is-on { border-color: var(--neon); background: color-mix(in srgb, var(--neon) 18%, transparent); }
+.toggle.is-on::after { transform: translateX(20px); background: var(--neon); box-shadow: var(--glow); }
+.toggle[data-danger].is-on { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 20%, transparent); }
+.toggle[data-danger].is-on::after { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
+
+input[type="range"] {
+  appearance: none; -webkit-appearance: none;
+  width: 100%; height: 18px; padding: 0; background: transparent; border: 0; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px; background: var(--line-hot);
+}
+input[type="range"]::-moz-range-track { height: 2px; background: var(--line-hot); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 10px; height: 16px; margin-top: -7px;
+  background: var(--neon); box-shadow: var(--glow); border: 0;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 10px; height: 16px; background: var(--neon); border: 0; border-radius: 0;
+}
+
+/* Parameter groups */
+.groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.group { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; }
+.group > h2 { margin-bottom: 6px; }
+
+/* ------------------------------------------------------------ EQ section */
+
+.eq-wrap { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
+.eq-canvas-box {
+  background: var(--sunken); border: 1px solid var(--line); padding: 8px;
+  position: relative;
+}
+#eq-curve, .eq-curve { display: block; width: 100%; height: 320px; }
+
+.eq-bands { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.eq-band {
+  background: var(--panel); border: 1px solid var(--line);
+  border-top: 2px solid var(--band, var(--neon));
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 4px;
+}
+.eq-band h3 {
+  margin: 0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em;
+  color: var(--band, var(--neon));
+  display: flex; justify-content: space-between; align-items: center;
+}
+.eq-band .ctl { padding: 3px 0; }
+
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 10px; color: var(--text-faint); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; text-transform: uppercase; letter-spacing: 0.1em; }
+.legend i { width: 14px; height: 2px; background: currentColor; display: inline-block; }
+
+/* ------------------------------------------------------------ channel strips */
+
+/* Laid out like a TotalMix strip: name header, numeric peak, then the fader
+   with a printed dB scale and a segmented meter beside it, then the buttons
+   and the fader value. Dense on purpose - a mixer that shows twelve channels
+   per screen is not a mixer. */
+
+/* A row of strips scrolls sideways rather than wrapping.
+   TotalMix is three fixed rows; wrapping a row into a second line destroys
+   the one thing the layout is for, which is that a bus is a row. */
+.strips {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 62px;
+  gap: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  /* A horizontal scroller ends flush with its last child, so the right-hand
+     strip's border lands on the scroll edge and reads as cut off. A little
+     inline-end padding is rendered at the scroll end and gives it room. */
+  padding-inline-end: 6px;
+  scrollbar-width: thin;
+}
+.strips::-webkit-scrollbar { height: 8px; }
+.strips::-webkit-scrollbar-thumb { background: var(--line-hot); }
+
+.mix-rows { display: flex; flex-direction: column; gap: 7px; }
+.mix-row {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 5px 7px 4px;
+  min-width: 0;
+}
+.mix-row[hidden] { display: none !important; }
+.mix-row-head {
+  margin: 0 0 5px;
+  display: flex; align-items: baseline; gap: 9px;
+  font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--text-dim);
+}
+/* The output row is where the submix is chosen, so it is marked as the one
+   that responds to a click. */
+.mix-row--out { border-color: var(--line-hot); }
+.mix-row--out .strip[data-submixable="1"] { cursor: pointer; }
+.mix-row--out .strip[data-submixable="1"]:hover {
+  border-color: color-mix(in srgb, var(--neon) 55%, var(--line));
+}
+.mix-submix-hint { margin-left: auto; text-transform: none; letter-spacing: 0; }
+
+.strip {
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Bus identity lives in the header bar, the way TotalMix colours its strips. */
+.strip-head {
+  background: color-mix(in srgb, var(--neon) 18%, var(--sunken));
+  border-bottom: 1px solid var(--line);
+  padding: 0 4px;
+  /* Fixed, because the shared ruler offsets itself past the head and the
+     peak readout by a known amount. A header that grew with its content
+     would slide every strip's scale out of true and nothing would say so. */
+  height: var(--strip-head-h);
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+}
+.strip[data-bus="playback"] .strip-head { background: color-mix(in srgb, var(--neon-2) 18%, var(--sunken)); }
+.strip[data-bus="output"]   .strip-head { background: color-mix(in srgb, var(--warn) 18%, var(--sunken)); }
+
+/* A channel TotalMix has coloured keeps its own colour, which is how a rig
+   groups strips - surround inputs one colour, mic pres another. It overrides
+   the bus tint because the user's grouping is the more specific signal. */
+.strip[data-coloured="1"] .strip-head {
+  background: color-mix(in srgb, var(--strip-colour) 30%, var(--sunken));
+  border-bottom-color: color-mix(in srgb, var(--strip-colour) 55%, var(--line));
+}
+.strip[data-coloured="1"] { border-top: 2px solid var(--strip-colour); }
+
+.strip.is-muted .strip-head { background: color-mix(in srgb, var(--bad) 26%, var(--sunken)); }
+
+.strip-name {
+  font-size: 10px; letter-spacing: 0.04em; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.strip-sub { font-size: 9px; color: var(--text-faint); flex: none; }
+
+/* Numeric peak, at the top like TotalMix. */
+.strip-peak {
+  font-size: 10px; text-align: center;
+  height: var(--strip-peak-h); display: grid; place-items: center;
+  color: var(--neon); background: var(--sunken);
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.strip-peak[data-over="1"] { color: #fff; background: var(--meter-clip); }
+
+/* The scale column is gone - it is one sticky ruler for the whole row now -
+   so the body is the meter and the fader, and the meter gets the width the
+   scale was using. At 11px it was a sliver; the meter is the thing you are
+   meant to be reading. */
+.strip-body {
+  display: grid;
+  /* The meter keeps all 18px - it is the thing you are meant to be reading.
+     The fader rail gives up the rest; a vertical range input needs about
+     40px and had been handed sixty. */
+  grid-template-columns: 18px 1fr;
+  gap: 3px;
+  height: var(--strip-body-h);
+  padding: 3px 3px 2px;
+}
+
+/* Segmented meter: the mask cuts it into LED-like bars, which reads far
+   better at a glance than a continuous fill. */
+.strip-meter {
+  position: relative;
+  background: var(--meter-track);
+  box-shadow: 0 0 0 1px var(--line) inset;
+  overflow: hidden;
+  display: flex; gap: 1px; padding: 1px;
+}
+.meter-bar { position: relative; flex: 1; overflow: hidden; }
+.meter-fill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+  background: linear-gradient(to top,
+    var(--meter-low) 0%, var(--meter-low) 52%,
+    var(--meter-mid) 72%, var(--meter-high) 88%, var(--meter-clip) 100%);
+  -webkit-mask-image: repeating-linear-gradient(to top, #000 0 3px, transparent 3px 4px);
+  mask-image: repeating-linear-gradient(to top, #000 0 3px, transparent 3px 4px);
+}
+.meter-peak {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: var(--meter-peak); opacity: 0;
+}
+.strip-meter.is-clipped { box-shadow: 0 0 0 1px var(--meter-clip) inset; }
+
+/* The printed scale, positioned with the same taper as the meter so the
+   numbers line up with the bar. */
+.strip-scale { position: relative; }
+.strip-scale span {
+  position: absolute; right: 0; transform: translateY(50%);
+  font-size: 8px; color: var(--text-faint); line-height: 1;
+}
+.strip-scale i {
+  position: absolute; right: 0; width: 4px; height: 1px;
+  background: var(--line-hot);
+}
+
+.fader-rail { position: relative; display: grid; place-items: center; }
+.fader { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 100%; cursor: ns-resize; }
+.fader::-webkit-slider-runnable-track { width: 3px; background: var(--line-hot); }
+.fader::-webkit-slider-thumb {
+  width: 20px; height: 10px; margin-left: -9px;
+  background: linear-gradient(180deg, #dfe8f2, #8ea2b8);
+  border: 1px solid var(--void); border-radius: 1px;
+}
+.fader::-moz-range-track { width: 3px; background: var(--line-hot); }
+.fader::-moz-range-thumb {
+  width: 20px; height: 10px; border-radius: 1px;
+  background: linear-gradient(180deg, #dfe8f2, #8ea2b8); border: 1px solid var(--void);
+}
+
+/* Mute, solo and the fader value were three stacked rows for three small
+   things. One row. */
+.strip-foot {
+  display: grid; grid-template-columns: auto 1fr; align-items: stretch; gap: 1px;
+  border-top: 1px solid var(--line);
+}
+.strip-readout {
+  font-size: 10px; text-align: center; color: var(--text);
+  background: var(--sunken); padding: 3px 0;
+  font-variant-numeric: tabular-nums;
+  display: grid; place-items: center;
+}
+.strip-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; }
+.strip-buttons button {
+  appearance: none; border: 0; background: var(--sunken);
+  color: var(--text-faint); font: inherit; font-size: 9px; font-weight: 700;
+  letter-spacing: 0.08em; padding: 2px 3px; cursor: pointer;
+}
+.strip-buttons button:hover { color: var(--text); background: var(--panel-2); }
+.strip-buttons button.is-on[data-control="mute"] { background: var(--bad); color: #fff; }
+.strip-buttons button.is-on[data-control="solo"] { background: var(--warn); color: #140d00; }
+.strip-pan { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; padding: 3px 5px; }
+.strip-pan input { height: 11px; }
+.strip-pan span { font-size: 9px; color: var(--text-faint); min-width: 22px; text-align: right; }
+
+/* --------------------------------------------------------- meter bridge */
+
+.bridge-wrap { background: var(--panel); border: 1px solid var(--line); padding: 10px; overflow-x: auto; }
+.bridge { display: block; width: 100%; height: 360px; }
+
+.empty {
+  padding: 24px; text-align: center; color: var(--text-dim);
+  background: var(--panel); border: 1px dashed var(--line-hot);
+  font-size: 11px; letter-spacing: 0.06em;
+}
+
+/* --------------------------------------------------------------- tables */
+
+.rows { width: 100%; border-collapse: collapse; font-size: 11px; }
+.rows th {
+  text-align: left; font-weight: 600; font-size: 10px;
+  text-transform: uppercase; letter-spacing: 0.14em; color: var(--text-faint);
+  border-bottom: 1px solid var(--line); padding: 6px 8px;
+}
+.rows td { padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.rows tr:hover td { background: color-mix(in srgb, var(--neon) 6%, transparent); }
+.rows .addr { color: var(--neon); }
+.rows .muted { color: var(--text-faint); }
+.scroll { max-height: 520px; overflow: auto; }
+
+/* ---------------------------------------------------------------- setup */
+
+.setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 12px; }
+fieldset {
+  background: var(--panel); border: 1px solid var(--line);
+  padding: 12px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 8px;
+}
+legend {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em;
+  color: var(--neon); padding: 0 6px;
+}
+fieldset label, label.stack {
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 10px; color: var(--text-dim);
+  text-transform: uppercase; letter-spacing: 0.1em;
+}
+fieldset label input, fieldset label select, label.stack input { text-transform: none; letter-spacing: 0; }
+.actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.checklist { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: 11px; }
+.checklist li { margin-bottom: 4px; }
+.checklist strong { color: var(--text); }
+details.panel summary { cursor: pointer; font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--text-dim); }
+details.panel { margin-bottom: 12px; }
+textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
+
+.code {
+  margin: 0; font-size: 11px; line-height: 1.55; color: var(--text-dim);
+  background: var(--sunken); border: 1px solid var(--line); padding: 10px;
+  max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+}
+.code--log { max-height: 300px; white-space: pre; word-break: normal; }
+
+/* ---------------------------------------------------------------- toast */
+
+#toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 14px);
+  background: var(--panel); border: 1px solid var(--neon); color: var(--text);
+  padding: 9px 16px; box-shadow: var(--glow); font-size: 11px;
+  opacity: 0; pointer-events: none; transition: opacity 160ms, transform 160ms;
+  z-index: 50; max-width: min(640px, 92vw); text-align: center;
+  letter-spacing: 0.06em;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast[data-kind="error"] { border-color: var(--bad); color: var(--bad); box-shadow: 0 0 12px color-mix(in srgb, var(--bad) 40%, transparent); }
+
+@media (max-width: 900px) {
+  .eq-wrap { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .topbar-right { width: 100%; }
+  main { padding: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  body::before { background-image: none; }
+}
+
+/* ------------------------------------------------- meter colour sync row */
+
+.sync-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; background: var(--sunken); border: 1px solid var(--line);
+}
+.sync-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--text-dim); }
+.sync-row .arrow { color: var(--text-faint); }
+.swatch {
+  width: 18px; height: 18px; flex: none;
+  border: 1px solid var(--line-hot); background: var(--sunken);
+}
+.swatch[data-live="1"] { box-shadow: 0 0 8px currentColor; }
+
+/* The active meter colour is marked on its own chip, each tinted with the
+   colour it actually sets so the mapping is readable at a glance. */
+#meter-colors .chip::before {
+  content: ""; display: inline-block; width: 8px; height: 8px;
+  margin-right: 6px; vertical-align: -1px; background: var(--swatch, currentColor);
+}
+
+/* --------------------------------------------------------- device rail */
+
+/* One card per physical device. This is the multi-device view: an ADI-2, a
+   TotalMix host and any MADI units found on the MIDI bus all appear here. */
+.device-rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.device-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--line-hot);
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+.device-card .kind {
+  grid-column: 1 / -1;
+  font-size: 9px; text-transform: uppercase; letter-spacing: 0.18em;
+  color: var(--text-faint);
+}
+.device-card .name { font-size: 15px; font-weight: 600; }
+.device-card .state {
+  font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em;
+  padding: 2px 6px; border: 1px solid var(--line-hot); color: var(--text-dim);
+  justify-self: end;
+}
+.device-card .detail { grid-column: 1 / -1; font-size: 10px; color: var(--text-faint); }
+.device-card[data-state="good"] { border-left-color: var(--ok); }
+.device-card[data-state="good"] .state { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.device-card[data-state="warn"] { border-left-color: var(--warn); }
+.device-card[data-state="warn"] .state { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.device-card[data-state="bad"] { border-left-color: var(--bad); }
+.device-card[data-state="bad"] .state { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+
+/* ------------------------------------------------------------- main out */
+
+.over-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+@media (max-width: 1000px) { .over-grid { grid-template-columns: 1fr; } }
+
+.main-out-body { display: flex; gap: 16px; align-items: stretch; }
+.main-out-meter { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.main-out-meter .meter { width: 22px; height: 150px; }
+.meter-scale-label { font-size: 9px; color: var(--text-faint); }
+.main-out-controls { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.big-readout { display: flex; align-items: baseline; gap: 5px; }
+.big-readout span {
+  font-size: 34px; font-weight: 600; letter-spacing: -0.02em; color: var(--neon);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--neon) 40%, transparent);
+}
+.big-readout small { font-size: 11px; color: var(--text-faint); }
+
+/* ------------------------------------------------- level meter (Signal) */
+
+/* Modelled on DigiCheck's Level Meter: one tight row per channel, a shared dB
+   ruler across the top, peak hold and a latching OVER flag. Dense enough that
+   a whole interface fits on screen and you read it by shape, not by numbers. */
+
+.lvl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.lvl {
+  display: grid;
+  grid-template-columns: 62px 1fr 56px 34px;
+  gap: 1px 8px;
+  align-items: center;
+  font-size: 10px;
+}
+
+.lvl-bus {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  padding-bottom: 2px;
+  font-size: 9px; text-transform: uppercase; letter-spacing: 0.18em;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--line);
+}
+.lvl-bus:first-child { margin-top: 0; }
+
+/* The ruler sits in the bar column so its ticks line up with the scale. */
+.lvl-ruler { grid-column: 2 / 3; position: relative; height: 12px; }
+.lvl-ruler span {
+  position: absolute; top: 0; transform: translateX(-50%);
+  color: var(--text-faint); font-size: 9px;
+}
+.lvl-ruler i {
+  position: absolute; top: 10px; width: 1px; height: 3px;
+  background: var(--line-hot);
+}
+
+.lvl-name {
+  color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lvl-track {
+  position: relative; height: 9px;
+  background: var(--meter-track);
+  box-shadow: 0 0 0 1px var(--line) inset;
+  overflow: hidden;
+}
+/* Zone ticks drawn behind the bar, so the scale is readable even at rest. */
+.lvl-track::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(90deg,
+    transparent 0 calc(10% - 1px), color-mix(in srgb, var(--line-hot) 70%, transparent) calc(10% - 1px) 10%);
+}
+.lvl-bar {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+  background: linear-gradient(90deg,
+    var(--meter-low) 0%, var(--meter-low) 55%,
+    var(--meter-mid) 74%, var(--meter-high) 90%, var(--meter-clip) 100%);
+  background-size: calc(100% * var(--full, 1)) 100%;
+}
+.lvl-peak {
+  position: absolute; top: 0; bottom: 0; width: 2px;
+  background: var(--meter-peak); opacity: 0;
+}
+.lvl-db {
+  text-align: right; color: var(--neon);
+  font-variant-numeric: tabular-nums;
+}
+.lvl-over {
+  text-align: center; font-size: 9px; letter-spacing: 0.08em;
+  color: var(--text-faint);
+  border: 1px solid transparent;
+}
+/* The grid has no row wrapper, so the over state is carried on the two cells
+   that show it. */
+.lvl-db[data-over="1"] { color: var(--meter-clip); }
+.lvl-over[data-over="1"] {
+  color: var(--meter-clip);
+  border-color: var(--meter-clip);
+  background: color-mix(in srgb, var(--meter-clip) 15%, transparent);
+}
+.lvl-name[data-silent="1"], .lvl-db[data-silent="1"] { color: var(--text-faint); }
+
+/* ------------------------------------------------------------- identity */
+
+.identity {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 10px; color: var(--text-dim);
+  padding: 4px 8px; border: 1px solid var(--line);
+}
+.identity .role {
+  text-transform: uppercase; letter-spacing: 0.12em; font-size: 9px;
+  padding: 1px 5px; border: 1px solid var(--line-hot); color: var(--text-faint);
+}
+.identity[data-role="admin"] .role { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.identity[data-role="viewer"] .role { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+
+/* Read-only: controls stay visible so state is still readable, but they
+   cannot be operated. */
+body[data-readonly="1"] .ctl-input input,
+body[data-readonly="1"] .ctl-input select,
+body[data-readonly="1"] .ctl-input button,
+body[data-readonly="1"] .strip input,
+body[data-readonly="1"] .strip button,
+body[data-readonly="1"] #main-presets button,
+body[data-readonly="1"] #meter-colors button,
+body[data-readonly="1"] .sync-row button {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+/* ---------------------------------------------------------- submix routing */
+
+/* Picking a submix highlights the sources that feed it and dims the rest,
+   which is how TotalMix shows a routing at a glance. The send level for the
+   selected submix is printed on the strip, so the mixer answers "what does
+   this output actually hear" without opening a matrix. */
+/* With a submix chosen, the two source rows dim everything that is not
+   feeding it. The output row does not dim: those strips are not unrouted
+   sources, they are simply the other outputs. */
+.mix-rows[data-submix="1"] .mix-row:not(.mix-row--out) .strip:not([data-routed="1"]) {
+  opacity: 0.3;
+}
+.mix-rows[data-submix="1"] .strip[data-routed="1"] {
+  border-color: color-mix(in srgb, var(--neon) 60%, var(--line));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--neon) 22%, transparent);
+}
+.strip-send {
+  display: none;
+  font-size: 9px; text-align: center; padding: 2px 0;
+  background: color-mix(in srgb, var(--neon) 16%, var(--sunken));
+  color: var(--neon); border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.strips[data-submix="1"] .strip[data-routed="1"] .strip-send { display: block; }
+
+/* ------------------------------------------------------- device detail */
+
+/* Laid out after RME's MIDI Remote front-panel view: labelled field blocks
+   with lit values, and a channel state grid. The tab is hidden until a card
+   in the rail is clicked. */
+
+.device-card { cursor: pointer; }
+.device-card:hover { border-color: var(--line-hot); background: var(--panel-2); }
+.device-card .name { text-decoration-color: color-mix(in srgb, var(--neon) 50%, transparent); }
+.device-card:hover .name { color: var(--neon); }
+
+.dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+
+.dev-block {
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+}
+.dev-block h3 {
+  margin: 0 0 6px; font-size: 9px; text-transform: uppercase;
+  letter-spacing: 0.18em; color: var(--text-faint);
+}
+.dev-field { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: 11px; }
+.dev-field span { color: var(--text-dim); }
+.dev-field b {
+  font-weight: 500; color: var(--neon);
+  background: color-mix(in srgb, var(--neon) 10%, transparent);
+  padding: 0 5px; min-width: 56px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dev-field b[data-state="good"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.dev-field b[data-state="bad"]  { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.dev-field b[data-state="idle"] { color: var(--text-faint); background: transparent; }
+
+/* The channel state grid, as the MIDI Remote draws it: one lit block per
+   channel. */
+.dev-channels { display: flex; flex-wrap: wrap; gap: 2px; }
+.dev-chan {
+  width: 17px; height: 15px;
+  display: grid; place-items: center;
+  font-size: 8px; line-height: 1;
+  background: var(--meter-track);
+  border: 1px solid var(--line);
+  color: var(--text-faint);
+}
+.dev-chan[data-on="1"] {
+  background: color-mix(in srgb, var(--ok) 55%, var(--sunken));
+  border-color: var(--ok); color: #04120a;
+}
+
+/* Raw parameters: shown as index and value because RME have not published
+   what each index means for this model. Guessing labels would be worse than
+   showing the numbers. */
+.dev-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 3px; }
+.dev-param {
+  background: var(--sunken); border: 1px solid var(--line);
+  padding: 3px 5px; font-size: 10px;
+  display: flex; justify-content: space-between; gap: 4px;
+}
+.dev-param i { font-style: normal; color: var(--text-faint); }
+.dev-param b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dev-param[data-zero="1"] b { color: var(--text-faint); }
+
+/* ---- Capture region picker -------------------------------------------
+ * Choosing a screen region by typing four numbers is guesswork, so the
+ * rectangle sits over a live thumbnail of the actual display. */
+.setup-wide { grid-column: 1 / -1; }
+
+.region-controls {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end;
+  margin: 8px 0 10px;
+}
+.region-controls .field { min-width: 92px; }
+.region-controls .field input { width: 92px; }
+
+/* The stage must be exactly the size of the preview. `.panel` is a flex
+ * column, so an inline-block child still stretches to the full panel width -
+ * which left a wide black strip beside the picture that you could drag the
+ * rectangle into, whereupon it clamped to the screen edge and landed
+ * somewhere you had not pointed at. */
+.region-stage {
+  position: relative; display: block; line-height: 0;
+  width: max-content; max-width: 100%;
+  align-self: flex-start;
+  border: 1px solid var(--line); background: var(--sunken);
+  overflow: hidden; touch-action: none;
+}
+.region-stage img { display: block; max-width: 100%; height: auto; opacity: .85; }
+/* With no preview loaded, the <img> still renders a broken-image icon and
+   its alt text, directly on top of the ::after that says "no preview" - two
+   overlapping explanations of the same emptiness. Hide the image instead;
+   the ::after is the one that reads. */
+.region-stage[data-empty="1"] img { display: none; }
+.region-stage[data-empty="1"]::after {
+  content: "no preview"; position: absolute; inset: 0; display: grid;
+  place-items: center; color: var(--text-dim); font-size: 12px; line-height: 1;
+}
+
+.region-box {
+  position: absolute; box-sizing: border-box; cursor: move;
+  border: 1px solid var(--neon);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55), var(--glow);
+  background: transparent;
+}
+.region-grip {
+  position: absolute; right: -5px; bottom: -5px; width: 11px; height: 11px;
+  background: var(--neon); cursor: nwse-resize; border-radius: 1px;
+}
+
+.segmented button[data-source] { text-transform: uppercase; }
+
+/* ---- Surround ---------------------------------------------------------
+ * Modelled on DigiCheck's surround panel: a polar scope showing where the
+ * energy sits, the channels beside it, and the pair differences below. */
+.surround-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr);
+}
+@media (max-width: 900px) { .surround-grid { grid-template-columns: 1fr; } }
+
+.scope-wrap { position: relative; width: 100%; display: flex; justify-content: center; }
+/* The canvas sets its own CSS width in hidpi(); stretching it to 100% here
+ * turned the round scope into an ellipse. */
+.scope-wrap canvas { display: block; max-width: 100%; }
+
+.balance-list { display: grid; gap: 6px; }
+.balance-row {
+  display: grid; grid-template-columns: 70px 1fr 74px;
+  align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px;
+}
+.balance-row .track {
+  position: relative; height: 8px; background: var(--meter-track);
+  border: 1px solid var(--line);
+}
+.balance-row .track::before {
+  content: ""; position: absolute; left: 50%; top: 0; bottom: 0;
+  width: 1px; background: var(--line-hot);
+}
+.balance-row .pip {
+  position: absolute; top: -2px; width: 3px; height: 12px;
+  background: var(--neon); box-shadow: var(--glow);
+  transform: translateX(-50%);
+}
+.balance-row .val { text-align: right; color: var(--text-dim); }
+
+/* The analogue face of the Main Out meter, shown in place of the ladder. */
+.main-vu { display: block; margin: 0 auto; }
+
+/* The two faces of the signal list.
+ *
+ * Digital is this segmented ladder, reading peak. Analogue hides the list
+ * and paints a wall of needle dials on a canvas instead, so it needs no
+ * rules here. */
+.lvl .lvl-bar {
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
+  mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
+}
+
+/* The VU wall that replaces the signal list in the analogue face. */
+.signal-vu { display: block; width: 100%; }
+
+/* ---------------------------------------------------------------- sheet */
+
+/* The meter settings dialog. A native <dialog> so Escape, focus trapping and
+   the backdrop come from the platform rather than from us. */
+/* Had no rule at all, so "Source" and its segmented control stacked
+   vertically instead of sitting on one line like every sibling row. */
+.source-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.source-row .sync-label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-dim); }
+
+.sheet {
+  width: min(680px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line-hot);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.sheet::backdrop { background: rgba(2, 6, 12, 0.66); backdrop-filter: blur(2px); }
+.sheet-body { display: flex; flex-direction: column; }
+.sheet-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-head h2 { margin: 0; flex: 1; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; }
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px 18px;
+  padding: 16px 14px;
+}
+/* A checkbox row still needs its help text underneath, so the label is a
+   grid rather than the inline row .field--check gives everything else. */
+.sheet-grid .field--check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 8px;
+}
+.sheet-grid .field--check > span { grid-column: 2; }
+.sheet-grid .field--check > small { grid-column: 1 / -1; }
+.sheet-grid small {
+  font-size: 10px; line-height: 1.45;
+  color: var(--text-faint);
+  text-transform: none; letter-spacing: 0;
+}
+.sheet-foot {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--sunken);
+}
+.chip--go { border-color: var(--neon); color: var(--neon); }
+
+/* A stereo strip: two bars in the height one used to have, so a paired row
+   is the same height as a mono row and the list does not jump about. */
+.lvl-side { position: relative; height: 100%; }
+.lvl-track--stereo {
+  display: grid; grid-template-rows: 1fr 1fr; gap: 1px;
+}
+
+/* The stereo badge doubles as the override control, so it has to look
+   clickable and has to read as off when the strip is mono. */
+.lvl-st {
+  margin-left: 5px; padding: 0 3px;
+  font-style: normal; font-size: 8px; letter-spacing: 0.08em;
+  color: var(--text-faint); border: 1px solid var(--line-hot);
+  cursor: pointer; opacity: 0.45;
+}
+.lvl-st.is-on { color: var(--neon-2); border-color: var(--neon-2); opacity: 0.85; }
+.lvl-st:hover { opacity: 1; }
+
+.sheet-section {
+  margin: 0; padding: 12px 14px 0;
+  font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--text-dim);
+  border-top: 1px solid var(--line);
+}
+.sheet-note {
+  margin: 4px 14px 0; font-size: 10px; line-height: 1.5; color: var(--text-faint);
+}
+.sheet-note code { color: var(--neon); }
+
+/* The chosen output. Marked with the second accent so it cannot be confused
+   with the sources lit in --neon that feed it. */
+.strip[data-selected="1"] {
+  border-color: var(--neon-2);
+  box-shadow: 0 0 0 1px var(--neon-2) inset, 0 0 14px color-mix(in srgb, var(--neon-2) 30%, transparent);
+}
+.strip[data-selected="1"] .strip-send { color: var(--neon-2); }
+.mix-row--out .strip[data-submixable="0"] { opacity: 0.45; }
+
+/* The shared ruler. Sticky inside the scroller so it stays put while the
+   strips move, and a grid item so it lines up with the bodies without
+   anyone having to keep a magic offset in step with the header height. */
+.strip-ruler {
+  position: sticky; left: 0; z-index: 2;
+  display: flex; flex-direction: column;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding-right: 5px;
+  width: 30px;
+}
+/* head + its border + peak + its border. */
+.strip-ruler-pad {
+  height: calc(var(--strip-head-h) + var(--strip-peak-h) + 2px);
+  flex: none;
+}
+/* Must match .strip-body's padding exactly, or the printed scale sits out
+   of true against the bars it labels. */
+.strip-ruler .strip-scale { height: var(--strip-body-h); padding: 3px 0 2px; flex: none; }
+/* The ruler is the first column and is narrower than a strip; the auto
+   columns after it are the strips. */
+.strips { grid-template-columns: 30px; }
+
+/* A folded row keeps its header and drops its strips. */
+.mix-fold {
+  appearance: none; border: 0; background: transparent;
+  color: var(--text-dim); font: inherit; font-size: 11px;
+  cursor: pointer; padding: 0 4px 0 0; line-height: 1;
+}
+.mix-fold:hover { color: var(--neon); }
+.mix-row[data-folded="1"] .strips { display: none; }
+.mix-row[data-folded="1"] { padding-bottom: 8px; }
+.mix-row[data-folded="1"] .mix-fold { transform: rotate(-90deg); }
+.mix-row[data-folded="1"] .mix-row-head { margin-bottom: 0; }
+
+/* A build without screen capture. Dimmed rather than removed: the control
+   should still be findable, and say why it cannot be used. */
+.region-controls[data-disabled="1"],
+.region-stage[data-disabled="1"] {
+  opacity: 0.4;
+  pointer-events: none;
+  filter: grayscale(1);
+}
+.no-capture-note {
+  border-left: 2px solid var(--warn, #d8a657);
+  padding: 6px 10px;
+  margin: 8px 0;
+  color: var(--warn, #d8a657);
+  background: color-mix(in srgb, var(--warn, #d8a657) 8%, transparent);
+}
+[data-source="screen"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+/* A signed-in user the provider sent no groups for. Not an error state -
+   the login worked - but it is why the role says viewer. */
+#identity[data-nogroups="1"] #identity-role::after {
+  content: " (no groups)";
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+
+/* Liveness of a push source (SignalRGB). Three states, because "not
+   connected yet" and "was connected and stopped" need different actions. */
+.src-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.src-status .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--muted);
+}
+.src-status[data-state="live"]    { color: var(--ok, #35d07f); }
+.src-status[data-state="stale"]   { color: var(--warn); }
+.src-status[data-state="waiting"] { color: var(--muted); }
+.src-status[data-state="live"] .dot {
+  background: var(--ok, #35d07f);
+  box-shadow: 0 0 6px var(--ok, #35d07f);
+  animation: src-pulse 2s ease-in-out infinite;
+}
+.src-status[data-state="stale"] .dot   { background: var(--warn); }
+.src-status[data-state="waiting"] .dot { background: var(--muted); }
+@keyframes src-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .src-status[data-state="live"] .dot { animation: none; }
+}
+
+/* The "install the plugin" offer, shown only when SignalRGB has never
+   pushed - i.e. when it would actually help. */
+.plugin-install {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--neon-2, var(--neon));
+  background: color-mix(in srgb, var(--neon-2, var(--neon)) 7%, transparent);
+  font-size: 12px;
+}
+.plugin-install span { flex: 1 1 260px; min-width: 0; }

@@ -1,0 +1,388 @@
+/* Does the meter settings sheet actually do anything?
+ *
+ * console-smoke loads app.js and paints every view, but its element stub has
+ * `addEventListener() {}` - a no-op - and it never calls `wire()`. So every
+ * control in the settings sheet was unverified: the ids matched, the handlers
+ * were written, the functions existed, and nothing proved a click reached
+ * them. A sheet whose controls are inert looks exactly like a sheet that is
+ * wired correctly until someone opens it.
+ *
+ * This harness records listeners, fires them, and asserts the model moved.
+ *
+ *   node tools/settings-check.mjs
+ */
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import vm from "node:vm";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..", "web_static");
+const html = readFileSync(join(root, "index.html"), "utf8");
+const source = readFileSync(join(root, "app.js"), "utf8");
+
+const failures = [];
+const PENDING_TOOLBARS = [];
+const fail = (msg) => failures.push(msg);
+
+function makeElement(id = "") {
+  const listeners = new Map();
+  const element = {
+    id,
+    tagName: "DIV",
+    dataset: {},
+    _listeners: listeners,
+    _modalOpens: 0,
+    style: new Proxy({}, { get: () => "", set: () => true }),
+    classList: {
+      _set: new Set(),
+      add(...c) { c.forEach((x) => this._set.add(x)); },
+      remove(...c) { c.forEach((x) => this._set.delete(x)); },
+      toggle(c, on) { on ? this._set.add(c) : this._set.delete(c); },
+      contains(c) { return this._set.has(c); },
+    },
+    textContent: "", innerHTML: "",
+    value: "", checked: false, hidden: false, disabled: false,
+    isConnected: true, children: [], options: [], selectedIndex: 0,
+    clientWidth: 900, clientHeight: 400, width: 900, height: 400,
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener() {},
+    dispatchEvent(ev) {
+      for (const fn of listeners.get(ev.type) || []) fn(ev);
+      return true;
+    },
+    // Model the real contract: showModal() sets .open, and calling it on an
+    // already-open dialog throws InvalidStateError. A stub that merely counts
+    // calls lets a handler "pass" while the dialog never actually opens.
+    open: false,
+    showModal() {
+      if (element.open) {
+        const err = new Error("InvalidStateError");
+        err.name = "InvalidStateError";
+        throw err;
+      }
+      element.open = true;
+      element._modalOpens += 1;
+    },
+    close() { element.open = false; },
+    append() {}, appendChild() {}, remove() {}, insertAdjacentHTML() {},
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => null,
+    focus() {}, blur() {}, scrollIntoView() {}, click() {
+      element.dispatchEvent({ type: "click", target: element });
+    },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 400, right: 900, bottom: 400 }),
+    closest() { return null; },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getContext: () => ctx2d,
+  };
+  element._parent = null;
+  Object.defineProperty(element, "parentElement", {
+    get() {
+      if (!element._parent) {
+        element._parent = { clientWidth: 900, clientHeight: 400, dataset: {}, style: new Proxy({}, { get: () => "", set: () => true }), classList: element.classList };
+      }
+      return element._parent;
+    },
+  });
+  return element;
+}
+
+const ctx2d = new Proxy({}, {
+  get: (_t, k) => {
+    if (k === "measureText") return () => ({ width: 12 });
+    if (k === "canvas") return { width: 900, height: 400 };
+    if (k === "createLinearGradient") return () => ({ addColorStop() {} });
+    return () => {};
+  },
+  set: () => true,
+});
+
+const ids = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+const byId = new Map(ids.map((id) => [id, makeElement(id)]));
+const $ = (id) => byId.get(id);
+
+const HARNESS_BUILD = "aaaabbbbcccc";
+
+function lookup(selector) {
+  if (typeof selector !== "string") return null;
+  const m = selector.match(/^#([A-Za-z0-9_-]+)$/);
+  if (m) return byId.get(m[1]) || null;
+  // app.js reads its own build off its script tag. Give it a versioned one, or
+  // assetVersion comes out "unversioned" and the build check takes its
+  // can't-compare branch - which would make the self-heal test vacuous.
+  if (selector.includes("app.js")) {
+    const el = makeElement();
+    el.src = `http://127.0.0.1:3333/app.js?v=${HARNESS_BUILD}`;
+    return el;
+  }
+  return makeElement();
+}
+
+const store = new Map();
+const session = new Map();
+let reloads = 0;
+const documentStub = {
+  documentElement: makeElement("html"),
+  body: makeElement("body"),
+  activeElement: null,
+  createElement: (tag) => { const el = makeElement(); el.tagName = String(tag).toUpperCase(); return el; },
+  querySelector: lookup,
+  querySelectorAll: () => [],
+  addEventListener() {},
+};
+
+const sandbox = {
+  document: documentStub,
+  window: { addEventListener() {}, devicePixelRatio: 1, matchMedia: () => ({ matches: false, addEventListener() {} }), location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" } },
+  location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/", href: "http://127.0.0.1:3333/", reload: () => { reloads += 1; } },
+  navigator: { userAgent: "settings-check" },
+  sessionStorage: {
+    getItem: (k) => (session.has(k) ? session.get(k) : null),
+    setItem: (k, v) => session.set(k, String(v)),
+    removeItem: (k) => session.delete(k),
+  },
+  localStorage: {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  },
+  performance: { now: () => Date.now() },
+  CSS: { escape: (s) => String(s).replace(/[^\w-]/g, "\\$&") },
+  // vm contexts get no Node globals: without URL, app.js's build sniffer
+  // throws and reports "unknown", which silently skips the self-heal path.
+  URL, URLSearchParams,
+  console,
+  requestAnimationFrame: () => 1,
+  cancelAnimationFrame() {},
+  setTimeout: (fn) => { if (typeof fn === "function") fn(); return 0; },
+  clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+  fetch: async () => ({ ok: true, status: 200, text: async () => "{}" }),
+  WebSocket: class { constructor() { this.readyState = 0; } addEventListener() {} close() {} send() {} },
+  getComputedStyle: () => ({ getPropertyValue: () => "#00e5ff" }),
+};
+sandbox.globalThis = sandbox;
+sandbox.window.document = documentStub;
+const context = vm.createContext(sandbox);
+
+const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC_PRESETS",
+  "BALLISTIC_DEFAULTS", "loadMeterOpts", "saveMeterOpts", "METER_OPTS_KEY",
+  "checkBuild", "assetVersion", "BUILD_KEY"];
+const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
+
+try {
+  vm.runInContext(source + epilogue, context, { filename: "app.js" });
+} catch (error) {
+  console.error("loading app.js failed:", error);
+  process.exit(1);
+}
+
+/* 0. Document order. The harness builds its id map from the whole file, so it
+ *    cannot see this by construction - and neither can the browser tell you,
+ *    because a null lookup inside `if (el)` throws nothing. A plain <script>
+ *    runs the instant the parser reaches it, so every element below it is
+ *    absent when the script queries the DOM. The settings dialog sat one line
+ *    below the script tag and its entire binding block was skipped in silence.
+ */
+{
+  const tag = html.match(/<script\b[^>]*\bsrc=["'][^"']*app\.js[^"']*["'][^>]*>/);
+  if (!tag) {
+    fail("no <script src=...app.js> in index.html");
+  } else {
+    const deferred = /\bdefer\b/.test(tag[0]) || /\btype=["']module["']/.test(tag[0]);
+    const below = [...html.slice(html.indexOf(tag[0]) + tag[0].length).matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+    if (!deferred && below.length) {
+      fail(`app.js is loaded without defer and ${below.length} element(s) are declared below it ` +
+           `(${below.slice(0, 5).join(", ")}${below.length > 5 ? ", …" : ""}) - ` +
+           `they will not exist when the script runs, and any \`if (el)\` guard will skip silently`);
+    }
+  }
+}
+if (failures.length) { failures.forEach((f) => console.error("  FAIL " + f)); process.exit(1); }
+
+/* 0b. A segmented toolbar's `is-active` button must match the state default it
+ *     drives, or the control lies: the mixer marked "All rows" active while
+ *     state.bus was "input", so the toolbar claimed three rows and one
+ *     rendered. Nothing throws; the page is simply wrong from the first
+ *     paint, and only a click "fixes" it. */
+const TOOLBARS = [
+  ["bus-filter", "bus"],         // the mixer's three rows
+  ["signal-filter", "signalBus"], // the overview Signal panel
+  ["meter-filter", "meterBus"],   // the Meters tab
+];
+{
+  for (const [id, field] of TOOLBARS) {
+    const block = html.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)</div>`));
+    if (!block) { fail(`toolbar #${id} is not in index.html`); continue; }
+    const active = block[1].match(/<button[^>]*class="[^"]*is-active[^"]*"[^>]*data-bus="([^"]+)"/);
+    if (!active) { fail(`toolbar #${id} marks no button is-active`); continue; }
+    PENDING_TOOLBARS.push([id, field, active[1]]);
+  }
+}
+
+const app = sandbox.__app;
+for (const [id, field, marked] of PENDING_TOOLBARS) {
+  if (app.state[field] !== marked) {
+    fail(`#${id} marks "${marked}" active but state.${field} defaults to ` +
+         `"${app.state[field]}" - the toolbar and the first paint disagree`);
+  }
+}
+for (const name of EXPORTS) {
+  if (app[name] === undefined) fail(`app.js does not export ${name} (renamed or removed?)`);
+}
+if (failures.length) { failures.forEach((f) => console.error("  FAIL " + f)); process.exit(1); }
+
+// A realistic channel set, so buildStrips() has something to build.
+app.state.channels = [
+  { key: "out/0", bus: "out", index: 0, name: "Front L", mute: false, fader: -6 },
+  { key: "out/1", bus: "out", index: 1, name: "Front R", mute: false, fader: -6 },
+  { key: "pb/62", bus: "pb", index: 62, name: "Spotify", mute: false, fader: 0 },
+];
+app.state.channelsByKey = new Map(app.state.channels.map((c) => [c.key, c]));
+app.state.sends = [{ bus: "pb", source: 62, destination: 0, fader: -3 }];
+
+try {
+  app.wire();
+} catch (error) {
+  console.error("  FAIL wire() threw:", error.stack.split("\n").slice(0, 3).join("\n"));
+  process.exit(1);
+}
+
+const fire = (id, type) => {
+  const node = $(id);
+  if (!node) { fail(`#${id} is not in index.html`); return false; }
+  if (!node._listeners.get(type)?.length) { fail(`#${id} has no "${type}" listener - the control is inert`); return false; }
+  node.dispatchEvent({ type, target: node });
+  return true;
+};
+
+/* 1. The gear opens the sheet. */
+for (const opener of ["meter-settings-open", "surround-settings-open"]) {
+  const before = $("meter-settings")._modalOpens;
+  if (fire(opener, "click") && $("meter-settings")._modalOpens === before) {
+    fail(`#${opener} click did not open the sheet`);
+  }
+}
+
+/* 1b. Clicking the gear twice must still open it: a dialog left `open` makes
+ *     showModal() throw InvalidStateError and the button dead forever. */
+{
+  const sheetEl = $("meter-settings");
+  sheetEl.open = true;           // as if a previous open was never closed
+  const before = sheetEl._modalOpens;
+  fire("meter-settings-open", "click");
+  if (sheetEl._modalOpens === before) fail("a second click could not reopen the sheet");
+  if (!sheetEl.open) fail("the sheet is not open after clicking the gear");
+  sheetEl.close();
+}
+
+/* 2. Every control is bound and moves the model. */
+const CASES = [
+  ["opt-orientation", "change", "vertical", () => app.meterOpts.orientation === "vertical"],
+  ["opt-columns", "change", "4", () => app.meterOpts.columns === 4],
+  ["opt-reference", "change", "-20", () => app.meterOpts.reference === -20],
+  ["opt-hold-ms", "change", "3000", () => app.meterOpts.holdMs === 3000],
+  ["opt-floor", "change", "90", () => Math.abs(app.state.meterFloor) === 90],
+  ["opt-lfe-trim", "change", "6", () => app.meterOpts.lfeTrim === 6],
+  ["opt-peak-attack", "change", "5", () => app.meterOpts.peakAttackMs === 5],
+  ["opt-peak-release", "change", "90", () => app.meterOpts.peakReleaseDbS === 90],
+  ["opt-avg-tau", "change", "60", () => app.meterOpts.avgTauMs === 60],
+  ["opt-vu-tau", "change", "150", () => app.meterOpts.vuTauMs === 150],
+  ["opt-peak-fall", "change", "40", () => app.meterOpts.peakFallDbS === 40],
+];
+for (const [id, type, value, ok] of CASES) {
+  const node = $(id);
+  if (!node) { fail(`#${id} is not in index.html`); continue; }
+  node.value = value;
+  if (!fire(id, type)) continue;
+  if (!ok()) fail(`#${id} set to ${value} but the model did not follow`);
+}
+
+const CHECKS = [
+  ["opt-auto-scale", true, () => app.meterOpts.autoScale === true],
+  ["opt-readout", false, () => app.meterOpts.readout === false],
+  ["opt-stereo", false, () => app.meterOpts.stereo === false],
+  ["opt-peak-hold", false, () => app.state.peakHold === false],
+];
+for (const [id, value, ok] of CHECKS) {
+  const node = $(id);
+  if (!node) { fail(`#${id} is not in index.html`); continue; }
+  node.checked = value;
+  if (!fire(id, "change")) continue;
+  if (!ok()) fail(`#${id} toggled to ${value} but the model did not follow`);
+}
+
+/* 3. The Response preset: the whole point of a preset is that choosing it
+ *    sticks. Selecting "fast" must apply all five numbers AND leave the
+ *    select reading "fast" afterwards, because syncOptForm() rewrites it. */
+for (const name of ["fast", "slow", "standard"]) {
+  const node = $("opt-ballistics-preset");
+  node.value = name;
+  if (!fire("opt-ballistics-preset", "change")) break;
+  const preset = app.BALLISTIC_PRESETS[name];
+  const wrong = Object.keys(preset).filter((k) => app.meterOpts[k] !== preset[k]);
+  if (wrong.length) fail(`preset "${name}" did not apply ${wrong.join(", ")}`);
+  if (app.ballisticPresetName() !== name) {
+    fail(`preset "${name}" applied but ballisticPresetName() reports "${app.ballisticPresetName()}"`);
+  }
+  if (node.value !== name) {
+    fail(`preset "${name}" chosen but the select snapped back to "${node.value}"`);
+  }
+}
+
+/* 4. It persists. A setting that resets on reload is not a setting. */
+const raw = store.get(app.METER_OPTS_KEY);
+if (!raw) {
+  fail(`nothing was written to localStorage["${app.METER_OPTS_KEY}"]`);
+} else {
+  const saved = JSON.parse(raw);
+  for (const k of ["peakAttackMs", "vuTauMs", "orientation", "columns", "reference"]) {
+    if (saved[k] === undefined) fail(`localStorage copy is missing ${k}`);
+  }
+}
+
+/* 5. Reset restores the defaults. */
+if (fire("opt-reset", "click")) {
+  const wrong = Object.keys(app.BALLISTIC_DEFAULTS)
+    .filter((k) => app.meterOpts[k] !== app.BALLISTIC_DEFAULTS[k]);
+  if (wrong.length) fail(`reset left ${wrong.join(", ")} at a non-default value`);
+}
+
+/* 6. A page whose build the server has moved past reloads itself - once.
+ *    Without this, rebuilding the binary leaves every open page running the
+ *    old JavaScript and looking perfectly healthy. */
+{
+  reloads = 0;
+  session.clear();
+  if (app.assetVersion !== HARNESS_BUILD) {
+    fail(`app.js read its build as "${app.assetVersion}", expected "${HARNESS_BUILD}" - ` +
+         `the version-sniffing code changed shape`);
+  }
+  app.checkBuild(app.assetVersion);
+  if (reloads !== 0) fail("checkBuild reloaded on a matching build");
+
+  app.checkBuild("deadbeefcafe");
+  if (reloads !== 1) fail(`checkBuild did not reload on a new build (reloads=${reloads})`);
+
+  // Second sighting of the same server build: the reload clearly did not take,
+  // so it must warn rather than spin.
+  app.checkBuild("deadbeefcafe");
+  if (reloads !== 1) fail(`checkBuild reloaded again for the same build - reload loop (reloads=${reloads})`);
+
+  // A different new build is a fresh event and may reload again.
+  app.checkBuild("0123456789ab");
+  if (reloads !== 2) fail("checkBuild ignored a second, different build");
+
+  if (!session.get(app.BUILD_KEY)) fail("checkBuild did not record the build it reloaded for");
+}
+
+if (failures.length) {
+  console.error(`settings check FAILED (${failures.length}):`);
+  failures.forEach((f) => console.error("  - " + f));
+  process.exit(1);
+}
+console.log(`settings check passed: sheet opens, ${CASES.length + CHECKS.length} controls bound, presets stick, settings persist, stale page self-heals`);

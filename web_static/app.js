@@ -1,0 +1,4805 @@
+/* RMEdiy console.
+ *
+ * State arrives over one websocket (/ws) as {type, data, ts} frames; control
+ * goes back over the authenticated REST endpoints. A lost socket costs live
+ * updates, never control.
+ *
+ * Two rendering rules keep this fast with a 190-channel interface:
+ *   - Frames never paint. They mark state dirty; one requestAnimationFrame
+ *     loop paints whichever view is on screen.
+ *   - Controls are built once and then written into. A control the user is
+ *     dragging, or one with a write in flight, is never overwritten by
+ *     incoming feedback.
+ */
+
+const $ = (q, root = document) => root.querySelector(q);
+const $$ = (q, root = document) => Array.from(root.querySelectorAll(q));
+
+const MIN_DB = -65;
+const MAX_DB = 6;
+/* Peak ballistics are defaults, not constants: the hold time is a meter
+ * setting. peakHoldMs() is read per frame rather than captured, so changing
+ * it takes effect on the next paint instead of on the next reload. */
+const PEAK_HOLD_MS_DEFAULT = 1200;
+// Read per frame, so a change takes effect on the next paint.
+const peakFallDbS = () => meterOpts.peakFallDbS;
+const peakHoldMs = () => meterOpts.holdMs;
+
+/* The advanced meter settings, behind the gear on the Signal panel.
+ *
+ * These are display choices, so they live in the browser rather than in
+ * config.yaml - two people watching the same RMEdiy should be able to
+ * disagree about whether their meters are upright. */
+const METER_OPTS_KEY = "rmediy.meterOpts";
+const meterOpts = {
+  orientation: "horizontal", // horizontal | vertical, for digital + dorrough
+  autoScale: false,          // pick the floor from the signal
+  reference: -18,            // 0 VU alignment in dBFS: -14, -18 (EBU), -20 (SMPTE)
+  holdMs: PEAK_HOLD_MS_DEFAULT,
+  columns: 0,                // 0 = fit to width
+  readout: true,             // the numeric dB alongside each meter
+  floor: 60,                 // mirrors state.meterFloor
+  peakHold: true,            // mirrors state.peakHold
+  stereo: true,              // pair channels and show dual meters
+  pairOverrides: {},         // "bus/index" -> "stereo" | "mono"
+  lfeTrim: 10,               // dB added to the LFE before it is displayed
+  foldedRows: [],            // mixer rows collapsed to their header
+
+  /* Ballistics. These were five constants scattered across the file, which
+   * made "the meters feel slow" an argument rather than a setting. The
+   * defaults are the measured ones documented below; changing them changes
+   * what tools/ballistics-check.mjs measures, which is the point. */
+  peakAttackMs: 12,          // digital rise, near-instant
+  peakReleaseDbS: 48,        // digital fall, dB per second
+  avgTauMs: 120,             // Dorrough average, dB-domain
+  vuTauMs: 300,              // true VU integration - 300 ms is the standard
+  peakFallDbS: 22,           // how fast a held peak slides once the hold ends
+};
+
+const BALLISTIC_KEYS = ["peakAttackMs", "peakReleaseDbS", "avgTauMs", "vuTauMs", "peakFallDbS"];
+const BALLISTIC_DEFAULTS = { peakAttackMs: 12, peakReleaseDbS: 48, avgTauMs: 120, vuTauMs: 300, peakFallDbS: 22 };
+
+/* Three named points on the same curve, so "make it quicker" is one click
+ * rather than five numbers the user has to reason about together. */
+const BALLISTIC_PRESETS = {
+  fast:     { peakAttackMs: 5,  peakReleaseDbS: 90, avgTauMs: 60,  vuTauMs: 150, peakFallDbS: 40 },
+  standard: { ...BALLISTIC_DEFAULTS },
+  slow:     { peakAttackMs: 30, peakReleaseDbS: 20, avgTauMs: 300, vuTauMs: 600, peakFallDbS: 10 },
+};
+
+function ballisticPresetName() {
+  for (const [name, preset] of Object.entries(BALLISTIC_PRESETS)) {
+    if (BALLISTIC_KEYS.every((k) => meterOpts[k] === preset[k])) return name;
+  }
+  return "custom";
+}
+
+function loadMeterOpts() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(METER_OPTS_KEY) || "null"); } catch { /* private mode */ }
+  if (saved && typeof saved === "object") {
+    for (const key of Object.keys(meterOpts)) {
+      if (saved[key] === undefined) continue;
+      if (Array.isArray(meterOpts[key])) {
+        if (Array.isArray(saved[key])) meterOpts[key] = saved[key];
+      } else if (typeof saved[key] === typeof meterOpts[key]) {
+        meterOpts[key] = saved[key];
+      }
+    }
+  }
+}
+
+function saveMeterOpts() {
+  // The two that also have a header control live in state; copy them across
+  // so the sheet and the header cannot persist different answers.
+  meterOpts.floor = Math.abs(state.meterFloor || 60);
+  meterOpts.peakHold = !!state.peakHold;
+  try { localStorage.setItem(METER_OPTS_KEY, JSON.stringify(meterOpts)); } catch { /* private mode */ }
+}
+const SAMPLE_RATE = 48000;
+
+const state = {
+  status: null,
+  channels: [],
+  channelsByKey: new Map(),
+  adiModel: null,
+  adiStatus: {},
+  controls: [],
+  devices: [],
+  meters: {},
+  peaks: new Map(),
+  view: "overview",
+  bus: "all",
+  meterBus: "all",
+  meterFloor: 60,
+  meterStyle: "digital",
+  signalBus: "active",
+  submix: null,
+  deviceId: null,
+  signalFloor: -80,
+  sends: [],
+  mainDestination: undefined,
+  peakHold: true,
+  hideIdle: true,
+  search: "",
+  hideSilent: false,
+  adiSection: 3,
+  eqChannel: 3,
+  eqSide: "left",
+  retry: 0,
+  frames: 0,
+  fps: 0,
+  lastMeterAt: 0,
+  dirty: { strips: true, bridge: true, eq: true, adi: true, overview: true },
+  pending: new Set(),
+  identity: null,
+  canWrite: true,
+  madi: null,
+};
+
+/* ---------------------------------------------------------------- helpers */
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => (
+  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function formatDB(db) {
+  if (db === undefined || db === null || Number.isNaN(db)) return "--";
+  if (db <= MIN_DB) return "-∞";
+  return (db > 0 ? "+" : "") + db.toFixed(1);
+}
+
+function formatHz(hz) {
+  if (hz >= 1000) return `${(hz / 1000).toFixed(hz % 1000 === 0 ? 0 : 2)}k`;
+  return `${Math.round(hz)}`;
+}
+
+function formatValue(meta, value) {
+  if (value === undefined || value === null) return "--";
+  if (meta.kind === "enum") {
+    const options = meta.options || [];
+    return options[Math.round(value)] ?? String(value);
+  }
+  if (meta.kind === "toggle") return value ? "ON" : "OFF";
+  if (meta.unit === "Hz") return `${formatHz(value)} Hz`;
+  const decimals = meta.step >= 1 ? 0 : meta.step >= 0.1 ? 1 : 2;
+  const text = value.toFixed(decimals);
+  return meta.unit ? `${text} ${meta.unit}` : text;
+}
+
+function notify(message, kind = "info") {
+  const el = $("#toast");
+  el.textContent = message;
+  el.dataset.kind = kind;
+  el.classList.add("show");
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => el.classList.remove("show"), kind === "error" ? 5200 : 2400);
+}
+
+async function request(path, options = {}) {
+  const key = $("#api-key")?.value.trim() || "";
+  const res = await fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(key ? { "X-RMEdiy-Key": key } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const text = await res.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = { error: text }; }
+  if (!res.ok) throw new Error(body?.error || res.statusText);
+  return body;
+}
+
+async function post(path, payload, label) {
+  try {
+    return await request(path, { method: "POST", body: JSON.stringify(payload) });
+  } catch (err) {
+    notify(`${label}: ${err.message}`, "error");
+    throw err;
+  }
+}
+
+/* Coalesce rapid writes from a dragged control: one request per window, last
+ * value wins, so a fader drag does not become a hundred HTTP calls. */
+const writeTimers = new Map();
+function queueWrite(key, path, payload, label, delay = 40) {
+  state.pending.add(key);
+  clearTimeout(writeTimers.get(key));
+  writeTimers.set(key, setTimeout(async () => {
+    writeTimers.delete(key);
+    try { await post(path, payload, label); } catch { /* reported */ }
+    state.pending.delete(key);
+  }, delay));
+}
+
+/* ---------------------------------------------------------- meter maths */
+
+/* Meter scale.
+ *
+ * A linear dB scale wastes most of the bar on levels nobody cares about: at a
+ * -60 floor, everything from -60 to -20 takes two thirds of the travel and
+ * the musical range is squeezed into the top third. TotalMix and DigiCheck
+ * both taper their scales - compressed at the bottom, open at the top - which
+ * is why their meters look alive. These anchors follow the spacing printed on
+ * TotalMix's own fader scale; values between them are interpolated. */
+const METER_CURVE = [
+  [-90, 0.00], [-60, 0.15], [-50, 0.23], [-40, 0.31], [-30, 0.42],
+  [-20, 0.55], [-12, 0.68], [-6, 0.82], [-3, 0.91], [0, 1.00],
+];
+
+function meterCurve(db) {
+  if (db <= METER_CURVE[0][0]) return 0;
+  if (db >= 0) return 1;
+  for (let i = 1; i < METER_CURVE.length; i += 1) {
+    const [x1, y1] = METER_CURVE[i];
+    if (db <= x1) {
+      const [x0, y0] = METER_CURVE[i - 1];
+      return y0 + ((db - x0) / (x1 - x0)) * (y1 - y0);
+    }
+  }
+  return 1;
+}
+
+/* meterPercent maps dBFS onto the bar, renormalised so the selected floor is
+ * still the bottom of the scale. */
+/* Auto scale: the smallest floor that still contains the quietest channel
+ * carrying signal, so the bars use their full length instead of all bunching
+ * against one end.
+ *
+ * Re-chosen twice a second with a 3 dB deadband, because a floor that
+ * switches on a transient makes every meter on the page jump at once - the
+ * scale moving is far more distracting than a bar being short. */
+const AUTO_FLOORS = [40, 60, 90];
+const AUTO_RECHECK_MS = 500;
+const AUTO_DEADBAND_DB = 3;
+let autoScaleState = { floor: 60, at: -1e9 };
+
+function autoFloor(now) {
+  if (now - autoScaleState.at < AUTO_RECHECK_MS) return autoScaleState.floor;
+  autoScaleState.at = now;
+  const live = Object.values(state.meters).filter((v) => typeof v === "number" && v > -120);
+  if (!live.length) return autoScaleState.floor;
+  // The quietest channel that is doing anything, ignoring the ones sitting
+  // at the very bottom - a muted input should not drag the scale to -90.
+  const loudest = Math.max(...live);
+  const active = live.filter((v) => v > loudest - 60);
+  const quietest = Math.min(...active);
+  const wanted = AUTO_FLOORS.find((f) => quietest > -f + AUTO_DEADBAND_DB)
+    ?? AUTO_FLOORS[AUTO_FLOORS.length - 1];
+  if (wanted !== autoScaleState.floor) {
+    // The strips' printed scale is baked into their markup, so it has to be
+    // reprinted when the floor moves under it.
+    state.dirty.strips = true;
+    buildStrips();
+    // Only widen on demand; narrowing needs the signal to clear the deadband
+    // at the narrower floor too, which the find() above already enforces.
+    autoScaleState.floor = wanted;
+    dorroughTickCache.lo = null;
+  }
+  return autoScaleState.floor;
+}
+
+/* The floor every face reads. One place, so auto scale reaches all of them. */
+function meterFloor(now = performance.now()) {
+  return meterOpts.autoScale ? autoFloor(now) : Math.abs(state.meterFloor || 60);
+}
+
+function meterPercent(db, floor) {
+  if (db === undefined || db === null) return 0;
+  const base = meterCurve(-Math.abs(floor));
+  if (base >= 1) return 0;
+  return clamp(((meterCurve(db) - base) / (1 - base)) * 100, 0, 100);
+}
+
+/* Meter ballistics.
+ *
+ * TotalMix only sends a level when it changes, which on this rig is about ten
+ * times a second. Drawing that directly gives a bar that steps and looks
+ * frozen between updates. Real meters rise instantly and fall at a fixed
+ * rate, so the displayed value is integrated every animation frame and the
+ * motion stays smooth however often the device speaks. */
+/* Peak release.
+ *
+ * Measured from a screen recording with both displays in frame, TotalMix's
+ * own meters have an effective time constant of 453 ms. At 26 dB/s this end
+ * came out at 672 ms - the fall was the dominant lag, not the data rate,
+ * since a 40 dB drop took a second and a half while the data itself arrives
+ * every 250 ms. tools/ballistics-check.mjs keeps this honest. */
+const releaseDbS = () => meterOpts.peakReleaseDbS;
+const peakAttackS = () => meterOpts.peakAttackMs / 1000;
+const displayedLevels = new Map();
+let lastFrameAt = 0;
+
+/* Peak ballistics.
+ *
+ * The rise used to be instantaneous. That is what a sample-accurate PPM does,
+ * but the levels here land only about seven times a second, so an instant
+ * rise meant the bar sat still for five frames and then jumped - the stutter
+ * that reads as lag even though the paint loop is running fine. A real PPM
+ * has an integration time of around 10 ms, so a short attack is the more
+ * faithful behaviour as well as the smoother one: the rise now spreads over
+ * two or three frames instead of landing in one.
+ *
+ * Both edges are time-based, so the shape is the same at any frame rate. */
+function ballistic(key, target, now) {
+  if (target === undefined || target === null) return null;
+  const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
+  const previous = displayedLevels.get(key);
+  if (previous === undefined || dt <= 0) {
+    displayedLevels.set(key, target);
+    return target;
+  }
+  let value;
+  if (target >= previous) {
+    const alpha = 1 - Math.exp(-dt / peakAttackS());
+    value = previous + (target - previous) * alpha;
+    // Stop chasing an asymptote once the gap is inaudible.
+    if (target - value < 0.05) value = target;
+  } else {
+    value = Math.max(target, previous - releaseDbS() * dt);
+  }
+  displayedLevels.set(key, value);
+  return value;
+}
+
+function meterValues(key) {
+  const l = state.meters[`${key}L`];
+  const r = state.meters[`${key}R`];
+  if (l !== undefined || r !== undefined) return [l ?? MIN_DB, r ?? MIN_DB];
+  const mono = state.meters[key];
+  return mono === undefined ? [] : [mono];
+}
+
+function peakFor(key, db, now) {
+  let entry = state.peaks.get(key);
+  if (!entry || db >= entry.db) {
+    entry = { db, since: now };
+    state.peaks.set(key, entry);
+    return db;
+  }
+  const held = now - entry.since;
+  const hold = peakHoldMs();
+  if (held <= hold) return entry.db;
+  const fallen = entry.db - ((held - hold) / 1000) * peakFallDbS();
+  if (fallen <= db) {
+    state.peaks.set(key, { db, since: now });
+    return db;
+  }
+  return fallen;
+}
+
+/* ------------------------------------------------------------ websocket */
+
+function setLink(name, label) {
+  $("#link-state").dataset.state = name;
+  $("#link-label").textContent = label;
+}
+
+let liveSocket = null;
+
+function connect() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(`${proto}//${location.host}/ws`);
+  liveSocket = socket;
+  setLink("connecting", "link");
+
+  socket.addEventListener("open", () => { state.retry = 0; setLink("live", "live"); });
+  socket.addEventListener("message", (event) => {
+    let frame;
+    try { frame = JSON.parse(event.data); } catch { return; }
+    if (frame.av) checkBuild(frame.av);
+    handleFrame(frame);
+  });
+  socket.addEventListener("close", () => {
+    setLink("down", "offline");
+    perf.reconnects += 1;
+    state.retry = Math.min(state.retry + 1, 6);
+    setTimeout(connect, 400 * state.retry);
+  });
+  socket.addEventListener("error", () => socket.close());
+}
+
+/* Reload a page whose code the server has moved on from.
+ *
+ * Rebuilding the binary drops every websocket; the page reconnects to the new
+ * server and keeps running the JavaScript it already has. Nothing about that
+ * looks wrong - the meters keep moving - so a shipped fix reads as no fix, and
+ * a feature added to app.js is simply absent with no error anywhere. Every
+ * frame now carries the server's asset version, so the page can notice.
+ *
+ * Guarded with sessionStorage: if reloading does not change the mismatch
+ * (a proxy serving a cached index.html, say) the page says so once and stops,
+ * rather than reloading in a loop forever. */
+/* Tell the server what the browser threw.
+ *
+ * An exception here is otherwise invisible from the server side: every
+ * endpoint keeps answering and the only symptom is "that button does
+ * nothing", which reads the same as a handler that was never bound, a page on
+ * stale code, or a CSS fault. Reported, it is a stack trace with a line
+ * number - readable at GET /api/console/errors. */
+function reportError(kind, message, source = "", line = 0, column = 0, stack = "") {
+  try {
+    fetch("/api/console/error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        client: perf.client, kind, message: String(message).slice(0, 500),
+        source: String(source).slice(0, 300), line, column,
+        stack: String(stack || "").slice(0, 2000),
+        asset_version: assetVersion,
+      }),
+    }).catch(() => { /* reporting must never itself throw */ });
+  } catch { /* ditto */ }
+}
+
+window.addEventListener("error", (e) => {
+  reportError("error", e.message, e.filename, e.lineno, e.colno, e.error && e.error.stack);
+});
+window.addEventListener("unhandledrejection", (e) => {
+  const r = e.reason;
+  reportError("unhandledrejection", (r && r.message) || r, "", 0, 0, r && r.stack);
+});
+
+/* A click handler that throws is swallowed by the browser with nothing on
+ * screen, so the control simply appears dead. Wrap the ones whose failure
+ * would look like "the UI is broken" rather than "an action failed". */
+function guard(label, fn) {
+  return (...args) => {
+    try { return fn(...args); } catch (err) {
+      reportError("handler", `${label}: ${err && err.message}`, "", 0, 0, err && err.stack);
+      notify(`${label} failed: ${err && err.message}`, "error");
+    }
+  };
+}
+
+const BUILD_KEY = "rmediy.reloadedFor";
+function checkBuild(serverVersion) {
+  if (!serverVersion || serverVersion === assetVersion) return;
+  if (assetVersion === "unversioned" || assetVersion === "unknown") {
+    // Pre-cache-busting markup: it cannot name its own build, so comparing is
+    // meaningless. It is certainly old, though.
+    notify("This page is running cached code. Press ctrl-shift-R.", "error");
+    return;
+  }
+  let tried = null;
+  try { tried = sessionStorage.getItem(BUILD_KEY); } catch { /* private mode */ }
+  if (tried === serverVersion) {
+    notify(`Still on ${assetVersion}; server has ${serverVersion}. Hard-reload (ctrl-shift-R).`, "error");
+    return;
+  }
+  try { sessionStorage.setItem(BUILD_KEY, serverVersion); } catch { /* private mode */ }
+  notify("New build - reloading…");
+  // A plain reload is enough: index.html carries no-cache, so it revalidates
+  // and comes back pointing at the new hashed asset URLs.
+  setTimeout(() => location.reload(), 150);
+}
+
+function handleFrame(frame) {
+  switch (frame.type) {
+    case "status":
+      state.status = frame.data;
+      renderStatus();
+      break;
+    case "channels":
+      setChannels(frame.data || []);
+      break;
+    case "sends":
+      state.sends = frame.data || [];
+      buildSubmixOptions();
+      applySubmixHighlight();
+      if (state.view === "device") renderDevice();
+      break;
+    case "controls":
+      state.controls = frame.data || [];
+      if (state.view === "osc") renderControls();
+      break;
+    case "adi":
+      state.adiStatus = frame.data || {};
+      state.dirty.adi = true;
+      state.dirty.eq = true;
+      if (state.view === "adi") updateADIValues();
+      break;
+    case "meters":
+      state.meters = frame.data || {};
+      state.frames += 1;
+      state.lastMeterAt = performance.now();
+      perf.meterFrames += 1;
+      state.dirty.strips = true;
+      state.dirty.bridge = true;
+      state.dirty.overview = true;
+      break;
+  }
+}
+
+/* --------------------------------------------------------------- status */
+
+function renderStatus() {
+  const s = state.status;
+  if (!s) return;
+  const adi = s.adi || {};
+  const tm = s.totalmix || {};
+  const server = s.server || {};
+
+  renderDeviceRail(adi, tm, server);
+  renderMeterSync(s.meter_sync);
+  renderDeviceQuick();
+  if (s.meter_sync?.source) markSource(s.meter_sync.source);
+
+  $("#brand-sub").textContent = `${adi.name || "NO ADI"} // ${tm.enabled ? (tm.device || tm.name) : "TM OFF"}`;
+  $("#status-json").textContent = JSON.stringify(s, null, 2);
+  $("#mixer-hint").textContent = tm.enabled
+    ? `${state.channels.length} ch // ${tm.mode} osc`
+    : "totalmix disabled";
+}
+
+/* The device rail is the multi-device view, built from /api/devices so it
+ * shows whatever the server actually knows about: an ADI-2, every configured
+ * TotalMix host, and any MADI units found on the MIDI bus. */
+function renderDeviceRail(adi, tm, server) {
+  const cards = (state.devices || []).map((device) => deviceCard({
+    id: device.id,
+    kind: `${device.kind} // ${device.transport}`,
+    name: device.name,
+    state: device.status,
+    level: device.status === "dialect!" ? "warn"
+      : device.online ? "good"
+      : device.status === "absent" ? "" : "bad",
+    detail: device.detail,
+  }));
+
+  const sync = state.status?.meter_sync;
+  cards.push(deviceCard({
+    kind: "RMEdiator // server",
+    name: `:${server.port ?? ""}`,
+    state: state.identity?.role || (server.auth ? "keyed" : "open"),
+    level: state.canWrite ? "good" : "warn",
+    detail: `${server.clients ?? 0} live client(s) // meters ${sync?.enabled ? "syncing" : tmFps()}`,
+  }));
+
+  $("#device-rail").innerHTML = cards.join("");
+  for (const card of $$("#device-rail .device-card")) {
+    if (!card.dataset.device) continue;
+    card.addEventListener("click", () => openDevice(card.dataset.device));
+  }
+}
+
+/* Device detail, laid out after RME's MIDI Remote front-panel view: labelled
+ * field blocks with lit values, then whatever state the device reports. */
+function openDevice(id) {
+  state.deviceId = id;
+  $('.tab[data-view="device"]').hidden = false;
+  switchView("device");
+  renderDevice();
+}
+
+function devField(label, value, level) {
+  return `<div class="dev-field"><span>${esc(label)}</span>` +
+    `<b${level ? ` data-state="${level}"` : ""}>${esc(value)}</b></div>`;
+}
+
+function devBlock(title, body) {
+  return `<div class="dev-block"><h3>${esc(title)}</h3>${body}</div>`;
+}
+
+function renderDevice() {
+  const host = $("#device-detail");
+  const device = (state.devices || []).find((d) => d.id === state.deviceId);
+  if (!device) {
+    host.innerHTML = `<p class="empty">That device is no longer reported.</p>`;
+    $("#device-title").textContent = "";
+    return;
+  }
+  $("#device-title").textContent = `${device.name} // ${device.kind}`;
+
+  const blocks = [devBlock("Identity", [
+    devField("Model", device.model || "--"),
+    devField("Transport", device.transport || "--"),
+    devField("State", device.status, device.online ? "good" : "bad"),
+    devField("Detail", device.detail || "--"),
+  ].join(""))];
+
+  if (device.kind === "totalmix") blocks.push(...totalmixBlocks(device));
+  if (device.kind === "madi") blocks.push(...madiBlocks(device));
+  if (device.kind === "adi2") blocks.push(...adiBlocks());
+
+  host.innerHTML = `<div class="dev-grid">${blocks.join("")}</div>`;
+}
+
+function totalmixBlocks(device) {
+  const extra = device.extra || {};
+  const meters = Object.keys(state.meters).length;
+  const blocks = [devBlock("OSC", [
+    devField("Dialect", extra.observed_mode || extra.mode || "--",
+      extra.mode_mismatch ? "bad" : "good"),
+    devField("Configured", extra.mode || "--"),
+    devField("Send to", `${extra.host || ""}:${extra.port || ""}`),
+    devField("Listen", `:${extra.listen_port || ""}`),
+    devField("Parse errors", String(extra.parse_errors ?? 0),
+      extra.parse_errors ? "bad" : "idle"),
+    devField("Cached", extra.restored ? "yes" : "live", extra.restored ? "idle" : "good"),
+  ].join(""))];
+
+  blocks.push(devBlock("Signal", [
+    devField("Channels", String(state.channels.length)),
+    devField("Metered", String(meters), meters ? "good" : "idle"),
+    devField("Sends", String((state.sends || []).length)),
+    devField("Main out", formatDB(extra.master)),
+  ].join("")));
+
+  const reported = extra.reported || {};
+  if (Object.keys(reported).length) {
+    blocks.push(devBlock("Reported", Object.entries(reported)
+      .map(([k, v]) => devField(k, String(v))).join("")));
+  }
+
+  // Which sources feed the selected submix, as the mixer highlight shows.
+  const destinations = [...new Set((state.sends || []).map((x) => x.destination))].sort((a, b) => a - b);
+  if (destinations.length) {
+    blocks.push(devBlock("Submix destinations", destinations.slice(0, 16).map((d) => {
+      const feeding = (state.sends || []).filter((x) => x.destination === d && x.level > -200).length;
+      const channel = state.channelsByKey.get(`out/${d}`);
+      return devField(channel ? channel.name : `Output ${d + 1}`, `${feeding} src`, feeding ? "good" : "idle");
+    }).join("")));
+  }
+  return blocks;
+}
+
+function adiBlocks() {
+  const adi = state.status?.adi || {};
+  const sync = state.status?.meter_sync || {};
+  return [
+    devBlock("MIDI", [
+      devField("In port", String(adi.midi_port_in ?? "--")),
+      devField("Out port", String(adi.midi_port_out ?? "--")),
+      devField("Status", adi.status_loaded ? "synced" : "waiting", adi.status_loaded ? "good" : "idle"),
+      devField("Parameter sets", String(adi.parameter_sets ?? 0)),
+    ].join("")),
+    devBlock("Meter colour", [
+      devField("Screen sync", sync.enabled ? "on" : "off", sync.enabled ? "good" : "idle"),
+      devField("Detected", sync.detected?.hex || "--"),
+      devField("Maps to", sync.mapped_name || "--"),
+    ].join("")),
+  ];
+}
+
+/* The MADI panel mirrors what RME's MIDI Remote shows, with one honest
+ * difference: RME have not published what each parameter index means for this
+ * model, so the values are shown by index rather than given invented labels.
+ * The channel blocks reflect how many channels the format carries. */
+function madiBlocks(device) {
+  const madi = state.madi?.devices?.find(
+    (d) => `madi-${d.model_id}-${d.device_id}` === device.id) || {};
+  const params = madi.parameters || {};
+  const entries = Object.entries(params).sort((a, b) => Number(a[0]) - Number(b[0]));
+
+  const blocks = [devBlock("Remote", [
+    devField("Model id", `0x${(madi.model_id || 0).toString(16)}`),
+    devField("Device id", String(madi.device_id ?? "--")),
+    devField("MIDI port", madi.port_name || "--"),
+    devField("Last seen", madi.first_seen ? new Date(madi.first_seen).toLocaleTimeString() : "--"),
+    devField("Parameters", String(entries.length), entries.length ? "good" : "idle"),
+  ].join(""))];
+
+  if (entries.length) {
+    blocks.push(`<div class="dev-block" style="grid-column:1/-1">
+      <h3>Reported parameters</h3>
+      <p class="hint" style="margin-bottom:6px">
+        Values as the device returned them. RME have not published the index
+        table for this model, so they are shown by index rather than guessed at.
+      </p>
+      <div class="dev-params">${entries.map(([index, value]) =>
+        `<div class="dev-param" data-zero="${Number(value) ? 0 : 1}">` +
+        `<i>P${String(index).padStart(2, "0")}</i><b>${value}</b></div>`).join("")}</div>
+    </div>`);
+  }
+  return blocks;
+}
+
+function tmFps() {
+  const stale = performance.now() - state.lastMeterAt > 2000;
+  return stale ? "idle" : `${state.fps} fps`;
+}
+
+function deviceCard({ id, kind, name, state: label, level, detail }) {
+  return `
+    <article class="device-card" data-state="${esc(level || "")}" data-device="${esc(id || "")}">
+      <span class="kind">${esc(kind)}</span>
+      <span class="name">${esc(name)}</span>
+      <span class="state">${esc(label)}</span>
+      <span class="detail">${esc(detail)}</span>
+    </article>`;
+}
+
+function setChannels(channels) {
+  state.channels = channels;
+  state.channelsByKey = new Map(channels.map((c) => [c.key, c]));
+  buildStrips();
+  state.dirty.bridge = true;
+  state.dirty.overview = true;
+}
+
+/* ------------------------------------------------------- ADI-2 controls */
+
+/* buildControl renders one parameter as the control its metadata implies:
+ * an enum becomes a select, a 0/1 becomes a switch, anything else becomes a
+ * slider with a numeric readout in real units. */
+function buildControl(meta, opts = {}) {
+  const id = `${meta.address}.${meta.index}`;
+  const row = document.createElement("div");
+  row.className = "ctl";
+  row.dataset.param = id;
+
+  const label = document.createElement("span");
+  label.className = "ctl-label";
+  label.textContent = opts.label ?? meta.name;
+
+  const readout = document.createElement("span");
+  readout.className = "ctl-value";
+  readout.textContent = "--";
+
+  row.append(label, readout);
+
+  const holder = document.createElement("div");
+  holder.className = "ctl-input";
+
+  if (meta.kind === "toggle") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "toggle";
+    if (/mute/i.test(meta.name)) button.dataset.danger = "1";
+    button.addEventListener("click", () => {
+      const next = !button.classList.contains("is-on");
+      button.classList.toggle("is-on", next);
+      readout.textContent = next ? "ON" : "OFF";
+      queueWrite(id, "/api/adi/value", { address: meta.address, index: meta.index, value: next ? 1 : 0 }, meta.name, 0);
+    });
+    holder.append(button);
+    row.append(holder);
+    return { row, meta, kind: "toggle", input: button, readout };
+  }
+
+  if (meta.kind === "enum") {
+    const select = document.createElement("select");
+    (meta.options || []).forEach((option, i) => {
+      const el = document.createElement("option");
+      el.value = String(i);
+      el.textContent = option;
+      select.append(el);
+    });
+    select.addEventListener("change", () => {
+      readout.textContent = select.options[select.selectedIndex]?.textContent ?? "";
+      queueWrite(id, "/api/adi/value", { address: meta.address, index: meta.index, value: Number(select.value) }, meta.name, 0);
+    });
+    holder.append(select);
+    row.append(holder);
+    return { row, meta, kind: "enum", input: select, readout };
+  }
+
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = String(meta.min);
+  slider.max = String(meta.max);
+  slider.step = String(meta.step || 1);
+  slider.addEventListener("input", () => {
+    const value = Number(slider.value);
+    readout.textContent = formatValue(meta, value);
+    queueWrite(id, "/api/adi/value", { address: meta.address, index: meta.index, value }, meta.name);
+    if (meta.role) state.dirty.eq = true;
+  });
+  holder.append(slider);
+  row.append(holder);
+  return { row, meta, kind: "number", input: slider, readout };
+}
+
+const adiControls = new Map();
+
+function rawValue(address, index) {
+  return state.adiStatus?.[String(address)]?.[String(index)];
+}
+
+function displayValue(meta) {
+  const raw = rawValue(meta.address, meta.index);
+  if (raw === undefined || raw === null) return undefined;
+  return meta.scale ? raw / meta.scale : raw;
+}
+
+function buildADISections() {
+  const model = state.adiModel;
+  if (!model) return;
+  const host = $("#adi-section");
+  host.innerHTML = model.sections
+    .filter((s) => s.kind !== "eq")
+    .map((s) => `<button data-address="${s.address}"${s.address === state.adiSection ? ' class="is-active"' : ""}>${esc(s.name)}</button>`)
+    .join("");
+  for (const button of $$("#adi-section button")) {
+    button.addEventListener("click", () => {
+      state.adiSection = Number(button.dataset.address);
+      buildADISections();
+      buildADIGroups();
+    });
+  }
+}
+
+function buildADIGroups() {
+  const model = state.adiModel;
+  const host = $("#adi-groups");
+  host.innerHTML = "";
+  if (!model) return;
+
+  const params = model.params[String(state.adiSection)] || [];
+  const section = model.sections.find((s) => s.address === state.adiSection);
+  const groups = new Map();
+  for (const meta of params) {
+    if (!groups.has(meta.group)) groups.set(meta.group, []);
+    groups.get(meta.group).push(meta);
+  }
+
+  for (const [name, metas] of groups) {
+    const panel = document.createElement("section");
+    panel.className = "group";
+    const heading = document.createElement("h2");
+    heading.textContent = name;
+    panel.append(heading);
+    for (const meta of metas) {
+      const control = buildControl(meta);
+      adiControls.set(`${meta.address}.${meta.index}`, control);
+      panel.append(control.row);
+    }
+    host.append(panel);
+  }
+
+  $("#adi-hint").textContent = section
+    ? `address ${section.address} // ${params.length} parameters${section.eq_left ? ` // eq ${section.eq_left}/${section.eq_right}` : ""}`
+    : "";
+  updateADIValues();
+}
+
+function updateADIValues() {
+  // Builders for the ADI, EQ and overview panels all register here, and each
+  // rebuilds independently. Drop anything whose row has left the document so
+  // the registry cannot grow without bound or write into detached nodes.
+  for (const [id, control] of adiControls) {
+    if (!control.row.isConnected) adiControls.delete(id);
+  }
+  for (const [, control] of adiControls) {
+    if (state.pending.has(`${control.meta.address}.${control.meta.index}`)) continue;
+    const value = displayValue(control.meta);
+    if (value === undefined) { control.readout.textContent = "--"; continue; }
+    control.readout.textContent = formatValue(control.meta, value);
+    if (document.activeElement === control.input) continue;
+    if (control.kind === "toggle") control.input.classList.toggle("is-on", value !== 0);
+    else control.input.value = String(value);
+  }
+  markMeterColour();
+  renderDeviceQuick();
+}
+
+/* ------------------------------------------------------------- EQ curve */
+
+/* Biquad magnitude response, RBJ cookbook. The ADI-2 runs its EQ at the
+ * device sample rate; 48 kHz is close enough for a display curve and keeps
+ * the shape honest where it matters. */
+function biquad(type, freq, gainDB, q) {
+  const A = Math.pow(10, gainDB / 40);
+  const w0 = (2 * Math.PI * freq) / SAMPLE_RATE;
+  const cosw = Math.cos(w0);
+  const sinw = Math.sin(w0);
+  const alpha = sinw / (2 * Math.max(q, 0.05));
+  let b0, b1, b2, a0, a1, a2;
+
+  switch (type) {
+    case "lowshelf": {
+      const s = 2 * Math.sqrt(A) * alpha;
+      b0 = A * ((A + 1) - (A - 1) * cosw + s);
+      b1 = 2 * A * ((A - 1) - (A + 1) * cosw);
+      b2 = A * ((A + 1) - (A - 1) * cosw - s);
+      a0 = (A + 1) + (A - 1) * cosw + s;
+      a1 = -2 * ((A - 1) + (A + 1) * cosw);
+      a2 = (A + 1) + (A - 1) * cosw - s;
+      break;
+    }
+    case "highshelf": {
+      const s = 2 * Math.sqrt(A) * alpha;
+      b0 = A * ((A + 1) + (A - 1) * cosw + s);
+      b1 = -2 * A * ((A - 1) + (A + 1) * cosw);
+      b2 = A * ((A + 1) + (A - 1) * cosw - s);
+      a0 = (A + 1) - (A - 1) * cosw + s;
+      a1 = 2 * ((A - 1) - (A + 1) * cosw);
+      a2 = (A + 1) - (A - 1) * cosw - s;
+      break;
+    }
+    case "highpass":
+      b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2;
+      a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha;
+      break;
+    case "lowpass":
+      b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2;
+      a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha;
+      break;
+    default: // peaking
+      b0 = 1 + alpha * A; b1 = -2 * cosw; b2 = 1 - alpha * A;
+      a0 = 1 + alpha / A; a1 = -2 * cosw; a2 = 1 - alpha / A;
+  }
+  return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
+}
+
+function magnitudeDB(c, freq) {
+  const w = (2 * Math.PI * freq) / SAMPLE_RATE;
+  const cos1 = Math.cos(w), sin1 = Math.sin(w);
+  const cos2 = Math.cos(2 * w), sin2 = Math.sin(2 * w);
+  const nr = c.b0 + c.b1 * cos1 + c.b2 * cos2;
+  const ni = -(c.b1 * sin1 + c.b2 * sin2);
+  const dr = 1 + c.a1 * cos1 + c.a2 * cos2;
+  const di = -(c.a1 * sin1 + c.a2 * sin2);
+  const num = Math.sqrt(nr * nr + ni * ni);
+  const den = Math.sqrt(dr * dr + di * di) || 1e-12;
+  return 20 * Math.log10(num / den);
+}
+
+const BAND_TYPES = ["peaking", "lowshelf", "highpass", "lowpass"];
+const BAND5_TYPES = ["peaking", "highshelf", "lowpass"];
+
+/* eqBands assembles the five bands plus the bass and treble shelves for one
+ * EQ address, in display units, from the model and the live status. */
+function eqBands(address) {
+  const model = state.adiModel;
+  if (!model) return [];
+  const params = model.params[String(address)] || [];
+  const byBand = new Map();
+  for (const meta of params) {
+    if (!meta.band) continue;
+    if (!byBand.has(meta.band)) byBand.set(meta.band, {});
+    byBand.get(meta.band)[meta.role] = meta;
+  }
+
+  const bands = [];
+  for (const [band, roles] of [...byBand].sort((a, b) => a[0] - b[0])) {
+    const gain = roles.gain ? displayValue(roles.gain) : 0;
+    const freq = roles.freq ? displayValue(roles.freq) : undefined;
+    const q = roles.q ? displayValue(roles.q) : 1;
+    if (freq === undefined) continue;
+
+    let type = "peaking";
+    if (band === 6) type = "lowshelf";
+    else if (band === 7) type = "highshelf";
+    else if (roles.type) {
+      const index = Math.round(displayValue(roles.type) ?? 0);
+      const table = band === 5 ? BAND5_TYPES : BAND_TYPES;
+      type = table[index] ?? "peaking";
+      // "Shelf" on band 1 is a low shelf; on band 5 it is a high shelf.
+      if (band === 1 && type === "lowshelf") type = "lowshelf";
+    }
+    bands.push({
+      band,
+      label: band === 6 ? "Bass" : band === 7 ? "Treble" : `B${band}`,
+      type,
+      gain: gain ?? 0,
+      freq,
+      q: q ?? 1,
+      roles,
+    });
+  }
+  return bands;
+}
+
+const EQ_MIN_HZ = 20;
+const EQ_MAX_HZ = 20000;
+const EQ_RANGE_DB = 16;
+
+const hzToX = (hz, w) =>
+  ((Math.log10(clamp(hz, EQ_MIN_HZ, EQ_MAX_HZ)) - Math.log10(EQ_MIN_HZ)) /
+    (Math.log10(EQ_MAX_HZ) - Math.log10(EQ_MIN_HZ))) * w;
+
+const xToHz = (x, w) =>
+  Math.pow(10, Math.log10(EQ_MIN_HZ) + (clamp(x, 0, w) / w) * (Math.log10(EQ_MAX_HZ) - Math.log10(EQ_MIN_HZ)));
+
+const dbToY = (db, h) => h / 2 - (clamp(db, -EQ_RANGE_DB, EQ_RANGE_DB) / EQ_RANGE_DB) * (h / 2 - 10);
+const yToDB = (y, h) => clamp(((h / 2 - y) / (h / 2 - 10)) * EQ_RANGE_DB, -12, 12);
+
+function eqAddress() {
+  const section = state.adiModel?.sections.find((s) => s.address === state.eqChannel);
+  if (!section) return null;
+  return state.eqSide === "right" ? section.eq_right : section.eq_left;
+}
+
+function paintEQ() {
+  const canvas = $("#eq-curve");
+  const address = eqAddress();
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.parentElement.clientWidth - 16;
+  const cssH = 320;
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = `${cssW}px`;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const css = getComputedStyle(document.documentElement);
+  const colour = (n) => css.getPropertyValue(n).trim();
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  // Grid: decade lines on a log axis, dB lines every 3 dB.
+  ctx.font = "9px ui-monospace, monospace";
+  ctx.strokeStyle = colour("--line");
+  ctx.fillStyle = colour("--text-faint");
+  ctx.lineWidth = 1;
+  for (const hz of [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
+    const x = hzToX(hz, cssW);
+    ctx.globalAlpha = hz === 100 || hz === 1000 || hz === 10000 ? 0.75 : 0.35;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cssH - 12); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "center";
+    ctx.fillText(formatHz(hz), x, cssH - 2);
+  }
+  for (let db = -12; db <= 12; db += 3) {
+    const y = dbToY(db, cssH);
+    ctx.globalAlpha = db === 0 ? 0.8 : 0.3;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cssW, y); ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (db !== 0) {
+      ctx.textAlign = "left";
+      ctx.fillText(String(db), 3, y - 2);
+    }
+  }
+
+  const bands = address === null ? [] : eqBands(address);
+  const enabled = (() => {
+    const meta = (state.adiModel?.params[String(address)] || []).find((p) => p.name === "EQ Enable");
+    return meta ? displayValue(meta) !== 0 : true;
+  })();
+
+  if (!bands.length) {
+    ctx.fillStyle = colour("--text-faint");
+    ctx.textAlign = "center";
+    ctx.fillText("no EQ data yet", cssW / 2, cssH / 2);
+    return;
+  }
+
+  // Per-band contributions, faint.
+  const points = 420;
+  const sum = new Float64Array(points);
+  bands.forEach((band, i) => {
+    const coeffs = biquad(band.type, band.freq, band.gain, band.q);
+    ctx.beginPath();
+    for (let p = 0; p < points; p += 1) {
+      const hz = xToHz((p / (points - 1)) * cssW, cssW);
+      const db = magnitudeDB(coeffs, hz);
+      sum[p] += db;
+      const x = (p / (points - 1)) * cssW;
+      const y = dbToY(db, cssH);
+      p === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = bandColour(i, colour);
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  });
+
+  // Summed response.
+  ctx.beginPath();
+  for (let p = 0; p < points; p += 1) {
+    const x = (p / (points - 1)) * cssW;
+    const y = dbToY(sum[p], cssH);
+    p === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = enabled ? colour("--neon") : colour("--text-faint");
+  ctx.lineWidth = 2;
+  ctx.shadowBlur = enabled ? 8 : 0;
+  ctx.shadowColor = colour("--neon");
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Draggable handles.
+  bands.forEach((band, i) => {
+    const x = hzToX(band.freq, cssW);
+    const y = dbToY(band.gain, cssH);
+    ctx.fillStyle = bandColour(i, colour);
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = colour("--text");
+    ctx.textAlign = "center";
+    ctx.fillText(band.label, x, y - 9);
+  });
+
+  canvas._bands = bands;
+  canvas._size = { w: cssW, h: cssH };
+}
+
+function bandColour(i, colour) {
+  const palette = ["--neon", "--ok", "--warn", "--neon-2", "--bad", "--neon", "--neon-2"];
+  return colour(palette[i % palette.length]);
+}
+
+function buildEQControls() {
+  const address = eqAddress();
+  const host = $("#eq-bands");
+  const enableHost = $("#eq-enable");
+  host.innerHTML = "";
+  enableHost.innerHTML = "";
+  if (address === null || !state.adiModel) return;
+
+  const params = state.adiModel.params[String(address)] || [];
+  for (const meta of params) {
+    if (meta.name === "EQ Enable" || meta.name === "Bass/Treble Enable") {
+      const control = buildControl(meta);
+      adiControls.set(`${meta.address}.${meta.index}`, control);
+      enableHost.append(control.row);
+    }
+  }
+
+  const byBand = new Map();
+  for (const meta of params) {
+    if (!meta.band) continue;
+    if (!byBand.has(meta.band)) byBand.set(meta.band, []);
+    byBand.get(meta.band).push(meta);
+  }
+
+  const css = getComputedStyle(document.documentElement);
+  const colour = (n) => css.getPropertyValue(n).trim();
+  let index = 0;
+  for (const [band, metas] of [...byBand].sort((a, b) => a[0] - b[0])) {
+    const card = document.createElement("div");
+    card.className = "eq-band";
+    card.style.setProperty("--band", bandColour(index, colour));
+    const title = document.createElement("h3");
+    title.textContent = band === 6 ? "Bass" : band === 7 ? "Treble" : `Band ${band}`;
+    card.append(title);
+    for (const meta of metas) {
+      const control = buildControl(meta, { label: meta.role });
+      adiControls.set(`${meta.address}.${meta.index}`, control);
+      card.append(control.row);
+    }
+    host.append(card);
+    index += 1;
+  }
+
+  $("#eq-legend").innerHTML = [...byBand.keys()].sort((a, b) => a - b)
+    .map((band, i) => `<span style="color:${bandColour(i, colour)}"><i></i>${band === 6 ? "Bass" : band === 7 ? "Treble" : `Band ${band}`}</span>`)
+    .join("");
+
+  const section = state.adiModel.sections.find((s) => s.address === address);
+  $("#eq-hint").textContent = section ? `${section.name} // address ${address}` : "";
+  updateADIValues();
+  state.dirty.eq = true;
+}
+
+function buildEQSelectors() {
+  const model = state.adiModel;
+  if (!model) return;
+  const channels = model.sections.filter((s) => s.kind === "channel" && s.eq_left);
+  $("#eq-channel").innerHTML = channels
+    .map((s) => `<button data-address="${s.address}"${s.address === state.eqChannel ? ' class="is-active"' : ""}>${esc(s.name)}</button>`)
+    .join("");
+  for (const button of $$("#eq-channel button")) {
+    button.addEventListener("click", () => {
+      state.eqChannel = Number(button.dataset.address);
+      buildEQSelectors();
+      buildEQControls();
+    });
+  }
+  for (const button of $$("#eq-side button")) {
+    button.classList.toggle("is-active", button.dataset.side === state.eqSide);
+    button.onclick = () => {
+      state.eqSide = button.dataset.side;
+      buildEQSelectors();
+      buildEQControls();
+    };
+  }
+}
+
+/* Dragging a handle sets that band's frequency and gain at once, the way a
+ * real EQ behaves. */
+function wireEQDrag() {
+  const canvas = $("#eq-curve");
+  let active = null;
+
+  const pick = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const bands = canvas._bands || [];
+    const size = canvas._size;
+    if (!size) return null;
+    let best = null;
+    let bestDistance = 18;
+    bands.forEach((band) => {
+      const bx = hzToX(band.freq, size.w);
+      const by = dbToY(band.gain, size.h);
+      const distance = Math.hypot(bx - x, by - y);
+      if (distance < bestDistance) { best = band; bestDistance = distance; }
+    });
+    return best ? { band: best, size } : null;
+  };
+
+  canvas.addEventListener("pointerdown", (event) => {
+    active = pick(event);
+    if (active) canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    canvas.style.cursor = pick(event) ? "grab" : "default";
+    if (!active) return;
+    const rect = canvas.getBoundingClientRect();
+    const hz = Math.round(xToHz(event.clientX - rect.left, active.size.w));
+    const db = Math.round(yToDB(event.clientY - rect.top, active.size.h) * 2) / 2;
+    const { roles } = active.band;
+    active.band.freq = hz;
+    active.band.gain = db;
+    if (roles.freq) {
+      queueWrite(`${roles.freq.address}.${roles.freq.index}`, "/api/adi/value",
+        { address: roles.freq.address, index: roles.freq.index, value: clamp(hz, roles.freq.min, roles.freq.max) }, "Freq", 60);
+    }
+    if (roles.gain) {
+      queueWrite(`${roles.gain.address}.${roles.gain.index}`, "/api/adi/value",
+        { address: roles.gain.address, index: roles.gain.index, value: clamp(db, roles.gain.min, roles.gain.max) }, "Gain", 60);
+    }
+    state.dirty.eq = true;
+  });
+
+  const release = (event) => {
+    if (active) canvas.releasePointerCapture?.(event.pointerId);
+    active = null;
+  };
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+}
+
+/* -------------------------------------------------------- mixer strips */
+
+const stripNodes = new Map();
+
+function visibleChannels(bus) {
+  const needle = state.search.trim().toLowerCase();
+  return state.channels.filter((ch) => {
+    if (bus !== "all" && ch.type !== bus) return false;
+    if (needle && !`${ch.name} ${ch.key}`.toLowerCase().includes(needle)) return false;
+    if (state.hideSilent) {
+      const loud = meterValues(ch.key).some((db) => db > MIN_DB + 2);
+      if (!loud && ch.level <= MIN_DB) return false;
+    }
+    return true;
+  });
+}
+
+/* The mixer is TotalMix's three rows: hardware in on top, software playback
+ * under it, hardware out along the bottom. The bus filter hides rows rather
+ * than filtering one flat list, because the rows are the layout. */
+const MIX_ROWS = [
+  { bus: "input", host: "#strips-input", count: "#mix-count-input" },
+  { bus: "playback", host: "#strips-playback", count: "#mix-count-playback" },
+  { bus: "output", host: "#strips-output", count: "#mix-count-output" },
+];
+
+function buildStrips() {
+  const channels = [];
+  for (const row of MIX_ROWS) {
+    const host = $(row.host);
+    const section = host?.parentElement;
+    if (!host) continue;
+    const shown = state.bus === "all" || state.bus === row.bus;
+    if (section) {
+      section.hidden = !shown;
+      // Folded is not hidden: the header stays so the row can be unfolded,
+      // and the strips are not built at all, which is also why folding a row
+      // you are not using makes the page cheaper and not just shorter.
+      section.dataset.folded = meterOpts.foldedRows.includes(row.bus) ? "1" : "0";
+    }
+    const folded = meterOpts.foldedRows.includes(row.bus);
+    const rows = shown && !folded ? visibleChannels(row.bus) : [];
+    host.innerHTML = (rows.length ? stripRulerMarkup() : "") + rows.map(stripMarkup).join("");
+    const count = $(row.count);
+    if (count) {
+      count.textContent = folded
+        ? `${visibleChannels(row.bus).length} folded`
+        : (rows.length ? `${rows.length}` : "none");
+    }
+    channels.push(...rows);
+  }
+  $("#mixer-empty").hidden = state.status === null || channels.length > 0;
+
+  stripNodes.clear();
+  for (const ch of channels) {
+    const root = $(`.strip[data-key="${CSS.escape(ch.key)}"]`);
+    if (!root) continue;
+    stripNodes.set(ch.key, {
+      root,
+      fader: $(".fader", root),
+      readout: $(".strip-readout", root),
+      meter: $(".strip-meter", root),
+      peakText: $(".strip-peak", root),
+      fills: $$(".meter-fill", root),
+      peaks: $$(".meter-peak", root),
+      mute: $('button[data-control="mute"]', root),
+      solo: $('button[data-control="solo"]', root),
+      pan: $(".strip-pan input", root),
+      panLabel: $(".strip-pan span", root),
+      send: $(".strip-send", root),
+    });
+  }
+  updateStripValues();
+}
+
+/* One dB ruler per row, not one per strip.
+ *
+ * Thirteen visible strips meant thirteen copies of "-6 -12 -20 -30 -40 -60"
+ * side by side, which is most of what made the mixer look like noise: the
+ * scale is identical on every strip, so repeating it carries no information
+ * and costs 20px of width each time. It is now a single sticky column at the
+ * left of the row, which also keeps it on screen while the strips scroll.
+ *
+ * It lives inside the scroller as a grid item so it lines up with the strip
+ * bodies automatically; matching the offset by hand would break the moment
+ * the header grew a line. */
+function stripRulerMarkup() {
+  return `<div class="strip-ruler" aria-hidden="true">
+    <div class="strip-ruler-pad"></div>
+    <div class="strip-scale">${stripScaleMarkup(meterFloor())}</div>
+  </div>`;
+}
+
+/* The dB scale printed beside the fader. Positions use the same taper as the
+ * meter, so a number lines up with the level it marks. */
+const STRIP_SCALE = [0, -6, -12, -20, -30, -40, -60];
+
+function stripScaleMarkup(floor) {
+  return STRIP_SCALE.filter((db) => Math.abs(db) <= floor)
+    .map((db) => {
+      const bottom = meterPercent(db, floor);
+      return `<span style="bottom:${bottom}%">${db === 0 ? "0" : db}</span>` +
+             `<i style="bottom:${bottom}%"></i>`;
+    }).join("");
+}
+
+/* TotalMix assigns each strip a colour index, which is how a rig groups
+ * channels - all the surround inputs one colour, the mic pres another. The
+ * exact palette RME uses is not published, so these are distinct hues keyed
+ * off the same index: the grouping is faithful even where the hue is not. */
+const STRIP_COLOURS = [
+  null, "#e05c5c", "#e0913c", "#d9c640", "#63c45c", "#3fb9a8",
+  "#4a9fe0", "#7a74e0", "#b863d4", "#d45c9c", "#8a99a8", "#c98a5a",
+];
+
+function stripColour(ch) {
+  const index = ch.color || 0;
+  if (!index) return "";
+  return STRIP_COLOURS[index % STRIP_COLOURS.length] || "";
+}
+
+function stripMarkup(ch) {
+  const colour = stripColour(ch);
+  return `
+    <article class="strip" data-key="${esc(ch.key)}" data-id="${ch.id}" data-bus="${esc(ch.type)}"
+             ${colour ? `style="--strip-colour:${colour}"` : ""} ${ch.color ? `data-coloured="1"` : ""}>
+      <div class="strip-head">
+        <span class="strip-name" title="${esc(ch.name)}">${esc(ch.name)}</span>
+        <span class="strip-sub">${ch.index + 1}</span>
+      </div>
+      <div class="strip-peak">--</div>
+      <div class="strip-body">
+        <div class="strip-meter" aria-hidden="true">
+          <div class="meter-bar"><div class="meter-fill"></div><div class="meter-peak"></div></div>
+          <div class="meter-bar"><div class="meter-fill"></div><div class="meter-peak"></div></div>
+        </div>
+        <div class="fader-rail">
+          <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
+                 value="${ch.level}" aria-label="${esc(ch.name)} level">
+        </div>
+      </div>
+      <div class="strip-foot">
+        <div class="strip-buttons">
+          <button data-control="mute">M</button><button data-control="solo">S</button>
+        </div>
+        <div class="strip-readout">${formatDB(ch.level)}</div>
+      </div>
+      <label class="strip-pan">
+        <input type="range" min="-1" max="1" step="0.02" value="${ch.pan}" aria-label="${esc(ch.name)} pan">
+        <span>${panLabel(ch.pan)}</span>
+      </label>
+      <div class="strip-send">--</div>
+    </article>`;
+}
+
+const panLabel = (pan) =>
+  Math.abs(pan) < 0.02 ? "C" : `${pan < 0 ? "L" : "R"}${Math.round(Math.abs(pan) * 100)}`;
+
+function updateStripValues() {
+  for (const [key, nodes] of stripNodes) {
+    const ch = state.channelsByKey.get(key);
+    if (!ch) continue;
+    const busy = state.pending.has(key);
+    if (document.activeElement !== nodes.fader && !busy) nodes.fader.value = ch.level;
+    nodes.readout.textContent = formatDB(ch.level);
+    nodes.mute.classList.toggle("is-on", ch.mute);
+    nodes.solo.classList.toggle("is-on", ch.solo);
+    nodes.root.classList.toggle("is-muted", ch.mute);
+    if (document.activeElement !== nodes.pan && !busy) {
+      nodes.pan.value = ch.pan;
+      nodes.panLabel.textContent = panLabel(ch.pan);
+    }
+  }
+}
+
+function paintStripMeters(now) {
+  const floor = meterFloor(now);
+  for (const [key, nodes] of stripNodes) {
+    const values = meterValues(key);
+    let clipped = false;
+    nodes.fills.forEach((fill, i) => {
+      const raw = values.length === 1 ? values[0] : values[i];
+      if (raw === undefined) { fill.style.height = "0%"; nodes.peaks[i].style.opacity = "0"; return; }
+      const db = ballistic(`strip:${key}:${i}`, raw, now);
+      fill.style.height = `${meterPercent(db, floor)}%`;
+      if (db >= -0.2) clipped = true;
+      if (state.peakHold) {
+        const peak = peakFor(`${key}:${i}`, db, now);
+        nodes.peaks[i].style.opacity = peak > MIN_DB ? "0.9" : "0";
+        nodes.peaks[i].style.bottom = `${meterPercent(peak, floor)}%`;
+      } else nodes.peaks[i].style.opacity = "0";
+    });
+    nodes.meter.classList.toggle("is-clipped", clipped);
+
+    // The numeric peak above the strip, as TotalMix shows it.
+    if (nodes.peakText) {
+      const loudest = values.length ? Math.max(...values) : null;
+      nodes.peakText.textContent = loudest === null ? "--"
+        : loudest <= -99 ? "-inf" : loudest.toFixed(1);
+      nodes.peakText.dataset.over = loudest !== null && loudest >= -0.2 ? "1" : "0";
+    }
+  }
+}
+
+/* Submix routing.
+ *
+ * In Global OSC a send is /mix/{bus}/{source}/{destination}/fader, so the
+ * matrix already says which sources feed a given output pair. Selecting a
+ * destination highlights exactly those strips and prints the send level on
+ * each, which is how TotalMix shows a routing without opening a grid. */
+function sendLookup(destination) {
+  const map = new Map();
+  for (const send of state.sends || []) {
+    if (send.destination !== destination) continue;
+    map.set(`${send.bus}/${send.source}`, send);
+  }
+  return map;
+}
+
+/* Which outputs the device actually reports as submix destinations.
+ *
+ * Previously this filled a dropdown. The dropdown is gone - you pick a
+ * submix by clicking an output - so this marks the outputs that *can* be
+ * picked, and leaves the rest looking inert, which is more honest than
+ * offering a click that does nothing. */
+function buildSubmixOptions() {
+  const destinations = new Set((state.sends || []).map((s) => s.destination));
+  for (const [key, nodes] of stripNodes) {
+    if (nodes.root.dataset.bus !== "output") continue;
+    const index = state.channelsByKey.get(key)?.index;
+    nodes.root.dataset.submixable = destinations.has(index) ? "1" : "0";
+  }
+  // If the chosen submix has gone away, stop pretending it is selected.
+  if (state.submix !== null && state.submix !== undefined && destinations.size
+      && !destinations.has(state.submix)) {
+    state.submix = null;
+  }
+  applySubmixHighlight();
+}
+
+
+/* Selecting a submix means clicking an output.
+ *
+ * This used to be a dropdown in the toolbar with the highlight applied to
+ * every strip at once, including the outputs - which is not how TotalMix
+ * works and does not read as anything. In TotalMix you click an output and
+ * the two rows above it show what they are sending into it; the output you
+ * picked is the one that looks selected, and the others are simply other
+ * outputs, not unrouted sources. */
+function applySubmixHighlight() {
+  const rows = $("#mix-rows");
+  const chosen = state.submix;
+  const active = chosen !== null && chosen !== undefined;
+  if (rows) rows.dataset.submix = active ? "1" : "0";
+
+  const clear = $("#submix-clear");
+  if (clear) clear.hidden = !active;
+
+  const sends = active ? sendLookup(chosen) : new Map();
+  const chosenKey = active
+    ? (state.channels.find((c) => c.type === "output" && c.index === chosen)?.key ?? null)
+    : null;
+
+  const hint = $("#submix-hint");
+  if (hint) {
+    const name = chosenKey ? state.channelsByKey.get(chosenKey)?.name : null;
+    hint.textContent = active
+      ? `showing sends into ${name || `output ${chosen}`}`
+      : "click an output to see what feeds it";
+  }
+
+  for (const [key, nodes] of stripNodes) {
+    const isOutput = nodes.root.dataset.bus === "output";
+    if (isOutput) {
+      // An output is never "routed into the submix" - it *is* the submix, or
+      // it is one of the others.
+      nodes.root.dataset.routed = "0";
+      nodes.root.dataset.selected = key === chosenKey ? "1" : "0";
+      if (nodes.send) nodes.send.textContent = key === chosenKey ? "submix" : "--";
+      continue;
+    }
+    nodes.root.dataset.selected = "0";
+    const send = active ? sends.get(key) : undefined;
+    // A send at the floor is routed but closed; treat it as not feeding.
+    const routed = Boolean(send) && send.level > -200;
+    nodes.root.dataset.routed = routed ? "1" : "0";
+    if (nodes.send) nodes.send.textContent = routed ? `${send.level.toFixed(1)} dB` : "--";
+  }
+}
+
+/* Clicking an output selects it; clicking the selected one clears it. */
+function selectSubmix(index) {
+  state.submix = state.submix === index ? null : index;
+  applySubmixHighlight();
+}
+
+/* -------------------------------------------------------- meter bridge */
+
+function bridgeChannels() {
+  return state.channels.filter((ch) => {
+    if (state.meterBus !== "all" && ch.type !== state.meterBus) return false;
+    if (state.hideIdle && !meterValues(ch.key).length) return false;
+    return true;
+  });
+}
+
+function paintBridge(now) {
+  const canvas = $("#bridge");
+  const channels = bridgeChannels();
+  const dpr = window.devicePixelRatio || 1;
+  const slot = 22;
+  const cssW = Math.max(canvas.parentElement.clientWidth - 20, channels.length * slot + 34);
+  const cssH = 360;
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = `${cssW}px`;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const css = getComputedStyle(document.documentElement);
+  const colour = (n) => css.getPropertyValue(n).trim();
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const top = 12;
+  const bottom = cssH - 46;
+  const height = bottom - top;
+  const floor = meterFloor(now);
+
+  ctx.font = "9px ui-monospace, monospace";
+  ctx.strokeStyle = colour("--line");
+  ctx.fillStyle = colour("--text-faint");
+  const marks = floor >= 90 ? [0, -12, -24, -36, -48, -60, -72, -84]
+    : floor >= 60 ? [0, -6, -12, -18, -24, -30, -40, -50, -60]
+      : [0, -3, -6, -9, -12, -18, -24, -30, -40];
+  for (const db of marks) {
+    if (-db > floor) continue;
+    const y = top + height - (meterPercent(db, floor) / 100) * height;
+    ctx.globalAlpha = db === 0 ? 0.8 : 0.35;
+    ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(cssW, y); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "left";
+    ctx.fillText(String(db), 2, y + 3);
+  }
+
+  if (!channels.length) {
+    ctx.fillStyle = colour("--text-faint");
+    ctx.textAlign = "center";
+    ctx.fillText("no channels reporting", cssW / 2, cssH / 2);
+    return;
+  }
+
+  const barWidth = Math.min(15, slot - 7);
+  channels.forEach((ch, i) => {
+    const x = 32 + i * slot;
+    const values = meterValues(ch.key);
+    ctx.fillStyle = colour("--meter-track");
+    ctx.fillRect(x, top, barWidth, height);
+
+    const halves = values.length === 1 ? [values[0]] : values;
+    const half = halves.length > 1 ? (barWidth - 1) / 2 : barWidth;
+    halves.forEach((rawDB, side) => {
+      const db = ballistic(`bridge:${ch.key}:${side}`, rawDB, now);
+      const barHeight = (meterPercent(db, floor) / 100) * height;
+      const gradient = ctx.createLinearGradient(0, bottom, 0, top);
+      gradient.addColorStop(0, colour("--meter-low"));
+      gradient.addColorStop(0.55, colour("--meter-low"));
+      gradient.addColorStop(0.74, colour("--meter-mid"));
+      gradient.addColorStop(0.9, colour("--meter-high"));
+      gradient.addColorStop(1, colour("--meter-clip"));
+      ctx.fillStyle = gradient;
+      ctx.fillRect(x + side * (half + 1), bottom - barHeight, half, barHeight);
+
+      if (state.peakHold) {
+        const peak = peakFor(`bridge:${ch.key}:${side}`, db, now);
+        if (peak > -200) {
+          ctx.fillStyle = peak >= -0.2 ? colour("--meter-clip") : colour("--meter-peak");
+          const peakY = bottom - (meterPercent(peak, floor) / 100) * height;
+          ctx.fillRect(x + side * (half + 1), peakY - 1, half, 2);
+        }
+      }
+    });
+
+    ctx.save();
+    ctx.translate(x + barWidth / 2, bottom + 8);
+    ctx.rotate(-Math.PI / 2.5);
+    ctx.textAlign = "right";
+    ctx.fillStyle = ch.mute ? colour("--bad") : colour("--text-faint");
+    ctx.fillText(ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]), 0, 0);
+    ctx.restore();
+  });
+}
+
+/* --------------------------------------------------------- overview bits */
+
+function buildMainOut() {
+  const host = $("#main-out");
+  host.innerHTML = "";
+  const model = state.adiModel;
+  if (!model) return;
+  // The ADI-2 Line Out volume is the physical main output.
+  const volume = (model.params["3"] || []).find((p) => p.name === "Volume");
+  const mute = (model.params["3"] || []).find((p) => p.name === "Mute");
+  const dim = (model.params["3"] || []).find((p) => p.name === "Dim");
+  for (const meta of [volume, mute, dim].filter(Boolean)) {
+    const control = buildControl(meta);
+    adiControls.set(`${meta.address}.${meta.index}`, control);
+    host.append(control.row);
+  }
+  updateADIValues();
+}
+
+// Swatches for the six ADI-2 meter colours, so a chip shows the colour it
+// sets rather than only naming it.
+const METER_COLOUR_SWATCH = {
+  Green: "#00ff00", Cyan: "#00ffff", Amber: "#c8bf00",
+  Monochrome: "#ffffff", Red: "#ff0000", Orange: "#ffa500",
+};
+
+function buildMeterColours() {
+  const model = state.adiModel;
+  const host = $("#meter-colors");
+  host.innerHTML = "";
+  if (!model) return;
+  const meta = (model.params["12"] || []).find((p) => p.name === "Meter Color");
+  if (!meta) return;
+  meta.options.forEach((name, index) => {
+    const button = document.createElement("button");
+    button.className = "chip";
+    button.textContent = name;
+    button.dataset.colour = String(index);
+    button.style.setProperty("--swatch", METER_COLOUR_SWATCH[name] || "currentColor");
+    button.addEventListener("click", async () => {
+      try {
+        await request(`/metercolor/${index}`);
+        notify(`Meter colour // ${name.toLowerCase()}`);
+      } catch (err) { notify(`Meter colour: ${err.message}`, "error"); }
+    });
+    host.append(button);
+  });
+  markMeterColour();
+}
+
+function markMeterColour() {
+  const current = rawValue(12, 33);
+  if (current === undefined) return;
+  for (const button of $$("#meter-colors .chip")) {
+    button.classList.toggle("is-on", Number(button.dataset.colour) === current);
+  }
+}
+
+/* The sync row shows three things at once: whether the loop is running, the
+ * colour it last read off the screen, and which of the six meter colours that
+ * maps to. Without the mapping the detected colour is not actionable. */
+function renderMeterSync(sync) {
+  if (!sync) return;
+  const toggle = $("#rgb-sync-toggle");
+  toggle.classList.toggle("is-on", Boolean(sync.enabled));
+  toggle.disabled = !sync.available;
+
+  const detected = $("#rgb-detected");
+  const hex = sync.detected?.hex;
+  if (hex && hex !== "#000000") {
+    detected.style.background = hex;
+    detected.style.color = hex;
+    detected.dataset.live = sync.enabled ? "1" : "0";
+    $("#rgb-detected-text").textContent = hex.toUpperCase();
+  } else {
+    detected.style.background = "";
+    detected.dataset.live = "0";
+    $("#rgb-detected-text").textContent = "not sampled";
+  }
+
+  const mappedName = sync.mapped_name || "--";
+  const mapped = $("#rgb-mapped");
+  mapped.style.background = METER_COLOUR_SWATCH[mappedName] || "";
+  $("#rgb-mapped-text").textContent = mappedName;
+
+  const parts = [];
+  if (!sync.available) parts.push("no ADI-2 connected");
+  else parts.push(`${sync.refresh_rate} ms refresh`);
+  if (sync.last_sync) parts.push(`last ${new Date(sync.last_sync).toLocaleTimeString()}`);
+  if (sync.set_by) parts.push(`set by ${sync.set_by}`);
+  // Without these, a SignalRGB that is not sending looks identical to one
+  // whose writes are being refused - both just sit there.
+  if (sync.pushes) parts.push(`${sync.pushes} pushed`);
+  if (sync.refused) parts.push(`${sync.refused} refused`);
+  if (sync.last_refusal) parts.push(sync.last_refusal);
+  if (sync.error) parts.push(sync.error);
+  $("#rgb-sync-note").textContent = parts.join(" // ");
+
+  renderPushLiveness(sync);
+}
+
+/* Is the pushing source actually there?
+ *
+ * SignalRGB has no connection to look at - it POSTs a colour and nothing is
+ * held open - so a push count and a timestamp were all the console could
+ * show, leaving the reader to work out whether "263 pushed" meant live or
+ * meant it stopped an hour ago. The plugin re-sends an unchanged colour every
+ * 5 s precisely so that silence is meaningful, and the server turns that into
+ * source_live. This just says it in words. */
+function renderPushLiveness(sync) {
+  const row = $("#rgb-live");
+  if (!row) return;
+
+  const pushSource = sync.source === "signalrgb";
+  row.hidden = !pushSource;
+  if (!pushSource) return;
+
+  const label = sync.source === "signalrgb" ? "SignalRGB" : sync.source;
+  let stateName;
+  let text;
+
+  if (!sync.last_push) {
+    stateName = "waiting";
+    text = `${label}: never pushed. Is the "RMEdiy ADI-2" device enabled in SignalRGB?`;
+  } else if (sync.source_live) {
+    stateName = "live";
+    text = `${label} connected // ${sync.pushes} pushed`;
+  } else {
+    stateName = "stale";
+    const silent = sync.silent_for_s || 0;
+    const ago = silent < 120 ? `${silent}s` : `${Math.round(silent / 60)} min`;
+    text = `${label} silent for ${ago} // last colour still showing`;
+  }
+
+  row.dataset.state = stateName;
+  $("#rgb-live-text").textContent = text;
+
+  // Offer to install the plugin only when it would help: the source is
+  // SignalRGB and nothing has ever pushed. Offering it to someone whose
+  // lighting is already working is noise.
+  if (stateName === "waiting") refreshPluginOffer();
+  else {
+    const box = $("#plugin-install");
+    if (box) box.hidden = true;
+    pluginOfferCheckedAt = -Infinity;
+  }
+}
+
+/* renderPushLiveness runs from renderStatus, i.e. on every status frame, and
+ * "waiting" is the normal state whenever SignalRGB is not pushing - so an
+ * unguarded check here is an HTTP request several times a second, forever.
+ * The answer changes only when someone installs the plugin or enables the
+ * device, so once every 30 s is plenty, and the install itself refreshes the
+ * panel directly. */
+let pluginOfferCheckedAt = -Infinity;
+let pluginOfferInFlight = false;
+const PLUGIN_OFFER_INTERVAL_MS = 30000;
+
+/* "Never pushed" has two causes that look identical: the plugin is not
+ * installed, or it is installed and the device is switched off in SignalRGB.
+ * Asking the server which one it is turns a dead end into one click or one
+ * instruction. */
+async function refreshPluginOffer(force = false) {
+  const box = $("#plugin-install");
+  if (!box) return;
+  const now = performance.now();
+  if (!force && (pluginOfferInFlight || now - pluginOfferCheckedAt < PLUGIN_OFFER_INTERVAL_MS)) return;
+  pluginOfferCheckedAt = now;
+  pluginOfferInFlight = true;
+  try {
+    const info = await request("/api/signalrgb/plugin");
+    if (!info.supported) { box.hidden = true; return; }
+
+    const text = $("#plugin-install-text");
+    const button = $("#plugin-install-go");
+    box.hidden = false;
+
+    if (info.installed && info.up_to_date) {
+      text.textContent = `Plugin installed at ${info.path}. Enable the ` +
+        `"RMEdiy ADI-2" device in SignalRGB, or restart SignalRGB if you just added it.`;
+      button.hidden = true;
+    } else if (info.installed) {
+      text.textContent = `An older copy of the plugin is at ${info.path}.`;
+      button.hidden = false;
+      button.textContent = "Update plugin";
+    } else if ((info.candidates || []).length) {
+      text.textContent = `The SignalRGB plugin is not installed. Found SignalRGB at ` +
+        `${info.candidates[0]}.`;
+      button.hidden = false;
+      button.textContent = "Install plugin";
+    } else {
+      text.textContent = info.note ||
+        "Could not find SignalRGB's Plugins folder - its location is a setting, so it cannot be guessed.";
+      button.hidden = true;
+    }
+  } catch {
+    box.hidden = true;
+  } finally {
+    pluginOfferInFlight = false;
+  }
+}
+
+async function installSignalRGBPlugin() {
+  const text = $("#plugin-install-text");
+  const button = $("#plugin-install-go");
+  if (!text || !button) return;
+  button.disabled = true;
+  try {
+    const res = await request("/api/signalrgb/plugin/install", { method: "POST" });
+    text.textContent = `Installed to ${res.dir}. ${res.next}`;
+    button.hidden = true;
+    // Re-read rather than trust the write: the panel should now say the
+    // plugin is present and current, from the server's own view of disk.
+    pluginOfferCheckedAt = -Infinity;
+  } catch (err) {
+    text.textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* The Clock & Device panel on the overview.
+ *
+ * The markup for this existed with no renderer behind it, so the heading sat
+ * over an empty box. It reads the same lit-field style as the device page:
+ * what the ADI-2's clock is doing, and how RMEdiy is attached to it. */
+function renderDeviceQuick() {
+  const host = $("#device-quick");
+  if (!host) return;
+  const model = state.adiModel;
+  const adi = state.status?.adi || {};
+
+  if (!model || model.available === false) {
+    host.innerHTML = `<p class="empty">No ADI-2 connected.</p>`;
+    return;
+  }
+
+  // The clock parameters are grouped in the server's model rather than
+  // hard-coded here, so a different ADI-2 with a different layout still works.
+  const clock = [];
+  for (const list of Object.values(model.params || {})) {
+    for (const meta of list) if (meta.group === "Clock") clock.push(meta);
+  }
+  clock.sort((a, b) => a.index - b.index);
+
+  const clockFields = clock.length
+    ? clock.map((meta) => {
+        const value = displayValue(meta);
+        if (value === undefined) return devField(meta.name, "--", "idle");
+        const text = meta.options
+          ? meta.options[Math.round(value)] ?? String(value)
+          : formatValue(meta, value);
+        return devField(meta.name, text, "good");
+      }).join("")
+    : devField("Clock", "not reported", "idle");
+
+  const stale = adi.last_update
+    ? (Date.now() - new Date(adi.last_update).getTime()) / 1000
+    : null;
+  const fresh = stale !== null && stale < 30;
+
+  const deviceFields = [
+    devField("Model", adi.name || "--"),
+    devField("MIDI in / out", `${adi.midi_port_in ?? "--"} / ${adi.midi_port_out ?? "--"}`),
+    devField("Parameter sets", String(adi.parameter_sets ?? 0)),
+    devField("Last update",
+      adi.last_update ? new Date(adi.last_update).toLocaleTimeString() : "never",
+      fresh ? "good" : "bad"),
+  ].join("");
+
+  host.innerHTML = `<div class="dev-grid">` +
+    devBlock("Clock", clockFields) +
+    devBlock("Device", deviceFields) +
+    `</div>`;
+
+  // The heading is the way through to the full device page, same as the rail.
+  host.querySelectorAll(".dev-block h3").forEach((h) => {
+    h.style.cursor = "pointer";
+    h.title = "Open the ADI-2 device page";
+    h.addEventListener("click", () => openDevice("adi2"));
+  });
+}
+
+/* The main output pair, metered. In Global OSC the physical main out is the
+ * submix destination RMEdiy mirrors, so its two output channels are the
+ * meters that matter most. */
+function mainOutKeys() {
+  const dest = state.mainDestination;
+  if (dest === undefined || dest === null) return [];
+  return [`out/${dest}`, `out/${dest + 1}`];
+}
+
+/* The Main Out meter, in either face.
+ *
+ * Digital is the DOM ladder; analogue is the same drawVU() the surround view
+ * uses, so the two pages read the same way. state.meterStyle is shared. */
+function paintMainVU(now, canvas, style = state.meterStyle) {
+  const keys = mainOutKeys();
+  const labels = ["L", "R"];
+  const width = Math.max(220, hostWidth(canvas, 260));
+  // A Dorrough is a wide strip, so the pair stacks instead of sitting
+  // side by side.
+  const dorrough = style === "dorrough";
+  const cols = dorrough ? 1 : Math.max(1, keys.length);
+  const rows = Math.ceil(keys.length / cols) || 1;
+  const cellW = width / cols;
+  const cellH = dorrough ? 62 : Math.max(90, cellW * 0.62);
+  const ctx = hidpi(canvas, width, rows * cellH);
+  ctx.clearRect(0, 0, width, rows * cellH);
+
+  let loudest = null;
+  keys.forEach((key, i) => {
+    const values = meterValues(key);
+    const raw = values.length ? Math.max(...values) : undefined;
+    // Resolve once and read the number off the same value the face draws,
+    // rather than running a second integrator just for the readout.
+    const level = resolveLevel({
+      key,
+      db: raw === undefined ? MIN_DB : raw,
+      label: labels[i] || key,
+      present: raw !== undefined,
+    }, now, style);
+    if (raw !== undefined) {
+      loudest = loudest === null ? level.db : Math.max(loudest, level.db);
+    }
+    drawFace(ctx, (i % cols) * cellW, Math.floor(i / cols) * cellH, cellW, cellH,
+      level, now, style);
+  });
+
+  const label = $("#main-meter-label");
+  if (label) label.textContent = loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`;
+
+  const volume = (state.adiModel?.params["3"] || []).find((p) => p.name === "Volume");
+  if (volume) {
+    const value = displayValue(volume);
+    const node = $("#main-db");
+    if (node) node.textContent = value === undefined ? "--" : value.toFixed(1);
+  }
+}
+
+/* The Signal list as a wall of VU dials.
+ *
+ * "Analogue" means a needle, not a softer bar - the same drawVU the surround
+ * panel uses, laid out in a grid over whichever channels the filter shows. */
+/* The cell grid for a wall of faces.
+ *
+ * An upright meter wants a narrow tall cell and a horizontal one wants a
+ * wide short cell, so the natural cell size is a function of both the face
+ * and the orientation - which is why this is one calculator rather than a
+ * pair of magic numbers at each call site. */
+function meterGrid(width, count, style) {
+  const gap = 8;
+  const vertical = isVertical();
+  const perCell = style === "dorrough"
+    ? (vertical ? 86 : 260)
+    : style === "analogue" ? 150
+    : (vertical ? 76 : 240);
+  const fit = Math.max(1, Math.floor((width + gap) / (perCell + gap)));
+  const cols = Math.max(1, Math.min(count || 1, meterOpts.columns || fit));
+  const cellW = (width - gap * (cols - 1)) / cols;
+  let cellH;
+  if (style === "analogue") cellH = Math.max(104, cellW * 0.72);
+  else if (style === "dorrough") cellH = vertical ? Math.max(130, cellW * 1.9) : 62;
+  else cellH = vertical ? Math.max(96, cellW * 1.3) : 34;
+  return { cols, cellW, cellH, gap };
+}
+
+/* Collapse the visible channel list into cells, pairing stereo halves exactly
+ * the way the mixer strips do. Without this the canvas faces walked the raw
+ * channel list and drew "Spotify" and "Playback 64" as two separate meters,
+ * while the mixer showed the one strip they really are. */
+function signalCells(channels) {
+  const { byKey } = channelGroups();
+  const seen = new Set();
+  const cells = [];
+  for (const ch of channels) {
+    const group = byKey.get(ch.key);
+    if (!group) {
+      cells.push({ key: ch.key, keys: [ch.key], label: shortName(ch) });
+      continue;
+    }
+    if (seen.has(group.key)) continue;
+    seen.add(group.key);
+    cells.push({
+      key: group.key,
+      keys: group.members.map((m) => m.key),
+      label: group.name || shortName(group.members[0]),
+    });
+  }
+  return cells;
+}
+
+function paintSignalVU(now, canvas, channels, style = state.meterStyle) {
+  const width = Math.max(240, hostWidth(canvas, 640));
+  const cells = signalCells(channels);
+  const { cols, cellW, cellH, gap } = meterGrid(width, cells.length, style);
+  const rows = Math.ceil(cells.length / cols) || 1;
+  const height = rows * cellH + (rows - 1) * gap;
+  const ctx = hidpi(canvas, width, height);
+  ctx.clearRect(0, 0, width, height);
+
+  cells.forEach((cell, i) => {
+    const values = cell.keys.flatMap((k) => meterValues(k));
+    const raw = values.length ? Math.max(...values) : undefined;
+    drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap), cellW, cellH,
+      resolveLevel({
+        key: cell.key,
+        keys: cell.keys,
+        db: raw === undefined ? MIN_DB : raw,
+        label: cell.label,
+        present: raw !== undefined,
+      }, now, style), now, style);
+  });
+}
+
+function paintMainOut(now) {
+  // Digital keeps the DOM ladder; the other faces are drawn on a canvas.
+  const style = state.meterStyle;
+  const drawn = style === "analogue" || style === "dorrough";
+  const ladder = $("#main-meter");
+  const vu = $("#main-vu");
+  if (vu) {
+    vu.hidden = !drawn;
+    if (ladder) ladder.hidden = drawn;
+    if (drawn) { paintMainVU(now, vu, style); return; }
+  }
+  const meter = $("#main-meter");
+  const fills = $$(".meter-fill", meter);
+  const peaks = $$(".meter-peak", meter);
+  const keys = mainOutKeys();
+  const floor = meterFloor(now);
+  let loudest = null;
+  let clipped = false;
+
+  fills.forEach((fill, i) => {
+    const values = keys[i] ? meterValues(keys[i]) : [];
+    const raw = values.length ? Math.max(...values) : undefined;
+    if (raw === undefined) { fill.style.height = "0%"; peaks[i].style.opacity = "0"; return; }
+    const db = ballistic(`main:${i}`, raw, now);
+    loudest = loudest === null ? db : Math.max(loudest, db);
+    if (db >= -0.2) clipped = true;
+    fill.style.height = `${meterPercent(db, floor)}%`;
+    if (state.peakHold) {
+      const peak = peakFor(`main:${i}`, db, now);
+      peaks[i].style.opacity = peak > -200 ? "0.9" : "0";
+      peaks[i].style.bottom = `${meterPercent(peak, floor)}%`;
+    } else peaks[i].style.opacity = "0";
+  });
+
+  meter.classList.toggle("is-clipped", clipped);
+  $("#main-meter-label").textContent = loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`;
+
+  // The big number follows the ADI-2 Line Out volume, which is the physical
+  // monitor level.
+  const volume = (state.adiModel?.params["3"] || []).find((p) => p.name === "Volume");
+  if (volume) {
+    const value = displayValue(volume);
+    $("#main-db").textContent = value === undefined ? "--" : value.toFixed(1);
+  }
+}
+
+/* The Signal panel, modelled on DigiCheck's Level Meter: a labelled row per
+ * channel with a shared dB ruler, peak hold and a latching OVER flag.
+ *
+ * The previous version was a grid of identical tiles showing -100 dB on every
+ * idle channel - 48 cells of nothing. This shows the bus groups, defaults to
+ * channels actually passing signal, and reads by shape rather than by number. */
+
+const SIGNAL_TICKS = [-60, -50, -40, -30, -20, -12, -6, 0];
+const OVER_DB = -0.2;
+const overCounts = new Map();
+
+/* Which channels the Signal panel shows.
+ *
+ * The values change constantly but the *set* barely does, so this is cached
+ * and only recomputed when the filter or the channel list changes, or twice a
+ * second. Recomputing it per frame was most of the overview's cost. */
+let signalCache = { list: [], at: 0, signature: "" };
+const SIGNAL_RECHECK_MS = 500;
+
+function signalChannels(now) {
+  const bus = state.signalBus || "active";
+  const signature = `${bus}|${state.signalFloor}|${state.channels.length}`;
+  if (signature === signalCache.signature && now - signalCache.at < SIGNAL_RECHECK_MS) {
+    return signalCache.list;
+  }
+  const list = state.channels.filter((ch) => {
+    const values = meterValues(ch.key);
+    if (!values.length) return false;
+    if (bus === "all") return true;
+    if (bus === "active") return Math.max(...values) > state.signalFloor;
+    return ch.bus === bus;
+  });
+  signalCache = { list, at: now, signature };
+  return list;
+}
+
+function renderOverviewMeters(now = performance.now()) {
+  const host = $("#overview-meters");
+  const channels = signalChannels(now);
+  const floor = meterFloor(now);
+
+  $("#signal-count").textContent = channels.length
+    ? `${channels.length} shown`
+    : "nothing above the floor";
+
+  /* Analogue is a wall of needles, not a softer bar.
+   *
+   * The toggle used to reach only the Main Out meter and the surround view,
+   * so the list that is actually on screen never changed at all. */
+  const style = state.meterStyle;
+  // The Signal list *is* the horizontal digital face, built in DOM so its
+  // rows can carry the ruler and the OVER flags. Every other combination is
+  // drawn on the canvas wall.
+  const drawn = style !== "digital" || isVertical();
+  const vu = $("#overview-vu");
+  if (vu) {
+    vu.hidden = !drawn;
+    host.hidden = drawn;
+    if (drawn) {
+      if (channels.length) paintSignalVU(now, vu, channels, style);
+      else vu.getContext("2d").clearRect(0, 0, vu.width, vu.height);
+      return;
+    }
+  }
+
+  if (!channels.length) {
+    if (host.dataset.empty !== "1") {
+      host.innerHTML = `<p class="hint" style="grid-column:1/-1">no channel above −${floor} dB</p>`;
+      host.dataset.empty = "1";
+      host._keys = "";
+    }
+    return;
+  }
+
+  // Rebuild only when the visible set changes; values are written in place.
+  // The signature is kept in JS rather than a data attribute so this is not a
+  // DOM read plus a 190-key string build on every paint.
+  /* A stereo pair is one strip with two bars, not two strips.
+   *
+   * Grouping happens after the filter, but a group is kept whole once any of
+   * its members is visible: a pair whose right side has momentarily dropped
+   * below the floor is still a stereo pair, and splitting the strip in half
+   * every time the mix goes quiet on one side would be unreadable. */
+  const { byKey } = channelGroups();
+  const seen = new Set();
+  const strips = [];
+  for (const ch of channels) {
+    const group = byKey.get(ch.key) || { key: ch.key, name: ch.name, stereo: false, members: [ch] };
+    if (seen.has(group.key)) continue;
+    seen.add(group.key);
+    strips.push(group);
+  }
+
+  const wanted = strips.length + ":" + (strips[0]?.key || "") + ":" + (strips[strips.length - 1]?.key || "")
+    + ":" + (meterOpts.stereo ? "st" : "mo");
+  if (host._keys !== wanted) {
+    host._keys = wanted;
+    host.dataset.empty = "0";
+
+    const ruler = SIGNAL_TICKS.map((db) => {
+      const left = meterPercent(db, floor);
+      return `<span style="left:${left}%">${db}</span><i style="left:${left}%"></i>`;
+    }).join("");
+
+    let html = `<div class="lvl-ruler">${ruler}</div><div></div><div></div>`;
+    let bus = null;
+    for (const group of strips) {
+      const lead = group.members[0];
+      if (lead.bus !== bus) {
+        bus = lead.bus;
+        html += `<div class="lvl-bus">${esc(busLabel(bus))}</div>`;
+      }
+      const sides = group.members.map(() =>
+        `<div class="lvl-side"><div class="lvl-bar"></div><div class="lvl-peak"></div></div>`).join("");
+      const label = group.stereo ? group.name : shortName(lead);
+      const title = group.stereo
+        ? `${group.name} - stereo (${group.members.map((m) => m.name).join(", ")})`
+        : lead.name;
+      html += `
+        <div class="lvl-name" title="${esc(title)}">${esc(label)}<i class="lvl-st${
+          group.stereo ? " is-on" : ""}" data-pair="${esc(pairKey(lead))}"${
+          adjacentTo(lead) ? "" : " hidden"} title="${
+          group.stereo ? "Stereo pair - click for two mono strips" : "Mono - click to pair as stereo"
+        }">ST</i></div>
+        <div class="lvl-track${group.stereo ? " lvl-track--stereo" : ""}" data-key="${esc(group.key)}">
+          ${sides}
+        </div>
+        <div class="lvl-db">--</div>
+        <div class="lvl-over">OVR</div>`;
+    }
+    host.innerHTML = html;
+
+    // Cache the nodes so the paint loop does no querying.
+    host._rows = strips.map((group) => {
+      const track = $(`.lvl-track[data-key="${CSS.escape(group.key)}"]`, host);
+      const sides = $$(".lvl-side", track);
+      return {
+        key: group.key,
+        keys: group.members.map((m) => m.key),
+        bars: sides.map((side) => $(".lvl-bar", side)),
+        peaks: sides.map((side) => $(".lvl-peak", side)),
+        name: track.previousElementSibling,
+        db: track.nextElementSibling,
+        over: track.nextElementSibling.nextElementSibling,
+      };
+    });
+  }
+
+  for (const row of host._rows || []) {
+    // One bar per member, so a stereo strip shows both sides moving
+    // independently - which is the entire reason to pair them.
+    let loudest = null;
+    row.keys.forEach((key, i) => {
+      const values = meterValues(key);
+      const raw = values.length ? Math.max(...values) : null;
+      const bar = row.bars[i];
+      const pip = row.peaks[i];
+      if (raw === null) { if (bar) bar.style.width = "0%"; if (pip) pip.style.opacity = "0"; return; }
+      // Only the digital face reaches here - the other two paint a canvas and
+      // return above - so this is always peak ballistics.
+      const peak = ballistic(`signal:${key}`, raw, now);
+      loudest = loudest === null ? peak : Math.max(loudest, peak);
+      if (bar) bar.style.width = `${meterPercent(peak, floor)}%`;
+      if (pip) {
+        if (state.peakHold) {
+          const held = peakFor(`signal:${key}`, peak, now);
+          pip.style.opacity = held > -200 ? "0.9" : "0";
+          pip.style.left = `calc(${meterPercent(held, floor)}% - 2px)`;
+        } else pip.style.opacity = "0";
+      }
+    });
+    if (loudest === null) continue;
+    const peak = loudest;
+    row.db.textContent = peak <= -99 ? "-inf" : peak.toFixed(1);
+
+    // OVER latches until reset, the way a real meter bridge behaves.
+    if (peak >= OVER_DB) overCounts.set(row.key, (overCounts.get(row.key) || 0) + 1);
+    const over = overCounts.get(row.key) || 0;
+    const flag = over ? "1" : "0";
+    row.db.dataset.over = flag;
+    row.over.dataset.over = flag;
+    row.over.textContent = over ? String(Math.min(over, 99)) : "OVR";
+    row.db.dataset.silent = peak <= -99 ? "1" : "0";
+    row.name.dataset.silent = peak <= -99 ? "1" : "0";
+  }
+}
+
+function busLabel(bus) {
+  return { in: "Hardware inputs", pb: "Software playback", out: "Hardware outputs" }[bus] || bus;
+}
+
+function shortName(ch) {
+  // "Input 12" rather than a truncated "Input …": the column is sized for it.
+  return ch.name.replace(/^Playback /, "PB ").replace(/^Input /, "IN ").replace(/^Output /, "OUT ");
+}
+
+/* ------------------------------------------------------- control mirror */
+
+function renderControls() {
+  const filter = $("#osc-filter").value.trim();
+  const unmatchedOnly = $("#osc-unmatched").checked;
+  const rows = state.controls
+    .filter((c) => (!filter || c.address.includes(filter)) && (!unmatchedOnly || c.matched === "unmatched"));
+  $("#osc-count").textContent = `${rows.length} / ${state.controls.length} addresses`;
+  $("#osc-rows").innerHTML = rows.slice(0, 400).map((c) => `
+    <tr data-address="${esc(c.address)}">
+      <td class="addr">${esc(c.address)}</td>
+      <td>${esc(typeof c.value === "number" ? Number(c.value).toFixed(2) : c.value)}</td>
+      <td class="muted">${esc(c.type)}</td>
+      <td class="muted">${esc(c.matched)}</td>
+    </tr>`).join("");
+  for (const row of $$("#osc-rows tr")) {
+    row.addEventListener("click", () => {
+      $("#osc-address").value = row.dataset.address;
+      const control = state.controls.find((c) => c.address === row.dataset.address);
+      if (control && control.value !== undefined) $("#osc-value").value = String(control.value);
+    });
+  }
+}
+
+function logOSC(line) {
+  const log = $("#osc-log");
+  const stamp = new Date().toLocaleTimeString();
+  log.textContent = `${stamp}  ${line}\n${log.textContent}`.split("\n").slice(0, 150).join("\n");
+}
+
+/* --------------------------------------------------------------- setup */
+
+function flatten(config, prefix = "", out = {}) {
+  for (const [key, value] of Object.entries(config || {})) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (value && typeof value === "object" && !Array.isArray(value)) flatten(value, path, out);
+    else out[path] = value;
+  }
+  return out;
+}
+
+/* The config's `totalmix` key is a list - one entry per mixer host - but the
+ * setup form only edits the first. A form field named `totalmix.port` has to
+ * land on `totalmix[0].port`, or the value is written onto the array object
+ * itself and silently thrown away by JSON.stringify. */
+function resolveConfigPath(target, path) {
+  const parts = path.split(".");
+  if (parts[0] === "totalmix" && Array.isArray(target.totalmix)) {
+    if (!target.totalmix.length) target.totalmix.push({});
+    parts.splice(1, 0, "0");
+  }
+  return parts;
+}
+
+function getConfigValue(target, path) {
+  let node = target;
+  for (const part of resolveConfigPath(target, path)) {
+    if (node === undefined || node === null) return undefined;
+    node = node[part];
+  }
+  return node;
+}
+
+function setConfigValue(target, path, value) {
+  const parts = resolveConfigPath(target, path);
+  let node = target;
+  for (const part of parts.slice(0, -1)) {
+    node[part] = node[part] ?? {};
+    node = node[part];
+  }
+  node[parts.at(-1)] = value;
+}
+
+async function loadConfig() {
+  try {
+    const config = await request("/api/config");
+    $("#config-editor").value = JSON.stringify(config, null, 2);
+    for (const field of $$("#setup-form [name]")) {
+      const value = getConfigValue(config, field.name);
+      if (value === undefined || value === null) continue;
+      field.value = typeof value === "boolean" ? String(value) : value;
+    }
+    await loadMIDIPorts();
+  } catch (err) { notify(`Config: ${err.message}`, "error"); }
+}
+
+async function loadMIDIPorts() {
+  try {
+    const ports = await request("/api/midi/ports");
+    fillPortSelect('[name="device.midi_port_in"]', ports.inputs, ports.active?.midi_port_in);
+    fillPortSelect('[name="device.midi_port_out"]', ports.outputs, ports.active?.midi_port_out);
+    const found = ports.discovery?.found;
+    $("#discover-note").textContent = found
+      ? `${ports.discovery.model} via ${ports.discovery.method}`
+      : ports.discovery?.detail || "no detection run yet";
+  } catch (err) { $("#discover-note").textContent = err.message; }
+}
+
+function fillPortSelect(selector, ports, active) {
+  let field = $(selector);
+  if (!field || !Array.isArray(ports)) return;
+  if (field.tagName !== "SELECT") {
+    const select = document.createElement("select");
+    select.name = field.name;
+    field.replaceWith(select);
+    field = select;
+  }
+  field.innerHTML = [`<option value="-1">Auto detect</option>`]
+    .concat(ports.map((p) => `<option value="${p.number}">${p.number}: ${esc(p.name)}${p.match ? " *" : ""}</option>`))
+    .join("");
+  field.value = String(active ?? -1);
+}
+
+/* --------------------------------------------------------------- surround */
+
+/* A surround display built from what RMEdiy actually receives.
+ *
+ * DigiCheck's panel is driven by audio: its goniometer, phase correlation
+ * and spectrum all need samples. TotalMix's OSC feed carries peak levels per
+ * channel and nothing else, so those three cannot be computed here and are
+ * not faked. What levels do support is the part that matters most - where
+ * the energy sits across the speaker layout - plus the level difference
+ * between pairs, which is labelled as such rather than as correlation.
+ *
+ * Angles are the ITU layout, clockwise from straight ahead. */
+const SURROUND_LAYOUTS = {
+  stereo: [
+    { id: "L", label: "L", angle: -30 },
+    { id: "R", label: "R", angle: 30 },
+  ],
+  quad: [
+    { id: "L", label: "L", angle: -45 },
+    { id: "R", label: "R", angle: 45 },
+    { id: "SL", label: "SL", angle: -135 },
+    { id: "SR", label: "SR", angle: 135 },
+  ],
+  "5.1": [
+    { id: "L", label: "L", angle: -30 },
+    { id: "R", label: "R", angle: 30 },
+    { id: "C", label: "C", angle: 0 },
+    { id: "LFE", label: "LFE", angle: 180, lfe: true },
+    { id: "SL", label: "SL", angle: -110 },
+    { id: "SR", label: "SR", angle: 110 },
+  ],
+  "7.1": [
+    { id: "L", label: "L", angle: -30 },
+    { id: "R", label: "R", angle: 30 },
+    { id: "C", label: "C", angle: 0 },
+    { id: "LFE", label: "LFE", angle: 180, lfe: true },
+    { id: "SL", label: "SL", angle: -90 },
+    { id: "SR", label: "SR", angle: 90 },
+    { id: "RL", label: "RL", angle: -150 },
+    { id: "RR", label: "RR", angle: 150 },
+  ],
+};
+
+/* Which pairs are worth comparing, per layout. */
+const SURROUND_PAIRS = {
+  stereo: [["L", "R"]],
+  quad: [["L", "R"], ["SL", "SR"], ["L", "SL"], ["R", "SR"]],
+  "5.1": [["L", "C"], ["C", "R"], ["L", "R"], ["L", "SL"], ["R", "SR"], ["SL", "SR"]],
+  "7.1": [["L", "C"], ["C", "R"], ["L", "R"], ["SL", "SR"], ["RL", "RR"], ["L", "SL"], ["R", "SR"]],
+};
+
+const surroundState = { layout: "5.1", bus: "out", base: 0, style: "digital" };
+
+function surroundSpeakers() {
+  return SURROUND_LAYOUTS[surroundState.layout] || SURROUND_LAYOUTS["5.1"];
+}
+
+/* Speaker n reads meter key `{bus}/{base + n}`. The order is the channel
+ * order of the layout, which is how interfaces lay surround out. */
+/* The speakers and their raw levels.
+ *
+ * Raw, deliberately. This used to run everything through ballistic() here,
+ * and then each face integrated again on top - drawVU with a 300 ms VU
+ * constant, so two low-passes in series and an effective settling time of
+ * about a second. That is what made the surround view feel unresponsive
+ * while the same data on the home page felt fine: not the paint, which takes
+ * 0.6 ms, but a meter being smoothed twice.
+ *
+ * It also quietly broke the Dorrough: its floating segment is supposed to be
+ * the true peak, and it was reading an already peak-smoothed value, so the
+ * gap to the average - the whole point of the display - was too small.
+ *
+ * So the levels leave here untouched and every consumer applies exactly one
+ * ballistic, the one its face calls for. */
+function surroundLevels(now) {
+  const speakers = surroundSpeakers();
+  return speakers.map((speaker, i) => {
+    const key = `${surroundState.bus}/${surroundState.base + i}`;
+    const raw = state.meters[key];
+    return { ...speaker, key, db: raw ?? MIN_DB, present: raw !== undefined };
+  });
+}
+
+/* Resolve one channel's raw level into what its face should show.
+ *
+ * Called exactly once per channel per frame - the ballistics are keyed in a
+ * shared map, so calling twice advances the integrator twice and silently
+ * halves the time constant. Every painter takes resolved levels rather than
+ * resolving its own.
+ *
+ * `db` is what the face draws. `raw` is kept alongside because a Dorrough
+ * needs both: the bar is the VU average and the floating segment is the true
+ * peak, and the gap between them is the only reason to have the display.
+ */
+function resolveLevel(speaker, now, style) {
+  const raw = speaker.db;
+  let db;
+  if (style === "analogue") {
+    // A real VU integrates the signal, not its level, and 300 ms is the
+    // standard. It is slow on purpose; that is what a VU is.
+    db = vuBallistic(`vu:${speaker.key}`, raw, now);
+  } else if (style === "dorrough") {
+    db = averageBallistic(`avg:${speaker.key}`, raw, now);
+  } else {
+    db = ballistic(`pk:${speaker.key}`, raw, now) ?? MIN_DB;
+  }
+  // A stereo cell is two mono meters side by side, the way TotalMix draws it -
+  // not one bar showing the louder half. Each side integrates under its own
+  // key, so they move independently.
+  let sides;
+  if (speaker.keys && speaker.keys.length > 1) {
+    sides = speaker.keys.map((key, i) => {
+      const values = meterValues(key);
+      const sraw = values.length ? Math.max(...values) : undefined;
+      const input = sraw === undefined ? MIN_DB : sraw;
+      let sdb;
+      if (style === "analogue") sdb = vuBallistic(`vu:${key}`, input, now);
+      else if (style === "dorrough") sdb = averageBallistic(`avg:${key}`, input, now);
+      else sdb = ballistic(`pk:${key}`, input, now) ?? MIN_DB;
+      return { key, raw: input, db: sdb, present: sraw !== undefined, side: i ? "R" : "L" };
+    });
+  }
+  return { ...speaker, raw, db, sides };
+}
+
+/* Split a bar run into one lane per side. Two mono meters in a stereo cell
+ * share the cell's bar rectangle rather than each getting a full-width one,
+ * so a stereo strip stays the same width as a mono strip beside it. */
+function barLanes(start, extent, count, gap = 2) {
+  if (count <= 1) return [{ start, extent }];
+  const lane = (extent - gap * (count - 1)) / count;
+  return Array.from({ length: count }, (_, i) => ({ start: start + i * (lane + gap), extent: lane }));
+}
+
+/* The Dorrough average.
+ *
+ * Not a VU. Integrating amplitude and then taking the logarithm, as a VU
+ * does, is very slow in dB terms near the bottom of the scale - measured
+ * against a 4 Hz level stream it came out at an effective 1736 ms, against
+ * TotalMix's own 453 ms, and that is what made the display feel dead.
+ *
+ * A Dorrough is a fast, readable loudness display, so this smooths in the dB
+ * domain instead, where the response is symmetric and the time constant means
+ * what it says. */
+const averageTau = () => meterOpts.avgTauMs / 1000;
+const averageLevels = new Map();
+
+function averageBallistic(key, db, now) {
+  const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
+  const target = db === undefined || db === null ? MIN_DB : db;
+  const previous = averageLevels.get(key);
+  if (previous === undefined || dt <= 0) {
+    averageLevels.set(key, target);
+    return target;
+  }
+  const alpha = 1 - Math.exp(-dt / averageTau());
+  const value = previous + (target - previous) * alpha;
+  averageLevels.set(key, value);
+  return value;
+}
+
+/* VU ballistics, for the analogue style.
+ *
+ * A VU meter is not a peak meter: it integrates, reaching 99% of a step in
+ * about 300 ms, and it falls at the same rate. That lag is the whole point -
+ * it reads loudness rather than peaks - so it is modelled as a first-order
+ * lag on the linear amplitude, not on dB. */
+const vuTau = () => meterOpts.vuTauMs / 1000;
+// 0 VU in dBFS. -18 is the EBU alignment and the usual default; -20 is
+// SMPTE, and some broadcast chains use -14. A setting, read per frame.
+const vuReference = () => meterOpts.reference;
+const vuLevels = new Map();
+
+function vuBallistic(key, db, now) {
+  const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
+  const target = db === undefined || db === null ? 0 : Math.pow(10, db / 20);
+  const previous = vuLevels.get(key) ?? 0;
+  // 1 - e^(-dt/tau) is the exact step response, so the lag is right at any
+  // frame rate rather than only at 60 fps.
+  const alpha = dt > 0 ? 1 - Math.exp(-dt / vuTau()) : 0;
+  const value = previous + (target - previous) * alpha;
+  vuLevels.set(key, value);
+  return value <= 0 ? -Infinity : 20 * Math.log10(value);
+}
+
+/* Container widths, measured at most once per frame.
+ *
+ * hidpi() writes canvas.style.width and the next line read
+ * parentElement.clientWidth, which forces the engine to lay the page out
+ * again before it can answer - a synchronous reflow on every canvas, every
+ * frame. Measurements are cached and dropped on resize, theme change and
+ * view switch, which is when they can actually differ. */
+/* A WeakMap, because the keys are DOM nodes. The rows are rebuilt whenever
+ * the visible set changes, and a strong Map would hold every discarded
+ * parent alive for the life of the page. */
+let widthCache = new WeakMap();
+
+function hostWidth(canvas, fallback) {
+  const parent = canvas.parentElement;
+  if (!parent) return fallback;
+  let w = widthCache.get(parent);
+  if (w === undefined) {
+    w = parent.clientWidth || fallback;
+    widthCache.set(parent, w);
+  }
+  return w;
+}
+
+function invalidateWidths() { widthCache = new WeakMap(); }
+
+window.addEventListener("resize", () => { invalidateWidths(); invalidateTheme(); });
+
+function hidpi(canvas, cssWidth, cssHeight) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(cssWidth));
+  const h = Math.max(1, Math.round(cssHeight));
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+  }
+  // Both dimensions, or CSS stretches the bitmap: the square scope became an
+  // ellipse and the meter grid was drawn at one width and displayed at
+  // another, which is what cut the labels and the bar outlines.
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+
+/* Theme colours, read once.
+ *
+ * These were read with getComputedStyle on every draw call - ten or more per
+ * channel, per frame. getComputedStyle forces a style resolution, so a
+ * six-channel surround view at 30 fps asked the engine to recompute styles
+ * about two thousand times a second. That, not the data rate, is what made
+ * the meters stutter: the levels arrive over the websocket already, nothing
+ * in the paint path waits on a request.
+ *
+ * The values only change when the theme does, so they are cached and the
+ * cache is dropped on the theme toggle. */
+let themeCache = null;
+
+const THEME_KEYS = [
+  "--line", "--line-hot", "--text", "--text-dim", "--text-faint",
+  "--neon", "--neon-2", "--ok", "--warn", "--bad", "--sunken", "--panel",
+  "--meter-low", "--meter-mid", "--meter-high", "--meter-clip",
+  "--meter-track", "--meter-peak",
+];
+
+function theme() {
+  if (themeCache) return themeCache;
+  const style = getComputedStyle(document.documentElement);
+  themeCache = {};
+  for (const key of THEME_KEYS) {
+    themeCache[key] = style.getPropertyValue(key).trim() || "#888";
+  }
+  // Pre-mixed translucent fills: color-mix() in a canvas fillStyle is parsed
+  // on every assignment, so the strings are built once too.
+  themeCache.scopeFill = `color-mix(in srgb, ${themeCache["--neon"]} 22%, transparent)`;
+  themeCache.lfeFill = `color-mix(in srgb, ${themeCache["--neon-2"]} 30%, transparent)`;
+  return themeCache;
+}
+
+function invalidateTheme() { themeCache = null; }
+
+function cssVar(name, fallback) {
+  const value = theme()[name];
+  return value && value !== "#888" ? value : fallback;
+}
+
+/* The polar scope: a spoke per speaker, its length the level, and the
+ * enclosing polygon filled so the shape of the mix is readable at a glance. */
+/* The surround scope, modelled on DigiCheck's.
+ *
+ * Three things separate a readable scope from a scribble, and this had none
+ * of them.
+ *
+ * The points must be walked in *angular* order. They were being connected in
+ * channel order, which for 7.1 is L(-30) R(30) C(0) SL(-90) SR(90) RL(-150)
+ * RR(150) - a path that crosses itself four times, so the display was a star
+ * of intersecting lines rather than an outline of where the energy is.
+ *
+ * The outline is a closed spline, not a polygon. Straight chords between
+ * seven samples read as a spiky star; DigiCheck's bulges smoothly between
+ * speakers, which is what makes a shape rather than a graph.
+ *
+ * And there are two traces: a filled instantaneous shape and a peak-hold
+ * outline standing off it. The gap between the two is the information -
+ * one trace alone cannot show you that a channel just transient-ed. */
+
+/* The outline, built in polar form so it cannot cross itself.
+ *
+ * A closed Catmull-Rom through the points in Cartesian space is the obvious
+ * way to smooth seven samples, and it is wrong here: with neighbouring
+ * speakers at very different levels the curve overshoots, loops past the
+ * centre and crosses itself. A meter whose outline knots is lying about the
+ * field. Interpolating the *radius* as a function of angle instead gives a
+ * curve that is star-shaped about the centre by construction - every ray
+ * from the middle meets it exactly once - so it is always simple, however
+ * lopsided the mix. The smoothing is a Catmull-Rom on r over the angle gaps,
+ * clamped to the samples so the curve never reads higher than the data. */
+function radialOutline(ctx, cx, cy, samples, steps = 14) {
+  const n = samples.length;
+  if (n === 0) return;
+  if (n < 3) {
+    samples.forEach((p, i) => {
+      const x = cx + Math.cos(p.rad) * p.r;
+      const y = cy + Math.sin(p.rad) * p.r;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    return;
+  }
+  const at = (i) => samples[((i % n) + n) % n];
+  // Angles unwrapped so the step from the last sample back to the first is a
+  // forward arc rather than a sweep all the way round backwards.
+  const TAU = Math.PI * 2;
+  let first = true;
+  for (let i = 0; i < n; i++) {
+    const a = at(i);
+    const b = at(i + 1);
+    const r0 = at(i - 1).r;
+    const r1 = a.r;
+    const r2 = b.r;
+    const r3 = at(i + 2).r;
+    let span = b.rad - a.rad;
+    while (span <= 0) span += TAU;
+    const lo = Math.min(r1, r2);
+    const hi = Math.max(r1, r2);
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      // Catmull-Rom on the radius, then clamped between the two samples it
+      // joins: smoothing may round a corner, never invent a louder channel.
+      const r = Math.min(hi, Math.max(lo, 0.5 * (
+        2 * r1 +
+        (r2 - r0) * t +
+        (2 * r0 - 5 * r1 + 4 * r2 - r3) * t2 +
+        (3 * r1 - r0 - 3 * r2 + r3) * t3)));
+      const rad = a.rad + span * t;
+      const x = cx + Math.cos(rad) * r;
+      const y = cy + Math.sin(rad) * r;
+      if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+    }
+  }
+}
+
+function paintSurroundScope(now, levels) {
+  const canvas = $("#surround-scope");
+  if (!canvas || !canvas.parentElement) return;
+  const size = Math.max(200, Math.min(hostWidth(canvas, 320), 420));
+  const ctx = hidpi(canvas, size, size);
+  const cx = size / 2;
+  const cy = size / 2;
+  const radius = size / 2 - 34;
+
+  ctx.clearRect(0, 0, size, size);
+  const t = theme();
+  const line = t["--line"];
+  const dim = t["--text-dim"];
+  const neon = t["--neon"];
+  const neon2 = t["--neon-2"];
+
+  // Rings every 10 dB down from the top of the scale, the outermost solid so
+  // the edge of the field is unambiguous.
+  ctx.lineWidth = 1;
+  ctx.font = "9px ui-monospace, monospace";
+  for (let i = 1; i <= 4; i++) {
+    const r = (radius * i) / 4;
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const floor = meterFloor(now);
+  const spokes = levels.filter((sp) => !sp.lfe);
+  const points = [];
+  const peaks = [];
+
+  for (const speaker of spokes) {
+    const rad = ((speaker.angle - 90) * Math.PI) / 180;
+    const fraction = meterPercent(speaker.db, floor) / 100;
+    const peakDb = state.peakHold ? peakFor(`scope:${speaker.id}`, speaker.db, now) : speaker.db;
+    points.push({ rad, r: radius * fraction, angle: speaker.angle });
+    peaks.push({ rad, r: radius * (meterPercent(peakDb, floor) / 100), angle: speaker.angle });
+
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(rad) * radius, cy + Math.sin(rad) * radius);
+    ctx.stroke();
+
+    // Ticks along the spoke at each ring, so a radius can be read off the
+    // axis it belongs to instead of counting circles.
+    for (let i = 1; i <= 4; i++) {
+      const rr = (radius * i) / 4;
+      const nx = -Math.sin(rad);
+      const ny = Math.cos(rad);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(rad) * rr - nx * 3, cy + Math.sin(rad) * rr - ny * 3);
+      ctx.lineTo(cx + Math.cos(rad) * rr + nx * 3, cy + Math.sin(rad) * rr + ny * 3);
+      ctx.stroke();
+    }
+
+    const lx = cx + Math.cos(rad) * (radius + 16);
+    const ly = cy + Math.sin(rad) * (radius + 16);
+    ctx.fillStyle = speaker.present ? t["--text"] : dim;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(speaker.label, lx, ly);
+  }
+
+  // Angular order, not channel order. Without this the path self-intersects.
+  const byAngle = (a, b) => a.angle - b.angle;
+  points.sort(byAngle);
+  peaks.sort(byAngle);
+
+  if (points.length >= 2) {
+    if (state.peakHold && peaks.length >= 2) {
+      // Not --neon-2: that is the LFE disc sitting in the middle of the same
+      // picture, and two unrelated things in one colour read as one thing.
+      // The peak trace is the meter-peak white every other face already uses
+      // for a held peak, dashed so it cannot be mistaken for the live edge.
+      ctx.beginPath();
+      radialOutline(ctx, cx, cy, peaks);
+      ctx.closePath();
+      ctx.strokeStyle = t["--meter-peak"];
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.beginPath();
+    radialOutline(ctx, cx, cy, points);
+    ctx.closePath();
+    ctx.fillStyle = t.scopeFill;
+    ctx.fill();
+    ctx.strokeStyle = neon;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // The sub has no direction, so it gets no spoke: a filled disc at the
+  // centre, in the second accent so it never reads as a directional channel.
+  const lfe = levels.find((sp) => sp.lfe);
+  if (lfe) {
+    // The sub carries a band, not a full-range mix, so it sits well below
+    // the other channels and on a shared scale reads as nearly silent. The
+    // trim is a display offset only - the number in the note is untouched.
+    const fraction = meterPercent(lfe.db + meterOpts.lfeTrim, floor) / 100;
+    const lfeR = 6 + radius * 0.3 * fraction;
+    ctx.beginPath();
+    ctx.arc(cx, cy, lfeR, 0, Math.PI * 2);
+    ctx.fillStyle = t.lfeFill;
+    ctx.fill();
+    ctx.strokeStyle = neon2;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = lfe.present ? neon2 : dim;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("LFE", cx, cy + radius * 0.3 + 18);
+  }
+
+  const note = [];
+  const live = levels.filter((sp) => sp.present).length;
+  note.push(`${live}/${levels.length} channels reporting`);
+  if (lfe) {
+    note.push(`LFE ${lfe.db <= MIN_DB ? "--" : lfe.db.toFixed(1)} dB${
+      meterOpts.lfeTrim ? ` (+${meterOpts.lfeTrim} shown)` : ""}`);
+  }
+  note.push(`${surroundState.bus}/${surroundState.base}\u2026`);
+  const noteEl = $("#surround-note");
+  if (noteEl) noteEl.textContent = note.join(" // ");
+}
+
+/* The channel strip beside the scope, in whichever style is selected. */
+function paintSurroundMeters(now, levels) {
+  const canvas = $("#surround-meters");
+  if (!canvas || !canvas.parentElement) return;
+  const width = Math.max(220, hostWidth(canvas, 320));
+  const style = surroundState.style;
+  const { cols, cellW, cellH, gap } = meterGrid(width, levels.length, style);
+  const rows = Math.ceil(levels.length / cols) || 1;
+  const height = rows * cellH + (rows - 1) * gap;
+  const ctx = hidpi(canvas, width, Math.max(120, height));
+  ctx.clearRect(0, 0, width, height);
+
+  levels.forEach((speaker, i) => {
+    const x = (i % cols) * (cellW + gap);
+    const y = Math.floor(i / cols) * (cellH + gap);
+    drawFace(ctx, x, y, cellW, cellH, speaker, now, style);
+  });
+}
+
+/* A moving-coil VU face: the arc, the scale, and a needle. */
+/* Dorrough-style loudness meter.
+ *
+ * The thing a Dorrough 40-A does that a VU and a PPM cannot do separately is
+ * show both at once on one scale: a solid bar for the average, and a single
+ * floating segment running ahead of it for the peak. The gap between the two
+ * is the crest factor, read at a glance - a wide gap is a peaky, dynamic
+ * signal, a narrow one is something squashed.
+ *
+ * So the bar uses the VU integration and the floating segment uses the peak
+ * ballistics with a hold, which is exactly the pairing the hardware makes.
+ * The scale is the 40-A's: -40 to +14 around a 0 reference, with 0 VU at
+ * -18 dBFS like the rest of this console. */
+function drawFace(ctx, x, y, w, h, speaker, now, style) {
+  // The dial has no orientation to have - it is round.
+  if (style === "analogue") return drawVU(ctx, x, y, w, h, speaker, now);
+  if (style === "dorrough") return drawDorrough(ctx, x, y, w, h, speaker, now);
+  return drawDigital(ctx, x, y, w, h, speaker, now);
+}
+
+const isVertical = () => meterOpts.orientation === "vertical";
+
+/* ------------------------------------------------------- stereo pairing */
+
+/* TotalMix does tell us which channels are stereo - in the matrix, not in a
+ * flag.
+ *
+ * There is no `/stereo` address and `groupflags` is 0 on every send, so the
+ * first version of this guessed from channel names and got two of them
+ * wrong. The real signal is how TotalMix *addresses* a channel: a stereo
+ * pair is one strip, so it appears only at its even index, while two mono
+ * channels are each addressed on their own.
+ *
+ *   /mix/pb/62/.../fader   present      Spotify, left half
+ *   /mix/pb/63/.../fader   never sent   because 62+63 are one stereo strip
+ *   out as destination 0   present  }   Front(TV) L and R are two discrete
+ *   out as destination 1   present  }   mono speaker feeds, so both exist
+ *
+ * Checked against every pairing the user confirmed - Front L/R, Center and
+ * Subwoofer mono; Spotify, Main, Phones 1 and 2 stereo - and it agrees with
+ * all eight, which the name heuristic did not. It also covers all 196
+ * channels on this desk, because the matrix mentions every one of them.
+ *
+ * Names are kept only as a fallback for a pair the matrix has not mentioned
+ * yet, which happens in the seconds before TotalMix's dump arrives. */
+
+const GENERATED_NAME = /^(Input|Output|Playback|AN|PH|ADAT|AES|SPDIF)\s+\d+$/i;
+const SLASH_PAIR = /\d+\s*\/\s*\d+\s*$/;
+
+/* A name TotalMix or RMEdiy made up, rather than one someone typed. */
+function isDefaultName(ch) {
+  const n = (ch.name || "").trim();
+  if (SLASH_PAIR.test(n)) return false;
+  if (!GENERATED_NAME.test(n)) return false;
+  const num = Number(n.match(/(\d+)\s*$/)?.[1]);
+  return Number.isFinite(num) && Math.abs(num - (ch.index + 1)) <= 1;
+}
+
+function pairKey(ch) { return `${ch.bus}/${ch.index}`; }
+
+/* Which indices the matrix addresses, per bus. Inputs and playbacks appear
+ * as sources; outputs are the destinations, whatever bus feeds them. */
+function addressedIndices() {
+  const pools = { in: new Set(), pb: new Set(), out: new Set() };
+  for (const send of state.sends || []) {
+    if (pools[send.bus]) pools[send.bus].add(send.source);
+    pools.out.add(send.destination);
+  }
+  return pools;
+}
+
+/* Can this channel head a pair at all? Only an even index with the next one
+ * present, so the badge is hidden where toggling would mean nothing. */
+function adjacentTo(ch) {
+  if (ch.index % 2 !== 0) return false;
+  return state.channels.some((c) => c.bus === ch.bus && c.index === ch.index + 1);
+}
+
+/* The guess is exact wherever the matrix has spoken, but a user can still
+ * disagree - and before the dump lands there is only the name to go on - so
+ * every strip carries an override that is remembered. */
+function togglePair(key) {
+  const group = channelGroups().groups.find((g) => pairKey(g.members[0]) === key);
+  meterOpts.pairOverrides[key] = group && group.stereo ? "mono" : "stereo";
+  saveMeterOpts();
+  pairCache.signature = "";
+  const host = $("#overview-meters");
+  if (host) host._keys = "";
+  signalCache.signature = "";
+  state.dirty.overview = state.dirty.bridge = true;
+}
+
+/* The pairing for the current channel list, recomputed only when that list,
+ * the matrix or the settings change. */
+let pairCache = { signature: "", groups: [], byKey: new Map() };
+
+function channelGroups() {
+  const signature = [
+    state.channels.length,
+    (state.sends || []).length,
+    meterOpts.stereo,
+    JSON.stringify(meterOpts.pairOverrides),
+    state.channels[0]?.key, state.channels[state.channels.length - 1]?.key,
+  ].join("|");
+  if (pairCache.signature === signature) return pairCache;
+
+  const pools = addressedIndices();
+  const groups = [];
+  const byKey = new Map();
+  const buses = new Map();
+  for (const ch of state.channels) {
+    if (!buses.has(ch.bus)) buses.set(ch.bus, []);
+    buses.get(ch.bus).push(ch);
+  }
+
+  for (const [bus, rows] of buses) {
+    const pool = pools[bus] || new Set();
+    rows.sort((a, b) => a.index - b.index);
+    for (let i = 0; i < rows.length; i += 1) {
+      const left = rows[i];
+      const right = rows[i + 1];
+      const adjacentPair = right && left.index % 2 === 0 && right.index === left.index + 1;
+      let stereo = false;
+      let name = left.name;
+
+      if (meterOpts.stereo && adjacentPair) {
+        const leftAddressed = pool.has(left.index);
+        const rightAddressed = pool.has(right.index);
+        if (leftAddressed || rightAddressed) {
+          // The matrix has spoken: one strip means stereo, two mean mono.
+          stereo = leftAddressed && !rightAddressed;
+        } else {
+          // No matrix data yet. Fall back to the naming convention: one name
+          // across the pair, with the right half left on its default.
+          stereo = !isDefaultName(left) && isDefaultName(right);
+        }
+        if (stereo && isDefaultName(right)) name = left.name;
+      }
+
+      const override = meterOpts.pairOverrides[pairKey(left)];
+      if (override === "mono") stereo = false;
+      else if (override === "stereo" && adjacentPair) stereo = true;
+
+      const group = stereo
+        ? { key: left.key, name, stereo: true, members: [left, right] }
+        : { key: left.key, name: left.name, stereo: false, members: [left] };
+      groups.push(group);
+      for (const m of group.members) byKey.set(m.key, group);
+      if (stereo) i += 1;
+    }
+  }
+
+  pairCache = { signature, groups, byKey };
+  return pairCache;
+}
+
+/* The level of one side of a group, or of a mono channel. */
+function groupLevels(group) {
+  return group.members.map((ch) => {
+    const values = meterValues(ch.key);
+    return values.length ? Math.max(...values) : undefined;
+  });
+}
+
+/* The real 40-A's scale, from its manual.
+ *
+ * -25 dB at the first LED to +14 dB at the last, over 40 LEDs, so almost
+ * exactly one per dB. This was -40 to +14 over 54 segments, which is not a
+ * Dorrough.
+ *
+ * The spacing is uniform in dB. The manual's own words are "since the
+ * desired display is to be logarithmic, the signals are fed to corresponding
+ * linear/logarithmic converters" - logarithmic in amplitude, which is the
+ * same thing as linear in dB, which is what evenly spaced dB markings mean.
+ * There is no expansion around 0 as on some meters.
+ *
+ * The red LEDs at -1, 0 and +1 deliberately show no peak dot: "these
+ * particular LEDs have no input from the dot driver... this provision was
+ * made to eliminate possible confusion relative to PEAK and PERSISTENT
+ * amplitudes at this reference". It looks like a gap in the display and it
+ * is meant to.
+ *
+ * Dorrough calls the bar PERSISTENCE and the dot PEAK, and when the two
+ * agree "the last displayed LED [is] brighter than the remainder".
+ */
+/* A real Dorrough 40-A runs -25 to +14 VU, and at the -18 dBFS alignment that
+ * bottoms out at -43 dBFS - above the level most of this desk's channels sit
+ * at, so the meter read empty on perfectly good programme. The top of the
+ * scale is the hardware's, because that is where the reference marks and the
+ * no-dot band mean something; the bottom follows the same floor setting as
+ * the digital ladders, so all three faces agree about what "nothing" is. */
+const DORROUGH_HI = 14;
+const DORROUGH_NO_DOT = new Set([-1, 0, 1]);
+
+function dorroughLo() {
+  // state.meterFloor is dB below 0 dBFS; the scale is VU, so shift by the
+  // alignment. -60 dBFS at a -18 dBFS reference is -42 VU.
+  return Math.round(-meterFloor() - vuReference());
+}
+
+/* Ticks: the hardware's close-spaced marks wherever they are on the scale,
+ * then 10 VU steps down through the extended region, which would otherwise
+ * be a long unlabelled run. */
+let dorroughTickCache = { lo: null, ticks: [] };
+function dorroughTicks() {
+  const lo = dorroughLo();
+  if (dorroughTickCache.lo === lo) return dorroughTickCache.ticks;
+  const ticks = [-20, -15, -10, -7, -5, -3, 0, 3, 5, 8, 10, 14].filter((v) => v >= lo);
+  for (let v = -30; v > lo; v -= 10) ticks.push(v);
+  // The end of the scale is always marked, but a -60 dB floor lands on -42 VU
+  // and the decade run already put a tick at -40: two labels 2 VU apart
+  // collide at any width, so the nearer one gives way.
+  const lowest = Math.min(...ticks);
+  if (lowest - lo >= 4) ticks.push(lo);
+  else ticks[ticks.indexOf(lowest)] = lo;
+  ticks.sort((a, b) => a - b);
+  dorroughTickCache = { lo, ticks };
+  return ticks;
+}
+
+const dorroughPeaks = new Map();
+
+// dorroughPeak is a fast-attack, held, then slowly falling peak - the
+// floating segment. Separate from the shared peakFor() because this one is
+// in VU units and has its own hold.
+function dorroughPeak(key, value, now) {
+  const held = dorroughPeaks.get(key);
+  if (!held || value >= held.value) {
+    dorroughPeaks.set(key, { value, at: now });
+    return value;
+  }
+  if (now - held.at < peakHoldMs()) return held.value;
+  const dt = (now - held.at - peakHoldMs()) / 1000;
+  const fallen = held.value - releaseDbS() * 0.5 * dt;
+  if (fallen <= value) {
+    dorroughPeaks.set(key, { value, at: now });
+    return value;
+  }
+  return fallen;
+}
+
+// The zone a segment sits in, which is what gives the meter its colour.
+function dorroughColour(vu) {
+  const t = theme();
+  if (vu >= 0) return t["--meter-clip"];
+  if (vu >= -6) return t["--meter-high"];
+  if (vu >= -20) return t["--meter-mid"];
+  return t["--meter-low"];
+}
+
+/* What the Dorrough is showing, independent of which way it is pointing. */
+function dorroughValues(speaker, now) {
+  const lo = dorroughLo();
+  const avgDB = speaker.db;
+  const avg = avgDB === -Infinity ? lo : avgDB - vuReference();
+  const peakSource = speaker.raw === undefined ? speaker.db : speaker.raw;
+  const rawPeak = peakSource === undefined || peakSource === null
+    ? lo
+    : peakSource - vuReference();
+  const instant = clamp(rawPeak, lo, DORROUGH_HI);
+  // Peak hold is the same setting the digital ladders use. With it off the
+  // floating segment still shows the true peak, it just stops lingering -
+  // dropping the segment entirely would throw away half of what a Dorrough
+  // is for, which is the gap between peak and average.
+  const peak = state.peakHold
+    ? dorroughPeak(`dor:${speaker.key}`, instant, now)
+    : instant;
+  return { lo, avg, peak };
+}
+
+function drawDorrough(ctx, x, y, w, h, speaker, now) {
+  return isVertical()
+    ? drawDorroughV(ctx, x, y, w, h, speaker, now)
+    : drawDorroughH(ctx, x, y, w, h, speaker, now);
+}
+
+/* Upright, for a row of channels side by side. The scale runs bottom to top
+ * and the text stays horizontal: a rotated label is unreadable at 8px, and
+ * rotating the whole cell - the cheap way to get a vertical meter - rotates
+ * the text with it. */
+function drawDorroughV(ctx, x, y, w, h, speaker, now) {
+  const t = theme();
+  const { lo, avg, peak } = dorroughValues(speaker, now);
+
+  ctx.save();
+  ctx.fillStyle = t["--sunken"];
+  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+  ctx.strokeStyle = t["--line"];
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+
+  const headH = 15;
+  const footH = meterOpts.readout ? 13 : 3;
+  const top = y + headH + 4;
+  const bottom = y + h - footH;
+  const span = Math.max(1, bottom - top);
+  // The scale labels need a column of their own, and below about 46px there
+  // is not enough width for both them and a usable bar.
+  const scaleW = w >= 46 ? 20 : 0;
+  const barW = Math.max(6, w - 14 - scaleW);
+  const barX = x + 7;
+  const posFor = (vu) => bottom - ((clamp(vu, lo, DORROUGH_HI) - lo) / (DORROUGH_HI - lo)) * span;
+
+  ctx.font = "10px ui-monospace, monospace";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
+  ctx.fillText(speaker.label, x + w / 2, y + 10);
+
+  const segments = DORROUGH_HI - lo;
+  const segH = span / segments;
+  const gap = segH > 3 ? 1 : 0;
+
+  // A stereo cell is two Dorroughs side by side against the one printed
+  // scale, which is how a pair reads on the hardware too.
+  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
+  const lanes = barLanes(barX, barW, sides ? sides.length : 1);
+  const perSide = sides ? sides.map((side) => dorroughValues(side, now)) : [{ lo, avg, peak }];
+  perSide.forEach((v, si) => {
+    const { start: lx, extent: lw } = lanes[si];
+    const sTop = Math.floor(v.avg);
+    const sDot = v.peak > lo ? Math.floor(v.peak) : null;
+    for (let i = 0; i < segments; i += 1) {
+      const vu = lo + i;
+      const lit = vu <= v.avg;
+      const isDot = sDot === vu && !DORROUGH_NO_DOT.has(vu);
+      const brightest = lit && (vu === sTop || isDot);
+      ctx.fillStyle = lit || isDot ? dorroughColour(vu) : t["--line"];
+      ctx.globalAlpha = brightest || isDot ? 1 : lit ? 0.8 : 0.22;
+      ctx.fillRect(lx, bottom - (i + 1) * segH, lw, Math.max(1, segH - gap));
+    }
+  });
+  ctx.globalAlpha = 1;
+
+  if (scaleW) {
+    ctx.font = "8px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    let lastY = Infinity;
+    for (const tick of dorroughTicks()) {
+      const py = posFor(tick);
+      // Ascending VU means py falls as we climb; keep a mark only where it
+      // still clears the last one placed.
+      if (lastY !== Infinity && lastY - py < 9) continue;
+      ctx.strokeStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
+      ctx.beginPath();
+      ctx.moveTo(barX + barW + 1, py);
+      ctx.lineTo(barX + barW + 4, py);
+      ctx.stroke();
+      ctx.fillStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
+      ctx.fillText(String(tick), barX + barW + 6, py);
+      lastY = py;
+    }
+  }
+
+  if (meterOpts.readout) {
+    ctx.font = "9px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = t["--text-dim"];
+    const peakText = peak <= lo ? "--" : peak.toFixed(1);
+    ctx.fillText(peakText, x + w / 2, y + h - 7);
+  }
+  ctx.restore();
+}
+
+function drawDorroughH(ctx, x, y, w, h, speaker, now) {
+  const t = theme();
+  // Already integrated by paintSurround(); see the note there.
+  const { lo, avg, peak } = dorroughValues(speaker, now);
+
+  ctx.save();
+  ctx.fillStyle = t["--sunken"];
+  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+  ctx.strokeStyle = t["--line"];
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+
+  const padX = 10;
+  const left = x + padX;
+  const right = x + w - padX;
+  const span = Math.max(1, right - left);
+  const posFor = (vu) => left + ((clamp(vu, lo, DORROUGH_HI) - lo) / (DORROUGH_HI - lo)) * span;
+
+  // Label and the two numbers the meter is actually showing.
+  ctx.font = "10px ui-monospace, monospace";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
+  ctx.fillText(speaker.label, left, y + 12);
+  ctx.textAlign = "right";
+  ctx.font = "9px ui-monospace, monospace";
+  ctx.fillStyle = t["--text-dim"];
+  const avgText = avg <= lo ? "--" : avg.toFixed(1);
+  const peakText = peak <= lo ? "--" : peak.toFixed(1);
+  ctx.fillText(`avg ${avgText}  pk ${peakText}`, right, y + 12);
+
+  // The LED row. One segment per dB keeps the scale honest and reads like
+  // the hardware rather than like a smooth bar.
+  const barY = y + 22;
+  const barH = Math.max(8, Math.min(16, h - 42));
+  const segments = DORROUGH_HI - lo;
+  const segW = span / segments;
+  // At a -90 dB floor the scale is 104 segments wide, so in a narrow cell the
+  // inter-LED gap would eat more of the bar than the LEDs do.
+  const gap = segW > 3 ? 1 : 0;
+
+  // Stereo stacks L over R against the one printed scale.
+  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
+  const lanes = barLanes(barY, barH, sides ? sides.length : 1, 1);
+  const perSide = sides ? sides.map((side) => dorroughValues(side, now)) : [{ avg, peak }];
+  perSide.forEach((v, si) => {
+    const { start: ly, extent: lh } = lanes[si];
+    const topLit = Math.floor(v.avg);
+    const dotAt = v.peak > lo ? Math.floor(v.peak) : null;
+    for (let i = 0; i < segments; i += 1) {
+      const vu = lo + i;
+      const lit = vu <= v.avg;
+      // The dot driver is wired to every LED except the three at the reference.
+      const isDot = dotAt === vu && !DORROUGH_NO_DOT.has(vu);
+      // Where bar and dot coincide the hardware shows one brighter LED, which
+      // is how it tells you peak and persistence are equal.
+      const brightest = lit && (vu === topLit || isDot);
+      ctx.fillStyle = lit || isDot ? dorroughColour(vu) : t["--line"];
+      ctx.globalAlpha = brightest || isDot ? 1 : lit ? 0.8 : 0.22;
+      ctx.fillRect(left + i * segW, ly, Math.max(1, segW - gap), lh);
+    }
+  });
+  ctx.globalAlpha = 1;
+
+  // Scale.
+  ctx.font = "8px ui-monospace, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  for (const tick of dorroughTicks()) {
+    const px = posFor(tick);
+    ctx.strokeStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
+    ctx.beginPath();
+    ctx.moveTo(px, barY + barH + 1);
+    ctx.lineTo(px, barY + barH + 4);
+    ctx.stroke();
+    // Enough room for this label, given how wide the scale now is.
+    if (w / (DORROUGH_HI - lo) > 4.8 || tick % 10 === 0 || tick === 0) {
+      ctx.fillStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
+      ctx.fillText(String(tick), px, barY + barH + 5);
+    }
+  }
+  ctx.restore();
+}
+
+function drawVU(ctx, x, y, w, h, speaker, now) {
+  // Already integrated by the caller; see paintSurround().
+  const db = speaker.db;
+  const vu = db === -Infinity ? -60 : db - vuReference();
+
+  // The label gets a reserved band at the top and the dial is sized from what
+  // is left, so the arc can never reach up into the name. Deriving the radius
+  // from the full height instead put the two on the same pixels in any cell
+  // shorter than about 110px, which is every cell in a four-up grid.
+  const pad = 8;
+  const labelBand = 18;
+  const cx = x + w / 2;
+  const cy = y + h - pad;
+  const dialTop = y + labelBand + 4;
+  const r = Math.max(10, Math.min(w / 2 - pad, cy - dialTop));
+
+  ctx.save();
+  ctx.fillStyle = cssVar("--sunken", "#05080d");
+  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+  ctx.strokeStyle = cssVar("--line", "#16212f");
+  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+
+  // -20 VU at the left end, +3 at the right, across 120 degrees
+  const LO = -20;
+  const HI = 3;
+  const A0 = Math.PI * 1.17;
+  const A1 = Math.PI * 1.83;
+  const angleFor = (v) => A0 + ((clamp(v, LO, HI) - LO) / (HI - LO)) * (A1 - A0);
+
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = cssVar("--line-hot", "#22384f");
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, A0, A1);
+  ctx.stroke();
+
+  // the red zone above 0 VU, as on a real face
+  ctx.strokeStyle = cssVar("--bad", "#ff3b30");
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, angleFor(0), A1);
+  ctx.stroke();
+
+  // Every tick gets its mark, but a small dial cannot carry every number:
+  // -5 and -3 are two VU apart on a 23 VU scale, so below about a 90px radius
+  // their labels sit on each other. Numbers are accepted in order of how much
+  // they matter, and only while they still clear the ones already placed.
+  const labelR = Math.max(1, r - 13);
+  ctx.font = "8px ui-monospace, monospace";
+  // Measure the numbers rather than assuming a width: "-20" is half again as
+  // wide as "3", so a single fixed gap either lets the long ones touch or
+  // throws away room the short ones did not need.
+  const halfArc = (tick) => (ctx.measureText(String(tick)).width / 2 + 3) / labelR;
+  const keep = [];
+  for (const tick of [0, -20, 3, -10, -5, -3]) {
+    const a = angleFor(tick);
+    const clears = keep.every((k) =>
+      Math.abs(a - angleFor(k)) >= halfArc(tick) + halfArc(k));
+    if (clears) keep.push(tick);
+  }
+
+  ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const tick of [-20, -10, -5, -3, 0, 3]) {
+    const a = angleFor(tick);
+    const inner = r - 5;
+    ctx.strokeStyle = tick >= 0 ? cssVar("--bad", "#ff3b30") : cssVar("--text-faint", "#4d6076");
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    ctx.stroke();
+    if (keep.includes(tick)) {
+      ctx.fillText(String(tick), cx + Math.cos(a) * labelR, cy + Math.sin(a) * labelR);
+    }
+  }
+
+  const a = angleFor(vu);
+  ctx.strokeStyle = vu >= 0 ? cssVar("--bad", "#ff3b30") : cssVar("--neon", "#00e5ff");
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3));
+  ctx.stroke();
+
+  ctx.fillStyle = cssVar("--text", "#d8e6f2");
+  ctx.font = "10px ui-monospace, monospace";
+  ctx.fillText(speaker.label, cx, y + labelBand / 2);
+  ctx.restore();
+}
+
+/* The digital face: a segmented dBFS bar with peak hold, matching the rest
+ * of the console. */
+function drawDigital(ctx, x, y, w, h, speaker, now) {
+  return isVertical()
+    ? drawDigitalV(ctx, x, y, w, h, speaker, now)
+    : drawDigitalH(ctx, x, y, w, h, speaker, now);
+}
+
+/* A horizontal ladder, matching the Signal list's rows: name, bar, number.
+ * The same segmented fill as upright, so the two read as one meter turned
+ * on its side rather than as two different instruments. */
+function drawDigitalH(ctx, x, y, w, h, speaker, now) {
+  const t = theme();
+  const floor = meterFloor(now);
+  const padX = 8;
+  const nameW = Math.min(64, Math.max(34, w * 0.22));
+  const readW = meterOpts.readout ? 44 : 0;
+  const barX = x + padX + nameW;
+  const barW = Math.max(12, w - padX * 2 - nameW - readW);
+  const barH = Math.max(7, Math.min(14, h - 10));
+  const barY = y + (h - barH) / 2;
+
+  ctx.save();
+  ctx.fillStyle = t["--meter-track"];
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.strokeStyle = t["--line"];
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  const segments = 32;
+  const segW = barW / segments;
+  // Horizontal: the lanes stack, so a stereo cell is L over R.
+  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : [speaker];
+  const lanes = barLanes(barY, barH, sides.length, 1);
+  sides.forEach((side, si) => {
+    const { start: ly, extent: lh } = lanes[si];
+    const filled = Math.round((meterPercent(side.db, floor) / 100) * segments);
+    for (let i = 0; i < filled; i++) {
+      const fraction = i / segments;
+      ctx.fillStyle = fraction > 0.93 ? t["--meter-clip"]
+        : fraction > 0.8 ? t["--meter-high"]
+        : fraction > 0.5 ? t["--meter-mid"]
+        : t["--meter-low"];
+      ctx.fillRect(barX + i * segW + 1, ly + 1, Math.max(1, segW - 1.5), Math.max(1, lh - 2));
+    }
+    if (state.peakHold) {
+      const peak = peakFor(`sur:${side.key}`, side.db, now);
+      if (peak > MIN_DB) {
+        const px = barX + (meterPercent(peak, floor) / 100) * barW;
+        ctx.fillStyle = t["--meter-peak"];
+        ctx.fillRect(px - 1, ly, 2, lh);
+      }
+    }
+  });
+
+  ctx.font = "10px ui-monospace, monospace";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
+  ctx.fillText(speaker.label, x + padX, y + h / 2);
+  if (meterOpts.readout) {
+    ctx.font = "9px ui-monospace, monospace";
+    ctx.textAlign = "right";
+    ctx.fillStyle = t["--text-dim"];
+    ctx.fillText(speaker.db <= MIN_DB ? "--" : speaker.db.toFixed(1), x + w - padX, y + h / 2);
+  }
+  ctx.restore();
+}
+
+function drawDigitalV(ctx, x, y, w, h, speaker, now) {
+  const pad = 8;
+  const floor = meterFloor(now);
+  const barW = Math.min(26, w - pad * 4);
+  const bx = x + (w - barW) / 2;
+  const by = y + 22;
+  const bh = h - 44;
+
+  ctx.save();
+  ctx.fillStyle = cssVar("--meter-track", "#070c12");
+  ctx.fillRect(bx, by, barW, bh);
+  ctx.strokeStyle = cssVar("--line", "#16212f");
+  ctx.strokeRect(bx, by, barW, bh);
+
+  const segments = 28;
+  const segH = bh / segments;
+  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : [speaker];
+  const lanes = barLanes(bx, barW, sides.length);
+  sides.forEach((side, s) => {
+    const { start: lx, extent: lw } = lanes[s];
+    const filled = Math.round((meterPercent(side.db, floor) / 100) * segments);
+    for (let i = 0; i < filled; i++) {
+      const fraction = i / segments;
+      ctx.fillStyle = fraction > 0.93 ? cssVar("--meter-clip", "#ff3b30")
+        : fraction > 0.8 ? cssVar("--meter-high", "#ff2e88")
+        : fraction > 0.5 ? cssVar("--meter-mid", "#27e67a")
+        : cssVar("--meter-low", "#00e5ff");
+      ctx.fillRect(lx + 1, by + bh - (i + 1) * segH + 1, Math.max(1, lw - 2), segH - 1.5);
+    }
+    if (state.peakHold) {
+      const peak = peakFor(`sur:${side.key}`, side.db, now);
+      if (peak > MIN_DB) {
+        const py = by + bh - (meterPercent(peak, floor) / 100) * bh;
+        ctx.fillStyle = cssVar("--meter-peak", "#ffffff");
+        ctx.fillRect(lx, py - 1, lw, 2);
+      }
+    }
+  });
+
+  ctx.fillStyle = cssVar("--text", "#d8e6f2");
+  ctx.font = "10px ui-monospace, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(speaker.label, x + w / 2, y + 11);
+  ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
+  ctx.font = "9px ui-monospace, monospace";
+  ctx.fillText(speaker.db <= MIN_DB ? "--" : speaker.db.toFixed(1), x + w / 2, y + h - 10);
+  ctx.restore();
+}
+
+/* Level difference between pairs.
+ *
+ * Deliberately not called correlation: correlation is a phase measurement
+ * and needs samples. This is how much louder one side of a pair is than the
+ * other, which the level stream does support and which still catches a dead
+ * speaker or a lopsided mix. */
+/* Level balance.
+ *
+ * This used to rebuild its innerHTML on every animation frame - six rows of
+ * markup parsed, laid out and painted thirty times a second, for values that
+ * only move a pixel. The rows are built once per layout now and the frame
+ * only writes the pip offset and the number. */
+let balanceLayout = null;
+const balanceNodes = new Map();
+
+function buildSurroundBalance() {
+  const host = $("#surround-balance");
+  if (!host) return;
+  const pairs = SURROUND_PAIRS[surroundState.layout] || [];
+  balanceNodes.clear();
+  if (!pairs.length) {
+    host.innerHTML = `<p class="empty">No pairs in this layout.</p>`;
+    balanceLayout = surroundState.layout;
+    return;
+  }
+  host.innerHTML = pairs.map(([a, b]) =>
+    `<div class="balance-row"><span>${esc(a)} / ${esc(b)}</span>` +
+    `<span class="track"><span class="pip"></span></span>` +
+    `<span class="val">-</span></div>`).join("");
+
+  const rows = host.querySelectorAll(".balance-row");
+  pairs.forEach(([a, b], i) => {
+    const row = rows[i];
+    if (row) balanceNodes.set(`${a}/${b}`, { pip: row.querySelector(".pip"), val: row.querySelector(".val") });
+  });
+  balanceLayout = surroundState.layout;
+}
+
+function renderSurroundBalance(now, levels) {
+  if (!$("#surround-balance")) return;
+  if (balanceLayout !== surroundState.layout) buildSurroundBalance();
+  const byId = new Map(levels.map((s) => [s.id, s]));
+
+  for (const [a, b] of SURROUND_PAIRS[surroundState.layout] || []) {
+    const nodes = balanceNodes.get(`${a}/${b}`);
+    const left = byId.get(a);
+    const right = byId.get(b);
+    if (!nodes || !left || !right) continue;
+
+    const quiet = left.db <= MIN_DB && right.db <= MIN_DB;
+    // +-24 dB across the track; beyond that one side is effectively silent.
+    const diff = quiet ? 0 : clamp(right.db - left.db, -24, 24);
+    const pos = `${((diff + 24) / 48) * 100}%`;
+    const text = quiet ? "silent" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} dB`;
+
+    // Only touch the DOM when the value actually changed.
+    if (nodes.pip.style.left !== pos) nodes.pip.style.left = pos;
+    if (nodes.val.textContent !== text) nodes.val.textContent = text;
+  }
+}
+
+/* One frame of the surround view.
+ *
+ * The levels are integrated once, here, and handed to all three painters.
+ * They used to call surroundLevels() separately, and since the ballistics
+ * are keyed per channel in a shared map, three calls meant the integrator
+ * advanced three times per frame - a time constant three times shorter than
+ * asked for, and dependent on how many panels happened to be drawn. Doing it
+ * once is both correct and cheaper. */
+function paintSurround(now) {
+  const levels = surroundLevels(now).map((speaker) =>
+    resolveLevel(speaker, now, surroundState.style));
+  paintSurroundScope(now, levels);
+  paintSurroundMeters(now, levels);
+  renderSurroundBalance(now, levels);
+}
+
+function initSurround() {
+  const style = (() => {
+    try { return localStorage.getItem("rmediy.meterStyle"); } catch { return null; }
+  })();
+  if (METER_STYLES.includes(style)) {
+    surroundState.style = style;
+    state.meterStyle = style;
+  }
+  markMeterStyle();
+
+  for (const button of $$("#meter-style button")) {
+    button.addEventListener("click", () => setMeterStyle(button.dataset.style));
+  }
+  const layout = $("#surround-layout");
+  if (layout) layout.addEventListener("change", () => { surroundState.layout = layout.value; });
+  const bus = $("#surround-bus");
+  if (bus) bus.addEventListener("change", () => { surroundState.bus = bus.value; });
+  const base = $("#surround-base");
+  if (base) base.addEventListener("change", () => {
+    surroundState.base = Math.max(0, Number(base.value) || 0);
+  });
+  const reset = $("#surround-reset");
+  if (reset) reset.addEventListener("click", () => { state.peaks.clear(); vuLevels.clear(); });
+}
+
+/* The meter face is one setting, shown on two pages.
+ *
+ * The home page and the surround view each have a Digital/Analogue control;
+ * both call this, so flipping either one moves the other and the choice is
+ * remembered. */
+const METER_STYLES = ["digital", "analogue", "dorrough"];
+
+function setMeterStyle(style) {
+  if (!METER_STYLES.includes(style)) style = "digital";
+  state.meterStyle = style;
+  surroundState.style = style;
+  state.dirty.overview = true;
+  // Switching the face swaps a DOM ladder for a canvas, so the cached
+  // parent widths describe a layout that no longer exists - a canvas sized
+  // from the width its parent had while it was display:none paints at
+  // nothing, which looks identical to a frozen meter.
+  invalidateWidths();
+  try { localStorage.setItem("rmediy.meterStyle", style); } catch { /* private mode */ }
+  markMeterStyle();
+}
+
+function markMeterStyle() {
+  for (const group of ["#meter-style", "#overview-style"]) {
+    for (const button of $$(`${group} button`)) {
+      button.classList.toggle("is-active", button.dataset.style === surroundState.style);
+    }
+  }
+}
+
+/* ------------------------------------------------- colour source + region */
+
+/* The meter colour can come from three places, and only one may drive the
+ * device at a time: with the screen sampler and SignalRGB both writing, the
+ * meters flicker between whatever each picked and neither looks broken enough
+ * to diagnose. The server enforces that; this picks it. */
+const SOURCE_NOTE = {
+  manual: "Nothing changes the colour automatically. Use the chips on the overview.",
+  screen: "RMEdiy samples the display and region below, and picks the nearest meter colour.",
+  signalrgb: "SignalRGB's \u201cRMEdiy ADI-2\u201d device pushes its canvas colour in, so the DAC follows the rest of the PC's lighting. RMEdiy's own sampler stays off.",
+  pulse: "RMEdiy cycles the meter colours on a timer. The ADI-2 has no brightness control, so a pulse can only change hue - there is nothing to fade.",
+};
+
+const regionState = {
+  display: 0,
+  displays: [],
+  // The region in real display pixels; zero width or height means all of it.
+  rect: { x: 0, y: 0, width: 0, height: 0 },
+  scale: 1,
+};
+
+function markSource(source) {
+  for (const button of $$("#rgb-source button")) {
+    button.classList.toggle("is-active", button.dataset.source === source);
+  }
+  $("#rgb-source-note").textContent = SOURCE_NOTE[source] || "";
+  // The region only matters when RMEdiy is doing the sampling.
+  const picker = $("#region-stage");
+  const dim = source !== "screen";
+  if (picker) picker.style.opacity = dim ? "0.45" : "1";
+  for (const el of $$(".region-controls input, .region-controls select")) el.disabled = dim;
+}
+
+async function setColourSource(source) {
+  try {
+    const result = await request("/api/adi/metercolor/sync", {
+      method: "POST", body: JSON.stringify({ source }),
+    });
+    markSource(result.sync?.source || source);
+    renderMeterSync(result.sync);
+    notify(`Colour source // ${source}`);
+  } catch (err) { notify(`Colour source: ${err.message}`, "error"); }
+}
+
+// Reflect whether this binary can capture a screen at all. Disabled rather
+// than hidden: someone looking for the setting should find it and be told
+// why it is unavailable, not conclude the console has lost a feature.
+function applyCaptureAvailability(available, note) {
+  state.captureAvailable = available;
+
+  const controls = $("#region-controls");
+  if (controls) {
+    controls.dataset.disabled = available ? "0" : "1";
+    controls.querySelectorAll("input, select, button").forEach((el) => {
+      el.disabled = !available;
+    });
+  }
+  const stage = $("#region-stage");
+  if (stage) stage.dataset.disabled = available ? "0" : "1";
+
+  const screenButton = document.querySelector('[data-source="screen"]');
+  if (screenButton) {
+    screenButton.disabled = !available;
+    screenButton.title = available ? "" :
+      "This build has no screen capture. Use a build made with -tags screencapture.";
+  }
+
+  const banner = $("#no-capture-note");
+  if (banner) {
+    banner.hidden = available;
+    banner.textContent = available ? "" :
+      (note || "This build has no screen capture.") +
+      " The SignalRGB and Manual sources work normally.";
+  }
+}
+
+async function loadDisplays() {
+  const select = $("#region-display");
+  if (!select) return;
+  try {
+    const info = await request("/api/displays");
+
+    // A build made without -tags screencapture cannot sample a display at
+    // all. Leaving these controls live means Apply writes a region that will
+    // never be read and the Screen source can be selected to no effect -
+    // which looks like a broken sampler rather than a build without one.
+    applyCaptureAvailability(info.capture_available !== false, info.capture_note);
+
+    regionState.displays = info.displays || [];
+    regionState.display = info.selected ?? 0;
+    regionState.rect = {
+      x: info.region?.x || 0, y: info.region?.y || 0,
+      width: info.region?.width || 0, height: info.region?.height || 0,
+    };
+    select.innerHTML = regionState.displays.map((d) =>
+      `<option value="${d.index}">${d.index}: ${d.width}\u00d7${d.height}` +
+      `${d.primary ? " (primary)" : ` at ${d.x},${d.y}`}</option>`).join("");
+    select.value = String(regionState.display);
+    if (info.error) $("#region-note").textContent = info.error;
+    // Asking for a preview this build cannot produce just renders a broken
+    // image over the "no preview" label. Mark the stage empty and stop.
+    if (info.capture_available === false) {
+      const stage = $("#region-stage");
+      if (stage) stage.dataset.empty = "1";
+      const img = $("#region-preview");
+      if (img) img.removeAttribute("src");
+      return;
+    }
+    await loadPreview();
+  } catch (err) {
+    $("#region-note").textContent = err.message;
+  }
+}
+
+function loadPreview() {
+  const img = $("#region-preview");
+  const stage = $("#region-stage");
+  if (!img) return Promise.resolve();
+  return new Promise((resolve) => {
+    img.onload = () => {
+      stage.dataset.empty = "0";
+      const display = regionState.displays.find((d) => d.index === regionState.display);
+      // Everything on screen is in preview pixels; everything saved is in
+      // display pixels. One scale factor converts between them.
+      regionState.scale = display && img.naturalWidth
+        ? display.width / img.naturalWidth
+        : 1;
+      drawRegion();
+      resolve();
+    };
+    img.onerror = () => { stage.dataset.empty = "1"; img.removeAttribute("src"); resolve(); };
+    img.src = `/api/displays/preview?display=${regionState.display}&t=${Date.now()}`;
+  });
+}
+
+/* Put the rectangle where the numbers say, and keep the number boxes in step. */
+function drawRegion() {
+  const box = $("#region-box");
+  const img = $("#region-preview");
+  if (!box || !img) return;
+  const r = regionState.rect;
+  $("#region-x").value = String(r.x);
+  $("#region-y").value = String(r.y);
+  $("#region-w").value = String(r.width);
+  $("#region-h").value = String(r.height);
+
+  const display = regionState.displays.find((d) => d.index === regionState.display);
+  if (!r.width || !r.height) {
+    // The whole display: show the rectangle filling it rather than hiding it,
+    // so it is obvious what is being captured.
+    box.style.left = "0px";
+    box.style.top = "0px";
+    box.style.width = `${img.clientWidth}px`;
+    box.style.height = `${img.clientHeight}px`;
+    $("#region-note").textContent = display
+      ? `Capturing the whole display: ${display.width}\u00d7${display.height}.`
+      : "Capturing the whole display.";
+    return;
+  }
+  // display pixels per rendered pixel, so the box tracks the image at any
+  // layout width
+  const unit = display && img.clientWidth ? display.width / img.clientWidth : 1;
+  box.style.left = `${r.x / unit}px`;
+  box.style.top = `${r.y / unit}px`;
+  box.style.width = `${r.width / unit}px`;
+  box.style.height = `${r.height / unit}px`;
+  $("#region-note").textContent =
+    `Capturing ${r.width}\u00d7${r.height} at ${r.x},${r.y} on display ${regionState.display}.`;
+}
+
+function clampRegion() {
+  const display = regionState.displays.find((d) => d.index === regionState.display);
+  if (!display) return;
+  const r = regionState.rect;
+  r.x = Math.max(0, Math.min(Math.round(r.x), display.width - 1));
+  r.y = Math.max(0, Math.min(Math.round(r.y), display.height - 1));
+  r.width = Math.max(0, Math.min(Math.round(r.width), display.width - r.x));
+  r.height = Math.max(0, Math.min(Math.round(r.height), display.height - r.y));
+}
+
+let regionPickerWired = false;
+
+function initRegionPicker() {
+  const stage = $("#region-stage");
+  const box = $("#region-box");
+  const img = $("#region-preview");
+  if (!stage || !box || !img || regionPickerWired) return;
+  regionPickerWired = true;
+
+  for (const button of $$("#rgb-source button")) {
+    button.addEventListener("click", () => setColourSource(button.dataset.source));
+  }
+
+  $("#region-display").addEventListener("change", async (e) => {
+    regionState.display = Number(e.target.value);
+    await loadPreview();
+  });
+  $("#region-refresh").addEventListener("click", () => loadPreview());
+  $("#region-full").addEventListener("click", () => {
+    regionState.rect = { x: 0, y: 0, width: 0, height: 0 };
+    drawRegion();
+  });
+  for (const id of ["x", "y", "w", "h"]) {
+    $(`#region-${id}`).addEventListener("change", () => {
+      regionState.rect = {
+        x: Number($("#region-x").value) || 0,
+        y: Number($("#region-y").value) || 0,
+        width: Number($("#region-w").value) || 0,
+        height: Number($("#region-h").value) || 0,
+      };
+      clampRegion();
+      drawRegion();
+    });
+  }
+  $("#region-apply").addEventListener("click", applyRegion);
+  const pluginGo = $("#plugin-install-go");
+  if (pluginGo) pluginGo.addEventListener("click", () => installSignalRGBPlugin());
+
+  // Drag to move, drag the grip to resize, drag on bare preview to draw a new
+  // rectangle. All three are the same gesture with a different starting rect.
+  let drag = null;
+
+  /* Pointer position in display pixels.
+   *
+   * Measured against the *image*, not the stage: those were the same thing
+   * only while the stage happened to be exactly the picture's width. It is
+   * also clamped to the picture, so a drag that strays past the edge stops
+   * there rather than running on and being clamped afterwards - which is
+   * what put the rectangle somewhere other than where it was dropped.
+   *
+   * x and y get their own scale. The preview keeps the display's aspect
+   * ratio so they agree today, but deriving the vertical scale from the
+   * horizontal one is an assumption with nothing enforcing it. */
+  const pointerPos = (event) => {
+    const display = regionState.displays.find((d) => d.index === regionState.display);
+    const rect = img.getBoundingClientRect();
+    if (!display || !rect.width || !rect.height) return null;
+    const px = Math.min(Math.max(event.clientX - rect.left, 0), rect.width);
+    const py = Math.min(Math.max(event.clientY - rect.top, 0), rect.height);
+    return {
+      x: px * (display.width / rect.width),
+      y: py * (display.height / rect.height),
+    };
+  };
+
+  const pointerDown = (event) => {
+    if (event.button !== 0) return;
+    const at = pointerPos(event);
+    if (!at) return;
+    const grip = event.target.classList.contains("region-grip");
+    const inside = event.target === box || grip;
+    drag = {
+      mode: grip ? "resize" : inside ? "move" : "draw",
+      startX: at.x,
+      startY: at.y,
+      origin: { ...regionState.rect },
+    };
+    if (drag.mode === "draw") {
+      regionState.rect = { x: at.x, y: at.y, width: 1, height: 1 };
+      drag.origin = { ...regionState.rect };
+    }
+    stage.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  };
+
+  const pointerMove = (event) => {
+    if (!drag) return;
+    const at = pointerPos(event);
+    if (!at) return;
+    const { x, y } = at;
+    const dx = x - drag.startX;
+    const dy = y - drag.startY;
+    if (drag.mode === "move") {
+      regionState.rect.x = drag.origin.x + dx;
+      regionState.rect.y = drag.origin.y + dy;
+    } else if (drag.mode === "resize") {
+      regionState.rect.width = Math.max(1, drag.origin.width + dx);
+      regionState.rect.height = Math.max(1, drag.origin.height + dy);
+    } else {
+      regionState.rect.x = Math.min(drag.startX, x);
+      regionState.rect.y = Math.min(drag.startY, y);
+      regionState.rect.width = Math.max(1, Math.abs(dx));
+      regionState.rect.height = Math.max(1, Math.abs(dy));
+    }
+    clampRegion();
+    drawRegion();
+  };
+
+  const pointerUp = () => { drag = null; };
+
+  stage.addEventListener("pointerdown", pointerDown);
+  stage.addEventListener("pointermove", pointerMove);
+  stage.addEventListener("pointerup", pointerUp);
+  stage.addEventListener("pointercancel", pointerUp);
+  window.addEventListener("resize", drawRegion);
+}
+
+/* The region is part of the config, so applying it is a config save - but of
+ * only these fields, so an unrelated half-filled form field cannot ride along
+ * with it. */
+async function applyRegion() {
+  try {
+    const current = await request("/api/config");
+    current.sync = current.sync || {};
+    current.sync.rgb = current.sync.rgb || {};
+    current.sync.rgb.display = regionState.display;
+    current.sync.rgb.region = { ...regionState.rect };
+    const saved = await request("/api/config", {
+      method: "PUT", body: JSON.stringify(current),
+    });
+    $("#config-editor").value = JSON.stringify(saved.config, null, 2);
+    notify(`Capture region // display ${regionState.display}`);
+    $("#region-note").textContent = regionState.rect.width
+      ? `Saved: ${regionState.rect.width}\u00d7${regionState.rect.height} at ` +
+        `${regionState.rect.x},${regionState.rect.y} on display ${regionState.display}.`
+      : `Saved: the whole of display ${regionState.display}.`;
+  } catch (err) { notify(`Region: ${err.message}`, "error"); }
+}
+
+async function saveConfig(event) {
+  event.preventDefault();
+  try {
+    const base = JSON.parse($("#config-editor").value || "{}");
+    for (const field of $$("#setup-form [name]")) {
+      let value = field.value;
+      const current = getConfigValue(base, field.name);
+
+      if (value === "true" || value === "false") {
+        value = value === "true";
+      } else if (typeof current === "number" || field.type === "number") {
+        // An empty box means "leave it alone", not "set it to zero", and a
+        // select hands back a string even when the config wants a number.
+        if (value === "") continue;
+        const n = Number(value);
+        if (!Number.isFinite(n)) continue;
+        value = n;
+      } else if (typeof current === "boolean") {
+        value = value === "true" || value === "1";
+      }
+      setConfigValue(base, field.name, value);
+    }
+    const saved = await request("/api/config", { method: "PUT", body: JSON.stringify(base) });
+    $("#config-editor").value = JSON.stringify(saved.config, null, 2);
+    $("#save-note").textContent = "Saved. Restart for MIDI, OSC and port changes.";
+    notify("Config saved");
+  } catch (err) { notify(`Save failed: ${err.message}`, "error"); }
+}
+
+/* ----------------------------------------------------------- paint loop */
+
+/* Meters repaint on their own clock, not the display's.
+ *
+ * Painting every animation frame meant that on a 190-channel interface the
+ * overview re-filtered every channel, took a Math.max per channel and built a
+ * 190-key string sixty times a second. That is far more than meters need and
+ * it made the whole page sluggish - including the buttons, which is why the
+ * colour sync toggle felt dead when the server side was working perfectly.
+ *
+ * 30 fps is smoother than the ~10 fps the device reports at, and half the
+ * work. The EQ is not metered, so it still paints only when marked dirty. */
+/* TotalMix sends level messages about seven times a second - measured on the
+ * wire, and it is the ceiling, not something this end can raise. Painting at
+ * 60 rather than 30 does not invent data; it gives the ballistics twice as
+ * many steps to interpolate across each gap, which is the difference between
+ * motion that glides and motion that steps. It costs nothing now that the
+ * theme colours and container widths are cached instead of being re-measured
+ * on every draw call. */
+const METER_FPS = 60;
+const METER_FRAME_MS = 1000 / METER_FPS;
+let lastPaintAt = 0;
+
+/* Render diagnostics.
+ *
+ * "The meters feel laggy" cannot be settled from the server: levels can leave
+ * it perfectly on time while the page still stutters, and the reverse is just
+ * as possible. So the page times itself and posts a summary to
+ * /api/console/stats every two seconds, where it can be read with curl while
+ * someone is actually looking at the thing.
+ *
+ * Three numbers matter and they mean different things. frame_* is how often a
+ * frame ran. paint_* is how long the painting itself took. data_age_* is how
+ * old the newest meter frame was when it was painted - so a large data_age
+ * beside a healthy fps says the source is slow, which no amount of client
+ * work can fix. */
+/* Which build of this file is running.
+ *
+ * index.html points at app.js?v=<hash>, so the page can say so and a stale
+ * tab is visible in /api/console/stats rather than merely suspected. Chasing
+ * a rendering problem in a browser that is quietly running yesterday's
+ * JavaScript is a very expensive way to spend an evening. */
+const assetVersion = (() => {
+  // The server stamps the build on <html data-build>. Prefer it: the ?v= on
+  // this script is only app.js's own hash, while the build identity covers
+  // every console file, so the two are different strings by design.
+  try {
+    const stamped = document.documentElement.dataset.build;
+    if (stamped) return stamped;
+  } catch { /* fall through */ }
+  try {
+    const src = (document.currentScript && document.currentScript.src) ||
+      (document.querySelector('script[src*="app.js"]') || {}).src || "";
+    return new URL(src, location.href).searchParams.get("v") || "unversioned";
+  } catch { return "unknown"; }
+})();
+
+const perf = {
+  client: `${Math.random().toString(36).slice(2, 8)}`,
+  frameGaps: [],
+  paints: [],
+  dataAges: [],
+  frames: 0,
+  longFrames: 0,
+  meterFrames: 0,
+  reconnects: 0,
+  windowStart: 0,
+  lastReportAt: 0,
+};
+
+const PERF_REPORT_MS = 2000;
+// A frame budget is 1000/60 = 16.7 ms; anything over 50 ms is a visible hitch.
+const LONG_FRAME_MS = 50;
+
+function percentile(sorted, p) {
+  if (!sorted.length) return 0;
+  const i = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
+  return sorted[i];
+}
+
+function reportPerf(now) {
+  const windowMS = now - perf.windowStart;
+  if (windowMS <= 0) return;
+
+  const gaps = perf.frameGaps.slice().sort((a, b) => a - b);
+  const paints = perf.paints.slice().sort((a, b) => a - b);
+  const ages = perf.dataAges.slice().sort((a, b) => a - b);
+
+  const body = {
+    client: perf.client,
+    asset_version: assetVersion,
+    view: state.view,
+    frames: perf.frames,
+    window_ms: Math.round(windowMS),
+    fps: +(perf.frames / (windowMS / 1000)).toFixed(1),
+    frame_p50_ms: +percentile(gaps, 50).toFixed(2),
+    frame_p95_ms: +percentile(gaps, 95).toFixed(2),
+    frame_worst_ms: +(gaps[gaps.length - 1] || 0).toFixed(2),
+    long_frames: perf.longFrames,
+    paint_p50_ms: +percentile(paints, 50).toFixed(2),
+    paint_p95_ms: +percentile(paints, 95).toFixed(2),
+    paint_worst_ms: +(paints[paints.length - 1] || 0).toFixed(2),
+    dropped_frames: Math.max(0, Math.round(windowMS / (1000 / 60)) - perf.frames),
+    meter_frames: perf.meterFrames,
+    meter_hz: +(perf.meterFrames / (windowMS / 1000)).toFixed(1),
+    data_age_p50_ms: +percentile(ages, 50).toFixed(1),
+    data_age_max_ms: +(ages[ages.length - 1] || 0).toFixed(1),
+    socket_open: !!(liveSocket && liveSocket.readyState === 1),
+    reconnects: perf.reconnects,
+    channels: (state.channels || []).length,
+    meter_keys: Object.keys(state.meters || {}).length,
+  };
+
+  // keepalive so a report still lands if the tab is closing.
+  try {
+    fetch("/api/console/stats", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      keepalive: true,
+    }).catch(() => { /* diagnostics must never break the page */ });
+  } catch { /* ditto */ }
+
+  perf.frameGaps.length = 0;
+  perf.paints.length = 0;
+  perf.dataAges.length = 0;
+  perf.frames = 0;
+  perf.longFrames = 0;
+  perf.meterFrames = 0;
+  perf.windowStart = now;
+  perf.lastReportAt = now;
+}
+
+function notePerfFrame(now, paintMS) {
+  if (!perf.windowStart) { perf.windowStart = now; perf.lastReportAt = now; }
+  if (lastFrameAt) {
+    const gap = now - lastFrameAt;
+    perf.frameGaps.push(gap);
+    if (gap > LONG_FRAME_MS) perf.longFrames += 1;
+  }
+  perf.frames += 1;
+  perf.paints.push(paintMS);
+  if (state.lastMeterAt) perf.dataAges.push(now - state.lastMeterAt);
+  if (now - perf.lastReportAt >= PERF_REPORT_MS) reportPerf(now);
+}
+
+function frame(now) {
+  if (state.view === "eq") {
+    const t0 = performance.now();
+    if (state.dirty.eq) { paintEQ(); state.dirty.eq = false; }
+    notePerfFrame(now, performance.now() - t0);
+    lastFrameAt = now;
+    requestAnimationFrame(frame);
+    return;
+  }
+
+  if (now - lastPaintAt >= METER_FRAME_MS) {
+    const t0 = performance.now();
+    lastPaintAt = now;
+    if (state.view === "surround") {
+      paintSurround(now);
+    } else if (state.view === "mixer") { paintStripMeters(now); state.dirty.strips = false; }
+    else if (state.view === "meters") { paintBridge(now); state.dirty.bridge = false; }
+    else if (state.view === "overview") {
+      paintMainOut(now);
+      renderOverviewMeters();
+      state.dirty.overview = false;
+    }
+    notePerfFrame(now, performance.now() - t0);
+    lastFrameAt = now;
+  }
+  requestAnimationFrame(frame);
+}
+
+let deviceTick = 0;
+setInterval(() => {
+  state.fps = state.frames;
+  state.frames = 0;
+  const live = Object.keys(state.meters).length > 0;
+  $("#meters-empty").hidden = live || !state.status?.totalmix?.enabled;
+  // The rail carries the meter rate, so refresh it once a second, and
+  // re-read the registry less often since devices appear rarely.
+  if (state.view === "overview") renderStatus();
+  if (++deviceTick % 10 === 0) loadDevices();
+}, 1000);
+
+/* ------------------------------------------------------------- wiring */
+
+function switchView(view) {
+  state.view = view;
+  for (const tab of $$(".tab")) tab.classList.toggle("is-active", tab.dataset.view === view);
+  for (const section of $$(".view")) section.classList.toggle("is-active", section.id === view);
+  // A hidden panel measures 0, so every cached width is stale after a switch.
+  invalidateWidths();
+  Object.keys(state.dirty).forEach((k) => { state.dirty[k] = true; });
+  if (view === "setup") loadConfig();
+  if (view === "device") renderDevice();
+  if (view === "osc") renderControls();
+}
+
+function wire() {
+  for (const tab of $$(".tab")) tab.addEventListener("click", () => switchView(tab.dataset.view));
+
+  const stored = (() => { try { return localStorage.getItem("rmediy.theme"); } catch { return null; } })();
+  if (stored) document.documentElement.dataset.theme = stored;
+  $("#theme-toggle").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("rmediy.theme", next); } catch { /* private mode */ }
+    invalidateTheme();
+    invalidateWidths();
+    state.dirty.bridge = state.dirty.eq = true;
+  });
+
+  const key = (() => { try { return localStorage.getItem("rmediy.key"); } catch { return null; } })();
+  if (key) $("#api-key").value = key;
+  $("#api-key").addEventListener("change", (e) => {
+    try { localStorage.setItem("rmediy.key", e.target.value.trim()); } catch { /* ignore */ }
+    loadIdentity();
+  });
+
+  for (const button of $$("#bus-filter button")) {
+    button.addEventListener("click", () => {
+      state.bus = button.dataset.bus;
+      for (const b of $$("#bus-filter button")) b.classList.toggle("is-active", b === button);
+      buildStrips();
+    });
+  }
+  $("#channel-search").addEventListener("input", (e) => { state.search = e.target.value; buildStrips(); });
+  for (const fold of $$(".mix-fold")) {
+    fold.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const bus = fold.dataset.row;
+      const at = meterOpts.foldedRows.indexOf(bus);
+      if (at === -1) meterOpts.foldedRows.push(bus);
+      else meterOpts.foldedRows.splice(at, 1);
+      saveMeterOpts();
+      buildStrips();
+      applySubmixHighlight();
+    });
+  }
+
+  const submixClear = $("#submix-clear");
+  if (submixClear) submixClear.addEventListener("click", () => { state.submix = null; applySubmixHighlight(); });
+  $("#hide-silent").addEventListener("change", (e) => { state.hideSilent = e.target.checked; buildStrips(); });
+
+  /* One delegated listener for all three rows. The rows are rebuilt on every
+   * filter change, so a listener on a row host would survive but one on a
+   * strip would not. */
+  const strips = $("#mix-rows");
+  strips.addEventListener("input", (event) => {
+    const root = event.target.closest(".strip");
+    if (!root) return;
+    const id = Number(root.dataset.id);
+    const key = root.dataset.key;
+    if (event.target.classList.contains("fader")) {
+      const db = Number(event.target.value);
+      $(".strip-readout", root).textContent = formatDB(db);
+      queueWrite(key, `/api/totalmix/channel/${id}/level`, { value: db }, "Level");
+    } else if (event.target.closest(".strip-pan")) {
+      const pan = Number(event.target.value);
+      $(".strip-pan span", root).textContent = panLabel(pan);
+      queueWrite(key, `/api/totalmix/channel/${id}/pan`, { value: pan }, "Pan");
+    }
+  });
+  strips.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-control]");
+    if (!button) {
+      // Anywhere else on an output strip picks it as the submix. Clicking
+      // the chosen one again clears the selection.
+      const strip = event.target.closest(".strip");
+      if (strip && strip.dataset.bus === "output" && strip.dataset.submixable !== "0") {
+        const index = state.channelsByKey.get(strip.dataset.key)?.index;
+        if (index !== undefined) selectSubmix(index);
+      }
+      return;
+    }
+    const root = button.closest(".strip");
+    const id = Number(root.dataset.id);
+    const control = button.dataset.control;
+    const next = !button.classList.contains("is-on");
+    button.classList.toggle("is-on", next);
+    if (control === "mute") root.classList.toggle("is-muted", next);
+    post(`/api/totalmix/channel/${id}/${control}`, { value: next }, control).catch(() => {});
+  });
+
+  for (const button of $$("#meter-filter button")) {
+    button.addEventListener("click", () => {
+      state.meterBus = button.dataset.bus;
+      for (const b of $$("#meter-filter button")) b.classList.toggle("is-active", b === button);
+      state.dirty.bridge = true;
+    });
+  }
+  // The Meters tab and the home page carry the same three settings, so they
+  // share one applier and each mirrors the other's control.
+  const applyFloor = (value) => {
+    state.meterFloor = Number(value);
+    state.dirty.bridge = state.dirty.strips = state.dirty.overview = true;
+    // The printed scale is baked into the markup, so the strips are rebuilt.
+    buildStrips();
+    $("#overview-meters")._keys = "";
+    signalCache.signature = "";
+    for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale"]) {
+      const node = $(id);
+      if (node && node.value !== String(value)) node.value = String(value);
+    }
+    saveMeterOpts();
+  };
+  const applyPeakHold = (on) => {
+    state.peakHold = on;
+    state.dirty.bridge = state.dirty.overview = true;
+    for (const id of ["#peak-hold", "#overview-peak-hold", "#opt-peak-hold"]) {
+      const node = $(id);
+      if (node && node.checked !== on) node.checked = on;
+    }
+  };
+
+  /* The settings sheet.
+   *
+   * Floor and peak hold appear both in the panel header and here, so each
+   * writes through the same applier and mirrors the other - a setting that
+   * reads differently in two places is worse than one that is hard to find. */
+  const applyMeterOpts = ({ rebuild = true } = {}) => {
+    // Geometry and scale both change, so nothing cached survives.
+    invalidateWidths();
+    dorroughTickCache.lo = null;
+    signalCache.signature = "";
+    const host = $("#overview-meters");
+    if (host) host._keys = "";
+    state.dirty.overview = state.dirty.bridge = state.dirty.strips = true;
+    if (rebuild) buildStrips();
+    saveMeterOpts();
+  };
+
+  const syncOptForm = () => {
+    const set = (id, value) => { const n = $(id); if (n) n.value = String(value); };
+    const check = (id, on) => { const n = $(id); if (n) n.checked = !!on; };
+    set("#opt-orientation", meterOpts.orientation);
+    set("#opt-columns", meterOpts.columns);
+    set("#opt-reference", meterOpts.reference);
+    set("#opt-hold-ms", meterOpts.holdMs);
+    set("#opt-floor", Math.abs(state.meterFloor || 60));
+    set("#opt-lfe-trim", meterOpts.lfeTrim);
+    set("#surround-lfe-trim", meterOpts.lfeTrim);
+    check("#opt-stereo", meterOpts.stereo);
+    set("#opt-peak-attack", meterOpts.peakAttackMs);
+    set("#opt-peak-release", meterOpts.peakReleaseDbS);
+    set("#opt-avg-tau", meterOpts.avgTauMs);
+    set("#opt-vu-tau", meterOpts.vuTauMs);
+    set("#opt-peak-fall", meterOpts.peakFallDbS);
+    const preset = $("#opt-ballistics-preset");
+    if (preset) {
+      const nameNow = ballisticPresetName();
+      // "Custom" is a readout, not a choice: it is disabled in the markup and
+      // only ever selected by this.
+      preset.value = nameNow;
+    }
+    check("#opt-auto-scale", meterOpts.autoScale);
+    check("#opt-peak-hold", state.peakHold);
+    check("#opt-readout", meterOpts.readout);
+    // Auto scale owns the floor while it is on, so the manual control says so
+    // rather than sitting there looking live and doing nothing.
+    for (const id of ["#opt-floor", "#overview-scale", "#meter-scale", "#surround-scale"]) {
+      const n = $(id);
+      if (n) n.disabled = meterOpts.autoScale;
+    }
+  };
+
+  // The markup carries the defaults, so every mirrored control has to be
+  // moved onto the loaded value once at startup - otherwise a saved -90 dB
+  // floor is in effect while all three selects read -60.
+  applyFloor(state.meterFloor);
+  applyPeakHold(state.peakHold);
+  syncOptForm();
+
+  const signalHost = $("#overview-meters");
+  if (signalHost) {
+    // Delegated, because the rows are rebuilt whenever the visible set
+    // changes and a listener bound to a row would go with it.
+    signalHost.addEventListener("click", (event) => {
+      const badge = event.target.closest?.(".lvl-st[data-pair]");
+      if (badge) togglePair(badge.dataset.pair);
+    });
+  }
+
+  const sheet = $("#meter-settings");
+  const openSheet = $("#meter-settings-open");
+  if (sheet && openSheet) {
+    const openTheSheet = guard("Meter settings", () => {
+      // Proof the click arrived. Without this a dead button is ambiguous:
+      // an unbound listener, a covered element and a throw inside the
+      // handler all look identical from the server.
+      reportError("gear-click", `clicked, view=${state.view}, dialog.open=${sheet.open}`);
+      syncOptForm();
+      // showModal() throws InvalidStateError if the dialog is already open,
+      // which would otherwise leave the button permanently dead.
+      if (sheet.open) sheet.close();
+      sheet.showModal();
+      if (!sheet.open) {
+        throw new Error("the dialog did not open - <dialog> unsupported or display suppressed");
+      }
+    });
+    openSheet.addEventListener("click", openTheSheet);
+
+    const bindSelect = (id, apply) => {
+      const node = $(id);
+      if (node) node.addEventListener("change", () => { apply(node.value); syncOptForm(); });
+    };
+    const bindCheck = (id, apply) => {
+      const node = $(id);
+      if (node) node.addEventListener("change", () => { apply(node.checked); syncOptForm(); });
+    };
+
+    bindSelect("#opt-orientation", (v) => {
+      meterOpts.orientation = v === "vertical" ? "vertical" : "horizontal";
+      applyMeterOpts();
+    });
+    bindSelect("#opt-columns", (v) => {
+      meterOpts.columns = Math.max(0, Number(v) || 0);
+      applyMeterOpts({ rebuild: false });
+    });
+    bindSelect("#opt-reference", (v) => {
+      meterOpts.reference = Number(v) || -18;
+      applyMeterOpts({ rebuild: false });
+    });
+    bindSelect("#opt-hold-ms", (v) => {
+      meterOpts.holdMs = Math.max(100, Number(v) || PEAK_HOLD_MS_DEFAULT);
+      applyMeterOpts({ rebuild: false });
+    });
+    bindSelect("#opt-floor", (v) => applyFloor(v));
+    bindCheck("#opt-auto-scale", (on) => {
+      meterOpts.autoScale = on;
+      // Re-choose immediately rather than at the next recheck tick, so the
+      // scale moves while the user is looking at the control they just hit.
+      autoScaleState.at = -1e9;
+      applyMeterOpts();
+    });
+    bindCheck("#opt-peak-hold", (on) => { applyPeakHold(on); saveMeterOpts(); });
+    bindCheck("#opt-readout", (on) => { meterOpts.readout = on; applyMeterOpts({ rebuild: false }); });
+    bindCheck("#opt-stereo", (on) => {
+      meterOpts.stereo = on;
+      pairCache.signature = "";
+      applyMeterOpts({ rebuild: false });
+    });
+    for (const id of ["#opt-lfe-trim", "#surround-lfe-trim"]) {
+      bindSelect(id, (v) => {
+        meterOpts.lfeTrim = Math.max(0, Number(v) || 0);
+        applyMeterOpts({ rebuild: false });
+      });
+    }
+    const BALLISTIC_FIELDS = {
+      "#opt-peak-attack": "peakAttackMs",
+      "#opt-peak-release": "peakReleaseDbS",
+      "#opt-avg-tau": "avgTauMs",
+      "#opt-vu-tau": "vuTauMs",
+      "#opt-peak-fall": "peakFallDbS",
+    };
+    for (const [id, key] of Object.entries(BALLISTIC_FIELDS)) {
+      bindSelect(id, (v) => {
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 0) meterOpts[key] = n;
+        applyMeterOpts({ rebuild: false });
+      });
+    }
+    bindSelect("#opt-ballistics-preset", (v) => {
+      const preset = BALLISTIC_PRESETS[v];
+      if (preset) Object.assign(meterOpts, preset);
+      applyMeterOpts({ rebuild: false });
+    });
+
+    // The surround view carries its own copy of the floor and the gear, so
+    // the scale can be changed without leaving the page it applies to.
+    bindSelect("#surround-scale", (v) => applyFloor(v));
+    const surroundGear = $("#surround-settings-open");
+    if (surroundGear) {
+      surroundGear.addEventListener("click", openTheSheet);
+    }
+
+    // Reported once at boot so "the button does nothing" can be told apart
+    // from "the button is 4px wide behind an overflow".
+    setTimeout(() => {
+      try {
+        const r = openSheet.getBoundingClientRect();
+        const cs = getComputedStyle(openSheet);
+        const atPoint = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        reportError("wiring",
+          `gear w=${Math.round(r.width)} h=${Math.round(r.height)} ` +
+          `x=${Math.round(r.left)} y=${Math.round(r.top)} ` +
+          `display=${cs.display} visibility=${cs.visibility} pointer=${cs.pointerEvents} ` +
+          `topmost=${atPoint ? (atPoint.id || atPoint.className || atPoint.tagName) : "none"} ` +
+          `dialog=${!!sheet} tag=${sheet && sheet.tagName} ` +
+          `showModal=${!!(sheet && sheet.showModal)}`);
+      } catch (err) { reportError("wiring", `probe failed: ${err && err.message}`); }
+    }, 1200);
+
+    const reset = $("#opt-reset");
+    if (reset) {
+      reset.addEventListener("click", () => {
+        Object.assign(meterOpts, {
+          orientation: "horizontal", autoScale: false, reference: -18,
+          holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
+          stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
+          ...BALLISTIC_DEFAULTS,
+        });
+        pairCache.signature = "";
+        applyFloor(60);
+        applyPeakHold(true);
+        autoScaleState.at = -1e9;
+        applyMeterOpts();
+        syncOptForm();
+      });
+    }
+  }
+
+  $("#meter-scale").addEventListener("change", (e) => applyFloor(e.target.value));
+  $("#overview-scale")?.addEventListener("change", (e) => applyFloor(e.target.value));
+  $("#overview-peak-hold")?.addEventListener("change", (e) => applyPeakHold(e.target.checked));
+  for (const button of $$("#overview-style button")) {
+    button.addEventListener("click", () => setMeterStyle(button.dataset.style));
+  }
+  $("#peak-hold").addEventListener("change", (e) => applyPeakHold(e.target.checked));
+  $("#hide-idle").addEventListener("change", (e) => { state.hideIdle = e.target.checked; state.dirty.bridge = true; });
+  $("#reset-peaks").addEventListener("click", () => {
+    displayedLevels.clear();
+    state.peaks.clear();
+    state.dirty.bridge = state.dirty.strips = true;
+  });
+
+  for (const button of $$("#main-presets button")) {
+    button.addEventListener("click", () => {
+      const volume = (state.adiModel?.params["3"] || []).find((p) => p.name === "Volume");
+      if (!volume) return;
+      const value = Number(button.dataset.level);
+      $("#main-db").textContent = value.toFixed(1);
+      post("/api/adi/value", { address: 3, index: volume.index, value }, "Main out").catch(() => {});
+    });
+  }
+
+  $("#logout-button").addEventListener("click", async () => {
+    try {
+      await post("/auth/logout", {}, "Sign out");
+      await loadIdentity();
+      notify("Signed out");
+    } catch { /* reported */ }
+  });
+
+  $("#scan-madi").addEventListener("click", async () => {
+    $("#madi-note").textContent = "scanning MIDI ports for MADI devices...";
+    try {
+      const scan = await post("/api/midi/madi/scan", {}, "MADI scan");
+      state.madi = scan;
+      $("#madi-note").textContent = `${scan.detail} (${scan.duration}) // scanned: ${(scan.scanned || []).join(", ") || "nothing"}`;
+      await loadDevices();
+    } catch (err) { $("#madi-note").textContent = err.message; }
+  });
+
+  for (const button of $$("#signal-filter button")) {
+    button.addEventListener("click", () => {
+      state.signalBus = button.dataset.bus;
+      for (const b of $$("#signal-filter button")) b.classList.toggle("is-active", b === button);
+      $("#overview-meters")._keys = "";
+      signalCache.signature = "";
+      state.dirty.overview = true;
+    });
+  }
+  $("#signal-reset").addEventListener("click", () => {
+    overCounts.clear();
+    state.peaks.clear();
+    state.dirty.overview = true;
+  });
+
+  $("#device-back").addEventListener("click", () => switchView("overview"));
+  $("#device-refresh").addEventListener("click", async () => {
+    const device = (state.devices || []).find((d) => d.id === state.deviceId);
+    if (device?.kind === "madi") {
+      $("#device-title").textContent = "re-querying the MIDI bus...";
+      try { state.madi = await post("/api/midi/madi/scan", {}, "MADI scan"); } catch { /* reported */ }
+    }
+    await loadDevices();
+    renderDevice();
+  });
+
+  $("#refresh-adi").addEventListener("click", loadADI);
+
+  $("#rgb-sync-toggle").addEventListener("click", async () => {
+    const next = !$("#rgb-sync-toggle").classList.contains("is-on");
+    try {
+      const result = await post("/api/adi/metercolor/sync", { enabled: next }, "Meter sync");
+      renderMeterSync(result.sync);
+      notify(`Meter colour sync ${next ? "on" : "off"}`);
+    } catch { /* reported */ }
+  });
+  $("#rgb-sample").addEventListener("click", async () => {
+    try {
+      const result = await post("/api/adi/metercolor/sync", { sample: true }, "Sample");
+      renderMeterSync(result.sync);
+    } catch { /* reported */ }
+  });
+
+  $("#osc-filter").addEventListener("input", renderControls);
+  $("#osc-unmatched").addEventListener("change", renderControls);
+  $("#osc-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const address = $("#osc-address").value.trim();
+    const text = $("#osc-value").value.trim();
+    const value = text === "" ? null : Number.isNaN(Number(text)) ? text : Number(text);
+    try {
+      await post("/api/totalmix/control", { address, value }, "OSC");
+      logOSC(`-> ${address} ${value}`);
+    } catch (err) { logOSC(`!! ${address} ${err.message}`); }
+  });
+
+  $("#setup-form").addEventListener("submit", saveConfig);
+  $("#reload-config").addEventListener("click", loadConfig);
+  $("#discover-adi").addEventListener("click", async () => {
+    $("#discover-note").textContent = "probing...";
+    try {
+      const result = await post("/api/adi/discover", {}, "Detect");
+      const found = result.discovery;
+      if (!found?.found) { $("#discover-note").textContent = found?.detail || "nothing found"; return; }
+      $("#discover-note").textContent = `${found.model} via ${found.method}`;
+      await loadMIDIPorts();
+      notify(`Detected ${found.model}`);
+    } catch (err) { $("#discover-note").textContent = err.message; }
+  });
+
+  wireEQDrag();
+  window.addEventListener("resize", () => { state.dirty.bridge = state.dirty.eq = true; });
+}
+
+/* ---------------------------------------------------------------- boot */
+
+/* Who are we, and may we change anything? The console stays fully readable
+ * either way; read-only just takes the controls out of service. */
+async function loadIdentity() {
+  try {
+    const me = await request("/api/auth/me");
+    state.identity = me.identity;
+    state.canWrite = Boolean(me.can_write);
+
+    const box = $("#identity");
+    box.hidden = false;
+    box.dataset.role = me.identity?.role || "anonymous";
+    $("#identity-role").textContent = me.identity?.role || "anon";
+    // Prefer a human name over the account id. An OIDC "sub" is an opaque
+    // UUID, and a chip reading 7611c454-5892-4cf1-9094-a2a2167a75dd tells
+    // nobody who they are signed in as. Fall back through name -> user ->
+    // email so something readable always wins if the provider sent one.
+    const who = me.identity?.name || me.identity?.user || me.identity?.email;
+    const userEl = $("#identity-user");
+    userEl.textContent = who || (me.mode === "apikey" ? "api key" : "not signed in");
+    // Keep the full identity reachable without putting it on screen.
+    userEl.title = [me.identity?.user, me.identity?.email,
+      (me.identity?.groups || []).length ? `groups: ${me.identity.groups.join(", ")}` : ""]
+      .filter(Boolean).join("\n") || "";
+
+    // A signed-in user with no groups is the signature of a provider that
+    // did not send the groups claim, not of someone who has been denied
+    // anything - and it reads identically on screen. Say which it is.
+    const noGroups = me.identity?.authenticated && me.identity?.via === "oidc" &&
+      !(me.identity?.groups || []).length;
+    if (noGroups) {
+      userEl.title = (userEl.title ? userEl.title + "\n\n" : "") +
+        "The provider sent no groups claim, so no admin group could match. " +
+        "Check the client's claims policy includes groups.";
+    }
+    box.dataset.nogroups = noGroups ? "1" : "0";
+    $("#login-link").hidden = !(me.login_url && !me.identity?.authenticated);
+    if (me.login_url) $("#login-link").href = `${me.login_url}?return=${encodeURIComponent(location.pathname)}`;
+    $("#logout-button").hidden = !(me.identity?.authenticated && me.identity?.via === "oidc");
+
+    document.body.dataset.readonly = me.can_write ? "0" : "1";
+  } catch {
+    // An older server without the endpoint: assume the API key path.
+    state.canWrite = true;
+    document.body.dataset.readonly = "0";
+  }
+}
+
+async function loadDevices() {
+  try {
+    const payload = await request("/api/devices");
+    state.devices = payload.devices || [];
+    renderStatus();
+  } catch { /* the rail falls back to empty */ }
+}
+
+async function loadMADI() {
+  try {
+    state.madi = await request("/api/midi/madi");
+  } catch { /* optional */ }
+}
+
+async function loadADI() {
+  try {
+    const [model, status] = await Promise.all([
+      request("/api/adi/model"),
+      request("/api/adi/status"),
+    ]);
+    state.adiModel = model;
+    state.adiStatus = status || {};
+    buildADISections();
+    buildADIGroups();
+    buildEQSelectors();
+    buildEQControls();
+    buildMainOut();
+    buildMeterColours();
+    markMeterColour();
+    renderDeviceQuick();
+  } catch (err) { notify(`ADI-2: ${err.message}`, "error"); }
+}
+
+async function boot() {
+  // Before wire(), so the controls it binds start on the saved values.
+  loadMeterOpts();
+  state.meterFloor = meterOpts.floor;
+  state.peakHold = meterOpts.peakHold;
+  wire();
+  switchView("overview");
+  connect();
+  requestAnimationFrame(frame);
+  // The screen picker is about screen capture, not the ADI-2. It used to be
+  // set up inside loadADI, so it never appeared when that request failed and
+  // it re-registered every listener each time the model reloaded.
+  initRegionPicker();
+  loadDisplays();
+  initSurround();
+  try {
+    const [status, channels] = await Promise.all([
+      request("/api/status"),
+      request("/api/totalmix/channels").catch(() => []),
+    ]);
+    state.status = status;
+    setChannels(channels || []);
+    renderStatus();
+  } catch (err) { notify(`Cannot reach RMEdiator: ${err.message}`, "error"); }
+  await loadIdentity();
+  await loadADI();
+  await loadMADI();
+  await loadDevices();
+  try { state.controls = await request("/api/totalmix/controls"); } catch { /* optional */ }
+  try {
+    const sends = await request("/api/totalmix/sends");
+    state.sends = sends.sends || [];
+    state.mainDestination = sends.main_destination;
+    buildSubmixOptions();
+  } catch { /* optional */ }
+  renderStatus();
+}
+
+boot();

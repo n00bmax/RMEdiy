@@ -1,0 +1,291 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/julienschmidt/httprouter"
+	"golang.org/x/oauth2"
+	"k8s.io/klog/v2"
+)
+
+// OIDC relying party, for providers such as Authelia, Keycloak or Authentik.
+//
+// Authorization code flow with PKCE. The provider decides who someone is; the
+// group claim decides whether they may change anything. Successful logins get
+// a signed session cookie, so the websocket and the console work without
+// re-authenticating per request.
+
+type oidcProvider struct {
+	provider *oidc.Provider
+	verifier *oidc.IDTokenVerifier
+	config   oauth2.Config
+}
+
+var (
+	oidcClient *oidcProvider
+	oidcStates sync.Map // state -> pendingLogin
+)
+
+type pendingLogin struct {
+	Verifier string
+	Return   string
+	Created  time.Time
+}
+
+func startOIDC() error {
+	cfg := config.Auth.OIDC
+	if cfg.Issuer == "" || cfg.ClientID == "" {
+		return fmt.Errorf("auth.oidc.issuer and auth.oidc.client_id are required")
+	}
+	if cfg.RedirectURL == "" {
+		return fmt.Errorf("auth.oidc.redirect_url is required; it must match the provider's configuration exactly")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	provider, err := oidc.NewProvider(ctx, cfg.Issuer)
+	if err != nil {
+		return fmt.Errorf("could not reach the OIDC issuer %q: %w", cfg.Issuer, err)
+	}
+
+	oidcClient = &oidcProvider{
+		provider: provider,
+		verifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
+		config: oauth2.Config{
+			ClientID:     cfg.ClientID,
+			ClientSecret: cfg.ClientSecret,
+			Endpoint:     provider.Endpoint(),
+			RedirectURL:  cfg.RedirectURL,
+			Scopes:       cfg.Scopes,
+		},
+	}
+	klog.Infof("OIDC ready: issuer %s, client %s", cfg.Issuer, cfg.ClientID)
+	go pruneOIDCStates()
+	return nil
+}
+
+// pruneOIDCStates drops login attempts that were never completed.
+func pruneOIDCStates() {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for range ticker.C {
+		cutoff := time.Now().Add(-10 * time.Minute)
+		oidcStates.Range(func(key, value any) bool {
+			if pending, ok := value.(pendingLogin); ok && pending.Created.Before(cutoff) {
+				oidcStates.Delete(key)
+			}
+			return true
+		})
+	}
+}
+
+func randomToken() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(buf), nil
+}
+
+// AuthLogin starts the authorization code flow.
+func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if oidcClient == nil {
+		writeAPIError(w, http.StatusNotImplemented, "OIDC is not configured; set auth.mode to oidc")
+		return
+	}
+	state, err := randomToken()
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	verifier, err := randomToken()
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	returnTo := r.URL.Query().Get("return")
+	if !strings.HasPrefix(returnTo, "/") {
+		// Only same-origin paths, so a crafted link cannot bounce a user off
+		// to someone else's site after login.
+		returnTo = "/"
+	}
+	oidcStates.Store(state, pendingLogin{Verifier: verifier, Return: returnTo, Created: time.Now()})
+
+	challenge := sha256.Sum256([]byte(verifier))
+	url := oidcClient.config.AuthCodeURL(state,
+		oauth2.SetAuthURLParam("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:])),
+		oauth2.SetAuthURLParam("code_challenge_method", "S256"),
+	)
+	http.Redirect(w, r, url, http.StatusFound)
+}
+
+// AuthCallback completes the flow and issues the session cookie.
+func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if oidcClient == nil {
+		writeAPIError(w, http.StatusNotImplemented, "OIDC is not configured")
+		return
+	}
+	if errParam := r.URL.Query().Get("error"); errParam != "" {
+		writeAPIError(w, http.StatusUnauthorized, fmt.Sprintf("the provider refused the login: %s", errParam))
+		return
+	}
+	state := r.URL.Query().Get("state")
+	stored, ok := oidcStates.LoadAndDelete(state)
+	if !ok {
+		writeAPIError(w, http.StatusBadRequest, "unknown or expired login state; start again from /auth/login")
+		return
+	}
+	pending := stored.(pendingLogin)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	token, err := oidcClient.config.Exchange(ctx, r.URL.Query().Get("code"),
+		oauth2.SetAuthURLParam("code_verifier", pending.Verifier))
+	if err != nil {
+		writeAPIError(w, http.StatusUnauthorized, fmt.Sprintf("token exchange failed: %v", err))
+		return
+	}
+	rawID, ok := token.Extra("id_token").(string)
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "the provider returned no id_token")
+		return
+	}
+	idToken, err := oidcClient.verifier.Verify(ctx, rawID)
+	if err != nil {
+		writeAPIError(w, http.StatusUnauthorized, fmt.Sprintf("id_token rejected: %v", err))
+		return
+	}
+
+	var claims map[string]interface{}
+	if err := idToken.Claims(&claims); err != nil {
+		writeAPIError(w, http.StatusInternalServerError, fmt.Sprintf("could not read claims: %v", err))
+		return
+	}
+
+	// The id_token is not where the interesting claims live. Authelia's
+	// default claims policy puts preferred_username, name, email and groups
+	// on the UserInfo endpoint and keeps the id_token minimal, so reading
+	// only the token yields the opaque "sub" as the username - a UUID in the
+	// console's identity chip - and *no groups at all*, which silently
+	// demotes an admin to viewer. The failure is quiet in the worst way: the
+	// login succeeds, so it looks like an authorisation decision rather than
+	// a missing claim.
+	//
+	// So fetch UserInfo and let it fill in what the token did not carry. It
+	// is the same request the provider expects a relying party to make, and
+	// it needs no change at the Authelia end.
+	if info, err := oidcClient.provider.UserInfo(ctx, oauth2.StaticTokenSource(token)); err != nil {
+		klog.Warningf("could not read the UserInfo endpoint, falling back to "+
+			"id_token claims only (expect a sub-shaped username and no groups): %v", err)
+	} else if info.Subject != idToken.Subject {
+		// Token substitution: a UserInfo response describing a different
+		// subject must never be merged into this session.
+		klog.Errorf("UserInfo subject %q does not match the id_token subject %q; ignoring it",
+			info.Subject, idToken.Subject)
+	} else {
+		var extra map[string]interface{}
+		if err := info.Claims(&extra); err != nil {
+			klog.Warningf("could not parse UserInfo claims: %v", err)
+		} else {
+			mergeClaims(claims, extra)
+		}
+	}
+
+	user := firstStringClaim(claims, "preferred_username", "sub")
+	groups := stringSliceClaim(claims, config.Auth.OIDC.GroupsClaim)
+	s := session{
+		User:    user,
+		Name:    firstStringClaim(claims, "name"),
+		Email:   firstStringClaim(claims, "email"),
+		Groups:  groups,
+		Expires: time.Now().Add(time.Duration(config.Auth.OIDC.SessionHours) * time.Hour).Unix(),
+	}
+	if err := setSessionCookie(w, s); err != nil {
+		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	klog.Infof("login: %s (groups %v) -> %s", user, groups, roleFor(user, groups))
+	http.Redirect(w, r, pending.Return, http.StatusFound)
+}
+
+// AuthLogout drops the session.
+func AuthLogout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	clearSessionCookie(w)
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+}
+
+// AuthMe reports the caller's identity so the console can hide what they
+// cannot use and show who they are.
+func AuthMe(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	identity := identify(r)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"identity":           identity,
+		"mode":               config.Auth.Mode,
+		"can_write":          identity.CanWrite(),
+		"login_url":          loginURL(),
+		"reads_require_auth": config.Auth.RequireAuthForReads,
+	})
+}
+
+func loginURL() string {
+	if config.Auth.Mode == AuthModeOIDC && oidcClient != nil {
+		return "/auth/login"
+	}
+	return ""
+}
+
+func firstStringClaim(claims map[string]interface{}, names ...string) string {
+	for _, name := range names {
+		if value, ok := claims[name].(string); ok && value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func stringSliceClaim(claims map[string]interface{}, name string) []string {
+	raw, ok := claims[name]
+	if !ok {
+		return nil
+	}
+	switch value := raw.(type) {
+	case []interface{}:
+		out := make([]string, 0, len(value))
+		for _, item := range value {
+			if text, ok := item.(string); ok {
+				out = append(out, text)
+			}
+		}
+		return out
+	case []string:
+		return value
+	case string:
+		return splitGroups(value)
+	default:
+		return nil
+	}
+}
+
+// mergeClaims fills gaps in the id_token's claims from the UserInfo response.
+// The id_token is authoritative wherever the two overlap: it is signed and
+// verified, while UserInfo is a bearer-authenticated fetch, so it must not be
+// able to override an identity assertion that was cryptographically checked.
+// It may only supply what the token left out - which, with Authelia's default
+// claims policy, is preferred_username, name, email and groups.
+func mergeClaims(primary, extra map[string]interface{}) {
+	for key, value := range extra {
+		if _, present := primary[key]; !present {
+			primary[key] = value
+		}
+	}
+}

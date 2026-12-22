@@ -1,0 +1,99 @@
+package main
+
+import "testing"
+
+func TestNormalizePortNameDropsTheTrailingIndex(t *testing.T) {
+	// gomidi appends the port number to every name, and the input and output
+	// lists number independently, so the two sides of one device only match
+	// once that suffix is gone.
+	cases := map[string]string{
+		"ADI-2 Pro Midi Port 1 4":        "adi-2 pro midi port 1",
+		"ADI-2 Pro Midi Port 1 5":        "adi-2 pro midi port 1",
+		"UFX+ Midi Port 1 0":             "ufx+ midi port 1",
+		"2- ADI-2 Pro Midi Port 1 7":     "adi-2 pro midi port 1",
+		"Microsoft GS Wavetable Synth 0": "microsoft gs wavetable synth",
+	}
+	for name, want := range cases {
+		if got := normalizePortName(name); got != want {
+			t.Errorf("normalizePortName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestMatchingOutPortPairsTheSameDevice(t *testing.T) {
+	outs := []MIDIPort{
+		{Number: 0, Name: "Microsoft GS Wavetable Synth 0"},
+		{Number: 1, Name: "UFX+ Midi Port 1 1"},
+		{Number: 5, Name: "ADI-2 Pro Midi Port 1 5"},
+	}
+	out, ok := matchingOutPort("ADI-2 Pro Midi Port 1 4", outs)
+	if !ok {
+		t.Fatal("expected the ADI-2 output port to be matched")
+	}
+	if out.Number != 5 {
+		t.Fatalf("matched out port %d (%q), want 5", out.Number, out.Name)
+	}
+}
+
+// A device with no counterpart must not fall back to an unrelated port: aiming
+// SysEx at a software synth is worse than reporting nothing.
+func TestMatchingOutPortRefusesAnUnrelatedPort(t *testing.T) {
+	outs := []MIDIPort{{Number: 0, Name: "Microsoft GS Wavetable Synth 0"}}
+	if out, ok := matchingOutPort("ADI-2 Pro Midi Port 1 4", outs); ok {
+		t.Fatalf("matched %q, want no match", out.Name)
+	}
+}
+
+func TestMatchSignatureIdentifiesTheModel(t *testing.T) {
+	cases := map[string]DeviceID{
+		"ADI-2 Pro Midi Port 1 4":    ADI2Pro,
+		"ADI-2 DAC":                  ADI2DAC,
+		"ADI-2/4 Pro SE Midi Port 1": ADI24,
+	}
+	for name, want := range cases {
+		got, ok := matchSignature(name)
+		if !ok {
+			t.Errorf("matchSignature(%q) found nothing", name)
+			continue
+		}
+		if got != want {
+			t.Errorf("matchSignature(%q) = %#x, want %#x", name, uint8(got), uint8(want))
+		}
+	}
+	if _, ok := matchSignature("UFX+ Midi Port 1 0"); ok {
+		t.Error("a Fireface port must not be read as an ADI-2")
+	}
+}
+
+func TestDeviceIDFromSysExReadsTheReply(t *testing.T) {
+	// Payload as the driver delivers it: manufacturer header, device id,
+	// command, then data. The framing byte is optional.
+	reply := []byte{0x00, 0x20, 0x0d, byte(ADI2Pro), 0x01, 0x00}
+	id, ok := deviceIDFromSysEx(reply)
+	if !ok || id != ADI2Pro {
+		t.Fatalf("deviceIDFromSysEx = %#x, %v; want %#x, true", uint8(id), ok, uint8(ADI2Pro))
+	}
+	framed := append([]byte{0xF0}, reply...)
+	if id, ok := deviceIDFromSysEx(framed); !ok || id != ADI2Pro {
+		t.Fatalf("framed deviceIDFromSysEx = %#x, %v; want %#x, true", uint8(id), ok, uint8(ADI2Pro))
+	}
+	if _, ok := deviceIDFromSysEx([]byte{0x00, 0x20, 0x0d, 0x42, 0x01}); ok {
+		t.Error("an unknown device id must be rejected")
+	}
+	if _, ok := deviceIDFromSysEx([]byte{0x7e, 0x00, 0x06, 0x02}); ok {
+		t.Error("a non-RME manufacturer must be rejected")
+	}
+}
+
+func TestStatusRequestForTargetsOneDevice(t *testing.T) {
+	message := statusRequestFor(ADI24)
+	want := []byte{0xF0, 0x00, 0x20, 0x0d, byte(ADI24), 0x03, 0x09, 0xF7}
+	if len(message) != len(want) {
+		t.Fatalf("statusRequestFor returned % X, want % X", message, want)
+	}
+	for i := range want {
+		if message[i] != want[i] {
+			t.Fatalf("statusRequestFor returned % X, want % X", message, want)
+		}
+	}
+}

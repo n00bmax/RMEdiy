@@ -20,3 +20,27 @@
 go.work
 /.dist
 rmediy
+.tmp/
+
+# Cached device state, so the console works while the mixer host is asleep
+rmediy-state.json
+rmediy-state.json.tmp
+dist/
+
+# Your live config: holds api keys, OIDC URLs and host names.
+# Ship config.example.yaml instead.
+config.yaml
+run.log
+
+# Prebuilt binaries committed by hand. Releases come from `make release`
+rmediy_linux
+rmediy_darwin
+rmediy.exe
+rmediy-screencapture
+rmediy-screencapture.exe
+rmediy_run.exe
+.dist/
+
+# Python bytecode from compileall on the HA integration
+__pycache__/
+*.pyc

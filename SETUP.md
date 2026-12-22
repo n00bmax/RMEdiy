@@ -1,0 +1,921 @@
+# RMEdiy Setup and Usage
+
+RMEdiy controls RME ADI-2 devices over MIDI SysEx and any TotalMix FX device over
+OSC. One RMEdiator HTTP server serves the web console, the REST API, the live
+websocket and the MCP-compatible endpoints.
+
+## Install it (the short way)
+
+One script per platform. It builds, installs, registers a start-at-login
+service and waits until the server answers. **Run the same command again to
+update** - the binary is replaced and your `config.yaml` is left alone.
+
+**Windows**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\install.ps1
+```
+
+**macOS and Linux**
+
+```bash
+./tools/install.sh
+```
+
+That is the whole thing. RMEdiy starts on `http://127.0.0.1:3333`, writes
+itself a starter `config.yaml` if there is none, finds an ADI-2 if one is
+attached, and carries on without one if not.
+
+### Options
+
+| | Windows | macOS / Linux |
+| --- | --- | --- |
+| Default (login, your session) | `install.ps1` | `install.sh` |
+| With the display sampler | `install.ps1 -ScreenCapture` | `install.sh --screen-capture` |
+| Start at boot, no sign-in | `install.ps1 -AtStartup` *(admin)* | `install.sh --system` *(sudo)* |
+| Remove | `install.ps1 -Uninstall` | `install.sh --uninstall` |
+
+### Login or boot - and why you cannot have both with screen capture
+
+**At login** is the default. RMEdiy runs in your desktop session, which is the
+only place a screen exists, so this is the only mode where
+`sync.rgb.source: screen` can work.
+
+**At boot** starts RMEdiy before anyone signs in - useful on a machine that
+reboots unattended. It runs as SYSTEM on Windows, as a LaunchDaemon on macOS
+and as a system systemd unit on Linux, none of which have a desktop session.
+
+The installers **refuse** to combine boot-start with screen capture rather
+than installing something that cannot work. A sampler with no session does not
+error; it returns nothing for ever, which looks like a broken feature rather
+than an impossible configuration.
+
+Everything else - ADI-2 over MIDI, TotalMix over OSC, the console, the API,
+the websocket - works identically in both modes.
+
+### Where things land
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Binary and config | `%LOCALAPPDATA%\Programs\RMEdiy` | `~/Library/Application Support/RMEdiy` | `~/.local/share/rmediy` |
+| Boot-start install | same | `/opt/rmediy` | `/opt/rmediy` |
+| Service definition | Task Scheduler, task `RMEdiy` | `~/Library/LaunchAgents/io.rmediy.server.plist` | `~/.config/systemd/user/rmediy.service` |
+| Log | Task Scheduler history | `<install>/rmediy.log` | `journalctl --user -u rmediy` |
+
+`config.yaml` lives **beside the binary**, because RMEdiy reads it from the
+working directory and rewrites it when you save from the console. The copy in
+the repo is not the one running.
+
+On Linux, `loginctl enable-linger $USER` keeps a user unit running after you
+log out.
+
+### A note on Windows "service"
+
+RMEdiy does not speak the Service Control Manager protocol, so it cannot be
+registered with `sc.exe` - the SCM would stop it for never reporting that it
+started. `-AtStartup` registers a SYSTEM task that triggers at boot, which
+behaves the same way for every practical purpose: it starts without a sign-in,
+restarts on failure, and survives logout.
+
+---
+
+## Step by step (the manual way)
+
+Five minutes, in order. Each step is checkable before you move on.
+
+### 1. Build it
+
+```powershell
+go build -o rmediy.exe .
+```
+
+Needs CGO and a C toolchain (the MIDI driver is rtmidi). `go.mod` asks for Go
+1.26.8; with the default `GOTOOLCHAIN=auto` the Go command fetches that itself.
+
+### 2. Start it, with nothing configured
+
+```powershell
+./rmediy.exe -headless
+```
+
+There is no `config.yaml` in a fresh checkout - RMEdiy writes a starter one
+(127.0.0.1, no authentication) the first time it runs, and `config-example.yaml`
+shows every option with the secrets blank. It will find an ADI-2 if one
+is attached and carry on without one if not. Open <http://127.0.0.1:3333>.
+
+**Check:** the Overview shows a device rail, and the link chip in the top right
+reads `live`.
+
+### Installing it as an app that starts with Windows
+
+For day-to-day use, rather than running it from the repo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\install.ps1
+```
+
+That installs to `%LOCALAPPDATA%\Programs\RMEdiy`, seeds a `config.yaml`
+there if one is not already present, and registers a **logon Scheduled Task**
+that starts it headless in your session. **Run the same script again to
+update** - the binary is replaced, your `config.yaml` is left alone.
+`tools\install.ps1 -Uninstall` removes the task.
+
+It is a logon task rather than a Windows Service on purpose. RMEdiy samples
+the screen to drive the ADI-2 meter colour, and a service runs in session 0
+where there is no desktop to sample - the colour sync would return black for
+ever with no error to explain it. A logon task also needs no administrator
+rights.
+
+Two things to know:
+
+- `config.yaml` is read from the **working directory**, which is why the task
+  sets one. The copy in the install folder is the live one; the repo's copy is
+  only a template.
+### Two builds, and which one you want
+
+Every release ships two binaries:
+
+| | Screen capture | Use it when |
+| --- | --- | --- |
+| `rmediy` | no | the default. Colour comes from SignalRGB or is set by hand |
+| `rmediy-screencapture` | yes | you want `sync.rgb.source: screen`, where RMEdiy samples a display region itself |
+
+They are otherwise identical: both have the full ADI-2 and TotalMix control,
+the console, the API and the websocket. The only difference is one of the
+three `sync.rgb.source` modes.
+
+The split exists because Windows Defender's ML model scores a binary that
+captures the screen, opens network listeners and drives devices as an
+infostealer (`Trojan:Win32/Bearfoos.A!ml`) and quarantines it as it is
+written, so the build fails outright. Measured on this project: stubbing the
+four capture calls is the whole difference between a build that is accepted
+and one that is not - MIDI, OSC, the HTTP server and the websocket contribute
+nothing. SignalRGB does all the same things and is not flagged because it
+carries an EV certificate issued to a registered company and has millions of
+installs behind it.
+
+So the default download installs without frightening anyone, and the capture
+build is there for whoever wants it and is willing to allow it. If the capture
+build is quarantined, in Windows Security go to Protection history and choose
+Allow, or exclude the install folder. That is a change to your security
+settings, so make it yourself rather than having it scripted.
+
+Build both with `make release`; they land in `dist/`. `tools\install.ps1
+-ScreenCapture` installs the capture variant.
+
+A build without capture reports `capture_available: false` from
+`GET /api/displays`, logs a warning at start if `sync.rgb.source` resolves to
+`screen`, and fails any capture call with an error naming the build tag -
+rather than quietly returning a black frame.
+
+### 3. Decide how writes are protected
+
+Reads are always open. Writes need *something* — pick one and see
+[Access control](#access-control) below:
+
+| You want | Set |
+| --- | --- |
+| Just use it on this machine, no login | `auth.mode: "open"` |
+| One shared secret for scripts and Home Assistant | `device.server.api_key` |
+| The studio PC free, everyone else authenticated | `auth.trusted_networks` |
+| Authelia in front, admins vs viewers | `auth.mode: "forward"` or `"oidc"` |
+
+**Check:** `curl http://127.0.0.1:3333/api/auth/me` reports `can_write: true`
+once you can make changes.
+
+### 4. Turn on TotalMix
+
+In `config.yaml` set `totalmix.enabled: true`, then configure TotalMix FX
+itself — see [TotalMix FX](#totalmix-fx). The short version: Options › Settings
+› OSC, tick **In Use**, point **Remote Controller Address** at this machine,
+note the two port numbers, tick **Send Peak Level Data**, and enable **OSC
+Control** in the Options menu.
+
+Restart RMEdiy.
+
+**Check:** the TotalMix card reads `online`, and the Meters tab moves when audio
+plays. If the card reads `no reply`, RMEdiy is not receiving — recheck the
+address and the outgoing port.
+
+### 5. Connect Home Assistant
+
+Copy `home_assistant_rmediy` to `config/custom_components/rmediy`, restart Home
+Assistant, add **RMEdiY** from Settings › Devices & services, and give it the
+host, port and API key.
+
+**Check:** two devices appear, RME ADI-2 and RME TotalMix.
+
+### If something does not work
+
+| Symptom | Where to look |
+| --- | --- |
+| No ADI-2 found | `GET /api/midi/ports` shows every port and what detection made of it |
+| TotalMix says `no reply` | `GET /api/totalmix/osc/log` shows what actually arrived |
+| A control does nothing | the same log tags unknown addresses `unmatched` |
+| Meters stuck at full scale | **Send Peak Level Data** is on but the mode is wrong; check the OSC tab |
+| Writes refused | `GET /api/auth/me` says who the server thinks you are |
+
+Run headless and watch the log: warnings go to stderr in `-headless` mode.
+
+## Build and run
+
+```powershell
+go test ./...
+go run .
+```
+
+```sh
+go run . -headless   # no terminal UI; web console and API only
+```
+
+`config.yaml` must be in the working directory. The console is at:
+
+```text
+http://127.0.0.1:3333/
+```
+
+The MIDI driver is rtmidi, so a C toolchain and `CGO_ENABLED=1` are required.
+`go.mod` requires Go 1.26.8; with `GOTOOLCHAIN=auto` (the default) the Go command
+downloads that toolchain on first build.
+
+## Finding the hardware
+
+Nothing needs to be configured by hand. On start, RMEdiy:
+
+1. Lists the MIDI ports and looks for an ADI-2 by name
+   (`ADI-2 Pro`, `ADI-2 DAC`, `ADI-2/4 Pro SE`), which gives both the port pair
+   and the SysEx device id.
+2. Falls back to a SysEx probe: a status request is addressed to each known
+   device id, and whichever reply arrives names the device.
+3. Pairs the input and output ports by name. There is no positional fallback on
+   purpose — on Windows the output list usually starts with "Microsoft GS
+   Wavetable Synth", and guessing by index would aim SysEx at a software synth.
+
+Check what it found:
+
+```bash
+curl http://localhost:3333/api/midi/ports
+```
+
+```json
+{
+  "discovery": {
+    "found": true, "model": "ADI-2 PRO", "method": "port name",
+    "midi_port_in": 4, "midi_in_name": "ADI-2 Pro Midi Port 1 4",
+    "midi_port_out": 5, "midi_out_name": "ADI-2 Pro Midi Port 1 5"
+  }
+}
+```
+
+Re-run detection at any time (it writes to the MIDI bus, so it needs the API key):
+
+```bash
+curl -X POST http://localhost:3333/api/adi/discover -H "X-RMEdiy-Key: change-me"
+```
+
+To pin the values instead, set `device.id`, `device.midi_port_in` and
+`device.midi_port_out`. Set `device.auto: true` to re-detect on every start,
+which helps when port numbers move between reboots.
+
+**No ADI-2 is not an error.** RMEdiy logs a warning and carries on with TotalMix,
+the API and the console. A box with only a Fireface works fine.
+
+## Configuration
+
+```yaml
+device:
+  id: 0
+  midi_port_out: -1
+  midi_port_in: -1
+  auto: false
+  server:
+    ip: "127.0.0.1"
+    port: 3333
+    disabled: false
+    api_key: "change-me"
+
+totalmix:
+  enabled: true
+  name: "Fireface UFX+"
+  mode: "global"
+  host: "127.0.0.1"
+  port: 7002
+  listen_port: 9002
+  channel_base: 0
+  meters: true
+  meter_source: "peak"
+  meter_interval: 50
+  offline_after: 15
+  input_count: 0
+  playback_count: 0
+  output_count: 0
+```
+
+`device.server.ip` binds the HTTP server. Use `0.0.0.0` to reach the console from
+another machine, and set an API key when you do.
+
+## Access control
+
+Four modes. The API key keeps working in all of them, because Home Assistant
+and MCP clients cannot complete an interactive login.
+
+### No authentication at all
+
+```yaml
+auth:
+  mode: "open"
+```
+
+Every request may change every device. No key, no login, nothing to configure.
+This is the right answer for a machine on your own desk that is bound to
+`127.0.0.1`, and the wrong answer for anything reachable from elsewhere.
+RMEdiy logs a warning on every start in this mode, and a louder one if
+`device.server.ip` is not localhost.
+
+**This mode is supported and is not going away.** Not everyone wants an
+identity provider in front of a mixer on their own desk, and RMEdiy should not
+make that choice for them. Adding OIDC or forward auth does not deprecate
+`open`, and nothing in RMEdiy requires authentication to be configured before
+it will run. The warnings exist so the risk is stated once at every start,
+not to nag you out of a decision you have already made.
+
+The one thing `open` cannot do is protect you from the rest of your network:
+it is write access by *reachability*, so if the server is bound to `0.0.0.0`,
+every host on the LAN is an admin. If you want the convenience without that,
+`auth.trusted_networks` below is the same thing scoped to addresses you name.
+
+### Local machines only
+
+```yaml
+auth:
+  trusted_networks: ["127.0.0.1", "192.168.1.0/24"]
+```
+
+Full write access by source address, with no credentials, while everyone else
+still has to authenticate. Use this when the studio machine should not have to
+log in but the rest of the house should. Accepts plain IPs and CIDRs, and
+works alongside any other mode.
+
+### The API key
+
+Reads are open; anything that changes a device needs a key. There is no default
+and no built-in user account — one shared secret, checked on every write.
+
+**1. Set it.** Put any string in `config.yaml`:
+
+```yaml
+device:
+  server:
+    api_key: "pick-something-long"
+```
+
+Generate one rather than inventing it:
+
+```powershell
+-join ((48..57) + (65..90) + (97..122) | Get-Random -Count 40 | ForEach-Object {[char]$_})
+```
+
+```bash
+openssl rand -hex 24
+```
+
+Restart RMEdiy. `GET /api/status` will then report `"auth": true`, and the
+console's Server tile reads `keyed` instead of `open`.
+
+**2. Use it.** Send it as a header on every write:
+
+```bash
+-H "X-RMEdiy-Key: pick-something-long"
+# or
+-H "Authorization: Bearer pick-something-long"
+```
+
+**3. In the console.** Type it into the API KEY box in the top right. It is kept
+in that browser's local storage, so it survives a reload and never leaves the
+machine. Until it is entered, the console shows live state but every control
+returns "device.server.api_key must be configured for this operation".
+
+**4. In Home Assistant.** Enter the same string in the integration's config
+flow.
+
+Notes:
+
+- `GET /api/config` never returns the key; it reads `"configured"`. Sending that
+  value back in a `PUT` preserves the existing key, so saving from the console
+  cannot wipe it.
+- An empty `api_key` does not mean "no auth" — it means every write is refused
+  with 403. Set one before you expect to control anything remotely.
+- The websocket is read-only and needs no key.
+- The key is stored in plain text in `config.yaml`. Keep the file readable only
+  by the account running RMEdiy, and do not commit it.
+
+### Authelia in front of RMEdiy (forward auth)
+
+The usual Authelia deployment. A reverse proxy authenticates, then passes the
+identity to RMEdiy in headers. Least code, and you inherit Authelia's 2FA,
+sessions and access rules.
+
+**1.** In `config.yaml`:
+
+```yaml
+auth:
+  mode: "forward"
+  admin_groups: ["rmediy-admins"]
+  forward:
+    trusted_proxies: ["172.18.0.5"]   # the proxy's address, not Authelia's
+```
+
+`trusted_proxies` is the security boundary. RMEdiy believes `Remote-User` only
+from these addresses; from anywhere else the headers are ignored, because
+otherwise anyone on the network could claim to be an admin by setting one.
+
+**2.** Bind RMEdiy where only the proxy can reach it, and give the proxy the
+port:
+
+```yaml
+device:
+  server:
+    ip: "0.0.0.0"
+```
+
+**3.** In Authelia's access control, require a group:
+
+```yaml
+access_control:
+  rules:
+    - domain: rmediy.example.com
+      policy: two_factor
+      subject: ["group:rmediy-users", "group:rmediy-admins"]
+```
+
+**4.** In nginx, pass the identity through:
+
+```nginx
+location / {
+    include /config/nginx/auth.conf;       # Authelia's forward-auth snippet
+    proxy_set_header Remote-User   $user;
+    proxy_set_header Remote-Groups $groups;
+    proxy_set_header Remote-Email  $email;
+    proxy_set_header Remote-Name   $name;
+
+    proxy_pass http://rmediy:3333;
+
+    # The console keeps a websocket open for meters.
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade    $http_upgrade;
+    proxy_set_header Connection "upgrade";
+}
+```
+
+Traefik: use the `authelia@docker` forward-auth middleware with
+`authResponseHeaders=Remote-User,Remote-Groups,Remote-Email,Remote-Name`.
+
+**Check:** `curl` the console through the proxy and read `/api/auth/me`. A user
+in `rmediy-admins` gets `"role": "admin"`; anyone else authenticated gets
+`"role": "viewer"` and a read-only console.
+
+### RMEdiy as an OIDC client
+
+Use this when there is no reverse proxy to do it for you.
+
+**1.** Register a client in Authelia's `identity_providers.oidc.clients`:
+
+```yaml
+- client_id: rmediy
+  client_name: RMEdiy
+  client_secret: '$pbkdf2-sha512$...'      # hash; give RMEdiy the plaintext
+  public: false
+  authorization_policy: two_factor
+  redirect_uris:
+    - https://rmediy.example.com/auth/callback
+  scopes: [openid, profile, email, groups]
+  userinfo_signed_response_alg: none
+```
+
+**2.** In `config.yaml`:
+
+```yaml
+auth:
+  mode: "oidc"
+  admin_groups: ["rmediy-admins"]
+  oidc:
+    issuer: "https://auth.example.com"
+    client_id: "rmediy"
+    client_secret: "the-plaintext-secret"
+    redirect_url: "https://rmediy.example.com/auth/callback"
+    scopes: ["openid", "profile", "email", "groups"]
+    groups_claim: "groups"
+    cookie_secret: "a-long-random-string"
+    session_hours: 12
+    insecure: false        # true only if serving over plain HTTP on a LAN
+```
+
+`redirect_url` must match Authelia exactly, character for character. Set
+`cookie_secret` or sessions will not survive a restart. Leave `insecure: false`
+whenever there is TLS, so the session cookie is marked Secure.
+
+**3.** Restart. RMEdiy fetches the discovery document at startup; if the issuer
+is unreachable it logs the error and falls back to the API key rather than
+locking you out.
+
+**4.** Open the console. A **Sign in** button appears in the top right;
+authorization code flow with PKCE, then a signed session cookie.
+
+**Check:** the identity chip shows your username and role. A user outside
+`admin_groups` sees every meter and value but the controls are inert — that is
+the read-only fallback working as intended.
+
+### How the modes combine
+
+- The **API key** is always an admin credential, in every mode. Home Assistant
+  and MCP clients use it because they cannot complete an interactive login.
+- **`trusted_networks`** is checked before the mode, so the studio machine can
+  be exempt while everyone else authenticates.
+- With **no** `admin_groups` or `admin_users` set, any authenticated user is an
+  admin. Otherwise turning on OIDC would lock you out of your own mixer.
+- Reads are open unless `auth.require_auth_for_reads: true`. A wall display
+  showing meters should not need to log in.
+- The websocket is read-only and unauthenticated. Under forward auth the proxy
+  covers it.
+
+## TotalMix FX
+
+Options › Settings › OSC. Pick a Remote Controller slot and tick **In Use**, then:
+
+| | Global OSC (2.1+) | Classic (1.96–2.0) |
+| --- | --- | --- |
+| RMEdiy `mode` | `global` | `classic` |
+| Port incoming (`port`) | 7002 | 7001 |
+| Port outgoing (`listen_port`) | 9002 | 9001 |
+| Submix linked to OSC Controller | off | on |
+| Number of faders per bank | n/a | must match `faders_per_bank` |
+
+Then, for both:
+
+- **Remote Controller Address**: the machine running RMEdiy.
+- Tick **Send changes**, **Send status** and **Send Level Messages**.
+- Tick **Enable OSC Control** in the Options menu.
+
+Prefer Global OSC. It addresses channels absolutely and meters all of them;
+the classic layout has to navigate bus and bank first and only meters the bank
+currently in view.
+
+### The addresses RMEdiy uses
+
+Global OSC:
+
+| Purpose | Address | Value |
+| --- | --- | --- |
+| Channel fader | `/input/{n}/fader`, `/playback/{n}/fader`, `/output/{n}/fader` | dB, −65…+6 |
+| Mute / solo | `/input/{n}/mute`, `/input/{n}/solo` | 0 or 1 |
+| Pan | `/input/{n}/pan` | −100…+100 |
+| Submix send | `/mix/{in\|pb}/{source}/{destination}/fader` | dB |
+| Main out | `/controlroom/mainout/fader` | dB |
+| Meters | `/level/{in\|pb\|out}/{n}` | dBFS, inbound only |
+| Meter source | `/set/level/{peak\|rms}` | 1 |
+| Device name | `/status/device` | string, inbound |
+
+Classic layout: `/1/busInput`, `/1/busPlayback`, `/1/busOutput` and `/setBankStart`
+to navigate, then `/1/volume{slot}`, `/1/mute/1/{slot}`, `/1/solo/1/{slot}` and
+`/1/pan{slot}` for the eight (or however many) faders in view, with
+`/1/level{slot}Left` and `/1/level{slot}Right` coming back as meters.
+
+RME has not published a full table for Global OSC. If a control does not respond,
+watch the real traffic with an OSC monitor such as Protokol, then use
+`POST /api/totalmix/osc` or the console's Raw tab to try the address. The
+`channel_base` setting exists for builds that number channels from 1 rather
+than 0.
+
+### Never poll by sending a bare address
+
+TotalMix treats an address with no arguments as a write of `1.0`, not as a query.
+RMEdiy refuses to send one. Current values come from the feedback stream instead:
+tick **Send changes** and **Send status**, and state fills in as TotalMix reports
+it. Restarting TotalMix (with **Send all data on start** ticked) forces a full
+dump if RMEdiy started later.
+
+### Offline detection
+
+If no OSC feedback arrives for `offline_after` seconds, the mixer reads as
+offline — which is how a sleeping TotalMix host shows up. The console switches
+the TotalMix tile to "no reply" and the Home Assistant connectivity sensor turns
+off, so automations can wake the host (or hold off) instead of writing into the
+void.
+
+## Web console
+
+- **Overview** — ADI-2, TotalMix, meter and server tiles, main out fader, ADI-2
+  meter colours, and a signal panel. The gear on that panel opens the meter
+  settings: orientation, columns, auto scale, floor, 0 VU reference, peak hold
+  and its hold time, the numeric readout, and the five ballistics constants with
+  Fast/Standard/Slow presets. These are display choices and live in the browser
+  under `localStorage` key `rmediy.meterOpts`, not in `config.yaml`, so two
+  people watching the same RMEdiy can disagree about them.
+- **Mixer** — TotalMix's three rows: hardware in, software playback, hardware
+  out. Each row scrolls sideways and folds from its header. Click an output to
+  choose its submix; the two rows above then light the channels that feed it,
+  and the chosen output is marked distinctly from the sources. An output the
+  matrix never names as a destination is marked unselectable rather than
+  offering a click that does nothing.
+- **Meters** — a meter bridge over every channel, with a selectable floor and
+  peak hold. Three faces: digital ladder, true VU, and Dorrough peak-plus-average.
+- **Surround** — a polar scope and a per-speaker meter grid. Stereo and mono are
+  told apart from how TotalMix addresses the channel in the send matrix, not from
+  its name; each strip carries an ST badge that overrides the guess. The LFE has
+  its own display offset, since it carries a band rather than a full-range mix.
+- **ADI-2** — generated parameters with live values, filterable by address.
+- **EQ** — the ADI-2's bands, with real frequency and gain scaling.
+- **OSC** — arbitrary OSC and SysEx, with a feed of what was sent and a
+  diagnostics ring tagging what RMEdiy made of each inbound address. Anything
+  tagged `unmatched` is an address this build ignores.
+- **Device** — the device rail and per-device state.
+- **Setup** — the config form, MIDI ports by name, a Detect button, and a
+  TotalMix checklist. Saving writes `config.yaml`; restart for MIDI, OSC, host
+  or port changes.
+
+The console keeps one websocket open for state and uses REST for control, so a
+dropped socket costs live updates but never control. The API key is remembered in
+the browser's local storage.
+
+## REST API
+
+Reads:
+
+```bash
+curl http://localhost:3333/api/status
+curl http://localhost:3333/api/config
+curl http://localhost:3333/api/midi/ports
+curl http://localhost:3333/api/adi/status
+curl http://localhost:3333/api/adi/parameters
+curl http://localhost:3333/api/totalmix/status
+curl http://localhost:3333/api/totalmix/channels
+curl http://localhost:3333/api/totalmix/meters
+curl http://localhost:3333/api/totalmix/sends      # the routing matrix
+curl http://localhost:3333/api/totalmix/controls   # every address the device reports
+curl http://localhost:3333/api/totalmix/osc/log    # what arrived, and how it was read
+curl http://localhost:3333/api/adi/model           # units, scale, options, EQ band grouping
+curl http://localhost:3333/api/adi/metercolor      # meter colour and screen-sync state
+```
+
+`/api/totalmix/controls` is the one to reach for when something has no named
+endpoint. RMEdiy mirrors every OSC address TotalMix reports, so whatever the
+mixer sends can be read there and written back through `/api/totalmix/control`
+— that is what makes the whole mixer reachable over the network rather than
+only the parts with a dedicated route.
+
+Writes in real units (API key required):
+
+```bash
+# Any mirrored OSC address, typed from what the device last reported
+curl -X POST http://localhost:3333/api/totalmix/control \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"address":"/mix/in/0/52/fader","value":-6}'
+
+# An ADI-2 parameter in dB or Hz instead of raw wire values
+curl -X POST http://localhost:3333/api/adi/value \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"address":7,"index":5,"value":120}'
+
+# Meter colour screen sync
+curl -X POST http://localhost:3333/api/adi/metercolor/sync \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"enabled":true}'
+```
+
+Writes (API key required):
+
+```bash
+curl -X POST http://localhost:3333/api/adi/set \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"channel":9,"param":12,"value":-100}'
+
+curl -X POST http://localhost:3333/api/totalmix/channel/0/level \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"value":-12}'
+
+curl -X POST http://localhost:3333/api/totalmix/channel/0/mute \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"value":true}'
+
+curl -X POST http://localhost:3333/api/totalmix/master/level \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"value":-3}'
+
+# Route input 1 to hardware output 3 at -6 dB
+curl -X POST http://localhost:3333/api/totalmix/mix/in/0/2 \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"value":-6}'
+
+curl -X POST http://localhost:3333/api/totalmix/osc \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"address":"/controlroom/mainout/fader","args":[-3.0]}'
+```
+
+Raw OSC JSON numbers are sent as floats. For integers, use a typed argument:
+
+```json
+{"address":"/input/0/mute","args":[{"type":"int","value":1}]}
+```
+
+Channel ids: inputs from `0`, software playback from `500`, hardware outputs from
+`1000`, classic-mode submixes from `2000`. Each channel also carries a `key` like
+`in/3`, which is what meter values are keyed by.
+
+Legacy endpoints still work:
+
+```bash
+curl http://localhost:3333/status
+curl http://localhost:3333/settings/all
+curl http://localhost:3333/metercolor/1
+curl -X POST http://localhost:3333/set/9/12/-100
+```
+
+## Websocket
+
+```text
+ws://localhost:3333/ws
+```
+
+A snapshot is sent on connect, then updates as they happen. Frames are JSON:
+
+```json
+{"type":"meters","data":{"in/0":-22.5,"in/1":-6,"out/0":-0.1},"ts":1766246400000}
+```
+
+`type` is one of:
+
+- `status` — the same payload as `/api/status`
+- `channels` — the full channel list
+- `adi` — ADI-2 parameter values
+- `meters` — level values in dBFS, keyed `bus/index`
+
+Meter frames are coalesced server side and flushed every `meter_interval`
+milliseconds, so a busy mixer costs roughly 20 messages a second rather than one
+per OSC packet. Clients that cannot keep up drop frames instead of stalling the
+mixer. Writes do not go over the socket; use the REST endpoints.
+
+## MCP
+
+```bash
+curl http://localhost:3333/mcp/status
+curl http://localhost:3333/mcp/unified/status
+
+curl -X POST http://localhost:3333/mcp/command \
+  -H "Content-Type: application/json" \
+  -d '{"channel":9,"param":12,"value":-100}'
+
+curl -X POST http://localhost:3333/mcp/totalmix/command \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"address":"/controlroom/mainout/fader","args":[-3.0]}'
+```
+
+## Home Assistant
+
+Copy `home_assistant_rmediy` to `config/custom_components/rmediy`, restart Home
+Assistant, then add RMEdiY from Settings › Devices & services. Enter the host,
+the RMEdiator port and the same API key as `device.server.api_key`.
+
+The integration is local push: it keeps the RMEdiy websocket open and only polls
+once a minute as a fallback. It creates two devices, the ADI-2 and the mixer,
+with:
+
+- ADI-2 parameter entities (switch, select, number, sensor) from `parameters.json`
+- TotalMix level and pan numbers, mute and solo switches, per channel
+- A main out level number
+- Per-channel peak level sensors, **disabled by default** — meter data is far too
+  fast to record for every channel
+- Connectivity sensors: "TotalMix Online" and "ADI-2 Synced"
+
+TotalMix entities report unavailable while the mixer is offline, so an
+automation can check "TotalMix Online" before trying to set a fader on a
+sleeping host.
+
+## Testing
+
+```powershell
+go test ./...
+go vet ./...
+gofmt -l .
+python -m compileall home_assistant_rmediy
+```
+
+The authoritative ADI-2 SysEx table is `static/MIDITable_ADI-2_230930.ods`, with
+parsed CSV sheets under `static/ods_sheets/`.
+
+To exercise the OSC path without TotalMix running, send OSC to the listen port
+and read the state back:
+
+```bash
+# see AGENTS.md for a ready-made injection script
+curl http://localhost:3333/api/totalmix/meters
+```
+
+---
+
+## Troubleshooting
+
+Each of these has been hit for real. They are listed by what you *see*,
+because every one of them presents as something other than its cause.
+
+### The build fails: "the file contains a virus or potentially unwanted software"
+
+Windows Defender quarantining the binary as `Trojan:Win32/Bearfoos.A!ml`. A
+false positive: screen capture plus network listeners plus device I/O is an
+infostealer's shape to a behavioural model. Note that `go test` keeps working,
+so the whole suite stays green while nothing runnable can be produced.
+
+The **default build does not link the capture library and is not flagged** -
+if you do not need the display sampler, just do not pass `-ScreenCapture`. If
+you do need it, allow the file in Windows Security (Protection history ->
+Allow, or exclude the install folder). Do not change build flags to alter the
+signature; that is evading your own antivirus, not fixing anything.
+
+### The console loads but every control does nothing
+
+Almost always a stale page. `GET /api/console/stats` reports `asset_version`,
+`stale_pages` and `cached_pages` - **check both counts are 0 before believing
+anything else it says.** A page cached from before the self-healing code
+existed reports nothing at all and shows up only as `cached_pages`; it needs
+one hard reload (ctrl-shift-R).
+
+### "No displays are available to capture"
+
+Either you are on the default build - `GET /api/displays` returns
+`capture_available: false`, and the console greys the region controls out and
+says so - or you are running at boot with no desktop session. See the login
+versus boot section above.
+
+### Home Assistant shows every entity as unavailable
+
+Check RMEdiy is reachable from the HA host, then check authentication.
+If `auth.require_auth_for_reads` is on, the integration needs the API key
+configured, otherwise **reads** fail and the entry goes to `setup_error` -
+which presents as "cannot connect", not as an auth problem. Set the key with
+**Settings -> Devices & Services -> RMEdiy -> Reconfigure**.
+
+A deployed fix to the integration's Python needs a **full Home Assistant
+restart**: reloading the config entry does not reimport a cached module.
+
+### Signed in, but the console says VIEWER
+
+The provider did not send a groups claim, so nothing could match
+`auth.admin_groups`. The login itself worked, which is why it reads as a
+permissions decision. The identity chip appends "(no groups)" when this
+happens, and hovering it shows what did arrive. RMEdiy reads the UserInfo
+endpoint as well as the id_token to avoid this; if UserInfo cannot be reached
+it logs a warning saying to expect exactly this.
+
+If the username shows as a UUID, that is the same cause: `sub` is the fallback
+when `preferred_username` is absent.
+
+### SignalRGB is not changing the meter colour
+
+The console shows the push source's liveness directly: **connected**, **silent
+for N**, or **never pushed**. The plugin re-sends even an unchanged colour
+every 5 seconds, so "silent" genuinely means it is not running.
+
+- *Never pushed* - the "RMEdiy ADI-2" device is not enabled in SignalRGB, or
+  the plugin is in the wrong folder. In this state the console shows an
+  **Install plugin** button, which writes the plugin for you; press it, then
+  restart SignalRGB and enable the device. It finds the folder by reading
+  SignalRGB's own log rather than guessing, because SignalRGB's user directory
+  is a setting - `Documents\WhirlwindFX` is only the default, OneDrive moves
+  it, and it can be pointed anywhere. If the button says it could not find the
+  folder, run SignalRGB once so it writes a log, or copy `Plugins/` in by hand
+  from the plugin repo. The log lives under
+  `%LOCALAPPDATA%\WhirlwindFX\SignalRgb\Logs` and prints
+  `Custom Plugin File Loaded for Path: ...`, which is the path to use.
+
+  A plugin in the wrong folder is ignored in silence - no error, the device
+  simply never appears. And `GET /api/v1/lighting/effects` is not a test of
+  whether a local plugin loaded: it returns the cloud library only.
+- *Refused* counts rising - `sync.rgb.source` is not `signalrgb`, so pushes
+  are rejected with 409. Only one source may own the colour.
+
+### Writes return 401
+
+`GET /api/auth/me` says what RMEdiy thinks you are. Machine clients send the
+key as **`X-RMEdiy-Key`** or `Authorization: Bearer` - `X-API-Key` is *not*
+read and fails silently in the sense that it simply does not authenticate.
+
+### A change I made is not showing up
+
+Two things can serve port 3333: the installed copy under
+`%LOCALAPPDATA%\Programs\RMEdiy` and anything started from the repo. The
+second one to start cannot bind the port, so it quietly exits while the first
+keeps answering - every endpoint works and your change is absent. Run
+`./tools/dev-up.sh`, which finds whoever holds the port, deploys to *that*
+instance, and then asserts that disk, binary and open pages all serve the same
+build rather than finishing quietly.
+
+If it reports browser sockets that report nothing at all, that is a page
+cached from before the version-reporting code existed. Hard-reload it
+(ctrl-shift-R) - a reconnect will not fix it, because the page re-opens the
+websocket without re-fetching `app.js`.
+
+### Nothing answers on the port at all
+
+The installer reports the port it checked. If you changed
+`device.server.port`, note that RMEdiy reads `config.yaml` from its working
+directory - confirm you edited the copy beside the installed binary and not
+the one in the repo.

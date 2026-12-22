@@ -79,12 +79,45 @@ type RMESysExMessage struct {
 var CurrentDeviceStatusMap = map[int]map[int]int{}
 
 func GetRMEStatus() error {
+	if out == nil {
+		return fmt.Errorf("no ADI-2 MIDI output port is open")
+	}
 	send, err := midi.SendTo(out)
 	if err != nil {
-		return fmt.Errorf("ERROR: %s\n", err)
+		return fmt.Errorf("cannot open the ADI-2 MIDI output: %w", err)
 	}
-	send(generateSysexStatusRequest())
+	if err := send(generateSysexStatusRequest()); err != nil {
+		return fmt.Errorf("ADI-2 status request failed: %w", err)
+	}
 	return nil
+}
+
+// StartADIStatusPolling asks the ADI-2 for its full parameter state on a
+// ticker, for as long as the process runs.
+//
+// This used to live inside the terminal UI's setup, so a -headless run asked
+// the device once at startup and never again: every value the console, the
+// API and Home Assistant served was a shadow captured at boot. A colour
+// written from the console reached the hardware and then read back as the old
+// one, which looked exactly like a write that had failed.
+func StartADIStatusPolling() {
+	if !adiAvailable {
+		return
+	}
+	interval := time.Duration(config.Sync.Interval) * time.Second
+	if interval <= 0 {
+		interval = 10 * time.Second
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for range ticker.C {
+			if err := GetRMEStatus(); err != nil {
+				klog.V(2).ErrorS(err, "ADI-2 status poll failed")
+			}
+		}
+	}()
+	klog.Infof("ADI-2 status polling every %v", interval)
 }
 func SetCurrentStatusMap(vals map[int]map[int]int) {
 	klog.V(3).Info(vals)
@@ -95,11 +128,11 @@ func SetCurrentStatusMap(vals map[int]map[int]int) {
 				continue
 			}
 			_, exists := CurrentDeviceStatusMap[i]
-			if CurrentDeviceStatusMap[i][k] != v {
-				change = true
-			}
 			if !exists {
 				CurrentDeviceStatusMap[i] = make(map[int]int)
+			}
+			if CurrentDeviceStatusMap[i][k] != v {
+				change = true
 			}
 			CurrentDeviceStatusMap[i][k] = v
 
@@ -117,7 +150,9 @@ func SetCurrentStatusMap(vals map[int]map[int]int) {
 		// 	maps.Copy(CurrentDeviceStatusMap[k], vals[k])
 		// }
 		// maps.Copy(CurrentDeviceStatusMap, vals)
-		klog.Infoln(CurrentDeviceStatusMap)
+		// The whole parameter map at Info level floods a headless log on every
+		// SysEx frame; it is a debugging aid, not an event.
+		klog.V(3).Infoln(CurrentDeviceStatusMap)
 		lastChange = time.Now()
 		StatusBroker.Publish(CurrentDeviceStatusMap)
 	}
@@ -128,22 +163,47 @@ func SendCommand(channel, parameterIndex, parameterValue int) {
 	if channel == 12 {
 		klog.V(3).Infoln(channel, parameterIndex)
 
-		mess = append(rmeSysExCommandBase, generateDeviceCommand(parameterIndex, parameterValue)...)
+		mess = append([]byte{}, rmeSysExCommandBase...)
+		mess = append(mess, generateDeviceCommand(parameterIndex, parameterValue)...)
 
-	} else if channel == 3 || channel == 6 || channel == 9 {
+	} else if channel >= 0 && channel <= 15 {
 		klog.V(3).Infoln(channel, parameterIndex)
-		mess = append(rmeSysExCommandBase, generateChannelCommand(channel, parameterIndex, parameterValue)...)
-		// log.Fatal(mess)
+		mess = append([]byte{}, rmeSysExCommandBase...)
+		if isEQAddress(channel) {
+			// EQ frequencies need the factor-of-ten flag to reach past 2047 Hz.
+			mess = append(mess, generateEQCommand(channel, parameterIndex, parameterValue)...)
+		} else {
+			mess = append(mess, generateChannelCommand(channel, parameterIndex, parameterValue)...)
+		}
+	} else {
+		klog.Infof("invalid parameter channel address: %d", channel)
+		return
 	}
-	send, err := midi.SendTo(out)
 	mess = append(mess, SysExClose...)
 
+	if out == nil {
+		klog.Error("cannot send to the ADI-2: no MIDI output port is open")
+		return
+	}
+	send, err := midi.SendTo(out)
 	if err != nil {
-		klog.Infof("ERROR: %s\n", err)
+		klog.ErrorS(err, "cannot open the ADI-2 MIDI output")
 		return
 	}
 
-	klog.V(3).Infof("%#v", mess)
+	klog.V(3).Infof("ADI-2 SysEx % X", mess)
 
-	send(mess)
+	// The result of the send was being discarded, so a write that never left
+	// the machine looked identical to one the device applied.
+	if err := send(mess); err != nil {
+		klog.ErrorS(err, "ADI-2 SysEx send failed",
+			"address", channel, "index", parameterIndex, "value", parameterValue)
+		return
+	}
+
+	// The ADI-2 does not echo a parameter it was told to change, and the next
+	// status poll can be a full interval away. Without this the console shows
+	// the old value for up to ten seconds after a click, which reads as the
+	// write having been ignored.
+	SetCurrentStatusMap(map[int]map[int]int{channel: {parameterIndex: parameterValue}})
 }

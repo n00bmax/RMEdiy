@@ -1,0 +1,1544 @@
+package main
+
+import (
+	"fmt"
+	"net"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"k8s.io/klog/v2"
+)
+
+// TotalMix fader range in dB. Global OSC sends and accepts absolute dB values
+// within these bounds; the classic layout uses a 0..1 taper instead.
+const (
+	totalMixMinDB = float32(-65)
+	totalMixMaxDB = float32(6)
+)
+
+// Bus identifiers. These match the short names TotalMix uses in Global OSC
+// meter addresses (/level/in/3), and map onto the longer names it uses for
+// channel addresses (/input/3/mute).
+const (
+	busInput    = "in"
+	busPlayback = "pb"
+	busOutput   = "out"
+)
+
+// Channel id ranges kept stable for the REST API and the Home Assistant
+// integration: inputs start at 0, software playback at 500, hardware outputs
+// at 1000, and classic-mode submix pseudo channels at 2000.
+const (
+	idBasePlayback = 500
+	idBaseOutput   = 1000
+	idBaseSubmix   = 2000
+)
+
+type TotalMixChannel struct {
+	ID    int     `json:"id"`
+	Key   string  `json:"key"`
+	Name  string  `json:"name"`
+	Type  string  `json:"type"`
+	Bus   string  `json:"bus"`
+	Index int     `json:"index"`
+	Level float32 `json:"level"`
+	Pan   float32 `json:"pan"`
+	Mute  bool    `json:"mute"`
+	Solo  bool    `json:"solo"`
+	// Color is TotalMix's own strip colour index, so the console can match it.
+	Color int `json:"color,omitempty"`
+	// Custom marks a name set in RMEdiy rather than generated, so it is not
+	// overwritten and it survives restarts.
+	Custom bool `json:"custom,omitempty"`
+}
+
+// TotalMixSend is one cell of the routing matrix: how much of a source
+// channel reaches a destination output pair.
+//
+// Verified against a Fireface UFX+ on TotalMix FX Global OSC:
+//
+//	/mix/in/38/52/fader      dB, -300 means off, up to +6
+//	/mix/pb/0/52/balpan      -1 hard left, 0 centre, +1 hard right
+//	/mix/in/36/52/solo       0 or 1
+//	/mix/in/36/52/groupflags bit field
+type TotalMixSend struct {
+	Bus         string  `json:"bus"`
+	Source      int     `json:"source"`
+	Destination int     `json:"destination"`
+	Level       float32 `json:"level"`
+	Pan         float32 `json:"pan"`
+	Solo        bool    `json:"solo"`
+	GroupFlags  int     `json:"group_flags"`
+}
+
+// TotalMixControl is one OSC address the device has reported, with its last
+// known value. Anything here can be written back through the control API.
+type TotalMixControl struct {
+	Address string        `json:"address"`
+	Value   interface{}   `json:"value"`
+	Type    string        `json:"type"`
+	Args    []interface{} `json:"args,omitempty"`
+	Updated time.Time     `json:"updated"`
+	Matched string        `json:"matched"`
+}
+
+// totalMixOffDB is what TotalMix sends for a fader that is all the way down.
+// It is well below the -65 dB the faders otherwise span.
+const totalMixOffDB = float32(-300)
+
+type TotalMixService struct {
+	cfg      TotalMixConfig
+	conn     *net.UDPConn
+	listener *net.UDPConn
+
+	mu       sync.RWMutex
+	channels map[int]*TotalMixChannel
+	meters   map[string]float32
+	master   float32
+	device   string
+	// status holds whatever /status/... fields TotalMix reports.
+	status map[string]interface{}
+	// sends is the routing matrix, keyed "bus/source/destination". This is
+	// what Global OSC actually reports: a fader in TotalMix's GUI is the send
+	// from a source channel to the submix currently in view, not a property of
+	// the channel on its own.
+	sends map[string]*TotalMixSend
+	// mainDest is the destination treated as "the" output for the flat channel
+	// list. Zero means use the lowest destination seen.
+	mainDest    int
+	mainDestSet bool
+
+	// levelMessages counts inbound /level messages, so the meter rate can be
+	// measured rather than guessed. The console paints at 60 fps and the hub
+	// can flush at 20 Hz, but neither sets the pace - TotalMix does, and
+	// nothing at this end can raise it.
+	levelMessages atomic.Uint64
+
+	// controls mirrors every address TotalMix has reported, with its latest
+	// value. RME have not published a full Global OSC table, so rather than
+	// hard coding a subset, RMEdiy remembers everything the device says and
+	// exposes all of it - that is what makes the mixer fully controllable over
+	// the network instead of only the parts someone thought to implement.
+	controls map[string]*TotalMixControl
+
+	// Classic mode has to navigate before it can address a fader, so the
+	// currently selected bus and bank are tracked to resolve incoming meter
+	// slots back to real channels.
+	selectedBus  string
+	selectedBank int
+	// observedMode is the dialect seen on the wire, which is not always the
+	// one the config asked for.
+	observedMode string
+
+	lastFeedback time.Time
+	online       bool
+	// restored means the channel list came from the on-disk cache and has not
+	// yet been confirmed by the device.
+	restored bool
+	stopCh   chan struct{}
+	stopOnce sync.Once
+
+	// recent is a ring of the last inbound OSC messages. RME have not
+	// published a full Global OSC table, so being able to read what TotalMix
+	// actually sends - without reaching for a separate OSC monitor - is the
+	// difference between guessing an address and knowing it.
+	recent     []OSCLogEntry
+	recentNext int
+}
+
+// OSCLogEntry is one received OSC message, for the diagnostics endpoint.
+type OSCLogEntry struct {
+	At      time.Time     `json:"at"`
+	Address string        `json:"address"`
+	Args    []interface{} `json:"args"`
+	Matched string        `json:"matched"`
+}
+
+// oscLogSize bounds the ring. It has to be large enough to hold a full
+// "Send all data on start" dump from a big interface - a UFX+ alone reports
+// around 190 meter channels - or the interesting messages are pushed out
+// before they can be read.
+const oscLogSize = 3000
+
+var totalMix *TotalMixService
+
+func NewTotalMixService(cfg TotalMixConfig) *TotalMixService {
+	cfg.applyDefaults()
+	s := &TotalMixService{
+		cfg:         cfg,
+		channels:    make(map[int]*TotalMixChannel),
+		meters:      make(map[string]float32),
+		selectedBus: busInput,
+		stopCh:      make(chan struct{}),
+	}
+	s.seedChannels()
+	return s
+}
+
+// seedChannels pre-creates the channels the config pins. Anything left at 0
+// is discovered instead: channels appear the first time TotalMix mentions them,
+// so the same build drives a Babyface, a UCX II or a UFX+ without a per-model
+// table.
+func (s *TotalMixService) seedChannels() {
+	for i := 0; i < s.cfg.InputCount; i++ {
+		s.ensure(busInput, i)
+	}
+	for i := 0; i < s.cfg.PlaybackCount; i++ {
+		s.ensure(busPlayback, i)
+	}
+	for i := 0; i < s.cfg.OutputCount; i++ {
+		s.ensure(busOutput, i)
+	}
+	// Submix pseudo channels only mean something in the paged classic layout,
+	// where /setSubmix picks the destination before a fader is addressed. In
+	// Global OSC a submix send has its own absolute address, served by
+	// SetMixSend instead.
+	if s.cfg.Mode == TotalMixModeClassic {
+		for i := 0; i < s.cfg.SubmixCount; i++ {
+			s.ensure("submix", i)
+		}
+	}
+}
+
+// ensure returns the channel for a bus and index, creating it on first sight,
+// and reports whether it had to create it. Callers must hold no lock. A nil
+// result means the index is out of bounds.
+func (s *TotalMixService) ensure(bus string, index int) *TotalMixChannel {
+	ch, _ := s.ensureCreated(bus, index)
+	return ch
+}
+
+func (s *TotalMixService) ensureCreated(bus string, index int) (*TotalMixChannel, bool) {
+	if index < 0 || index >= s.cfg.MaxChannels {
+		return nil, false
+	}
+	id, err := channelIDFor(bus, index)
+	if err != nil {
+		return nil, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ch, ok := s.channels[id]; ok {
+		return ch, false
+	}
+	kind, label := channelKind(bus)
+	ch := &TotalMixChannel{
+		ID:    id,
+		Key:   fmt.Sprintf("%s/%d", bus, index),
+		Name:  fmt.Sprintf("%s %d", label, index+1),
+		Type:  kind,
+		Bus:   bus,
+		Index: index,
+		Level: totalMixMinDB,
+	}
+	s.channels[id] = ch
+	return ch, true
+}
+
+// ensureByID is the same, for the ids the REST API and Home Assistant use.
+func (s *TotalMixService) ensureByID(id int) *TotalMixChannel {
+	bus, index := busForID(id)
+	if bus == "" {
+		return nil
+	}
+	return s.ensure(bus, index)
+}
+
+func channelKind(bus string) (string, string) {
+	switch bus {
+	case busPlayback:
+		return "playback", "Playback"
+	case busOutput:
+		return "output", "Output"
+	case "submix":
+		return "submix", "Submix"
+	default:
+		return "input", "Input"
+	}
+}
+
+// busForID is the inverse of channelIDFor.
+func busForID(id int) (string, int) {
+	switch {
+	case id >= idBaseSubmix:
+		return "submix", id - idBaseSubmix
+	case id >= idBaseOutput:
+		return busOutput, id - idBaseOutput
+	case id >= idBasePlayback:
+		return busPlayback, id - idBasePlayback
+	case id >= 0:
+		return busInput, id
+	default:
+		return "", 0
+	}
+}
+
+func (s *TotalMixService) Start() error {
+	if !s.cfg.Enabled {
+		return nil
+	}
+	addr, err := net.ResolveUDPAddr("udp", fmt.Sprintf("%s:%d", s.cfg.Host, s.cfg.Port))
+	if err != nil {
+		return err
+	}
+	conn, err := net.DialUDP("udp", nil, addr)
+	if err != nil {
+		return err
+	}
+	s.conn = conn
+
+	// Bind on all interfaces so TotalMix on another host can reach us; the
+	// classic/global "Port outgoing" setting decides which port that is.
+	// Restore before the listener starts, not after.
+	//
+	// Restore() skips any channel that already exists, and a meter message
+	// creates one on sight with a generated name. With the listener running
+	// first, the few milliseconds before Restore() were enough for TotalMix's
+	// level stream to manufacture "Output 1", "Output 2" and so on, each of
+	// which then blocked the saved name from ever loading. That is why the
+	// names kept disappearing across restarts and had to be coaxed back by
+	// toggling In Use - the dump was the only thing that could overwrite
+	// them.
+	s.Restore()
+
+	listener, err := net.ListenUDP("udp", &net.UDPAddr{Port: s.cfg.ListenPort})
+	if err != nil {
+		klog.Warningf("TotalMix OSC listener disabled, state will not update: %v", err)
+	} else {
+		s.listener = listener
+		go s.listen()
+	}
+	go s.watchdog()
+	go persistLoop(s.stopCh)
+	if s.cfg.MetersEnabled() {
+		s.requestMeters()
+	}
+	klog.Infof("TotalMix %s OSC ready: send %s:%d listen :%d", s.cfg.Mode, s.cfg.Host, s.cfg.Port, s.cfg.ListenPort)
+	return nil
+}
+
+func (s *TotalMixService) Stop() {
+	if s == nil {
+		return
+	}
+	s.stopOnce.Do(func() { close(s.stopCh) })
+	if s.listener != nil {
+		_ = s.listener.Close()
+	}
+	if s.conn != nil {
+		_ = s.conn.Close()
+	}
+}
+
+func (s *TotalMixService) Enabled() bool {
+	return s != nil && s.cfg.Enabled
+}
+
+// requestMeters tells TotalMix which level values the meter stream should
+// carry. Global OSC only; the classic layout has no equivalent command and
+// relies on the "Send Level Messages" checkbox alone.
+func (s *TotalMixService) requestMeters() {
+	if s.cfg.Mode != TotalMixModeGlobal {
+		return
+	}
+	source := strings.ToLower(s.cfg.MeterSource)
+	if source != "rms" && source != "fx" {
+		source = "peak"
+	}
+	if err := s.Send("/set/level/"+source, int32(1)); err != nil {
+		klog.V(2).ErrorS(err, "failed to select TotalMix meter source", "source", source)
+	}
+}
+
+// watchdog marks the device offline when feedback dries up. With the mixer's
+// host asleep, nothing answers, which is exactly what the console and Home
+// Assistant need to show instead of stale faders.
+func (s *TotalMixService) watchdog() {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	timeout := time.Duration(s.cfg.OfflineAfter) * time.Second
+	for {
+		select {
+		case <-s.stopCh:
+			return
+		case <-ticker.C:
+			s.mu.Lock()
+			wasOnline := s.online
+			s.online = !s.lastFeedback.IsZero() && time.Since(s.lastFeedback) < timeout
+			changed := wasOnline != s.online
+			online := s.online
+			s.mu.Unlock()
+			if changed {
+				if online {
+					klog.Infof("TotalMix %s is responding", s.cfg.Name)
+				} else {
+					klog.Warningf("TotalMix %s stopped responding (host asleep?)", s.cfg.Name)
+				}
+				hub.Invalidate(topicStatus)
+			}
+		}
+	}
+}
+
+func (s *TotalMixService) Status() map[string]interface{} {
+	if s == nil {
+		return map[string]interface{}{"enabled": false}
+	}
+	s.mu.RLock()
+	online, device, master, last := s.online, s.device, s.master, s.lastFeedback
+	observed := s.observedMode
+	restored := s.restored
+	reported := make(map[string]interface{}, len(s.status))
+	for k, v := range s.status {
+		reported[k] = v
+	}
+	s.mu.RUnlock()
+	status := map[string]interface{}{
+		"enabled":        s.cfg.Enabled,
+		"name":           s.cfg.Name,
+		"mode":           s.cfg.Mode,
+		"observed_mode":  observed,
+		"mode_mismatch":  observed != "" && observed != s.cfg.Mode,
+		"restored":       restored,
+		"parse_errors":   oscParseFailures.Load(),
+		"level_messages": s.levelMessages.Load(),
+		"host":           s.cfg.Host,
+		"port":           s.cfg.Port,
+		"listen_port":    s.cfg.ListenPort,
+		"connected":      s.conn != nil,
+		"listening":      s.listener != nil,
+		"meters":         s.cfg.MetersEnabled(),
+		"online":         online,
+		"device":         device,
+		"master":         master,
+	}
+	if !last.IsZero() {
+		status["last_feedback"] = last
+	}
+	if len(reported) > 0 {
+		status["reported"] = reported
+	}
+	return status
+}
+
+func (s *TotalMixService) Online() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.online
+}
+
+func (s *TotalMixService) Channels() []*TotalMixChannel {
+	if s == nil {
+		return []*TotalMixChannel{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	channels := make([]*TotalMixChannel, 0, len(s.channels))
+	for _, ch := range s.channels {
+		snapshot := *ch
+		channels = append(channels, &snapshot)
+	}
+	// Stable order: inputs, then playback, then outputs, then submixes.
+	sort.Slice(channels, func(i, j int) bool { return channels[i].ID < channels[j].ID })
+	return channels
+}
+
+func (s *TotalMixService) Meters() map[string]float32 {
+	if s == nil {
+		return map[string]float32{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]float32, len(s.meters))
+	for k, v := range s.meters {
+		out[k] = v
+	}
+	return out
+}
+
+// Control -----------------------------------------------------------------
+
+func (s *TotalMixService) SetChannelLevel(id int, db float32) error {
+	ch, err := s.channel(id)
+	if err != nil {
+		return err
+	}
+	db = clampDB(db)
+	// TotalMix reports a closed fader as -300 dB, so send that rather than
+	// -65 when the caller asks for silence.
+	globalDB := db
+	if globalDB <= totalMixMinDB {
+		globalDB = totalMixOffDB
+	}
+	if err := s.sendChannel(ch, "fader", globalDB, totalMixDBToOSC(db)); err != nil {
+		return err
+	}
+	s.updateChannel(id, func(c *TotalMixChannel) { c.Level = db })
+	return nil
+}
+
+func (s *TotalMixService) SetChannelPan(id int, pan float32) error {
+	ch, err := s.channel(id)
+	if err != nil {
+		return err
+	}
+	pan = clampUnit(pan)
+	// Global OSC pans -1..+1 on /mix/.../balpan, verified against a UFX+; the
+	// classic layout uses the usual 0..1 control range.
+	if err := s.sendChannel(ch, "pan", pan, totalMixPanToOSC(pan)); err != nil {
+		return err
+	}
+	s.updateChannel(id, func(c *TotalMixChannel) { c.Pan = pan })
+	return nil
+}
+
+func (s *TotalMixService) MuteChannel(id int, mute bool) error {
+	ch, err := s.channel(id)
+	if err != nil {
+		return err
+	}
+	if err := s.sendChannelSwitch(ch, "mute", mute); err != nil {
+		return err
+	}
+	s.updateChannel(id, func(c *TotalMixChannel) { c.Mute = mute })
+	return nil
+}
+
+func (s *TotalMixService) SoloChannel(id int, solo bool) error {
+	ch, err := s.channel(id)
+	if err != nil {
+		return err
+	}
+	if err := s.sendChannelSwitch(ch, "solo", solo); err != nil {
+		return err
+	}
+	s.updateChannel(id, func(c *TotalMixChannel) { c.Solo = solo })
+	return nil
+}
+
+func (s *TotalMixService) SetMasterLevel(db float32) error {
+	if s == nil {
+		return fmt.Errorf("totalmix is disabled")
+	}
+	db = clampDB(db)
+	var err error
+	if s.cfg.Mode == TotalMixModeGlobal {
+		err = s.Send("/controlroom/mainout/fader", db)
+	} else {
+		err = s.Send("/1/mastervolume", totalMixDBToOSC(db))
+	}
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.master = db
+	s.mu.Unlock()
+	return nil
+}
+
+// SetMixSend sets one submix send: how much of a source channel is routed to
+// a destination hardware output pair. Global OSC addresses these directly;
+// classic mode has to select the submix first.
+func (s *TotalMixService) SetMixSend(bus string, source, destination int, db float32) error {
+	if s == nil || !s.cfg.Enabled {
+		return fmt.Errorf("totalmix is disabled")
+	}
+	bus = strings.ToLower(bus)
+	if bus != busInput && bus != busPlayback {
+		return fmt.Errorf("mix source bus must be %q or %q", busInput, busPlayback)
+	}
+	db = clampDB(db)
+	if s.cfg.Mode == TotalMixModeGlobal {
+		return s.Send(fmt.Sprintf("/mix/%s/%d/%d/fader", bus, s.addressIndex(source), s.addressIndex(destination)), db)
+	}
+	if err := s.Send("/setSubmix", int32(destination)); err != nil {
+		return err
+	}
+	id := source
+	if bus == busPlayback {
+		id = idBasePlayback + source
+	}
+	return s.SetChannelLevel(id, db)
+}
+
+// SetHardwareLevel is the flat helper the REST API and Home Assistant use.
+func (s *TotalMixService) SetHardwareLevel(kind string, index int, db float32) error {
+	id, err := channelIDFor(kind, index)
+	if err != nil {
+		return err
+	}
+	return s.SetChannelLevel(id, db)
+}
+
+func channelIDFor(kind string, index int) (int, error) {
+	switch strings.ToLower(kind) {
+	case "input", "in":
+		return index, nil
+	case "playback", "pb":
+		return idBasePlayback + index, nil
+	case "output", "out":
+		return idBaseOutput + index, nil
+	case "submix":
+		return idBaseSubmix + index, nil
+	default:
+		return 0, fmt.Errorf("hardware kind must be input, playback, or output")
+	}
+}
+
+func (s *TotalMixService) channel(id int) (TotalMixChannel, error) {
+	if s == nil || !s.cfg.Enabled {
+		return TotalMixChannel{}, fmt.Errorf("totalmix is disabled")
+	}
+	ch := s.ensureByID(id)
+	if ch == nil {
+		return TotalMixChannel{}, fmt.Errorf("TotalMix channel id %d is out of range", id)
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return *ch, nil
+}
+
+// addressIndex converts a zero based internal index into whatever base the
+// configured TotalMix build uses in its OSC addresses.
+func (s *TotalMixService) addressIndex(index int) int {
+	return index + s.cfg.ChannelBase
+}
+
+// busSegment maps a short bus name onto the path segment Global OSC uses for
+// channel addresses.
+func busSegment(bus string) string {
+	switch bus {
+	case busPlayback:
+		return "playback"
+	case busOutput:
+		return "output"
+	default:
+		return "input"
+	}
+}
+
+// sendChannel writes a continuous control. globalValue is an absolute value
+// (dB, percent); classicValue is the same setting mapped to 0..1.
+func (s *TotalMixService) sendChannel(ch TotalMixChannel, control string, globalValue, classicValue float32) error {
+	if s.cfg.Mode == TotalMixModeGlobal {
+		if address, ok := s.mixAddress(ch, control); ok {
+			return s.Send(address, globalValue)
+		}
+		return s.Send(fmt.Sprintf("/%s/%d/%s", busSegment(ch.Bus), s.addressIndex(ch.Index), control), globalValue)
+	}
+	slot, err := s.selectClassicSlot(ch)
+	if err != nil {
+		return err
+	}
+	name := control
+	if control == "fader" {
+		name = "volume"
+	}
+	return s.Send(fmt.Sprintf("/1/%s%d", name, slot), classicValue)
+}
+
+func (s *TotalMixService) sendChannelSwitch(ch TotalMixChannel, control string, enabled bool) error {
+	if s.cfg.Mode == TotalMixModeGlobal {
+		if address, ok := s.mixAddress(ch, control); ok {
+			return s.Send(address, boolToOSCInt(enabled))
+		}
+		return s.Send(fmt.Sprintf("/%s/%d/%s", busSegment(ch.Bus), s.addressIndex(ch.Index), control), boolToOSCInt(enabled))
+	}
+	slot, err := s.selectClassicSlot(ch)
+	if err != nil {
+		return err
+	}
+	return s.Send(fmt.Sprintf("/1/%s/1/%d", control, slot), float32(boolToOSCInt(enabled)))
+}
+
+// mixAddress maps a channel control onto the routing matrix address Global
+// OSC actually uses, for the controls that live there.
+//
+// A fader, pan or solo on an input or playback channel is a property of its
+// send to the submix in view, not of the channel alone - which is why a UFX+
+// reports /mix/in/38/52/fader and never /input/38/fader. Mute has no matrix
+// form, and hardware outputs are not matrix sources, so both fall back to the
+// channel-strip addresses.
+func (s *TotalMixService) mixAddress(ch TotalMixChannel, control string) (string, bool) {
+	if ch.Bus != busInput && ch.Bus != busPlayback {
+		return "", false
+	}
+	switch control {
+	case "fader", "solo":
+	case "pan":
+		control = "balpan"
+	default:
+		return "", false
+	}
+	destination := s.MainDestination()
+	if destination == 0 && s.cfg.MainDestination == 0 {
+		// Nothing has been reported yet, so there is no submix to aim at.
+		return "", false
+	}
+	if s.cfg.MainDestination > 0 {
+		destination = s.cfg.MainDestination
+	}
+	return fmt.Sprintf("/mix/%s/%d/%d/%s", ch.Bus, s.addressIndex(ch.Index), s.addressIndex(destination), control), true
+}
+
+// selectClassicSlot navigates the paged layout to the bank holding a channel
+// and returns its one based fader slot within that bank.
+func (s *TotalMixService) selectClassicSlot(ch TotalMixChannel) (int, error) {
+	faders := s.cfg.FadersPerBank
+	if faders <= 0 {
+		faders = 8
+	}
+	if ch.Type == "submix" {
+		if err := s.Send("/setSubmix", int32(ch.Index)); err != nil {
+			return 0, err
+		}
+	}
+	busControl := map[string]string{
+		busInput:    "busInput",
+		busPlayback: "busPlayback",
+		busOutput:   "busOutput",
+	}[ch.Bus]
+	if err := s.Send("/1/"+busControl, float32(1)); err != nil {
+		return 0, err
+	}
+	bankStart := (ch.Index / faders) * faders
+	if err := s.Send("/setBankStart", int32(bankStart)); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	s.selectedBus = ch.Bus
+	s.selectedBank = bankStart
+	s.mu.Unlock()
+	return ch.Index - bankStart + 1, nil
+}
+
+// Send writes one OSC message to TotalMix. Sending an address with no
+// arguments is refused on purpose: TotalMix treats a bare address as "set this
+// to 1.0" rather than as a query, so an accidental poll would slam a fader to
+// maximum or unmute a channel.
+func (s *TotalMixService) Send(address string, args ...interface{}) error {
+	if s == nil || !s.cfg.Enabled {
+		return fmt.Errorf("totalmix is disabled")
+	}
+	if s.conn == nil {
+		return fmt.Errorf("totalmix OSC connection is not open")
+	}
+	if len(args) == 0 {
+		return fmt.Errorf("refusing to send %q with no arguments: TotalMix reads a bare address as a write of 1.0, not a query", address)
+	}
+	packet, err := marshalOSC(address, args...)
+	if err != nil {
+		return err
+	}
+	_, err = s.conn.Write(packet)
+	return err
+}
+
+func (s *TotalMixService) updateChannel(id int, apply func(*TotalMixChannel)) {
+	ch := s.ensureByID(id)
+	if ch == nil {
+		return
+	}
+	s.mu.Lock()
+	before := *ch
+	apply(ch)
+	changed := before != *ch
+	s.mu.Unlock()
+	if changed {
+		hub.Invalidate(topicChannels)
+		MarkStateDirty()
+	}
+}
+
+// Feedback ------------------------------------------------------------------
+
+func (s *TotalMixService) listen() {
+	buffer := make([]byte, 8192)
+	for {
+		n, _, err := s.listener.ReadFromUDP(buffer)
+		if err != nil {
+			return
+		}
+		messages, err := parseOSCPacket(buffer[:n])
+		if err != nil {
+			oscParseFailures.Add(1)
+			// Keep the first few raw packets so a decode problem can be seen
+			// rather than inferred.
+			s.logOSC(fmt.Sprintf("<unparseable %d bytes>", n),
+				[]interface{}{fmt.Sprintf("% X", buffer[:min(n, 64)])}, "parse error")
+			continue
+		}
+		s.mu.Lock()
+		s.lastFeedback = time.Now()
+		s.restored = false
+		if !s.online {
+			s.online = true
+			s.mu.Unlock()
+			klog.Infof("TotalMix %s is responding", s.cfg.Name)
+			hub.Invalidate(topicStatus)
+		} else {
+			s.mu.Unlock()
+		}
+		for _, msg := range messages {
+			s.recordOSC(msg.Address, msg.Args)
+		}
+	}
+}
+
+// recordOSC applies one received message and records it in the diagnostics
+// ring, tagged with what RMEdiy made of it. An address that lands as
+// "unmatched" is either noise or an address this build does not know yet.
+func (s *TotalMixService) recordOSC(address string, args []interface{}) {
+	matched := s.applyOSC(address, args)
+	s.rememberControl(address, args, matched)
+	// Meters would fill the ring in a second and push everything useful out,
+	// and their values are already served by /api/totalmix/meters. One entry
+	// per meter address is kept so the addresses themselves are still visible.
+	if strings.HasPrefix(matched, "meter ") && s.hasLogged(address) {
+		return
+	}
+	s.logOSC(address, args, matched)
+}
+
+// rememberControl keeps the latest value for every address the device reports.
+// Meters are excluded: they change constantly and already have their own store.
+func (s *TotalMixService) rememberControl(address string, args []interface{}, matched string) {
+	if strings.HasPrefix(matched, "meter ") || address == "/" {
+		return
+	}
+	var value interface{}
+	kind := "none"
+	if len(args) > 0 {
+		value = args[0]
+		switch args[0].(type) {
+		case float32, float64:
+			kind = "float"
+		case int32, int, int64:
+			kind = "int"
+		case string:
+			kind = "string"
+		case bool:
+			kind = "bool"
+		}
+	}
+	s.mu.Lock()
+	if s.controls == nil {
+		s.controls = map[string]*TotalMixControl{}
+	}
+	s.controls[address] = &TotalMixControl{
+		Address: address, Value: value, Type: kind,
+		Args: args, Updated: time.Now(), Matched: matched,
+	}
+	s.mu.Unlock()
+	hub.Invalidate(topicControls)
+}
+
+// Controls returns the mirrored address space, optionally filtered by prefix.
+func (s *TotalMixService) Controls(prefix string) []TotalMixControl {
+	if s == nil {
+		return []TotalMixControl{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]TotalMixControl, 0, len(s.controls))
+	for address, control := range s.controls {
+		if prefix != "" && !strings.HasPrefix(address, prefix) {
+			continue
+		}
+		out = append(out, *control)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Address < out[j].Address })
+	return out
+}
+
+// SetControl writes any mirrored address. The argument type follows whatever
+// the device last reported for that address, so a caller can pass a plain
+// number and still get an int where the device expects one.
+func (s *TotalMixService) SetControl(address string, value interface{}) error {
+	if s == nil || !s.cfg.Enabled {
+		return fmt.Errorf("totalmix is disabled")
+	}
+	if !strings.HasPrefix(address, "/") {
+		return fmt.Errorf("OSC address must start with /")
+	}
+	s.mu.RLock()
+	known := s.controls[address]
+	s.mu.RUnlock()
+
+	kind := ""
+	if known != nil {
+		kind = known.Type
+	}
+	arg, err := coerceOSCValue(value, kind)
+	if err != nil {
+		return err
+	}
+	return s.Send(address, arg)
+}
+
+// coerceOSCValue turns a JSON value into the OSC type the device expects.
+func coerceOSCValue(value interface{}, kind string) (interface{}, error) {
+	switch v := value.(type) {
+	case bool:
+		if kind == "float" {
+			return float32(boolToOSCInt(v)), nil
+		}
+		return boolToOSCInt(v), nil
+	case float64:
+		switch kind {
+		case "int":
+			return int32(v), nil
+		default:
+			return float32(v), nil
+		}
+	case float32:
+		return v, nil
+	case int:
+		if kind == "float" {
+			return float32(v), nil
+		}
+		return int32(v), nil
+	case string:
+		return v, nil
+	case nil:
+		return nil, fmt.Errorf("a value is required: TotalMix reads a bare address as a write of 1.0")
+	default:
+		return nil, fmt.Errorf("unsupported value type %T", value)
+	}
+}
+
+// hasLogged reports whether this address is already in the ring.
+func (s *TotalMixService) hasLogged(address string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := range s.recent {
+		if s.recent[i].Address == address {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *TotalMixService) logOSC(address string, args []interface{}, matched string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry := OSCLogEntry{At: time.Now(), Address: address, Args: args, Matched: matched}
+	if len(s.recent) < oscLogSize {
+		s.recent = append(s.recent, entry)
+		return
+	}
+	s.recent[s.recentNext] = entry
+	s.recentNext = (s.recentNext + 1) % oscLogSize
+}
+
+// RecentOSC returns the logged messages, oldest first.
+func (s *TotalMixService) RecentOSC() []OSCLogEntry {
+	if s == nil {
+		return []OSCLogEntry{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]OSCLogEntry, 0, len(s.recent))
+	if len(s.recent) < oscLogSize {
+		return append(out, s.recent...)
+	}
+	out = append(out, s.recent[s.recentNext:]...)
+	return append(out, s.recent[:s.recentNext]...)
+}
+
+// applyOSC updates state from one message and names the rule that handled it.
+func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
+	// TotalMix pings the remote roughly every two seconds with a bare "/" and
+	// a zero. It carries no state, but it is proof the link is alive, and
+	// listen() has already refreshed the watchdog by the time we get here.
+	if address == "/" {
+		return "heartbeat"
+	}
+	if len(args) == 0 {
+		return "no arguments"
+	}
+	if field, ok := strings.CutPrefix(address, "/status/"); ok {
+		// Global OSC reports the device name, sample rate, DSP load and
+		// connection state under /status/. Keep whatever arrives rather than
+		// enumerating fields RME have not documented.
+		s.mu.Lock()
+		if s.status == nil {
+			s.status = map[string]interface{}{}
+		}
+		s.status[field] = args[0]
+		if name, ok := args[0].(string); ok && field == "device" {
+			s.device = name
+		}
+		s.mu.Unlock()
+		hub.Invalidate(topicStatus)
+		return "status " + field
+	}
+	// Channel metadata is handled before anything numeric, because a name is
+	// text: firstOSCFloat cannot parse "Front L (AV" and used to bail out
+	// with "unmatched", discarding every name the device sent.
+	if matched, ok := s.applyChannelMeta(address, args); ok {
+		return matched
+	}
+	value, ok := firstOSCFloat(args)
+	if !ok {
+		return "unmatched"
+	}
+	if matched, ok := s.applyMixSend(address, value); ok {
+		return matched
+	}
+	if key, normalised, ok := s.meterKey(address); ok {
+		s.levelMessages.Add(1)
+		level := value
+		if normalised {
+			level = totalMixOSCToDB(value)
+		}
+		s.noteDialect(normalised)
+		s.mu.Lock()
+		s.meters[key] = level
+		s.mu.Unlock()
+		// A meter is evidence the channel exists, so create it. Without this
+		// a device that streams levels but has not yet sent its routing dump
+		// reports meters for channels nobody knows about, and the mixer and
+		// meter bridge - which both iterate channels - render nothing.
+		s.ensureFromMeterKey(key)
+		hub.Invalidate(topicMeters)
+		return "meter " + key
+	}
+	if id, control, ok := s.feedbackTarget(address); ok {
+		switch control {
+		case "fader":
+			level := value
+			if s.cfg.Mode == TotalMixModeClassic {
+				level = totalMixOSCToDB(value)
+			}
+			s.updateChannel(id, func(c *TotalMixChannel) { c.Level = clampDB(level) })
+		case "faderVal":
+			// Classic feedback carries a formatted dB string.
+			s.updateChannel(id, func(c *TotalMixChannel) { c.Level = clampDB(value) })
+		case "pan":
+			pan := value
+			if s.cfg.Mode == TotalMixModeClassic {
+				pan = totalMixOSCToPan(value)
+			}
+			s.updateChannel(id, func(c *TotalMixChannel) { c.Pan = clampUnit(pan) })
+		case "mute":
+			s.updateChannel(id, func(c *TotalMixChannel) { c.Mute = value != 0 })
+		case "solo":
+			s.updateChannel(id, func(c *TotalMixChannel) { c.Solo = value != 0 })
+		}
+		return fmt.Sprintf("channel %d %s", id, control)
+	}
+	if s.isMasterFeedback(address) {
+		level := value
+		// A "...Val" address carries the formatted dB readout ("-12.1 dB"),
+		// already parsed to a number above. Only the plain address carries the
+		// classic layout's 0..1 control value, so only that one is converted.
+		if s.cfg.Mode == TotalMixModeClassic && !strings.HasSuffix(address, "Val") {
+			level = totalMixOSCToDB(value)
+		}
+		s.mu.Lock()
+		s.master = clampDB(level)
+		s.mu.Unlock()
+		hub.Invalidate(topicStatus)
+		return "main out"
+	}
+	return "unmatched"
+}
+
+// applyChannelMeta handles the per-channel metadata TotalMix publishes:
+// /input/3/name, /output/0/color and so on.
+//
+// Names are the reason this exists. TotalMix does send them - they were
+// missed earlier only because a single unparseable element used to discard
+// its entire bundle, and the names travel in the same bundles as everything
+// else. A name the user set in RMEdiy wins, so renaming here is not undone
+// by the next dump.
+func (s *TotalMixService) applyChannelMeta(address string, args []interface{}) (string, bool) {
+	parts := strings.Split(strings.Trim(address, "/"), "/")
+	if len(parts) != 3 {
+		return "", false
+	}
+	var bus string
+	switch parts[0] {
+	case "input":
+		bus = busInput
+	case "playback":
+		bus = busPlayback
+	case "output":
+		bus = busOutput
+	default:
+		return "", false
+	}
+	index, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return "", false
+	}
+	index -= s.cfg.ChannelBase
+	id, err := channelIDFor(bus, index)
+	if err != nil || len(args) == 0 {
+		return "", false
+	}
+
+	switch parts[2] {
+	case "name":
+		name, ok := args[0].(string)
+		if !ok {
+			return "", false
+		}
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return "channel name (empty)", true
+		}
+		changed := false
+		if ch := s.ensure(bus, index); ch != nil {
+			s.mu.Lock()
+			if !ch.Custom && ch.Name != name {
+				ch.Name = name
+				changed = true
+			}
+			s.mu.Unlock()
+		}
+		if changed {
+			hub.Invalidate(topicChannels)
+			MarkStateDirty()
+		}
+		return fmt.Sprintf("name %d", id), true
+	case "color":
+		value, ok := firstOSCFloat(args)
+		if !ok {
+			return "", false
+		}
+		s.updateChannel(id, func(c *TotalMixChannel) { c.Color = int(value) })
+		return fmt.Sprintf("colour %d", id), true
+	default:
+		return "", false
+	}
+}
+
+// applyMixSend handles /mix/{in|pb}/{source}/{destination}/{control}, the
+// routing matrix Global OSC reports. It also mirrors the main destination's
+// sends onto the flat channel list, because that send is exactly what the
+// fader in TotalMix's own GUI shows for the submix in view.
+func (s *TotalMixService) applyMixSend(address string, value float32) (string, bool) {
+	rest, ok := strings.CutPrefix(address, "/mix/")
+	if !ok {
+		return "", false
+	}
+	parts := strings.Split(rest, "/")
+	if len(parts) != 4 {
+		return "", false
+	}
+	bus := parts[0]
+	if bus != busInput && bus != busPlayback {
+		return "", false
+	}
+	source, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return "", false
+	}
+	destination, err := strconv.Atoi(parts[2])
+	if err != nil {
+		return "", false
+	}
+	control := parts[3]
+
+	source -= s.cfg.ChannelBase
+	destination -= s.cfg.ChannelBase
+
+	key := fmt.Sprintf("%s/%d/%d", bus, source, destination)
+	s.mu.Lock()
+	if s.sends == nil {
+		s.sends = map[string]*TotalMixSend{}
+	}
+	send, ok := s.sends[key]
+	if !ok {
+		send = &TotalMixSend{Bus: bus, Source: source, Destination: destination, Level: totalMixOffDB}
+		s.sends[key] = send
+	}
+	switch control {
+	case "fader":
+		send.Level = value
+	case "balpan":
+		send.Pan = clampUnit(value)
+	case "solo":
+		send.Solo = value != 0
+	case "groupflags":
+		send.GroupFlags = int(value)
+	default:
+		s.mu.Unlock()
+		return "", false
+	}
+	// The lowest destination seen becomes the main one unless configured.
+	//
+	// This used to test `s.mainDest == 0` for "not yet set", but 0 is a
+	// perfectly good destination - on a UFX+ it is the main monitor pair.
+	// Destination 0 could therefore never win: the next message along saw
+	// the zero and treated it as unset, so main landed on 1 and the
+	// overview metered out/1 and out/2 instead of out/0 and out/1.
+	if !s.mainDestSet || destination < s.mainDest {
+		if s.cfg.MainDestination > 0 {
+			s.mainDest = s.cfg.MainDestination
+		} else {
+			s.mainDest = destination
+		}
+		s.mainDestSet = true
+	}
+	isMain := destination == s.mainDest
+	snapshot := *send
+	s.mu.Unlock()
+
+	if isMain {
+		id, err := channelIDFor(bus, source)
+		if err == nil {
+			s.updateChannel(id, func(c *TotalMixChannel) {
+				switch control {
+				case "fader":
+					c.Level = clampDB(snapshot.Level)
+				case "balpan":
+					c.Pan = snapshot.Pan
+				case "solo":
+					c.Solo = snapshot.Solo
+				}
+			})
+		}
+	}
+	hub.Invalidate(topicSends)
+	MarkStateDirty()
+	return fmt.Sprintf("send %s %s", key, control), true
+}
+
+// Sends returns the routing matrix, sorted for a stable API response.
+func (s *TotalMixService) Sends() []TotalMixSend {
+	if s == nil {
+		return []TotalMixSend{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]TotalMixSend, 0, len(s.sends))
+	for _, send := range s.sends {
+		out = append(out, *send)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Bus != out[j].Bus {
+			return out[i].Bus < out[j].Bus
+		}
+		if out[i].Destination != out[j].Destination {
+			return out[i].Destination < out[j].Destination
+		}
+		return out[i].Source < out[j].Source
+	})
+	return out
+}
+
+// MainDestination is the output pair the flat channel list mirrors.
+func (s *TotalMixService) MainDestination() int {
+	if s == nil {
+		return 0
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.mainDest
+}
+
+// noteDialect records which dialect is actually arriving and complains once if
+// it disagrees with the configured mode.
+//
+// Meters survive a mismatch because their scale comes from the address, but
+// writes do not: a fader sent in Global OSC form is simply ignored by a
+// TotalMix in classic mode, and the symptom - controls that do nothing - gives
+// no hint why.
+func (s *TotalMixService) noteDialect(classic bool) {
+	observed := TotalMixModeGlobal
+	if classic {
+		observed = TotalMixModeClassic
+	}
+	s.mu.Lock()
+	changed := s.observedMode != observed
+	previous := s.observedMode
+	s.observedMode = observed
+	if changed && previous != "" {
+		// The dialects key meters differently - "in/0" in Global OSC, but
+		// "in/0L" and "in/0R" in the classic layout. Switching TotalMix's
+		// compatibility mode at runtime would otherwise leave the old keys
+		// frozen at their last value forever, showing as meters that never
+		// move. They refill within one frame.
+		s.meters = map[string]float32{}
+	}
+	s.mu.Unlock()
+	if !changed {
+		return
+	}
+	if observed != s.cfg.Mode {
+		klog.Warningf("TotalMix %q is speaking %s but RMEdiy is configured for %s; "+
+			"meters still read correctly, but controls will not work until the two agree",
+			s.cfg.Name, observed, s.cfg.Mode)
+	}
+	hub.Invalidate(topicStatus)
+}
+
+// ObservedMode is the dialect actually seen on the wire, which may differ from
+// the configured one.
+func (s *TotalMixService) ObservedMode() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.observedMode
+}
+
+func (s *TotalMixService) isMasterFeedback(address string) bool {
+	return address == "/controlroom/mainout/fader" ||
+		address == "/controlroom/mainout/faderVal" ||
+		address == "/1/mastervolume" ||
+		address == "/1/mastervolumeVal"
+}
+
+// ensureFromMeterKey creates the channel a meter key refers to.
+//
+// Keys look like "in/8", or "pb/10L" / "pb/10R" in the classic layout where
+// each fader slot meters a stereo pair, so the side suffix is trimmed first.
+func (s *TotalMixService) ensureFromMeterKey(key string) {
+	bus, rest, ok := strings.Cut(key, "/")
+	if !ok {
+		return
+	}
+	rest = strings.TrimSuffix(strings.TrimSuffix(rest, "L"), "R")
+	index, err := strconv.Atoi(rest)
+	if err != nil {
+		return
+	}
+	// Only a newly created channel is worth telling clients about. Firing on
+	// every meter message re-broadcast the whole channel list at meter rate,
+	// which on a 190-channel interface halved the effective meter frame rate.
+	if _, created := s.ensureCreated(bus, index); created {
+		hub.Invalidate(topicChannels)
+		// A newly discovered channel is worth caching, so the layout is there
+		// next start even if the mixer's host is asleep.
+		MarkStateDirty()
+	}
+}
+
+// meterKey turns a meter address into a "bus/index" key, or reports that the
+// address is not a meter at all.
+//
+// Global OSC: /level/in/3, /level/pb/0, /level/out/5
+// Classic:    /1/level3Left, /1/level3Right - a fader slot in the selected
+// bank, which is resolved back to a channel index here.
+// meterKey turns a meter address into a "bus/index" key, reports whether the
+// value is normalised 0..1, and whether it was a meter at all.
+//
+// The scale is decided by the address form, not by the configured mode. The
+// two dialects are unambiguous on the wire, and reading the config instead
+// meant that a TotalMix switched to classic while RMEdiy was set to global
+// stored silence as 0.0 dBFS - full scale on every meter.
+//
+//	/level/in/3                 Global OSC, already dB
+//	/1/level3Left, /1/level3Right   classic, 0..1 over the fader range
+func (s *TotalMixService) meterKey(address string) (key string, normalised bool, ok bool) {
+	if rest, found := strings.CutPrefix(address, "/level/"); found {
+		parts := strings.Split(rest, "/")
+		if len(parts) != 2 {
+			return "", false, false
+		}
+		index, err := strconv.Atoi(parts[1])
+		if err != nil {
+			return "", false, false
+		}
+		switch parts[0] {
+		case busInput, busPlayback, busOutput:
+			return fmt.Sprintf("%s/%d", parts[0], index-s.cfg.ChannelBase), false, true
+		default:
+			return "", false, false
+		}
+	}
+
+	rest, found := strings.CutPrefix(address, "/1/level")
+	if !found {
+		return "", false, false
+	}
+	side := ""
+	switch {
+	case strings.HasSuffix(rest, "Left"):
+		side, rest = "L", strings.TrimSuffix(rest, "Left")
+	case strings.HasSuffix(rest, "Right"):
+		side, rest = "R", strings.TrimSuffix(rest, "Right")
+	default:
+		return "", false, false
+	}
+	slot, err := strconv.Atoi(rest)
+	if err != nil || slot < 1 {
+		return "", false, false
+	}
+	s.mu.RLock()
+	bus, bank := s.selectedBus, s.selectedBank
+	s.mu.RUnlock()
+	// Each classic fader slot is a stereo pair's worth of meter data; the
+	// side suffix is kept so a stereo channel shows both halves.
+	return fmt.Sprintf("%s/%d%s", bus, bank+slot-1, side), true, true
+}
+
+// feedbackTarget maps an incoming address onto an internal channel id and the
+// control it carries.
+func (s *TotalMixService) feedbackTarget(address string) (int, string, bool) {
+	if s.cfg.Mode == TotalMixModeGlobal {
+		return s.globalFeedbackTarget(address)
+	}
+	return s.classicFeedbackTarget(address)
+}
+
+func (s *TotalMixService) globalFeedbackTarget(address string) (int, string, bool) {
+	parts := strings.Split(strings.Trim(address, "/"), "/")
+	if len(parts) != 3 {
+		return 0, "", false
+	}
+	var kind string
+	switch parts[0] {
+	case "input":
+		kind = "input"
+	case "playback":
+		kind = "playback"
+	case "output":
+		kind = "output"
+	default:
+		return 0, "", false
+	}
+	index, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return 0, "", false
+	}
+	control := parts[2]
+	// Linear fader feedback is ignored: we ask for and store dB, and mixing
+	// the two scales would make the console jump.
+	switch control {
+	case "fader", "pan", "mute", "solo":
+	default:
+		return 0, "", false
+	}
+	id, err := channelIDFor(kind, index-s.cfg.ChannelBase)
+	if err != nil {
+		return 0, "", false
+	}
+	return id, control, true
+}
+
+func (s *TotalMixService) classicFeedbackTarget(address string) (int, string, bool) {
+	path, ok := strings.CutPrefix(address, "/1/")
+	if !ok {
+		return 0, "", false
+	}
+	var slot int
+	var control string
+	switch {
+	case strings.HasPrefix(path, "volume") && strings.HasSuffix(path, "Val"):
+		slot, ok = numberBetween(path, "volume", "Val")
+		control = "faderVal"
+	case strings.HasPrefix(path, "volume"):
+		slot, ok = numberAfter(path, "volume")
+		control = "fader"
+	case strings.HasPrefix(path, "pan") && strings.HasSuffix(path, "Val"):
+		return 0, "", false
+	case strings.HasPrefix(path, "pan"):
+		slot, ok = numberAfter(path, "pan")
+		control = "pan"
+	case strings.HasPrefix(path, "mute/1/"):
+		slot, ok = numberAfter(path, "mute/1/")
+		control = "mute"
+	case strings.HasPrefix(path, "solo/1/"):
+		slot, ok = numberAfter(path, "solo/1/")
+		control = "solo"
+	default:
+		return 0, "", false
+	}
+	if !ok || slot < 1 {
+		return 0, "", false
+	}
+	s.mu.RLock()
+	bus, bank := s.selectedBus, s.selectedBank
+	s.mu.RUnlock()
+	id, err := channelIDFor(bus, bank+slot-1)
+	if err != nil {
+		return 0, "", false
+	}
+	return id, control, true
+}
+
+func numberBetween(value, prefix, suffix string) (int, bool) {
+	raw := strings.TrimSuffix(strings.TrimPrefix(value, prefix), suffix)
+	number, err := strconv.Atoi(raw)
+	return number, err == nil
+}
+
+func numberAfter(value, prefix string) (int, bool) {
+	raw := strings.TrimPrefix(value, prefix)
+	if slash := strings.IndexByte(raw, '/'); slash >= 0 {
+		raw = raw[:slash]
+	}
+	number, err := strconv.Atoi(raw)
+	return number, err == nil
+}
+
+// Scaling -------------------------------------------------------------------
+
+func clampDB(db float32) float32 {
+	if db < totalMixMinDB {
+		return totalMixMinDB
+	}
+	if db > totalMixMaxDB {
+		return totalMixMaxDB
+	}
+	return db
+}
+
+func clampUnit(value float32) float32 {
+	if value < -1 {
+		return -1
+	}
+	if value > 1 {
+		return 1
+	}
+	return value
+}
+
+// totalMixDBToOSC maps dB onto the classic layout's 0..1 control range, where
+// unity sits at 0.75 of travel.
+func totalMixDBToOSC(db float32) float32 {
+	switch {
+	case db <= totalMixMinDB:
+		return 0
+	case db >= totalMixMaxDB:
+		return 1
+	case db <= 0:
+		return ((db - totalMixMinDB) / -totalMixMinDB) * 0.75
+	default:
+		return 0.75 + (db/totalMixMaxDB)*0.25
+	}
+}
+
+func totalMixOSCToDB(value float32) float32 {
+	switch {
+	case value <= 0:
+		return totalMixMinDB
+	case value >= 1:
+		return totalMixMaxDB
+	case value <= 0.75:
+		return (value/0.75)*-totalMixMinDB + totalMixMinDB
+	default:
+		return ((value - 0.75) / 0.25) * totalMixMaxDB
+	}
+}
+
+func totalMixPanToOSC(pan float32) float32 {
+	return (clampUnit(pan) + 1) / 2
+}
+
+func totalMixOSCToPan(value float32) float32 {
+	return clampUnit((value * 2) - 1)
+}

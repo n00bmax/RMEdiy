@@ -6,9 +6,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/kbinani/screenshot"
 	"github.com/lucasb-eyer/go-colorful"
-	"gitlab.com/gomidi/midi/v2"
 	"k8s.io/klog/v2"
 )
 
@@ -21,18 +19,16 @@ type ColorInfo struct {
 	B     uint8
 }
 
-func captureScreenArea(x, y, width, height int) (*image.RGBA, error) {
-	// screenshot.CaptureDisplay()
-	var all image.Rectangle = image.Rect(0, 0, 0, 0)
-
-	bounds := screenshot.GetDisplayBounds(0)
-	all = bounds.Union(all)
-	img, err := screenshot.CaptureRect(bounds)
+// captureScreenArea grabs the configured display, or the configured region of
+// it. It used to take four arguments and ignore every one of them, always
+// capturing display 0 whole - which is why there was no way to choose a
+// screen.
+func captureScreenArea() (*image.RGBA, error) {
+	region, err := captureRegion(config.Sync.RGB)
 	if err != nil {
 		return nil, err
 	}
-
-	return img, nil
+	return captureRect(region)
 }
 
 func calculateAverageColor(img *image.RGBA, darkThreshold float64) colorful.Color {
@@ -78,51 +74,17 @@ var predefinedColors = map[string]ColorInfo{
 	"Orange": {Name: "Orange", Index: 5, R: 255, G: 165, B: 0},
 }
 
-var RGBStop = make(chan struct{})
+// The old screen-sync loop lived here. It is now RGBSyncService in
+// rgbsync.go, which can be started and stopped at runtime, reports what it
+// detected and what that mapped to, and works headless. The ticker below
+// survives only because the terminal UI still creates one at startup.
+var RGBticker *time.Ticker
 
-var RGBticker *time.Ticker // time.NewTicker(time.Duration(config.Sync.RGB.RefreshRate) * time.Millisecond)
-
-func SyncRGB() {
-	mess := []byte{}
-	go func() {
-
-		for range RGBticker.C {
-
-			x, y, width, height := 200, 200, 200, 200 // Adjust these coordinates and dimensions as needed
-			img, err := captureScreenArea(x, y, width, height)
-			if err != nil {
-				klog.Error(err)
-				continue
-			}
-
-			mess = append(rmeSysExCommandBase, generateDeviceCommand(33, rgbToClosestColorIndex(calculateDominantColor(img)))...)
-			send, err := midi.SendTo(out)
-			mess = append(mess, SysExClose...)
-
-			if err != nil {
-				klog.Infof("ERROR: %s\n", err)
-				return
-			}
-
-			klog.Infof("%#v", mess)
-
-			send(mess)
-
-		}
-
-	}()
-}
-
+// meterColorChangeRequest sets the ADI-2's front panel meter colour. It goes
+// through SendCommand so there is one SysEx write path, with one place that
+// reports a failure rather than two that swallowed it.
 func meterColorChangeRequest(color int) {
-	mess := append(rmeSysExCommandBase, generateDeviceCommand(33, color)...)
-	send, err := midi.SendTo(out)
-	mess = append(mess, SysExClose...)
-	if err != nil {
-		klog.Infof("ERROR: %s\n", err)
-		return
-	}
-	klog.V(2).Infof("%#v", mess)
-	send(mess)
+	SendCommand(12, 33, color)
 }
 func calculateDominantColor(img *image.RGBA) (int, int, int) {
 	colorProminence := calculateColorProminence(img)
@@ -130,61 +92,215 @@ func calculateDominantColor(img *image.RGBA) (int, int, int) {
 	return int(dominantColor.R), int(dominantColor.G), int(dominantColor.B)
 }
 
-func calculateColorProminence(img *image.RGBA) map[color.RGBA]float64 {
-	colorProminence := make(map[color.RGBA]float64)
-	bounds := img.Bounds()
+// How the colour of a capture region is chosen.
+//
+// Not the average: averaging a sunset gives mud, and averaging anything with
+// a dark background drags every colour towards black. It is the most
+// prominent colour - but the first implementation only pretended to be.
+//
+// It keyed a map on the exact 24-bit colour and added each pixel's
+// *brightness* to that key's score. On a photograph or a gradient almost
+// every pixel is a unique colour, so nearly every bucket held one pixel and
+// the highest score simply belonged to the brightest pixel in the region. A
+// measured example: 40,000 pixels of warm sunset lost to a bucket of 7. It
+// also built a map with an entry per distinct colour - on a 4K region that
+// is millions of allocations per sample, several times a second.
+//
+// This version quantises into 4-bit-per-channel buckets so that similar
+// colours count together, scores by how much of the region a bucket covers,
+// and returns the true mean of the winning bucket rather than one quantised
+// representative.
 
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			r, g, b, a := img.At(x, y).RGBA()
-			c := color.RGBA{uint8(r), uint8(g), uint8(b), uint8(a)}
-			brightness := calculateBrightness(c)
-			colorProminence[c] += brightness
-		}
+const (
+	// prominenceBits is the quantisation: 4 bits a channel, 4096 buckets.
+	// Finer splits a gradient back into unique colours; coarser merges
+	// colours the ADI-2 would map differently.
+	prominenceBits = 4
+	// prominenceDarkFloor skips pixels too dark to carry a usable hue, so a
+	// black desktop background does not win every time.
+	prominenceDarkFloor = 24
+	// prominenceSamples caps the work. A 4K region is 8M pixels and the
+	// answer does not improve past a few tens of thousands.
+	prominenceSamples = 60000
+)
+
+type prominenceBucket struct {
+	count            int
+	sumR, sumG, sumB int
+}
+
+// calculateColorProminence buckets the region's pixels by quantised colour.
+func calculateColorProminence(img *image.RGBA) map[uint32]*prominenceBucket {
+	buckets := make(map[uint32]*prominenceBucket)
+	bounds := img.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if width <= 0 || height <= 0 {
+		return buckets
 	}
 
-	return colorProminence
+	// Sample on a grid rather than every pixel.
+	step := 1
+	for (width/step)*(height/step) > prominenceSamples {
+		step++
+	}
+
+	shift := uint(8 - prominenceBits)
+	for y := bounds.Min.Y; y < bounds.Max.Y; y += step {
+		for x := bounds.Min.X; x < bounds.Max.X; x += step {
+			c := img.RGBAAt(x, y)
+			if calculateBrightness(c) < prominenceDarkFloor {
+				continue
+			}
+			key := uint32(c.R>>shift)<<(2*prominenceBits) |
+				uint32(c.G>>shift)<<prominenceBits |
+				uint32(c.B>>shift)
+			bucket := buckets[key]
+			if bucket == nil {
+				bucket = &prominenceBucket{}
+				buckets[key] = bucket
+			}
+			bucket.count++
+			bucket.sumR += int(c.R)
+			bucket.sumG += int(c.G)
+			bucket.sumB += int(c.B)
+		}
+	}
+	return buckets
 }
 
 func calculateBrightness(c color.RGBA) float64 {
 	return 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
 }
 
-func findDominantColor(colorProminence map[color.RGBA]float64) color.RGBA {
-	var dominantColor color.RGBA
-	maxProminence := 0.0
-
-	for c, prominence := range colorProminence {
-		if prominence > maxProminence {
-			maxProminence = prominence
-			dominantColor = c
+// chroma is how far a colour is from grey, 0..255.
+func chroma(r, g, b int) int {
+	max, min := r, r
+	for _, v := range []int{g, b} {
+		if v > max {
+			max = v
+		}
+		if v < min {
+			min = v
 		}
 	}
-
-	return dominantColor
+	return max - min
 }
 
+// findDominantColor picks the bucket covering most of the region, nudged
+// towards colours that actually have a hue.
+//
+// Area alone would hand a desktop with a grey window and a small vivid
+// wallpaper strip the grey, every time; chroma alone would hand it a stray
+// saturated pixel. Weighting area by a modest chroma factor keeps area in
+// charge while letting a vivid region beat a slightly larger flat grey.
+func findDominantColor(buckets map[uint32]*prominenceBucket) color.RGBA {
+	var best *prominenceBucket
+	bestScore := 0.0
+	for _, bucket := range buckets {
+		if bucket.count == 0 {
+			continue
+		}
+		r := bucket.sumR / bucket.count
+		g := bucket.sumG / bucket.count
+		b := bucket.sumB / bucket.count
+		score := float64(bucket.count) * (1 + float64(chroma(r, g, b))/255)
+		if score > bestScore {
+			bestScore = score
+			best = bucket
+		}
+	}
+	if best == nil {
+		return color.RGBA{}
+	}
+	return color.RGBA{
+		R: uint8(best.sumR / best.count),
+		G: uint8(best.sumG / best.count),
+		B: uint8(best.sumB / best.count),
+		A: 255,
+	}
+}
+
+// hueOf returns the colour's hue in degrees and its saturation, 0..1.
+//
+// Saturation here is the HSV kind, (max-min)/max, which is what "does this
+// colour have a hue at all" actually asks. Brightness deliberately plays no
+// part: a dark red and a bright red are both red.
+func hueOf(r, g, b int) (hue float64, saturation float64) {
+	maxC := math.Max(float64(r), math.Max(float64(g), float64(b)))
+	minC := math.Min(float64(r), math.Min(float64(g), float64(b)))
+	chroma := maxC - minC
+	if maxC <= 0 || chroma <= 0 {
+		return 0, 0
+	}
+	switch maxC {
+	case float64(r):
+		hue = math.Mod((float64(g)-float64(b))/chroma, 6)
+	case float64(g):
+		hue = (float64(b)-float64(r))/chroma + 2
+	default:
+		hue = (float64(r)-float64(g))/chroma + 4
+	}
+	hue *= 60
+	if hue < 0 {
+		hue += 360
+	}
+	return hue, chroma / maxC
+}
+
+// hueGap is the distance between two hues on the colour wheel, where 350 and
+// 10 degrees are twenty degrees apart rather than three hundred and forty.
+func hueGap(a, b float64) float64 {
+	d := math.Abs(a - b)
+	if d > 180 {
+		d = 360 - d
+	}
+	return d
+}
+
+// How grey a colour has to be before it is called monochrome, and how dark
+// before there is nothing to report at all.
+const (
+	monochromeSaturation = 0.22
+	// 27 is the brightest channel of a near-black desktop blue (9,15,27).
+	// It is two thirds saturated, so a saturation test alone calls it cyan;
+	// on a meter with no "off" state that is just wrong. Anything this dark
+	// carries no usable hue, so the floor sits above it.
+	monochromeValue = 40
+)
+
+// rgbToClosestColorIndex picks one of the ADI-2's five hues, or monochrome.
+//
+// Two earlier versions got this wrong in opposite directions. The first
+// required all three channels below 20 to call something monochrome, so a
+// near-black like 9,15,27 escaped on one channel and was then matched by
+// Euclidean distance against six saturated colours - all far away, winner
+// arbitrary, and it came out Green. The fix tested the mean instead, below 50
+// or above 200, which swung much too far the other way: a dark saturated red
+// means 46 and a pale cyan means 230, so both were swallowed by monochrome.
+//
+// Brightness was never the right question. Monochrome is for colours with no
+// hue - white, black and grey - so the test is saturation. Everything with a
+// hue is then matched on hue angle rather than RGB distance, because RGB
+// distance is itself brightness-sensitive: a dark red sits closer to black
+// than to red, which is how a red screen could come back as something else.
 func rgbToClosestColorIndex(r, g, b int) int {
-	minDistance := math.MaxFloat64
-	closestIndex := -1
-	// monochrome selection
-	klog.Info(r, g, b)
-	if (r <= 20 && g <= 20 && b <= 20) || (r >= 200 && g >= 200 && b >= 200) {
-		return 3
+	klog.V(3).Info(r, g, b)
+
+	value := math.Max(float64(r), math.Max(float64(g), float64(b)))
+	hue, saturation := hueOf(r, g, b)
+	if value < monochromeValue || saturation < monochromeSaturation {
+		return meterColorMonochrome
 	}
 
-	targetColor := color.RGBA{uint8(r), uint8(g), uint8(b), 255}
-
+	closestIndex := meterColorMonochrome
+	best := math.MaxFloat64
 	for _, colorInfo := range predefinedColors {
-		predefinedColor := color.RGBA{colorInfo.R, colorInfo.G, colorInfo.B, 255}
-
-		distance := colorDistance(targetColor, predefinedColor)
-		if distance < minDistance {
-			minDistance = distance
+		target, _ := hueOf(int(colorInfo.R), int(colorInfo.G), int(colorInfo.B))
+		if gap := hueGap(hue, target); gap < best {
+			best = gap
 			closestIndex = colorInfo.Index
 		}
 	}
-
 	return closestIndex
 }
 

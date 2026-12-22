@@ -4,60 +4,128 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"time"
+	"os/signal"
+	"syscall"
 
 	"gitlab.com/gomidi/midi/v2"
 	_ "gitlab.com/gomidi/midi/v2/drivers/rtmididrv" // autoregisters driver
 	"k8s.io/klog/v2"
 )
 
+var headless = flag.Bool("headless", false,
+	"run without the terminal UI - for a service or a headless Linux box, where only the web console and API are wanted")
+
+// initKlog silences stderr because the terminal UI renders klog into its own
+// pane; anything written to stderr would corrupt the display.
 func initKlog() {
 	flags := &flag.FlagSet{}
 	klog.InitFlags(flags)
-	flags.Set("logtostderr", "false")
-	flags.Set("alsologtostderr", "false")
-	flags.Set("stderrthreshold", "4")
+	_ = flags.Set("logtostderr", "false")
+	_ = flags.Set("alsologtostderr", "false")
+	_ = flags.Set("stderrthreshold", "4")
 }
 
-func initADIDevice() {
-
+// initHeadlessLogging undoes that for headless runs. Without it a service has
+// no log at all: warnings about an open auth mode, a sleeping mixer or a MIDI
+// port that would not open were being written to a klog file nobody reads.
+func initHeadlessLogging() {
+	flags := &flag.FlagSet{}
+	klog.InitFlags(flags)
+	_ = flags.Set("logtostderr", "true")
+	_ = flags.Set("stderrthreshold", "0")
 }
+
 func main() {
+	flag.Parse()
+	if *headless {
+		initHeadlessLogging()
+	}
+
 	klog.Info("out ports: \n" + midi.GetOutPorts().String())
 	klog.Info("in ports: \n" + midi.GetInPorts().String())
+
+	initAuth()
+	RestoreMADI()
 	initRmediy()
+
+	// The hub bridges device state onto websockets; start it before the
+	// backends so their first updates are not dropped.
+	hub.SetInterval(config.TotalMix.Primary().MeterInterval)
+	hub.Start()
+
+	startTotalMixServices()
+	StartADIStatusPolling()
 	if !config.Rmediator.Disabled {
 		initRmediator()
+	}
+	defer stopTotalMixServices()
+
+	if *headless {
+		if config.Rmediator.Disabled {
+			klog.Error("nothing to do: -headless with device.server.disabled leaves no interface running")
+			return
+		}
+		fmt.Printf("RMEdiy running headless on %s:%s - Ctrl-C to stop\n", config.Rmediator.IP, config.Rmediator.Port)
+		waitForSignal()
+		return
 	}
 	StartTUI()
 }
 
-func initRmediy() {
-	//set base sysex address
-	setSysexBase()
-	// setCommandBase()
+func waitForSignal() {
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	<-stop
+}
 
+func initRmediy() {
+	go StatusBroker.Start()
+
+	if !adiAvailable {
+		// No ADI-2: skip the SysEx plumbing rather than talking to a port that
+		// is not there. TotalMix, the API and the console still run.
+		restoreLogging()
+		return
+	}
+
+	// set base sysex address
+	setSysexBase()
 	klog.Info(sysexDeviceBase)
 	klog.Info(rmeSysExCommandBase)
-	go StatusBroker.Start()
 
 	go SysExListener()
 
-	if GetRMEStatus() != nil {
-		fmt.Print("error starting rmediy")
-
-		time.Sleep(10 * time.Second)
-		klog.Exit()
-	} else {
-		initKlog()
+	if err := GetRMEStatus(); err != nil {
+		// The model was identified but the port would not open - another
+		// application may be holding it. Carry on so the console can report
+		// what happened and still drive TotalMix.
+		klog.ErrorS(err, "could not reach the ADI-2; continuing without it")
+		adiAvailable = false
 	}
+	restoreLogging()
+}
+
+// restoreLogging puts logging back where it belongs for the current mode.
+func restoreLogging() {
+	if *headless {
+		initHeadlessLogging()
+		return
+	}
+	initKlog()
 }
 
 func init() {
 	if err := getConfig(); err != nil {
-		fmt.Print(err)
-		time.Sleep(20 * time.Second)
-		os.Exit(0)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
-	out, _ = midi.OutPort(config.ADI.OutPort)
+	// initialize klog early so any init-time logs are configured
+	initKlog()
+	if adiAvailable {
+		var err error
+		if out, err = midi.OutPort(config.ADI.OutPort); err != nil {
+			klog.ErrorS(err, "cannot open the ADI-2 MIDI out port", "port", config.ADI.OutPort)
+			adiAvailable = false
+		}
+	}
 }
