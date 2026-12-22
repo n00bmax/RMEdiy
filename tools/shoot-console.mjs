@@ -1,0 +1,183 @@
+/* Capture the console's views as PNGs, for the README and release notes.
+ *
+ * Chrome's --screenshot flag can only load a URL and photograph the viewport,
+ * which is not enough here: a meter face is chosen in localStorage rather than
+ * by URL, so the VU and Dorrough walls are unreachable that way, and a view
+ * taller than the window gets cut off. This drives Chrome over the DevTools
+ * protocol instead - Node 24 has a WebSocket client built in, so that needs no
+ * dependency - which can set the options first and capture the full page.
+ *
+ *   node tools/shoot-console.mjs [--base http://127.0.0.1:3333] [--out DIR]
+ */
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { join } from "node:path";
+
+const arg = (name, dflt) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 ? process.argv[i + 1] : dflt;
+};
+const BASE = arg("base", "http://127.0.0.1:3333");
+const OUT = arg("out", "docs/img");
+const PORT = 9333;
+
+const CHROME_CANDIDATES = [
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+];
+
+const clickFace = (face) => `(() => {
+  const btns = [...document.querySelectorAll('#overview [data-style="' + ${JSON.stringify(face)} + '"]')];
+  if (!btns.length) return "no " + ${JSON.stringify(face)} + " button on this view";
+  btns[0].click();
+  return ${JSON.stringify(face)} + " selected";
+})()`;
+
+/* Each shot: the view's hash, and the meter options to put in localStorage
+ * first. The options are the point of several of them - the same view with a
+ * different face is a different picture. */
+const SHOTS = [
+  { file: "console-overview.png", view: "overview", opts: { style: "digital" }, w: 1600, h: 1000 },
+  { file: "console-mixer.png", view: "mixer", opts: {}, w: 1600, h: 900 },
+  {
+    file: "console-submix.png", view: "mixer", opts: {}, w: 1600, h: 900,
+    /* Pick the output that lights the most sources, rather than a fixed one:
+     * which output carries a real submix differs per rig, and a screenshot of
+     * an empty selection demonstrates nothing. */
+    action: `(() => {
+      const outs = [...document.querySelectorAll('.strip[data-bus="output"]')]
+        .filter((s) => s.dataset.submixable !== "0");
+      let best = null, bestLit = -1;
+      for (const s of outs) {
+        s.click();
+        const lit = document.querySelectorAll('.strip[data-routed="1"]').length;
+        if (lit > bestLit) { bestLit = lit; best = s; }
+        s.click();
+      }
+      if (best) best.click();
+      return best ? best.querySelector(".strip-name")?.textContent + " / " + bestLit + " sources" : "none";
+    })()`,
+  },
+  { file: "console-surround.png", view: "surround", opts: {}, w: 1600, h: 900 },
+  /* The meter face is state.meterStyle, held in memory rather than in
+   * localStorage, so it cannot be seeded - the button has to be clicked. */
+  { file: "console-meters-vu.png", view: "overview", opts: {}, w: 1600, h: 1100,
+    action: clickFace("analogue") },
+  { file: "console-meters-dorrough.png", view: "overview", opts: {}, w: 1600, h: 1100,
+    action: clickFace("dorrough") },
+];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function cdpTargets() {
+  const res = await fetch(`http://127.0.0.1:${PORT}/json/list`);
+  return res.json();
+}
+
+class CDP {
+  constructor(ws) { this.ws = ws; this.id = 0; this.pending = new Map(); }
+  static async open(url) {
+    const ws = new WebSocket(url);
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+    const c = new CDP(ws);
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      const p = c.pending.get(msg.id);
+      if (!p) return;
+      c.pending.delete(msg.id);
+      msg.error ? p.rej(new Error(JSON.stringify(msg.error))) : p.res(msg.result);
+    };
+    return c;
+  }
+  send(method, params = {}) {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((res, rej) => this.pending.set(id, { res, rej }));
+  }
+  close() { this.ws.close(); }
+}
+
+async function main() {
+  const chrome = CHROME_CANDIDATES.find((p) => existsSync(p));
+  if (!chrome) { console.error("no Chrome found; looked in:\n  " + CHROME_CANDIDATES.join("\n  ")); process.exit(2); }
+
+  // Fail early and clearly if the console is not up, rather than capturing
+  // five pictures of an error page.
+  try {
+    const r = await fetch(`${BASE}/api/console/stats`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  } catch (err) { console.error(`cannot reach the console at ${BASE}: ${err.message}`); process.exit(2); }
+
+  mkdirSync(OUT, { recursive: true });
+  const profile = join(process.env.TEMP || "/tmp", `rmediy-shoot-${process.pid}`);
+
+  const proc = spawn(chrome, [
+    "--headless=new", "--disable-gpu", "--hide-scrollbars", "--mute-audio",
+    `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
+    "--no-first-run", "--no-default-browser-check", "about:blank",
+  ], { stdio: "ignore" });
+
+  let targets = null;
+  for (let i = 0; i < 50 && !targets; i++) {
+    await sleep(200);
+    try { targets = (await cdpTargets()).filter((t) => t.type === "page"); } catch { /* not up yet */ }
+  }
+  if (!targets?.length) { proc.kill(); console.error("Chrome never exposed a page target"); process.exit(2); }
+
+  const cdp = await CDP.open(targets[0].webSocketDebuggerUrl);
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+
+  for (const shot of SHOTS) {
+    await cdp.send("Emulation.setDeviceMetricsOverride",
+      { width: shot.w, height: shot.h, deviceScaleFactor: 2, mobile: false });
+
+    // Seed the options, then load the view. Writing them before the first
+    // paint matters: boot() reads localStorage once.
+    await cdp.send("Page.navigate", { url: `${BASE}/` });
+    await sleep(1500);
+    await cdp.send("Runtime.evaluate", {
+      expression: `(() => {
+        const cur = JSON.parse(localStorage.getItem("rmediy.meterOpts") || "{}");
+        localStorage.setItem("rmediy.meterOpts", JSON.stringify({ ...cur, ...${JSON.stringify(shot.opts)} }));
+      })()`,
+    });
+    await cdp.send("Page.navigate", { url: `${BASE}/#${shot.view}` });
+    // Long enough for the websocket to connect, the dump to land and the
+    // ballistics to settle: a meter caught mid-attack reads as a bug.
+    await sleep(6000);
+
+    if (shot.action) {
+      const r = await cdp.send("Runtime.evaluate", { expression: shot.action, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(`${shot.file}: ${r.exceptionDetails.text}`);
+      shot.note = r.result?.value;
+      await sleep(1200);
+    }
+
+    // Navigating to #view scrolls that element into position, which cuts the
+    // header off the top of the picture.
+    await cdp.send("Runtime.evaluate", { expression: "window.scrollTo(0, 0)" });
+    await sleep(400);
+
+    const { contentSize } = await cdp.send("Page.getLayoutMetrics");
+    const { data } = await cdp.send("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: true,
+      clip: { x: 0, y: 0, width: shot.w, height: Math.min(contentSize.height, shot.h), scale: 2 },
+    });
+    const path = join(OUT, shot.file);
+    writeFileSync(path, Buffer.from(data, "base64"));
+    console.log(`  ${shot.file.padEnd(30)} ${shot.view.padEnd(9)} ${(Buffer.from(data, "base64").length / 1024).toFixed(0).padStart(4)} kB${shot.note ? "  // " + shot.note : ""}`);
+  }
+
+  cdp.close();
+  proc.kill();
+  await sleep(500);
+  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Windows may still hold it */ }
+  console.log(`\nwrote ${SHOTS.length} images to ${OUT}`);
+}
+
+main().catch((err) => { console.error(err); process.exit(1); });

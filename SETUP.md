@@ -602,6 +602,109 @@ the TotalMix tile to "no reply" and the Home Assistant connectivity sensor turns
 off, so automations can wake the host (or hold off) instead of writing into the
 void.
 
+## Running RMEdiy away from the machine the hardware is plugged into
+
+RMEdiy does not have to run on the PC the ADI-2 and the interface are
+connected to. It can live on a Linux box or a VM and reach both across the
+network. This is worth doing: the console and the Home Assistant entities then
+survive a desktop reboot, and nothing about RMEdiy depends on anyone being
+logged in.
+
+What it does **not** do is make the PC optional. Read the limits below before
+building around it.
+
+```
+      ADI-2 ──USB──┐                                   ┌── web console
+                   │                                   │
+   interface ──USB─┤   Windows PC   ═══ network ═══   RMEdiy ──┼── REST + /ws
+                   │   (driver,                       (Linux    │
+                   │    TotalMix FX,                   box/VM)  └── Home Assistant
+                   └─   RTP-MIDI relay)
+```
+
+### TotalMix: nothing to add, it already works
+
+TotalMix FX speaks OSC over UDP, so it is network-transparent by nature.
+RMEdiy's listener binds every interface, and the host it sends to is a config
+value, so the two only have to be able to reach each other.
+
+On the Linux box, point RMEdiy at the PC:
+
+```yaml
+totalmix:
+  enabled: true
+  host: 10.0.0.50       # the Windows PC
+  port: 7001            # the port TotalMix listens on
+  listen_port: 9001     # the port RMEdiy listens on, on this box
+```
+
+In TotalMix's OSC settings, set the remote controller's *Remote Address* to the
+Linux box and its port to the `listen_port` above, then tick *In Use*. Nothing
+else changes; this is the same configuration as a local setup with a different
+address in it.
+
+Open `listen_port/udp` on the Linux box's firewall. Note that the OSC listener
+cannot authenticate — TotalMix does not offer a way — so anything that can
+reach that port can write to RMEdiy's state. Keep it on a trusted segment, and
+see `max_controls` in the configuration section for the bound on what a hostile
+sender can make RMEdiy retain.
+
+### ADI-2: needs MIDI across the network, which means RTP-MIDI
+
+The ADI-2's control surface is MIDI SysEx, and the only thing holding that port
+is the PC it is plugged into. There is no network MIDI inside the unit, so
+something on the PC has to relay it:
+
+- **Windows:** Tobias Erichsen's rtpMIDI, which exposes the ADI-2's port as an
+  RTP-MIDI session.
+- **Linux:** `rtpmidid`, which joins that session and presents it as an ALSA
+  sequencer port.
+
+RMEdiy then opens the ALSA port like any other. One wrinkle: port auto-detection
+matches the model name in the port's title, and an RTP session is named after
+the session, not after "ADI-2 Pro". So either pin the ports by number —
+
+```yaml
+adi:
+  midi_port_in: 2
+  midi_port_out: 1
+```
+
+— or leave them at `-1` and let the SysEx probe find it, which sweeps the known
+device ids and matches on the reply rather than on the name.
+
+Use `GET /api/adi/discover` to see what ports RMEdiy can see, and confirm the
+numbers before pinning them; they can move between reboots, which is what the
+`auto` flag is for.
+
+### What this does not solve
+
+**The PC is still the USB host, and both paths die when it sleeps.** TotalMix
+*is* a Windows application, so there is no OSC without it; and the RTP-MIDI
+relay runs on the same machine, so the MIDI bridge goes with it. Moving RMEdiy
+off the PC makes RMEdiy independent of the desktop session. It does not make it
+independent of the desktop.
+
+If what you want is state while the PC is asleep, the options are the ones in
+AGENTS.md §2, and they involve giving something up:
+
+| | What you get | What it costs |
+| --- | --- | --- |
+| This topology | Full control and state while the PC is awake; RMEdiy survives reboots and logouts | Nothing works while the PC sleeps |
+| Linux box as USB host, via oscmix | Full state at all times | Windows loses the RME driver and TotalMix for that unit |
+| Add a DIN MIDI cable to the Linux box | Main volume may survive the PC sleeping | Volume only, and whether a sleeping USB host counts as "offline" is still unverified |
+
+**Screen-capture colour sync will not work**, because a headless box has no
+screen to sample. This is expected rather than broken: the default build does
+not contain the capture code at all. SignalRGB still works — it runs on the PC
+and pushes a colour to RMEdiy over HTTP, which is happy to cross hosts; set the
+device's address to the Linux box and give it the API key.
+
+**Latency is not a concern.** OSC over a LAN adds well under a millisecond
+against a source that updates each channel 1.5–4 times a second, and RTP-MIDI
+adds a few milliseconds to a parameter write nobody can perceive. Measurements
+are in AGENTS.md if you want the numbers.
+
 ## Web console
 
 - **Overview** — ADI-2, TotalMix, meter and server tiles, main out fader, ADI-2
