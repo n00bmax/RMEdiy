@@ -1373,14 +1373,23 @@ function stripColour(ch) {
   return STRIP_COLOURS[index % STRIP_COLOURS.length] || "";
 }
 
+/* A generated name is "Output 12", so printing a 12 chip beside it spends a
+ * fifth of a 62px strip saying the same number twice - and the name is what
+ * gets ellipsised for it, which is how every strip came to read "Outpu...".
+ * The chip earns its place only next to a real name, where the index is not
+ * otherwise on screen. Both are in the title either way. */
+function nameCarriesIndex(ch) {
+  return new RegExp(`\\b${ch.index + 1}$`).test(ch.name || "");
+}
+
 function stripMarkup(ch) {
   const colour = stripColour(ch);
   return `
     <article class="strip" data-key="${esc(ch.key)}" data-id="${ch.id}" data-bus="${esc(ch.type)}"
              ${colour ? `style="--strip-colour:${colour}"` : ""} ${ch.color ? `data-coloured="1"` : ""}>
       <div class="strip-head">
-        <span class="strip-name" title="${esc(ch.name)}">${esc(ch.name)}</span>
-        <span class="strip-sub">${ch.index + 1}</span>
+        <span class="strip-name" title="${esc(ch.name)} // ${esc(ch.type)} ${ch.index}">${esc(shortName(ch))}</span>
+        ${nameCarriesIndex(ch) ? "" : `<span class="strip-sub">${ch.index + 1}</span>`}
       </div>
       <div class="strip-peak">--</div>
       <div class="strip-body">
@@ -4240,8 +4249,21 @@ setInterval(() => {
 
 /* ------------------------------------------------------------- wiring */
 
+/* A view is addressable as #mixer, #surround and so on. Without this a
+ * reload always lands on the overview, the back button leaves the console
+ * entirely, and a view cannot be linked to - including by anything that
+ * drives the console to capture it. The hash is the view name rather than a
+ * route because there is nothing below a view to address. */
+function viewFromHash() {
+  const want = decodeURIComponent((location.hash || "").replace(/^#/, ""));
+  return $$(".tab").some((t) => t.dataset.view === want) ? want : null;
+}
+
 function switchView(view) {
   state.view = view;
+  // Guarded, because assigning the hash fires hashchange, which calls back
+  // into here.
+  if (viewFromHash() !== view) location.hash = view;
   for (const tab of $$(".tab")) tab.classList.toggle("is-active", tab.dataset.view === view);
   for (const section of $$(".view")) section.classList.toggle("is-active", section.id === view);
   // A hidden panel measures 0, so every cached width is stale after a switch.
@@ -4254,6 +4276,10 @@ function switchView(view) {
 
 function wire() {
   for (const tab of $$(".tab")) tab.addEventListener("click", () => switchView(tab.dataset.view));
+  window.addEventListener("hashchange", () => {
+    const view = viewFromHash();
+    if (view && view !== state.view) switchView(view);
+  });
 
   const stored = (() => { try { return localStorage.getItem("rmediy.theme"); } catch { return null; } })();
   if (stored) document.documentElement.dataset.theme = stored;
@@ -4770,7 +4796,7 @@ async function boot() {
   state.meterFloor = meterOpts.floor;
   state.peakHold = meterOpts.peakHold;
   wire();
-  switchView("overview");
+  switchView(viewFromHash() || "overview");
   connect();
   requestAnimationFrame(frame);
   // The screen picker is about screen capture, not the ADI-2. It used to be
