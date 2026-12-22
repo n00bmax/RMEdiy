@@ -60,7 +60,7 @@ The Windows host sleeps. That shaped several decisions:
 
 Discussed before implementation; recorded here so it is not re-litigated.
 
-1. **Make the Linux box the USB host** and use [oscmix](https://github.com/mdhughes/oscmix)
+1. **Make the Linux box the USB host** and use [oscmix](https://github.com/michaelforney/oscmix)
    (reverse-engineered, class-compliant mode). Full state at all times, but the
    Windows PC loses the RME driver and TotalMix for that unit.
 2. **Keep Windows as host, manage it from Linux** — what RMEdiy does now. Global
@@ -162,7 +162,7 @@ bank" configurable from 8 up to 48.
 - [shells-dw/streamdeck-totalmix setup guide](https://shells-dw.github.io/streamdeck-totalmix/setup.html) — the exact OSC tab checkboxes for both modes
 - [Gig Performer: TotalMix FX 2.10 Global OSC](https://community.gigperformer.com/t/rme-totalmix-fx-2-10-global-osc-and-widget-question/28507) — fader range, and that RME have not released an updated table
 - [Fireface UCX II manual](https://rme-audio.de/downloads/fface_ucx2_e.pdf) / [UFX+ product page](https://rme-audio.de/fireface-ucx-ii.html) — channel counts
-- [oscmix](https://github.com/mdhughes/oscmix) — the class-compliant alternative
+- [oscmix](https://github.com/michaelforney/oscmix) — the class-compliant alternative
 
 ### ADI-2 SysEx value encoding
 
@@ -860,6 +860,17 @@ asserts the identifiers the renderers depend on exist, feeds it the frame
 shapes the server sends (including classic stereo meter keys and a dialect
 mismatch) and paints every view twice, so the ballistics decay path runs too.
 It exits non-zero on any ReferenceError or thrown exception.
+
+**A release is built by `make release`, which starts with `clean`.** That
+removes `dist/` entirely, so nothing hand-written survives there - a set of
+release notes staged in `dist/` was deleted by the next build. Notes belong
+outside it. The target also writes `SHA256SUMS` itself now; the first release's
+checksums were worked out by hand, which means they proved nothing about the
+artifacts and would not have caught the real mistake that happened: the
+binaries were built *before* the last commit, so the published pair predated
+the fix they were supposed to carry. Check that `strings` finds a symbol from
+the newest change in both binaries before uploading them, and that only the
+capture build mentions `kbinani/screenshot`.
 
 `make build`, `make build-win`, `make build-darwin`, `make install` are in the
 Makefile. CGO is required (rtmidi). `go.mod` requires Go 1.26.8, fetched
