@@ -50,7 +50,8 @@ release: clean
 	@mkdir -p $(DIST)
 	GO111MODULE=on CGO_ENABLED=1 go build -o $(DIST)/rmediy$(EXT) .
 	GO111MODULE=on CGO_ENABLED=1 go build -tags $(TAGS_CAPTURE) -o $(DIST)/rmediy-screencapture$(EXT) .
-	@echo "built in $(DIST):" && ls -l $(DIST)
+	@cd $(DIST) && sha256sum rmediy$(EXT) rmediy-screencapture$(EXT) > SHA256SUMS
+	@echo "built in $(DIST):" && ls -l $(DIST) && echo && cat $(DIST)/SHA256SUMS
 
 clean:
 	@rm -rf $(DIST)
