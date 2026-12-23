@@ -78,8 +78,94 @@ type persistedState struct {
 var (
 	stateMu    sync.Mutex
 	stateDirty bool
-	statePath  = stateFileName
+	statePath  = resolveStatePath()
 )
+
+/* One state file per machine, wherever the binary was started from.
+ *
+ * statePath used to be the bare filename, so it resolved against the
+ * process's working directory - and there are two of those. The installed
+ * copy runs from %LOCALAPPDATA%\Programs\RMEdiy and dev-up.sh runs a build
+ * from the source tree, so the machine ended up with two caches. The
+ * installed one held 196 channels, 3360 sends and 19,446 mirrored control
+ * addresses; the source-tree one held 93 channels and 17 addresses, and
+ * whichever you got depended on how the server happened to be started.
+ *
+ * That is what "the channel names keep vanishing" and "we have to toggle
+ * In Use again" were. The enable dump had not been lost at all - it was
+ * sitting in the other file. It is the same trap as the two builds
+ * fighting over port 3333, one directory along.
+ *
+ * So the cache lives in the user's config directory, which is the same
+ * path for both: %AppData% on Windows, ~/.config on Linux, Application
+ * Support on macOS. A file beside the executable or in the working
+ * directory is still read when the canonical one is absent, so nothing is
+ * lost on upgrade - see adoptLegacyState.
+ */
+func resolveStatePath() string {
+	if v := os.Getenv("RMEDIY_STATE_FILE"); v != "" {
+		return v
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil || dir == "" {
+		// No home directory to speak of. The working directory is a worse
+		// answer than it looks, but it is the one that used to be used and
+		// it keeps a container with no HOME working.
+		return stateFileName
+	}
+	home := filepath.Join(dir, "RMEdiy")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		klog.Warningf("cannot create %s, falling back to the working directory: %v", home, err)
+		return stateFileName
+	}
+	return filepath.Join(home, stateFileName)
+}
+
+/* adoptLegacyState finds a cache written before the path moved.
+ *
+ * It looks in the working directory and beside the executable, and takes
+ * the one with the most mirrored addresses rather than the newest. Newest
+ * is the wrong test here: a restart writes a nearly empty cache
+ * immediately, so the file that has just been truncated is always the
+ * freshest one, and picking it would throw away the dump this is meant to
+ * rescue.
+ */
+func adoptLegacyState() (persistedState, bool) {
+	candidates := []string{stateFileName}
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), stateFileName))
+	}
+	best := persistedState{}
+	bestPath := ""
+	bestScore := -1
+	for _, path := range candidates {
+		abs, err := filepath.Abs(path)
+		if err != nil || abs == statePath {
+			continue
+		}
+		data, err := os.ReadFile(abs)
+		if err != nil {
+			continue
+		}
+		var got persistedState
+		if err := json.Unmarshal(data, &got); err != nil {
+			continue
+		}
+		score := 0
+		for _, dev := range got.Devices {
+			score += len(dev.Controls) + len(dev.Channels) + len(dev.Sends)
+		}
+		if score > bestScore {
+			best, bestPath, bestScore = got, abs, score
+		}
+	}
+	if bestScore <= 0 {
+		return persistedState{}, false
+	}
+	klog.Infof("adopting the cache at %s (%d remembered values); it will be written to %s from now on",
+		bestPath, bestScore, statePath)
+	return best, true
+}
 
 // loadState reads the cache. A missing or unreadable file is not an error:
 // the cache is an optimisation, never a dependency.
@@ -89,6 +175,12 @@ func loadState() persistedState {
 	if err != nil {
 		if !os.IsNotExist(err) {
 			klog.V(2).Infof("could not read %s: %v", statePath, err)
+		}
+		if got, ok := adoptLegacyState(); ok {
+			if got.Devices == nil {
+				got.Devices = map[string]PersistedDevice{}
+			}
+			return got
 		}
 		return state
 	}
