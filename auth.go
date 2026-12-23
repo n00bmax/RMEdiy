@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 
@@ -622,9 +623,54 @@ func readGate(h httprouter.Handle) httprouter.Handle {
 func readGatePage(h httprouter.Handle) httprouter.Handle {
 	return func(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 		if currentConfig().Auth.RequireAuthForReads && !identify(r).Authenticated {
+			if isFramed(r) {
+				writeFrameLogin(w)
+				return
+			}
 			http.Redirect(w, r, "/auth/login", http.StatusFound)
 			return
 		}
 		h(w, r, p)
 	}
+}
+
+// isFramed reports whether the browser is loading this as a frame. Sec-Fetch-Dest
+// is set by the browser and cannot be forged by the page being framed, which is
+// what makes it usable here; a client that does not send it is treated as a
+// normal navigation, which is the behaviour this had before.
+func isFramed(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "iframe", "frame":
+		return true
+	}
+	return false
+}
+
+/* writeFrameLogin answers a framed request that needs a login.
+ *
+ * Redirecting would be worse than useless here. The flow leaves for the OIDC
+ * provider, and a provider worth using refuses to be framed - Authelia sends
+ * frame-ancestors 'none' - so the panel ends up blank with the real reason
+ * only in the browser console. A dashboard card that is blank for an
+ * unexplained reason is indistinguishable from one that is broken.
+ *
+ * So: say what is wrong, in the frame, with a link that breaks out of it.
+ * target="_top" would navigate the whole dashboard away, hence _blank.
+ */
+func writeFrameLogin(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>RMEdiy</title><style>
+html,body{height:100%;margin:0}
+body{display:grid;place-items:center;background:#070b12;color:#9fb0c8;
+font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;text-align:center;padding:16px}
+a{color:#00e5ff}
+</style></head><body><div>
+<p>Not signed in to RMEdiy.</p>
+<p><a href="/auth/login" target="_blank" rel="noopener">Sign in in a new tab</a>,
+then reload this dashboard.</p>
+<p style="opacity:.6">The sign-in page cannot run inside a frame, so it has to
+open on its own.</p>
+</div></body></html>`)
 }

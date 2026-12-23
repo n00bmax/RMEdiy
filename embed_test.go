@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/julienschmidt/httprouter"
 )
 
 // embedConfig is a config with OIDC auth and nothing else set, so each test
@@ -111,5 +113,62 @@ func TestFramePolicyPublishesTheAllowedOrigins(t *testing.T) {
 	want := "frame-ancestors https://ha.example.net 'self'"
 	if got := rec.Header().Get("Content-Security-Policy"); got != want {
 		t.Fatalf("CSP = %q, want %q", got, want)
+	}
+}
+
+func TestAFramedPageGetsAnExplanationNotARedirect(t *testing.T) {
+	cfg := embedConfig()
+	cfg.Auth.RequireAuthForReads = true
+	restore := swapConfigForTest(t, cfg)
+	defer restore()
+
+	for _, dest := range []string{"iframe", "frame"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Sec-Fetch-Dest", dest)
+		rec := httptest.NewRecorder()
+		readGatePage(func(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
+			t.Fatal("the gate let an unauthenticated request through")
+		})(rec, req, nil)
+
+		// A redirect here leaves for the OIDC provider, and a provider worth
+		// using refuses to be framed - so the card goes blank with the reason
+		// only in the browser console.
+		if rec.Code != http.StatusOK {
+			t.Fatalf("Sec-Fetch-Dest %s: status %d, want 200 with an explanation", dest, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `target="_blank"`) {
+			t.Fatalf("Sec-Fetch-Dest %s: the sign-in link must leave the frame", dest)
+		}
+		if !strings.Contains(body, "/auth/login") {
+			t.Fatalf("Sec-Fetch-Dest %s: no link to the login", dest)
+		}
+	}
+}
+
+func TestAnOrdinaryNavigationStillRedirects(t *testing.T) {
+	cfg := embedConfig()
+	cfg.Auth.RequireAuthForReads = true
+	restore := swapConfigForTest(t, cfg)
+	defer restore()
+
+	// No Sec-Fetch-Dest at all, and the document case: both are normal
+	// navigations, where a redirect into the flow is the right answer.
+	for _, dest := range []string{"", "document"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		if dest != "" {
+			req.Header.Set("Sec-Fetch-Dest", dest)
+		}
+		rec := httptest.NewRecorder()
+		readGatePage(func(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
+			t.Fatal("the gate let an unauthenticated request through")
+		})(rec, req, nil)
+
+		if rec.Code != http.StatusFound {
+			t.Fatalf("Sec-Fetch-Dest %q: status %d, want a 302 into the login", dest, rec.Code)
+		}
+		if got := rec.Header().Get("Location"); got != "/auth/login" {
+			t.Fatalf("Sec-Fetch-Dest %q: Location = %q", dest, got)
+		}
 	}
 }

@@ -1142,6 +1142,13 @@ own hostname must not be behind it.** The card is loaded by your browser, so
 an Authelia login would appear inside the iframe - and most providers refuse
 to be framed at all. Let RMEdiy do its own OIDC on that hostname.
 
+A frame that is not signed in does not redirect. The flow would leave for the
+provider, the provider would refuse to be framed, and the card would go blank
+with the real reason buried in the browser console - which is
+indistinguishable from a card that is broken. RMEdiy detects the frame from
+`Sec-Fetch-Dest` and says so instead, with a sign-in link that opens in its
+own tab. Sign in once per browser; the session then covers the frame.
+
 The entities remain the right tool for everything that is not a meter -
 volume, mute, dim, snapshots, parameters - because those are states you want
 recorded, automated on, and visible in history.
