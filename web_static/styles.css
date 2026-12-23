@@ -2160,8 +2160,10 @@ body[data-embed="1"] main { padding: 8px; }
  * Below 1100px they go back underneath: a side column narrower than about
  * 230px cannot hold a fact tile, and a panel squeezed to make room for one
  * stops being legible. */
+.rig-pair[data-side="1"] { }
 .rig-pair {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   /* The photograph keeps the width it needs and the readings are added
      beside it, rather than the two sharing what one of them needed. A
      first attempt used 1fr for the picture, which squeezed an 860px panel
@@ -2170,15 +2172,15 @@ body[data-embed="1"] main { padding: 8px; }
   /* Readings on the left, photograph on the right. The readings are the
      thing you check, and the photograph is 860px of picture: with the
      column on the right the eye crossed the whole panel to reach it. */
-  grid-template-columns: minmax(210px, 300px) minmax(0, var(--rig-shot-w, 860px));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  /* Each panel is as tall as its own contents. Stretching them to match
-     only moves the empty space from one side to the other, which is what
-     the first two attempts did: the readings were 600px beside a 130px
-     photograph, then the photograph was 2U beside four rows. The fix was
-     making the readings short - one line each, two columns - not forcing
-     the two panels to agree about height. */
-  align-items: start;
+  /* Equal height. This only works once the readings are short: stretching
+     a 600px column of boxes against a 130px photograph just moved the
+     empty space from one side to the other, which is what the first two
+     attempts did. With the short readings moved into the header as chips
+     the panel is a handful of rows, so stretching it to the photograph's
+     height squares the pair off instead of stranding one of them. */
+  align-items: stretch;
 }
 .rig-node--info {
   order: -1;
@@ -2261,3 +2263,22 @@ body[data-embed="1"] main { padding: 8px; }
 
 /* The liveness chip rides in the header, which had empty space to spare. */
 .rig-node header .rig-pill { margin-left: auto; }
+
+/* Two columns only when there is a readings panel to put in the first. */
+.rig-pair[data-side="1"] {
+  grid-template-columns: minmax(210px, 300px) minmax(0, var(--rig-shot-w, 860px));
+}
+
+/* The chips run on from the title, filling the header line rather than
+   starting a row of their own under it. The ADI-6432 has eight readings
+   and the line they were pushed onto left the whole width beside the
+   name empty. flex: 1 keeps them on that line until they genuinely need
+   to wrap, and the top margin goes with it. */
+.rig-node header > .rig-pills {
+  margin-top: 0;
+  flex: 1 1 auto;
+  align-items: center;
+}
+.rig-node header { align-items: center; row-gap: 6px; }
+.rig-node header h3 { flex: 0 0 auto; }
+.rig-node header .hint { flex: 0 0 auto; }

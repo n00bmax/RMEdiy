@@ -6824,6 +6824,28 @@ const RIG_PHOTO_SIZE = {
 };
 
 const RIG_PORTS = {
+  /* The ADI-2 Pro's rear, measured off the photograph at 2x.
+   *
+   * Eleven sockets in four printed blocks: POWER, USB 2.0, DIGITAL I/O
+   * and the two analogue blocks. The optical pair is the trap - the panel
+   * labels them "Out" and "In" above the sockets and "SPDIF" and "AES-3"
+   * below, and the lower labels belong to the D-sub between them, not to
+   * the optical pair. They are SPDIF optical in and out; the AES-3 is the
+   * nine-pin. Labelling the optical sockets AES-3 would send somebody
+   * looking for a breakout cable that does not go there. */
+  adi2: [
+    { id: "power", label: "POWER 12\u201315 V DC", x: 0.063, y: 0.616, r: 0.028 },
+    { id: "usb", label: "USB 2.0", x: 0.148, y: 0.616, r: 0.026 },
+    { id: "spdif-out", label: "SPDIF optical OUT", x: 0.238, y: 0.284, r: 0.022 },
+    { id: "spdif-in", label: "SPDIF optical IN", x: 0.321, y: 0.284, r: 0.022 },
+    { id: "aes3", label: "AES-3 (9-pin D-sub)", x: 0.278, y: 0.616, r: 0.038 },
+    { id: "out-xlr-r", label: "Analogue OUT Right (XLR)", x: 0.451, y: 0.493, r: 0.042 },
+    { id: "out-xlr-l", label: "Analogue OUT Left (XLR)", x: 0.561, y: 0.493, r: 0.042 },
+    { id: "out-trs-l", label: "Analogue OUT L (TRS)", x: 0.665, y: 0.298, r: 0.022 },
+    { id: "out-trs-r", label: "Analogue OUT R (TRS)", x: 0.665, y: 0.623, r: 0.022 },
+    { id: "in-r", label: "Analogue IN R (XLR/TRS)", x: 0.775, y: 0.493, r: 0.044 },
+    { id: "in-l", label: "Analogue IN L (XLR/TRS)", x: 0.886, y: 0.493, r: 0.044 },
+  ],
   ufx: [
     // left block: power, MIDI 1, then the digital row
     { id: "power", label: "AC IN", x: 0.094, y: 0.605, r: 0.030 },
@@ -6860,29 +6882,74 @@ const RIG_PORTS = {
     { id: "in-4", label: "Line in 4", x: 0.907, y: 0.589, r: 0.019 },
     { id: "in-2", label: "Line in 2", x: 0.942, y: 0.589, r: 0.019 },
   ],
+  /* The ADI-6432's rear, measured off the photograph at 1.286x.
+   *
+   * Eight AES/EBU D-sub 25s in two rows, and the panel prints both the
+   * AES port numbers and the MADI channels each carries - AES 1-4 is
+   * channels 1-8, AES 29-32 is 57-64. Both go in the label, because the
+   * converter is addressed by MADI channel everywhere else in RMEdiy and
+   * the port number is what is silkscreened on the unit in front of you.
+   */
   adi6432: [
-    { id: "midi-out", label: "MIDI OUT", x: 0.106, y: 0.324, r: 0.034 },
-    { id: "midi-in", label: "MIDI IN", x: 0.159, y: 0.324, r: 0.034 },
-    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.229, y: 0.816, r: 0.026 },
-    { id: "madi-opt-in", label: "MADI optical IN", x: 0.258, y: 0.816, r: 0.026 },
-    { id: "madi-bnc-out", label: "MADI coaxial OUT", x: 0.309, y: 0.802, r: 0.034 },
-    { id: "madi-bnc-in", label: "MADI coaxial IN", x: 0.358, y: 0.802, r: 0.034 },
+    { id: "midi-out", label: "MIDI OUT", x: 0.109, y: 0.341, r: 0.024 },
+    { id: "midi-in", label: "MIDI IN", x: 0.162, y: 0.341, r: 0.024 },
+    { id: "com", label: "COM (9-pin D-sub)", x: 0.239, y: 0.341, r: 0.030 },
+    { id: "word-out", label: "WORD CLOCK OUT", x: 0.309, y: 0.341, r: 0.018 },
+    { id: "word-in", label: "WORD CLOCK IN", x: 0.358, y: 0.341, r: 0.018 },
+    { id: "word-term", label: "WORD 75 \u03a9 termination", x: 0.389, y: 0.347, r: 0.010 },
+    { id: "aes-13-16", label: "AES 13\u201316 \u00b7 MADI ch 25\u201332", x: 0.481, y: 0.341, r: 0.046 },
+    { id: "aes-9-12", label: "AES 9\u201312 \u00b7 MADI ch 17\u201324", x: 0.607, y: 0.341, r: 0.046 },
+    { id: "aes-5-8", label: "AES 5\u20138 \u00b7 MADI ch 9\u201316", x: 0.732, y: 0.341, r: 0.046 },
+    { id: "aes-1-4", label: "AES 1\u20134 \u00b7 MADI ch 1\u20138", x: 0.858, y: 0.341, r: 0.046 },
+    { id: "power", label: "POWER 100\u2013240 V AC", x: 0.097, y: 0.780, r: 0.030 },
+    { id: "madi-opt-out", label: "MADI OPTICAL OUT", x: 0.229, y: 0.847, r: 0.015 },
+    { id: "madi-opt-in", label: "MADI OPTICAL IN", x: 0.259, y: 0.847, r: 0.015 },
+    { id: "madi-bnc-out", label: "MADI COAXIAL OUT", x: 0.310, y: 0.847, r: 0.018 },
+    { id: "madi-bnc-in", label: "MADI COAXIAL IN", x: 0.358, y: 0.847, r: 0.018 },
+    { id: "aes-29-32", label: "AES 29\u201332 \u00b7 MADI ch 57\u201364", x: 0.481, y: 0.847, r: 0.046 },
+    { id: "aes-25-28", label: "AES 25\u201328 \u00b7 MADI ch 49\u201356", x: 0.607, y: 0.847, r: 0.046 },
+    { id: "aes-21-24", label: "AES 21\u201324 \u00b7 MADI ch 41\u201348", x: 0.732, y: 0.847, r: 0.046 },
+    { id: "aes-17-20", label: "AES 17\u201320 \u00b7 MADI ch 33\u201340", x: 0.858, y: 0.847, r: 0.046 },
   ],
-  ufx: [
-    { id: "midi-out", label: "MIDI 1 OUT", x: 0.212, y: 0.503 },
-    { id: "midi-in", label: "MIDI 1 IN", x: 0.257, y: 0.503 },
-    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.432, y: 0.287 },
-    { id: "madi-opt-in", label: "MADI optical IN", x: 0.464, y: 0.287 },
-    { id: "madi-bnc-out", label: "MADI coaxial OUT", x: 0.416, y: 0.650 },
-    { id: "madi-bnc-in", label: "MADI coaxial IN", x: 0.454, y: 0.650 },
-  ],
+
+  /* The ADI-8 QS's rear. MADI is on the I64 option card at the right-hand
+   * end - an optical pair and a coaxial pair - and is fitted rather than
+   * standard, which is why the panel prints no MADI legend beside it. */
   adi8qs: [
-    { id: "midi-out", label: "MIDI OUT", x: 0.182, y: 0.300, r: 0.030 },
-    { id: "midi-in", label: "MIDI IN", x: 0.230, y: 0.300, r: 0.030 },
-    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.762, y: 0.323, r: 0.020 },
-    { id: "madi-opt-in", label: "MADI optical IN", x: 0.790, y: 0.323, r: 0.020 },
-    { id: "madi-bnc-out", label: "MADI coaxial OUT", x: 0.841, y: 0.323, r: 0.023 },
-    { id: "madi-bnc-in", label: "MADI coaxial IN", x: 0.892, y: 0.323, r: 0.023 },
+    { id: "power", label: "POWER 100\u2013240 V AC", x: 0.084, y: 0.424, r: 0.026 },
+    { id: "midi-out", label: "MIDI OUT", x: 0.185, y: 0.265, r: 0.021 },
+    { id: "midi-in", label: "MIDI IN", x: 0.231, y: 0.265, r: 0.021 },
+    { id: "remote", label: "REMOTE", x: 0.291, y: 0.265, r: 0.016 },
+    { id: "word-out", label: "WORD CLOCK OUT", x: 0.340, y: 0.247, r: 0.015 },
+    { id: "adat-out-aux", label: "ADAT OUT AUX", x: 0.376, y: 0.265, r: 0.013 },
+    { id: "adat-out-main", label: "ADAT OUT MAIN", x: 0.409, y: 0.265, r: 0.013 },
+    { id: "aes-io", label: "AES/EBU I/O (25-pin D-sub)", x: 0.494, y: 0.265, r: 0.044 },
+    { id: "adat-in-aux", label: "ADAT IN AUX", x: 0.568, y: 0.265, r: 0.013 },
+    { id: "adat-in-main", label: "ADAT IN MAIN", x: 0.601, y: 0.265, r: 0.013 },
+    { id: "word-term", label: "WORD 75 \u03a9 termination", x: 0.638, y: 0.294, r: 0.009 },
+    { id: "word-in", label: "WORD CLOCK IN", x: 0.668, y: 0.247, r: 0.015 },
+    { id: "madi-opt-out", label: "MADI OPTICAL OUT (I64)", x: 0.760, y: 0.265, r: 0.014 },
+    { id: "madi-opt-in", label: "MADI OPTICAL IN (I64)", x: 0.789, y: 0.265, r: 0.014 },
+    { id: "madi-bnc-out", label: "MADI COAXIAL OUT (I64)", x: 0.836, y: 0.247, r: 0.015 },
+    { id: "madi-bnc-in", label: "MADI COAXIAL IN (I64)", x: 0.872, y: 0.247, r: 0.015 },
+    { id: "out-dsub", label: "ANALOG OUTPUTS (25-pin D-sub)", x: 0.494, y: 0.706, r: 0.044 },
+    { id: "in-dsub", label: "ANALOG INPUTS (25-pin D-sub)", x: 0.617, y: 0.706, r: 0.044 },
+    { id: "out-8", label: "ANALOG OUT 8 (TRS)", x: 0.1650, y: 0.706, r: 0.012 },
+    { id: "out-7", label: "ANALOG OUT 7 (TRS)", x: 0.1956, y: 0.706, r: 0.012 },
+    { id: "out-6", label: "ANALOG OUT 6 (TRS)", x: 0.2261, y: 0.706, r: 0.012 },
+    { id: "out-5", label: "ANALOG OUT 5 (TRS)", x: 0.2567, y: 0.706, r: 0.012 },
+    { id: "out-4", label: "ANALOG OUT 4 (TRS)", x: 0.2872, y: 0.706, r: 0.012 },
+    { id: "out-3", label: "ANALOG OUT 3 (TRS)", x: 0.3178, y: 0.706, r: 0.012 },
+    { id: "out-2", label: "ANALOG OUT 2 (TRS)", x: 0.3483, y: 0.706, r: 0.012 },
+    { id: "out-1", label: "ANALOG OUT 1 (TRS)", x: 0.3789, y: 0.706, r: 0.012 },
+    { id: "in-8", label: "ANALOG IN 8 (TRS)", x: 0.7028, y: 0.706, r: 0.012 },
+    { id: "in-7", label: "ANALOG IN 7 (TRS)", x: 0.7334, y: 0.706, r: 0.012 },
+    { id: "in-6", label: "ANALOG IN 6 (TRS)", x: 0.7639, y: 0.706, r: 0.012 },
+    { id: "in-5", label: "ANALOG IN 5 (TRS)", x: 0.7945, y: 0.706, r: 0.012 },
+    { id: "in-4", label: "ANALOG IN 4 (TRS)", x: 0.8250, y: 0.706, r: 0.012 },
+    { id: "in-3", label: "ANALOG IN 3 (TRS)", x: 0.8556, y: 0.706, r: 0.012 },
+    { id: "in-2", label: "ANALOG IN 2 (TRS)", x: 0.8861, y: 0.706, r: 0.012 },
+    { id: "in-1", label: "ANALOG IN 1 (TRS)", x: 0.9167, y: 0.706, r: 0.012 },
   ],
 };
 
@@ -6957,6 +7024,28 @@ function rigPortState(slug, port, device, madi) {
    * with evidence, and the rest cannot - and saying so is the point of the
    * exercise, because the alternative is 32 markers that all mean "there is
    * a socket here", which the photograph already says. */
+  /* The ADI-2 Pro. Its SysEx dump says which digital input is selected
+   * and whether the unit is answering, and that is all the evidence there
+   * is - nothing reports whether a cable is in a socket. So USB is live
+   * when the unit answers, the selected digital input is a candidate, and
+   * the analogue sockets stay unknown rather than being drawn as though
+   * the device had confirmed them. */
+  if (slug === "adi2") {
+    const a = state.status?.adi;
+    if (!a?.status_loaded) return { state: "unknown" };
+    if (port.id === "usb") {
+      return { state: "live", why: "the unit is answering SysEx over USB" };
+    }
+    const src = String(a.clock_source || a.digital_input || "").toLowerCase();
+    if (port.id === "spdif-in" && src.includes("spdif")) {
+      return { state: "candidate", why: "SPDIF is the selected digital input" };
+    }
+    if (port.id === "aes3" && src.includes("aes")) {
+      return { state: "candidate", why: "AES is the selected digital input" };
+    }
+    return { state: "unknown" };
+  }
+
   if (slug === "ufx") {
     if (port.id === "usb") {
       return { state: "live", why: "TotalMix is reachable, so the host link is up" };
@@ -6999,6 +7088,61 @@ function rigPortState(slug, port, device, madi) {
       return { state: "idle", why: "RMEdiy reaches this unit over MADI, so the DIN sockets are not in use" };
     }
     return { state: "unknown", why: "RMEdiy cannot see what is plugged in here" };
+  }
+
+  /* The AES breakouts carry real evidence, which is unusual on a rear
+   * panel: the 6432 reports lock and audio per AES port, and the panel
+   * prints which four ports each D-sub carries. So a connector is live
+   * when one of its four is locked, and says how many - which is the one
+   * thing you want to know when a channel has gone missing and you are
+   * standing behind the rack deciding which cable to pull. */
+  const aesRange = /^aes-(\d+)-(\d+)$/.exec(port.id);
+  if (aesRange && (s6432 || s8qs)) {
+    const lock = (s6432 || s8qs).aes_lock || [];
+    const first = Number(aesRange[1]) - 1;
+    const last = Number(aesRange[2]) - 1;
+    const slice = lock.slice(first, last + 1);
+    const n = slice.filter(Boolean).length;
+    if (!slice.length) return { state: "unknown", why: "the unit reports no lock for these ports" };
+    if (!n) return { state: "idle", why: "none of these AES ports is locked" };
+    return {
+      state: "live",
+      why: `${n} of ${slice.length} AES ports on this connector are locked`,
+    };
+  }
+
+  if (slug === "adi8qs" && s8qs) {
+    if (port.id === "aes-io") {
+      const n = (s8qs.aes_lock || []).filter(Boolean).length;
+      if (!n) return { state: "idle", why: "no AES port is locked" };
+      return { state: "live", why: `${n} AES port(s) locked` };
+    }
+    if (port.id === "adat-in-main") {
+      return s8qs.adat1_lock
+        ? { state: "live", why: "ADAT 1 is locked" }
+        : { state: "idle", why: "ADAT 1 reports no lock" };
+    }
+    if (port.id === "adat-in-aux") {
+      return s8qs.adat2_lock
+        ? { state: "live", why: "ADAT 2 is locked" }
+        : { state: "idle", why: "ADAT 2 reports no lock" };
+    }
+    if (port.id === "word-in") {
+      // The clock section says whether word clock is the reference; it
+      // does not say whether a cable is in the socket when it is not.
+      return String(s8qs.clock_source || "").toLowerCase().includes("word")
+        ? { state: "live", why: "word clock is the clock source" }
+        : { state: "unknown", why: "word clock is not the clock source" };
+    }
+    if (/^madi-(opt|bnc)-in$/.test(port.id)) {
+      const optical = String(s8qs.digital_input || "").toLowerCase().includes("option");
+      if (!optical) return { state: "idle", why: "the option card is not the selected input" };
+      // Which of the card's two sockets carries it is not reported.
+      return {
+        state: "candidate",
+        why: "the option card is the selected input; the unit does not say which of its two sockets",
+      };
+    }
   }
 
   if (slug === "adi6432" && s6432) {
@@ -7780,45 +7924,52 @@ function rigDeviceCard(device, madi) {
   card.className = "rig-node";
   card.dataset.online = device.online ? "1" : "0";
 
-  /* Every reading appears once.
+  /* Every reading appears once, and the short ones live in the header.
    *
-   * The page was saying the same thing three times: the ADI-2's header
-   * read "MIDI in 5 / out 6", a chip beside it read PORTS in 5 / out 6,
-   * and a row in the panel read MIDI PORTS in 5 / out 6. The 6432 was
-   * worse - seven chips restating six rows directly beneath them. That is
-   * not "more relevant information on screen", it is the same information
-   * taking three times the space and making the reader check whether the
-   * copies agree.
+   * The page kept saying the same thing twice. The ADI-2's title read
+   * "ADI-2 PRO" with a MODEL row underneath repeating it, and its hint
+   * read "MIDI in 5 / out 6" with a MIDI PORTS row repeating that. The
+   * header is the more compact of the two, so where they collide the row
+   * is what goes.
    *
-   * So the rows are built first and are the canonical copy, and anything
-   * above them that repeats a value is dropped. What survives in the
-   * header is what the rows do not carry: liveness - MIDI answering, OSC
-   * online - which is the one thing worth reading before anything else. */
-  const rows = device.kind === "madi" ? madiFacts(madi) : rigFacts(device, madi);
-  const said = new Set();
-  for (const [, v] of rows) {
-    const text = String(v ?? "").trim().toLowerCase();
-    if (text) said.add(text);
-  }
-  const alreadySaid = (text) => {
-    const t = String(text ?? "").trim().toLowerCase();
-    if (!t) return true;
-    if (said.has(t)) return true;
-    // A chip reading "64ch 48k" against a row reading "64ch // 48k frame"
-    // is still the same reading, so compare on the words rather than the
-    // punctuation each happens to use.
-    const words = t.split(/[^a-z0-9.:+<>-]+/).filter(Boolean);
-    if (!words.length) return false;
-    for (const other of said) {
-      if (words.every((w) => other.includes(w))) return true;
-    }
-    return false;
+   * What is left splits by length rather than by category. A reading of a
+   * few characters - 12 parameter sets, mode global, DSP 4% - is a chip:
+   * it reads at a glance and costs no height, because the header band is
+   * there whether or not anything is in it. A longer one, or one worth
+   * lining up against the reading above it, stays a row. That is what
+   * makes the panel short enough to sit level with the photograph.
+   *
+   * A device whose readings all fit in the header gets no panel, and the
+   * pair collapses to one column: a heading over nothing is worse than
+   * no heading. */
+  const title = String(device.name || device.model || "device");
+  const hint = String(device.transport || device.kind || "");
+  const norm = (v) => String(v ?? "").trim().toLowerCase();
+  const sameAs = (a, b) => {
+    const x = norm(a);
+    const y = norm(b);
+    if (!x || !y) return false;
+    // "OSC 127.0.0.1:7001 <- :9001" against "127.0.0.1:7001 <- :9001" is
+    // one reading with a label stuck on the front, so the tail counts too.
+    return x === y || y.endsWith(x) || x.endsWith(y);
   };
 
+  const all = (device.kind === "madi" ? madiFacts(madi) : rigFacts(device, madi))
+    .filter(([, v]) => !sameAs(v, title) && !sameAs(v, hint));
+
+  /* Every reading is a chip. There is no readings panel any more.
+   *
+   * It went through three shapes - tiles under the photograph, a column
+   * beside it, a column of one-line rows - and each was the same handful
+   * of readings given a box, a heading and a column of its own. Six or
+   * eight short values do not need that: they are chips, they sit in the
+   * header band that exists anyway, and the card is then a photograph
+   * with a line of readings over it, which is the whole thing. */
+  const chips = all;
+
   const head = document.createElement("header");
-  const hint = device.transport || device.kind || "";
-  head.innerHTML = `<h3>${esc(device.name || device.model || "device")}</h3>` +
-    (alreadySaid(hint) ? "" : `<span class="hint">${esc(hint)}</span>`);
+  head.innerHTML = `<h3>${esc(title)}</h3>` +
+    (hint ? `<span class="hint">${esc(hint)}</span>` : "");
   card.append(head);
 
   const photo = rigPhoto(device);
@@ -7854,12 +8005,6 @@ function rigDeviceCard(device, madi) {
   body.className = "rig-pair";
   body.append(card);
 
-  const side = document.createElement("article");
-  side.className = "rig-node rig-node--info";
-  side.dataset.online = device.online ? "1" : "0";
-  side.innerHTML = `<header><h3>Status</h3></header>`;
-  body.append(side);
-
   /* One chip, in the header, next to the name.
    *
    * The pill row and the labelled rows underneath were the same readings
@@ -7876,30 +8021,25 @@ function rigDeviceCard(device, madi) {
    * every device kind, goes there and the rest go. */
   const pills = document.createElement("div");
   pills.className = "rig-pills";
+  const said = new Set(all.map(([, v]) => norm(v)));
   for (const pill of rigStatePills(device, madi)) {
-    if (alreadySaid(pill.dataset.value ?? pill.textContent)) continue;
+    // A state pill that only restates a reading goes. What is kept is
+    // liveness, which no reading carries.
+    if (said.has(norm(pill.dataset.value))) continue;
     pills.append(pill);
   }
+  for (const [k, v] of chips) pills.append(rigPill(k, v));
   if (pills.children.length) head.append(pills);
 
   // A device that is not a MADI converter used to get two pills and nothing
   // else, which is most of why this page looked empty.
-  if (device.kind !== "madi") {
-    if (rows.length) {
-      const panel = document.createElement("div");
-      panel.className = "rig-panel";
-      panel.append(madiFactList(rows));
-      side.append(panel);
-    }
-  }
+
 
   // The ADI-6432 reports its whole front panel, so draw it.
   if (device.kind === "madi" && madi?.state) {
     const s = madi.state;
     const panel = document.createElement("div");
     panel.className = "rig-panel";
-    panel.append(madiFactList(rows));
-    side.append(panel);
 
     /* The lamp rows are the same four rows the photograph's input matrix
      * shows, so they are the fallback rather than a second copy: with Show
@@ -7933,15 +8073,14 @@ function rigDeviceCard(device, madi) {
     const s = madi.state_8qs;
     const panel = document.createElement("div");
     panel.className = "rig-panel";
-    panel.append(madiFactList(rows));
-    // Eight lamps a row rather than 32, so these fit the side column.
+    // Eight lamps a row rather than 32, so these sit under the photograph.
     panel.append(rigLamps("trim in", s.trim_in?.map((v) => v !== 0), "audio"));
     panel.append(rigLamps("muted out", s.mute_outputs, "lock"));
     // Four AES ports, not one. Lock/Sync 3 carries AES 2-4 and went
     // undecoded for a while, so the panel used to show AES 1 alone.
     panel.append(rigLamps("AES lock", s.aes_lock, "lock"));
     panel.append(rigLamps("AES sync", s.aes_sync, "lock"));
-    side.append(panel);
+    body.append(panel);
   }
   return body;
 }
