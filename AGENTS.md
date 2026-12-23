@@ -360,6 +360,25 @@ must announce a controller carrying `{id, name, ip, port}` through
 is parsed and then nothing happens. `signalrgb/legacy/` keeps the working
 plugin this was derived from.
 
+**A meter is not an entity, and the dash exists partly to say so.** Driving
+meters as Home Assistant entities puts every update through the state machine
+and the recorder; at the 20 Hz TotalMix really sends that is 20 rows a second
+per channel for a number nobody queries historically, which is why the
+per-channel sensors are disabled by default and throttled to 1 Hz. The
+`#dash` page takes `?panels=` and `?embed=1`, so a Webpage card renders the
+real console at 60 fps over RMEdiy's own websocket and writes nothing. The
+entities stay right for volume, mute, dim, snapshots and parameters, which
+are states worth recording.
+
+The dash is also the reason `paintSurroundScope` and `paintSurroundMeters`
+take a canvas rather than finding one by id. Two things to keep in mind when
+adding a card: resolve the surround levels through `dashSurround()` and not
+`surroundLevels()` directly, because `resolveLevel` advances a ballistic
+keyed per channel and two cards calling it in one frame halve the time
+constant; and switching to the dash must `invalidateWidths()`, since the
+cards were `display: none` and a canvas sized from a zero-width parent paints
+nothing, which is indistinguishable from a frozen meter.
+
 **Home Assistant is local push.** The integration holds the websocket open and
 polls once a minute as a fallback. Per-channel meter sensors exist but are
 disabled by default, and listener notifications for meters are throttled to 1 Hz

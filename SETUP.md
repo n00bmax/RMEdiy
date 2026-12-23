@@ -1067,6 +1067,48 @@ TotalMix entities report unavailable while the mixer is offline, so an
 automation can check "TotalMix Online" before trying to set a fader on a
 sleeping host.
 
+### Meters in Home Assistant: embed the console, do not make them entities
+
+Entities are the wrong shape for a meter and no amount of tuning fixes it.
+Every update goes through the state machine and into the recorder, so a
+channel updating 20 times a second is 20 database rows a second for a number
+nobody will ever query historically. That is why the per-channel level
+sensors are disabled by default and throttled to 1 Hz when you do enable
+them: the throttle is there to stop the integration being a problem, not
+because 1 Hz is a useful meter.
+
+Point a **Webpage** card at RMEdiy's dashboard instead. It renders the real
+console at 60 fps over RMEdiy's own websocket and writes nothing to the
+database:
+
+```yaml
+type: iframe
+url: http://10.0.0.50:3333/?panels=scope,faces&embed=1#dash
+aspect_ratio: 75%
+```
+
+`panels` chooses the contents - any of `main`, `signal`, `scope`, `faces` -
+and `embed=1` drops the header and the tab bar so the card shows meters
+rather than chrome. Build the layout on the Dash page and use **Copy link**;
+it gives you the URL with the panels already in it.
+
+Three things to know before it works:
+
+- **Use the LAN address, not a `*.udit.gg` style hostname behind a
+  forward-auth proxy.** The card is loaded by your browser, so it would face
+  an interactive login inside an iframe.
+- **A Home Assistant served over HTTPS will not load an HTTP iframe.** The
+  browser blocks the mixed content silently and the card is blank. Either
+  reach Home Assistant over HTTP on the LAN too, or put RMEdiy behind the
+  same TLS.
+- **Gated reads need the page to be able to authenticate.** The simplest
+  arrangement is to leave `auth.trusted_networks` covering the LAN the
+  dashboard is viewed from.
+
+The entities remain the right tool for everything that is not a meter -
+volume, mute, dim, snapshots, parameters - because those are states you want
+recorded, automated on, and visible in history.
+
 ## Testing
 
 ```powershell
