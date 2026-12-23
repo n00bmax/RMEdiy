@@ -42,10 +42,21 @@ the Home Assistant integration both follow that split.
 
 | | |
 | --- | --- |
-| ADI-2 | ADI-2 Pro, device id `0x72`, MIDI ports "ADI-2 Pro Midi Port 1" |
+| ADI-2 | ADI-2 Pro FS R Black Edition, device id `0x72`, MIDI ports "ADI-2 Pro Midi Port 1" |
 | Interface | Fireface UFX+, MIDI ports "UFX+ Midi Port 1…4" |
+| MADI | ADI-6432, model `0x63`, device id 0, answering on UFX+ MIDI Port 3 |
 | Host | Windows PC running the RME driver and TotalMix FX |
 | Also present | an RTP-MIDI endpoint ("Udits-Desktop-RTP-midi"), so network MIDI is already available |
+
+**Every ADI-2 Pro revision is one device to this protocol.** Pro, FS, FS R and
+FS R Black Edition all answer on device id `0x72`, share the MIDI
+implementation in `static/MIDITable_ADI-2_230930.ods`, and are named
+"ADI-2 Pro Midi Port 1" by RME's driver - there is no variant anywhere in the
+port name or in the SysEx reply, so nothing can distinguish them and nothing
+needs to. The signature table matches on `adi-2 pro` for that reason. Only the
+DAC (`0x71`) and the 2/4 Pro SE (`0x73`) are genuinely different devices, and
+`adi-2/4` has to be tested before `adi-2 pro` because the SE's name contains
+both.
 
 The Windows host sleeps. That shaped several decisions:
 

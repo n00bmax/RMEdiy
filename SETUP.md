@@ -602,6 +602,57 @@ the TotalMix tile to "no reply" and the Home Assistant connectivity sensor turns
 off, so automations can wake the host (or hold off) instead of writing into the
 void.
 
+## A worked example
+
+This is the rig RMEdiy is developed against, given as a concrete case rather
+than an ideal one. Everything hangs off a single Windows PC over USB.
+
+```
+  ADI-2 Pro FS R BE ──USB──┐
+                           │          ┌─ web console          :3333
+   Fireface UFX+ ────USB────┤          ├─ REST + /ws
+         │                 │          │
+         │          Windows PC ───────┼─ Home Assistant   (local push)
+         │        driver, TotalMix FX │
+         │        RMEdiy, SignalRGB   └─ SignalRGB ──► meter colour
+         │                 │
+   MADI optical            │
+         │                 │
+    ADI-6432 ──────────────┘
+    (MIDI embedded in the MADI stream,
+     surfacing on UFX+ MIDI Port 3)
+```
+
+Three devices, three transports, one server:
+
+| Device | Reached by | Shows up as |
+| --- | --- | --- |
+| ADI-2 Pro FS R Black Edition | MIDI SysEx, device id `0x72` | `adi2` |
+| Fireface UFX+ | TotalMix FX Global OSC, 196 channels | `totalmix-1` |
+| ADI-6432 | MIDI over MADI, model `0x63` on UFX+ Port 3 | `madi-99-0` |
+
+All three appear in the device rail along the top of the console. Nothing
+about this is configured by hand: the ADI-2 is found from its MIDI port name,
+TotalMix channels are discovered from the OSC traffic, and the MADI converter
+is found by a broadcast at startup.
+
+**The ADI-2 Pro variant does not matter.** Pro, FS, FS R and FS R Black
+Edition all answer on device id `0x72` and share one MIDI implementation, and
+RME's driver names the port "ADI-2 Pro Midi Port 1" for all of them. The DAC
+and the 2/4 Pro SE are the models that genuinely differ.
+
+**The ADI-6432 needs the MADI cable carrying MIDI**, which RME embed in the
+MADI stream as channel 56 user data. On a UFX+ that arrives on MIDI Port 3
+(optical) or Port 4 (coaxial). Nothing has to be enabled in TotalMix for this;
+if `GET /api/midi/madi` reports nothing, press Scan in the console for the
+full device-id sweep, which covers a unit whose MIDI Remote offset has been
+moved off its default.
+
+A note on the config here: `device.server.ip` is `0.0.0.0` so Home Assistant
+on another host can reach the API, and an API key is set because of that.
+TotalMix and RMEdiy are on the same machine, so `totalmix.host` is loopback —
+the next section covers splitting them.
+
 ## Running RMEdiy away from the machine the hardware is plugged into
 
 RMEdiy does not have to run on the PC the ADI-2 and the interface are
