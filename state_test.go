@@ -123,3 +123,53 @@ func TestRestoreReplacesAGeneratedName(t *testing.T) {
 		t.Fatal(`"Output 1 Left" should not read as generated`)
 	}
 }
+
+// The control mirror holds mutes, solos, group flags, snapshots and the
+// control-room extras. All of them arrive only in TotalMix's "send all data
+// on start" dump, which fires when the remote is enabled rather than when
+// RMEdiy starts. Without caching them a restart left three status addresses
+// and nothing else - measured on a live UFX+ - and every page built from the
+// mirror was empty until somebody toggled In Use.
+func TestTheControlMirrorSurvivesARestart(t *testing.T) {
+	defer withStateFile(t)()
+
+	first := testService(TotalMixModeGlobal)
+	first.cfg.ID = "ufx"
+	first.recordOSC("/controlroom/dim", []interface{}{float32(1)})
+	first.recordOSC("/controlroom/mono", []interface{}{float32(0)})
+
+	totalMixesMu.Lock()
+	totalMixes = []*TotalMixService{first}
+	totalMixesMu.Unlock()
+	defer func() {
+		totalMixesMu.Lock()
+		totalMixes = nil
+		totalMixesMu.Unlock()
+	}()
+	PersistNow()
+
+	second := testService(TotalMixModeGlobal)
+	second.cfg.ID = "ufx"
+	second.Restore()
+
+	if len(second.controls) != 2 {
+		t.Fatalf("the mirror came back with %d addresses, want 2", len(second.controls))
+	}
+	if got := second.controls["/controlroom/dim"]; got == nil {
+		t.Fatal("/controlroom/dim was not restored")
+	}
+
+	// Anything the device has said since we started is newer than the file,
+	// so a cached value must not overwrite a live one.
+	third := testService(TotalMixModeGlobal)
+	third.cfg.ID = "ufx"
+	third.recordOSC("/controlroom/dim", []interface{}{float32(0)})
+	third.Restore()
+	if len(third.controls) != 2 {
+		t.Fatalf("restore dropped an address the file had: %d", len(third.controls))
+	}
+	live, _ := third.controls["/controlroom/dim"].Value.(float32)
+	if live != 0 {
+		t.Fatalf("the cached dim overwrote the live one: got %v, want 0", live)
+	}
+}

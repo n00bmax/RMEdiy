@@ -54,8 +54,16 @@ type PersistedDevice struct {
 	// "send all data on start" dump, which fires when the remote controller
 	// is enabled - not when RMEdiy starts. Without caching them the submix
 	// selector is empty after every restart until the user toggles In Use.
-	Sends   []TotalMixSend `json:"sends,omitempty"`
-	SavedAt time.Time      `json:"saved_at"`
+	Sends []TotalMixSend `json:"sends,omitempty"`
+	// Controls is the mirror of every address TotalMix has sent. It is cached
+	// for the same reason as Sends and names: mutes, solos, group flags,
+	// snapshots and the control-room extras arrive only in the enable dump,
+	// so after a restart the mirror held three status addresses and nothing
+	// else, and every page built from it was empty until somebody toggled
+	// In Use. Measured on a UFX+: 3 addresses after a restart against the
+	// full set before one.
+	Controls []TotalMixControl `json:"controls,omitempty"`
+	SavedAt  time.Time         `json:"saved_at"`
 }
 
 type persistedState struct {
@@ -114,7 +122,9 @@ func (s *TotalMixService) Restore() {
 	stateMu.Lock()
 	cached, ok := loadState().Devices[s.cfg.ID]
 	stateMu.Unlock()
-	if !ok || len(cached.Channels) == 0 {
+	// Not just channels: a file can hold sends or a control mirror with no
+	// channels in it, and returning here would silently skip both.
+	if !ok || (len(cached.Channels) == 0 && len(cached.Sends) == 0 && len(cached.Controls) == 0) {
 		return
 	}
 
@@ -153,6 +163,23 @@ func (s *TotalMixService) Restore() {
 			Color:  channel.Color,
 			Custom: channel.Custom,
 		}
+	}
+	// The mirror map is created lazily when the first address arrives, so on
+	// a cold start it is nil here and writing to it would panic.
+	if s.controls == nil && len(cached.Controls) > 0 {
+		s.controls = make(map[string]*TotalMixControl, len(cached.Controls))
+	}
+	// Only where the live mirror has nothing for that address: anything the
+	// device has said since we started is newer than the file.
+	for i := range cached.Controls {
+		control := cached.Controls[i]
+		if control.Address == "" {
+			continue
+		}
+		if _, live := s.controls[control.Address]; live {
+			continue
+		}
+		s.controls[control.Address] = &control
 	}
 	if len(s.sends) == 0 && len(cached.Sends) > 0 {
 		s.sends = make(map[string]*TotalMixSend, len(cached.Sends))
@@ -212,6 +239,9 @@ func (s *TotalMixService) snapshot() PersistedDevice {
 	}
 	for _, send := range s.sends {
 		device.Sends = append(device.Sends, *send)
+	}
+	for _, control := range s.controls {
+		device.Controls = append(device.Controls, *control)
 	}
 	for _, ch := range s.channels {
 		device.Channels = append(device.Channels, PersistedChannel{
