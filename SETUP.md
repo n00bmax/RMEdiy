@@ -604,45 +604,73 @@ void.
 
 ## Meter responsiveness, and what to expect
 
-The short version: **TotalMix sets the pace, and it is slower than you think.**
-Nothing in RMEdiy is the bottleneck, and no setting here will make the data
-arrive faster. What the settings change is how well the display interpolates
-across the gaps, which is most of what "responsive" actually means to the eye.
+The short version: **two settings in TotalMix decide this, and both ship in
+the wrong position.** Get them right and a channel updates about twenty times
+a second; leave either one alone and it is nearer three, which is what makes
+a meter sit still and then jump. Nothing in RMEdiy is the bottleneck either
+way.
 
 ### Where the time goes
 
-Measured on a Fireface UFX+ over Global OSC with music playing:
+Measured on a Fireface UFX+ over Global OSC with music playing, with Peak
+Hold off and the bandwidth limiter at none:
 
 | | |
 | --- | --- |
-| Inbound `/level` messages | ~90 a second across 40 channels |
-| **Per channel** | **2.5 Hz — one update every ~400 ms** |
+| Inbound `/level` messages | **736 a second** across the desk |
+| **Per channel** | **~21 Hz — one update every ~48 ms** |
+| Time with no level arriving | **0%** |
 | Hub flush to the browser | every 50 ms (`meter_interval`) |
-| Browser paint | 52–54 fps, 0.2–1 ms a frame, no long frames |
-| Age of the newest data at paint time | 35–250 ms |
+| Browser paint | 52-54 fps, 0.2-1 ms a frame, no long frames |
 
-So each channel's value changes about two and a half times a second, and the
-page redraws sixty times a second. Roughly twenty-four frames out of every
-twenty-five are drawing a number that has not changed. That is the whole
-problem, and it lives upstream of RMEdiy.
+With either setting left on, the same rig gives 2.7-3.3 Hz per channel and
+the stream is absent about 68% of the time, in stalls of roughly two seconds.
 
 You can watch this yourself: `GET /api/totalmix/status` reports
-`level_messages`, and `GET /api/console/stats` reports what the open pages are
-actually doing — frame rate, paint cost, dropped frames and data age. If paint
-cost is low and `frames_dropped` is 0, the client is not your problem.
+`level_messages` and `messages`, and `GET /api/console/stats` reports what the
+open pages are actually doing - frame rate, paint cost, dropped frames and
+data age. If paint cost is low and `frames_dropped` is 0, the client is not
+your problem.
 
-### Two things that genuinely change the rate
+### Two TotalMix settings decide how the meters feel
 
-**Leave TotalMix's bandwidth limiter ON.** This is counter-intuitive and was
-measured twice because the result looked wrong: with the limiter at 500 kB/s
-each channel updated at 4.0 Hz; with it set to none, 1.45 Hz. Turning the
-limit off made the meters roughly 2.7x *worse*.
+Both are in **Options -> Settings -> OSC**, and each one throttles the meters
+on its own, so both have to be right:
+
+- **Peak Hold** — untick it.
+- **Bandwidth limitation** — set it to *none*.
+
+Measured on one output with music playing, every combination:
+
+| | limiter at 500 kB/s | limiter at none |
+| --- | --- | --- |
+| **Peak Hold on** | - | 2.7 Hz, decay 2.2 dB/s |
+| **Peak Hold off** | 3.3 Hz | **20.8 Hz, decay 16.2 dB/s** |
+
+Either one left on holds the rate near 3 Hz, and no client setting can
+recover from that. With both off a UFX+ sends about 20 updates a second per
+channel and 736 messages a second across the whole desk, with no gaps at all;
+with either on, the stream stops for about two seconds at a time, which is
+what makes a meter look frozen and then jump.
+
+Peak Hold also changes what the number means, not just how often it arrives.
+With it on the level falls at about 2 dB/s - 20 dB takes nearly nine seconds,
+so the bar barely moves. With it off the same signal falls 20 dB in 1.2 s,
+which is an ordinary peak-meter ballistic.
+
+One neighbouring setting, so you do not have to try it: **Send Peak Level
+Data** is not a peak-versus-average choice. It is the master switch for level
+messages - unticked, the meters stop completely.
 
 **"Responsive for a few seconds, then it lags" is the connect burst.**
 TotalMix dumps its entire state when the remote controller is enabled, which
 feels immediate, and then settles to its normal rate. Nothing is degrading.
 
-RME document no setting that raises the per-channel rate beyond this.
+**Running several OSC remote slots does not help.** TotalMix allows four, and
+feeding RMEdiy from more than one is a natural idea. Every slot receives an
+identical stream - measured at exactly the same message count and the same
+gaps on three slots at once - and running three instead of one dropped the
+total from 90 to 68 messages a second.
 
 ### What the settings do
 
@@ -690,7 +718,7 @@ In order of how often it is the answer:
    /api/console/stats` returns `asset_version`, `stale_pages` and
    `cached_pages` — **both counts must be 0** before anything else it says
    means much. A hard reload (ctrl-shift-R) is the fix.
-2. **Check the limiter is on**, per above.
+2. **Check the bandwidth limiter is off**, per above. It is the usual answer.
 3. **Try the Fast ballistics preset.** It will not make data arrive sooner,
    but it will stop the display lagging behind data that has already arrived.
 4. **Read `/api/console/stats`.** If the frame rate is near 60 and paint cost

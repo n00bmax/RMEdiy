@@ -440,21 +440,24 @@ not work. Sending its usual `/set/level/peak 1` from a *fresh* UDP source
 port, on the theory that it would look like a new remote, produced no dump at
 all. There is no query either - a bare address is a write.
 
-**The meter rate is TotalMix's, not ours.** Measured on a UFX+ over Global
-OSC: 347 inbound `/level` messages in 10 s across 42 channels, so each
-channel updates about **0.8 times a second**. The hub can flush at 20 Hz and
-the console paints at 60 fps; neither sets the pace, and no amount of CPU
-changes it. `GET /api/totalmix/status` reports `level_messages` and
-`GET /api/console/stats` reports what the open pages are actually doing, so
-this can be measured rather than argued about. Measured end to end with music
-playing: inbound 166 `/level` messages a second over 42 channels (4 Hz each),
-the page painting at 52-54 fps with a **1 ms** paint, zero frames over 50 ms,
-and the newest data 35-250 ms old at paint time. The renderer has two orders
-of magnitude of headroom; the source does not. What the client can do is interpolate
-well across the gaps, which is why the ballistics are time-based and the
-peak attack is finite rather than instant - an instant rise meant the bar sat
-still for five frames and then jumped, which reads as lag even though the
-paint loop is healthy. RME document no setting that raises the rate.
+**The meter rate is two TotalMix settings, not a property of the protocol.**
+With Peak Hold off and the bandwidth limiter at none, a UFX+ sends about
+**20 Hz per channel** and 736 `/level` messages a second across the whole
+desk, with no gaps. With either one on it is 2-3 Hz and the stream is absent
+68% of the time. See the note below: every earlier figure recorded here -
+0.8 Hz, 1.45 Hz, 4 Hz - was measured through one throttle or both.
+
+Neither the hub nor the renderer sets the pace. The hub flushes at 20 Hz and
+the console paints at 60 fps with a **1 ms** paint, zero frames over 50 ms,
+and the newest data 35-250 ms old at paint time; the renderer has two orders
+of magnitude of headroom. `GET /api/totalmix/status` reports `level_messages`
+and `messages`, and `GET /api/console/stats` reports what the open pages are
+doing, so this can be measured rather than argued about.
+
+The ballistics are still time-based and the peak attack is still finite rather
+than instant, because an instant rise meant the bar sat still for several
+frames and then jumped, which reads as lag even though the paint loop is
+healthy. They matter less at 20 Hz than they did at 2 Hz.
 
 **The console's assets are cache-busted, and a stale page says so.** `app.js`
 and `styles.css` used to go out with no ETag, no Last-Modified and no
@@ -689,19 +692,69 @@ Spotify, Main, Phones 1 and 2 stereo - and it agrees with all eight, which
 the name heuristic did not. Names survive only as a fallback for the seconds
 before the dump lands, and an ST badge on each strip overrides either.
 
+**Two TotalMix settings cap the meter rate, and either one alone is enough
+to ruin it.** Both are in Options -> Settings -> OSC: **Peak Hold** and
+**Bandwidth limitation**. Measured on one output with music playing:
+
+| | limiter 500 kB/s | limiter none |
+| --- | --- | --- |
+| Peak Hold on | - | 2.7 Hz, decay 2.2 dB/s |
+| Peak Hold off | 3.3 Hz | **21 Hz, decay 17 dB/s** |
+
+With both off: 736 `/level` messages a second across the desk and **no gaps
+at all**. With either on, the stream is absent about 68% of the time in
+two-second stalls, which is what reads as a frozen meter that then jumps.
+Reproduced three times at 20.1, 20.8 and 21.2 Hz.
+
+Peak Hold changes the value, not just its rate. With it on the level falls at
+about 2 dB/s - nearly nine seconds for 20 dB - so the bar hardly moves. That
+was mistaken for a slow envelope baked into the protocol, when it was simply
+a held peak. With it off the same signal falls 20 dB in 1.2 s, an ordinary
+PPM. At 2 Hz the decay also cannot be measured honestly: the level arrives in
+0.8 dB steps about 400 ms apart, and joining those dots gives a slope that
+describes the sampling, not the meter.
+
+`Send Peak Level Data` in the same panel is not a peak-versus-average choice.
+It is the master switch for the level stream - unticked, the feed stops, at
+1 update in 25 seconds.
+
+An earlier note here said the opposite of all this: that the limiter at
+500 kB/s gave 4.0 Hz against 1.45 Hz with it off, so leave it on. That is
+wrong, and it cost most of a session, because a counter-intuitive result
+nobody re-tests becomes a fact. Two faults produced it. It was measured on
+the aggregate `level_messages` counter across 196 channels, where an idle
+channel and a busy one average into a figure that describes neither - three
+consecutive 30-second windows at one setting gave 94.1, 83.5 and 115.4
+messages a second, a spread wider than the effect being claimed. And the
+per-channel figure was derived by dividing by the channel count rather than
+watching a channel. Watch one channel you can see, over a window long enough
+to contain a stall, and alternate the settings rather than running A once and
+B once.
+
+**Several OSC remote slots carry one identical stream, and cost rate.**
+TotalMix supports four remote controllers, so the obvious idea is to run
+several and merge the feeds. With slots 1, 2 and 3 enabled at once each
+received exactly 1729 `/level` messages over the same 25-second window with
+the same 41 ms gaps - one stream fanned out, not independent schedulers - and
+running three instead of one took the aggregate from 90.4 to 68.3 messages a
+second. The per-slot bandwidth setting had no effect on the other slots.
+
 **"Responsive for a few seconds then lags" is the connect burst, not a leak.**
 Worth writing down because it cost a long hunt. TotalMix dumps everything on
-enable, which feels live, then settles. Measured on this rig with music
-playing: **1.45-1.69 Hz per channel**, i.e. 600-700 ms between updates. Three
-things were ruled out with measurements rather than argument - the client
-(`tools/soak-check.mjs`, 4000 frames, frame cost and every retained Map flat),
-the hub (`frames_dropped` now in `/api/console/stats`, 0 with two clients),
-and the renderer (0.2-0.4 ms a frame). Nothing downstream of TotalMix is the
-constraint.
+enable, which feels live, then settles. Three things were ruled out with
+measurements rather than argument - the client (`tools/soak-check.mjs`, 4000
+frames, frame cost and every retained Map flat), the hub (`frames_dropped` now
+in `/api/console/stats`, 0 with two clients), and the renderer (0.2-0.4 ms a
+frame). Nothing downstream of TotalMix is the constraint.
 
-And the bandwidth limiter result inverted: with it **on** at 500 kB/s the rate
-was 4.0 Hz per channel; with it set to none it is 1.45 Hz. Turning it off made
-things roughly 2.7x worse. Leave it on.
+**Several OSC remote slots carry one identical stream, and cost rate.** Worth
+recording so it is not tried again: TotalMix supports four remote controllers,
+and the obvious idea is to run several and merge their feeds. Measured with
+slots 1, 2 and 3 enabled at once, each received exactly 1729 `/level` messages
+over the same 25-second window with the same 41 ms gaps - the same stream
+fanned out, not independent schedulers. Running three instead of one also took
+the aggregate from 90.4 to 68.3 messages a second. The per-slot bandwidth
+limiter setting made no difference to the other slots either.
 
 **The ballistics are five settings, not five constants.** Peak attack and
 release, the Dorrough average, the VU integration and the peak fall rate are
