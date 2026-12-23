@@ -120,19 +120,41 @@ jobs:
           if-no-files-found: error
 
   publish:
-    # Strict on purpose: every platform must have built before anything is
-    # published, so a release cannot quietly ship without its macOS binaries.
-    # CI drops macOS because hosted arm64 runners are not reliably available
-    # and a red main for a capacity shortage teaches people to ignore CI. A
-    # release is different - it happens once, with somebody watching, and if
-    # it fails for want of a runner the job is re-run.
+    # Runs even when a build job did not. This was strict at first, on the
+    # argument that a release must not quietly ship without its macOS
+    # binaries - but hosted macOS runners are not reliably available to this
+    # repository, and four consecutive attempts in one afternoon were
+    # cancelled with "not acquired by Runner of type hosted" after fifteen
+    # minutes each. Strict then means no release at all, which is worse than
+    # one that ships Linux and Windows and says plainly that macOS is
+    # missing. The required set below is still enforced; the gap is reported
+    # rather than hidden.
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: staging
           merge-multiple: true
+
+      # A platform that silently stopped being built is the failure this
+      # guards against. Linux and Windows are required; macOS is reported.
+      - name: Check what was built
+        run: |
+          cd staging
+          missing=""
+          for want in rmediy-linux-amd64 rmediy-linux-arm64 rmediy-windows-amd64.exe; do
+            [ -f "$want" ] || missing="$missing $want"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::required binaries missing:$missing"
+            exit 1
+          fi
+          for want in rmediy-darwin-arm64 rmediy-darwin-amd64; do
+            [ -f "$want" ] || echo "::warning::$want was not built - no macOS runner was available"
+          done
+          ls -la
 
       # Written here rather than by hand: the first release's checksums were
       # worked out manually, which proved nothing about the artifacts.
