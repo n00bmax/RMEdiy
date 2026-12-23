@@ -3393,6 +3393,7 @@ function buildStrips() {
       peakText: $(".strip-peak", root),
       fills: $$(".meter-mask", root),
       peaks: $$(".meter-peak", root),
+      toggles: $$("[data-toggle]", root),
       mute: $('button[data-control="mute"]', root),
       solo: $('button[data-control="solo"]', root),
       pan: $(".strip-pan input", root),
@@ -3547,8 +3548,26 @@ function stripMarkup(ch) {
         <input type="range" min="-1" max="1" step="0.02" value="${ch.pan}" aria-label="${esc(ch.name)} pan">
         <span>${panLabel(ch.pan)}</span>
       </label>
+      ${stripToggleMarkup(ch)}
       <div class="strip-send">--</div>
     </article>`;
+}
+
+/* The switches a channel actually has: 48 V, pad, instrument, phase, M/S and
+ * the rest, from STRIP_TOGGLES, filtered against the mirror.
+ *
+ * A row of dead switches would be worse than none. TotalMix publishes a
+ * different set per channel - an ADAT return has no phantom power and a
+ * playback strip has no gain - and a write to an address the desk does not
+ * have is answered with nothing at all, so a button for one would look like
+ * a button that fails silently. A channel with no switches gets no row.
+ */
+function stripToggleMarkup(ch) {
+  const toggles = stripToggles(ch);
+  if (!toggles.length) return "";
+  return `<div class="strip-toggles">` + toggles.map((t) =>
+    `<button data-toggle="${esc(t.address)}"${t.on ? ' data-on="1"' : ""}` +
+    ` title="${esc(t.title)}">${t.label}</button>`).join("") + `</div>`;
 }
 
 const panLabel = (pan) =>
@@ -3558,6 +3577,16 @@ function updateStripValues() {
   for (const [key, nodes] of stripNodes) {
     const ch = state.channelsByKey.get(key);
     if (!ch) continue;
+    // A switch is read back from the mirror rather than left on whatever the
+    // last click set, so a change made in TotalMix itself shows here. The
+    // write is still applied optimistically, because TotalMix does not echo
+    // a write back to the client that made it.
+    for (const button of nodes.toggles || []) {
+      const value = ctlValue(button.dataset.toggle);
+      if (value === null || value === undefined) continue;
+      const on = Number(value) > 0.5 ? "1" : "";
+      if (button.dataset.on !== on) button.dataset.on = on;
+    }
     const busy = state.pending.has(key);
     if (document.activeElement !== nodes.fader && !busy) nodes.fader.value = ch.level;
     setText(nodes.readout, formatDB(ch.level));
@@ -5220,7 +5249,7 @@ function paintSurroundScope(now, levels, target) {
     if (state.peakHold && peaks.length >= 2) {
       // Not --neon-2: that is the LFE disc sitting in the middle of the same
       // picture, and two unrelated things in one colour read as one thing.
-      // The peak trace is the meter-peak white every other face uses for a
+      // The peak trace is the meter-peak violet every other face uses for a
       // held peak, and it is told apart from the live edge by weight and
       // opacity rather than by a dash: a hairline at partial alpha against
       // a 2px solid neon. Nothing else in this design dashes a line, and a
@@ -7074,6 +7103,78 @@ function madiFacts(madi) {
  * itself. frames_dropped especially: a hub shedding frames to a slow client
  * and a renderer that cannot keep up look identical in the browser.
  */
+/* The host card.
+ *
+ * It was ten key/value tiles of equal weight, which is a list rather than
+ * a display: "uptime 4h 12m" and "cached pages 0" sat side by side at the
+ * same size, though one is context and the other decides whether to
+ * believe anything else on the page.
+ *
+ * A first rewrite invented a layout for it - big figures in their own
+ * markup - and shipped the markup without the CSS, so it rendered as
+ * "1suptime" and "0of 2browser clients". That was the wrong move twice
+ * over: the overview already has this exact component in devBlock and
+ * devField, a titled block of label-and-value rows with a state colour on
+ * the value, and it looks right because it has been through several
+ * passes. Grouping is the thing the host card was missing, not a new
+ * visual language. So it is three of those blocks - what this is, who is
+ * connected, what is moving - and no new CSS at all.
+ */
+function rigHostCard() {
+  const st = state.serverStats;
+  const card = document.createElement("article");
+  card.className = "rig-node rig-node--host";
+  const head = document.createElement("header");
+  head.innerHTML = `<h3>Host</h3><span class="hint">${esc(location.host)}</span>`;
+  card.append(head);
+
+  if (!st) {
+    card.insertAdjacentHTML("beforeend", `<p class="hint">fetching\u2026</p>`);
+    return card;
+  }
+
+  const hub = st.hub || {};
+  const src = st.source || {};
+  const sent = hub.frames_sent || 0;
+  const drop = hub.frames_dropped || 0;
+  const dropPct = sent ? (100 * drop) / sent : 0;
+
+  const server = [
+    devField("Build", st.asset_version || "--"),
+    devField("Uptime", st.uptime_seconds === undefined
+      ? "--" : rigDuration(st.uptime_seconds), "good"),
+    // 0 and 0 is what "believe the rest of this page" looks like: a stale
+    // page is running code older than the binary, and a cached one is too
+    // old to say what it is running.
+    devField("Stale pages", String(st.stale_pages ?? "--"),
+      st.stale_pages ? "bad" : "good"),
+    devField("Cached pages", String(st.cached_pages ?? "--"),
+      st.cached_pages ? "bad" : "good"),
+  ].join("");
+
+  const clients = [
+    devField("Websocket clients", String(hub.clients ?? 0)),
+    devField("Browsers", String(hub.browser ?? 0)),
+    devField("Consoles reporting", String(st.count ?? 0)),
+  ].join("");
+
+  const flow = [
+    devField("Meters tracked", String(src.meter_keys ?? 0)),
+    devField("Level messages", String(src.level_messages ?? "--")),
+    devField("Frames sent", String(sent)),
+    // A dropped frame is not an error - the hub sheds rather than stalling
+    // the mixer - but the rate belongs next to "the meters feel stuck",
+    // because it is one of the few things that would cause it.
+    devField("Frames dropped", `${drop} // ${dropPct.toFixed(1)}%`,
+      dropPct >= 20 ? "bad" : "good"),
+  ].join("");
+
+  card.insertAdjacentHTML("beforeend", `<div class="dev-grid">` +
+    devBlock("Server", server) + devBlock("Clients", clients) +
+    devBlock("Throughput", flow) + `</div>`);
+  return card;
+}
+
 function rigHostFacts() {
   const st = state.serverStats;
   if (!st) return [["console", "fetching\u2026"]];
@@ -7188,11 +7289,224 @@ function madiFactList(rows) {
  * guess is worse than a lamp left alone. Same for the individual AES and
  * ADAT ports in DIGITAL INPUT - the dump names the family, not the port.
  */
+/* The ADI-6432's input state matrix.
+ *
+ * Four rows of lamps across the middle of the panel, and the one part of
+ * this unit that says at a glance what is arriving on it. Its geometry was
+ * measured off the photograph: 32 columns from x 0.337 stepping 0.010484,
+ * and four rows - AES sync, AES audio, MADI sync, MADI audio.
+ *
+ * The MADI sync row is a single lamp rather than 32, which is not a
+ * simplification but what the panel does: the unit reports one sync state
+ * for the whole MADI stream, and the photograph shows one lamp at the far
+ * left of that row with the rest dark. Drawing 32 there would invent 31
+ * readings.
+ *
+ * The AES rows are 32 wide because the dump carries 32 entries each, and
+ * the MADI audio row likewise - those are channel pairs, which is why 32
+ * lamps cover 64 channels and the scale printed under them runs 1, 5, 9 to
+ * 61 rather than 1 to 32.
+ */
+const ADI6432_MATRIX = {
+  /* Re-measured against a render with the overlay on, which is the only
+   * way to see a few pixels of drift: every row sat about 0.004 low and the
+   * discs were wider than the lamps they cover, so the matrix read as a
+   * second grid laid near the first rather than as the first lit up. */
+  x0: 0.337, dx: 0.010494, r: 0.0027,
+  rows: [
+    { y: 0.2335, field: "aes_sync", label: "AES sync" },
+    { y: 0.2748, field: "aes_audio", label: "AES audio" },
+    { y: 0.3264, field: "madi_sync", single: true, label: "MADI sync" },
+    { y: 0.3760, field: "madi_audio", label: "MADI audio" },
+  ],
+};
+
+function adi6432MatrixLeds(st) {
+  const out = [];
+  const { x0, dx, r } = ADI6432_MATRIX;
+  for (const row of ADI6432_MATRIX.rows) {
+    const value = st[row.field];
+    if (row.single) {
+      out.push({ x: x0, y: row.y, r, tone: "green", lit: !!value, why: row.label });
+      continue;
+    }
+    if (!Array.isArray(value)) continue;
+    for (let i = 0; i < Math.min(32, value.length); i++) {
+      // The pair, not the channel: lamp i covers channels 2i+1 and 2i+2.
+      out.push({
+        x: x0 + i * dx, y: row.y, r, tone: "green", lit: !!value[i],
+        why: `${row.label} ${i * 2 + 1}/${i * 2 + 2}${value[i] ? "" : ": none"}`,
+      });
+    }
+  }
+  return out;
+}
+
+/* The ADI-8 QS's DIGITAL INPUT STATE block: four AES lamps, two ADAT and
+ * one OPTN. The four AES lamps were missing while the dump has carried all
+ * four since Lock/Sync 3 was decoded, so the panel showed nothing where the
+ * most useful reading on the unit is.
+ *
+ * Lock and sync are two readings on one lamp here, because the panel has
+ * one lamp per port: lit for lock, and the title says whether it is also
+ * synced. A port that is locked but not synced is the state worth catching
+ * - the signal is there and the clock is wrong - so it is drawn amber
+ * rather than green instead of being hidden in the tooltip.
+ */
+function adi8qsDigitalInLeds(s) {
+  const out = [];
+  const x = [0.6079, 0.6185, 0.6289, 0.6395];
+  for (let i = 0; i < 4; i++) {
+    const lock = !!(s.aes_lock || [])[i];
+    const sync = !!(s.aes_sync || [])[i];
+    out.push({
+      x: x[i], y: 0.4644, tone: lock && !sync ? "amber" : "green", lit: lock,
+      why: `AES ${i + 1}: ` + (lock ? (sync ? "locked and synced" : "locked, NOT synced") : "no lock"),
+    });
+  }
+  out.push({ x: x[0], y: 0.5808, tone: "green", lit: !!s.adat1_lock,
+    why: `ADAT 1: ${s.adat1_lock ? "locked" : "no lock"}` });
+  out.push({ x: x[1], y: 0.5808, tone: "green", lit: !!s.adat2_lock,
+    why: `ADAT 2: ${s.adat2_lock ? "locked" : "no lock"}` });
+  out.push({ x: x[0], y: 0.6939, tone: "green", lit: !!s.option_lock,
+    why: `Option card: ${s.option_lock ? (s.option_sync ? "locked and synced" : "locked, NOT synced") : "no lock"}` });
+  return out;
+}
+
+/* The unit's own level meter, driven by the levels it reports.
+ *
+ * Eight columns of seven lamps, and the scale printed beside them - 0, -1,
+ * -3, -6, -12, -30, -60 - is exactly the eight-step ladder the level byte
+ * encodes, which is not a coincidence: the SysEx field and the front panel
+ * are the same meter. So this is the one display on any of these units that
+ * can be reproduced exactly rather than approximated, and a ladder lights
+ * from the bottom to the step the channel reached.
+ *
+ * It is drawn from the AD levels. The real panel shows input or output
+ * depending on which the user has selected on it, and nothing in the dump
+ * says which - so rather than guess, this is always the inputs and the
+ * tooltip says so.
+ */
+const ADI8QS_METER = {
+  x0: 0.6774, dx: 0.010531,
+  // Top to bottom, with the dB each row stands for. The top row is the
+  // overload lamp, which is red on the hardware.
+  rows: [
+    { y: 0.3952, step: 7, tone: "red", label: "over" },
+    { y: 0.4526, step: 6, tone: "amber", label: "-1" },
+    { y: 0.5066, step: 5, tone: "green", label: "-3" },
+    { y: 0.5623, step: 4, tone: "green", label: "-6" },
+    { y: 0.6180, step: 3, tone: "green", label: "-12" },
+    { y: 0.6737, step: 2, tone: "green", label: "-30" },
+    { y: 0.7311, step: 1, tone: "green", label: "-60" },
+  ],
+};
+
+/* dB back to the step it came from. The server reports the lower edge of
+ * each band, so this is exact rather than a nearest match - but it is
+ * written as a threshold walk anyway, because a lookup keyed on an exact
+ * float would break the first time anything rounded. */
+function adi8qsStep(db) {
+  if (db === undefined || db === null) return 0;
+  if (db >= 0) return 7;
+  if (db >= -1) return 6;
+  if (db >= -3) return 5;
+  if (db >= -6) return 4;
+  if (db >= -12) return 3;
+  if (db >= -30) return 2;
+  if (db >= -60) return 1;
+  return 0;
+}
+
+function adi8qsMeterLeds() {
+  const out = [];
+  const { x0, dx, rows } = ADI8QS_METER;
+  for (let ch = 0; ch < 8; ch++) {
+    const key = `madi/65/4/ad/${ch}`;
+    const values = meterValues(key);
+    const step = values.length ? adi8qsStep(Math.max(...values)) : 0;
+    for (const row of rows) {
+      out.push({
+        x: x0 + ch * dx, y: row.y, r: 0.0030, tone: row.tone,
+        lit: step >= row.step,
+        why: `AD ${ch + 1} ${row.label}`,
+      });
+    }
+  }
+  return out;
+}
+
 const RIG_LEDS = {
+  /* The status lamps along the bottom of the ADI-6432, plus its matrix.
+   * Only lamps the dump can drive are here - there is no ERROR field in it,
+   * so the ERROR lamps in each group are absent rather than drawn dark,
+   * which would be a claim that there is no error. */
+  adi6432: (st) => {
+    if (!st) return [];
+    const on = [];
+    // Every lamp, lit or not. These are RME press photographs and a press
+    // photograph has the whole panel lit at once, so drawing only what is
+    // on leaves every lamp RMEdiy reports as OFF still glowing underneath -
+    // the panel then claims a clock source this unit is not using, and the
+    // one lamp genuinely on has nothing to set it apart.
+    const led = (x, y, lit, tone, why) =>
+      on.push({ x, y, tone, lit: !!lit, why: lit ? why : `${why}: off` });
+    on.push(...adi6432MatrixLeds(st));
+    // MADI INPUT: which socket, and what the stream looks like
+    led(0.1227, 0.682, st.madi_input === "BNC", "green", "MADI input: BNC");
+    led(0.1227, 0.743, st.madi_input === "Optical", "green", "MADI input: optical");
+    led(0.1692, 0.743, st.madi_in_64ch, "green", "MADI in: 64 channel");
+    led(0.1692, 0.797, st.madi_in_96k_frame, "amber", "MADI in: 96k frame");
+    /* The STATE columns. These were left undrawn, so each showed whatever
+     * the press photograph had lit - which included a bright red ERROR on
+     * WORD INPUT, on a unit reporting no error at all. A false alarm is the
+     * worst thing a status panel can show, so every lamp in these columns
+     * is drawn even where the dump has no field for it: an ERROR we cannot
+     * read is knocked back and says so, which suppresses the photograph's
+     * claim without making one of our own. */
+    led(0.1692, 0.682, false, "red", "MADI in error: not reported");
+    led(0.2271, 0.682, false, "red", "AES in error: not reported");
+    led(0.2271, 0.743, st.aes_in_192k, "amber", "AES in: quad speed");
+    led(0.2271, 0.797, st.aes_in_96k, "amber", "AES in: double speed");
+    led(0.2985, 0.682, !st.word_lock, "red", "word clock: no lock");
+    led(0.2985, 0.743, st.word_192k, "amber", "word clock: quad speed");
+    led(0.2985, 0.797, st.word_96k, "amber", "word clock: double speed");
+    // CLOCK SECTION
+    led(0.3616, 0.682, st.clock_source === "AES", "green", "clock: AES");
+    led(0.3616, 0.743, st.clock_source === "MADI", "green", "clock: MADI");
+    led(0.3987, 0.682, st.clock_source === "Input", "green", "clock: input");
+    led(0.3987, 0.743, st.clock_source === "Word", "green", "clock: word clock");
+    led(0.3987, 0.797, st.clock_source === "Internal", "green", "clock: internal");
+    led(0.4857, 0.682, st.clock_range === "Quad Speed", "amber", "quad speed");
+    led(0.4857, 0.743, st.clock_range === "Double Speed", "amber", "double speed");
+    // MADI OUTPUT
+    led(0.5504, 0.682, st.madi_frame === "96k", "green", "MADI out: 96k frame");
+    led(0.5504, 0.743, st.madi_frame === "48k", "green", "MADI out: 48k frame");
+    led(0.5944, 0.682, st.madi_format === "64ch", "green", "MADI out: 64 channel");
+    led(0.5944, 0.743, st.madi_format === "56ch", "green", "MADI out: 56 channel");
+    // REMOTE, MIDI INPUT, COM, LOCK KEYS
+    led(0.6528, 0.682, st.midi_remote === "DIN", "green", "remote: DIN");
+    led(0.6528, 0.743, st.midi_remote === "MADI", "green", "remote: MADI");
+    led(0.7150, 0.682, st.midi_in_din, "green", "MIDI in: DIN");
+    led(0.7150, 0.743, st.midi_in_madi, "green", "MIDI in: MADI");
+    led(0.7776, 0.682, st.com_rx, "amber", "COM: RX");
+    led(0.7776, 0.743, st.com_tx, "amber", "COM: TX");
+    led(0.8384, 0.712, st.lock_keys, "red", "keys locked");
+    return on;
+  },
+
   adi8qs: (s) => {
     if (!s) return [];
     const on = [];
-    const led = (x, y, lit, tone, why) => { if (lit) on.push({ x, y, tone, why }); };
+    on.push(...adi8qsDigitalInLeds(s));
+    on.push(...adi8qsMeterLeds());
+    // Every lamp, lit or not. These are RME press photographs and a press
+    // photograph has the whole panel lit at once, so drawing only what is
+    // on leaves every lamp RMEdiy reports as OFF still glowing underneath -
+    // the panel then claims a clock source this unit is not using, and the
+    // one lamp genuinely on has nothing to set it apart.
+    const led = (x, y, lit, tone, why) =>
+      on.push({ x, y, tone, lit: !!lit, why: lit ? why : `${why}: off` });
 
     // CLOCK - exactly one of six, from clock_source.
     const clk = s.clock_source;
@@ -7259,13 +7573,26 @@ function rigPanel(photo, face, device, madi) {
   // A lit lamp needs no toggle: it is what the unit is doing, drawn where
   // the unit draws it, and it does not obscure the picture the way a ring
   // round a socket does.
-  if (face === "front") {
+  /* The lamps are part of Show connections, like the rear markers.
+   *
+   * Off by default is the right resting state for the same reason it is on
+   * the back: most of the time the question is "what is this unit", and the
+   * photograph answers that better without an overlay on it. The toggle is
+   * for the other question - what is this unit doing - and it should light
+   * the front and mark the back in one go rather than being two separate
+   * ideas the user has to discover independently. */
+  if (face === "front" && state.rigConns) {
     for (const l of rigLedsFor(photo.slug, madi)) {
       const lamp = document.createElement("i");
       lamp.className = "rig-led";
       lamp.dataset.tone = l.tone;
+      // An off lamp is knocked back rather than painted in a guessed
+      // background colour: the matrix sits on black and the status lamps on
+      // blue-grey, and one flat colour cannot match both.
+      lamp.dataset.lit = l.lit === false ? "0" : "1";
       lamp.style.left = `${l.x * 100}%`;
       lamp.style.top = `${l.y * 100}%`;
+      if (l.r) lamp.style.width = `${l.r * 200}%`;
       lamp.title = l.why;
       frame.append(lamp);
     }
@@ -7424,12 +7751,49 @@ function rigDeviceCard(device, madi) {
     shot.dataset.empty = "1";
     shot.textContent = "no photograph for this model";
   }
+  /* The photograph and the readings sit side by side rather than stacked.
+   *
+   * A rack panel is very wide and very short - the ADI-8 QS is 1400x132 -
+   * so a card holding one is mostly empty either side of it, while the
+   * facts underneath pushed the next device off the screen. Four units
+   * stacked that way could not be seen at once, which is the one thing a
+   * page called Rig is for. The facts take the space the panel was wasting,
+   * and a narrow window puts them back underneath. */
   card.append(shot);
 
+  /* The readings are their own panel beside the photograph, not a column
+   * inside the same box. Glued in, one border round the pair said "these
+   * are one thing" while the contents are two: a picture of a unit, and
+   * what it is reporting. Two panels say that, and the readings keep a
+   * heading of their own. */
+  const body = document.createElement("div");
+  body.className = "rig-pair";
+  body.append(card);
+
+  const side = document.createElement("article");
+  side.className = "rig-node rig-node--info";
+  side.dataset.online = device.online ? "1" : "0";
+  side.innerHTML = `<header><h3>Status</h3></header>`;
+  body.append(side);
+
+  /* One chip, in the header, next to the name.
+   *
+   * The pill row and the labelled rows underneath were the same readings
+   * twice: the 6432 showed IN Optical, LOCK yes, SYNC yes, FORMAT 64ch
+   * 48k, CLOCK MADI, RATE Single Speed, REMOTE MADI as chips, and then
+   * MADI INPUT Optical, FORMAT 64ch // 48k frame, CLOCK MADI // Single
+   * Speed, MIDI REMOTE MADI, LOCK locked and synced as rows. Four lines
+   * of panel to say what was already said, and the rows say it better
+   * because they are labelled and aligned.
+   *
+   * What a chip is good for is the one reading you want before you read
+   * anything - is this thing answering - and the header has room for it
+   * at no height at all. So the first pill, which is the liveness one for
+   * every device kind, goes there and the rest go. */
   const pills = document.createElement("div");
   pills.className = "rig-pills";
-  for (const p of rigStatePills(device, madi)) pills.append(p);
-  card.append(pills);
+  for (const pill of rigStatePills(device, madi)) pills.append(pill);
+  if (pills.children.length) head.append(pills);
 
   // A device that is not a MADI converter used to get two pills and nothing
   // else, which is most of why this page looked empty.
@@ -7439,7 +7803,7 @@ function rigDeviceCard(device, madi) {
       const panel = document.createElement("div");
       panel.className = "rig-panel";
       panel.append(madiFactList(rows));
-      card.append(panel);
+      side.append(panel);
     }
   }
 
@@ -7449,16 +7813,32 @@ function rigDeviceCard(device, madi) {
     const panel = document.createElement("div");
     panel.className = "rig-panel";
     panel.append(madiFactList(madiFacts(madi)));
-    panel.append(rigLamps("MADI audio", s.madi_audio, "audio"));
-    panel.append(rigLamps("AES lock", s.aes_lock, "lock"));
-    panel.append(rigLamps("AES sync", s.aes_sync, "lock"));
-    panel.append(rigLamps("AES audio", s.aes_audio, "audio"));
-    const note = document.createElement("p");
-    note.className = "hint";
-    note.textContent = "MADI audio is one lamp per stereo pair, so 32 lamps is "
-      + "64 channels. The AES rows are one lamp per port, each also a pair.";
-    panel.append(note);
-    card.append(panel);
+    side.append(panel);
+
+    /* The lamp rows are the same four rows the photograph's input matrix
+     * shows, so they are the fallback rather than a second copy: with Show
+     * connections on they are on the panel where they belong, next to the
+     * labels RME printed for them, and repeating them underneath is 128
+     * lamps of duplicate. With it off there is nowhere else to read them.
+     * Same data, one place at a time. */
+    if (!state.rigConns) {
+      /* 32 lamps is wider than any side column should be, so this row
+       * block spans the pair and sits underneath both. The narrow column
+       * is for readings you scan; a 64-channel map is something you look
+       * across, and it needs the width. */
+      const rows = document.createElement("div");
+      rows.className = "rig-panel rig-panel--wide";
+      rows.append(rigLamps("MADI audio", s.madi_audio, "audio"));
+      rows.append(rigLamps("AES lock", s.aes_lock, "lock"));
+      rows.append(rigLamps("AES sync", s.aes_sync, "lock"));
+      rows.append(rigLamps("AES audio", s.aes_audio, "audio"));
+      const note = document.createElement("p");
+      note.className = "hint";
+      note.textContent = "One lamp per stereo pair, so 32 lamps is 64 channels. "
+        + "Turn on Show connections to read these off the panel itself.";
+      rows.append(note);
+      body.append(rows);
+    }
   }
 
   // The ADI-8 QS reports its panel too, in a different shape: eight trims
@@ -7468,15 +7848,16 @@ function rigDeviceCard(device, madi) {
     const panel = document.createElement("div");
     panel.className = "rig-panel";
     panel.append(madiFactList(madiFacts(madi)));
+    // Eight lamps a row rather than 32, so these fit the side column.
     panel.append(rigLamps("trim in", s.trim_in?.map((v) => v !== 0), "audio"));
     panel.append(rigLamps("muted out", s.mute_outputs, "lock"));
     // Four AES ports, not one. Lock/Sync 3 carries AES 2-4 and went
     // undecoded for a while, so the panel used to show AES 1 alone.
     panel.append(rigLamps("AES lock", s.aes_lock, "lock"));
     panel.append(rigLamps("AES sync", s.aes_sync, "lock"));
-    card.append(panel);
+    side.append(panel);
   }
-  return card;
+  return body;
 }
 
 function rigLink(label, detail, tone) {
@@ -7522,17 +7903,7 @@ function renderRig() {
     carrier.set(c, scan ? rigCarrier(scan.port_name, devices) : null);
   }
 
-  const hostCard = document.createElement("article");
-  hostCard.className = "rig-node rig-node--host";
-  hostCard.innerHTML = `<header><h3>Host</h3><span class="hint">`
-    + `${esc(location.hostname || "this machine")} // the RME driver, `
-    + `TotalMix and RMEdiy</span></header>`;
-  // This card used to be a bordered box with one sentence in it, which is a
-  // lot of screen for something nobody needs told twice. RMEdiy knows plenty
-  // about itself that belongs on a page about the rig.
-  const hostRows = rigHostFacts();
-  if (hostRows.length) hostCard.append(madiFactList(hostRows));
-  host.append(hostCard);
+  host.append(rigHostCard());
 
   for (const device of direct) {
     const branch = document.createElement("div");
@@ -7619,7 +7990,10 @@ function wire() {
 
   const rigConns = $("#rig-conns");
   if (rigConns) {
-    rigConns.disabled = state.rigFace === "front";
+    // Not disabled on the front any more. It was, back when connections
+    // meant rear sockets only and there was nothing to show on the front -
+    // but the front lamps are part of the same idea now, and a control that
+    // is dead on one of three views is a control nobody finds.
     rigConns.addEventListener("click", () => {
       state.rigConns = !state.rigConns;
       rigConns.classList.toggle("is-on", state.rigConns);
@@ -7736,6 +8110,18 @@ function wire() {
     if (edit) {
       event.stopPropagation();
       openChannelEditor(edit.closest(".strip").dataset.key);
+      return;
+    }
+    // A switch goes out as a raw OSC write, not through the channel REST
+    // route, because those three verbs are mute, solo and fader and these
+    // are a different set per channel. It is applied optimistically for the
+    // usual reason: TotalMix does not echo a write back to its author.
+    const toggle = event.target.closest("button[data-toggle]");
+    if (toggle) {
+      event.stopPropagation();
+      const next = toggle.dataset.on === "1" ? 0 : 1;
+      toggle.dataset.on = next ? "1" : "";
+      sendControl(toggle.dataset.toggle, next, false);
       return;
     }
     const button = event.target.closest("button[data-control]");

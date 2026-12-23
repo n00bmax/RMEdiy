@@ -247,7 +247,49 @@ func (s *TotalMixService) ensureCreated(bus string, index int) (*TotalMixChannel
 		Level: totalMixMinDB,
 	}
 	s.channels[id] = ch
+	s.fillGapsBelow(bus, index)
 	return ch, true
+}
+
+// fillGapsBelow creates the channels between the lowest this bus already has
+// and the one just created.
+//
+// A channel exists in RMEdiy because TotalMix mentioned it, and TotalMix
+// mentions a channel when something about it changes. So a desk sitting
+// idle produces a list full of holes: on this rig the mixer showed outputs
+// 1-8, then 15-24, then 27-31, because 9-14 and 25-26 carry nothing and had
+// never been spoken about. It reads as a bug in RMEdiy - channels missing
+// from the middle of a run - when it is the plain consequence of a feedback
+// protocol with no query.
+//
+// Mentioning output 31 does prove outputs below it exist, though: TotalMix
+// numbers a bus from 0 with no gaps, so index 31 means there are 32. That is
+// not a guess about the hardware and it needs no table of device models,
+// which is why the gap fill is here rather than a channel count per unit.
+// The filled channels carry their generated name and nothing else, so a
+// later dump overwrites them with whatever TotalMix really calls them.
+//
+// Caller holds s.mu.
+func (s *TotalMixService) fillGapsBelow(bus string, index int) {
+	for i := index - 1; i >= 0; i-- {
+		id, err := channelIDFor(bus, i)
+		if err != nil {
+			return
+		}
+		if _, ok := s.channels[id]; ok {
+			continue
+		}
+		kind, label := channelKind(bus)
+		s.channels[id] = &TotalMixChannel{
+			ID:    id,
+			Key:   fmt.Sprintf("%s/%d", bus, i),
+			Name:  fmt.Sprintf("%s %d", label, i+1),
+			Type:  kind,
+			Bus:   bus,
+			Index: i,
+			Level: totalMixMinDB,
+		}
+	}
 }
 
 // ensureByID is the same, for the ids the REST API and Home Assistant use.

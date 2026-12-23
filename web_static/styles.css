@@ -66,7 +66,25 @@
   --meter-high: #ff2e88;
   --meter-clip: #ff3b30;
   --meter-track: #070c12;
-  --meter-peak: #ffffff;
+  /* A held peak is amber, not white.
+   *
+   * White was the one colour in the meter faces that belonged to no part of
+   * the palette, so it read as a system mark - a selection, a cursor - laid
+   * over the picture rather than as a reading taken from it. It is also the
+   * brightest thing available, which gave the least important number on a
+   * meter the most emphasis.
+   *
+   * Amber was tried and is wrong here - it sits too close to the warning
+   * and clip colours to read as an ordinary reading. Violet belongs to the
+   * palette, which white and amber both do not: it is the ramp's own mid
+   * colour lifted in brightness, so a peak marker stays legible against the
+   * cyan at one end of a bar and the pink at the other without introducing
+   * a hue the design does not already use. It is a separate token from
+   * --meter-mid rather than the same value, because a marker that matches
+   * the bar it rides on disappears into it. --meter-clip stays red, and
+   * drawDigital still switches to it above -0.2 dB, so a real overload is
+   * the only red thing on the face. */
+  --meter-peak: #b388ff;
 
   --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas,
     "Liberation Mono", monospace;
@@ -103,7 +121,9 @@
   --meter-high: #c01d6b;
   --meter-clip: #c2271d;
   --meter-track: #d7dfe8;
-  --meter-peak: #0b1420;
+  /* Deeper for the light theme, where #b388ff on a pale track has almost
+     no contrast. */
+  --meter-peak: #5a2ec4;
   --glow: none;
   --glow-2: none;
 }
@@ -2079,3 +2099,157 @@ body[data-embed="1"] main { padding: 8px; }
   cursor: help;
   border-bottom: 1px solid color-mix(in srgb, var(--neon-2) 35%, transparent);
 }
+
+/* The per-channel switches: 48 V, pad, instrument, phase and the rest. Only
+   the ones a channel has are rendered, so the row's width varies and it
+   wraps rather than forcing a strip wider - a strip is 104px and the point
+   of it is the meter, not the switches. */
+.strip-toggles {
+  display: flex; flex-wrap: wrap; gap: 2px;
+  padding: 0 4px 3px;
+}
+.strip-toggles button {
+  flex: 1 1 auto; min-width: 22px;
+  padding: 1px 3px;
+  font-size: 8px; letter-spacing: 0.04em;
+  line-height: 1.5;
+  color: var(--text-faint);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.strip-toggles button:hover { color: var(--text-dim); border-color: var(--line-hot); }
+.strip-toggles button[data-on="1"] {
+  color: var(--neon-ink);
+  background: var(--neon);
+  border-color: var(--neon);
+}
+
+/* An unlit lamp on a press photograph.
+   RME's product shots have every lamp on the unit lit, so a lamp RMEdiy
+   reports as off has to be suppressed rather than simply skipped. A
+   translucent dark disc knocks back whatever is beneath it, which is black
+   inside the input matrix and blue-grey on the panel below - one flat
+   colour could not sit on both. Slightly oversized, because it has to
+   cover a printed lamp rather than sit on top of one. Subtle on purpose:
+   it should read as a lamp that is not on, not as a sticker. */
+/* An unlit lamp is drawn the way the photograph draws its own unlit lamps,
+   which is the reference that was to hand all along: not a dark film over
+   a lit one, but the LED's own colour taken almost to black, keeping a
+   trace of its hue. A green that is off is a deep bottle green, an amber
+   is dark olive, a red is maroon - which is exactly what the ADI-6432's
+   OPT, 56 CH and ERROR lamps look like in the same picture. A neutral grey
+   film read as a smudge on the photograph instead. */
+.rig-led[data-lit="0"] { box-shadow: none; }
+.rig-led[data-lit="0"][data-tone="green"] { background: #0b2b16; }
+.rig-led[data-lit="0"][data-tone="amber"] { background: #3f3109; }
+.rig-led[data-lit="0"][data-tone="red"] { background: #46100d; }
+/* Hovering lifts it back towards its lit colour, so "what would this be"
+   is answerable without reading the tooltip. */
+.rig-led[data-lit="0"]:hover { filter: brightness(2.6); }
+
+/* ---- the Rig node: photograph beside its readings ----------------------
+ *
+ * A rack panel is wide and short - the ADI-8 QS photograph is 1400x132 -
+ * so a card that stacks the readings underneath wastes the space either
+ * side of the picture and then pushes the next device off the screen.
+ * Four units could not be seen at once, which is the one thing this page
+ * is for. The readings take the width the panel was not using.
+ *
+ * Below 1100px they go back underneath: a side column narrower than about
+ * 230px cannot hold a fact tile, and a panel squeezed to make room for one
+ * stops being legible. */
+.rig-pair {
+  display: grid;
+  /* The photograph keeps the width it needs and the readings are added
+     beside it, rather than the two sharing what one of them needed. A
+     first attempt used 1fr for the picture, which squeezed an 860px panel
+     to about 500 and made the sockets unreadable - the card is what grows,
+     not the thing you are trying to look at. */
+  /* Readings on the left, photograph on the right. The readings are the
+     thing you check, and the photograph is 860px of picture: with the
+     column on the right the eye crossed the whole panel to reach it. */
+  grid-template-columns: minmax(240px, 420px) minmax(0, var(--rig-shot-w, 860px));
+  gap: 12px;
+  /* Stretch, not start. A rack photograph is 130px tall for the ADI-8 QS
+     and the readings beside it were 600, so the pair left a tall ragged
+     hole next to a short picture - which is what "wasted space" kept
+     meaning. Stretched, the photograph's panel fills the height and
+     centres the picture in it, so there is no hole to see. */
+  align-items: stretch;
+}
+.rig-node--info {
+  order: -1;
+  width: auto;
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  background: var(--panel-2);
+}
+.rig-node--info header { margin-bottom: 2px; }
+/* One column of tiles in the side, not the auto-fill grid the full width
+   wants - two 196px tiles will not fit 230px and the grid would overflow
+   rather than wrap. */
+/* Two columns of one-line readings where the width allows, which halves
+   the panel's height: 14 rows become 7. One column below about 400px. */
+.rig-node--info .rig-facts {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  column-gap: 14px;
+}
+.rig-node--info .rig-pills { margin: 0; }
+
+@media (max-width: 1100px) {
+  .rig-pair { grid-template-columns: minmax(0, 1fr); }
+  .rig-node--info .rig-facts {
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  }
+}
+
+/* The card is the photograph's width plus the side column and the gap.
+   860 + 12 + 320 for one face; the two-face card keeps the 1678 its own
+   rule sets for the pair of panels and adds the same column. */
+.rig-pair { width: min(100%, 1292px); }
+#rig-chain[data-faces="2"] .rig-pair { width: min(100%, 2110px); }
+.rig-pair:has(.rig-shot[data-faces="2"]) { --rig-shot-w: 1678px; }
+#rig-chain[data-faces="2"] .rig-pair { --rig-shot-w: 1678px; }
+
+/* A block too wide for the side column spans the pair and sits below it. */
+.rig-panel--wide {
+  grid-column: 1 / -1;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+/* In the side panel a fact is one line, not a stacked tile.
+ *
+ * Stacked, each reading was two lines plus 14px of padding and its own
+ * border, so seven of them made a card twice the height of the photograph
+ * beside it - a column of boxes down one side of a mostly empty page. The
+ * label and the value fit on one line at this width, and the border goes
+ * with them: the panel is already a box, and a box per row inside a box is
+ * the thing that made it read as a list of cards rather than a readout. */
+.rig-node--info .rig-fact {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0 3px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.rig-node--info .rig-facts { gap: 0; }
+.rig-node--info .rig-fact:last-child { border-bottom: 0; }
+.rig-node--info .rig-fact dt { flex: 0 0 auto; }
+.rig-node--info .rig-fact dd {
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The liveness chip rides in the header, which had empty space to spare. */
+.rig-node header .rig-pill { margin-left: auto; }

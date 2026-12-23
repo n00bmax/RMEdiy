@@ -398,9 +398,13 @@ func TestMetersCreateTheirChannel(t *testing.T) {
 	s.recordOSC("/level/in/8", []interface{}{float32(-22.5)})
 	s.recordOSC("/level/out/63", []interface{}{float32(-6)})
 
+	// A bus numbered from 0 has no holes, so in/8 brings in/0..7 with it
+	// and out/63 brings out/0..62 - 9 inputs and 64 outputs. What is being
+	// checked here is that only the two buses mentioned exist, and that
+	// each stops at the index that was mentioned.
 	channels := s.Channels()
-	if len(channels) != 2 {
-		t.Fatalf("got %d channels, want 2: %#v", len(channels), channels)
+	if len(channels) != 9+64 {
+		t.Fatalf("got %d channels, want %d: %#v", len(channels), 9+64, channels)
 	}
 
 	byKey := map[string]*TotalMixChannel{}
@@ -429,12 +433,16 @@ func TestClassicStereoMetersCreateOneChannel(t *testing.T) {
 	s.recordOSC("/1/level3Left", []interface{}{float32(0.5)})
 	s.recordOSC("/1/level3Right", []interface{}{float32(0.5)})
 
+	// Both halves of a stereo pair land on one channel, so the highest
+	// index reached is pb/10 and nothing exists above it. The channels
+	// below come from the gap fill, which is a separate rule.
 	channels := s.Channels()
-	if len(channels) != 1 {
-		t.Fatalf("got %d channels, want 1: %#v", len(channels), channels)
+	last := channels[len(channels)-1]
+	if last.Key != "pb/10" {
+		t.Errorf("highest channel = %q, want pb/10", last.Key)
 	}
-	if channels[0].Key != "pb/10" {
-		t.Errorf("channel key = %q, want pb/10", channels[0].Key)
+	if len(channels) != 11 {
+		t.Fatalf("got %d channels, want pb/0..10", len(channels))
 	}
 }
 
