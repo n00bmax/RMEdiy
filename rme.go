@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gitlab.com/gomidi/midi/v2"
+	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
 )
 
@@ -23,6 +24,25 @@ func markStatusUpdate() {
 	statusMu.Lock()
 	defer statusMu.Unlock()
 	lastUpdate = time.Now()
+}
+
+func adiLastUpdate() time.Time {
+	statusMu.RLock()
+	defer statusMu.RUnlock()
+	return lastUpdate
+}
+
+/* A listener is deaf when a request has gone out and nothing has come back
+ * for long enough. The zero time is "nothing has ever arrived", which at
+ * startup is normal rather than deaf - restarting the listener before the
+ * first reply has had time to land would restart it forever.
+ */
+func adiListenerLooksDeaf(now time.Time, after time.Duration) bool {
+	last := adiLastUpdate()
+	if last.IsZero() {
+		return false
+	}
+	return now.Sub(last) > after
 }
 
 func statusTimes() (update, change time.Time) {
@@ -188,15 +208,131 @@ func replaceStatusMap(values map[int]map[int]int) {
 	CurrentDeviceStatusMap = values
 }
 
-func GetRMEStatus() error {
+/* Windows invalidates a MIDI handle across sleep, and rtmidi only finds out
+ * when it tries to use it: every send then fails with "error preparing sysex
+ * header" and the port stays dead for the life of the process. A wake was
+ * therefore indistinguishable from an ADI-2 that had been unplugged - the
+ * console kept serving the shadow state it captured before the machine slept,
+ * so every value looked right and every write silently went nowhere.
+ *
+ * So a send that fails reopens the port once and tries again. Reopening has
+ * to re-resolve the name rather than reuse the handle, because gomidi appends
+ * the port index to the name ("ADI-2 Pro Midi Port 1 6") and the index moves
+ * when the device list is rebuilt - which is exactly what a wake does. The
+ * saved name's trailing index is dropped for the comparison, the same way the
+ * discovery pairing does it.
+ */
+// adiNow is time.Now, named so a test can drive the backoff without sleeping.
+var adiNow = time.Now
+
+var (
+	adiOutMu     sync.Mutex
+	adiReopenAt  time.Time
+	adiReopenGap = 5 * time.Second
+)
+
+// adiSend writes one SysEx message, reopening the port if the handle has gone
+// stale. The returned error is the second attempt's, so a caller that logs it
+// reports the reason the retry failed rather than the reason the retry ran.
+func adiSend(message []byte) error {
+	adiOutMu.Lock()
+	defer adiOutMu.Unlock()
+
 	if out == nil {
 		return fmt.Errorf("no ADI-2 MIDI output port is open")
 	}
-	send, err := midi.SendTo(out)
-	if err != nil {
-		return fmt.Errorf("cannot open the ADI-2 MIDI output: %w", err)
+	if err := sendOnce(out, message); err == nil {
+		return nil
+	} else {
+		klog.V(2).InfoS("ADI-2 MIDI send failed, reopening the port", "err", err)
 	}
-	if err := send(generateSysexStatusRequest()); err != nil {
+
+	/* Back off. A device that is genuinely unplugged fails the send, fails
+	 * the reopen, and would do both again on the next poll - two rtmidi
+	 * errors on stderr every five seconds for the life of the process,
+	 * which buries the one line that says what actually happened. */
+	if now := adiNow(); now.Sub(adiReopenAt) < adiReopenGap {
+		return fmt.Errorf("ADI-2 MIDI out is not usable; last reopen was %s ago",
+			now.Sub(adiReopenAt).Truncate(time.Millisecond))
+	} else {
+		adiReopenAt = now
+	}
+
+	next, err := reopenADIOut()
+	if err != nil {
+		return fmt.Errorf("reopening the ADI-2 MIDI out: %w", err)
+	}
+	out = next
+	// A successful reopen clears the backoff, so a device that comes and goes
+	// is retried promptly rather than being punished for the last failure.
+	adiReopenAt = time.Time{}
+	return sendOnce(out, message)
+}
+
+func sendOnce(port drivers.Out, message []byte) error {
+	send, err := midi.SendTo(port)
+	if err != nil {
+		return err
+	}
+	return send(message)
+}
+
+// reopenADIOut closes the current port and finds it again by name.
+//
+// By name, not by the index in config.ADI.OutPort, and that is the whole
+// point: gomidi numbers ports by their position in a list Windows rebuilds on
+// wake, and on this machine "Microsoft GS Wavetable Synth" sits in output
+// slot 0 - so reopening index 6 can hand back a wavetable synth that accepts
+// every SysEx message and does nothing with it. The name is read off the
+// live port before it is closed.
+func reopenADIOut() (drivers.Out, error) {
+	if out == nil {
+		return nil, fmt.Errorf("no ADI-2 MIDI output port to reopen")
+	}
+	want := out.String()
+	// A close that fails is not worth reporting: the handle being unusable is
+	// the reason we are here.
+	_ = out.Close()
+
+	ports := midi.GetOutPorts()
+	names := make([]string, len(ports))
+	for i, port := range ports {
+		names[i] = port.String()
+	}
+	at := matchOutPortName(want, names)
+	if at < 0 {
+		return nil, fmt.Errorf("no MIDI out port matches %q any more", want)
+	}
+	port := ports[at]
+	if err := port.Open(); err != nil {
+		return nil, fmt.Errorf("%s: %w", port.String(), err)
+	}
+	klog.InfoS("reopened the ADI-2 MIDI out port", "was", want, "now", port.String())
+	return port, nil
+}
+
+// matchOutPortName finds the port that is the same device as want, ignoring
+// the index gomidi appends to every name. It returns -1 rather than a guess:
+// there is deliberately no positional fallback, because the index is the one
+// thing known to have moved, and an earlier version of the discovery code
+// happily paired the ADI-2 with "Microsoft GS Wavetable Synth" by position.
+// A synth accepts SysEx and silently discards it, so the wrong answer here
+// looks exactly like a working port.
+func matchOutPortName(want string, names []string) int {
+	target := normalizePortName(want)
+	if target == "" {
+		return -1
+	}
+	for i, name := range names {
+		if normalizePortName(name) == target {
+			return i
+		}
+	}
+	return -1
+}
+
+func GetRMEStatus() error {
+	if err := adiSend(generateSysexStatusRequest()); err != nil {
 		return fmt.Errorf("ADI-2 status request failed: %w", err)
 	}
 	return nil
@@ -218,12 +354,28 @@ func StartADIStatusPolling() {
 	if interval <= 0 {
 		interval = 10 * time.Second
 	}
+	/* The poll is also the listener's watchdog. The ADI-2 answers every
+	 * request, so a request that went out and produced no reply for several
+	 * intervals means the input handle has died - which, unlike a failed
+	 * send, is completely silent: the console keeps serving whatever it held
+	 * before the machine slept and nothing anywhere says the device stopped
+	 * talking. Three intervals, so an ordinary dropped reply is not enough. */
+	deaf := 3 * interval
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for range ticker.C {
 			if err := GetRMEStatus(); err != nil {
 				klog.V(2).ErrorS(err, "ADI-2 status poll failed")
+				continue
+			}
+			if !adiListenerLooksDeaf(adiNow(), deaf) {
+				continue
+			}
+			klog.InfoS("no ADI-2 reply for several polls, restarting the listener",
+				"quiet_for", adiNow().Sub(adiLastUpdate()).Truncate(time.Second))
+			if err := RestartSysExListener(); err != nil {
+				klog.ErrorS(err, "could not restart the ADI-2 SysEx listener")
 			}
 		}
 	}()
@@ -302,21 +454,11 @@ func SendCommand(channel, parameterIndex, parameterValue int) {
 	}
 	mess = append(mess, SysExClose...)
 
-	if out == nil {
-		klog.Error("cannot send to the ADI-2: no MIDI output port is open")
-		return
-	}
-	send, err := midi.SendTo(out)
-	if err != nil {
-		klog.ErrorS(err, "cannot open the ADI-2 MIDI output")
-		return
-	}
-
 	klog.V(3).Infof("ADI-2 SysEx % X", mess)
 
 	// The result of the send was being discarded, so a write that never left
 	// the machine looked identical to one the device applied.
-	if err := send(mess); err != nil {
+	if err := adiSend(mess); err != nil {
 		klog.ErrorS(err, "ADI-2 SysEx send failed",
 			"address", channel, "index", parameterIndex, "value", parameterValue)
 		return

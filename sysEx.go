@@ -1,9 +1,13 @@
 package main
 
 import (
+	"fmt"
+	"sync"
+
 	"bytes"
 
 	"gitlab.com/gomidi/midi/v2"
+	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
 )
 
@@ -21,44 +25,103 @@ func setSysexBase() {
 	rmeSysExCommandBase = append(append(sysexBase, byte(currentConfig().ADI.ID)), byte(0x02))
 }
 
-func SysExListener() {
-	in, err := midi.InPort(currentConfig().InPort)
-	if err != nil {
-		klog.Error(err)
+/* The input handle dies across sleep the same way the output one does, and
+ * this side is worse: a send that fails at least logs, where a listener that
+ * has stopped delivering is completely silent. The symptom is a console whose
+ * every ADI-2 value is whatever it was before the machine slept - no error
+ * anywhere, and indistinguishable from a device nobody has touched.
+ *
+ * So the listener is restartable, and StartADIStatusPolling watches whether
+ * replies are still arriving.
+ */
+var (
+	listenMu   sync.Mutex
+	stopListen func()
+	listenName string
+)
+
+// RestartSysExListener reopens the input port and listens again. It is also
+// how the listener starts, so there is one code path rather than two.
+func RestartSysExListener() error {
+	listenMu.Lock()
+	defer listenMu.Unlock()
+
+	if stopListen != nil {
+		stopListen()
+		stopListen = nil
 	}
-	_, err = midi.ListenTo(in, func(msg midi.Message, timestampms int32) {
-		var bt []byte
-		switch {
-
-		case msg.GetSysEx(&bt):
-			switch msgByte := bytes.Clone(bt); int(msgByte[4]) {
-			case 1:
-				markStatusUpdate()
-
-				klog.V(3).Infof("\ngot sysex setting device: % X\n", msgByte)
-
-				parsedStatus := parseStatus(msgByte[5:])
-				klog.V(3).Infof("\ngot sysex setting device: %#v\n", parsedStatus)
-
-				if len(parsedStatus) != 0 {
-					go SetCurrentStatusMap(parsedStatus)
-
-				}
-			case 7:
-				// klog.Infof("\ngot sysex status: % X\n", bt)
-			case 5:
-				// klog.Infof("\ngot sysex eq: % X\n", bt)
-			}
-		default:
-			klog.V(2).Infof("unidentified: % X\n", bt)
-			// ignore
+	/* By name, not by the configured index: Windows renumbers the ports when
+	 * it rebuilds the device list on wake, and gomidi puts that index in the
+	 * name. Reopening a number can hand back a different device entirely. */
+	want := listenName
+	if want == "" {
+		port, err := midi.InPort(currentConfig().InPort)
+		if err != nil {
+			return fmt.Errorf("opening the ADI-2 MIDI in port: %w", err)
 		}
-	}, midi.UseSysEx())
+		listenName = port.String()
+		return listenOn(port)
+	}
+	ports := midi.GetInPorts()
+	names := make([]string, len(ports))
+	for i, port := range ports {
+		names[i] = port.String()
+	}
+	at := matchOutPortName(want, names)
+	if at < 0 {
+		return fmt.Errorf("no MIDI in port matches %q any more", want)
+	}
+	listenName = ports[at].String()
+	return listenOn(ports[at])
+}
+
+func listenOn(in drivers.In) error {
+	stop, err := midi.ListenTo(in, sysExHandler, midi.UseSysEx())
 	if err != nil {
-		klog.Infof("ERROR: %s\n", err)
-		return
+		return fmt.Errorf("listening on %s: %w", in.String(), err)
+	}
+	stopListen = stop
+	klog.InfoS("listening for ADI-2 SysEx", "port", in.String())
+	return nil
+}
+
+func SysExListener() {
+	if err := RestartSysExListener(); err != nil {
+		klog.ErrorS(err, "cannot listen for ADI-2 SysEx")
 	}
 }
+
+func sysExHandlerBody(msg midi.Message, timestampms int32) {
+	var bt []byte
+	switch {
+
+	case msg.GetSysEx(&bt):
+		switch msgByte := bytes.Clone(bt); int(msgByte[4]) {
+		case 1:
+			markStatusUpdate()
+
+			klog.V(3).Infof("\ngot sysex setting device: % X\n", msgByte)
+
+			parsedStatus := parseStatus(msgByte[5:])
+			klog.V(3).Infof("\ngot sysex setting device: %#v\n", parsedStatus)
+
+			if len(parsedStatus) != 0 {
+				go SetCurrentStatusMap(parsedStatus)
+
+			}
+		case 7:
+			// klog.Infof("\ngot sysex status: % X\n", bt)
+		case 5:
+			// klog.Infof("\ngot sysex eq: % X\n", bt)
+		}
+	default:
+		klog.V(2).Infof("unidentified: % X\n", bt)
+		// ignore
+	}
+}
+
+var sysExHandler = sysExHandlerBody
+
 func generateSysexStatusRequest() []byte {
 	mess := append(sysexDeviceBase, byte(0x03))
 	mess = append(mess, byte(0x09))

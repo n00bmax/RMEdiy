@@ -243,6 +243,53 @@ between ticks cost one message. Slow clients drop frames rather than stalling th
 mixer. In the browser, frames only mark state dirty; one
 `requestAnimationFrame` loop paints whichever view is visible.
 
+**A MIDI handle does not survive the host sleeping, and the two sides fail
+differently.** After a sleep/wake cycle on the live rig every ADI-2 write
+failed with
+
+    MidiOutWinMM::sendMessage: error preparing sysex header
+
+and kept failing for the life of the process. Windows invalidates the handle
+and rtmidi only finds out when it tries to use it, so nothing reopens
+anything: the console went on serving the shadow state it had captured before
+the machine slept, which means every value looked right and every write went
+nowhere.
+
+A send that fails now reopens the port once and retries. **Reopening has to
+re-resolve by name, not by `config.ADI.OutPort`,** which is an index - and the
+index is the one thing known to have moved, because gomidi numbers ports by
+their position in a list Windows rebuilds on wake and appends that number to
+the name. On this machine `Microsoft GS Wavetable Synth` holds output slot 0,
+and a synth accepts SysEx and silently discards it, so reopening by index can
+hand back a port that looks like it works. `matchOutPortName` compares
+normalised names and returns -1 rather than guessing; there is deliberately no
+positional fallback, the same rule the discovery pairing follows after the
+same trap bit it there.
+
+It also backs off. An unplugged device fails the send, fails the reopen, and
+without a window would do both on every poll - two rtmidi errors on stderr
+every five seconds, burying the one line that says what happened. A successful
+reopen clears the backoff, so a device that comes and goes is still found
+promptly.
+
+**The input side is worse, because it is silent.** A failed send at least
+logs. A listener whose handle has died delivers nothing and says nothing: no
+error, no reconnect, and a console whose every ADI-2 value is frozen at
+whatever it was before the machine slept - indistinguishable from a device
+nobody has touched. `SysExListener` opened the port once and that was the only
+listen for the process's life.
+
+The listener is now restartable, and the status poll is its watchdog: the
+ADI-2 answers every request, so a request that goes out and produces no reply
+for three intervals means the handle is dead. The trap is the startup case -
+nothing has arrived then either, and treating that as deaf restarts the
+listener on every poll forever, so `adiListenerLooksDeaf` reads a zero
+`lastUpdate` as starting up rather than deaf. All of it is tested against a
+fake port whose sends fail, and verified by deliberate regression: zeroing the
+backoff window lets five reopens through where one is wanted, restoring a
+positional fallback pairs the ADI-2 with the wavetable synth, and dropping the
+zero-time guard calls a fresh start deaf.
+
 **Device polling belongs to a service, not to a view.** `GetRMEStatus()` used
 to be called from a ticker created inside `StartTUI`, so a `-headless` run asked
 the ADI-2 for its state once at startup and never again. Every value the
