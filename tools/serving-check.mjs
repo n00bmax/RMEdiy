@@ -25,10 +25,20 @@ const base = process.argv[2] || "http://127.0.0.1:3333";
 // Same hash web.go uses: sha256 of the file, first 12 hex characters.
 const hash12 = (buf) => createHash("sha256").update(buf).digest("hex").slice(0, 12);
 
+// Walk, because the device pictures are in web_static/img and web.go walks
+// too. Listing one level deep made readFileSync throw EISDIR on the folder,
+// and a check that cannot run proves nothing about what is being served.
+// Keys are forward-slash paths relative to web_static, as in Go.
 const onDisk = {};
-for (const name of readdirSync(root)) {
-  onDisk[name] = hash12(readFileSync(join(root, name)));
-}
+const walk = (dir, prefix) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    const key = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) walk(full, key);
+    else onDisk[key] = hash12(readFileSync(full));
+  }
+};
+walk(root, "");
 
 const problems = [];
 let stats;

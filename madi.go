@@ -69,6 +69,10 @@ type MADIDevice struct {
 	// not published the meaning of each index for every model, so they are
 	// exposed raw rather than guessed at.
 	Parameters map[int]int `json:"parameters,omitempty"`
+	// State is the same dump decoded, for the models whose table RME do
+	// publish. Today that is the ADI-6432; see madi_6432.go. Absent for
+	// anything else, so a client can tell "not decoded" from "all clear".
+	State *MADI6432State `json:"state,omitempty"`
 }
 
 // MADIScan is the outcome of one sweep.
@@ -352,13 +356,17 @@ func parseMADIReply(msg []byte) (MADIDevice, bool) {
 	if command != rmeValueResponse {
 		return MADIDevice{}, false
 	}
-	return MADIDevice{
+	device := MADIDevice{
 		Model:      madiModelName(model),
 		ModelID:    int(model),
 		DeviceID:   int(msg[start+4]),
 		Reply:      fmt.Sprintf("% X", msg),
 		Parameters: parseMADIParameters(msg[start+6:]),
-	}, true
+	}
+	if decoded, ok := decodeADI6432(device.ModelID, device.Parameters); ok {
+		device.State = &decoded
+	}
+	return device, true
 }
 
 // parseMADIParameters reads the index/value byte pairs that follow the command

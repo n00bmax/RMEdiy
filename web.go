@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"io/fs"
 	"net/http"
 	"path"
 	"regexp"
@@ -45,18 +46,22 @@ var assetRefPattern = regexp.MustCompile(`(src|href)="/?(app\.js|styles\.css)"`)
 
 func hashAssets() {
 	assetOnce.Do(func() {
-		entries, err := webAssets.ReadDir("web_static")
-		if err != nil {
-			return
-		}
-		for _, entry := range entries {
-			data, err := webAssets.ReadFile("web_static/" + entry.Name())
+		// Walk rather than list: the device pictures live in web_static/img,
+		// and a ReadDir loop would hand ReadFile a directory, fail, and skip
+		// the whole folder - so a changed image would not move the build id
+		// and open pages would not notice it.
+		_ = fs.WalkDir(webAssets, "web_static", func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			data, err := webAssets.ReadFile(p)
 			if err != nil {
-				continue
+				return nil
 			}
 			sum := sha256.Sum256(data)
-			assetHashes[entry.Name()] = hex.EncodeToString(sum[:])[:12]
-		}
+			assetHashes[strings.TrimPrefix(p, "web_static/")] = hex.EncodeToString(sum[:])[:12]
+			return nil
+		})
 		// The build identity has to cover every console file, not just
 		// app.js. An index.html-only change - moving the script tag, adding
 		// a control - left assetVersion untouched, so open pages never
@@ -88,6 +93,12 @@ func WebIndex(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 func WebAsset(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	serveWebAsset(w, r, path.Base(r.URL.Path))
+}
+
+// WebImage serves the device pictures. path.Base is what keeps the name from
+// escaping the folder; the rest of the tree is reached through its own route.
+func WebImage(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	serveWebAsset(w, r, "img/"+path.Base(r.URL.Path))
 }
 
 func serveWebAsset(w http.ResponseWriter, r *http.Request, name string) {
