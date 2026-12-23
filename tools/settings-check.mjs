@@ -204,6 +204,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "setMeterStyle", "activeFloor", "meterFloor",
   "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
+  "dashPack", "dashOverlaps", "DASH_COLS",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder"];
 const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
 
@@ -550,7 +551,8 @@ if (fire("opt-reset", "click")) {
  */
 {
   const { dashLayout, dashLink, loadDash, saveDash, dashBoards, dashBoard,
-    newBoard, normaliseItem, dashChannels, DASH_DEFAULT, DASH_ELEMENTS, state } = app;
+    newBoard, normaliseItem, dashChannels, dashPack, dashOverlaps,
+    DASH_DEFAULT, DASH_ELEMENTS, state } = app;
 
   state.dashBoards = null;
   state.dashId = null;
@@ -563,12 +565,54 @@ if (fire("opt-reset", "click")) {
   if (normaliseItem({ t: "nonsense" }) !== null) fail("dash: an unknown element must be dropped");
   if (normaliseItem("scope")?.t !== "scope") fail("dash: the old string form must still load");
 
-  // Width is clamped at both ends. The editor's buttons clamp too, but a
-  // hand-edited link does not go through them.
-  if (normaliseItem({ t: "scope", w: 99 }).w !== 6) fail("dash: width must clamp to 6");
-  if (normaliseItem({ t: "scope", w: 0 }).w !== 1) fail("dash: width must clamp to 1");
-  if (normaliseItem({ t: "scope", w: "x" }).w !== DASH_ELEMENTS.scope.w) {
+  // Width and position are clamped at both ends. Dragging clamps too, but a
+  // hand-edited link does not go through it.
+  if (normaliseItem({ t: "scope", x: 0, y: 0, w: 99 }).w !== 12) fail("dash: width must clamp to 12");
+  if (normaliseItem({ t: "scope", x: 0, y: 0, w: 0 }).w !== 1) fail("dash: width must clamp to 1");
+  if (normaliseItem({ t: "scope", x: 99, y: 0 }).x !== 11) fail("dash: x must clamp to the last column");
+  if (normaliseItem({ t: "scope", x: 0, y: 0, w: "x" }).w !== DASH_ELEMENTS.scope.w) {
     fail("dash: an unparseable width must fall back to the element's own");
+  }
+
+  // A board saved before the grid had positions: w was on a six column
+  // scale, so it doubles, and the item is left for the packer to place.
+  const old = normaliseItem({ t: "scope", w: 3 });
+  if (old.w !== 6) fail(`dash: a legacy width of 3 should become 6, got ${old.w}`);
+  if (old.y < 999) fail("dash: a legacy item must be left unplaced for the packer");
+
+  // The packer is what closed the gaps: cards flow across and wrap rather
+  // than stacking in one column, and nothing may overlap afterwards.
+  const packed = dashPack([
+    { t: "scope", x: 0, y: 9999, w: 4, h: 9 },
+    { t: "main", x: 0, y: 9999, w: 4, h: 6 },
+    { t: "adi", x: 0, y: 9999, w: 4, h: 5 },
+    { t: "note", x: 0, y: 9999, w: 4, h: 3 },
+  ]);
+  if (packed.filter((i) => i.y === 0).length !== 3) {
+    fail(`dash: three 4-wide cards must share the top row, got ${JSON.stringify(packed)}`);
+  }
+  for (const a of packed) {
+    for (const b of packed) {
+      if (a !== b && dashOverlaps(a, b)) fail(`dash: ${a.t} and ${b.t} overlap after packing`);
+    }
+  }
+  // normaliseItem runs twice on the real path - loadDash, then dashLayout -
+  // and the second pass must leave "not placed yet" alone. With the ceiling
+  // one below the sentinel it became row 999 instead, which reads as a real
+  // position, so the packer kept every card in column 0 however wide the
+  // page was. Testing a renormalised *packed* layout does not catch this:
+  // its rows are small, so the ceiling never bites. The input has to be an
+  // item that is still unplaced.
+  const twice = [{ t: "main", w: 2 }, { t: "adi", w: 2 }].map(normaliseItem).map(normaliseItem);
+  dashPack(twice);
+  if (twice.some((it) => it.y !== 0)) {
+    fail(`dash: a second normalise must leave an unplaced item unplaced, got ${JSON.stringify(twice.map((i) => [i.x, i.y]))}`);
+  }
+
+  // And a layout that is already placed must survive a round trip unmoved.
+  const again = packed.map(normaliseItem);
+  if (again.some((it, i) => it.x !== packed[i].x || it.y !== packed[i].y)) {
+    fail(`dash: a second pass moved a placed layout: ${JSON.stringify(again.map((i) => [i.x, i.y]))}`);
   }
 
   // Several named boards, which is the whole point: one page per job.

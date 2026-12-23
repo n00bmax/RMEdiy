@@ -1539,24 +1539,59 @@ body[data-readonly="1"] .sync-row button {
 /* Cards take their natural height. Stretched to the row, a one-line Main
  * Out meter beside the square scope became a mostly empty bordered box
  * 300px taller than its contents - the same waste the overview had. */
+/* A placed grid, not a flow. Each card carries --x/--y/--w/--h in grid
+   units, which is what lets a short card sit under a short neighbour
+   instead of leaving the rest of a tall row blank. */
 .dash-grid {
-  align-items: start;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-  align-items: start;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 42px;
+  gap: 10px;
 }
-.dash-card { min-width: 0; position: relative; }
-/* The span is the number of the six columns a card takes, so the width
-   buttons in the editor mean what they say. The old table mapped 1/2/3 onto
-   2/3/6, which made "wider" jump by a different amount each press. */
-.dash-card[data-span="1"] { grid-column: span 1; }
-.dash-card[data-span="2"] { grid-column: span 2; }
-.dash-card[data-span="3"] { grid-column: span 3; }
-.dash-card[data-span="4"] { grid-column: span 4; }
-.dash-card[data-span="5"] { grid-column: span 5; }
-.dash-card[data-span="6"] { grid-column: span 6; }
-@media (max-width: 1100px) { .dash-card { grid-column: span 6 !important; } }
+.dash-card {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  grid-column: var(--x, 1) / span var(--w, 4);
+  grid-row: var(--y, 1) / span var(--h, 5);
+}
+/* The body takes whatever the header leaves, so a canvas fills the card it
+   was given rather than the height its painter happened to compute. */
+.dash-card > .dash-body,
+.dash-card > .dash-canvas { flex: 1 1 auto; min-height: 0; overflow: auto; }
+
+body[data-dash-edit="1"] .dash-card > h2 { cursor: move; }
+.dash-card[data-dragging="1"] {
+  z-index: 5;
+  outline: 1px solid var(--neon);
+  opacity: 0.85;
+}
+/* The grip is only a target while editing: a resize handle on a dashboard
+   somebody is only reading is a thing to catch the cursor on. */
+.dash-grip { display: none; }
+body[data-dash-edit="1"] .dash-grip {
+  display: block;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--neon) 50%);
+  opacity: 0.5;
+  z-index: 3;
+}
+body[data-dash-edit="1"] .dash-grip:hover { opacity: 1; }
+
+/* One column on a narrow screen. The row span is kept, so a card kept its
+   height; without that a phone showed a stack of empty headers. */
+@media (max-width: 1100px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .dash-card { grid-column: 1 / -1 !important; grid-row: auto / span var(--h, 5) !important; }
+}
 
 /* The tool bar is only there while editing, and it is absolute so turning
    it on does not reflow every card underneath it. */
@@ -1594,18 +1629,12 @@ body[data-dash-edit="1"] .dash-card { outline: 1px dashed var(--line); }
 .dash-chan.is-on { background: color-mix(in srgb, var(--neon) 12%, transparent); border-radius: 6px; }
 .dash-note-body { margin: 0; color: var(--ink); }
 #dash-boards .chip[data-selected="1"] { border-color: var(--neon-2); color: var(--neon-2); }
-/* A canvas with no height collapses, and one sized from a zero-width parent
-   paints nothing - which looks exactly like a meter that has stopped. */
-/* No floor on a canvas card. The painter sizes its own canvas from the
-   face and the orientation, and a min-height here only reserves space the
-   meter does not use - which is the empty box the overview already had. */
+/* No min-height on a dash canvas. The card's row span is the height now,
+   and a floor here fought it: a 320px square rule and a 60px general one
+   both outrank the flex rule above by document order, so a card dragged
+   shorter than its floor overflowed instead of shrinking. The painters
+   read the card's height through hostHeight(). */
 .dash-canvas { min-height: 0; }
-.dash-card[data-square="1"] .dash-canvas { min-height: 320px; }
-/* A canvas card reserves a small floor only, so a zero-width parent cannot
-   collapse it to nothing. Height is not a control: the painters size
-   themselves from the channel and column counts, so a taller card was blank
-   space rather than more meter. Columns is the control that changes it. */
-.dash-card .dash-canvas { min-height: 60px; }
 .dash-canvas canvas { display: block; width: 100%; }
 .dash-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
 

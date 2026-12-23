@@ -95,7 +95,12 @@ function crosses(a, b) {
 }
 
 const rec = pathRecorder();
-const canvas = { width: 420, height: 420, style: {}, parentElement: { clientWidth: 380 },
+// A stub stands in for an element, so it carries what an element carries.
+// Without dataset, hostHeight()'s test for a dash canvas threw here and
+// nowhere in a browser - a harness-only failure, which is the trap this
+// file's own comment warns about.
+const canvas = { width: 420, height: 420, style: {}, dataset: {},
+  parentElement: { clientWidth: 380, clientHeight: 380 },
   getContext: () => rec.ctx };
 
 const stubNode = () => ({

@@ -630,7 +630,7 @@ function renderStatus() {
  */
 const DASH_ELEMENTS = {
   meters: {
-    name: "Meter wall", w: 3, h: 2, opts: ["chans", "face", "cols"],
+    name: "Meter wall", w: 6, h: 6, opts: ["chans", "face", "cols"],
     // The one that answers "all 8 channels of the receiver": an explicit
     // channel list, in the order chosen, rather than whatever is loud.
     paint: (now, canvas, o) => {
@@ -646,7 +646,7 @@ const DASH_ELEMENTS = {
     },
   },
   signal: {
-    name: "Signal wall (whatever is live)", w: 6, h: 2, opts: ["bus", "face"],
+    name: "Signal wall (whatever is live)", w: 12, h: 7, opts: ["bus", "face"],
     paint: (now, canvas, o) => {
       const channels = signalChannels(now, o.bus);
       if (!channels.length) {
@@ -658,19 +658,19 @@ const DASH_ELEMENTS = {
     },
   },
   main: {
-    name: "Main Out", w: 2, h: 2, opts: ["face"],
+    name: "Main Out", w: 4, h: 6, opts: ["face"],
     paint: (now, canvas, o) => paintMainVU(now, canvas, o.face || state.meterStyle),
   },
   scope: {
-    name: "Surround scope", w: 2, square: true, opts: [],
+    name: "Surround scope", w: 4, h: 9, square: true, opts: [],
     paint: (now, canvas) => paintSurroundScope(now, dashSurround(now), canvas),
   },
   faces: {
-    name: "Surround meters", w: 2, h: 2, opts: ["face"],
+    name: "Surround meters", w: 4, h: 7, opts: ["face"],
     paint: (now, canvas) => paintSurroundMeters(now, dashSurround(now), canvas),
   },
   eq: {
-    name: "EQ curve", w: 3, h: 2, opts: ["chan"],
+    name: "EQ curve", w: 6, h: 6, opts: ["chan"],
     paint: (now, canvas, o) => {
       const ch = (state.channels || []).find((c) => c.key === o.chan);
       if (!ch) {
@@ -689,7 +689,7 @@ const DASH_ELEMENTS = {
     },
   },
   adi: {
-    name: "ADI-2 status", w: 2, h: 1, opts: [],
+    name: "ADI-2 status", w: 4, h: 5, opts: [],
     /* The field names here were guessed the first time and every row read
      * "-": /api/status.adi carries name, midi_port_in/out, parameter_sets,
      * status_loaded and the two timestamps - not volume or sample rate,
@@ -716,7 +716,7 @@ const DASH_ELEMENTS = {
     },
   },
   note: {
-    name: "Note", w: 2, h: 1, opts: ["text"],
+    name: "Note", w: 4, h: 3, opts: ["text"],
     html: (o) => `<p class="dash-note-body">${esc(o.text || "Double-click Options to write something here.")}</p>`,
   },
 };
@@ -733,9 +733,65 @@ function dashChannels(keys) {
   return list.map((k) => byKey.get(k)).filter(Boolean);
 }
 
+const DASH_COLS = 12;
+const DASH_ROW = 42;   // px per row unit
+const DASH_GAP = 10;
+
 function dashItem(type, over = {}) {
   const spec = DASH_ELEMENTS[type] || {};
-  return { t: type, w: over.w ?? spec.w ?? 2, h: over.h ?? spec.h ?? 2, o: over.o ?? {} };
+  return {
+    t: type,
+    x: over.x ?? 0,
+    y: over.y ?? DASH_UNPLACED,   // the packer flows it into the first gap
+    w: over.w ?? spec.w ?? 4,
+    h: over.h ?? spec.h ?? 5,
+    o: over.o ?? {},
+  };
+}
+
+function dashOverlaps(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/* Resolve overlaps and pull everything upwards, which is what kills the
+ * gaps. The old dash was a flow grid: a short card beside a tall one left
+ * the rest of that row empty, and no amount of reordering fixed it because
+ * the row is as tall as its tallest member. With explicit rows a card can
+ * sit under a short neighbour instead.
+ *
+ * Reading order is the tie-break, so a freshly added card lands at the
+ * bottom and nothing jumps when two cards claim the same cell. */
+const DASH_UNPLACED = 9999;
+
+function dashPack(items) {
+  const order = items.map((it, i) => ({ it, i }))
+    .sort((a, b) => a.it.y - b.it.y || a.it.x - b.it.x || a.i - b.i);
+  const placed = [];
+  const free = (it, x, y) => !placed.some((p) => dashOverlaps(p, { ...it, x, y }));
+  for (const { it } of order) {
+    it.w = Math.min(DASH_COLS, it.w);
+    if (it.y >= DASH_UNPLACED) {
+      /* A card with no position of its own - one just added, or a board
+       * saved before the grid had positions - flows left to right and wraps,
+       * which is what reading order means on a grid. Keeping its x at 0 and
+       * only searching downwards put every such card in one column, so a
+       * fresh board was a single tall stack. */
+      let done = false;
+      for (let y = 0; !done; y++) {
+        for (let x = 0; x <= DASH_COLS - it.w; x++) {
+          if (free(it, x, y)) { it.x = x; it.y = y; done = true; break; }
+        }
+      }
+    } else {
+      it.x = Math.max(0, Math.min(DASH_COLS - it.w, it.x));
+      let y = Math.max(0, it.y);
+      while (!free(it, it.x, y)) y++;
+      while (y > 0 && free(it, it.x, y - 1)) y--;
+      it.y = y;
+    }
+    placed.push(it);
+  }
+  return items;
 }
 
 function normaliseItem(raw) {
@@ -746,10 +802,21 @@ function normaliseItem(raw) {
     return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : dflt;
   };
   const spec = DASH_ELEMENTS[raw.t];
+  // A board saved before the grid had positions carries w on the old six
+  // column scale and an h that never meant anything, so double the one and
+  // take the element's own row count for the other. Without x it is placed
+  // by the packer in reading order, which is how it used to be drawn.
+  const legacy = raw.x === undefined && raw.y === undefined;
   return {
     t: raw.t,
-    w: clamp(raw.w, 1, 6, spec.w ?? 2),
-    h: clamp(raw.h, 1, 6, spec.h ?? 2),
+    x: clamp(raw.x, 0, DASH_COLS - 1, 0),
+    // The ceiling has to be the sentinel itself. normaliseItem runs twice -
+    // once in loadDash and again in dashLayout - and with a ceiling of 999
+    // the second pass turned "not placed yet" into row 999, which reads as
+    // a real position, so every card packed up column 0 in one tall stack.
+    y: clamp(raw.y, 0, DASH_UNPLACED, DASH_UNPLACED),
+    w: clamp(legacy ? Number(raw.w) * 2 : raw.w, 1, DASH_COLS, spec.w ?? 4),
+    h: clamp(legacy ? spec.h : raw.h, 1, 40, spec.h ?? 5),
     o: raw.o && typeof raw.o === "object" ? { ...raw.o } : {},
   };
 }
@@ -779,7 +846,7 @@ function dashBoard() {
  * rendered as a hole: an element removed from a later build would otherwise
  * take the whole page down on the first paint. */
 function dashLayout() {
-  return (dashBoard().items || []).map(normaliseItem).filter(Boolean);
+  return dashPack((dashBoard().items || []).map(normaliseItem).filter(Boolean));
 }
 
 function saveDash() {
@@ -882,16 +949,15 @@ function buildDash(items = dashLayout()) {
       ? `<div class="dash-body">${spec.html(item.o)}</div>`
       : `<div class="dash-canvas"><canvas data-dash="${i}"></canvas></div>`;
     return `<section class="panel dash-card" draggable="false" data-i="${i}" data-t="${esc(item.t)}"` +
-      ` data-span="${item.w}" data-rows="${item.h}"${spec.square ? ' data-square="1"' : ""}>` +
-      `<h2>${esc(title)}${dashSub(item)}</h2>` +
+      `${spec.square ? ' data-square="1"' : ""}` +
+      ` style="--x:${item.x + 1};--y:${item.y + 1};--w:${item.w};--h:${item.h}">` +
+      `<h2 data-dash-grab="1">${esc(title)}${dashSub(item)}</h2>` +
       `<div class="dash-tools">` +
-        `<button class="chip" data-dash-act="left" title="Narrower">&minus;</button>` +
-        `<button class="chip" data-dash-act="right" title="Wider">+</button>` +
-        `<button class="chip" data-dash-act="up" title="Move earlier">&#8592;</button>` +
-        `<button class="chip" data-dash-act="down" title="Move later">&#8594;</button>` +
         (spec.opts.length ? `<button class="chip" data-dash-act="opts">Options</button>` : "") +
         `<button class="chip danger" data-dash-act="remove" title="Remove">&times;</button>` +
-      `</div>${body}</section>`;
+      `</div>${body}` +
+      `<span class="dash-grip" data-dash-resize="1" title="Drag to resize"></span>` +
+      `</section>`;
   }).join("");
 
   for (const canvas of $$("#dash-grid canvas[data-dash]")) {
@@ -1210,6 +1276,99 @@ function readCardOptions() {
 /* One place sets edit mode, because two did and they could disagree: adding
  * an element turned the mode on without moving the button, so the next click
  * on "Edit layout" turned it off while the label still said to turn it on. */
+/* ---- dragging a card about ---------------------------------------------
+ *
+ * The old editor had four buttons per card - narrower, wider, earlier,
+ * later - because the grid was a flow and a card had no position to set.
+ * That is also where the empty bands came from: a flow row is as tall as
+ * its tallest card, so a short card beside the surround scope left the
+ * rest of its row blank and no amount of reordering closed it.
+ *
+ * Cards now carry x, y, w and h, and are dragged by the heading and
+ * resized by the corner. While a drag is running the positions live in
+ * inline styles only and the model is left alone, because buildDash keys
+ * its rebuild on the layout JSON - writing to the model on every pointer
+ * move would re-create every card, and the canvases with them, forty
+ * times a second. The model is written once, on release.
+ */
+let dashDrag = null;
+
+function dashCellWidth(host) {
+  return (host.clientWidth - DASH_GAP * (DASH_COLS - 1)) / DASH_COLS;
+}
+
+function dashApplyPositions(items) {
+  for (const card of $$("#dash-grid .dash-card")) {
+    const item = items[Number(card.dataset.i)];
+    if (!item) continue;
+    card.style.setProperty("--x", item.x + 1);
+    card.style.setProperty("--y", item.y + 1);
+    card.style.setProperty("--w", item.w);
+    card.style.setProperty("--h", item.h);
+  }
+  // A card that changed size has a canvas whose cached parent width is now
+  // wrong, and a canvas sized from a stale width paints at the old size.
+  invalidateWidths();
+}
+
+function wireDashDrag() {
+  const host = $("#dash-grid");
+  if (!host) return;
+
+  host.addEventListener("pointerdown", (event) => {
+    if (document.body.dataset.dashEdit !== "1") return;
+    if (event.button !== 0) return;
+    const card = event.target.closest(".dash-card");
+    if (!card || event.target.closest("[data-dash-act]")) return;
+    const resize = !!event.target.closest("[data-dash-resize]");
+    if (!resize && !event.target.closest("[data-dash-grab]")) return;
+    const items = dashLayout();
+    const i = Number(card.dataset.i);
+    if (!items[i]) return;
+    event.preventDefault();
+    dashDrag = {
+      i, items, card,
+      mode: resize ? "size" : "move",
+      px: event.clientX, py: event.clientY,
+      x0: items[i].x, y0: items[i].y, w0: items[i].w, h0: items[i].h,
+      cell: dashCellWidth(host),
+      moved: false,
+    };
+    card.setPointerCapture(event.pointerId);
+    card.dataset.dragging = "1";
+  });
+
+  host.addEventListener("pointermove", (event) => {
+    if (!dashDrag) return;
+    const d = dashDrag;
+    const dx = Math.round((event.clientX - d.px) / (d.cell + DASH_GAP));
+    const dy = Math.round((event.clientY - d.py) / (DASH_ROW + DASH_GAP));
+    const item = d.items[d.i];
+    const want = d.mode === "move"
+      ? { x: Math.max(0, Math.min(DASH_COLS - item.w, d.x0 + dx)), y: Math.max(0, d.y0 + dy) }
+      : { w: Math.max(2, Math.min(DASH_COLS - item.x, d.w0 + dx)), h: Math.max(2, Math.min(40, d.h0 + dy)) };
+    if (Object.entries(want).every(([k, v]) => item[k] === v)) return;
+    Object.assign(item, want);
+    d.moved = true;
+    dashPack(d.items);
+    dashApplyPositions(d.items);
+  });
+
+  const release = () => {
+    if (!dashDrag) return;
+    const { card, items, moved } = dashDrag;
+    delete card.dataset.dragging;
+    dashDrag = null;
+    if (!moved) return;
+    dashBoard().items = items.map((it) => ({ t: it.t, x: it.x, y: it.y, w: it.w, h: it.h, o: it.o }));
+    saveDash();
+    buildDash();
+    invalidateWidths();
+  };
+  host.addEventListener("pointerup", release);
+  host.addEventListener("pointercancel", release);
+}
+
 function setDashEdit(on) {
   if (on) document.body.dataset.dashEdit = "1";
   else delete document.body.dataset.dashEdit;
@@ -1239,12 +1398,7 @@ function wireDash() {
     if (!item) return;
     const act = button.dataset.dashAct;
     if (act === "remove") board.items.splice(i, 1);
-    else if (act === "left") item.w = Math.max(1, item.w - 1);
-    else if (act === "right") item.w = Math.min(6, item.w + 1);
-    else if (act === "up" && i > 0) board.items.splice(i - 1, 0, board.items.splice(i, 1)[0]);
-    else if (act === "down" && i < board.items.length - 1) {
-      board.items.splice(i + 1, 0, board.items.splice(i, 1)[0]);
-    } else if (act === "opts") { openCardOptions(i); return; }
+    else if (act === "opts") { openCardOptions(i); return; }
     saveDash();
     buildDash();
     // A card that just changed width or height has a parent of a new size,
@@ -3568,7 +3722,7 @@ function paintMainVU(now, canvas, style = state.meterStyle) {
   const rows = Math.ceil(keys.length / cols) || 1;
   const cellW = width / cols;
   const cellH = grid.cellH;
-  const ctx = hidpi(canvas, width, rows * cellH);
+  const ctx = hidpi(canvas, width, hostHeight(canvas, rows * cellH));
   ctx.clearRect(0, 0, width, rows * cellH);
 
   let loudest = null;
@@ -3665,7 +3819,7 @@ function paintSignalVU(now, canvas, channels, style = state.meterStyle, forceCol
   const cellW = forceCols > 0 ? (width - (cols - 1) * gap) / cols : grid.cellW;
   const rows = Math.ceil(cells.length / cols) || 1;
   const height = rows * cellH + (rows - 1) * gap;
-  const ctx = hidpi(canvas, width, height);
+  const ctx = hidpi(canvas, width, hostHeight(canvas, height));
   ctx.clearRect(0, 0, width, height);
 
   cells.forEach((cell, i) => {
@@ -4337,6 +4491,25 @@ function vuBallistic(key, db, now) {
  * the visible set changes, and a strong Map would hold every discarded
  * parent alive for the life of the page. */
 let widthCache = new WeakMap();
+let heightCache = new WeakMap();
+
+/* A dash card has a height of its own, so a painter inside one fills it
+ * rather than computing one. Everywhere else the parent has no height and
+ * the painter's own figure stands - which is why this tests for the dash
+ * attribute rather than for a non-zero clientHeight: .dash-canvas and the
+ * overview panels both have a CSS min-height, so "the parent has a height"
+ * is true in places where it means nothing. */
+function hostHeight(canvas, fallback) {
+  if (canvas.dataset.dash === undefined) return fallback;
+  const parent = canvas.parentElement;
+  if (!parent) return fallback;
+  let h = heightCache.get(parent);
+  if (h === undefined) {
+    h = parent.clientHeight || 0;
+    heightCache.set(parent, h);
+  }
+  return h > 24 ? h : fallback;
+}
 
 function hostWidth(canvas, fallback) {
   const parent = canvas.parentElement;
@@ -4349,7 +4522,7 @@ function hostWidth(canvas, fallback) {
   return w;
 }
 
-function invalidateWidths() { widthCache = new WeakMap(); }
+function invalidateWidths() { widthCache = new WeakMap(); heightCache = new WeakMap(); }
 
 window.addEventListener("resize", () => {
   invalidateWidths();
@@ -4500,7 +4673,8 @@ function paintSurroundScope(now, levels, target) {
   const canvas = target || $("#surround-scope");
   if (!canvas || !canvas.parentElement) return;
   const size = Math.max(200, Math.min(hostWidth(canvas, 320), 420));
-  const ctx = hidpi(canvas, size, size);
+  const fit = Math.min(size, hostHeight(canvas, size));
+  const ctx = hidpi(canvas, fit, fit);
   const cx = size / 2;
   const cy = size / 2;
   const radius = size / 2 - 34;
@@ -4636,7 +4810,7 @@ function paintSurroundMeters(now, levels, target) {
   const { cols, cellW, cellH, gap } = meterGrid(width, levels.length, style);
   const rows = Math.ceil(levels.length / cols) || 1;
   const height = rows * cellH + (rows - 1) * gap;
-  const ctx = hidpi(canvas, width, Math.max(120, height));
+  const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(120, height)));
   ctx.clearRect(0, 0, width, height);
 
   levels.forEach((speaker, i) => {
@@ -6859,6 +7033,7 @@ function wire() {
   });
 
   wireDash();
+  wireDashDrag();
 
   $("#setup-form").addEventListener("submit", saveConfig);
   $("#reload-config").addEventListener("click", loadConfig);
