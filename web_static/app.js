@@ -6721,6 +6721,20 @@ function frame(now) {
     return;
   }
 
+  if (state.view === "rig") {
+    // The screens are the only moving part of this page, and they move at
+    // the meter rate rather than the frame rate.
+    if (now - lastPaintAt >= METER_FRAME_MS) {
+      const t0 = performance.now();
+      lastPaintAt = now;
+      paintRigScreens();
+      notePerfFrame(now, performance.now() - t0);
+    }
+    lastFrameAt = now;
+    requestAnimationFrame(frame);
+    return;
+  }
+
   if (state.view === "eq") {
     const t0 = performance.now();
     if (state.dirty.eq) { paintEQ(); state.dirty.eq = false; }
@@ -7036,7 +7050,10 @@ function rigPortState(slug, port, device, madi) {
     if (port.id === "usb") {
       return { state: "live", why: "the unit is answering SysEx over USB" };
     }
-    const src = String(a.clock_source || a.digital_input || "").toLowerCase();
+    // The selected input is a parameter, not a status field: /api/status.adi
+    // carries ports and timestamps only, so reading a.clock_source here
+    // matched nothing and both sockets stayed unknown.
+    const src = String(adiNamed("Clock Source", 12)?.value ?? "").toLowerCase();
     if (port.id === "spdif-in" && src.includes("spdif")) {
       return { state: "candidate", why: "SPDIF is the selected digital input" };
     }
@@ -7747,6 +7764,197 @@ function rigLedsFor(slug, madi) {
   return fn(madi?.state);
 }
 
+/* The display on the front of the unit, drawn live.
+ *
+ * Both photographs were taken with the screen on, so the Rig page showed a
+ * UFX+ whose meters were frozen on whatever RME's studio was playing when
+ * the shot was taken, and an ADI-2 reading "Main Output 1/2  -4.2  AES
+ * 44.1" for a unit set to something else. A still photograph of a display
+ * is the one part of a product shot that is actively wrong, and it is
+ * wrong in the most convincing way there is: a screen full of plausible
+ * numbers is exactly what a working screen looks like.
+ *
+ * RMEdiy has the real numbers for both - TotalMix's level stream for the
+ * UFX+, the SysEx parameter model for the ADI-2 - so the screen area is
+ * covered with a canvas and painted from them. The rectangles are measured
+ * off each photograph at the zoom it needed, as fractions of the image, so
+ * they hold at any render size.
+ *
+ * A field with no reading behind it is left blank rather than filled with
+ * something plausible, which is the entire reason this exists.
+ */
+const SCREEN_MONO = 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace';
+
+const RIG_SCREENS = {
+  ufx: { x: 0.7529, y: 0.1641, w: 0.0744, h: 0.6110, draw: drawUFXScreen },
+  adi2: { x: 0.6350, y: 0.1651, w: 0.1882, h: 0.6085, draw: drawADI2Screen },
+};
+
+// Canvases to repaint while the Rig page is open. Rebuilt by renderRig,
+// because the cards are rebuilt wholesale and a canvas from the previous
+// render is detached and would be painted into nothing.
+let rigScreens = [];
+
+function paintRigScreens() {
+  for (const { canvas, draw } of rigScreens) {
+    if (!canvas.isConnected) continue;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (w < 4 || h < 4) continue;
+    const ctx = hidpi(canvas, w, h);
+    draw(ctx, w, h);
+  }
+}
+
+// The UFX+'s screen is two meter blocks - inputs above outputs - over a
+// status strip. Ours is the same, fed from the OSC level stream.
+function drawUFXScreen(ctx, w, h) {
+  ctx.fillStyle = "#07090b";
+  ctx.fillRect(0, 0, w, h);
+
+  const strip = Math.max(8, h * 0.12);
+  const blockH = (h - strip) / 2;
+  drawScreenMeters(ctx, 0, 0, w, blockH, screenLevels("in"), "IN");
+  drawScreenMeters(ctx, 0, blockH, w, blockH, screenLevels("out"), "OUT");
+
+  const t = state.status?.totalmix;
+  ctx.fillStyle = "#c9ced6";
+  ctx.fillRect(0, h - strip, w, strip);
+  ctx.fillStyle = "#13161a";
+  ctx.font = `${Math.max(6, strip * 0.62)}px ${SCREEN_MONO}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  const bits = [];
+  if (t?.reported?.dsp !== undefined) bits.push(`DSP ${t.reported.dsp}%`);
+  if (t?.online !== undefined) bits.push(t.online ? "OSC" : "OFFLINE");
+  ctx.fillText(bits.join("  "), 3, h - strip / 2);
+}
+
+// The first 32 of a bus, in index order, stopping at the first gap. The
+// hardware screen shows a fixed set of blocks; this shows what is there.
+function screenLevels(bus) {
+  const out = [];
+  for (let i = 0; i < 32; i++) {
+    const v = state.meters?.[`${bus}/${i}`];
+    if (v === undefined) break;
+    out.push(v);
+  }
+  return out;
+}
+
+function drawScreenMeters(ctx, x, y, w, h, levels, label) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  const head = Math.max(5, h * 0.18);
+  ctx.fillStyle = "#6f7782";
+  ctx.font = `${Math.max(5, head * 0.78)}px ${SCREEN_MONO}`;
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  ctx.fillText(label, x + 2, y + 1);
+  if (levels.length) {
+    const floor = signalFloor();
+    const top = y + head;
+    const barH = Math.max(2, h - head - 2);
+    const gap = levels.length > 24 ? 0 : 1;
+    const barW = Math.max(1, (w - 4) / levels.length - gap);
+    levels.forEach((db, i) => {
+      const frac = Math.max(0, Math.min(1, (db - floor) / (MAX_DB - floor)));
+      const bh = frac * barH;
+      ctx.fillStyle = db >= -0.5 ? "#ff5050" : db >= -6 ? "#ffd24d" : "#4ddc6a";
+      ctx.fillRect(x + 2 + i * (barW + gap), top + barH - bh, barW, bh);
+    });
+  }
+  ctx.restore();
+}
+
+/* The ADI-2 reports no levels over SysEx, so its screen carries what it
+ * does report. Note that these come from the parameter model and not from
+ * /api/status.adi, which holds the port numbers and the timestamps and no
+ * audio settings at all - a mistake already made once on the dashboard
+ * card, where every row read "-". */
+function drawADI2Screen(ctx, w, h) {
+  ctx.fillStyle = "#07090b";
+  ctx.fillRect(0, 0, w, h);
+  const a = state.status?.adi;
+  const strip = Math.max(9, h * 0.16);
+
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  ctx.fillStyle = a?.status_loaded ? "#e8eef6" : "#6f7782";
+  ctx.font = `${Math.max(7, h * 0.14)}px ${SCREEN_MONO}`;
+  // Centred on the panel, and the panel is narrow: at h*0.15 the title ran
+  // off both edges of the ADI-2's screen.
+  ctx.fillText(a?.status_loaded ? "Main Output 1/2" : "no reply", w / 2, h * 0.15);
+
+  const rows = adi2ScreenRows();
+  ctx.font = `${Math.max(6, h * 0.13)}px ${SCREEN_MONO}`;
+  rows.slice(0, 3).forEach(([k, v], i) => {
+    const y = h * 0.38 + i * h * 0.18;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#6f7782";
+    ctx.fillText(k, 5, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#79d7e4";
+    ctx.fillText(v, w - 5, y);
+  });
+
+  ctx.fillStyle = "#c9ced6";
+  ctx.fillRect(0, h - strip, w, strip);
+  ctx.fillStyle = "#13161a";
+  ctx.textAlign = "left";
+  ctx.font = `${Math.max(6, strip * 0.58)}px ${SCREEN_MONO}`;
+  ctx.fillText(a?.name || "ADI-2", 5, h - strip / 2);
+}
+
+/* A parameter by name, in display units, resolving an enum to its label.
+ *
+ * The enum part is not cosmetic. Sample Rate came out as "1" on the first
+ * pass, which is the index of "48 kHz" in its options list - a number that
+ * looks like a reading and is not one. Anything with options has to be
+ * read through them.
+ *
+ * Returns null rather than 0 when the parameter is absent, because 0 is a
+ * real volume. An address is optional, for the parameters that exist on
+ * several - Volume is on 3, 6 and 9, one per output, and the screen wants
+ * the main one rather than whichever comes first out of an object. */
+function adiNamed(name, address) {
+  const model = state.adiModel;
+  if (!model) return null;
+  const lists = address === undefined
+    ? Object.values(model.params || {})
+    : [model.params?.[String(address)] || []];
+  for (const list of lists) {
+    const meta = list.find((m) => m.name === name);
+    if (!meta) continue;
+    const v = displayValue(meta);
+    if (v === undefined || v === null) continue;
+    if (meta.options) {
+      const label = meta.options[Math.round(v)];
+      if (label === undefined) continue;
+      return { value: label, unit: "" };
+    }
+    return { value: v, unit: meta.unit || "" };
+  }
+  return null;
+}
+
+function adi2ScreenRows() {
+  const rows = [];
+  for (const [label, name, address] of [
+    // Address 3 is the main output; 6 and 9 are the two phones outputs,
+    // and all three carry a parameter called Volume.
+    ["VOL", "Volume", 3],
+    ["CLK", "Clock Source", 12],
+    ["RATE", "Sample Rate", 12],
+  ]) {
+    const got = adiNamed(name, address);
+    if (got) rows.push([label, `${got.value}${got.unit ? ` ${got.unit}` : ""}`]);
+  }
+  return rows;
+}
+
 function rigPanel(photo, face, device, madi) {
   const frame = document.createElement("div");
   frame.className = "rig-frame";
@@ -7785,6 +7993,22 @@ function rigPanel(photo, face, device, madi) {
       lamp.title = l.why;
       frame.append(lamp);
     }
+  }
+
+  /* The screen is live whether or not Show connections is on. It is not
+   * an overlay explaining the photograph; it is the photograph's one
+   * actively misleading part replaced by the real thing. */
+  const screen = face === "front" ? RIG_SCREENS[photo.slug] : null;
+  if (screen) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "rig-screen";
+    canvas.style.left = `${screen.x * 100}%`;
+    canvas.style.top = `${screen.y * 100}%`;
+    canvas.style.width = `${screen.w * 100}%`;
+    canvas.style.height = `${screen.h * 100}%`;
+    canvas.title = "live, from the device - not the photograph";
+    frame.append(canvas);
+    rigScreens.push({ canvas, draw: screen.draw });
   }
 
   // Markers belong on the rear only - the sockets are not on the front -
@@ -8103,6 +8327,9 @@ function rigAgo(iso) {
 }
 
 function renderRig() {
+  // The cards are rebuilt wholesale, so a canvas from the previous render
+  // is detached; painting into it is painting into nothing.
+  rigScreens = [];
   const host = $("#rig-chain");
   if (!host) return;
   const devices = state.devices || [];

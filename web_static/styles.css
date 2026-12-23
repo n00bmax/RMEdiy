@@ -2282,3 +2282,11 @@ body[data-embed="1"] main { padding: 8px; }
 .rig-node header { align-items: center; row-gap: 6px; }
 .rig-node header h3 { flex: 0 0 auto; }
 .rig-node header .hint { flex: 0 0 auto; }
+
+/* The live screen sits exactly over the photograph's own display. */
+.rig-screen {
+  position: absolute;
+  display: block;
+  border-radius: 1px;
+  pointer-events: auto;
+}
