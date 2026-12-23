@@ -117,6 +117,12 @@ type TotalMixService struct {
 	// can flush at 20 Hz, but neither sets the pace - TotalMix does, and
 	// nothing at this end can raise it.
 	levelMessages atomic.Uint64
+	// messages counts every inbound OSC message, level or not. Without it
+	// a stall in the level stream cannot be told apart from a stall in the
+	// whole feed: TotalMix goes quiet on /level for about two seconds at a
+	// time, and the question of whether it is busy sending something else
+	// during that window has no answer from the level counter alone.
+	messages atomic.Uint64
 
 	// controlsDropped counts addresses refused because the mirror is full.
 	// Anything above zero means either a genuinely enormous device or
@@ -414,6 +420,7 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		"restored":         restored,
 		"parse_errors":     oscParseFailures.Load(),
 		"level_messages":   s.levelMessages.Load(),
+		"messages":         s.messages.Load(),
 		"controls":         controlCount,
 		"controls_dropped": s.controlsDropped.Load(),
 		"host":             s.cfg.Host,
@@ -806,6 +813,7 @@ func (s *TotalMixService) listen() {
 // ring, tagged with what RMEdiy made of it. An address that lands as
 // "unmatched" is either noise or an address this build does not know yet.
 func (s *TotalMixService) recordOSC(address string, args []interface{}) {
+	s.messages.Add(1)
 	matched := s.applyOSC(address, args)
 	s.rememberControl(address, args, matched)
 	// Meters would fill the ring in a second and push everything useful out,
