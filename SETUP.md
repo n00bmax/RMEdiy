@@ -771,6 +771,28 @@ ADI-8 QS **replaces** its eight channels rather than adding them. Eight of
 the 6432's AES inputs do not reach the UFX+. Pick the block you are not
 using - see the ID table below.
 
+### What the wrong way round looks like
+
+Worth knowing because the symptom does not point at the cabling. Cabled
+`UFX+ -> ADI-8 QS -> ADI-6432 -> UFX+`, with everything powered, locked and
+set correctly:
+
+- MADI **audio** arrives at the UFX+ perfectly well, because what the UFX+
+  receives is the ADI-6432's own AES inputs. That stream is produced by the
+  6432 whatever reaches its MADI input, so healthy meters say nothing about
+  whether the rest of the line is working.
+- **Nothing answers a MIDI remote request.** Not the ADI-8 QS, which is
+  behind a unit that does not pass MADI through and never forwards MIDI
+  from MADI to MADI; and not the ADI-6432 either, whose requests have to
+  cross the ADI-8 QS to reach it.
+- The ADI-8 QS's eight analog inputs never reach the UFX+, for the same
+  reason its replies do not.
+
+Measured on this rig: a 29 second sweep of all four UFX+ MIDI ports, every
+model id and every device id, found nothing at all - while the ADI-2 on its
+own port answered normally, so host MIDI was fine. Before the ADI-8 QS was
+added, the same sweep found the ADI-6432 on Port 3 every time.
+
 Turning the ring the other way round, with the ADI-8 QS between the UFX+ and
 the 6432, gives you the opposite: its DA converters play from TotalMix, but
 its AD lands on the 6432's AES outputs instead of going back to the UFX+,
