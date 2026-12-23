@@ -172,7 +172,7 @@ const context = vm.createContext(sandbox);
 const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC_PRESETS",
   "BALLISTIC_DEFAULTS", "loadMeterOpts", "saveMeterOpts", "METER_OPTS_KEY",
   "checkBuild", "assetVersion", "BUILD_KEY",
-  "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
+  "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch"];
 const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
 
@@ -380,6 +380,35 @@ if (fire("opt-reset", "click")) {
   if (reloads !== 2) fail("checkBuild ignored a second, different build");
 
   if (!session.get(app.BUILD_KEY)) fail("checkBuild did not record the build it reloaded for");
+}
+
+/* ------------------------------------------------- EQ: pending beats shadow */
+/* The ADI-2 does not echo a parameter it was told to change, so the shadow
+ * holds the old value until our own write lands. paintEQ rebuilds the curve
+ * from displayValue on every frame of a drag, so without this the handle
+ * snapped back to the device's last word between frames and fought you. */
+{
+  const meta = { address: 4, index: 11, scale: 1 };
+  app.state.adiStatus = { 4: { 11: 1000 } };
+  app.state.pending.clear();
+
+  if (app.displayValue(meta) !== 1000) {
+    fail(`with nothing pending, displayValue should read the shadow (got ${app.displayValue(meta)})`);
+  }
+  app.state.pending.set("4.11", 2500);
+  if (app.displayValue(meta) !== 2500) {
+    fail(`a pending write must win over the shadow (got ${app.displayValue(meta)})`);
+  }
+  app.state.pending.delete("4.11");
+  if (app.displayValue(meta) !== 1000) {
+    fail("once the write clears, displayValue must go back to the shadow");
+  }
+  // A write with no single numeric value must not mask the shadow.
+  app.state.pending.set("4.11", undefined);
+  if (app.displayValue(meta) !== 1000) {
+    fail("a valueless pending write should not hide the shadow");
+  }
+  app.state.pending.clear();
 }
 
 /* --------------------------------------------- the surround speaker patch */

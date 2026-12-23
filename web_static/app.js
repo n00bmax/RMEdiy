@@ -134,7 +134,11 @@ const state = {
   fps: 0,
   lastMeterAt: 0,
   dirty: { strips: true, bridge: true, eq: true, adi: true, overview: true },
-  pending: new Set(),
+  /* key -> the value we optimistically wrote, or undefined for a write
+     whose value is not a single number. A Set would do for "is a write in
+     flight", but the value is what lets a repaint show what you just did
+     rather than what the device last told us. */
+  pending: new Map(),
   identity: null,
   canWrite: true,
   madi: null,
@@ -210,7 +214,7 @@ async function post(path, payload, label) {
  * value wins, so a fader drag does not become a hundred HTTP calls. */
 const writeTimers = new Map();
 function queueWrite(key, path, payload, label, delay = 40) {
-  state.pending.add(key);
+  state.pending.set(key, typeof payload?.value === "number" ? payload.value : undefined);
   clearTimeout(writeTimers.get(key));
   writeTimers.set(key, setTimeout(async () => {
     writeTimers.delete(key);
@@ -806,6 +810,16 @@ function rawValue(address, index) {
 }
 
 function displayValue(meta) {
+  /* A write in flight wins over the shadow.
+   *
+   * The ADI-2 does not echo a parameter it was told to change, so the shadow
+   * only moves once our own write has been sent and acknowledged. Until then
+   * it still holds the old value - and paintEQ rebuilds the curve from here
+   * on every frame of a drag. So dragging a handle used to fight you: the
+   * write was queued with a 60 ms debounce, and in the meantime each repaint
+   * put the handle back where the device last said it was. */
+  const pendingValue = state.pending.get(`${meta.address}.${meta.index}`);
+  if (pendingValue !== undefined) return pendingValue;
   const raw = rawValue(meta.address, meta.index);
   if (raw === undefined || raw === null) return undefined;
   return meta.scale ? raw / meta.scale : raw;
@@ -860,6 +874,28 @@ function buildADIGroups() {
     ? `address ${section.address} // ${params.length} parameters${section.eq_left ? ` // eq ${section.eq_left}/${section.eq_right}` : ""}`
     : "";
   updateADIValues();
+}
+
+/* Show a value on its registered control straight away.
+ *
+ * updateADIValues() refreshes every control from the device shadow, but it
+ * deliberately skips anything with a write in flight so feedback cannot
+ * clobber what you are dragging - and a drag is exactly that state. So
+ * dragging an EQ handle moved the curve, queued the write, and left the
+ * band's own gain and freq boxes reading their old values until the write
+ * landed and the next status frame arrived. The graph and the table
+ * disagreed for as long as you kept dragging, which reads as the table being
+ * dead rather than merely behind.
+ *
+ * The curve is already updated optimistically from the drag. This does the
+ * same for the numbers beside it, so both halves of the page tell the same
+ * story at the same time. */
+function showADIValue(meta, value) {
+  const control = adiControls.get(`${meta.address}.${meta.index}`);
+  if (!control) return;
+  control.readout.textContent = formatValue(meta, value);
+  // Never fight the control the user is actually holding.
+  if (document.activeElement !== control.input) control.input.value = String(value);
 }
 
 function updateADIValues() {
@@ -1234,15 +1270,24 @@ function wireEQDrag() {
     const hz = Math.round(xToHz(event.clientX - rect.left, active.size.w));
     const db = Math.round(yToDB(event.clientY - rect.top, active.size.h) * 2) / 2;
     const { roles } = active.band;
-    active.band.freq = hz;
-    active.band.gain = db;
+    // Only move what there is a parameter for, and only as far as that
+    // parameter goes. Setting band.freq/gain unconditionally moved the handle
+    // for a band that has no such control, and moved it past limits the
+    // device would clamp - either way the curve showed something that was
+    // never going to be true.
     if (roles.freq) {
+      const value = clamp(hz, roles.freq.min, roles.freq.max);
+      active.band.freq = value;
+      showADIValue(roles.freq, value);
       queueWrite(`${roles.freq.address}.${roles.freq.index}`, "/api/adi/value",
-        { address: roles.freq.address, index: roles.freq.index, value: clamp(hz, roles.freq.min, roles.freq.max) }, "Freq", 60);
+        { address: roles.freq.address, index: roles.freq.index, value }, "Freq", 60);
     }
     if (roles.gain) {
+      const value = clamp(db, roles.gain.min, roles.gain.max);
+      active.band.gain = value;
+      showADIValue(roles.gain, value);
       queueWrite(`${roles.gain.address}.${roles.gain.index}`, "/api/adi/value",
-        { address: roles.gain.address, index: roles.gain.index, value: clamp(db, roles.gain.min, roles.gain.max) }, "Gain", 60);
+        { address: roles.gain.address, index: roles.gain.index, value }, "Gain", 60);
     }
     state.dirty.eq = true;
   });
