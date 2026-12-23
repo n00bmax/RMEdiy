@@ -21,6 +21,13 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # macOS arm64 is the one runner GitHub regularly cannot supply: the job is
+    # cancelled before it starts with "not acquired by Runner of type hosted",
+    # which is capacity rather than anything wrong with the code. Linux and
+    # Windows are the gates; a macOS run that never happened must not read as
+    # a failure. The release workflow does NOT do this - a release missing its
+    # macOS binaries should fail loudly.
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     steps:
       - uses: actions/checkout@v7
 
