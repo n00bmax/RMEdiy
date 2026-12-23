@@ -851,14 +851,18 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
   box-shadow: 0 0 0 1px var(--line) inset;
   overflow: hidden;
 }
-/* Zone ticks drawn behind the bar, so the scale is readable even at rest. */
+/* Zone ticks, so the scale is readable even at rest. They have to be given
+ * a stacking order to be behind: a ::after paints above the track's own
+ * children, so without this the ticks fall across the bar every 10% and the
+ * ladder reads as segmented - which is exactly the discrete look the
+ * continuous face was meant to replace. */
 .lvl-track::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
   background: repeating-linear-gradient(90deg,
     transparent 0 calc(10% - 1px), color-mix(in srgb, var(--line-hot) 70%, transparent) calc(10% - 1px) 10%);
 }
 .lvl-bar {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%; z-index: 1;
   background: linear-gradient(90deg,
     var(--meter-low) 0%, var(--meter-low) 55%,
     var(--meter-mid) 74%, var(--meter-high) 90%, var(--meter-clip) 100%);
@@ -1419,7 +1423,11 @@ body[data-readonly="1"] .sync-row button {
 .ctl-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
 
 /* The dash: panels the user picks, laid out on one page. */
+/* Cards take their natural height. Stretched to the row, a one-line Main
+ * Out meter beside the square scope became a mostly empty bordered box
+ * 300px taller than its contents - the same waste the overview had. */
 .dash-grid {
+  align-items: start;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
@@ -1432,7 +1440,10 @@ body[data-readonly="1"] .sync-row button {
 @media (max-width: 1100px) { .dash-card { grid-column: span 6 !important; } }
 /* A canvas with no height collapses, and one sized from a zero-width parent
    paints nothing - which looks exactly like a meter that has stopped. */
-.dash-canvas { min-height: 120px; }
+/* No floor on a canvas card. The painter sizes its own canvas from the
+   face and the orientation, and a min-height here only reserves space the
+   meter does not use - which is the empty box the overview already had. */
+.dash-canvas { min-height: 0; }
 .dash-card[data-square="1"] .dash-canvas { min-height: 320px; }
 .dash-canvas canvas { display: block; width: 100%; }
 .dash-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }

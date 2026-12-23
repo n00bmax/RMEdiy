@@ -1826,8 +1826,13 @@ function drawEQCurve(canvas, bands, opts = {}) {
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cssH - 12); ctx.stroke();
     ctx.globalAlpha = 1;
     if (!compact) {
+      // A centred label at the first or last decade hangs half off the
+      // canvas and is clipped, so 20 reads "0" and 20k reads "2". Anchor
+      // the edges inward instead of centring them.
+      const label = formatHz(hz);
+      const half = ctx.measureText(label).width / 2;
       ctx.textAlign = "center";
-      ctx.fillText(formatHz(hz), x, cssH - 2);
+      ctx.fillText(label, Math.min(Math.max(x, half + 1), cssW - half - 1), cssH - 2);
     }
   }
   for (let db = -12; db <= 12; db += 3) {
@@ -2769,13 +2774,16 @@ function paintMainVU(now, canvas, style = state.meterStyle) {
   const keys = mainOutKeys();
   const labels = ["L", "R"];
   const width = Math.max(220, hostWidth(canvas, 260));
-  // A Dorrough is a wide strip, so the pair stacks instead of sitting
-  // side by side.
-  const dorrough = style === "dorrough";
-  const cols = dorrough ? 1 : Math.max(1, keys.length);
+  /* meterGrid is the one cell calculator, and this wall used to carry its
+   * own numbers instead - a flat 90px floor whatever the face, which for a
+   * horizontal digital bar is 20px of meter in a 149px cell. That is where
+   * the empty space under Main Out came from. A Dorrough is a wide strip,
+   * so the pair stacks rather than sitting side by side. */
+  const grid = meterGrid(width, keys.length, style);
+  const cols = style === "dorrough" ? 1 : Math.max(1, Math.min(keys.length, grid.cols));
   const rows = Math.ceil(keys.length / cols) || 1;
   const cellW = width / cols;
-  const cellH = dorrough ? 62 : Math.max(90, cellW * 0.62);
+  const cellH = grid.cellH;
   const ctx = hidpi(canvas, width, rows * cellH);
   ctx.clearRect(0, 0, width, rows * cellH);
 

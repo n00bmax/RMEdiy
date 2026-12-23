@@ -41,7 +41,7 @@ const clickFace = (face) => `(() => {
  * first. The options are the point of several of them - the same view with a
  * different face is a different picture. */
 const SHOTS = [
-  { file: "console-overview.png", view: "overview", opts: { style: "digital" }, w: 1600, h: 1000 },
+  { file: "console-overview.png", view: "overview", opts: {}, w: 1600, h: 1000 },
   { file: "console-mixer.png", view: "mixer", opts: {}, w: 1600, h: 900 },
   {
     file: "console-submix.png", view: "mixer", opts: {}, w: 1600, h: 900,
@@ -73,9 +73,30 @@ const SHOTS = [
   /* The meter face is state.meterStyle, held in memory rather than in
    * localStorage, so it cannot be seeded - the button has to be clicked. */
   { file: "console-meters-vu.png", view: "overview", opts: {}, w: 1600, h: 1100,
-    action: clickFace("analogue") },
+    face: "analogue", action: clickFace("analogue") },
   { file: "console-meters-dorrough.png", view: "overview", opts: {}, w: 1600, h: 1100,
-    action: clickFace("dorrough") },
+    face: "dorrough", action: clickFace("dorrough") },
+  { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000 },
+  /* The editor is per channel, so the shot picks an output: it is the only
+   * bus that carries a room EQ, which is the half of the sheet a picture of
+   * an input would not show at all. */
+  { file: "console-channel.png", view: "mixer", opts: {}, w: 1600, h: 1100,
+    action: `(() => {
+      const s = [...document.querySelectorAll('.strip[data-bus="output"]')]
+        .find((x) => x.querySelector(".strip-edit"));
+      if (!s) return "no output strip";
+      s.querySelector(".strip-edit").click();
+      return s.querySelector(".strip-name")?.textContent ?? "opened";
+    })()` },
+  { file: "console-device.png", view: "device", opts: {}, w: 1600, h: 1100,
+    action: `(() => {
+      const d = [...document.querySelectorAll("#device-rail [data-device]")]
+        .find((x) => /ufx|fireface|totalmix/i.test(x.textContent));
+      if (!d) return "no totalmix device in the rail";
+      d.click();
+      return d.textContent.trim().slice(0, 40);
+    })()` },
+  { file: "console-adi.png", view: "adi", opts: {}, w: 1600, h: 1100 },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -151,9 +172,20 @@ async function main() {
       expression: `(() => {
         const cur = JSON.parse(localStorage.getItem("rmediy.meterOpts") || "{}");
         localStorage.setItem("rmediy.meterOpts", JSON.stringify({ ...cur, ...${JSON.stringify(shot.opts)} }));
+        // The face is its own key, not part of meterOpts, and it persists -
+        // so clicking VU for one shot left every later shot on VU, and the
+        // dash came out showing a Dorrough wall. Set it for every shot.
+        localStorage.setItem("rmediy.meterStyle", ${JSON.stringify(shot.face || "digital")});
       })()`,
     });
-    await cdp.send("Page.navigate", { url: `${BASE}/#${shot.view}` });
+    /* A Page.navigate whose URL differs only in the fragment is a
+     * same-document navigation: the view changes, because app.js routes on
+     * hashchange, but boot() never runs again - so the settings written
+     * above are never read, and every shot after the first kept whichever
+     * meter face the run had last clicked. The query makes each shot a
+     * different document, so it is a real load. A Page.reload instead
+     * raced the navigate and reloaded the URL before it. */
+    await cdp.send("Page.navigate", { url: `${BASE}/?shot=${shot.file}#${shot.view}` });
     // Long enough for the websocket to connect, the dump to land and the
     // ballistics to settle: a meter caught mid-attack reads as a bug.
     await sleep(6000);

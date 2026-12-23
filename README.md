@@ -26,7 +26,7 @@ MIDI embedded in the MADI stream.
 ### More of the console
 
 <details>
-<summary>Mixer, submixes, meter faces and the surround scope</summary>
+<summary>Mixer, channel strips, submixes, meter faces, the surround scope and the dash</summary>
 
 **The mixer is TotalMix's three rows** — hardware in, software playback,
 hardware out — each scrolling sideways rather than wrapping, with one shared
@@ -59,6 +59,38 @@ and cannot knot however lopsided the mix is. The LFE carries a band rather
 than a full-range mix, so it gets its own display trim.
 
 ![The surround scope](./docs/img/console-surround.png)
+
+Which output is which speaker is a setting, not a guess. The defaults suit
+a conventional bed, and the patch sheet reassigns any of them.
+
+![The surround patch sheet](./docs/img/console-surround-patch.png)
+
+**Every channel's processing**, from the chip in a strip's header: three EQ
+bands over a live curve, a low cut, a compressor and expander, auto level,
+and on an output the nine-band room EQ. Nothing is hard-coded - a control
+TotalMix has not published for that channel is not drawn, so a playback
+strip shows the handful it really has instead of a page of disabled boxes.
+
+![A channel's EQ, dynamics and room EQ](./docs/img/console-channel.png)
+
+**A dashboard you lay out yourself.** Pick the panels; the layout goes in
+the URL as well as in the browser, so `?panels=scope,faces&embed=1` is a
+Home Assistant Webpage card showing the real meters at 60 fps rather than
+entity states crawling through the recorder.
+
+![The dash](./docs/img/console-dash.png)
+
+**The mixer's own controls**, per device: the control room with dim, mono,
+speaker B and talkback, the monitoring assignments, the fader, mute and solo
+groups, the reverb and echo, the eight snapshots and DURec.
+
+![The device page](./docs/img/console-device.png)
+
+**Every ADI-2 parameter**, generated from the device's own model rather than
+a bundled copy, with the real display scaling - so a volume reads -14.5 dB
+and not -145.
+
+![The ADI-2 page](./docs/img/console-adi.png)
 
 </details>
 
