@@ -126,7 +126,7 @@ const state = {
   hideIdle: true,
   search: "",
   hideSilent: false,
-  adiSection: 3,
+  adiSection: "all",
   eqChannel: 3,
   eqSide: "left",
   retry: 0,
@@ -509,7 +509,6 @@ function handleFrame(frame) {
       state.adiStatus = frame.data || {};
       state.dirty.adi = true;
       state.dirty.eq = true;
-      if (state.view === "adi") updateADIValues();
       break;
     case "meters":
       state.meters = frame.data || {};
@@ -829,13 +828,17 @@ function buildADISections() {
   const model = state.adiModel;
   if (!model) return;
   const host = $("#adi-section");
-  host.innerHTML = model.sections
-    .filter((s) => s.kind !== "eq")
-    .map((s) => `<button data-address="${s.address}"${s.address === state.adiSection ? ' class="is-active"' : ""}>${esc(s.name)}</button>`)
+  // "All" first and default. Comparing Line Out with Phones meant switching
+  // tabs and remembering, on a page that was four-fifths empty space.
+  const tabs = [{ address: "all", name: "All" }]
+    .concat(model.sections.filter((s) => s.kind !== "eq"));
+  host.innerHTML = tabs
+    .map((s) => `<button data-address="${s.address}"${String(s.address) === String(state.adiSection) ? ' class="is-active"' : ""}>${esc(s.name)}</button>`)
     .join("");
   for (const button of $$("#adi-section button")) {
     button.addEventListener("click", () => {
-      state.adiSection = Number(button.dataset.address);
+      const value = button.dataset.address;
+      state.adiSection = value === "all" ? "all" : Number(value);
       buildADISections();
       buildADIGroups();
     });
@@ -846,34 +849,107 @@ function buildADIGroups() {
   const model = state.adiModel;
   const host = $("#adi-groups");
   host.innerHTML = "";
+  adiCurves.length = 0;
   if (!model) return;
 
-  const params = model.params[String(state.adiSection)] || [];
-  const section = model.sections.find((s) => s.address === state.adiSection);
+  const showAll = String(state.adiSection) === "all";
+  const sections = showAll
+    ? model.sections.filter((s) => s.kind !== "eq")
+    : model.sections.filter((s) => s.address === state.adiSection);
+
+  host.dataset.layout = showAll ? "all" : "one";
+
+  let shown = 0;
+  for (const section of sections) {
+    const params = model.params[String(section.address)] || [];
+    shown += params.length;
+    host.append(buildADISectionPanel(section, params, showAll));
+  }
+
+  $("#adi-hint").textContent = showAll
+    ? `${sections.length} sections // ${shown} parameters`
+    : (() => {
+        const s = sections[0];
+        return s
+          ? `address ${s.address} // ${shown} parameters${s.eq_left ? ` // eq ${s.eq_left}/${s.eq_right}` : ""}`
+          : "";
+      })();
+
+  updateADIValues();
+  paintADICurves();
+}
+
+/* One device section as a panel: its EQ curve, then its controls by group.
+ *
+ * The curve comes first because it is the only part you read rather than
+ * operate, and because a section with a flat EQ and one with a 12 dB dip
+ * should not look identical until you go hunting on another page. */
+function buildADISectionPanel(section, params, compact) {
+  const panel = document.createElement("section");
+  panel.className = "adi-panel";
+  panel.dataset.address = String(section.address);
+
+  const head = document.createElement("header");
+  head.className = "adi-panel-head";
+  const title = document.createElement("h2");
+  title.textContent = section.name;
+  head.append(title);
+  if (section.eq_left) {
+    const jump = document.createElement("button");
+    jump.type = "button";
+    jump.className = "chip";
+    jump.textContent = "EQ";
+    jump.title = `Open the EQ page on ${section.name}`;
+    jump.addEventListener("click", () => {
+      state.eqChannel = section.address;
+      switchView("eq");
+      buildEQControls();
+      state.dirty.eq = true;
+    });
+    head.append(jump);
+  }
+  panel.append(head);
+
+  if (section.eq_left) {
+    const wrap = document.createElement("div");
+    wrap.className = "adi-curve";
+    const canvas = document.createElement("canvas");
+    wrap.append(canvas);
+    panel.append(wrap);
+    // Painted after layout: a canvas sized from a parent that has not been
+    // laid out yet comes out at nothing, which looks like a broken EQ.
+    adiCurves.push({ canvas, address: section.eq_left, compact: true });
+  }
+
   const groups = new Map();
   for (const meta of params) {
     if (!groups.has(meta.group)) groups.set(meta.group, []);
     groups.get(meta.group).push(meta);
   }
-
   for (const [name, metas] of groups) {
-    const panel = document.createElement("section");
-    panel.className = "group";
-    const heading = document.createElement("h2");
+    const group = document.createElement("div");
+    group.className = "adi-group";
+    const heading = document.createElement("h3");
     heading.textContent = name;
-    panel.append(heading);
+    group.append(heading);
     for (const meta of metas) {
       const control = buildControl(meta);
       adiControls.set(`${meta.address}.${meta.index}`, control);
-      panel.append(control.row);
+      group.append(control.row);
     }
-    host.append(panel);
+    panel.append(group);
   }
+  if (compact) panel.dataset.compact = "1";
+  return panel;
+}
 
-  $("#adi-hint").textContent = section
-    ? `address ${section.address} // ${params.length} parameters${section.eq_left ? ` // eq ${section.eq_left}/${section.eq_right}` : ""}`
-    : "";
-  updateADIValues();
+// Canvases to repaint when the ADI view is visible or the theme changes.
+const adiCurves = [];
+
+function paintADICurves() {
+  for (const { canvas, address, compact } of adiCurves) {
+    drawEQCurve(canvas, address, { height: compact ? 88 : 180, compact });
+  }
 }
 
 /* Show a value on its registered control straight away.
@@ -1047,11 +1123,25 @@ function eqAddress() {
 }
 
 function paintEQ() {
-  const canvas = $("#eq-curve");
-  const address = eqAddress();
+  drawEQCurve($("#eq-curve"), eqAddress(), { height: 320 });
+}
+
+/* Draw an EQ response onto any canvas.
+ *
+ * Factored out of paintEQ so a section can carry its own curve. The ADI-2's
+ * EQ used to live on a page of its own, which meant the only way to see what
+ * the Line Out EQ was doing was to leave the page showing the Line Out. The
+ * curve is the one part of an EQ you read at a glance, so it belongs beside
+ * the controls it describes.
+ *
+ * compact drops the grid labels and the per-band traces: at 90px there is no
+ * room for them, and the shape is the whole point at that size. */
+function drawEQCurve(canvas, address, opts = {}) {
+  if (!canvas) return;
+  const compact = Boolean(opts.compact);
   const dpr = window.devicePixelRatio || 1;
-  const cssW = canvas.parentElement.clientWidth - 16;
-  const cssH = 320;
+  const cssW = Math.max(80, (opts.width ?? canvas.parentElement.clientWidth) - (compact ? 2 : 16));
+  const cssH = opts.height ?? 320;
   if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
@@ -1073,15 +1163,17 @@ function paintEQ() {
     ctx.globalAlpha = hz === 100 || hz === 1000 || hz === 10000 ? 0.75 : 0.35;
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cssH - 12); ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.textAlign = "center";
-    ctx.fillText(formatHz(hz), x, cssH - 2);
+    if (!compact) {
+      ctx.textAlign = "center";
+      ctx.fillText(formatHz(hz), x, cssH - 2);
+    }
   }
   for (let db = -12; db <= 12; db += 3) {
     const y = dbToY(db, cssH);
     ctx.globalAlpha = db === 0 ? 0.8 : 0.3;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cssW, y); ctx.stroke();
     ctx.globalAlpha = 1;
-    if (db !== 0) {
+    if (db !== 0 && !compact) {
       ctx.textAlign = "left";
       ctx.fillText(String(db), 3, y - 2);
     }
@@ -1114,6 +1206,7 @@ function paintEQ() {
       const y = dbToY(db, cssH);
       p === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
+    if (compact) return;
     ctx.strokeStyle = bandColour(i, colour);
     ctx.globalAlpha = 0.45;
     ctx.lineWidth = 1;
@@ -1135,8 +1228,8 @@ function paintEQ() {
   ctx.stroke();
   ctx.shadowBlur = 0;
 
-  // Draggable handles.
-  bands.forEach((band, i) => {
+  // Draggable handles. A compact curve is a readout, not a control.
+  if (!compact) bands.forEach((band, i) => {
     const x = hzToX(band.freq, cssW);
     const y = dbToY(band.gain, cssH);
     ctx.fillStyle = bandColour(i, colour);
@@ -2793,7 +2886,14 @@ function hostWidth(canvas, fallback) {
 
 function invalidateWidths() { widthCache = new WeakMap(); }
 
-window.addEventListener("resize", () => { invalidateWidths(); invalidateTheme(); });
+window.addEventListener("resize", () => {
+  invalidateWidths();
+  invalidateTheme();
+  // A canvas keeps its last frame forever, so a section curve left unpainted
+  // after a resize shows the old width's drawing stretched.
+  state.dirty.adi = true;
+  state.dirty.eq = true;
+});
 
 function hidpi(canvas, cssWidth, cssHeight) {
   const dpr = window.devicePixelRatio || 1;
@@ -4396,6 +4496,21 @@ function notePerfFrame(now, paintMS) {
 }
 
 function frame(now) {
+  if (state.view === "adi") {
+    // dirty.adi was set on every ADI status frame and consumed nowhere, so
+    // the page only moved when something called updateADIValues() by hand.
+    const t0 = performance.now();
+    if (state.dirty.adi) {
+      updateADIValues();
+      paintADICurves();
+      state.dirty.adi = false;
+    }
+    notePerfFrame(now, performance.now() - t0);
+    lastFrameAt = now;
+    requestAnimationFrame(frame);
+    return;
+  }
+
   if (state.view === "eq") {
     const t0 = performance.now();
     if (state.dirty.eq) { paintEQ(); state.dirty.eq = false; }

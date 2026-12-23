@@ -1301,3 +1301,80 @@ body[data-readonly="1"] .sync-row button {
   color: var(--text-dim);
 }
 .patch-row select { width: 100%; min-width: 0; }
+
+/* --------------------------------------------------------- ADI-2 sections */
+
+/* The page used to show one address at a time as a flat list of identical
+   rows, four-fifths of the screen empty, with that section's EQ on a page of
+   its own. Comparing Line Out with Phones meant switching tabs and
+   remembering. Every section is a panel now, and the panels pack. */
+
+/* Columns, not a grid. A grid row is as tall as its tallest panel, so the
+   short Input panel left a gap the height of Line Out beneath it and pushed
+   Device onto a row of its own - about a screen and a half of black. Columns
+   pack by height. */
+#adi-groups[data-layout="all"] {
+  columns: 340px 4;
+  column-gap: 12px;
+}
+#adi-groups[data-layout="all"] .adi-panel {
+  break-inside: avoid;
+  margin-bottom: 12px;
+}
+#adi-groups[data-layout="one"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.adi-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 10px 12px 12px;
+  min-width: 0;
+}
+.adi-panel-head {
+  display: flex; align-items: center; gap: 8px;
+  padding-bottom: 6px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.adi-panel-head h2 { margin: 0; flex: 1; min-width: 0; }
+.adi-panel-head .chip { flex: none; }
+
+/* A section's own response, beside its own controls. */
+.adi-curve {
+  background: var(--sunken);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  margin-bottom: 10px;
+  line-height: 0;
+  overflow: hidden;
+}
+.adi-curve canvas { display: block; width: 100%; }
+
+/* In the one-section view the groups sit side by side too, rather than
+   running down a single column with the whole right of the screen unused. */
+#adi-groups[data-layout="one"] .adi-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0 16px;
+  align-items: start;
+}
+#adi-groups[data-layout="one"] .adi-panel-head,
+#adi-groups[data-layout="one"] .adi-curve { grid-column: 1 / -1; }
+
+.adi-group { min-width: 0; padding-bottom: 6px; }
+/* The value column is auto-width, so a wide readout widened the row and the
+   last column ran off the page. */
+.adi-panel .ctl { grid-template-columns: minmax(0, 1fr) auto; }
+.adi-panel .ctl-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adi-group > h3 {
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--text-faint); margin: 8px 0 2px;
+}
+.adi-group:first-of-type > h3 { margin-top: 0; }
+
+/* Denser rows inside a panel: with twelve groups on screen the 6px padding
+   of a standalone control costs more than it buys. */
+.adi-panel .ctl { padding: 4px 0; }
+.adi-panel .ctl:last-child { border-bottom: 0; }
+
