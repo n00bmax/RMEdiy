@@ -71,6 +71,8 @@ function nodeFor(sel) {
 }
 
 const sandbox = {
+  URLSearchParams,
+  URL,
   console, performance, Math, Date, JSON, Object, Array, Number, String, Map, Set,
   RegExp, Boolean, Promise, Error, isNaN, parseFloat, parseInt,
   requestAnimationFrame: () => 0, setInterval: () => 0, clearInterval() {},

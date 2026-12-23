@@ -39,6 +39,8 @@ const ctx2d = () => new Proxy({}, {
 });
 
 const sandbox = {
+  URLSearchParams,
+  URL,
   console, performance, Math, Date, JSON, Object, Array, Number, String,
   Map, Set, RegExp, Boolean, Promise, Error, isNaN, parseFloat, parseInt,
   requestAnimationFrame: () => { rafCount += 1; return rafCount; },

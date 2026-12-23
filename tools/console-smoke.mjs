@@ -128,13 +128,15 @@ const documentStub = {
 
 let frameCount = 0;
 const sandbox = {
+  URLSearchParams,
+  URL,
   document: documentStub,
   window: {
     addEventListener() {},
     devicePixelRatio: 1,
-    location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" },
+    location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/", search: "", hash: "", href: "http://127.0.0.1:3333/" },
   },
-  location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" },
+  location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/", search: "", hash: "", href: "http://127.0.0.1:3333/" },
   navigator: { userAgent: "smoke" },
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   performance: { now: () => Date.now() },

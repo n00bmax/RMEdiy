@@ -29,6 +29,9 @@ const ctx = {
   localStorage: { getItem: () => null, setItem: () => {} },
   fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }),
 };
+ctx.URLSearchParams = URLSearchParams;
+ctx.URL = URL;
+ctx.location = { protocol: "http:", host: "127.0.0.1:3333", pathname: "/", search: "", hash: "", href: "http://127.0.0.1:3333/" };
 ctx.window = ctx;
 ctx.globalThis = ctx;
 // app.js boots itself at the end of the file, so the stubs have to be

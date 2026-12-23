@@ -126,6 +126,7 @@ const state = {
   bus: "all",
   meterBus: "all",
   meterFloor: 60,
+  dash: [],                  // the panels the custom page shows, in order
   meterStyle: "digital",
   signalBus: "active",
   submix: null,
@@ -580,6 +581,139 @@ function renderStatus() {
 /* The device rail is the multi-device view, built from /api/devices so it
  * shows whatever the server actually knows about: an ADI-2, every configured
  * TotalMix host, and any MADI units found on the MIDI bus. */
+/* The dash: a page the user lays out.
+ *
+ * Every panel here already exists on one of the fixed pages; what was
+ * missing was a way to put the three or four you actually watch on one
+ * screen. The painters take a canvas rather than finding one by id, so a
+ * card is a container plus a call to the same code the dedicated page runs -
+ * nothing is drawn twice and nothing is reimplemented.
+ *
+ * The layout lives in the URL as well as in localStorage, which is what
+ * makes it useful outside this browser: ?embed=1 drops the header and the
+ * tabs, so the page is something a Home Assistant webpage card can point at
+ * and get the real meters at 60 fps over RMEdiy's own websocket, rather than
+ * entity states through the recorder. */
+const DASH_WIDGETS = {
+  main: {
+    name: "Main Out", span: 1,
+    paint: (now, canvas) => paintMainVU(now, canvas),
+  },
+  signal: {
+    name: "Signal wall", span: 3,
+    paint: (now, canvas) => {
+      const channels = signalChannels(now);
+      if (!channels.length) { clearCanvas(canvas); return; }
+      paintSignalVU(now, canvas, channels);
+    },
+  },
+  scope: {
+    name: "Surround scope", span: 2, square: true,
+    paint: (now, canvas) => paintSurroundScope(now, dashSurround(now), canvas),
+  },
+  faces: {
+    name: "Surround meters", span: 2,
+    paint: (now, canvas) => paintSurroundMeters(now, dashSurround(now), canvas),
+  },
+};
+const DASH_DEFAULT = ["main", "scope", "signal"];
+
+function clearCanvas(canvas) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+/* The surround levels, resolved once per frame however many cards ask.
+ *
+ * resolveLevel advances a ballistic keyed per channel, so calling it from
+ * the scope card and the faces card in the same frame would integrate twice
+ * and halve the effective time constant - the exact fault the surround page
+ * already had once. */
+let dashSurroundAt = -1;
+let dashSurroundLevels = [];
+function dashSurround(now) {
+  if (now !== dashSurroundAt) {
+    dashSurroundLevels = surroundLevels(now).map((sp) =>
+      resolveLevel(sp, now, surroundState.style));
+    dashSurroundAt = now;
+  }
+  return dashSurroundLevels;
+}
+
+function dashLayout() {
+  const picked = (state.dash || []).filter((k) => DASH_WIDGETS[k]);
+  return picked.length ? picked : DASH_DEFAULT.filter((k) => DASH_WIDGETS[k]);
+}
+function saveDash() {
+  try { localStorage.setItem("rmediy.dash", JSON.stringify(state.dash)); } catch { /* private */ }
+}
+function loadDash() {
+  // The URL wins over the stored layout, so a shared or embedded link shows
+  // what it says it shows rather than whatever this browser last chose.
+  const fromURL = new URLSearchParams(location.search).get("panels");
+  if (fromURL) {
+    state.dash = fromURL.split(",").map((x) => x.trim()).filter((k) => DASH_WIDGETS[k]);
+    if (state.dash.length) return;
+  }
+  try {
+    const raw = JSON.parse(localStorage.getItem("rmediy.dash") || "null");
+    if (Array.isArray(raw)) state.dash = raw.filter((k) => DASH_WIDGETS[k]);
+  } catch { /* ignore */ }
+  if (!state.dash?.length) state.dash = [...DASH_DEFAULT];
+}
+
+const dashCanvases = new Map();
+function buildDash() {
+  const host = $("#dash-grid");
+  if (!host) return;
+  const keys = dashLayout();
+  const signature = keys.join(",");
+  if (host.dataset.signature === signature) return;
+  host.dataset.signature = signature;
+  dashCanvases.clear();
+
+  if (!keys.length) {
+    host.innerHTML = `<p class="empty">No panels chosen.</p>`;
+    return;
+  }
+  host.innerHTML = keys.map((key) => {
+    const w = DASH_WIDGETS[key];
+    return `<section class="panel dash-card" data-span="${w.span}"${w.square ? ' data-square="1"' : ""}>` +
+      `<h2>${esc(w.name)}</h2><div class="dash-canvas"><canvas data-dash="${key}"></canvas></div></section>`;
+  }).join("");
+  for (const canvas of $$("#dash-grid canvas[data-dash]")) {
+    dashCanvases.set(canvas.dataset.dash, canvas);
+  }
+  const note = $("#dash-note");
+  if (note) note.textContent = `${keys.length} panel${keys.length === 1 ? "" : "s"}`;
+}
+
+function paintDash(now) {
+  buildDash();
+  for (const [key, canvas] of dashCanvases) {
+    const w = DASH_WIDGETS[key];
+    if (!w) continue;
+    try { w.paint(now, canvas); }
+    catch (err) { reportError("dash-paint", `${key}: ${err.message}`); }
+  }
+}
+
+function dashLink() {
+  const url = new URL(location.href);
+  url.hash = "#dash";
+  url.searchParams.set("panels", dashLayout().join(","));
+  return url.toString();
+}
+
+function buildDashPicker() {
+  const host = $("#dash-picker");
+  if (!host) return;
+  const chosen = new Set(dashLayout());
+  host.innerHTML = Object.entries(DASH_WIDGETS).map(([key, w]) =>
+    `<label class="field field--check"><input type="checkbox" data-dash-pick="${key}"` +
+    `${chosen.has(key) ? " checked" : ""}><span>${esc(w.name)}</span></label>`).join("");
+}
+
 function renderDeviceRail(adi, tm, server) {
   const cards = (state.devices || []).map((device) => deviceCard({
     id: device.id,
@@ -3276,8 +3410,8 @@ function radialOutline(ctx, cx, cy, samples, steps = 14) {
   }
 }
 
-function paintSurroundScope(now, levels) {
-  const canvas = $("#surround-scope");
+function paintSurroundScope(now, levels, target) {
+  const canvas = target || $("#surround-scope");
   if (!canvas || !canvas.parentElement) return;
   const size = Math.max(200, Math.min(hostWidth(canvas, 320), 420));
   const ctx = hidpi(canvas, size, size);
@@ -3408,8 +3542,8 @@ function paintSurroundScope(now, levels) {
 }
 
 /* The channel strip beside the scope, in whichever style is selected. */
-function paintSurroundMeters(now, levels) {
-  const canvas = $("#surround-meters");
+function paintSurroundMeters(now, levels, target) {
+  const canvas = target || $("#surround-meters");
   if (!canvas || !canvas.parentElement) return;
   const width = Math.max(220, hostWidth(canvas, 320));
   const style = surroundState.style;
@@ -4767,6 +4901,14 @@ function notePerfFrame(now, paintMS) {
 }
 
 function frame(now) {
+  if (state.view === "dash") {
+    const t0 = performance.now();
+    paintDash(now);
+    notePerfFrame(now, performance.now() - t0);
+    lastFrameAt = now;
+    requestAnimationFrame(frame);
+    return;
+  }
   if (state.view === "adi") {
     // dirty.adi was set on every ADI status frame and consumed nowhere, so
     // the page only moved when something called updateADIValues() by hand.
@@ -4845,6 +4987,7 @@ function switchView(view) {
   Object.keys(state.dirty).forEach((k) => { state.dirty[k] = true; });
   if (view === "setup") loadConfig();
   if (view === "device") renderDevice();
+  if (view === "dash") { invalidateWidths(); buildDash(); }
   if (view === "osc") renderControls();
 }
 
@@ -5281,6 +5424,38 @@ function wire() {
     } catch (err) { logOSC(`!! ${address} ${err.message}`); }
   });
 
+  const dashSheet = $("#dash-settings");
+  if (dashSheet) {
+    $("#dash-edit")?.addEventListener("click", () => {
+      buildDashPicker();
+      // showModal() throws InvalidStateError on an already-open dialog,
+      // which would kill the button for the rest of the session.
+      if (!dashSheet.open) dashSheet.showModal();
+    });
+    dashSheet.addEventListener("change", (event) => {
+      const el = event.target.closest("[data-dash-pick]");
+      if (!el) return;
+      const key = el.dataset.dashPick;
+      const next = new Set(dashLayout());
+      if (el.checked) next.add(key); else next.delete(key);
+      // Registry order, so the page reads the same however it was ticked.
+      state.dash = Object.keys(DASH_WIDGETS).filter((k) => next.has(k));
+      saveDash();
+      buildDash();
+    });
+    $("#dash-reset")?.addEventListener("click", () => {
+      state.dash = [...DASH_DEFAULT];
+      saveDash();
+      buildDashPicker();
+      buildDash();
+    });
+    $("#dash-copy-link")?.addEventListener("click", async () => {
+      const link = dashLink();
+      try { await navigator.clipboard.writeText(link); notify("Link copied", "good"); }
+      catch { notify(link, "info"); }
+    });
+  }
+
   $("#setup-form").addEventListener("submit", saveConfig);
   $("#reload-config").addEventListener("click", loadConfig);
   $("#discover-adi").addEventListener("click", async () => {
@@ -5384,6 +5559,13 @@ async function loadADI() {
 async function boot() {
   // Before wire(), so the controls it binds start on the saved values.
   loadMeterOpts();
+  loadDash();
+  // ?embed=1 is the form a Home Assistant webpage card points at: the page
+  // without its header or tabs, so the card shows meters rather than
+  // chrome.
+  if (new URLSearchParams(location.search).get("embed") === "1") {
+    document.body.dataset.embed = "1";
+  }
   state.meterFloor = meterOpts.floor;
   state.peakHold = meterOpts.peakHold;
   wire();

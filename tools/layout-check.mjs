@@ -99,6 +99,8 @@ const stubNode = () => ({
 });
 
 const sandbox = {
+  URLSearchParams,
+  URL,
   console, performance, Math, Date, JSON, Object, Array, Number, String, Map, Set,
   requestAnimationFrame: () => 0,
   setInterval: () => 0, clearInterval: () => {},

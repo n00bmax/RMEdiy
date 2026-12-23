@@ -25,6 +25,7 @@
         <button class="tab" role="tab" data-view="adi">ADI-2</button>
         <button class="tab" role="tab" data-view="eq">EQ</button>
         <button class="tab" role="tab" data-view="osc">OSC</button>
+        <button class="tab" role="tab" data-view="dash">Dash</button>
         <button class="tab" role="tab" data-view="device" hidden>Device</button>
         <button class="tab" role="tab" data-view="setup">Setup</button>
       </nav>
@@ -389,6 +390,34 @@
       </section>
 
       <!-- Device detail --------------------------------------------------- -->
+      <!-- Dash: a layout the user builds ------------------------------- -->
+      <section id="dash" class="view">
+        <div class="toolbar" id="dash-toolbar">
+          <button class="chip" id="dash-edit">Choose panels</button>
+          <span class="hint" id="dash-note"></span>
+          <span class="spacer"></span>
+          <button class="chip" id="dash-copy-link">Copy link</button>
+        </div>
+        <div id="dash-grid" class="dash-grid"></div>
+      </section>
+
+      <dialog id="dash-settings" class="sheet">
+        <form method="dialog">
+          <header><h2>Panels</h2><button class="chip" value="close">Close</button></header>
+          <p class="hint">
+            Tick what this page should show. The order follows the list. The layout is
+            kept in this browser, and the link carries it, so a dashboard can be opened
+            anywhere &mdash; or embedded, with <code>?embed=1</code> to drop the header
+            and tabs. That is the one to point a Home Assistant webpage card at.
+          </p>
+          <div id="dash-picker" class="dash-picker"></div>
+          <footer>
+            <button class="chip" id="dash-reset" type="button">Reset</button>
+            <button class="primary" value="close">Done</button>
+          </footer>
+        </form>
+      </dialog>
+
       <section id="device" class="view">
         <div class="toolbar">
           <button class="chip" id="device-back">&lsaquo; Devices</button>

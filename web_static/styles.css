@@ -1417,3 +1417,29 @@ body[data-readonly="1"] .sync-row button {
 .ctl-num input:disabled { opacity: 0.4; }
 .ctl-num i { font: 400 9px/1 var(--mono); color: var(--text-faint); font-style: normal; }
 .ctl-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
+
+/* The dash: panels the user picks, laid out on one page. */
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.dash-card { min-width: 0; }
+.dash-card[data-span="1"] { grid-column: span 2; }
+.dash-card[data-span="2"] { grid-column: span 3; }
+.dash-card[data-span="3"] { grid-column: span 6; }
+@media (max-width: 1100px) { .dash-card { grid-column: span 6 !important; } }
+/* A canvas with no height collapses, and one sized from a zero-width parent
+   paints nothing - which looks exactly like a meter that has stopped. */
+.dash-canvas { min-height: 120px; }
+.dash-card[data-square="1"] .dash-canvas { min-height: 320px; }
+.dash-canvas canvas { display: block; width: 100%; }
+.dash-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
+
+/* Embedded: no header, no tabs, no padding. This is what a Home Assistant
+   webpage card points at, where the surrounding chrome is the card's job. */
+body[data-embed="1"] > header,
+body[data-embed="1"] #device-rail,
+body[data-embed="1"] #dash-toolbar { display: none; }
+body[data-embed="1"] main { padding: 8px; }
