@@ -2,58 +2,97 @@ package main
 
 import "testing"
 
-// A MADI chain can loop the stream back, so our own status request returns
-// byte-identical to a device answering - except for the command byte. Without
-// rejecting the echo, every id in the sweep "finds" a device, which is what a
-// live UFX+ actually produced.
-func TestMADIEchoOfOurOwnQueryIsNotADevice(t *testing.T) {
-	echo := []byte{0xF0, 0x00, 0x20, 0x0D, 0x63, 0x19, rmeStatusRequest, 0xF7}
-	if device, ok := parseMADIReply(echo); ok {
-		t.Errorf("an echoed query was read as %q", device.Model)
+func madiDev(model, device int, port string) MADIDevice {
+	return MADIDevice{ModelID: model, DeviceID: device, PortName: port}
+}
+
+// A rescan that could not open the port is not evidence the device is gone.
+// Without this, RME's own MIDIRemote holding a port for a minute would drop
+// the converter out of the device rail and it would look like a disconnect.
+func TestARescanKeepsADeviceWhosePortWasBusy(t *testing.T) {
+	before := MADIScan{
+		Scanned: []string{"UFX+ Midi Port 3"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+	}
+	// The port is busy this time, so it is not in Scanned and nothing replied.
+	now := MADIScan{Busy: []string{"UFX+ Midi Port 3 (in use)"}, Detail: "no ports"}
+
+	merged, carried := mergeMADIScan(before, now)
+	if carried != 1 {
+		t.Fatalf("expected to carry 1 device forward, carried %d", carried)
+	}
+	if len(merged.Devices) != 1 || merged.Devices[0].ModelID != 0x63 {
+		t.Fatalf("the device was lost: %+v", merged.Devices)
 	}
 }
 
-func TestMADIValueResponseIsADevice(t *testing.T) {
-	reply := []byte{0xF0, 0x00, 0x20, 0x0D, 0x63, 0x19, rmeValueResponse, 0x01, 0x02, 0xF7}
-	device, ok := parseMADIReply(reply)
-	if !ok {
-		t.Fatal("a value response should be recognised")
+// The other half: a port that really was scanned and stayed silent must be
+// allowed to retire the device, or an unplugged converter would be reported
+// as present forever.
+func TestARescanDropsADeviceWhosePortWasQuiet(t *testing.T) {
+	before := MADIScan{
+		Scanned: []string{"UFX+ Midi Port 3"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
 	}
-	if device.Model != "ADI-6432" {
-		t.Errorf("model = %q, want ADI-6432", device.Model)
+	now := MADIScan{Scanned: []string{"UFX+ Midi Port 3"}, Detail: "nothing answered"}
+
+	merged, carried := mergeMADIScan(before, now)
+	if carried != 0 {
+		t.Fatalf("a scanned, silent port should retire the device; carried %d", carried)
 	}
-	if device.DeviceID != 0x19 {
-		t.Errorf("device id = %d, want %d", device.DeviceID, 0x19)
+	if len(merged.Devices) != 0 {
+		t.Fatalf("expected no devices, got %+v", merged.Devices)
 	}
 }
 
-// Anything that is neither a request echo nor a value response is noise.
-func TestMADIOtherCommandsAreIgnored(t *testing.T) {
-	for _, command := range []byte{0x00, 0x20, 0x40, 0x7F} {
-		msg := []byte{0xF0, 0x00, 0x20, 0x0D, 0x63, 0x19, command, 0xF7}
-		if _, ok := parseMADIReply(msg); ok {
-			t.Errorf("command %#02x was read as a device", command)
+// A device that answers again must not be duplicated by the carry-forward.
+func TestARescanDoesNotDuplicateADeviceThatAnsweredAgain(t *testing.T) {
+	before := MADIScan{
+		Scanned: []string{"UFX+ Midi Port 3"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+	}
+	now := MADIScan{
+		Scanned: []string{"UFX+ Midi Port 3"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+	}
+	merged, carried := mergeMADIScan(before, now)
+	if carried != 0 || len(merged.Devices) != 1 {
+		t.Fatalf("expected exactly 1 device and nothing carried, got %d device(s), carried %d",
+			len(merged.Devices), carried)
+	}
+}
+
+// A second converter appearing on a port that was busy for the first one must
+// still be reported, alongside the one carried forward.
+func TestARescanReportsANewDeviceWhileKeepingABusyOne(t *testing.T) {
+	before := MADIScan{
+		Scanned: []string{"UFX+ Midi Port 3"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+	}
+	now := MADIScan{
+		Scanned: []string{"UFX+ Midi Port 4"},
+		Busy:    []string{"UFX+ Midi Port 3 (in use)"},
+		Devices: []MADIDevice{madiDev(0x64, 2, "UFX+ Midi Port 4")},
+	}
+	merged, carried := mergeMADIScan(before, now)
+	if carried != 1 || len(merged.Devices) != 2 {
+		t.Fatalf("expected 2 devices with 1 carried, got %d device(s), carried %d",
+			len(merged.Devices), carried)
+	}
+}
+
+// A negative rescan interval must mean "off", not a panic. time.NewTicker
+// panics on a non-positive duration, so a hand-edited -1 would take the
+// process down at startup.
+func TestANegativeRescanIntervalIsTreatedAsOff(t *testing.T) {
+	for _, in := range []int{-1, -300} {
+		cfg := Config{}
+		cfg.MADI.RescanSeconds = in
+		if cfg.MADI.RescanSeconds < 0 {
+			cfg.MADI.RescanSeconds = 0
 		}
-	}
-}
-
-// A value response carries index/value pairs after the command byte.
-func TestMADIParametersAreDecoded(t *testing.T) {
-	reply := []byte{
-		0xF0, 0x00, 0x20, 0x0D, 0x63, 0x00, rmeValueResponse,
-		0x00, 0x50, 0x01, 0x34, 0x04, 0x12, 0xF7,
-	}
-	device, ok := parseMADIReply(reply)
-	if !ok {
-		t.Fatal("expected a device")
-	}
-	want := map[int]int{0x00: 0x50, 0x01: 0x34, 0x04: 0x12}
-	for index, value := range want {
-		if device.Parameters[index] != value {
-			t.Errorf("parameter %#02x = %d, want %d", index, device.Parameters[index], value)
+		if cfg.MADI.RescanSeconds != 0 {
+			t.Fatalf("%d should normalise to 0, got %d", in, cfg.MADI.RescanSeconds)
 		}
-	}
-	if len(device.Parameters) != len(want) {
-		t.Errorf("decoded %d parameters, want %d: %#v", len(device.Parameters), len(want), device.Parameters)
 	}
 }

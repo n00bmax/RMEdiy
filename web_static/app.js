@@ -641,7 +641,7 @@ function totalmixBlocks(device) {
   const destinations = [...new Set((state.sends || []).map((x) => x.destination))].sort((a, b) => a - b);
   if (destinations.length) {
     blocks.push(devBlock("Submix destinations", destinations.slice(0, 16).map((d) => {
-      const feeding = (state.sends || []).filter((x) => x.destination === d && x.level > -200).length;
+      const feeding = (state.sends || []).filter((x) => x.destination === d && sendIsOpen(x)).length;
       const channel = state.channelsByKey.get(`out/${d}`);
       return devField(channel ? channel.name : `Output ${d + 1}`, `${feeding} src`, feeding ? "good" : "idle");
     }).join("")));
@@ -1471,6 +1471,20 @@ function paintStripMeters(now) {
  * matrix already says which sources feed a given output pair. Selecting a
  * destination highlights exactly those strips and prints the send level on
  * each, which is how TotalMix shows a routing without opening a grid. */
+/* Is this send actually feeding its destination?
+ *
+ * The test used to be level > -200, which let through every send sitting at
+ * the bottom of TotalMix's fader. On this desk that is 52 of them at exactly
+ * -65.0 dB, so most of the mixer lit up as feeding whichever submix you
+ * picked and the highlight stopped meaning anything - right for the handful
+ * of genuinely open sends, wrong for everything else.
+ *
+ * -300 is TotalMix's "off" and -65 is the fader's minimum. Both are silence;
+ * only a fader somewhere above its own bottom is carrying signal. */
+function sendIsOpen(send) {
+  return Boolean(send) && send.level > MIN_DB;
+}
+
 function sendLookup(destination) {
   const map = new Map();
   for (const send of state.sends || []) {
@@ -1545,7 +1559,7 @@ function applySubmixHighlight() {
     nodes.root.dataset.selected = "0";
     const send = active ? sends.get(key) : undefined;
     // A send at the floor is routed but closed; treat it as not feeding.
-    const routed = Boolean(send) && send.level > -200;
+    const routed = sendIsOpen(send);
     nodes.root.dataset.routed = routed ? "1" : "0";
     if (nodes.send) nodes.send.textContent = routed ? `${send.level.toFixed(1)} dB` : "--";
   }

@@ -1025,32 +1025,67 @@ Fireface UFX+ that is **MIDI Port 3 (optical) and Port 4 (coaxial)**.
 `madi.go` implements this: `ScanMADI` sweeps every RME-looking port, and
 `ListenMADI` watches without transmitting.
 
-**Result against the live rig (ADI-6432 + UFX+ over USB): nothing found.**
+**Result against the live rig (ADI-6432 + UFX+ over USB): it works.** A scan
+returns model `0x63` at device id 0 on **UFX+ MIDI Port 3**, with a full
+parameter dump:
 
-| Attempt | Coverage | Result |
-| --- | --- | --- |
-| Broadcast sweep | models 60h–6Fh, device 7Fh, UFX+ ports 1–4 | no reply |
-| Device id sweep | 6 known models × device ids 00h–7Eh, all 4 ports | no reply (29 s) |
-| Passive listen | all 4 ports, 12 s, nothing transmitted | no SysEx at all |
+```
+F0 00 20 0D 63 00 30 00 50 01 34 02 34 03 00 04 12 ... F7
+```
 
-The probe itself is known-good: the identical mechanism gets a reply from the
-ADI-2 Pro (`F0 00 20 0D 72 07 15 30 …`). A passive listen seeing *nothing* is
-the telling part — if the device were present but answering differently, its
-own status messages would still appear. So the fault is the transport: MIDI
-over MADI is not reaching the driver.
+An earlier version of this section recorded the opposite - three probe
+attempts finding nothing, and the conclusion that MIDI over MADI was not
+reaching the driver. **That conclusion was wrong**, and it is worth
+understanding why it survived, because the evidence for it looked strong: a
+broadcast sweep, a 29-second device-id sweep and a passive listen all came
+back empty, and a passive listen seeing *nothing* is exactly what a dead
+transport looks like. The check that would have settled it was written down as
+step 1 and never run - whether RME's own `MIDIRemote.exe` sees the unit. It
+does. Once that is known, every other explanation is ruled out and the fault
+has to be local.
 
-What to check next, in order:
+What the earlier scans were missing is not recorded, since the code that ran
+them has changed since; `looksLikeRME`, the name-based out-port pairing and
+the ADI-2 port exclusion all postdate those attempts. The lesson that
+generalises is the one about step 1: when a probe finds nothing, run the
+reference implementation before concluding the transport is at fault, because
+"nothing replied" and "we are not asking correctly" produce identical
+evidence.
 
-1. Whether RME's own `MIDIRemote.exe` (installed under
-   `Program Files (x86)/RME/MIDIRemote/`) can see the unit. It is the reference
-   implementation; if it cannot, this is not an RMEdiy problem.
-2. Whether MIDI over MADI works at all on the UFX+ **USB** driver. There is an
-   RME forum thread specifically about the port not appearing under USB.
-   A MADI out → MADI in loopback would settle it: send on Port 3/4 and see
-   whether it returns.
-3. Whether the 6432's remote control is enabled, and what its "MIDI Remote
-   offset" (device id) is set to — though the id sweep should have covered any
-   value.
+**The real reason it never appeared in the console is simpler, and is not a
+protocol problem at all.** `ScanMADI` was called from exactly one place, its
+HTTP handler. Nothing probed at startup, so a converter that was plugged in,
+powered and answering stayed invisible until somebody pressed Scan - and the
+device rail, the only place it would ever have been mentioned, was the one
+thing that might have prompted anybody to press it. `StartMADIDiscovery` now
+runs a pass at boot.
+
+That pass broadcasts to each model and listens, rather than sweeping every
+device id: **3.4 s against 29 s**, which is the difference between something
+that can run every boot and something that cannot. The full sweep stays behind
+the Scan button, for a unit whose "MIDI Remote offset" has been moved off the
+default - a device that answers only its own id is silent on a broadcast, and
+that is the case the sweep exists for.
+
+The pass also repeats on `madi.rescan_seconds` (default 300, 0 for startup
+only), so a converter powered on after RMEdiy turns up without a restart.
+
+The trap in repeating it is losing a device rather than finding one. A port
+held by another application - RME's own MIDIRemote, most obviously - cannot be
+probed, and **a scan that could not look is not evidence that nothing is
+there**. A naive rescan would therefore drop the 6432 out of the device rail
+for as long as MIDIRemote was open, which reads as a disconnect. So
+`mergeMADIScan` carries a known device forward when its port comes back busy,
+and only a port that was genuinely scanned and stayed silent is allowed to
+retire one. Both halves are tested, along with the duplicate case; verified
+against a build with the carry-forward removed, where two of them fail.
+
+Worth knowing about the ports: the in and out lists are not symmetric on
+Windows. `UFX+ Midi Port 3` is **input index 2 but output index 3**, because
+`Microsoft GS Wavetable Synth` occupies output slot 0. Pairing by index would
+send every Port 3 query out of Port 2. `ScanMADI` pairs by name through
+`matchingOutPort`, the same helper the ADI-2 discovery uses after the same
+trap bit it there.
 
 ## 10. Multiple devices
 

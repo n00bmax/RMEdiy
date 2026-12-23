@@ -143,7 +143,7 @@ func Devices() []DeviceEntry {
 			Kind:      "madi",
 			Name:      device.Model,
 			Model:     device.Model,
-			Transport: fmt.Sprintf("MIDI on %s", device.PortName),
+			Transport: fmt.Sprintf("MIDI on %s", normalizePortName(device.PortName)),
 			Status:    "found",
 			Online:    true,
 			Detail:    fmt.Sprintf("device id %d, model %#02x", device.DeviceID, device.ModelID),

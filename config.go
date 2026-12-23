@@ -54,6 +54,20 @@ type Config struct {
 		Interval int       `yaml:"interval" json:"interval"`
 		RGB      RGBConfig `yaml:"rgb" json:"rgb"`
 	} `yaml:"sync" json:"sync"`
+	MADI MADIConfig `yaml:"madi" json:"madi"`
+}
+
+// MADIConfig controls discovery of Premium Line converters over MIDI.
+type MADIConfig struct {
+	// RescanSeconds is how often to repeat the quick broadcast pass, so a
+	// converter powered on after RMEdiy started still turns up. 0 disables
+	// the repeat; the pass at startup still runs. The default is 300.
+	//
+	// Each pass opens the RME MIDI ports briefly and puts a handful of SysEx
+	// bytes on them, so this is not free - but it is 3.4s of broadcast rather
+	// than the 29s device-id sweep, which is why repeating it is reasonable
+	// at all.
+	RescanSeconds int `yaml:"rescan_seconds" json:"rescan_seconds"`
 }
 
 // RGBConfig controls the meter colour sync: which screen it samples and how
@@ -401,6 +415,12 @@ func getConfig() error {
 		}
 	}
 	config.Auth.applyDefaults()
+	// Negative means "off" as surely as 0 does, and a negative ticker panics.
+	if config.MADI.RescanSeconds == 0 {
+		config.MADI.RescanSeconds = 300
+	} else if config.MADI.RescanSeconds < 0 {
+		config.MADI.RescanSeconds = 0
+	}
 	resolveADIDevice()
 
 	// A missing ADI-2 is not fatal. A machine that only has a Fireface still

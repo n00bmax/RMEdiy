@@ -32,6 +32,13 @@ const sends = [
   { bus: "in", source: 1, destination: 1, level: -650,  pan: 0 },
   { bus: "pb", source: 2, destination: 1, level: -12,   pan: 0 },
   { bus: "in", source: 0, destination: 0, level: -3,    pan: 0 },
+  /* The case that actually shipped broken. A fader pulled to the bottom of
+     its travel reports -65.0, not -300, and the old test (level > -200) let
+     every one of them through - 52 of them on the live desk, so most of the
+     mixer lit up for whichever submix you picked. -64 is one step above the
+     bottom and must still count as open, or the fix overshoots. */
+  { bus: "in", source: 3, destination: 1, level: -65,   pan: 0 },
+  { bus: "in", source: 4, destination: 1, level: -64,   pan: 0 },
   { bus: "pb", source: 0, destination: 2, level: -3,    pan: 0 },
 ];
 
@@ -114,7 +121,9 @@ api.selectSubmix(1);
 if (api.state.submix !== 1) fail.push("clicking output 1 did not select it");
 if (nodeFor("#mix-rows").dataset.submix !== "1") fail.push("the rows are not in submix mode");
 
-const expectLit = new Set(["in/0", "pb/2"]);     // in/1's send is at the floor
+// in/1 is at -650 (off), in/3 sits exactly at the fader's bottom and is
+// closed; in/4 is one step above it and is open.
+const expectLit = new Set(["in/0", "pb/2", "in/4"]);
 for (const [key, n] of api.stripNodes) {
   const ch = api.state.channelsByKey.get(key);
   const lit = n.root.dataset.routed === "1";

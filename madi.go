@@ -401,4 +401,68 @@ func StartMADIDiscovery() {
 		// and the scan result is already in the registry and on disk.
 		klog.Infof("MADI discovery: %s", scan.Detail)
 	}()
+
+	every := time.Duration(config.MADI.RescanSeconds) * time.Second
+	if every <= 0 {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for range ticker.C {
+			rescanMADI()
+		}
+	}()
 }
+
+// rescanMADI repeats the quick pass so a converter powered on after startup
+// turns up on its own.
+//
+// The care here is in not *losing* a device. A port held by another
+// application - RME's own MIDIRemote, most obviously - cannot be probed, and
+// a scan that could not look is not evidence that nothing is there. So a
+// device previously seen on a port that came back busy is carried forward,
+// and only a port that was actually scanned is allowed to retire one.
+func rescanMADI() {
+	before := LastMADIScan()
+	merged, carried := mergeMADIScan(before, ScanMADIQuick())
+	if carried > 0 {
+		lastMADIScanMu.Lock()
+		lastMADIScan = merged
+		lastMADIScanMu.Unlock()
+	}
+	if len(merged.Devices) != len(before.Devices) {
+		klog.Infof("MADI rescan: %s (was %d device(s))", merged.Detail, len(before.Devices))
+		MarkStateDirty()
+	}
+}
+
+// mergeMADIScan carries a previously known device forward when the port it
+// was found on could not be probed this time, and reports how many it kept.
+// Split out from rescanMADI so it can be tested without hardware.
+func mergeMADIScan(before, scan MADIScan) (MADIScan, int) {
+	scanned := map[string]bool{}
+	for _, name := range scan.Scanned {
+		scanned[name] = true
+	}
+	seen := map[string]bool{}
+	for _, device := range scan.Devices {
+		seen[madiKey(device)] = true
+	}
+	carried := 0
+	for _, device := range before.Devices {
+		// Present again, or its port really was looked at and stayed quiet:
+		// either way this scan is authoritative for it.
+		if seen[madiKey(device)] || scanned[device.PortName] {
+			continue
+		}
+		scan.Devices = append(scan.Devices, device)
+		carried++
+	}
+	if carried > 0 {
+		scan.Detail = fmt.Sprintf("%s; %d kept from an earlier scan on a port that was busy", scan.Detail, carried)
+	}
+	return scan, carried
+}
+
+func madiKey(d MADIDevice) string { return fmt.Sprintf("%d/%d", d.ModelID, d.DeviceID) }

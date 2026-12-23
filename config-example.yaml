@@ -73,6 +73,19 @@ totalmix:
   # any host and cannot authenticate, because TotalMix does not, so this is
   # what stops a flood of meaningless addresses growing memory without limit.
   max_controls: 50000
+# Premium Line MADI converters (ADI-6432, ADI-648, Micstasy and friends) are
+# found over MIDI, which on a UFX+ means the ports carrying MIDI embedded in
+# the MADI stream. RMEdiy broadcasts to each model at startup and then on this
+# interval, so a converter powered on later still turns up.
+#
+# A pass takes about 3.4s and puts a little SysEx on the RME MIDI ports. Set
+# 0 to only scan at startup. The full device-id sweep, for a unit whose "MIDI
+# Remote offset" is not at its default, stays behind the console's Scan
+# button because it takes about 29s.
+madi:
+  rescan_seconds: 300
+
+
 sync:
   interval: 10
   rgb:
