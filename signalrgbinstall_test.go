@@ -82,12 +82,22 @@ func TestThePluginPathPatternReadsSignalRGBsLogLine(t *testing.T) {
 
 // The directory is parsed out of a file and then written to, so it has to be
 // bounded. Every path SignalRGB really logs ends in its Plugins folder.
+//
+// This used to call filepath.Base itself, which tested the standard library
+// rather than RMEdiy and failed on Linux: a non-Windows filepath.Base does not
+// treat a backslash as a separator, so the Windows paths below came back whole
+// and none of them were accepted. CI on ubuntu is what caught it.
 func TestOnlyAPluginsFolderIsAcceptedAsATarget(t *testing.T) {
 	for _, dir := range []string{
 		`C:\SRGB\WhirlwindFX\Plugins`,
 		`C:\SRGB\WhirlwindFX\plugins`,
+		// Forward slashes are what SignalRGB's log actually carries.
+		"C:/SRGB/WhirlwindFX/Plugins",
+		// A trailing separator must not hide the folder name.
+		`C:\SRGB\WhirlwindFX\Plugins\`,
+		"/home/someone/WhirlwindFX/Plugins",
 	} {
-		if !strings.EqualFold(filepath.Base(dir), "Plugins") {
+		if !isPluginsFolder(dir) {
 			t.Errorf("%s should be accepted", dir)
 		}
 	}
@@ -95,8 +105,12 @@ func TestOnlyAPluginsFolderIsAcceptedAsATarget(t *testing.T) {
 		`C:\Windows\System32`,
 		`C:\Users\someone\Startup`,
 		`C:\SRGB\WhirlwindFX`,
+		"C:/SRGB/WhirlwindFX",
+		// Not a Plugins folder, however much of one it contains.
+		`C:\SRGB\Plugins\Evil`,
+		"",
 	} {
-		if strings.EqualFold(filepath.Base(dir), "Plugins") {
+		if isPluginsFolder(dir) {
 			t.Errorf("%s should be rejected", dir)
 		}
 	}

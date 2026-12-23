@@ -29,6 +29,25 @@ var pluginFiles = map[string]string{
 	"signalrgb/RMEdiy Meters.html": "RMEdiy Meters.html",
 }
 
+// isPluginsFolder reports whether dir's last element is SignalRGB's Plugins
+// folder.
+//
+// Both separators are treated as one, rather than leaving it to
+// filepath.Base. SignalRGB runs on Windows and logs forward slashes, but the
+// paths it logs are Windows paths either way - and on a non-Windows host
+// filepath.Base does not treat a backslash as a separator at all, so
+// `C:\SRGB\WhirlwindFX\Plugins` comes back whole and the check silently
+// fails. That is a portability bug in the test rather than in the product,
+// since RMEdiy only reads these logs on Windows, but a path check that only
+// works on one OS is the wrong shape for something guarding a write.
+func isPluginsFolder(dir string) bool {
+	trimmed := strings.TrimRight(dir, `/\`)
+	if cut := strings.LastIndexAny(trimmed, `/\`); cut >= 0 {
+		trimmed = trimmed[cut+1:]
+	}
+	return strings.EqualFold(trimmed, "Plugins")
+}
+
 // signalRGBPluginDirs returns every plausible Plugins directory, best first.
 //
 // Do not shortcut this to Documents\WhirlwindFX. SignalRGB's user directory
@@ -127,7 +146,7 @@ func pluginDirsFromLog() []string {
 			// actually logs ends in its Plugins folder, so require that:
 			// a malformed or doctored line then cannot aim the write
 			// somewhere else.
-			if !strings.EqualFold(filepath.Base(dir), "Plugins") {
+			if !isPluginsFolder(dir) {
 				klog.V(2).Infof("ignoring a logged plugin path outside a Plugins folder: %s", dir)
 				continue
 			}
