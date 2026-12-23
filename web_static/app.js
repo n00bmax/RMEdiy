@@ -2512,10 +2512,18 @@ function madiChannelsFromMeters() {
     const parts = key.split("/");          // madi/<model>/<device>/<ad|da>/<n>
     if (parts.length !== 5) continue;
     const [, model, device, side, n] = parts;
+    // The MADI channel this one replaces in the stream, where the server
+    // worked it out. Carrying it in the name is what lets somebody match a
+    // converter input against the desk strip it arrives on - "ADI-8 QS In 1"
+    // and "MADI 33" are the same signal, and nothing on screen said so.
+    const unit = madiUnitFor(Number(model), Number(device));
+    const first = unit?.madi_first || 0;
+    const ch = Number(n) + 1;
     out.push({
       key,
-      name: `${madiUnitName(Number(model), Number(device))} ` +
-        `${side === "ad" ? "In" : "Out"} ${Number(n) + 1}`,
+      name: `${unit?.model || `MADI ${model}/${device}`} ` +
+        `${side === "ad" ? "In" : "Out"} ${ch}` +
+        (first ? ` \u00b7 MADI ${first + Number(n)}` : ""),
       bus: "madi",
       type: side === "ad" ? "input" : "output",
       index: Number(n),
@@ -2529,10 +2537,9 @@ function madiChannelsFromMeters() {
   return out;
 }
 
-function madiUnitName(model, device) {
-  const found = (state.madi?.devices || []).find(
-    (d) => d.model_id === model && d.device_id === device);
-  return found?.model || `MADI ${model}/${device}`;
+function madiUnitFor(model, device) {
+  return (state.madi?.devices || []).find(
+    (d) => d.model_id === model && d.device_id === device) || null;
 }
 
 /* The one channel list: TotalMix's, plus any converter's. Everything that
@@ -3255,7 +3262,96 @@ const MIX_ROWS = [
   { bus: "output", host: "#strips-output", count: "#mix-count-output" },
 ];
 
+/* The control room, the snapshots and the global clears.
+ *
+ * This is the part of TotalMix the console had nothing of at all - dim, mono
+ * and speaker B are the three things a monitor controller exists for, and
+ * there was no way to reach any of them. It is generated from the mirror
+ * rather than written out, so what appears is what this desk publishes: a
+ * button for an address TotalMix never sends would be a button that does
+ * nothing, and there is no feedback on a write to tell you so.
+ *
+ * Snapshots are a special case worth knowing about: loading one sends no
+ * feedback at all, so there is nothing to light up and the buttons are
+ * momentary rather than a selected-one-of-eight.
+ */
+function renderControlRoom() {
+  const host = $("#control-room");
+  if (!host) return;
+  const parts = [];
+
+  for (const c of CONTROL_ROOM) {
+    const value = ctlValue(c.addr);
+    if (value === null || value === undefined) continue;
+    const on = Number(value) > 0.5;
+    parts.push(`<button class="chip" data-cr="${esc(c.addr)}" data-kind="${c.kind}"` +
+      `${on && c.kind === "toggle" ? ' data-on="1"' : ""}` +
+      `${c.title ? ` title="${esc(c.title)}"` : ""}>${esc(c.label)}</button>`);
+  }
+
+  // The main volume is the one control-room value that is a number.
+  const volAddr = "/controlroom/mainvolume";
+  const vol = ctlValue(volAddr);
+  if (vol !== null && vol !== undefined) {
+    parts.push(`<label class="field"><span>Main</span>` +
+      `<input type="range" id="cr-volume" min="${MIN_DB}" max="6" step="0.5" ` +
+      `value="${Number(vol)}"><span class="hint" id="cr-volume-val">` +
+      `${esc(formatDB(Number(vol)))}</span></label>`);
+  }
+
+  const snaps = [];
+  for (let i = 1; i <= 8; i++) {
+    const addr = `/snapshot/load/${i}`;
+    if (ctlValue(addr) === null || ctlValue(addr) === undefined) continue;
+    snaps.push(`<button class="chip" data-cr="${addr}" data-kind="press">${i}</button>`);
+  }
+  if (snaps.length) {
+    parts.push(`<span class="hint">Snapshot</span>` +
+      `<div class="segmented">${snaps.join("")}</div>`);
+  }
+
+  // A bar with nothing in it is a heading over nothing. On a desk that has
+  // not sent its dump this is the normal state, so it hides rather than
+  // showing an empty strip.
+  host.hidden = parts.length === 0;
+  const markup = parts.join("");
+  if (host.dataset.markup !== markup) {
+    host.dataset.markup = markup;
+    host.innerHTML = markup;
+  }
+}
+
+function wireControlRoom() {
+  const host = $("#control-room");
+  if (!host) return;
+  host.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-cr]");
+    if (!button) return;
+    const addr = button.dataset.cr;
+    if (button.dataset.kind === "press") {
+      // A press is a 1. There is no feedback on these at all, so nothing is
+      // lit and nothing waits for confirmation that will not arrive.
+      sendControl(addr, 1, true);
+      return;
+    }
+    const next = button.dataset.on === "1" ? 0 : 1;
+    button.dataset.on = next ? "1" : "";
+    sendControl(addr, next, true);
+  });
+  host.addEventListener("input", (e) => {
+    if (e.target.id !== "cr-volume") return;
+    const value = Number(e.target.value);
+    const label = $("#cr-volume-val");
+    if (label) label.textContent = formatDB(value);
+  });
+  host.addEventListener("change", (e) => {
+    if (e.target.id !== "cr-volume") return;
+    sendControl("/controlroom/mainvolume", Number(e.target.value), true);
+  });
+}
+
 function buildStrips() {
+  renderControlRoom();
   // A rename in progress owns the markup; rebuilding would delete the input
   // the user is typing into, which reads as the field refusing keystrokes.
   if (renamingKey !== null) return;
@@ -5124,16 +5220,20 @@ function paintSurroundScope(now, levels, target) {
     if (state.peakHold && peaks.length >= 2) {
       // Not --neon-2: that is the LFE disc sitting in the middle of the same
       // picture, and two unrelated things in one colour read as one thing.
-      // The peak trace is the meter-peak white every other face already uses
-      // for a held peak, dashed so it cannot be mistaken for the live edge.
+      // The peak trace is the meter-peak white every other face uses for a
+      // held peak, and it is told apart from the live edge by weight and
+      // opacity rather than by a dash: a hairline at partial alpha against
+      // a 2px solid neon. Nothing else in this design dashes a line, and a
+      // dashed stroke here read as a selection marquee rather than as a
+      // reading.
       ctx.beginPath();
       radialOutline(ctx, cx, cy, peaks);
       ctx.closePath();
       ctx.strokeStyle = t["--meter-peak"];
-      ctx.setLineDash([4, 3]);
+      ctx.globalAlpha = 0.55;
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
     }
     ctx.beginPath();
     radialOutline(ctx, cx, cy, points);
@@ -6923,7 +7023,15 @@ function rigPortState(slug, port, device, madi) {
 function madiFacts(madi) {
   const s8 = madi?.state_8qs;
   if (s8) {
+    // Where this unit's eight channels sit in the 64 channel MADI stream,
+    // and the ID as the front panel shows it - which is one more than the
+    // number on the wire, so printing the wire value alone sends somebody
+    // looking at the wrong setting.
+    const block = madi.madi_first
+      ? [["madi block", `ch ${madi.madi_first}-${madi.madi_last} (panel ID ${madi.panel_id})`]]
+      : [];
     return [
+      ...block,
       ["clock", `${s8.clock_source} // ${s8.clock_range}`],
       ["digital in", s8.digital_input],
       ["analog in", s8.analog_input],
@@ -7506,6 +7614,7 @@ function switchView(view) {
 }
 
 function wire() {
+  wireControlRoom();
   for (const tab of $$(".tab")) tab.addEventListener("click", () => switchView(tab.dataset.view));
 
   const rigConns = $("#rig-conns");

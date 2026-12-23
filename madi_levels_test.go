@@ -61,23 +61,82 @@ func TestALevelRequestIsNotReadAsALevelReply(t *testing.T) {
 	}
 }
 
-func TestTheLevelFloorIsSilenceAndTheTopIsFullScale(t *testing.T) {
-	if got := madiLevelDB(2); got != madiLevelFloorDB {
-		t.Errorf("byte 2 = %.1f dB, want the floor %.1f", got, madiLevelFloorDB)
-	}
-	if got := madiLevelDB(0); got != madiLevelFloorDB {
-		t.Errorf("byte 0 = %.1f dB, want the floor %.1f", got, madiLevelFloorDB)
-	}
-	if got := madiLevelDB(127); got != 0 {
-		t.Errorf("byte 127 = %.1f dB, want 0 dBFS", got)
-	}
-	// Monotonic, or a louder signal can read quieter.
-	prev := madiLevelDB(2)
-	for b := 3; b <= 127; b++ {
+// Monotonic across the eight steps, or a louder signal can read quieter.
+func TestTheLevelStepsOnlyRise(t *testing.T) {
+	prev := madiLevelDB(0)
+	for b := 1; b <= 7; b++ {
 		got := madiLevelDB(b)
 		if got < prev {
-			t.Fatalf("byte %d = %.2f dB is below byte %d = %.2f", b, got, b-1, prev)
+			t.Fatalf("step %d = %.1f dB is below step %d = %.1f", b, got, b-1, prev)
 		}
 		prev = got
+	}
+}
+
+// The block mapping comes from three chapters of the manual, and the live
+// rig agrees with it: the unit answering at SysEx device 4 is panel ID 5 and
+// its audio arrives on the desk's MADI 33/34.
+func TestTheChannelBlockFollowsTheDeviceNibble(t *testing.T) {
+	for _, c := range []struct {
+		device, panel, first, last int
+	}{
+		{0, 1, 1, 8},
+		{3, 4, 25, 32},
+		{4, 5, 33, 40},
+		{6, 7, 49, 56},
+		{7, 8, 57, 64},
+	} {
+		first, last, ok := MADIChannelBlock(0x41, c.device)
+		if !ok {
+			t.Fatalf("device %d: no block", c.device)
+		}
+		if first != c.first || last != c.last {
+			t.Errorf("device %d: channels %d-%d, want %d-%d",
+				c.device, first, last, c.first, c.last)
+		}
+		if got := MADIPanelID(c.device); got != c.panel {
+			t.Errorf("device %d: panel ID %d, want %d - the nibble is zero based",
+				c.device, got, c.panel)
+		}
+	}
+	// The bank is the high nibble: 25h is bank 2, device 5.
+	if MADIBank(0x25) != 2 || MADIPanelID(0x25) != 6 {
+		t.Errorf("0x25 read as bank %d, panel ID %d, want bank 2 and panel ID 6",
+			MADIBank(0x25), MADIPanelID(0x25))
+	}
+	// The ADI-6432 fills the stream rather than taking a block of it.
+	if _, _, ok := MADIChannelBlock(0x63, 0); ok {
+		t.Error("the ADI-6432 was given an eight channel block")
+	}
+}
+
+// The level byte is two three-bit fields, not a 0..127 level. Reading it as
+// a linear value made the live unit's 1 and 2 - which are the -60..-30 and
+// -30..-12 bands - look like silence just above a floor of zero.
+func TestTheLevelByteIsTwoThreeBitFields(t *testing.T) {
+	for _, c := range []struct {
+		b  int
+		db float64
+	}{
+		{0, madiLevelSilent}, {1, -60}, {2, -30}, {3, -12},
+		{4, -6}, {5, -3}, {6, -1}, {7, 0},
+	} {
+		if got := madiLevelDB(c.b); got != c.db {
+			t.Errorf("level step %d = %.1f dB, want %.1f", c.b, got, c.db)
+		}
+	}
+	// Gain reduction sits in bits 3-5 and must not disturb the level.
+	withGR := 0x03 | (4 << 3) // level step 3, GR step 4
+	if got := madiLevelDB(withGR); got != -12 {
+		t.Errorf("level with gain reduction set = %.1f, want -12", got)
+	}
+	if got := madiLevelGR(withGR); got != 6 {
+		t.Errorf("gain reduction = %.1f dB, want 6", got)
+	}
+	if madiLevelGR(0x07) != 0 {
+		t.Error("a level of 7 with no gain reduction reported some")
+	}
+	if !madiLevelOver(0x07) || madiLevelOver(0x06) {
+		t.Error("over is step 7 and nothing else")
 	}
 }

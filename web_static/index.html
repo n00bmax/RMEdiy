@@ -192,6 +192,11 @@
           <span class="hint" id="mixer-hint"></span>
           <button class="chip" id="submix-clear" hidden>Clear submix</button>
         </div>
+        <!-- The control room and the snapshots. Built from the mirror, so a
+             desk that does not publish an address simply has no button for
+             it - and a desk that publishes none has no bar. -->
+        <div class="toolbar" id="control-room" hidden>
+        </div>
 
         <!-- TotalMix's three rows. Choosing a submix is clicking an output,
              not a separate control: the two rows above then show what they

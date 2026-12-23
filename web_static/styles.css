@@ -749,7 +749,7 @@ input[type="range"]::-moz-range-thumb {
 
 .empty {
   padding: 24px; text-align: center; color: var(--text-dim);
-  background: var(--panel); border: 1px dashed var(--line-hot);
+  background: var(--panel); border: 1px solid var(--line);
   font-size: 11px; letter-spacing: 0.06em;
 }
 
@@ -1617,7 +1617,12 @@ body[data-dash-edit="1"] .dash-grip:hover { opacity: 1; }
   padding: 2px;
 }
 body[data-dash-edit="1"] .dash-tools { display: flex; }
-body[data-dash-edit="1"] .dash-card { outline: 1px dashed var(--line); }
+/* Edit mode is shown with the accent, not with a dashed outline: a dash
+   reads as a selection marquee, and every card having one made the whole
+   board look like it was mid-drag. */
+body[data-dash-edit="1"] .dash-card {
+  outline: 1px solid color-mix(in srgb, var(--neon-2) 45%, transparent);
+}
 .dash-tools .chip { padding: 2px 6px; font-size: 11px; line-height: 1.4; }
 
 .dash-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
@@ -1941,10 +1946,11 @@ body[data-embed="1"] main { padding: 8px; }
   box-shadow: none;
 }
 /* "The signal is on one of these two, and the card will not say which."
-   Dashed is the honest shape for that: it reads as a pair of candidates
-   rather than as two confident readings. */
+   A candidate is drawn at half the weight of a confident reading, with no
+   fill and no bloom, so it is plainly a weaker claim - the difference is
+   opacity rather than a dash, which nothing else in this design uses. */
 .rig-port[data-tone="candidate"] {
-  border-style: dashed;
+  opacity: 0.6;
   background: transparent;
   box-shadow: none;
 }
@@ -2071,5 +2077,5 @@ body[data-embed="1"] main { padding: 8px; }
 #mixer-hint[data-partial="1"] {
   color: var(--neon-2);
   cursor: help;
-  border-bottom: 1px dotted color-mix(in srgb, var(--neon-2) 60%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--neon-2) 35%, transparent);
 }

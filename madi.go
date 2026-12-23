@@ -82,6 +82,17 @@ type MADIDevice struct {
 	// anything else, so a client can tell "not decoded" from "all clear".
 	State    *MADI6432State `json:"state,omitempty"`
 	State8QS *MADI8QSState  `json:"state_8qs,omitempty"`
+	// PanelID is the ID the unit's own front panel shows, which is one more
+	// than the nibble on the wire, and Bank is the address byte's high
+	// nibble. Both are carried so nobody has to redo the split downstream -
+	// and because telling someone to look for ID 4 when the panel reads 5
+	// sends them hunting a fault that is not there.
+	PanelID int `json:"panel_id,omitempty"`
+	Bank    int `json:"bank"`
+	// MADIFirst/MADILast are the eight MADI channels this unit replaces in
+	// the stream, where that is defined. See MADIChannelBlock.
+	MADIFirst int `json:"madi_first,omitempty"`
+	MADILast  int `json:"madi_last,omitempty"`
 }
 
 // MADIScan is the outcome of one sweep.
@@ -282,6 +293,11 @@ func probeMADIPort(inPort, outPort int, portName string, full bool) ([]MADIDevic
 		device.PortName = portName
 		device.InPort, device.OutPort = inPort, outPort
 		device.FirstSeen = time.Now()
+		device.PanelID = MADIPanelID(device.DeviceID)
+		device.Bank = MADIBank(device.DeviceID)
+		if first, last, ok := MADIChannelBlock(device.ModelID, device.DeviceID); ok {
+			device.MADIFirst, device.MADILast = first, last
+		}
 		mu.Lock()
 		found[fmt.Sprintf("%d/%d", device.ModelID, device.DeviceID)] = device
 		mu.Unlock()

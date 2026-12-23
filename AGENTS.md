@@ -1369,6 +1369,54 @@ send every Port 3 query out of Port 2. `ScanMADI` pairs by name through
 `matchingOutPort`, the same helper the ADI-2 discovery uses after the same
 trap bit it there.
 
+**The ADI-8 QS level byte is two three-bit fields, and reading it as a
+number makes a working meter look dead.** Chapter 19.2's table splits it:
+bits 0-2 are the level as eight thresholds (0 = below -60 dBFS, 1 = below
+-30, 2 = below -12, 3 = -6, 4 = -3, 5 = -1, 6 = below 0, 7 = over) and bits
+3-5 are limiter gain reduction, A/D channels only. It is the front panel's
+seven LEDs plus OVR, not a continuous reading, so the meters step.
+
+The first implementation read the whole byte as a linear 0..127 value. The
+live unit sends 1 and 2 - the -60..-30 and -30..-12 bands - which came out
+as -59.5 and -59 dB, so every channel drew as silence while the desk was
+plainly passing audio. It looked like a dead transport and was a misread
+spec. Each step means "below this threshold", so the lower edge of the band
+is what gets reported: a meter that overstates is worse than a coarse one.
+
+The lesson is the method, not the numbers. The table was in the chapter the
+whole time; keyword-searching the extracted text slid past it because PDF
+extraction interleaves table columns and the prose around the hits reads
+like the whole story. Read the chapter, not the grep hits.
+
+**A converter's MADI channels are documented, not guessed.** Three chapters
+give it. 19.1: "The lower nibble refers to the device ID (0..7), the higher
+nibble refers to the bank number (0..7)". 9.5 numbers the front panel's ID
+from 1 and lists the blocks - ID 1: channels 1-8, ID 4: 25-32, ID 7: 49-56.
+12.3 gives the rule: "only one block of eight channels is replaced,
+according to the ADI-8 QS ID".
+
+So the wire nibble is one less than the panel ID, and the block is
+`nibble*8 + 1` to `nibble*8 + 8`. The live unit answers at 0x41/4, which is
+panel ID **5** and MADI channels **33-40** - and 33/34 is where its audio
+appears on the desk, which checks the arithmetic rather than being the
+source of it. Print the panel ID anywhere a human is asked to compare with
+the unit's display: telling somebody to look for ID 4 when the panel reads 5
+sends them hunting a fault that is not there.
+
+The ADI-6432 has no block. It is a 64 channel converter that fills the
+stream rather than taking a slice of it, and it does not answer 11h at all -
+checked on the live rig, where the request draws no reply, so it has no
+level metering to read.
+
+**Nothing in this design dashes a line.** A dashed stroke reads as a
+selection marquee or as a drag in progress, not as a reading, and four
+places had drifted into using one: the scope's peak-hold trace, the dash
+editor's card outline, the Rig page's candidate port markers and the mixer's
+partial-list underline. A weaker claim is drawn at lower opacity and lighter
+weight instead - the scope's peak trace is a hairline at 0.55 alpha against
+a 2px solid live edge, which separates them by the same means every meter
+face already uses.
+
 ## 10. Multiple devices
 
 `devices.go` holds the registry: one `DeviceEntry` per piece of hardware

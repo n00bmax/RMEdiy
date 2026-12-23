@@ -36,11 +36,17 @@ const (
 
 // MADILevels is one reading from one unit.
 type MADILevels struct {
-	AD    []float64 `json:"ad"`
-	DA    []float64 `json:"da"`
-	RawAD []int     `json:"raw_ad"`
-	RawDA []int     `json:"raw_da"`
-	At    time.Time `json:"at"`
+	AD []float64 `json:"ad"`
+	DA []float64 `json:"da"`
+	// GainReduction is how much the limiter is pulling each input down. The
+	// table marks the field A/D only, so there is no output equivalent and
+	// nothing should invent one.
+	GainReduction []float64 `json:"gain_reduction"`
+	OverAD        []bool    `json:"over_ad"`
+	OverDA        []bool    `json:"over_da"`
+	RawAD         []int     `json:"raw_ad"`
+	RawDA         []int     `json:"raw_da"`
+	At            time.Time `json:"at"`
 }
 
 var (
@@ -56,33 +62,60 @@ func MADILevelsFor(modelID, deviceID int) (MADILevels, bool) {
 	return l, ok
 }
 
+// Below the console's own MIN_DB, so a silent converter channel draws as
+// nothing rather than as a bar pinned at the scale's bottom.
+const madiLevelSilent = -144.0
+
 // madiLevelDB turns a level byte into dBFS.
 //
-// The byte is 7 bit, as every SysEx data byte must be, and the unit reports 2
-// with no signal at all - so 2 is the floor rather than 0, and anything at or
-// below it is silence. The top of the scale is full scale, because the front
-// panel's OVR lamp lights 0.2 dB below it and the same data drives both.
+// The byte is not a 0..127 level. Chapter 19.2's table splits it into two
+// three-bit fields:
 //
-// What is NOT measured is the curve between the two. It is read as linear in
-// dB across the usable range, which is what a 7-LED ladder implies and what
-// makes the numbers agree with the front panel; if a reading ever contradicts
-// the panel, this is the function that is wrong, and the raw byte is kept in
-// the reading so that can be checked without re-running anything.
-const (
-	madiLevelFloorByte = 2
-	madiLevelFloorDB   = -60.0
-)
+//	bits 0-2  level      0 = < -60 dBFS   4 = < -3 dBFS
+//	                     1 = < -30 dBFS   5 = < -1 dBFS
+//	                     2 = < -12 dBFS   6 = < 0 dBFS
+//	                     3 = < -6 dBFS    7 = over
+//	bits 3-5  gain reduction, A/D only
+//	                     0 = none         4 = > 6 dB
+//	                     1 = < 1 dB       5 = > 9 dB
+//	                     2 = > 1 dB       6 = > 12 dB
+//	                     3 = > 3 dB       7 = > 15 dB
+//
+// So it is an eight-step ladder, which is what the front panel's seven LEDs
+// plus OVR show, and not a continuous reading at all. An earlier version of
+// this file read the whole byte as a linear 0..127 value, which made every
+// real reading look like silence: the live unit sends 1 and 2, and those are
+// the -60..-30 and -30..-12 bands, not two counts above a floor of zero.
+//
+// Each step means "below this threshold", so the step a channel is on tells
+// you it reached the previous threshold and not the next one. The lower edge
+// of that band is what gets reported, because it is the part that is known -
+// reporting the upper edge would turn a signal somewhere under -12 dBFS into
+// a claim of -12 dBFS, and a meter that overstates is worse than a coarse
+// one.
+var madiLevelBands = [8]float64{
+	madiLevelSilent, // below -60 dBFS: nothing worth drawing
+	-60, -30, -12, -6, -3, -1, 0,
+}
+
+// madiGainReduction is the dB of limiting the step stands for, again as the
+// lower edge: step 2 is "more than 1 dB" and is reported as 1.
+var madiGainReduction = [8]float64{0, 0, 1, 3, 6, 9, 12, 15}
 
 func madiLevelDB(b int) float64 {
-	if b <= madiLevelFloorByte {
-		return madiLevelFloorDB
-	}
-	if b > 127 {
-		b = 127
-	}
-	span := float64(127 - madiLevelFloorByte)
-	return madiLevelFloorDB * (1 - float64(b-madiLevelFloorByte)/span)
+	return madiLevelBands[b&0x07]
 }
+
+// madiLevelGR is the gain reduction a byte reports. It is meaningful on the
+// AD channels only - the table marks the field "A/D only" - so a caller must
+// not read it off a DA byte.
+func madiLevelGR(b int) float64 {
+	return madiGainReduction[(b>>3)&0x07]
+}
+
+// madiLevelOver reports the top step, which is an overload rather than a
+// level: the table calls it "over" instead of giving it a threshold.
+func madiLevelOver(b int) bool { return b&0x07 == 7 }
 
 // parseMADILevels pulls the channel bytes out of a 31h reply. The driver may
 // or may not include the F0 framing byte, the same ambiguity parseMADIReply
@@ -138,11 +171,16 @@ func pollMADILevels(dev MADIDevice, every time.Duration, stop <-chan struct{}) {
 		}
 		reading := MADILevels{
 			AD: make([]float64, 8), DA: make([]float64, 8),
+			GainReduction: make([]float64, 8),
+			OverAD:        make([]bool, 8), OverDA: make([]bool, 8),
 			RawAD: ad, RawDA: da, At: time.Now(),
 		}
 		for i := range ad {
 			reading.AD[i] = madiLevelDB(ad[i])
 			reading.DA[i] = madiLevelDB(da[i])
+			reading.GainReduction[i] = madiLevelGR(ad[i])
+			reading.OverAD[i] = madiLevelOver(ad[i])
+			reading.OverDA[i] = madiLevelOver(da[i])
 		}
 		madiLevelMu.Lock()
 		madiLevels[key] = reading
@@ -278,3 +316,41 @@ func meterSnapshot(device *TotalMixService) map[string]float32 {
 	addMADIMeters(meters)
 	return meters
 }
+
+// MADIChannelBlock is which eight MADI channels an ADI-8 QS occupies.
+//
+// This is read out of the manual rather than inferred. Chapter 19.1: "The
+// lower nibble refers to the device ID (0..7), the higher nibble refers to
+// the bank number (0..7)", so the SysEx address byte carries both and the
+// device nibble is zero based. Chapter 9.5 numbers the front panel's ID from
+// 1 and lists the blocks - ID 1: channels 1-8, ID 4: 25-32, ID 7: 49-56 -
+// and chapter 12.3 states the rule behind the list: "only one block of eight
+// channels is replaced, according to the ADI-8 QS ID".
+//
+// So a unit answering at SysEx device 4 is panel ID 5 and occupies channels
+// 33-40. On the live rig that is the unit at 0x41/4, and 33/34 is where the
+// desk shows its signal arriving - which is a check of the arithmetic, not
+// the source of it.
+//
+// Only the ADI-8 QS is modelled. The ADI-6432 is a 64 channel converter that
+// fills the stream rather than taking a block of it, and nothing here should
+// pretend otherwise.
+func MADIChannelBlock(modelID, deviceID int) (first, last int, ok bool) {
+	if modelID != 0x41 {
+		return 0, 0, false
+	}
+	id := deviceID & 0x0F // the low nibble; the high nibble is the bank
+	if id > 7 {
+		return 0, 0, false
+	}
+	return id*8 + 1, id*8 + 8, true
+}
+
+// MADIPanelID is the ID as the unit's own front panel shows it, which is one
+// more than the nibble on the wire. Worth having separately: telling someone
+// to check for ID 4 when the panel reads 5 sends them looking for a fault
+// that is not there.
+func MADIPanelID(deviceID int) int { return (deviceID & 0x0F) + 1 }
+
+// MADIBank is the bank the address byte names.
+func MADIBank(deviceID int) int { return (deviceID >> 4) & 0x0F }
