@@ -911,6 +911,17 @@ function controlRoomBlocks() {
   ].filter(Boolean).join("");
   if (global) blocks.push(devBlock("Global", global));
 
+  /* Four fader, mute and solo groups. TotalMix publishes them as flat
+   * toggles with no membership of its own over OSC, so this says which
+   * groups are active and not which channels are in them - that is set on
+   * the desk. */
+  const groups = [1, 2, 3, 4].flatMap((n) => [
+    ctlToggle(`/fadergroup/${n}`, `Fader ${n}`),
+    ctlToggle(`/mutegroup/${n}`, `Mute ${n}`),
+    ctlToggle(`/sologroup/${n}`, `Solo ${n}`),
+  ]).join("");
+  if (groups) blocks.push(devBlock("Groups", groups));
+
   return blocks;
 }
 
@@ -1015,15 +1026,11 @@ let editorChannel = null;   // the key of the channel being edited
 /* The bus names here are the channel list's - input, playback, output - and
  * not the "in"/"out" of a meter key. Reading them as meter keys is how the
  * first version of this came to open a hardware input's EQ while the title
- * said output: every test fell through to the input branch.
- *
- * Playback has no address family of its own. A playback strip is a software
- * return with no processing chain, so it gets no prefix rather than being
- * quietly pointed at the hardware input of the same number. */
+ * said output: every test fell through to the input branch. */
 function chanPrefix(ch) {
   if (ch.type === "output") return `/output/${ch.index}`;
-  if (ch.type === "input") return `/input/${ch.index}`;
-  return null;
+  if (ch.type === "playback") return `/playback/${ch.index}`;
+  return `/input/${ch.index}`;
 }
 
 /* A band is three or four addresses that have to be read together, and a
@@ -1039,8 +1046,12 @@ function tmixBands(prefix, count, group = "eq") {
 
   const bands = [];
   for (let n = 1; n <= count; n += 1) {
+    // ctlValue reports a missing address as null, not undefined. Testing
+    // the wrong one made every band exist: a playback strip, which has no
+    // EQ at all, came back with three bands at 0 Hz and a curve drawn for
+    // them, which is indistinguishable from an EQ that is simply flat.
     const freq = ctlValue(at(n, "freq"));
-    if (freq === undefined) continue;
+    if (freq === null) continue;
     const typeIndex = ctlValue(at(n, "type"));
     const table = bandTypeTable(n, top);
     bands.push({
@@ -1048,7 +1059,7 @@ function tmixBands(prefix, count, group = "eq") {
       freq,
       gain: ctlValue(at(n, "gain")) ?? 0,
       q: ctlValue(at(n, "q")) ?? 1,
-      type: typeIndex === undefined ? "peaking"
+      type: typeIndex === null ? "peaking"
         : table.shapes[Math.round(typeIndex)] || "peaking",
       names: table.names,
       addresses: {
@@ -1116,7 +1127,6 @@ function chanRoomEQBlock(ch, prefix) {
 
 function chanBlocks(ch) {
   const p = chanPrefix(ch);
-  if (!p) return [];
   const out = ch.type === "output";
   return [
     chanBlock("Channel", [
@@ -1176,12 +1186,8 @@ function renderChannelEditor() {
   title.textContent = `${ch.name} // ${ch.type} ${ch.index + 1}`;
   const blocks = chanBlocks(ch);
   body.innerHTML = blocks.length ? blocks.join("")
-    : `<p class="muted">${ch.type === "playback"
-        ? `A playback channel is a software return. TotalMix gives it a
-           fader and a send into each submix, but no EQ, dynamics or low cut
-           of its own, so there is nothing here to set.`
-        : `TotalMix has not published any processing for this channel yet.
-           It appears as soon as the desk mentions it.`}</p>`;
+    : `<p class="muted">TotalMix has not published any processing for this
+       channel yet. It appears as soon as the desk mentions it.</p>`;
 
   // The curve is painted after the markup exists, because it sizes itself
   // from the parent that the markup just created.
