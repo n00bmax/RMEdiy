@@ -24,7 +24,7 @@ type ColorInfo struct {
 // capturing display 0 whole - which is why there was no way to choose a
 // screen.
 func captureScreenArea() (*image.RGBA, error) {
-	region, err := captureRegion(config.Sync.RGB)
+	region, err := captureRegion(currentConfig().Sync.RGB)
 	if err != nil {
 		return nil, err
 	}

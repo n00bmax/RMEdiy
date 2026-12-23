@@ -96,12 +96,13 @@ func captureRegion(cfg RGBConfig) (image.Rectangle, error) {
 
 // APIDisplays lists the monitors so the console can offer them by name.
 func APIDisplays(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	cfg := currentConfig()
 	displays := ListDisplays()
-	region, err := captureRegion(config.Sync.RGB)
+	region, err := captureRegion(cfg.Sync.RGB)
 	payload := map[string]interface{}{
 		"displays": displays,
-		"selected": config.Sync.RGB.Display,
-		"region":   config.Sync.RGB.Region,
+		"selected": cfg.Sync.RGB.Display,
+		"region":   cfg.Sync.RGB.Region,
 		// Without this the console cannot tell "no monitors attached" from
 		// "this binary cannot see monitors", and both look like an empty list.
 		"capture_available": screenCaptureBuilt,
@@ -129,7 +130,7 @@ func APIDisplays(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // It is deliberately small: the picker only needs enough to recognise which
 // monitor is which and where a window sits.
 func APIDisplayPreview(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	index := config.Sync.RGB.Display
+	index := currentConfig().Sync.RGB.Display
 	if raw := r.URL.Query().Get("display"); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil {

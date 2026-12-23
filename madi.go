@@ -124,7 +124,7 @@ func ListenMADI(seconds int) MADIScan {
 		if !looksLikeRME(name) {
 			continue
 		}
-		if adiAvailable && in.Number() == config.ADI.InPort {
+		if adiAvailable && in.Number() == currentConfig().ADI.InPort {
 			continue
 		}
 		port, err := midi.InPort(in.Number())
@@ -202,7 +202,7 @@ func scanMADI(full bool) MADIScan {
 		}
 		// Skip the port the ADI-2 is already using; it is held open by the
 		// SysEx listener and is not a MADI transport anyway.
-		if adiAvailable && in.Number() == config.ADI.InPort {
+		if adiAvailable && in.Number() == currentConfig().ADI.InPort {
 			continue
 		}
 		out, ok := matchingOutPort(name, outList)
@@ -402,7 +402,7 @@ func StartMADIDiscovery() {
 		klog.Infof("MADI discovery: %s", scan.Detail)
 	}()
 
-	every := time.Duration(config.MADI.RescanSeconds) * time.Second
+	every := time.Duration(currentConfig().MADI.RescanSeconds) * time.Second
 	if every <= 0 {
 		return
 	}

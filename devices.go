@@ -46,7 +46,7 @@ var (
 func startTotalMixServices() {
 	totalMixesMu.Lock()
 	defer totalMixesMu.Unlock()
-	for _, cfg := range config.TotalMix {
+	for _, cfg := range currentConfig().TotalMix {
 		if !cfg.Enabled {
 			continue
 		}
@@ -154,6 +154,7 @@ func Devices() []DeviceEntry {
 }
 
 func adiEntry() DeviceEntry {
+	cfg := currentConfig()
 	entry := DeviceEntry{
 		ID:        "adi2",
 		Kind:      "adi2",
@@ -167,10 +168,10 @@ func adiEntry() DeviceEntry {
 		entry.Detail = "connect one, or set device.id"
 		return entry
 	}
-	entry.Name = config.ADI.Name
-	entry.Model = config.ADI.Name
-	entry.Transport = fmt.Sprintf("MIDI in %d / out %d", config.ADI.InPort, config.ADI.OutPort)
-	entry.Online = len(CurrentDeviceStatusMap) > 0
+	entry.Name = cfg.ADI.Name
+	entry.Model = cfg.ADI.Name
+	entry.Transport = fmt.Sprintf("MIDI in %d / out %d", cfg.ADI.InPort, cfg.ADI.OutPort)
+	entry.Online = statusLoaded()
 	if entry.Online {
 		entry.Status = "sync"
 		entry.Detail = fmt.Sprintf("%d parameter sets", len(Parameters))

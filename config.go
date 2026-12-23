@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
@@ -11,7 +12,73 @@ import (
 	"k8s.io/klog/v2"
 )
 
+// config is the running configuration.
+//
+// Reach it through currentConfig() and setConfig() outside startup. Saving
+// from the console replaces the whole struct while every handler goroutine and
+// the RGB sampler's ticker are reading it, and a struct this size is copied
+// field by field - so an unsynchronised reader could see half of the old
+// configuration and half of the new one.
+//
+// Startup is exempt and says so: main.go and this file run before the HTTP
+// server accepts a connection, so there is no second goroutine to race with
+// yet. TestEveryConfigAccessOutsideStartupUsesTheAccessor enforces the rest.
 var config Config
+
+// configMu guards config.
+var configMu sync.RWMutex
+
+// currentConfig returns a copy of the running configuration.
+//
+// The copy is shallow: the slices and maps inside it are shared. That is safe
+// because they are only ever replaced wholesale by a new configuration, never
+// written in place, so a reader either sees the old one entire or the new one
+// entire.
+func currentConfig() Config {
+	configMu.RLock()
+	defer configMu.RUnlock()
+	return config
+}
+
+// setConfig replaces the running configuration.
+func setConfig(next Config) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	config = next
+}
+
+// applyAuthDefaults fills in the auth section's defaults in place.
+//
+// It has to write the real config rather than a copy, which is why it is a
+// setter and not a call on currentConfig(): the defaults are what the rest of
+// startup reads.
+func applyAuthDefaults() {
+	configMu.Lock()
+	defer configMu.Unlock()
+	config.Auth.applyDefaults()
+}
+
+// setAuthModeAPIKey falls the server back to the shared key.
+//
+// Called when OIDC setup fails at startup: continuing with auth.mode still
+// reading "oidc" would leave every write gated by a provider that is not
+// there.
+func setAuthModeAPIKey() {
+	configMu.Lock()
+	defer configMu.Unlock()
+	config.Auth.Mode = AuthModeAPIKey
+}
+
+// setRGBSource changes just the meter-colour source.
+//
+// Its own setter rather than a read-modify-write through setConfig, because
+// that pattern loses any other change made in between.
+func setRGBSource(source string) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	config.Sync.RGB.Source = source
+}
+
 var out drivers.Out
 
 // adiAvailable reports whether an ADI-2 was identified at startup. When it is

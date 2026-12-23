@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"time"
 
 	"gitlab.com/gomidi/midi/v2"
 	"k8s.io/klog/v2"
@@ -17,13 +16,13 @@ var rmeSysExCommandBase = []byte{}
 var SysExClose = []byte{0xF7}
 
 func setSysexBase() {
-	klog.Info(byte(config.ADI.ID))
-	sysexDeviceBase = append(sysexBase, byte(config.ADI.ID))
-	rmeSysExCommandBase = append(append(sysexBase, byte(config.ADI.ID)), byte(0x02))
+	klog.Info(byte(currentConfig().ADI.ID))
+	sysexDeviceBase = append(sysexBase, byte(currentConfig().ADI.ID))
+	rmeSysExCommandBase = append(append(sysexBase, byte(currentConfig().ADI.ID)), byte(0x02))
 }
 
 func SysExListener() {
-	in, err := midi.InPort(config.InPort)
+	in, err := midi.InPort(currentConfig().InPort)
 	if err != nil {
 		klog.Error(err)
 	}
@@ -34,7 +33,7 @@ func SysExListener() {
 		case msg.GetSysEx(&bt):
 			switch msgByte := bytes.Clone(bt); int(msgByte[4]) {
 			case 1:
-				lastUpdate = time.Now()
+				markStatusUpdate()
 
 				klog.V(3).Infof("\ngot sysex setting device: % X\n", msgByte)
 

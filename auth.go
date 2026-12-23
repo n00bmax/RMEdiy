@@ -184,40 +184,43 @@ func (c *AuthConfig) applyDefaults() {
 var cookieKey []byte
 
 func initAuth() {
-	config.Auth.applyDefaults()
-	secret := config.Auth.OIDC.CookieSecret
+	applyAuthDefaults()
+	// After the defaults, not before: every read below depends on them, and
+	// a snapshot taken first reports auth.mode as empty.
+	cfg := currentConfig()
+	secret := cfg.Auth.OIDC.CookieSecret
 	if secret == "" {
 		buf := make([]byte, 32)
 		if _, err := rand.Read(buf); err != nil {
 			klog.ErrorS(err, "could not generate a session key")
 		}
 		cookieKey = buf
-		if config.Auth.Mode == AuthModeOIDC {
+		if cfg.Auth.Mode == AuthModeOIDC {
 			klog.Warning("auth.oidc.cookie_secret is empty; sessions will not survive a restart")
 		}
 	} else {
 		sum := sha256.Sum256([]byte(secret))
 		cookieKey = sum[:]
 	}
-	switch config.Auth.Mode {
+	switch cfg.Auth.Mode {
 	case AuthModeOpen:
 		klog.Warning("auth.mode is \"open\": anyone who can reach this server can change the devices")
-		if config.Rmediator.IP != "127.0.0.1" && config.Rmediator.IP != "localhost" {
+		if cfg.Rmediator.IP != "127.0.0.1" && cfg.Rmediator.IP != "localhost" {
 			klog.Warningf("open mode with device.server.ip %q exposes write access to the network",
-				config.Rmediator.IP)
+				cfg.Rmediator.IP)
 		}
 	case AuthModeAPIKey:
 	default:
-		klog.Infof("auth mode: %s, admin groups %v", config.Auth.Mode, config.Auth.AdminGroups)
+		klog.Infof("auth mode: %s, admin groups %v", cfg.Auth.Mode, cfg.Auth.AdminGroups)
 	}
-	if len(config.Auth.TrustedNetworks) > 0 {
+	if len(cfg.Auth.TrustedNetworks) > 0 {
 		klog.Warningf("auth.trusted_networks grants unauthenticated write access to %v",
-			config.Auth.TrustedNetworks)
+			cfg.Auth.TrustedNetworks)
 	}
-	if config.Auth.Mode == AuthModeOIDC {
+	if cfg.Auth.Mode == AuthModeOIDC {
 		if err := startOIDC(); err != nil {
 			klog.ErrorS(err, "OIDC setup failed; falling back to the API key")
-			config.Auth.Mode = AuthModeAPIKey
+			setAuthModeAPIKey()
 		}
 	}
 }
@@ -251,13 +254,14 @@ func secretFromFile(path string) (string, error) {
 }
 
 func roleFor(user string, groups []string) Role {
-	for _, admin := range config.Auth.AdminUsers {
+	cfg := currentConfig()
+	for _, admin := range cfg.Auth.AdminUsers {
 		if strings.EqualFold(admin, user) && user != "" {
 			return RoleAdmin
 		}
 	}
 	for _, group := range groups {
-		for _, admin := range config.Auth.AdminGroups {
+		for _, admin := range cfg.Auth.AdminGroups {
 			if strings.EqualFold(admin, group) {
 				return RoleAdmin
 			}
@@ -265,7 +269,7 @@ func roleFor(user string, groups []string) Role {
 	}
 	// With no admin groups configured, any authenticated user is an admin -
 	// otherwise enabling OIDC would lock everyone out of their own mixer.
-	if len(config.Auth.AdminGroups) == 0 && len(config.Auth.AdminUsers) == 0 {
+	if len(cfg.Auth.AdminGroups) == 0 && len(cfg.Auth.AdminUsers) == 0 {
 		return RoleAdmin
 	}
 	return RoleViewer
@@ -273,16 +277,17 @@ func roleFor(user string, groups []string) Role {
 
 // identify works out who is making a request.
 func identify(r *http.Request) Identity {
+	cfg := currentConfig()
 	// Open mode short-circuits everything. Deliberately first, so there is no
 	// path where some other check could accidentally downgrade it.
-	if config.Auth.Mode == AuthModeOpen {
+	if cfg.Auth.Mode == AuthModeOpen {
 		return Identity{Authenticated: true, User: "open", Role: RoleAdmin, Via: "open"}
 	}
 
 	// An API key always wins: it is how machines authenticate, and it is
 	// explicitly an admin credential.
-	if key := presentedKey(r); key != "" && config.Rmediator.APIKey != "" {
-		if subtle.ConstantTimeCompare([]byte(key), []byte(config.Rmediator.APIKey)) == 1 {
+	if key := presentedKey(r); key != "" && cfg.Rmediator.APIKey != "" {
+		if subtle.ConstantTimeCompare([]byte(key), []byte(cfg.Rmediator.APIKey)) == 1 {
 			return Identity{Authenticated: true, User: "api-key", Role: RoleAdmin, Via: "apikey"}
 		}
 	}
@@ -293,7 +298,7 @@ func identify(r *http.Request) Identity {
 		return Identity{Authenticated: true, User: "local", Role: RoleAdmin, Via: "trusted-network"}
 	}
 
-	switch config.Auth.Mode {
+	switch cfg.Auth.Mode {
 	case AuthModeForward:
 		if identity, ok := identifyForward(r); ok {
 			return identity
@@ -319,20 +324,21 @@ func presentedKey(r *http.Request) string {
 // identifyForward reads proxy-injected identity headers, but only from an
 // address on the trusted list.
 func identifyForward(r *http.Request) (Identity, bool) {
+	cfg := currentConfig()
 	if !trustedProxy(r.RemoteAddr) {
 		klog.V(3).Infof("ignoring identity headers from untrusted %s", r.RemoteAddr)
 		return Identity{}, false
 	}
-	user := r.Header.Get(config.Auth.Forward.UserHeader)
+	user := r.Header.Get(cfg.Auth.Forward.UserHeader)
 	if user == "" {
 		return Identity{}, false
 	}
-	groups := splitGroups(r.Header.Get(config.Auth.Forward.GroupsHeader))
+	groups := splitGroups(r.Header.Get(cfg.Auth.Forward.GroupsHeader))
 	return Identity{
 		Authenticated: true,
 		User:          user,
-		Name:          r.Header.Get(config.Auth.Forward.NameHeader),
-		Email:         r.Header.Get(config.Auth.Forward.EmailHeader),
+		Name:          r.Header.Get(cfg.Auth.Forward.NameHeader),
+		Email:         r.Header.Get(cfg.Auth.Forward.EmailHeader),
 		Groups:        groups,
 		Role:          roleFor(user, groups),
 		Via:           "forward",
@@ -354,13 +360,13 @@ func splitGroups(value string) []string {
 }
 
 func trustedProxy(remoteAddr string) bool {
-	return ipInList(remoteAddr, config.Auth.Forward.TrustedProxies)
+	return ipInList(remoteAddr, currentConfig().Auth.Forward.TrustedProxies)
 }
 
 // trustedNetwork reports whether a request comes from an address granted
 // unauthenticated write access.
 func trustedNetwork(remoteAddr string) bool {
-	return ipInList(remoteAddr, config.Auth.TrustedNetworks)
+	return ipInList(remoteAddr, currentConfig().Auth.TrustedNetworks)
 }
 
 func ipInList(remoteAddr string, list []string) bool {
@@ -436,7 +442,7 @@ func verifySession(value string) (session, bool) {
 }
 
 func identifySession(r *http.Request) (Identity, bool) {
-	cookie, err := r.Cookie(config.Auth.OIDC.CookieName)
+	cookie, err := r.Cookie(currentConfig().Auth.OIDC.CookieName)
 	if err != nil {
 		return Identity{}, false
 	}
@@ -456,16 +462,17 @@ func identifySession(r *http.Request) (Identity, bool) {
 }
 
 func setSessionCookie(w http.ResponseWriter, s session) error {
+	cfg := currentConfig()
 	value, err := signSession(s)
 	if err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     config.Auth.OIDC.CookieName,
+		Name:     cfg.Auth.OIDC.CookieName,
 		Value:    value,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   !config.Auth.OIDC.Insecure,
+		Secure:   !cfg.Auth.OIDC.Insecure,
 		SameSite: http.SameSiteLaxMode,
 		Expires:  time.Unix(s.Expires, 0),
 	})
@@ -474,7 +481,7 @@ func setSessionCookie(w http.ResponseWriter, s session) error {
 
 func clearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     config.Auth.OIDC.CookieName,
+		Name:     currentConfig().Auth.OIDC.CookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
@@ -488,20 +495,21 @@ func clearSessionCookie(w http.ResponseWriter) {
 // requireWrite replaces the old requireAPIKey. It answers the question "may
 // this request change the device", and explains the refusal.
 func requireWrite(w http.ResponseWriter, r *http.Request) bool {
+	cfg := currentConfig()
 	identity := identify(r)
 	if identity.CanWrite() {
 		return true
 	}
 	switch {
-	case config.Auth.Mode == AuthModeAPIKey && config.Rmediator.APIKey == "":
+	case cfg.Auth.Mode == AuthModeAPIKey && cfg.Rmediator.APIKey == "":
 		writeAPIError(w, http.StatusForbidden,
 			"no credentials are configured: set device.server.api_key, or auth.mode to \"open\" "+
 				"for an unprotected local server, or list this machine in auth.trusted_networks")
 	case identity.Authenticated:
 		writeAPIError(w, http.StatusForbidden, fmt.Sprintf(
 			"%s has read-only access; membership of one of %v is required to make changes",
-			identity.User, config.Auth.AdminGroups))
-	case config.Auth.Mode == AuthModeAPIKey:
+			identity.User, cfg.Auth.AdminGroups))
+	case cfg.Auth.Mode == AuthModeAPIKey:
 		writeAPIError(w, http.StatusUnauthorized, "invalid or missing API key")
 	default:
 		writeAPIError(w, http.StatusUnauthorized, "authentication required")
@@ -511,7 +519,7 @@ func requireWrite(w http.ResponseWriter, r *http.Request) bool {
 
 // requireRead gates reading, which is open unless the config says otherwise.
 func requireRead(w http.ResponseWriter, r *http.Request) bool {
-	if !config.Auth.RequireAuthForReads {
+	if !currentConfig().Auth.RequireAuthForReads {
 		return true
 	}
 	if identify(r).Authenticated {
@@ -548,7 +556,7 @@ func readGate(h httprouter.Handle) httprouter.Handle {
 // the data it then fetches, and those endpoints are behind readGate.
 func readGatePage(h httprouter.Handle) httprouter.Handle {
 	return func(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-		if config.Auth.RequireAuthForReads && !identify(r).Authenticated {
+		if currentConfig().Auth.RequireAuthForReads && !identify(r).Authenticated {
 			http.Redirect(w, r, "/auth/login", http.StatusFound)
 			return
 		}

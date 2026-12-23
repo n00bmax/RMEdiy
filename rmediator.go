@@ -40,7 +40,7 @@ func RmediyColor(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 }
 
 func RmediyStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	jData, err := json.Marshal(config.ADI)
+	jData, err := json.Marshal(currentConfig().ADI)
 	if err != nil {
 		klog.Error(err)
 		http.Error(w, "failed to encode status", http.StatusInternalServerError)
@@ -57,30 +57,32 @@ func RmediyStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // status frames pushed over the websocket, so the console sees the same shape
 // however it got there.
 func apiStatusPayload() map[string]interface{} {
+	cfg := currentConfig()
+	lastStatusUpdate, lastStatusChange := statusTimes()
 	return map[string]interface{}{
 		"adi": map[string]interface{}{
-			"id":             config.ADI.ID,
-			"name":           config.ADI.Name,
-			"midi_port_in":   config.ADI.InPort,
-			"midi_port_out":  config.ADI.OutPort,
-			"last_update":    lastUpdate,
-			"last_change":    lastChange,
-			"status_loaded":  len(CurrentDeviceStatusMap) > 0,
+			"id":             cfg.ADI.ID,
+			"name":           cfg.ADI.Name,
+			"midi_port_in":   cfg.ADI.InPort,
+			"midi_port_out":  cfg.ADI.OutPort,
+			"last_update":    lastStatusUpdate,
+			"last_change":    lastStatusChange,
+			"status_loaded":  statusLoaded(),
 			"parameter_sets": len(Parameters),
 		},
 		"totalmix":   totalMixStatus(),
 		"meter_sync": rgbSync.State(),
 		"auth": map[string]interface{}{
-			"mode":               config.Auth.Mode,
-			"admin_groups":       config.Auth.AdminGroups,
-			"reads_require_auth": config.Auth.RequireAuthForReads,
+			"mode":               cfg.Auth.Mode,
+			"admin_groups":       cfg.Auth.AdminGroups,
+			"reads_require_auth": cfg.Auth.RequireAuthForReads,
 			"login_url":          loginURL(),
 		},
 		"server": map[string]interface{}{
-			"ip":       config.Rmediator.IP,
-			"port":     config.Rmediator.Port,
-			"disabled": config.Rmediator.Disabled,
-			"auth":     config.Rmediator.APIKey != "",
+			"ip":       cfg.Rmediator.IP,
+			"port":     cfg.Rmediator.Port,
+			"disabled": cfg.Rmediator.Disabled,
+			"auth":     cfg.Rmediator.APIKey != "",
 			"clients":  hub.Clients(),
 		},
 	}
@@ -91,6 +93,7 @@ func APIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	cfg := currentConfig()
 	switch r.Method {
 	case http.MethodGet:
 		writeJSON(w, http.StatusOK, sanitizedConfig())
@@ -106,21 +109,21 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 			return
 		}
 		if next.Rmediator.APIKey == "" || next.Rmediator.APIKey == "configured" {
-			next.Rmediator.APIKey = config.Rmediator.APIKey
+			next.Rmediator.APIKey = cfg.Rmediator.APIKey
 		}
 		// Same for the OIDC secrets: the API never hands them out, so a save
 		// round-trip must not blank them.
 		if next.Auth.OIDC.ClientSecret == "" || next.Auth.OIDC.ClientSecret == "configured" {
-			next.Auth.OIDC.ClientSecret = config.Auth.OIDC.ClientSecret
+			next.Auth.OIDC.ClientSecret = cfg.Auth.OIDC.ClientSecret
 		}
 		if next.Auth.OIDC.CookieSecret == "" || next.Auth.OIDC.CookieSecret == "configured" {
-			next.Auth.OIDC.CookieSecret = config.Auth.OIDC.CookieSecret
+			next.Auth.OIDC.CookieSecret = cfg.Auth.OIDC.CookieSecret
 		}
 		if err := saveConfig("config.yaml", next); err != nil {
 			writeAPIError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		config = next
+		setConfig(next)
 		writeJSON(w, http.StatusOK, map[string]interface{}{"config": sanitizedConfig(), "restart_required": true})
 	default:
 		writeAPIError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -128,7 +131,7 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func APIADIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, CurrentDeviceStatusMap)
+	writeJSON(w, http.StatusOK, statusSnapshot())
 }
 
 func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
@@ -148,17 +151,18 @@ func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Para
 // APIMIDIPorts lists the MIDI ports so the setup UI can offer real names
 // instead of bare numbers, and reports the last discovery pass.
 func APIMIDIPorts(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	cfg := currentConfig()
 	inputs, outputs := ListMIDIPorts()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"inputs":    inputs,
 		"outputs":   outputs,
 		"discovery": LastDiscovery(),
 		"active": map[string]interface{}{
-			"id":            config.ADI.ID,
-			"name":          config.ADI.Name,
-			"midi_port_in":  config.ADI.InPort,
-			"midi_port_out": config.ADI.OutPort,
-			"auto":          config.ADI.Auto,
+			"id":            cfg.ADI.ID,
+			"name":          cfg.ADI.Name,
+			"midi_port_in":  cfg.ADI.InPort,
+			"midi_port_out": cfg.ADI.OutPort,
+			"auto":          cfg.ADI.Auto,
 		},
 	})
 }
@@ -174,7 +178,7 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		"discovery": result,
 		// Detection does not re-open MIDI ports under the running TUI; apply
 		// the values in Setup and restart to switch devices.
-		"restart_required": result.Found && (result.ID != config.ADI.ID || result.InPort != config.ADI.InPort || result.OutPort != config.ADI.OutPort),
+		"restart_required": result.Found && (result.ID != currentConfig().ADI.ID || result.InPort != currentConfig().ADI.InPort || result.OutPort != currentConfig().ADI.OutPort),
 	})
 }
 
@@ -280,7 +284,7 @@ func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	}
 	// A push only takes effect when it owns the colour; otherwise the screen
 	// sampler and SignalRGB would fight over the device.
-	if source := config.Sync.RGB.ColourSource(); source != RGBSourceSignalRGB {
+	if source := currentConfig().Sync.RGB.ColourSource(); source != RGBSourceSignalRGB {
 		reason := fmt.Sprintf("the colour source is %q; set it to signalrgb to accept pushes", source)
 		rgbSync.NoteRefusal(reason)
 		writeAPIError(w, http.StatusConflict, reason)
@@ -311,7 +315,7 @@ func parseHexColour(hex string) (int, int, int, error) {
 
 func APIMeterColor(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	current := -1
-	if values, ok := CurrentDeviceStatusMap[12]; ok {
+	if values, ok := statusAddress(12); ok {
 		if value, ok := values[33]; ok {
 			current = value
 		}
@@ -416,7 +420,7 @@ func APIADIModel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"sections":  adiModel.Sections,
 		"params":    ModelForDevice(),
-		"device":    config.ADI.Name,
+		"device":    currentConfig().ADI.Name,
 		"available": adiAvailable,
 	})
 }
@@ -738,7 +742,8 @@ func RmediySettings(w http.ResponseWriter, r *http.Request, ps httprouter.Params
 			return
 		}
 	} else if setting, err := strconv.Atoi(setting); err == nil {
-		jData, err = json.Marshal(CurrentDeviceStatusMap[setting])
+		values, _ := statusAddress(setting)
+		jData, err = json.Marshal(values)
 		if err != nil {
 			klog.Error(err)
 			http.Error(w, "failed to encode setting", http.StatusInternalServerError)
@@ -758,7 +763,7 @@ type MCPCommandRequest struct {
 }
 
 func MCPStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	jData, err := json.Marshal(CurrentDeviceStatusMap)
+	jData, err := json.Marshal(statusSnapshot())
 	if err != nil {
 		klog.Error(err)
 		http.Error(w, "failed to encode status", http.StatusInternalServerError)
@@ -798,7 +803,7 @@ func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 func MCPUnifiedStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"adi":      CurrentDeviceStatusMap,
+		"adi":      statusSnapshot(),
 		"totalmix": totalMixStatus(),
 	})
 }
@@ -811,6 +816,7 @@ func MCPTotalMixCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 }
 
 func initRmediator() {
+	cfg := currentConfig()
 	router := httprouter.New()
 	router.GET("/", readGatePage(WebIndex))
 	router.GET("/app.js", readGatePage(WebAsset))
@@ -876,9 +882,9 @@ func initRmediator() {
 
 	router.POST("/set/:channel/:param/:value", RmediySet)
 
-	addr := config.Rmediator.IP + ":" + config.Rmediator.Port
-	if config.Rmediator.IP == "" {
-		addr = ":" + config.Rmediator.Port
+	addr := cfg.Rmediator.IP + ":" + cfg.Rmediator.Port
+	if cfg.Rmediator.IP == "" {
+		addr = ":" + cfg.Rmediator.Port
 	}
 	klog.Infof("RMEdiator serving requests at %s", addr)
 	go func() {
@@ -895,7 +901,7 @@ type RmediatorSettings struct {
 }
 
 func sanitizedConfig() Config {
-	clean := config
+	clean := currentConfig()
 	if clean.Rmediator.APIKey != "" {
 		clean.Rmediator.APIKey = "configured"
 	}
@@ -909,14 +915,15 @@ func sanitizedConfig() Config {
 }
 
 func totalMixStatus() map[string]interface{} {
+	cfg := currentConfig()
 	if totalMix == nil {
 		return map[string]interface{}{
-			"enabled":    config.TotalMix.AnyEnabled(),
-			"configured": config.TotalMix.Primary(),
+			"enabled":    cfg.TotalMix.AnyEnabled(),
+			"configured": cfg.TotalMix.Primary(),
 		}
 	}
 	status := totalMix.Status()
-	status["configured"] = config.TotalMix.Primary()
+	status["configured"] = cfg.TotalMix.Primary()
 	status["devices"] = len(TotalMixServices())
 	return status
 }

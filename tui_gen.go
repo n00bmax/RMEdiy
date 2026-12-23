@@ -45,10 +45,8 @@ func addFormItemsToMap(app *tview.Application) {
 							return
 						}
 						parameter := parameter
-						app.RWMutex.Lock()
 						val, _ := strconv.Atoi(text)
-						CurrentDeviceStatusMap[channel][parameter.Index] = val
-						app.RWMutex.Unlock()
+						setStatusValue(channel, parameter.Index, val)
 
 						SendCommand(channel, parameter.Index, val)
 					})
@@ -66,9 +64,7 @@ func addFormItemsToMap(app *tview.Application) {
 						if checked {
 							itemIndex = 1
 						}
-						app.RWMutex.Lock()
-						CurrentDeviceStatusMap[channel][parameter.Index] = itemIndex
-						app.RWMutex.Unlock()
+						setStatusValue(channel, parameter.Index, itemIndex)
 
 						SendCommand(channel, parameter.Index, itemIndex)
 					})
@@ -104,9 +100,7 @@ func addFormItemsToMap(app *tview.Application) {
 						return
 					}
 					parameter := parameter
-					app.RWMutex.Lock()
-					CurrentDeviceStatusMap[channel][parameter.Index] = index
-					app.RWMutex.Unlock()
+					setStatusValue(channel, parameter.Index, index)
 
 					SendCommand(channel, parameter.Index, index)
 

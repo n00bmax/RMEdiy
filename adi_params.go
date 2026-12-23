@@ -261,10 +261,10 @@ const basicModeDAC = 5
 // sourceOptionsFor picks the list that matches the device and its current
 // Basic Mode, which is read from live device state rather than assumed.
 func sourceOptionsFor() []string {
-	if config.ADI.ID == ADI2DAC {
+	if currentConfig().ADI.ID == ADI2DAC {
 		return sourceOptionsADIDAC
 	}
-	if values, ok := CurrentDeviceStatusMap[12]; ok {
+	if values, ok := statusAddress(12); ok {
 		if mode, ok := values[6]; ok && mode == basicModeDAC {
 			return sourceOptionsDAC
 		}

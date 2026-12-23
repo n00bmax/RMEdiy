@@ -42,7 +42,7 @@ type pendingLogin struct {
 }
 
 func startOIDC() error {
-	cfg := config.Auth.OIDC
+	cfg := currentConfig().Auth.OIDC
 	if cfg.Issuer == "" || cfg.ClientID == "" {
 		return fmt.Errorf("auth.oidc.issuer and auth.oidc.client_id are required")
 	}
@@ -131,6 +131,7 @@ func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 // AuthCallback completes the flow and issues the session cookie.
 func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	cfg := currentConfig()
 	if oidcClient == nil {
 		writeAPIError(w, http.StatusNotImplemented, "OIDC is not configured")
 		return
@@ -202,13 +203,13 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 
 	user := firstStringClaim(claims, "preferred_username", "sub")
-	groups := stringSliceClaim(claims, config.Auth.OIDC.GroupsClaim)
+	groups := stringSliceClaim(claims, cfg.Auth.OIDC.GroupsClaim)
 	s := session{
 		User:    user,
 		Name:    firstStringClaim(claims, "name"),
 		Email:   firstStringClaim(claims, "email"),
 		Groups:  groups,
-		Expires: time.Now().Add(time.Duration(config.Auth.OIDC.SessionHours) * time.Hour).Unix(),
+		Expires: time.Now().Add(time.Duration(cfg.Auth.OIDC.SessionHours) * time.Hour).Unix(),
 	}
 	if err := setSessionCookie(w, s); err != nil {
 		writeAPIError(w, http.StatusInternalServerError, err.Error())
@@ -227,18 +228,19 @@ func AuthLogout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // AuthMe reports the caller's identity so the console can hide what they
 // cannot use and show who they are.
 func AuthMe(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	cfg := currentConfig()
 	identity := identify(r)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"identity":           identity,
-		"mode":               config.Auth.Mode,
+		"mode":               cfg.Auth.Mode,
 		"can_write":          identity.CanWrite(),
 		"login_url":          loginURL(),
-		"reads_require_auth": config.Auth.RequireAuthForReads,
+		"reads_require_auth": cfg.Auth.RequireAuthForReads,
 	})
 }
 
 func loginURL() string {
-	if config.Auth.Mode == AuthModeOIDC && oidcClient != nil {
+	if currentConfig().Auth.Mode == AuthModeOIDC && oidcClient != nil {
 		return "/auth/login"
 	}
 	return ""

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sync"
 	"time"
 
 	"gitlab.com/gomidi/midi/v2"
@@ -9,8 +10,26 @@ import (
 )
 
 var SysExHeader = []byte{0x00, 0x20, 0x0d}
+
+// lastUpdate is when the ADI-2 last said anything, lastChange when it last
+// said something new. Both are written from SysExListener's goroutines and
+// read from the API handlers and the terminal UI's footer, so both go through
+// statusMu like the status map itself - a time.Time is three words wide, so an
+// unsynchronised read can see a torn value, not merely a stale one.
 var lastUpdate time.Time
 var lastChange time.Time
+
+func markStatusUpdate() {
+	statusMu.Lock()
+	defer statusMu.Unlock()
+	lastUpdate = time.Now()
+}
+
+func statusTimes() (update, change time.Time) {
+	statusMu.RLock()
+	defer statusMu.RUnlock()
+	return lastUpdate, lastChange
+}
 
 type (
 	DeviceID        uint8
@@ -76,7 +95,98 @@ type RMESysExMessage struct {
 	CommandID
 }
 
+// CurrentDeviceStatusMap is the shadow of the ADI-2's parameters: address ->
+// index -> value.
+//
+// Reach it through the accessors below rather than directly. It is written
+// from one goroutine per inbound SysEx message and read from every HTTP
+// handler, the websocket hub, the RGB sampler and the terminal UI, and Go
+// kills the process outright on a concurrent map write. Bruno Bonfils (asyd)
+// reported exactly that against a real ADI-2 DAC in #5, with the crash landing
+// in SetCurrentStatusMap during the initial full status sync.
+//
+// TestEveryStatusMapAccessGoesThroughTheAccessors enforces the indirection, so
+// a new reader cannot quietly reopen this.
 var CurrentDeviceStatusMap = map[int]map[int]int{}
+
+// statusMu guards every access to CurrentDeviceStatusMap and to the maps
+// inside it.
+var statusMu sync.RWMutex
+
+// statusSnapshot returns a deep copy.
+//
+// A copy rather than the map itself, because the callers hand what they get to
+// json.Marshal or to a broker subscriber, both of which read it later and on
+// another goroutine - so returning the live map under a lock that has already
+// been released would be no safer than returning it with no lock at all.
+func statusSnapshot() map[int]map[int]int {
+	statusMu.RLock()
+	defer statusMu.RUnlock()
+	out := make(map[int]map[int]int, len(CurrentDeviceStatusMap))
+	for address, values := range CurrentDeviceStatusMap {
+		copied := make(map[int]int, len(values))
+		for index, value := range values {
+			copied[index] = value
+		}
+		out[address] = copied
+	}
+	return out
+}
+
+// statusAddress returns a copy of one address's parameters.
+func statusAddress(address int) (map[int]int, bool) {
+	statusMu.RLock()
+	defer statusMu.RUnlock()
+	values, ok := CurrentDeviceStatusMap[address]
+	if !ok {
+		return nil, false
+	}
+	copied := make(map[int]int, len(values))
+	for index, value := range values {
+		copied[index] = value
+	}
+	return copied, true
+}
+
+// statusValue reads one parameter.
+func statusValue(address, index int) (int, bool) {
+	statusMu.RLock()
+	defer statusMu.RUnlock()
+	values, ok := CurrentDeviceStatusMap[address]
+	if !ok {
+		return 0, false
+	}
+	value, ok := values[index]
+	return value, ok
+}
+
+// setStatusValue writes one parameter into the shadow.
+//
+// The ADI-2 does not echo a parameter it was told to change, so a write has to
+// be applied optimistically or the console reads back the old value and cannot
+// tell that from a write that failed.
+func setStatusValue(address, index, value int) {
+	statusMu.Lock()
+	defer statusMu.Unlock()
+	if CurrentDeviceStatusMap[address] == nil {
+		CurrentDeviceStatusMap[address] = make(map[int]int)
+	}
+	CurrentDeviceStatusMap[address][index] = value
+}
+
+// statusLoaded reports whether the device has told us anything yet.
+func statusLoaded() bool {
+	statusMu.RLock()
+	defer statusMu.RUnlock()
+	return len(CurrentDeviceStatusMap) > 0
+}
+
+// replaceStatusMap swaps the whole shadow. Tests only.
+func replaceStatusMap(values map[int]map[int]int) {
+	statusMu.Lock()
+	defer statusMu.Unlock()
+	CurrentDeviceStatusMap = values
+}
 
 func GetRMEStatus() error {
 	if out == nil {
@@ -104,7 +214,7 @@ func StartADIStatusPolling() {
 	if !adiAvailable {
 		return
 	}
-	interval := time.Duration(config.Sync.Interval) * time.Second
+	interval := time.Duration(currentConfig().Sync.Interval) * time.Second
 	if interval <= 0 {
 		interval = 10 * time.Second
 	}
@@ -122,6 +232,7 @@ func StartADIStatusPolling() {
 func SetCurrentStatusMap(vals map[int]map[int]int) {
 	klog.V(3).Info(vals)
 	change := false
+	statusMu.Lock()
 	for i, p := range vals {
 		for k, v := range p {
 			if k == 0 {
@@ -154,9 +265,19 @@ func SetCurrentStatusMap(vals map[int]map[int]int) {
 		// SysEx frame; it is a debugging aid, not an event.
 		klog.V(3).Infoln(CurrentDeviceStatusMap)
 		lastChange = time.Now()
-		StatusBroker.Publish(CurrentDeviceStatusMap)
 	}
+	statusMu.Unlock()
 
+	// Publish a copy, outside the lock.
+	//
+	// Publishing the live map handed every subscriber - the terminal UI's
+	// update loops and the websocket hub - a map this function goes straight
+	// back to mutating, so the readers raced the writer however carefully they
+	// locked at their own end. And Publish can block on a slow subscriber,
+	// which under the lock would stall every inbound SysEx message behind it.
+	if change {
+		StatusBroker.Publish(statusSnapshot())
+	}
 }
 func SendCommand(channel, parameterIndex, parameterValue int) {
 	var mess = []byte{}

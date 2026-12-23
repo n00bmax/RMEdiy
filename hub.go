@@ -263,7 +263,7 @@ func (h *Hub) snapshot(topic string) (interface{}, bool) {
 		}
 		return totalMix.Controls(""), true
 	case topicADI:
-		return CurrentDeviceStatusMap, true
+		return statusSnapshot(), true
 	case topicStatus:
 		return apiStatusPayload(), true
 	default:

@@ -23,6 +23,7 @@ var (
 )
 
 func StartTUI() {
+	cfg := currentConfig()
 
 	app := tview.NewApplication()
 
@@ -43,11 +44,12 @@ func StartTUI() {
 		AddItem(prepResizeButton(), 3, 1, false).
 		AddItem(tView, 0, 2, false)
 
-	footer := tview.NewTextView().SetText(config.Name + "\t\tLast Update: ")
+	footer := tview.NewTextView().SetText(cfg.Name + "\t\tLast Update: ")
 	footer.SetDynamicColors(true)
 
 	footer.SetDrawFunc(func(screen tcell.Screen, x, y, width, height int) (int, int, int, int) {
-		footer.SetText(fmt.Sprintf("[green]%v \t\t [darkcyan]Last Update:[blue] %v\t\t [darkcyan]Last Change: [purple]%v", config.Name, lastUpdate.Format("Monday, 02-Jan-06 10:04:05PM"), lastChange.Format("10:04:05PM")))
+		updated, changed := statusTimes()
+		footer.SetText(fmt.Sprintf("[green]%v \t\t [darkcyan]Last Update:[blue] %v\t\t [darkcyan]Last Change: [purple]%v", cfg.Name, updated.Format("Monday, 02-Jan-06 10:04:05PM"), changed.Format("10:04:05PM")))
 		return x, y, width, height
 	})
 	TUIMain := tview.NewFlex().
@@ -59,7 +61,7 @@ func StartTUI() {
 	// The status request itself is StartADIStatusPolling's job now, so a
 	// headless run polls too; this only animates the activity gauge.
 	update := func() {
-		for range time.Tick(time.Duration(config.Sync.Interval) * time.Second) {
+		for range time.Tick(time.Duration(cfg.Sync.Interval) * time.Second) {
 			app.QueueUpdateDraw(func() {
 				actGauge.Pulse()
 			})
