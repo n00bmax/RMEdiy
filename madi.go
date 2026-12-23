@@ -39,11 +39,19 @@ const (
 // 63h for the ADI-6432 and 64h for the ADI-648; the rest of the Premium Line
 // sits around them, so the scan sweeps the block and reports whatever answers
 // rather than pretending to know every id.
+//
+// The ADI-8 QS is the exception that proves the block is a guess rather than
+// a rule: its manual gives 41h, nowhere near the others, and it was listed
+// here as 65h on the assumption that the family was contiguous. A unit that
+// is never asked is indistinguishable from one that is not there, so it sat
+// on a working MADI line answering nothing for as long as that stood - and
+// the fault looked like cabling, because every other explanation had been
+// ruled out on the wire.
 var madiModels = map[byte]string{
+	0x41: "ADI-8 QS",
 	0x62: "ADI-642",
 	0x63: "ADI-6432",
 	0x64: "ADI-648",
-	0x65: "ADI-8 QS",
 	0x66: "Micstasy",
 	0x67: "MADI Bridge",
 }
@@ -289,9 +297,16 @@ func probeMADIPort(inPort, outPort int, portName string, full bool) ([]MADIDevic
 		}
 	}
 
-	// Pass one: broadcast to every model in the Premium Line block.
+	// Pass one: broadcast to every model in the Premium Line block, plus any
+	// named model outside it. Sweeping 60h-6Fh alone misses the ADI-8 QS at
+	// 41h entirely, so the block is no longer the whole list.
 	for model := byte(0x60); model <= 0x6F; model++ {
 		send(model, rmeBroadcastDevice)
+	}
+	for model := range madiModels {
+		if model < 0x60 || model > 0x6F {
+			send(model, rmeBroadcastDevice)
+		}
 	}
 
 	// Pass two: sweep device ids for the models we can name. A unit has a
