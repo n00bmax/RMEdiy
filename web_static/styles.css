@@ -28,7 +28,11 @@
 :root {
   --strip-head-h: 19px;
   --strip-peak-h: 18px;
-  --strip-body-h: 146px;
+  --strip-body-h: 178px;
+  /* What a whole strip occupies, for contain-intrinsic-size. Derived from
+     the parts rather than copied, since a copied number goes out of true the
+     first time a header grows a line. */
+  --strip-total-h: calc(var(--strip-head-h) + var(--strip-peak-h) + var(--strip-body-h) + 56px);
 }
 
 :root {
@@ -448,7 +452,7 @@ input[type="range"]::-moz-range-thumb {
 .strips {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 62px;
+  grid-auto-columns: 84px;
   gap: 3px;
   overflow-x: auto;
   overflow-y: hidden;
@@ -491,6 +495,18 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* The mixer lagged where the overview, showing the same data, did not.
+     Measured rather than guessed: a frame cost 41.8 ms with the strips on
+     screen and 16.5 ms with the row hidden, so ~25 ms of every frame was the
+     browser laying out and painting 196 strips - nothing to do with the
+     meter writes, which turned out to be 20 a frame.
+
+     A row scrolls sideways, so most of its strips are outside the viewport.
+     content-visibility lets the browser skip layout and paint for those
+     entirely; contain-intrinsic-size gives it the size to reserve so the
+     scrollbar does not jump as strips come in and out. */
+  content-visibility: auto;
+  contain-intrinsic-size: 84px var(--strip-total-h);
 }
 
 /* Bus identity lives in the header bar, the way TotalMix colours its strips. */
@@ -543,8 +559,8 @@ input[type="range"]::-moz-range-thumb {
   /* The meter keeps all 18px - it is the thing you are meant to be reading.
      The fader rail gives up the rest; a vertical range input needs about
      40px and had been handed sixty. */
-  grid-template-columns: 18px 1fr;
-  gap: 3px;
+  grid-template-columns: 20px 1fr;
+  gap: 4px;
   height: var(--strip-body-h);
   padding: 3px 3px 2px;
 }
@@ -553,6 +569,7 @@ input[type="range"]::-moz-range-thumb {
    better at a glance than a continuous fill. */
 .strip-meter {
   position: relative;
+  border-radius: 2px;
   background: var(--meter-track);
   box-shadow: 0 0 0 1px var(--line) inset;
   overflow: hidden;
@@ -562,19 +579,48 @@ input[type="range"]::-moz-range-thumb {
    the dark with nothing to measure it against: at -43 dB on a -60 floor the
    fill is 18px of a 150px bar, and without the track behind it there is no
    way to see that it is near the bottom of the scale. */
+/* The colour ramp belongs to the track, at full height, so a level is drawn
+   in the colour that level deserves. It used to be on the lit bar, whose
+   height is the level - so the whole green-to-red ramp was compressed into
+   however tall the bar happened to be and a channel sitting at -40 dB was
+   painted with a red tip. */
 .meter-bar {
   position: relative; flex: 1; overflow: hidden;
-  background: var(--meter-track); border: 1px solid var(--line);
-}
-.meter-fill {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+  border: 1px solid var(--line);
   background: linear-gradient(to top,
     var(--meter-low) 0%, var(--meter-low) 52%,
     var(--meter-mid) 72%, var(--meter-high) 88%, var(--meter-clip) 100%);
 }
+/* The mask covers the unlit part of the track from the top down, so its
+   height is 100% minus the level.
+
+   It is fully opaque. Leaving it at 93% was meant to show the colour ramp
+   faintly as a scale, since the meter column is otherwise blank at rest -
+   but 7% of a green-to-red ramp over a dark panel is clearly visible, and a
+   silent channel came out with a red column top to bottom. A meter that
+   looks pinned when nothing is playing is worse than one that looks empty.
+   The container's border and track are what say "meter" at rest. */
+/* scaleY from the top rather than a height, so a level change is a
+   composited transform instead of a layout invalidation. With 196 channels
+   the mixer was writing ~800 heights a frame and relaying out the whole
+   scroller for each one; the overview showed the same data without lagging
+   because it is a single canvas. */
+.meter-mask {
+  position: absolute; left: 0; right: 0; top: 0; height: 100%;
+  background: var(--meter-track);
+  transform-origin: top;
+}
+
+/* Full height of the track, with the visible line on its bottom border, so
+ * the marker is moved with translateY as a percentage of its OWN height -
+ * which is the track's height. Writing `bottom` instead is what it used to
+ * do, and that dirties layout: with 196 strips on screen it cost a 12ms
+ * layout every frame, 38% of the mixer's wall time. The overhang above the
+ * track is clipped by .meter-bar's overflow. */
 .meter-peak {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
-  background: var(--meter-peak); opacity: 0;
+  position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
+  border-bottom: 2px solid var(--meter-peak);
+  opacity: 0;
 }
 .strip-meter.is-clipped { box-shadow: 0 0 0 1px var(--meter-clip) inset; }
 
@@ -591,18 +637,59 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .fader-rail { position: relative; display: grid; place-items: center; }
-.fader { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 100%; cursor: ns-resize; }
-.fader::-webkit-slider-runnable-track { width: 3px; background: var(--line-hot); }
+/* Tick marks on every strip, numbers only on the row's sticky ruler. The
+   numbers really would be clutter thirteen times over, but with none of the
+   marks repeated a strip thirty columns along the scroller had no reference
+   to read the cap against at all. */
+.fader-rail .strip-scale {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.fader-rail .strip-scale span { display: none; }
+.fader-rail .strip-scale i {
+  left: 0; right: auto; width: 100%;
+  background: none;
+  border-top: 1px solid var(--line);
+  opacity: 0.75;
+}
+.fader-rail .strip-scale i[data-major="1"] { border-top-color: var(--line-hot); opacity: 1; }
+/* The fader had a 3px flat line for a track, which at this size rendered as
+   nothing: the thumb read as a cyan block floating in an empty column, and
+   next to the pan handle below it - the same block again - there was no way
+   to tell which control was which. A real fader has a sunken slot you can
+   see when the cap is at either end, and a cap with grip lines. */
+.fader { writing-mode: vertical-lr; direction: rtl; width: 26px; height: 100%; cursor: ns-resize; }
+.fader::-webkit-slider-runnable-track {
+  width: 5px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--void), #11202f 55%, var(--panel-2));
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
 .fader::-webkit-slider-thumb {
-  width: 20px; height: 10px; margin-left: -9px;
-  background: linear-gradient(180deg, #dfe8f2, #8ea2b8);
-  border: 1px solid var(--void); border-radius: 1px;
+  width: 22px; height: 13px; margin-left: -9px;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
+    linear-gradient(180deg, #f2f6fa, #aab9c9 48%, #7f90a2 52%, #d2dbe4);
+  border: 1px solid var(--void);
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
-.fader::-moz-range-track { width: 3px; background: var(--line-hot); }
+.fader::-moz-range-track {
+  width: 5px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--void), #11202f 55%, var(--panel-2));
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
 .fader::-moz-range-thumb {
-  width: 20px; height: 10px; border-radius: 1px;
-  background: linear-gradient(180deg, #dfe8f2, #8ea2b8); border: 1px solid var(--void);
+  width: 22px; height: 13px; border-radius: 2px;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
+    linear-gradient(180deg, #f2f6fa, #aab9c9 48%, #7f90a2 52%, #d2dbe4);
+  border: 1px solid var(--void);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
+.fader:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--neon-2); }
+.fader:focus-visible::-moz-range-thumb { outline: 2px solid var(--neon-2); }
 
 /* Mute, solo and the fader value were three stacked rows for three small
    things. One row. */
@@ -618,15 +705,41 @@ input[type="range"]::-moz-range-thumb {
 }
 .strip-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; }
 .strip-buttons button {
-  appearance: none; border: 0; background: var(--sunken);
-  color: var(--text-faint); font: inherit; font-size: 9px; font-weight: 700;
-  letter-spacing: 0.08em; padding: 2px 3px; cursor: pointer;
+  appearance: none; background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--text-faint); font: inherit; font-size: 10px; font-weight: 700;
+  letter-spacing: 0.08em; padding: 3px 3px; cursor: pointer;
 }
 .strip-buttons button:hover { color: var(--text); background: var(--panel-2); }
 .strip-buttons button.is-on[data-control="mute"] { background: var(--bad); color: #fff; }
 .strip-buttons button.is-on[data-control="solo"] { background: var(--warn); color: #140d00; }
 .strip-pan { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; padding: 3px 5px; }
-.strip-pan input { height: 11px; }
+/* Pan was a second range input with the browser's default handle, which at
+   this size is the same block the fader uses - two identical-looking controls
+   meaning completely different things, one above the other. It is now a thin
+   line with a small round knob, and centre-detented by eye. */
+.strip-pan input {
+  -webkit-appearance: none; appearance: none;
+  height: 12px; width: 100%; background: transparent; cursor: ew-resize;
+}
+.strip-pan input::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--line) 0 49%, var(--line-hot) 49% 51%, var(--line) 51%);
+}
+.strip-pan input::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 9px; height: 9px; margin-top: -3px; border-radius: 50%;
+  background: var(--neon-2); border: 1px solid var(--void);
+}
+.strip-pan input::-moz-range-track {
+  height: 3px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--line) 0 49%, var(--line-hot) 49% 51%, var(--line) 51%);
+}
+.strip-pan input::-moz-range-thumb {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--neon-2); border: 1px solid var(--void);
+}
 .strip-pan span { font-size: 9px; color: var(--text-faint); min-width: 22px; text-align: right; }
 
 /* --------------------------------------------------------- meter bridge */
@@ -1582,3 +1695,55 @@ body[data-embed="1"] main { padding: 8px; }
 .eq-rows .dev-field { display: contents; }
 .eq-rows .dev-field > span:first-child { display: none; }
 .eq-rows .ctl-sel { max-width: 100%; width: 100%; }
+
+/* ---- name, colour and the rest of a channel's identity ----------------- */
+.ctl-text {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  font: inherit;
+  padding: 3px 6px;
+  min-width: 0;
+  width: 100%;
+}
+.dev-field--wide { grid-column: 1 / -1; }
+.ctl-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.ctl-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  padding: 0;
+  color: var(--ink-dim);
+  font-size: 12px;
+  line-height: 1;
+  background: transparent;
+}
+.ctl-swatch.is-on { outline: 2px solid var(--neon-2); outline-offset: 1px; }
+.ctl-swatch:disabled { cursor: default; opacity: 0.5; }
+
+/* Renaming a strip in place. The input replaces the name rather than sitting
+   beside it, so a 62px strip does not have to find room for both. */
+.strip-rename {
+  background: var(--bg);
+  border: 1px solid var(--neon-2);
+  border-radius: 4px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  min-width: 0;
+  padding: 1px 3px;
+  width: 100%;
+}
+
+/* Containment on everything that prints a live number. The element's size is
+ * fixed by its grid cell, so a digit change cannot resize it; `contain:
+ * layout` then stops the re-measure escaping into the page. Without this a
+ * single strip's dB readout relaid out all 196 strips. tabular-nums keeps the
+ * digits from shifting as the value moves. */
+.strip-peak, .strip-readout, .lvl-db, .strip-pan span, #main-db, #main-meter-label {
+  contain: layout;
+  font-variant-numeric: tabular-nums;
+}

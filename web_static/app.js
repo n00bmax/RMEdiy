@@ -632,7 +632,13 @@ const DASH_ELEMENTS = {
     // channel list, in the order chosen, rather than whatever is loud.
     paint: (now, canvas, o) => {
       const chosen = dashChannels(o.chans);
-      if (!chosen.length) { clearCanvas(canvas); return; }
+      if (!chosen.length) {
+        dashPlaceholder(canvas, o.chans
+          ? "None of this card's channels exist any more."
+          : "No meters chosen yet - open Options.");
+        return;
+      }
+      dashPlaceholder(canvas, null);
       paintSignalVU(now, canvas, chosen, o.face || state.meterStyle, o.cols || 0);
     },
   },
@@ -640,7 +646,11 @@ const DASH_ELEMENTS = {
     name: "Signal wall (whatever is live)", w: 6, h: 2, opts: ["bus", "face"],
     paint: (now, canvas, o) => {
       const channels = signalChannels(now, o.bus);
-      if (!channels.length) { clearCanvas(canvas); return; }
+      if (!channels.length) {
+        dashPlaceholder(canvas, "Nothing above the floor right now.");
+        return;
+      }
+      dashPlaceholder(canvas, null);
       paintSignalVU(now, canvas, channels, o.face || state.meterStyle);
     },
   },
@@ -660,22 +670,43 @@ const DASH_ELEMENTS = {
     name: "EQ curve", w: 3, h: 2, opts: ["chan"],
     paint: (now, canvas, o) => {
       const ch = (state.channels || []).find((c) => c.key === o.chan);
-      if (!ch) { clearCanvas(canvas); return; }
+      if (!ch) {
+        dashPlaceholder(canvas, o.chan
+          ? `Channel ${o.chan} is not on this device.`
+          : "No channel chosen yet - open Options.");
+        return;
+      }
       const bands = tmixBands(chanPrefix(ch), 3);
-      if (!bands.length) { clearCanvas(canvas); return; }
+      if (!bands.length) {
+        dashPlaceholder(canvas, `${ch.name || ch.key} has no EQ.`);
+        return;
+      }
+      dashPlaceholder(canvas, null);
       drawEQCurve(canvas, bands, { compact: true, height: 150 });
     },
   },
   adi: {
     name: "ADI-2 status", w: 2, h: 1, opts: [],
+    /* The field names here were guessed the first time and every row read
+     * "-": /api/status.adi carries name, midi_port_in/out, parameter_sets,
+     * status_loaded and the two timestamps - not volume or sample rate,
+     * which live in the parameter model rather than the status block. A
+     * card of dashes is indistinguishable from a device that is not there,
+     * so it now says which it is. */
     html: () => {
-      const adi = state.status?.adi || {};
-      if (adi.available === false) return `<p class="empty">No ADI-2 connected.</p>`;
+      const adi = state.status?.adi;
+      if (!adi || !adi.name) return `<p class="empty">No ADI-2 connected.</p>`;
+      const ago = (iso) => {
+        if (!iso) return "never";
+        const secs = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+        return secs < 90 ? `${Math.round(secs)}s ago` : `${Math.round(secs / 60)}m ago`;
+      };
       const rows = [
-        ["Volume", adi.volume_db === undefined ? "-" : `${adi.volume_db} dB`],
-        ["Source", adi.source || "-"],
-        ["Sample rate", adi.sample_rate ? `${adi.sample_rate} Hz` : "-"],
-        ["Meter colour", adi.meter_color || "-"],
+        ["Device", adi.name],
+        ["MIDI", `in ${adi.midi_port_in} / out ${adi.midi_port_out}`],
+        ["Parameter sets", adi.status_loaded ? adi.parameter_sets : "not loaded yet"],
+        ["Last reply", ago(adi.last_update)],
+        ["Last change", ago(adi.last_change)],
       ];
       return `<dl class="kv">${rows.map(([k, v]) =>
         `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>`;
@@ -911,6 +942,103 @@ function dashLink(embed = false) {
   url.hash = "#dash";
   return url.toString();
 }
+
+/* Lost in a refactor and caught by the console error ring, not by any
+ * harness: every surround card on the dash threw "dashSurroundAt is not
+ * defined" on each frame, and clearCanvas with it, so the scope and the
+ * meter faces drew nothing at all. paintDash catches per card, so the page
+ * kept running and three cards were simply blank - which is exactly what a
+ * card with no data looks like. */
+/* A card with nothing to draw says so, rather than leaving a blank box the
+ * height of a full meter wall. Blank reads as broken, and three cards were
+ * blank for an entire session because of a ReferenceError nobody could see.
+ * Passing null clears the note and hands the canvas back to its painter. */
+function dashPlaceholder(canvas, text) {
+  const card = canvas.closest(".dash-card");
+  if (!card) return;
+  let note = card.querySelector(".dash-empty");
+  if (!text) {
+    if (note) note.remove();
+    canvas.hidden = false;
+    return;
+  }
+  clearCanvas(canvas);
+  canvas.hidden = true;
+  if (!note) {
+    note = document.createElement("p");
+    note.className = "empty dash-empty";
+    canvas.parentElement.append(note);
+  }
+  if (note.textContent !== text) note.textContent = text;
+}
+
+/* Writing a style is cheap; writing one that changes nothing still dirties
+ * the element. On a desk where most channels sit at the floor, skipping the
+ * unchanged ones removes the great majority of the per-frame writes - and
+ * the rounding is what makes the comparison bite, since a ballistic produces
+ * a slightly different float every frame forever. A thousandth of the track
+ * is well under a pixel at any size a meter is drawn.
+ */
+function setMask(node, fraction) {
+  const q = Math.round(Math.min(1, Math.max(0, fraction)) * 1000);
+  if (node._q === q) return;
+  node._q = q;
+  node.style.transform = `scaleY(${q / 1000})`;
+}
+
+/* A text change re-measures the box and relayouts, and that is not a cheap
+ * write: profiled on the mixer with 196 strips, textContent was 100% of the
+ * layout cost - 37% of wall time, 12ms a frame - and suppressing every text
+ * write took it to exactly zero. Two things fix it. Skip a write whose string
+ * has not changed, which covers the fader readout and the pan label since
+ * those only move when somebody drags them; and run the live numbers, which
+ * really do change every frame, at 10Hz instead of 60. A digit flickering 60
+ * times a second is not readable anyway. The containment in styles.css is the
+ * third part: it keeps a change that does happen inside its own box.
+ */
+function setText(node, text) {
+  if (!node || node.textContent === text) return;
+  node.textContent = text;
+}
+
+/* True about ten times a second. Set once per frame by frame(), so that two
+ * painters in the same frame agree rather than each advancing the clock.
+ */
+let textAt = 0;
+let textFrame = true;
+function openTextWindow(now) {
+  textFrame = now - textAt >= 100;
+  if (textFrame) textAt = now;
+}
+
+function setPeak(node, percent) {
+  if (percent === null) {
+    if (node._p === null) return;
+    node._p = null;
+    node.style.opacity = "0";
+    return;
+  }
+  const q = Math.round(percent * 10);
+  if (node._p === q) return;
+  const wasHidden = node._p === null || node._p === undefined;
+  node._p = q;
+  // translateY of its own height, which .meter-peak sizes to the full track
+  // for exactly this reason. A `bottom` write dirties layout; a transform
+  // does not, and there are 392 of these on the mixer page.
+  node.style.transform = `translateY(${-q / 10}%)`;
+  if (wasHidden) node.style.opacity = "0.9";
+}
+
+function clearCanvas(canvas) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+/* One integrator advance per channel per frame. Two cards calling
+ * surroundLevels() in the same frame would advance the same ballistic twice
+ * and halve its time constant. */
+let dashSurroundAt = -1;
+let dashSurroundLevels = [];
 
 function dashSurround(now) {
   if (now !== dashSurroundAt) {
@@ -1368,6 +1496,38 @@ function ctlEnum(address, label, names) {
 /* The writable form. An index TotalMix sends that the name table does not
  * cover is kept as an option of its own, so choosing another type cannot
  * silently rewrite an unknown one to 0. */
+/* A channel's name and colour are writable over Global OSC and were read
+ * only, which is most of what "the mixer is incomplete" meant: TotalMix lets
+ * you name a strip and colour it, and those are the two things that make a
+ * desk of 196 channels navigable at all. The name is a string control, so it
+ * is the one place coerceOSCValue is handed something that is not a number.
+ */
+function ctlText(address, label) {
+  if (!ctlHas(address)) return "";
+  const v = ctlValue(address);
+  return `<div class="dev-field dev-field--act"><span>${esc(label)}</span>` +
+    `<input class="ctl-text" type="text" data-ctl="${esc(address)}" data-ctl-kind="text"` +
+    ` value="${esc(v === null ? "" : String(v))}"${state.canWrite ? "" : " disabled"}></div>`;
+}
+
+/* TotalMix stores a colour as an index into its own palette, and 0 is "no
+ * colour" rather than the first colour - so the swatch row starts with a
+ * clear option instead of making index 0 look like a choice of black. */
+function ctlColour(address, label) {
+  if (!ctlHas(address)) return "";
+  const i = Math.round(Number(ctlValue(address))) || 0;
+  const swatch = (n) => {
+    const colour = STRIP_COLOURS[n] || "";
+    return `<button class="ctl-swatch${n === i ? " is-on" : ""}" data-ctl="${esc(address)}"` +
+      ` data-ctl-kind="colour" data-colour="${n}" title="${n === 0 ? "No colour" : `Colour ${n}`}"` +
+      `${colour ? ` style="background:${colour}"` : ""}${state.canWrite ? "" : " disabled"}>` +
+      `${n === 0 ? "&times;" : ""}</button>`;
+  };
+  const row = STRIP_COLOURS.map((_, n) => swatch(n)).join("");
+  return `<div class="dev-field dev-field--act dev-field--wide"><span>${esc(label)}</span>` +
+    `<span class="ctl-swatches">${row}</span></div>`;
+}
+
 function ctlSelect(address, label, names) {
   if (!ctlHas(address)) return "";
   const i = Math.round(Number(ctlValue(address)));
@@ -1638,6 +1798,8 @@ function chanBlocks(ch) {
   const out = ch.type === "output";
   return [
     chanBlock("Channel", [
+      ctlText(`${p}/name`, "Name"),
+      ctlColour(`${p}/color`, "Colour"),
       ctlToggle(`${p}/mute`, "Mute"),
       ctlToggle(`${p}/phase`, "Phase invert"),
       ctlToggle(`${p}/stereo`, "Stereo"),
@@ -1656,6 +1818,9 @@ function chanBlocks(ch) {
       out ? ctlNumber(`${p}/crossfeed`, "Crossfeed", "", 1) : "",
       out ? ctlNumber(`${p}/fxreturn`, "FX return", "dB", 0.5)
           : ctlNumber(`${p}/fxsend`, "FX send", "dB", 0.5),
+      // playchan is which playback channel this hardware channel plays back,
+      // and 132 of them were mirrored with nothing reading a single one.
+      ctlNumber(`${p}/playchan`, "Playback channel", "", 1),
     ]),
     chanEQBlock(ch, p),
     chanBlock("Low cut", [
@@ -1780,10 +1945,21 @@ function wireControlHost(host, redraw) {
     const kind = el.dataset.ctlKind;
     if (kind === "toggle") sendControl(el.dataset.ctl, ctlOn(el.dataset.ctl) ? 0 : 1, redraw);
     if (kind === "action") sendControl(el.dataset.ctl, 1, redraw);
+    if (kind === "colour") sendControl(el.dataset.ctl, Number(el.dataset.colour), redraw);
   });
   host.addEventListener("change", (event) => {
-    const el = event.target.closest('[data-ctl-kind="number"], [data-ctl-kind="select"]');
+    const el = event.target.closest('[data-ctl-kind="number"], [data-ctl-kind="select"], '
+      + '[data-ctl-kind="text"]');
     if (!el || el.disabled) return;
+    /* A name is a string, and every other control is a number. Coercing the
+     * lot with Number() turned a rename into NaN, which the guard below then
+     * dropped without a word - the field would accept the text, the write
+     * would never leave, and the old name would come back on the next redraw.
+     */
+    if (el.dataset.ctlKind === "text") {
+      sendControl(el.dataset.ctl, el.value, redraw);
+      return;
+    }
     const v = Number(el.value);
     if (Number.isFinite(v)) sendControl(el.dataset.ctl, v, redraw);
   });
@@ -2622,6 +2798,9 @@ const MIX_ROWS = [
 ];
 
 function buildStrips() {
+  // A rename in progress owns the markup; rebuilding would delete the input
+  // the user is typing into, which reads as the field refusing keystrokes.
+  if (renamingKey !== null) return;
   const channels = [];
   for (const row of MIX_ROWS) {
     const host = $(row.host);
@@ -2658,7 +2837,7 @@ function buildStrips() {
       readout: $(".strip-readout", root),
       meter: $(".strip-meter", root),
       peakText: $(".strip-peak", root),
-      fills: $$(".meter-fill", root),
+      fills: $$(".meter-mask", root),
       peaks: $$(".meter-peak", root),
       mute: $('button[data-control="mute"]', root),
       solo: $('button[data-control="solo"]', root),
@@ -2692,12 +2871,17 @@ function stripRulerMarkup() {
  * meter, so a number lines up with the level it marks. */
 const STRIP_SCALE = [0, -6, -12, -20, -30, -40, -60];
 
-function stripScaleMarkup(floor) {
+/* ticksOnly is the per-strip copy: the marks repeat on every rail so the cap
+ * can be read against something, and the numbers stay on the row's one sticky
+ * ruler. Thirteen identical numeric rulers is the clutter this page already
+ * had once; thirteen rails with no marks at all was the overcorrection. */
+function stripScaleMarkup(floor, ticksOnly = false) {
   return STRIP_SCALE.filter((db) => Math.abs(db) <= floor)
     .map((db) => {
       const bottom = meterPercent(db, floor);
-      return `<span style="bottom:${bottom}%">${db === 0 ? "0" : db}</span>` +
-             `<i style="bottom:${bottom}%"></i>`;
+      const major = db === 0 || db === -20 ? ' data-major="1"' : "";
+      const number = ticksOnly ? "" : `<span style="bottom:${bottom}%">${db === 0 ? "0" : db}</span>`;
+      return number + `<i style="bottom:${bottom}%"${major}></i>`;
     }).join("");
 }
 
@@ -2709,6 +2893,58 @@ const STRIP_COLOURS = [
   null, "#e05c5c", "#e0913c", "#d9c640", "#63c45c", "#3fb9a8",
   "#4a9fe0", "#7a74e0", "#b863d4", "#d45c9c", "#8a99a8", "#c98a5a",
 ];
+
+/* While a rename is open the strip list must not be rebuilt under it. */
+let renamingKey = null;
+
+function startRename(label, ch) {
+  const input = document.createElement("input");
+  input.className = "strip-rename";
+  input.type = "text";
+  input.value = ch.name || "";
+  input.setAttribute("aria-label", `Rename ${ch.name || ch.key}`);
+  renamingKey = ch.key;
+
+  let done = false;
+  const finish = async (commit) => {
+    if (done) return;
+    done = true;
+    const wanted = input.value.trim();
+    renamingKey = null;
+    input.replaceWith(label);
+    if (!commit || !wanted || wanted === ch.name) return;
+    try {
+      await post("/api/totalmix/control",
+        { address: `${chanPrefix(ch)}/name`, value: wanted }, "Rename");
+      /* TotalMix does not echo a write back to the client that made it, so
+       * the name is applied here or the strip shows the old one until
+       * something else happens to refresh it. */
+      ch.name = wanted;
+      const mirrored = state.controls.find((c) => c.address === `${chanPrefix(ch)}/name`);
+      if (mirrored) { mirrored.value = wanted; controlIndex.clear(); controlIndexAt = -1; }
+      buildStrips();
+    } catch { /* post() has already notified */ }
+  };
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); finish(true); }
+    if (event.key === "Escape") { event.preventDefault(); finish(false); }
+  });
+  input.addEventListener("blur", () => finish(true));
+  label.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
+/* The select reflects the server, not the browser. A device setting that
+ * reads one thing here and another on the wire is how the peak-versus-RMS
+ * confusion started in the first place. */
+function syncMeterSource() {
+  const el = $("#opt-meter-source");
+  if (!el) return;
+  const source = state.status?.totalmix?.meter_source || state.status?.meter_source;
+  if (source) el.value = String(source);
+}
 
 function stripColour(ch) {
   const index = ch.color || 0;
@@ -2738,10 +2974,11 @@ function stripMarkup(ch) {
       <div class="strip-peak">--</div>
       <div class="strip-body">
         <div class="strip-meter" aria-hidden="true">
-          <div class="meter-bar"><div class="meter-fill"></div><div class="meter-peak"></div></div>
-          <div class="meter-bar"><div class="meter-fill"></div><div class="meter-peak"></div></div>
+          <div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>
+          <div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>
         </div>
         <div class="fader-rail">
+          <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(meterFloor(), true)}</div>
           <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
                  value="${ch.level}" aria-label="${esc(ch.name)} level">
         </div>
@@ -2769,13 +3006,13 @@ function updateStripValues() {
     if (!ch) continue;
     const busy = state.pending.has(key);
     if (document.activeElement !== nodes.fader && !busy) nodes.fader.value = ch.level;
-    nodes.readout.textContent = formatDB(ch.level);
+    setText(nodes.readout, formatDB(ch.level));
     nodes.mute.classList.toggle("is-on", ch.mute);
     nodes.solo.classList.toggle("is-on", ch.solo);
     nodes.root.classList.toggle("is-muted", ch.mute);
     if (document.activeElement !== nodes.pan && !busy) {
       nodes.pan.value = ch.pan;
-      nodes.panLabel.textContent = panLabel(ch.pan);
+      setText(nodes.panLabel, panLabel(ch.pan));
     }
   }
 }
@@ -2787,23 +3024,29 @@ function paintStripMeters(now) {
     let clipped = false;
     nodes.fills.forEach((fill, i) => {
       const raw = values.length === 1 ? values[0] : values[i];
-      if (raw === undefined) { fill.style.height = "0%"; nodes.peaks[i].style.opacity = "0"; return; }
+      if (raw === undefined) { setMask(fill, 1); setPeak(nodes.peaks[i], null); return; }
       const db = ballistic(`strip:${key}:${i}`, raw, now);
-      fill.style.height = `${meterPercent(db, floor)}%`;
+      /* The mask covers the unlit part from the top down. The colour ramp
+       * lives on the track at full height, so a given dB is always drawn in
+       * the colour that dB deserves - where a gradient on the lit bar itself
+       * squeezed the whole green-to-red ramp into whatever height the bar
+       * happened to be, and painted a red tip on a signal at -40. */
+      setMask(fill, 1 - meterPercent(db, floor) / 100);
       if (db >= -0.2) clipped = true;
       if (state.peakHold) {
         const peak = peakFor(`${key}:${i}`, db, now);
-        nodes.peaks[i].style.opacity = peak > MIN_DB ? "0.9" : "0";
-        nodes.peaks[i].style.bottom = `${meterPercent(peak, floor)}%`;
-      } else nodes.peaks[i].style.opacity = "0";
+        setPeak(nodes.peaks[i], peak > MIN_DB ? meterPercent(peak, floor) : null);
+      } else setPeak(nodes.peaks[i], null);
     });
     nodes.meter.classList.toggle("is-clipped", clipped);
 
     // The numeric peak above the strip, as TotalMix shows it.
     if (nodes.peakText) {
       const loudest = values.length ? Math.max(...values) : null;
-      nodes.peakText.textContent = loudest === null ? "--"
-        : loudest <= -99 ? "-inf" : loudest.toFixed(1);
+      if (textFrame) {
+        setText(nodes.peakText, loudest === null ? "--"
+          : loudest <= -99 ? "-inf" : loudest.toFixed(1));
+      }
       nodes.peakText.dataset.over = loudest !== null && loudest >= -0.2 ? "1" : "0";
     }
   }
@@ -3345,13 +3588,13 @@ function paintMainVU(now, canvas, style = state.meterStyle) {
   });
 
   const label = $("#main-meter-label");
-  if (label) label.textContent = loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`;
+  if (textFrame) setText(label, loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`);
 
   const volume = (state.adiModel?.params["3"] || []).find((p) => p.name === "Volume");
   if (volume) {
     const value = displayValue(volume);
     const node = $("#main-db");
-    if (node) node.textContent = value === undefined ? "--" : value.toFixed(1);
+    if (textFrame) setText(node, value === undefined ? "--" : value.toFixed(1));
   }
 }
 
@@ -3448,7 +3691,7 @@ function paintMainOut(now) {
     if (drawn) { paintMainVU(now, vu, style); return; }
   }
   const meter = $("#main-meter");
-  const fills = $$(".meter-fill", meter);
+  const fills = $$(".meter-mask", meter);
   const peaks = $$(".meter-peak", meter);
   const keys = mainOutKeys();
   const floor = meterFloor(now);
@@ -3458,27 +3701,26 @@ function paintMainOut(now) {
   fills.forEach((fill, i) => {
     const values = keys[i] ? meterValues(keys[i]) : [];
     const raw = values.length ? Math.max(...values) : undefined;
-    if (raw === undefined) { fill.style.height = "0%"; peaks[i].style.opacity = "0"; return; }
+    if (raw === undefined) { setMask(fill, 1); setPeak(peaks[i], null); return; }
     const db = ballistic(`main:${i}`, raw, now);
     loudest = loudest === null ? db : Math.max(loudest, db);
     if (db >= -0.2) clipped = true;
-    fill.style.height = `${meterPercent(db, floor)}%`;
+    setMask(fill, 1 - meterPercent(db, floor) / 100);
     if (state.peakHold) {
       const peak = peakFor(`main:${i}`, db, now);
-      peaks[i].style.opacity = peak > -200 ? "0.9" : "0";
-      peaks[i].style.bottom = `${meterPercent(peak, floor)}%`;
-    } else peaks[i].style.opacity = "0";
+      setPeak(peaks[i], peak > -200 ? meterPercent(peak, floor) : null);
+    } else setPeak(peaks[i], null);
   });
 
   meter.classList.toggle("is-clipped", clipped);
-  $("#main-meter-label").textContent = loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`;
+  if (textFrame) setText($("#main-meter-label"), loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`);
 
   // The big number follows the ADI-2 Line Out volume, which is the physical
   // monitor level.
   const volume = (state.adiModel?.params["3"] || []).find((p) => p.name === "Volume");
   if (volume) {
     const value = displayValue(volume);
-    $("#main-db").textContent = value === undefined ? "--" : value.toFixed(1);
+    if (textFrame) setText($("#main-db"), value === undefined ? "--" : value.toFixed(1));
   }
 }
 
@@ -3662,7 +3904,7 @@ function renderOverviewMeters(now = performance.now()) {
     });
     if (loudest === null) continue;
     const peak = loudest;
-    row.db.textContent = peak <= -99 ? "-inf" : peak.toFixed(1);
+    if (textFrame) setText(row.db, peak <= -99 ? "-inf" : peak.toFixed(1));
 
     // OVER latches until reset, the way a real meter bridge behaves.
     if (peak >= OVER_DB) overCounts.set(row.key, (overCounts.get(row.key) || 0) + 1);
@@ -5140,7 +5382,7 @@ function renderSurroundBalance(now, levels) {
 
     // Only touch the DOM when the value actually changed.
     if (nodes.pip.style.left !== pos) nodes.pip.style.left = pos;
-    if (nodes.val.textContent !== text) nodes.val.textContent = text;
+    if (textFrame) setText(nodes.val, text);
   }
 }
 
@@ -5742,6 +5984,7 @@ function notePerfFrame(now, paintMS) {
 }
 
 function frame(now) {
+  openTextWindow(now);
   if (state.view === "dash") {
     const t0 = performance.now();
     paintDash(now);
@@ -5928,6 +6171,43 @@ function wire() {
     button.classList.toggle("is-on", next);
     if (control === "mute") root.classList.toggle("is-muted", next);
     post(`/api/totalmix/channel/${id}/${control}`, { value: next }, control).catch(() => {});
+  });
+
+  /* The level source is a device setting, not a display one, so it does not
+   * live in meterOpts with the rest of the sheet: it changes what TotalMix
+   * puts on the wire for every client, and it needs the API key. It was a
+   * config value only, which meant editing config.yaml and restarting to
+   * switch between peak and RMS. */
+  const meterSource = $("#opt-meter-source");
+  meterSource?.addEventListener("change", async () => {
+    const source = meterSource.value;
+    try {
+      await post("/api/totalmix/metersource", { source }, "Level source");
+      notify(`Level source: ${source}`, "good");
+    } catch {
+      // post() has notified; put the control back to what the server has.
+      syncMeterSource();
+    }
+  });
+
+  /* Double-click a strip name to rename it, the way TotalMix and oscmix both
+   * do. The input replaces the name rather than sitting beside it, because a
+   * 62px strip has no room for both.
+   *
+   * The trap is the rebuild: buildStrips() replaces every strip's markup
+   * whenever the channel set or filter changes, and a level message can
+   * create a channel at any moment - so an edit in progress was destroyed
+   * mid-keystroke, which reads as the field refusing to accept typing.
+   * renamingKey holds the rebuild off, the same way a fader being dragged
+   * holds off a value write.
+   */
+  strips.addEventListener("dblclick", (event) => {
+    const name = event.target.closest(".strip-name");
+    if (!name || !state.canWrite) return;
+    const strip = name.closest(".strip");
+    const ch = state.channelsByKey.get(strip.dataset.key);
+    if (!ch) return;
+    startRename(name, ch);
   });
 
   wireChannelEditor();

@@ -390,6 +390,29 @@ func APITotalMixControls(w http.ResponseWriter, r *http.Request, _ httprouter.Pa
 
 // APITotalMixSetControl writes any mirrored address, using whatever argument
 // type the device last reported for it.
+func APITotalMixSetMeterSource(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if !requireAPIKey(w, r) {
+		return
+	}
+	if device == nil || !device.Enabled() {
+		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		return
+	}
+	var req struct {
+		Source string `json:"source"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	if err := device.SetMeterSource(req.Source); err != nil {
+		writeAPIError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "source": device.MeterSource()})
+}
+
 func APITotalMixSetControl(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if !requireAPIKey(w, r) {
@@ -876,6 +899,7 @@ func initRmediator() {
 	router.GET("/api/totalmix/sends", readGate(APITotalMixSends))
 	router.GET("/api/totalmix/controls", readGate(APITotalMixControls))
 	router.POST("/api/totalmix/control", APITotalMixSetControl)
+	router.POST("/api/totalmix/metersource", APITotalMixSetMeterSource)
 	router.GET("/api/adi/model", readGate(APIADIModel))
 	router.GET("/api/adi/metercolor", readGate(APIMeterColor))
 	router.GET("/api/signalrgb/plugin", readGate(APISignalRGBPlugin))

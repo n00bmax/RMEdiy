@@ -59,8 +59,8 @@
             <div class="main-out-body">
               <div class="main-out-meter">
                 <div class="meter" id="main-meter" aria-hidden="true">
-                  <div class="meter-bar"><div class="meter-fill"></div><div class="meter-peak"></div></div>
-                  <div class="meter-bar"><div class="meter-fill"></div><div class="meter-peak"></div></div>
+                  <div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>
+                  <div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>
                 </div>
                 <canvas id="main-vu" class="main-vu" hidden></canvas>
                 <span class="meter-scale-label" id="main-meter-label">--</span>
@@ -589,6 +589,16 @@
           On: each face remembers its own, because a VU and a digital ladder do
           not want the same bottom.</small>
       </label>
+          <label class="field">
+            <span>Level source
+              <span class="hint">what TotalMix sends, not how it is drawn</span>
+            </span>
+            <select id="opt-meter-source">
+              <option value="peak">Peak</option>
+              <option value="rms">RMS</option>
+              <option value="fx">FX</option>
+            </select>
+          </label>
 
       <label class="field"><span>Reference (0 VU)</span>
         <select id="opt-reference">

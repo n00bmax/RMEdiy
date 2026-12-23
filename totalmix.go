@@ -349,6 +349,44 @@ func (s *TotalMixService) Enabled() bool {
 	return s != nil && s.cfg.Enabled
 }
 
+// SetMeterSource changes which level the meter stream carries and asks
+// TotalMix for it straight away.
+//
+// It was a config value only, so choosing between peak and RMS meant editing
+// config.yaml and restarting - for a setting that visibly changes what every
+// meter in the console reads. Peak against RMS is also the measurement that
+// settled the meter-rate question, so being able to switch it live is worth
+// having.
+func (s *TotalMixService) SetMeterSource(source string) error {
+	source = strings.ToLower(strings.TrimSpace(source))
+	switch source {
+	case "peak", "rms", "fx":
+	default:
+		return fmt.Errorf("meter source must be peak, rms or fx")
+	}
+	if s.cfg.Mode != TotalMixModeGlobal {
+		return fmt.Errorf("the meter source is a Global OSC command; this device is in classic mode")
+	}
+	s.mu.Lock()
+	s.cfg.MeterSource = source
+	s.mu.Unlock()
+	s.requestMeters()
+	return nil
+}
+
+// MeterSource reports the level the meter stream is currently asked for.
+func (s *TotalMixService) MeterSource() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.cfg.MeterSource == "" {
+		return "peak"
+	}
+	return strings.ToLower(s.cfg.MeterSource)
+}
+
 // requestMeters tells TotalMix which level values the meter stream should
 // carry. Global OSC only; the classic layout has no equivalent command and
 // relies on the "Send Level Messages" checkbox alone.
@@ -356,7 +394,7 @@ func (s *TotalMixService) requestMeters() {
 	if s.cfg.Mode != TotalMixModeGlobal {
 		return
 	}
-	source := strings.ToLower(s.cfg.MeterSource)
+	source := s.MeterSource()
 	if source != "rms" && source != "fx" {
 		source = "peak"
 	}
@@ -410,6 +448,10 @@ func (s *TotalMixService) Status() map[string]interface{} {
 	// Read under the same lock: recordControl writes this map on every
 	// inbound OSC message, so measuring it afterwards is a data race.
 	controlCount := len(s.controls)
+	source := strings.ToLower(s.cfg.MeterSource)
+	if source == "" {
+		source = "peak"
+	}
 	s.mu.RUnlock()
 	status := map[string]interface{}{
 		"enabled":          s.cfg.Enabled,
@@ -429,9 +471,13 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		"connected":        s.conn != nil,
 		"listening":        s.listener != nil,
 		"meters":           s.cfg.MetersEnabled(),
-		"online":           online,
-		"device":           device,
-		"master":           master,
+		// The console's Level source control reads this back. Without it the
+		// select would show its markup default while the wire carried
+		// something else, which is the peak-versus-RMS confusion all over.
+		"meter_source": source,
+		"online":       online,
+		"device":       device,
+		"master":       master,
 	}
 	if !last.IsZero() {
 		status["last_feedback"] = last
