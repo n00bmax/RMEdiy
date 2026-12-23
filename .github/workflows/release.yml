@@ -37,13 +37,16 @@ jobs:
           - os: ubuntu-24.04-arm
             goos: linux
             goarch: arm64
-          - os: macos-14
+          - os: macos-latest
             goos: darwin
             goarch: arm64
-          # Cross-built from the arm64 runner rather than on an Intel one:
-          # macos-13 is being retired, and Apple's clang targets x86_64 with
-          # -arch, so cgo cross-compiles cleanly without a second runner.
-          - os: macos-14
+          # Cross-built from the arm64 runner rather than on an Intel one.
+          # Apple's clang targets x86_64 with -arch, so cgo cross-compiles
+          # cleanly without a second runner - and dated macOS labels go away:
+          # macos-13 is being retired and macos-14 already answers "the
+          # configuration macos-14-arm64-us-default is not supported". Hence
+          # macos-latest rather than a pinned version.
+          - os: macos-latest
             goos: darwin
             goarch: amd64
             cc: clang -arch x86_64
