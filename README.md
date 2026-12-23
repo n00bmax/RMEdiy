@@ -71,6 +71,11 @@ than a full-range mix, so it gets its own display trim.
   a UCX II, a UFX+ or a Babyface.
 - **Live meters.** Level data streams in over OSC and out to the console and to
   Home Assistant over one websocket, with peak hold and a full meter bridge.
+  Three faces — digital, true VU and Dorrough — with the floor, reference,
+  peak hold and all five ballistics constants as settings. Note that TotalMix
+  updates each channel about 2.5 times a second and that is the ceiling;
+  [SETUP.md](./SETUP.md#meter-responsiveness-and-what-to-expect) explains what
+  to expect and which settings help.
 - **Notices a sleeping host.** When TotalMix stops answering, the console and
   Home Assistant say so instead of showing stale faders.
 - **Runs without an ADI-2.** A machine that only has a Fireface still gets the

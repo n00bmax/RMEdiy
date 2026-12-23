@@ -602,6 +602,101 @@ the TotalMix tile to "no reply" and the Home Assistant connectivity sensor turns
 off, so automations can wake the host (or hold off) instead of writing into the
 void.
 
+## Meter responsiveness, and what to expect
+
+The short version: **TotalMix sets the pace, and it is slower than you think.**
+Nothing in RMEdiy is the bottleneck, and no setting here will make the data
+arrive faster. What the settings change is how well the display interpolates
+across the gaps, which is most of what "responsive" actually means to the eye.
+
+### Where the time goes
+
+Measured on a Fireface UFX+ over Global OSC with music playing:
+
+| | |
+| --- | --- |
+| Inbound `/level` messages | ~90 a second across 40 channels |
+| **Per channel** | **2.5 Hz — one update every ~400 ms** |
+| Hub flush to the browser | every 50 ms (`meter_interval`) |
+| Browser paint | 52–54 fps, 0.2–1 ms a frame, no long frames |
+| Age of the newest data at paint time | 35–250 ms |
+
+So each channel's value changes about two and a half times a second, and the
+page redraws sixty times a second. Roughly twenty-four frames out of every
+twenty-five are drawing a number that has not changed. That is the whole
+problem, and it lives upstream of RMEdiy.
+
+You can watch this yourself: `GET /api/totalmix/status` reports
+`level_messages`, and `GET /api/console/stats` reports what the open pages are
+actually doing — frame rate, paint cost, dropped frames and data age. If paint
+cost is low and `frames_dropped` is 0, the client is not your problem.
+
+### Two things that genuinely change the rate
+
+**Leave TotalMix's bandwidth limiter ON.** This is counter-intuitive and was
+measured twice because the result looked wrong: with the limiter at 500 kB/s
+each channel updated at 4.0 Hz; with it set to none, 1.45 Hz. Turning the
+limit off made the meters roughly 2.7x *worse*.
+
+**"Responsive for a few seconds, then it lags" is the connect burst.**
+TotalMix dumps its entire state when the remote controller is enabled, which
+feels immediate, and then settles to its normal rate. Nothing is degrading.
+
+RME document no setting that raises the per-channel rate beyond this.
+
+### What the settings do
+
+Everything below is in the gear on the Signal panel and is stored per browser,
+so two people watching the same RMEdiy can disagree about how their meters
+behave. None of it touches the hardware.
+
+**Ballistics** — the five numbers that decide how a bar moves between updates.
+There are Fast, Standard and Slow presets if you do not want to think about
+them.
+
+| Setting | What it does |
+| --- | --- |
+| Peak attack | How fast the bar rises. Deliberately not instant: an instant rise makes the bar sit still for five frames and then jump, which reads as lag even though the paint loop is healthy |
+| Peak release | How fast it falls, in dB per second |
+| Dorrough average | Smoothing for the Dorrough's average bar, in the dB domain |
+| VU integration | The true-VU time constant. 300 ms is the standard and it is slow on purpose |
+| Peak fall rate | How fast a held peak slides once its hold expires |
+
+**Scale and readout**
+
+| Setting | What it does |
+| --- | --- |
+| Floor | Bottom of the scale: -40, -60 or -90 dB. All three faces agree on it |
+| Auto scale | Picks the floor from the signal, re-choosing twice a second with a 3 dB deadband so it does not flicker |
+| 0 VU reference | Alignment in dBFS: -14, -18 (EBU) or -20 (SMPTE) |
+| Peak hold, and hold time | Whether a peak is held, and for how long |
+| Numeric readout | The dB figure beside each meter |
+| LFE trim | Added to the LFE for display only, default +10 dB, because it carries a band rather than a full-range mix and otherwise reads as nearly silent |
+
+**Layout**
+
+| Setting | What it does |
+| --- | --- |
+| Face | Digital ladder, true VU, or Dorrough |
+| Orientation | Upright or horizontal, for the digital and Dorrough faces |
+| Columns | 0 fits them to the width |
+
+### If it still feels slow
+
+In order of how often it is the answer:
+
+1. **Check you are not looking at a stale page.** A browser running an old
+   copy of the renderer is indistinguishable from a slow one. `GET
+   /api/console/stats` returns `asset_version`, `stale_pages` and
+   `cached_pages` — **both counts must be 0** before anything else it says
+   means much. A hard reload (ctrl-shift-R) is the fix.
+2. **Check the limiter is on**, per above.
+3. **Try the Fast ballistics preset.** It will not make data arrive sooner,
+   but it will stop the display lagging behind data that has already arrived.
+4. **Read `/api/console/stats`.** If the frame rate is near 60 and paint cost
+   is around a millisecond, the renderer is not the constraint and no amount
+   of CPU will change it.
+
 ## A worked example
 
 This is the rig RMEdiy is developed against, given as a concrete case rather
