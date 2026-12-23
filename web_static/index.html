@@ -540,7 +540,14 @@
           <option value="60">-60 dB</option>
           <option value="90">-90 dB</option>
         </select>
-        <small>The bottom of every scale, Dorrough included.</small>
+        <small>The bottom of the scale. Shared by every face unless kept apart below.</small>
+      </label>
+
+      <label class="field field--check"><input id="opt-floor-per-face" type="checkbox">
+        <span>Floor per face</span>
+        <small>Off: one floor for all three, so they agree about what nothing is.
+          On: each face remembers its own, because a VU and a digital ladder do
+          not want the same bottom.</small>
       </label>
 
       <label class="field"><span>Reference (0 VU)</span>

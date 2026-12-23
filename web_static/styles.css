@@ -558,14 +558,19 @@ input[type="range"]::-moz-range-thumb {
   overflow: hidden;
   display: flex; gap: 1px; padding: 1px;
 }
-.meter-bar { position: relative; flex: 1; overflow: hidden; }
+/* The track has to be visible or a quiet signal reads as a blob floating in
+   the dark with nothing to measure it against: at -43 dB on a -60 floor the
+   fill is 18px of a 150px bar, and without the track behind it there is no
+   way to see that it is near the bottom of the scale. */
+.meter-bar {
+  position: relative; flex: 1; overflow: hidden;
+  background: var(--meter-track); border: 1px solid var(--line);
+}
 .meter-fill {
   position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
   background: linear-gradient(to top,
     var(--meter-low) 0%, var(--meter-low) 52%,
     var(--meter-mid) 72%, var(--meter-high) 88%, var(--meter-clip) 100%);
-  -webkit-mask-image: repeating-linear-gradient(to top, #000 0 3px, transparent 3px 4px);
-  mask-image: repeating-linear-gradient(to top, #000 0 3px, transparent 3px 4px);
 }
 .meter-peak {
   position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
@@ -784,6 +789,12 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 .main-out-body { display: flex; gap: 16px; align-items: stretch; }
 .main-out-meter { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .main-out-meter .meter { width: 22px; height: 150px; }
+/* .meter-bar is flex: 1, which needs a flex parent. There was never a rule
+   for .meter, so it was display: block, both bars measured 22x0, and the
+   fill's height percentage resolved against zero - the Main Out digital
+   meter has been invisible since it was written. Only the analogue and
+   Dorrough faces, which are canvas, ever drew anything there. */
+.meter { display: flex; gap: 2px; }
 .meter-scale-label { font-size: 9px; color: var(--text-faint); }
 .main-out-controls { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .big-readout { display: flex; align-items: baseline; gap: 5px; }
@@ -940,7 +951,11 @@ body[data-readonly="1"] .sync-row button {
 .device-card .name { text-decoration-color: color-mix(in srgb, var(--neon) 50%, transparent); }
 .device-card:hover .name { color: var(--neon); }
 
-.dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+/* Columns rather than a grid, for the reason the ADI page uses them: a grid
+   row is as tall as its tallest block, so a short Identity beside a long
+   Reverb left a column of dead space under it. */
+.dev-grid { columns: 230px 6; column-gap: 10px; }
+.dev-grid > .dev-block { break-inside: avoid; margin-bottom: 10px; }
 
 .dev-block {
   background: var(--sunken);
@@ -1079,13 +1094,11 @@ body[data-readonly="1"] .sync-row button {
 
 /* The two faces of the signal list.
  *
- * Digital is this segmented ladder, reading peak. Analogue hides the list
- * and paints a wall of needle dials on a canvas instead, so it needs no
- * rules here. */
-.lvl .lvl-bar {
-  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
-  mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
-}
+ * Digital is a continuous bar reading peak. It used to be masked into 5px
+ * segments; the steps quantise the reading for no gain, and at these bar
+ * widths a 2px gap every 7px throws away a quarter of the resolution the
+ * colour gradient is carrying. Analogue hides the list and paints a wall of
+ * needle dials on a canvas instead, so it needs no rules here. */
 
 /* The VU wall that replaces the signal list in the analogue face. */
 .signal-vu { display: block; width: 100%; }
@@ -1378,3 +1391,29 @@ body[data-readonly="1"] .sync-row button {
 .adi-panel .ctl { padding: 4px 0; }
 .adi-panel .ctl:last-child { border-bottom: 0; }
 
+
+/* The UFX+'s own controls, on the device detail. A dev-field is a label and
+   a value; these rows carry a control instead, so the right-hand side needs
+   to be interactive without the row changing shape. */
+.dev-field--act { align-items: center; }
+.ctl-toggle {
+  min-width: 52px; padding: 3px 10px;
+  font: 600 10px/1.6 var(--mono); letter-spacing: 0.08em;
+  color: var(--text-faint);
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 4px; cursor: pointer;
+}
+.ctl-toggle[aria-pressed="true"] {
+  color: var(--bg); background: var(--neon); border-color: var(--neon);
+}
+.ctl-toggle:disabled { opacity: 0.4; cursor: not-allowed; }
+.ctl-num { display: inline-flex; align-items: baseline; gap: 4px; }
+.ctl-num input {
+  width: 72px; padding: 2px 6px; text-align: right;
+  font: 600 11px/1.5 var(--mono);
+  color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 4px;
+}
+.ctl-num input:disabled { opacity: 0.4; }
+.ctl-num i { font: 400 9px/1 var(--mono); color: var(--text-faint); font-style: normal; }
+.ctl-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }

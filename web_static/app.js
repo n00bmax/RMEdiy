@@ -39,6 +39,17 @@ const meterOpts = {
   columns: 0,                // 0 = fit to width
   readout: true,             // the numeric dB alongside each meter
   floor: 60,                 // mirrors state.meterFloor
+  /* One floor for every face, or one per face.
+   *
+   * Shared is the default and was the only behaviour: all three faces then
+   * agree about what "nothing" is, which is what you want when comparing
+   * them. But they do not want the same number. A digital ladder is happy at
+   * -60; a VU pinned at its stop below -38 dBFS and a Dorrough stretched
+   * over 56 VU both want a tighter one, and changing it for them used to
+   * change it for the ladder too. Only one face is ever on screen, so "per
+   * face" is just keying the floor by the face that is showing. */
+  floorPerFace: false,
+  floorBy: { digital: 60, analogue: 40, dorrough: 40 },
   peakHold: true,            // mirrors state.peakHold
   stereo: true,              // pair channels and show dual meters
   pairOverrides: {},         // "bus/index" -> "stereo" | "mono"
@@ -291,8 +302,28 @@ function autoFloor(now) {
 }
 
 /* The floor every face reads. One place, so auto scale reaches all of them. */
+function showFloor(value) {
+  for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale"]) {
+    const node = document.querySelector(id);
+    if (node && node.value !== String(value)) node.value = String(value);
+  }
+}
 function meterFloor(now = performance.now()) {
-  return meterOpts.autoScale ? autoFloor(now) : Math.abs(state.meterFloor || 60);
+  if (meterOpts.autoScale) return autoFloor(now);
+  if (meterOpts.floorPerFace) {
+    const own = meterOpts.floorBy?.[state.meterStyle];
+    if (own) return Math.abs(own);
+  }
+  return Math.abs(state.meterFloor || 60);
+}
+/* The floor the controls should show and write: the active face's own when
+ * they are kept apart, the shared one otherwise. */
+function activeFloor() {
+  if (meterOpts.floorPerFace) {
+    const own = meterOpts.floorBy?.[state.meterStyle];
+    if (own) return Math.abs(own);
+  }
+  return Math.abs(state.meterFloor || 60);
 }
 
 function meterPercent(db, floor) {
@@ -612,11 +643,221 @@ function renderDevice() {
     devField("Detail", device.detail || "--"),
   ].join(""))];
 
-  if (device.kind === "totalmix") blocks.push(...totalmixBlocks(device));
+  if (device.kind === "totalmix") {
+    blocks.push(...controlRoomBlocks(), ...fxBlocks(), ...snapshotBlock(),
+      ...durecBlock(), ...totalmixBlocks(device));
+  }
   if (device.kind === "madi") blocks.push(...madiBlocks(device));
   if (device.kind === "adi2") blocks.push(...adiBlocks());
 
   host.innerHTML = `<div class="dev-grid">${blocks.join("")}</div>`;
+  wireDeviceControls();
+}
+
+/* The UFX+'s own controls.
+ *
+ * TotalMix publishes its entire feature set over Global OSC - per-channel EQ
+ * and dynamics, room EQ, the FX sections, the control room, snapshots - and
+ * RMEdiy has mirrored all 17,098 addresses of it since the first enable dump.
+ * Until now the only way to see any of it was the raw address table on the
+ * OSC page, which is a debug tool: it shows /controlroom/speakerb = 0 and
+ * leaves you to know what that means. These blocks are that mirror given a
+ * face. Nothing new is fetched; it is all already in state.controls. */
+const controlIndex = new Map();
+let controlIndexAt = -1;
+function ctlValue(address) {
+  // state.controls is replaced wholesale on every controls frame, so the
+  // index is rebuilt when the array identity changes rather than per lookup -
+  // these blocks ask for about sixty addresses each render.
+  if (controlIndexAt !== state.controls.length || controlIndex.get("#src") !== state.controls) {
+    controlIndex.clear();
+    for (const c of state.controls) controlIndex.set(c.address, c.value);
+    controlIndex.set("#src", state.controls);
+    controlIndexAt = state.controls.length;
+  }
+  const v = controlIndex.get(address);
+  return v === undefined ? null : v;
+}
+const ctlHas = (address) => ctlValue(address) !== null;
+const ctlOn = (address) => Number(ctlValue(address)) > 0;
+
+/* A channel index, named. TotalMix reports the control room's assignments as
+ * bare numbers - mainout 6, phones1 8 - and -1 for unassigned. The numbers
+ * are output indices, so the channel list already knows what they are
+ * called, and "Main" reads better than "6". */
+function ctlChannelName(address) {
+  const raw = ctlValue(address);
+  if (raw === null) return "--";
+  const index = Number(raw);
+  if (!Number.isFinite(index) || index < 0) return "unassigned";
+  const channel = state.channelsByKey.get(`out/${index}`);
+  return channel ? channel.name : `Output ${index + 1}`;
+}
+
+function ctlToggle(address, label) {
+  if (!ctlHas(address)) return "";
+  const on = ctlOn(address);
+  return `<div class="dev-field dev-field--act"><span>${esc(label)}</span>` +
+    `<button class="ctl-toggle" data-ctl="${esc(address)}" data-ctl-kind="toggle"` +
+    ` aria-pressed="${on}"${state.canWrite ? "" : " disabled"}>${on ? "ON" : "OFF"}</button></div>`;
+}
+function ctlNumber(address, label, unit, step) {
+  if (!ctlHas(address)) return "";
+  const v = Number(ctlValue(address));
+  return `<div class="dev-field dev-field--act"><span>${esc(label)}</span>` +
+    `<span class="ctl-num"><input type="number" data-ctl="${esc(address)}" data-ctl-kind="number"` +
+    ` value="${Number.isFinite(v) ? v : 0}" step="${step || 1}"${state.canWrite ? "" : " disabled"}>` +
+    `<i>${esc(unit || "")}</i></span></div>`;
+}
+
+/* Reverb and echo types are an enumeration TotalMix sends as a float with no
+ * key. The names are RME's, read off the FX panel; an index with no name
+ * still shows its number rather than being dropped. */
+const REVERB_TYPES = ["Small Room", "Medium Room", "Large Room", "Walls", "Shorty",
+  "Attack", "Swagger", "Old School", "Echoistic", "8plus9", "Grand Wide",
+  "Thicker", "Space", "Envelope", "Gated", "Space"];
+const ECHO_TYPES = ["Stereo Echo", "Stereo Cross", "Pong Echo"];
+function ctlEnum(address, label, names) {
+  if (!ctlHas(address)) return "";
+  const i = Number(ctlValue(address));
+  return devField(label, names[i] || `type ${i}`);
+}
+
+function controlRoomBlocks() {
+  if (!ctlHas("/controlroom/mainout") && !ctlHas("/controlroom/dim")) return [];
+  const blocks = [];
+
+  blocks.push(devBlock("Control room", [
+    ctlToggle("/controlroom/dim", "Dim"),
+    ctlToggle("/controlroom/mainmono", "Mono"),
+    ctlToggle("/controlroom/speakerb", "Speaker B"),
+    ctlToggle("/controlroom/talkback", "Talkback"),
+    ctlToggle("/controlroom/externalin", "External in"),
+    ctlToggle("/controlroom/mutefx", "Mute FX"),
+    ctlToggle("/controlroom/linkab", "Link A/B"),
+    ctlNumber("/controlroom/dimreduction", "Dim amount", "dB", 1),
+    ctlNumber("/controlroom/recallvolume", "Recall volume", "dB", 1),
+    ctlNumber("/controlroom/extingain", "External in gain", "dB", 1),
+  ].join("")));
+
+  // Routing is shown but not editable. Sending the wrong index here moves
+  // somebody's monitoring to an output they cannot hear, from a web page,
+  // with no undo - worth a picker of its own rather than a bare number box.
+  blocks.push(devBlock("Monitoring routing", [
+    devField("Main out", ctlChannelName("/controlroom/mainout")),
+    devField("Main out B", ctlChannelName("/controlroom/mainoutb")),
+    devField("Phones 1", ctlChannelName("/controlroom/phones1")),
+    devField("Phones 2", ctlChannelName("/controlroom/phones2")),
+    devField("Phones 3", ctlChannelName("/controlroom/phones3")),
+    devField("Phones 4", ctlChannelName("/controlroom/phones4")),
+    devField("Cue", ctlChannelName("/controlroom/cuechan")),
+    devField("Talkback source", ctlChannelName("/controlroom/talkchannel")),
+    devField("External in", ctlChannelName("/controlroom/extinchannel")),
+  ].join("")));
+
+  const global = [
+    ctlToggle("/globalmute", "Global mute"),
+    ctlToggle("/globalsolo", "Global solo"),
+  ].filter(Boolean).join("");
+  if (global) blocks.push(devBlock("Global", global));
+
+  return blocks;
+}
+
+function fxBlocks() {
+  const blocks = [];
+  if (ctlHas("/reverb/enable")) {
+    blocks.push(devBlock("Reverb", [
+      ctlToggle("/reverb/enable", "Enabled"),
+      ctlEnum("/reverb/type", "Type", REVERB_TYPES),
+      ctlNumber("/reverb/volume", "Volume", "dB", 1),
+      ctlNumber("/reverb/time", "Time", "s", 0.1),
+      ctlNumber("/reverb/predelay", "Pre-delay", "ms", 1),
+      ctlNumber("/reverb/lowcut", "Low cut", "Hz", 10),
+      ctlNumber("/reverb/highcut", "High cut", "Hz", 100),
+      ctlNumber("/reverb/highdamp", "High damp", "Hz", 100),
+      ctlNumber("/reverb/width", "Width", "", 0.1),
+      ctlNumber("/reverb/smooth", "Smooth", "", 1),
+      ctlNumber("/reverb/roomscale", "Room scale", "", 0.1),
+      ctlNumber("/reverb/attack", "Attack", "ms", 1),
+      ctlNumber("/reverb/hold", "Hold", "ms", 1),
+      ctlNumber("/reverb/release", "Release", "ms", 1),
+    ].join("")));
+  }
+  if (ctlHas("/echo/enable")) {
+    blocks.push(devBlock("Echo", [
+      ctlToggle("/echo/enable", "Enabled"),
+      ctlEnum("/echo/type", "Type", ECHO_TYPES),
+      ctlNumber("/echo/volume", "Volume", "dB", 1),
+      ctlNumber("/echo/delay", "Delay", "s", 0.05),
+      ctlNumber("/echo/feedback", "Feedback", "%", 1),
+      ctlNumber("/echo/highcut", "High cut", "", 1),
+      ctlNumber("/echo/width", "Width", "", 0.1),
+    ].join("")));
+  }
+  return blocks;
+}
+
+/* Snapshots send no feedback at all - loading one changes the whole desk and
+ * TotalMix says nothing - so there is no "current snapshot" to show and the
+ * buttons cannot light up. They are actions, not state. */
+function snapshotBlock() {
+  const slots = [];
+  for (let i = 1; i <= 8; i += 1) {
+    if (!ctlHas(`/snapshot/load/${i}`)) continue;
+    slots.push(`<button class="chip" data-ctl="/snapshot/load/${i}" data-ctl-kind="action"` +
+      `${state.canWrite ? "" : " disabled"}>${i}</button>`);
+  }
+  if (!slots.length) return [];
+  return [devBlock("Snapshots", `<div class="ctl-row">${slots.join("")}</div>` +
+    `<p class="hint">Loading a snapshot sends no feedback, so nothing here can show which is active.</p>`)];
+}
+
+function durecBlock() {
+  const st = ctlValue("/durec/state");
+  if (st === null) return [];
+  return [devBlock("DURec", devField("State", String(st)))];
+}
+
+/* One delegated listener for the whole detail pane, because renderDevice
+ * replaces its innerHTML on every frame that touches the device - anything
+ * bound to a node would be thrown away with it. */
+let deviceControlsWired = false;
+function wireDeviceControls() {
+  if (deviceControlsWired) return;
+  const host = $("#device-detail");
+  if (!host) return;
+  deviceControlsWired = true;
+
+  const send = async (address, value) => {
+    try {
+      await post("/api/totalmix/control", { address, value }, "Control");
+      // TotalMix does not echo a write back to the client that made it, so
+      // the mirror is updated here or the control springs back.
+      const hit = state.controls.find((c) => c.address === address);
+      if (hit) { hit.value = value; controlIndex.clear(); controlIndexAt = -1; }
+      renderDevice();
+    } catch (err) {
+      // post() has already shown the user the failure; this is for the
+      // diagnostics ring, which is the only way a handler fault is visible
+      // from the server side.
+      reportError("device-control", `${address}: ${err.message}`);
+    }
+  };
+
+  host.addEventListener("click", (event) => {
+    const el = event.target.closest("[data-ctl]");
+    if (!el || el.disabled) return;
+    const kind = el.dataset.ctlKind;
+    if (kind === "toggle") send(el.dataset.ctl, ctlOn(el.dataset.ctl) ? 0 : 1);
+    if (kind === "action") send(el.dataset.ctl, 1);
+  });
+  host.addEventListener("change", (event) => {
+    const el = event.target.closest('[data-ctl-kind="number"]');
+    if (!el || el.disabled) return;
+    const v = Number(el.value);
+    if (Number.isFinite(v)) send(el.dataset.ctl, v);
+  });
 }
 
 function totalmixBlocks(device) {
@@ -3382,7 +3623,15 @@ const DORROUGH_NO_DOT = new Set([-1, 0, 1]);
 function dorroughLo() {
   // state.meterFloor is dB below 0 dBFS; the scale is VU, so shift by the
   // alignment. -60 dBFS at a -18 dBFS reference is -42 VU.
-  return Math.round(-meterFloor() - vuReference());
+  // The hardware's bottom is -25 VU and its span 39 VU. Deriving the bottom
+  // from the floor alone gave -42 VU at the default -60 dB floor, a 56 VU
+  // span - 44% wider than a 40-A, so every dB moved 44% less of the bar and
+  // the meter read as barely alive. The span is capped at 45 VU: enough to
+  // keep a deep floor usable, close enough to the hardware that the movement
+  // per dB is the one the face was designed around. The top stays the
+  // hardware's, because the reference marks and the no-dot band live there.
+  const fromFloor = Math.round(-meterFloor() - vuReference());
+  return Math.max(fromFloor, DORROUGH_HI - 45);
 }
 
 /* Ticks: the hardware's close-spaced marks wherever they are on the scale,
@@ -3657,9 +3906,15 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   ctx.strokeStyle = cssVar("--line", "#16212f");
   ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
 
-  // -20 VU at the left end, +3 at the right, across 120 degrees
-  const LO = -20;
+  // -20 VU at the left end on the hardware, +3 at the right, across 120
+  // degrees. The bottom follows the meter floor instead, the same way the
+  // Dorrough's does, because a fixed -20 VU is -38 dBFS at the default
+  // reference: on a desk whose programme sits at -45 dBFS every needle rests
+  // on the left stop and the face reads as broken rather than as quiet.
+  // Never *narrower* than the hardware's 23 VU, so a high floor still gives
+  // a real VU scale rather than a magnified one.
   const HI = 3;
+  const LO = Math.min(-20, Math.round(-meterFloor(now) - vuReference()));
   const A0 = Math.PI * 1.17;
   const A1 = Math.PI * 1.83;
   const angleFor = (v) => A0 + ((clamp(v, LO, HI) - LO) / (HI - LO)) * (A1 - A0);
@@ -3737,6 +3992,23 @@ function drawDigital(ctx, x, y, w, h, speaker, now) {
 /* A horizontal ladder, matching the Signal list's rows: name, bar, number.
  * The same segmented fill as upright, so the two read as one meter turned
  * on its side rather than as two different instruments. */
+/* The digital face is a continuous bar.
+ *
+ * It used to be drawn as 28 or 32 discrete blocks, which quantises the
+ * reading to about 2 dB a step at a -60 floor - coarser than the data, and
+ * the gaps throw away a fifth of the bar. The colour zones are kept, as a
+ * gradient, because they are what makes a glance readable. The stops match
+ * the CSS on the DOM ladder so the two faces of the same meter agree. */
+function meterGradient(ctx, x0, y0, x1, y1, t) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  g.addColorStop(0, t["--meter-low"]);
+  g.addColorStop(0.52, t["--meter-low"]);
+  g.addColorStop(0.72, t["--meter-mid"]);
+  g.addColorStop(0.88, t["--meter-high"]);
+  g.addColorStop(1, t["--meter-clip"]);
+  return g;
+}
+
 function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   const t = theme();
   const floor = meterFloor(now);
@@ -3755,21 +4027,16 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   ctx.lineWidth = 1;
   ctx.strokeRect(barX, barY, barW, barH);
 
-  const segments = 32;
-  const segW = barW / segments;
   // Horizontal: the lanes stack, so a stereo cell is L over R.
   const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : [speaker];
   const lanes = barLanes(barY, barH, sides.length, 1);
+  const fillStyle = meterGradient(ctx, barX, 0, barX + barW, 0, t);
   sides.forEach((side, si) => {
     const { start: ly, extent: lh } = lanes[si];
-    const filled = Math.round((meterPercent(side.db, floor) / 100) * segments);
-    for (let i = 0; i < filled; i++) {
-      const fraction = i / segments;
-      ctx.fillStyle = fraction > 0.93 ? t["--meter-clip"]
-        : fraction > 0.8 ? t["--meter-high"]
-        : fraction > 0.5 ? t["--meter-mid"]
-        : t["--meter-low"];
-      ctx.fillRect(barX + i * segW + 1, ly + 1, Math.max(1, segW - 1.5), Math.max(1, lh - 2));
+    const run = (meterPercent(side.db, floor) / 100) * barW;
+    if (run > 0.5) {
+      ctx.fillStyle = fillStyle;
+      ctx.fillRect(barX + 1, ly + 1, Math.max(1, run - 2), Math.max(1, lh - 2));
     }
     if (state.peakHold) {
       const peak = peakFor(`sur:${side.key}`, side.db, now);
@@ -3809,20 +4076,16 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   ctx.strokeStyle = cssVar("--line", "#16212f");
   ctx.strokeRect(bx, by, barW, bh);
 
-  const segments = 28;
-  const segH = bh / segments;
   const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : [speaker];
   const lanes = barLanes(bx, barW, sides.length);
+  // Bottom to top, so the gradient's clip end is at the top of the track.
+  const fillStyle = meterGradient(ctx, 0, by + bh, 0, by, theme());
   sides.forEach((side, s) => {
     const { start: lx, extent: lw } = lanes[s];
-    const filled = Math.round((meterPercent(side.db, floor) / 100) * segments);
-    for (let i = 0; i < filled; i++) {
-      const fraction = i / segments;
-      ctx.fillStyle = fraction > 0.93 ? cssVar("--meter-clip", "#ff3b30")
-        : fraction > 0.8 ? cssVar("--meter-high", "#ff2e88")
-        : fraction > 0.5 ? cssVar("--meter-mid", "#27e67a")
-        : cssVar("--meter-low", "#00e5ff");
-      ctx.fillRect(lx + 1, by + bh - (i + 1) * segH + 1, Math.max(1, lw - 2), segH - 1.5);
+    const run = (meterPercent(side.db, floor) / 100) * bh;
+    if (run > 0.5) {
+      ctx.fillStyle = fillStyle;
+      ctx.fillRect(lx + 1, by + bh - run + 1, Math.max(1, lw - 2), Math.max(1, run - 2));
     }
     if (state.peakHold) {
       const peak = peakFor(`sur:${side.key}`, side.db, now);
@@ -3993,6 +4256,10 @@ function setMeterStyle(style) {
   // from the width its parent had while it was display:none paints at
   // nothing, which looks identical to a frozen meter.
   invalidateWidths();
+  // With the floors kept apart, the face that just appeared has its own, so
+  // every floor control has to move onto it or they read the previous face's
+  // number while the meter draws this one's.
+  if (meterOpts.floorPerFace) showFloor(activeFloor());
   try { localStorage.setItem("rmediy.meterStyle", style); } catch { /* private mode */ }
   markMeterStyle();
 }
@@ -4681,16 +4948,18 @@ function wire() {
   // The Meters tab and the home page carry the same three settings, so they
   // share one applier and each mirrors the other's control.
   const applyFloor = (value) => {
-    state.meterFloor = Number(value);
+    if (meterOpts.floorPerFace) {
+      meterOpts.floorBy = { ...meterOpts.floorBy, [state.meterStyle]: Number(value) };
+    } else {
+      state.meterFloor = Number(value);
+    }
+    meterOpts.floor = Number(value);
     state.dirty.bridge = state.dirty.strips = state.dirty.overview = true;
     // The printed scale is baked into the markup, so the strips are rebuilt.
     buildStrips();
     $("#overview-meters")._keys = "";
     signalCache.signature = "";
-    for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale"]) {
-      const node = $(id);
-      if (node && node.value !== String(value)) node.value = String(value);
-    }
+    showFloor(value);
     saveMeterOpts();
   };
   const applyPeakHold = (on) => {
@@ -4726,7 +4995,8 @@ function wire() {
     set("#opt-columns", meterOpts.columns);
     set("#opt-reference", meterOpts.reference);
     set("#opt-hold-ms", meterOpts.holdMs);
-    set("#opt-floor", Math.abs(state.meterFloor || 60));
+    set("#opt-floor", activeFloor());
+    check("#opt-floor-per-face", meterOpts.floorPerFace);
     set("#opt-lfe-trim", meterOpts.lfeTrim);
     set("#surround-lfe-trim", meterOpts.lfeTrim);
     check("#opt-stereo", meterOpts.stereo);
@@ -4815,6 +5085,20 @@ function wire() {
       applyMeterOpts({ rebuild: false });
     });
     bindSelect("#opt-floor", (v) => applyFloor(v));
+    bindCheck("#opt-floor-per-face", (on) => {
+      meterOpts.floorPerFace = on;
+      // Turning it on seeds each face from the shared value, so nothing jumps
+      // at the moment of the switch; turning it off hands the face that is
+      // showing back to the shared floor, which is the value on screen.
+      if (on) {
+        const shared = Math.abs(state.meterFloor || 60);
+        meterOpts.floorBy = { digital: shared, analogue: shared, dorrough: shared };
+      } else {
+        state.meterFloor = activeFloor();
+      }
+      showFloor(activeFloor());
+      applyMeterOpts();
+    });
     bindCheck("#opt-auto-scale", (on) => {
       meterOpts.autoScale = on;
       // Re-choose immediately rather than at the next recheck tick, so the

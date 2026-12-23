@@ -173,7 +173,8 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "BALLISTIC_DEFAULTS", "loadMeterOpts", "saveMeterOpts", "METER_OPTS_KEY",
   "checkBuild", "assetVersion", "BUILD_KEY",
   "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
-  "surroundLevels", "setSurroundPatch", "clearSurroundPatch"];
+  "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
+  "setMeterStyle", "activeFloor", "meterFloor"];
 const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
 
 try {
@@ -309,6 +310,7 @@ const CHECKS = [
   ["opt-readout", false, () => app.meterOpts.readout === false],
   ["opt-stereo", false, () => app.meterOpts.stereo === false],
   ["opt-peak-hold", false, () => app.state.peakHold === false],
+  ["opt-floor-per-face", true, () => app.meterOpts.floorPerFace === true],
 ];
 for (const [id, value, ok] of CHECKS) {
   const node = $(id);
@@ -470,6 +472,40 @@ if (fire("opt-reset", "click")) {
     fail("the patch did not reach localStorage");
   }
   app.clearSurroundPatch();
+}
+
+/* Per-face floors have to actually separate. The checkbox moving a flag
+ * proves nothing: what matters is that setting the floor on one face leaves
+ * the other's alone, and that switching back shows the first one again. */
+{
+  const floorNode = $("opt-floor");
+  const perFace = $("opt-floor-per-face");
+  perFace.checked = true; fire("opt-floor-per-face", "change");
+
+  app.setMeterStyle("digital");
+  floorNode.value = "90"; fire("opt-floor", "change");
+  app.setMeterStyle("analogue");
+  floorNode.value = "40"; fire("opt-floor", "change");
+
+  if (app.meterOpts.floorBy.digital !== 90) {
+    fail(`per-face floor: digital kept ${app.meterOpts.floorBy.digital}, want 90`);
+  }
+  if (app.meterOpts.floorBy.analogue !== 40) {
+    fail(`per-face floor: analogue kept ${app.meterOpts.floorBy.analogue}, want 40`);
+  }
+  app.setMeterStyle("digital");
+  if (Number(floorNode.value) !== 90) {
+    fail(`per-face floor: switching back showed ${floorNode.value}, want 90`);
+  }
+
+  // Shared again: one number for every face, and it is the one on screen.
+  perFace.checked = false; fire("opt-floor-per-face", "change");
+  app.setMeterStyle("analogue");
+  const shared = Number(floorNode.value);
+  app.setMeterStyle("dorrough");
+  if (Number(floorNode.value) !== shared) {
+    fail(`shared floor: the faces disagree (${shared} vs ${floorNode.value})`);
+  }
 }
 
 if (failures.length) {
