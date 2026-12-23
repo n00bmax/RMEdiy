@@ -962,6 +962,9 @@ function buildDash(items = dashLayout()) {
 
   for (const canvas of $$("#dash-grid canvas[data-dash]")) {
     dashCanvases.set(Number(canvas.dataset.dash), canvas);
+    // The box the painter measures is the canvas's parent, so that is what
+    // has to be watched - not the card, which includes the header.
+    watchSize(canvas.parentElement);
   }
   if (note) {
     note.textContent = `${dashBoard().name} // ${items.length} element${items.length === 1 ? "" : "s"}`;
@@ -2192,10 +2195,10 @@ function adiBlocks() {
   ];
 }
 
-/* The MADI panel mirrors what RME's MIDI Remote shows, with one honest
- * difference: RME have not published what each parameter index means for this
- * model, so the values are shown by index rather than given invented labels.
- * The channel blocks reflect how many channels the format carries. */
+/* The MADI panel mirrors what RME's MIDI Remote shows. The decoded state
+ * comes first, because that is what anybody reading this wants; the raw
+ * register dump stays underneath it for the indices the manual's table does
+ * not name. Both models are decoded - see madiFacts. */
 function madiBlocks(device) {
   const madi = state.madi?.devices?.find(
     (d) => `madi-${d.model_id}-${d.device_id}` === device.id) || {};
@@ -2210,12 +2213,19 @@ function madiBlocks(device) {
     devField("Parameters", String(entries.length), entries.length ? "good" : "idle"),
   ].join(""))];
 
+  const facts = madiFacts(madi);
+  if (facts.length) {
+    blocks.push(devBlock("Reported state", facts.map(
+      ([k, v]) => devField(k, v ?? "?")).join("")));
+  }
+
   if (entries.length) {
     blocks.push(`<div class="dev-block" style="grid-column:1/-1">
-      <h3>Reported parameters</h3>
+      <h3>Raw registers</h3>
       <p class="hint" style="margin-bottom:6px">
-        Values as the device returned them. RME have not published the index
-        table for this model, so they are shown by index rather than guessed at.
+        Every parameter as the device returned it, by index. The named state
+        above is decoded from these; the rest are indices RME's published
+        table does not give a meaning.
       </p>
       <div class="dev-params">${entries.map(([index, value]) =>
         `<div class="dev-param" data-zero="${Number(value) ? 0 : 1}">` +
@@ -4388,8 +4398,29 @@ function surroundLevels(now) {
  * needs both: the bar is the VU average and the floating segment is the true
  * peak, and the gap between them is the only reason to have the display.
  */
+// Which meter keys are currently an LFE. The trim has to be applied in
+// resolveLevel - the one place a raw level becomes a displayed one - or the
+// same channel reads one way in the scope and another in the meter faces
+// beside it, which is exactly what happened: the scope added the trim at its
+// own draw site and nothing else did. The flat walls have no speaker table,
+// so they need the mapping resolved to keys.
+let lfeKeyCache = new Set(), lfeKeySig = null, lfeKeyPatch = null;
+function lfeKeys() {
+  const patch = meterOpts.surroundPatch?.[surroundState.layout] || null;
+  const sig = `${surroundState.layout}|${surroundState.bus}|${surroundState.base}`;
+  if (sig !== lfeKeySig || patch !== lfeKeyPatch) {
+    lfeKeySig = sig;
+    lfeKeyPatch = patch;
+    lfeKeyCache = new Set(surroundSpeakers()
+      .map((sp, i) => (sp.lfe ? surroundKeyFor(sp, i) : null))
+      .filter(Boolean));
+  }
+  return lfeKeyCache;
+}
+
 function resolveLevel(speaker, now, style) {
   const raw = speaker.db;
+  const isLfe = !!speaker.lfe || lfeKeys().has(speaker.key);
   let db;
   if (style === "analogue") {
     // A real VU integrates the signal, not its level, and 300 ms is the
@@ -4413,10 +4444,20 @@ function resolveLevel(speaker, now, style) {
       if (style === "analogue") sdb = vuBallistic(`vu:${key}`, input, now);
       else if (style === "dorrough") sdb = averageBallistic(`avg:${key}`, input, now);
       else sdb = ballistic(`pk:${key}`, input, now) ?? MIN_DB;
-      return { key, raw: input, db: sdb, present: sraw !== undefined, side: i ? "R" : "L" };
+      return { key, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
+        present: sraw !== undefined, side: i ? "R" : "L" };
     });
   }
-  return { ...speaker, raw, db, sides };
+  // The trim shifts only what is drawn. dbTrue stays the real level, which
+  // is what the numeric readouts print, and they say the trim is on.
+  return { ...speaker, raw, db: lfeTrimmed(db, isLfe), dbTrue: db, lfe: isLfe, sides };
+}
+
+// A silent channel stays silent: lifting MIN_DB by the trim would float an
+// LFE that is not there off the bottom of the scale.
+function lfeTrimmed(db, isLfe) {
+  if (!isLfe || db <= MIN_DB) return db;
+  return db + (meterOpts.lfeTrim || 0);
 }
 
 /* Split a bar run into one lane per side. Two mono meters in a stereo cell
@@ -4523,6 +4564,21 @@ function hostWidth(canvas, fallback) {
 }
 
 function invalidateWidths() { widthCache = new WeakMap(); heightCache = new WeakMap(); }
+
+/* Every cached size is a measurement of a box, so the box changing is the
+ * one signal that matters - and relying on each call site to remember is
+ * how the dash ended up painting canvases at the size a card used to be.
+ * A drag-resize, a neighbour reflowing the grid and a font change all land
+ * here; the window listener below stays for the cases with no observed box. */
+const sizeWatch = typeof ResizeObserver === "function"
+  ? new ResizeObserver(() => { invalidateWidths(); })
+  : null;
+function watchSize(el) {
+  if (sizeWatch && el && !el.dataset.sizeWatched) {
+    el.dataset.sizeWatched = "1";
+    sizeWatch.observe(el);
+  }
+}
 
 window.addEventListener("resize", () => {
   invalidateWidths();
@@ -4773,7 +4829,7 @@ function paintSurroundScope(now, levels, target) {
     // The sub carries a band, not a full-range mix, so it sits well below
     // the other channels and on a shared scale reads as nearly silent. The
     // trim is a display offset only - the number in the note is untouched.
-    const fraction = meterPercent(lfe.db + meterOpts.lfeTrim, floor) / 100;
+    const fraction = meterPercent(lfe.db, floor) / 100;
     const lfeR = 6 + radius * 0.3 * fraction;
     ctx.beginPath();
     ctx.arc(cx, cy, lfeR, 0, Math.PI * 2);
@@ -4793,7 +4849,8 @@ function paintSurroundScope(now, levels, target) {
   const live = levels.filter((sp) => sp.present).length;
   note.push(`${live}/${levels.length} channels reporting`);
   if (lfe) {
-    note.push(`LFE ${lfe.db <= MIN_DB ? "--" : lfe.db.toFixed(1)} dB${
+    const trueDb = lfe.dbTrue ?? lfe.db;
+    note.push(`LFE ${trueDb <= MIN_DB ? "--" : trueDb.toFixed(1)} dB${
       meterOpts.lfeTrim ? ` (+${meterOpts.lfeTrim} shown)` : ""}`);
   }
   note.push(`${surroundState.bus}/${surroundState.base}\u2026`);
@@ -6245,8 +6302,239 @@ worse than no picture.
 const RIG_PHOTOS = [
   { test: /6432/, slug: "adi6432", of: "ADI-6432" },
   { test: /ufx\+/, slug: "ufx", of: "Fireface UFX+" },
+  { test: /adi-?8\s*qs/, slug: "adi8qs", of: "ADI-8 QS" },
   { test: /adi-?2 pro(?! se)/, slug: "adi2", of: "ADI-2 Pro FS Black Edition" },
 ];
+
+/* Where the sockets are on each rear photograph, as fractions of the image,
+ * measured off the picture rather than guessed. Only the ports that carry
+ * something RMEdiy knows about are marked: a dot over every XLR on a 6432
+ * would be 32 dots saying nothing.
+ *
+ * A marker says one of three things. live: the unit reports a signal there.
+ * idle: it reports none. unknown: we cannot tell which of two sockets it is,
+ * which is the honest answer for an I64 card - it auto-selects between its
+ * optical and coaxial inputs and does not say which it chose. */
+const RIG_PORTS = {
+  adi6432: [
+    { id: "midi-out", label: "MIDI OUT", x: 0.106, y: 0.324, r: 0.034 },
+    { id: "midi-in", label: "MIDI IN", x: 0.159, y: 0.324, r: 0.034 },
+    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.229, y: 0.816, r: 0.026 },
+    { id: "madi-opt-in", label: "MADI optical IN", x: 0.258, y: 0.816, r: 0.026 },
+    { id: "madi-bnc-out", label: "MADI coaxial OUT", x: 0.309, y: 0.802, r: 0.034 },
+    { id: "madi-bnc-in", label: "MADI coaxial IN", x: 0.358, y: 0.802, r: 0.034 },
+  ],
+  ufx: [
+    { id: "midi-out", label: "MIDI 1 OUT", x: 0.212, y: 0.503 },
+    { id: "midi-in", label: "MIDI 1 IN", x: 0.257, y: 0.503 },
+    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.432, y: 0.287 },
+    { id: "madi-opt-in", label: "MADI optical IN", x: 0.464, y: 0.287 },
+    { id: "madi-bnc-out", label: "MADI coaxial OUT", x: 0.416, y: 0.650 },
+    { id: "madi-bnc-in", label: "MADI coaxial IN", x: 0.454, y: 0.650 },
+  ],
+  adi8qs: [
+    { id: "midi-out", label: "MIDI OUT", x: 0.182, y: 0.300, r: 0.030 },
+    { id: "midi-in", label: "MIDI IN", x: 0.230, y: 0.300, r: 0.030 },
+    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.762, y: 0.323, r: 0.020 },
+    { id: "madi-opt-in", label: "MADI optical IN", x: 0.790, y: 0.323, r: 0.020 },
+    { id: "madi-bnc-out", label: "MADI coaxial OUT", x: 0.841, y: 0.323, r: 0.023 },
+    { id: "madi-bnc-in", label: "MADI coaxial IN", x: 0.892, y: 0.323, r: 0.023 },
+  ],
+};
+
+/* The label on the line between a host and a converter. Every clause is
+ * something a unit actually reported; a socket type appears only when the
+ * unit names it, and the line reads "socket not reported" rather than
+ * picking one when it does not. */
+function rigLinkText(scan, allScans) {
+  const s = scan?.state;
+  const t = rigTransport(scan, allScans);
+  const bits = [];
+
+  if (t.over === "MADI") bits.push("MIDI over MADI, on the channel 56 user bit");
+  else if (t.over === "DIN") bits.push("MIDI over a DIN cable");
+  else bits.push("MIDI, carrier not reported");
+
+  if (s?.active_input) {
+    bits.push(`${s.active_input === "Optical" ? "optical" : "coaxial"} input (the unit reports it)`);
+  } else if (t.over === "MADI") {
+    bits.push("socket not reported");
+  }
+
+  if (scan?.port_name) bits.push(rigPortName(scan.port_name));
+
+  // Lock is only known for a unit that reports it. No report is not "dead".
+  const tone = s ? (s.madi_lock ? "live" : "dead") : null;
+  return [t.over === "MADI" ? "MADI" : "MIDI", bits.join(" \u00b7 "), tone];
+}
+
+/* Whether a converter is reached over MADI or over a DIN cable, and on what
+ * evidence. The port number is not evidence: ScanMADI sweeps every RME port,
+ * DIN ones included, so "answered on Midi Port 3" says nothing by itself.
+ *
+ * Two things do. A unit that reports its own remote source - the ADI-6432
+ * has midi_remote in its dump - settles its own case. And a unit that cannot
+ * report it, like the ADI-8 QS, is still settled if another unit on the same
+ * MIDI port says that port carries MADI-embedded MIDI, because one port
+ * carries one transport.
+ *
+ * Anything else returns "unknown", which is the whole point: a label that
+ * says optical when nobody measured optical is how today went. */
+function rigTransport(scan, allScans) {
+  if (!scan) return { over: null, why: "no scan for this unit" };
+  const own = scan.state?.midi_remote;
+  if (own === "MADI") {
+    return { over: "MADI", why: "the unit reports its remote source as MADI" };
+  }
+  if (own === "DIN") {
+    return { over: "DIN", why: "the unit reports its remote source as the DIN sockets" };
+  }
+  const sibling = (allScans || []).find((o) =>
+    o !== scan && o.port_name === scan.port_name && o.state?.midi_remote === "MADI");
+  if (sibling) {
+    return {
+      over: "MADI",
+      why: `${sibling.model} answers on the same port and reports MADI, and one port carries one transport`,
+    };
+  }
+  return { over: null, why: "this unit does not report its remote source" };
+}
+
+/* What each marked socket is doing, from what the unit reports. Returns
+ * {state, why} so the title can say why a dot is lit, which matters when
+ * the answer is "we cannot tell". */
+function rigPortState(slug, port, device, madi) {
+  const s6432 = madi?.state;
+  const s8qs = madi?.state_8qs;
+  const out = /-out$/.test(port.id);
+
+  if (/^midi-/.test(port.id)) {
+    // A unit on MADI remote is not using its DIN sockets, and says so.
+    const remote = s6432?.midi_remote || (s8qs ? "see panel" : null);
+    if (remote === "MADI") return { state: "idle", why: "remote is on MADI, so the DIN sockets are unused" };
+    if (remote === "DIN") return { state: "live", why: "remote is on the DIN sockets" };
+    return { state: "unknown", why: "RMEdiy cannot see what is plugged in here" };
+  }
+
+  if (slug === "adi6432" && s6432) {
+    if (out) {
+      // The dump has nothing about the outputs. A downstream unit reporting
+      // lock is the only evidence they carry anything, and it still does not
+      // say which of the two sockets the cable is in.
+      return { state: "unknown", why: "the unit reports no state for its outputs" };
+    }
+    const chosen = s6432.active_input === "Optical" ? "madi-opt-in" : "madi-bnc-in";
+    if (port.id !== chosen) {
+      return { state: "idle", why: `the unit reports it is listening on ${s6432.active_input}` };
+    }
+    if (!s6432.madi_lock) return { state: "idle", why: "selected by the unit, but nothing is locked" };
+    return {
+      state: "live",
+      why: `the unit reports this input selected and locked${s6432.madi_sync ? " and synced" : ", but NOT synced"}`,
+    };
+  }
+
+  if (slug === "adi8qs" && s8qs) {
+    if (out) return { state: "unknown", why: "the unit reports no state for its outputs" };
+    if (!s8qs.option_lock) return { state: "idle", why: "the MADI input reports no lock" };
+    // The card picks between its two inputs by itself and does not report
+    // which, so naming one would be a guess dressed up as a reading.
+    return { state: "unknown", why: "MADI is locked, but the I64 card does not report which socket it chose" };
+  }
+
+  return { state: "unknown", why: "RMEdiy has no status for this port" };
+}
+
+// One face of one device: the photograph, plus the socket markers if it is
+// the rear. The markers are a percentage of the photograph, so their
+// containing block has to be the photograph and nothing else. They used to
+// sit on .rig-shot, which carries 10px of padding, so every position was a
+// percentage of a box 20px wider than the picture inside it - a drift that
+// is nearly nothing at the left edge and half a socket by the right, which
+// is what made the coaxial markers sit on their labels while the optical
+// ones looked fine.
+/* The named facts a MADI converter reports. RME publish the parameter table
+ * for both of these models - the ADI-6432's in its manual's MIDI appendix and
+ * the ADI-8 QS's in chapter 19.3 - so the values are decoded rather than
+ * listed by index. One list, read by the Rig tab and by the device panel, so
+ * the two cannot drift apart. */
+function madiFacts(madi) {
+  const s8 = madi?.state_8qs;
+  if (s8) {
+    return [
+      ["clock", `${s8.clock_source} // ${s8.clock_range}`],
+      ["digital in", s8.digital_input],
+      ["analog in", s8.analog_input],
+      ["analog out", s8.analog_output],
+      ["limiter", s8.limiter],
+      ["level", `out ${s8.output_level} // ref ${s8.reference_level}`],
+      ["delay comp", s8.delay_compensation ? "on" : "off"],
+      ["auto device", s8.auto_device ? "on" : "off"],
+      // Lock without sync is the state worth seeing: a signal is present and
+      // will not play cleanly, and one "connected" flag cannot say that.
+      ["MADI input", s8.option_lock
+        ? `locked${s8.option_sync ? " and synced" : ", NOT synced - check the clock source"}`
+        : "no lock"],
+    ];
+  }
+  const s6 = madi?.state;
+  if (s6) {
+    return [
+      ["MADI input", s6.madi_input],
+      ["active input", s6.active_input],
+      ["format", `${s6.madi_format} // ${s6.madi_frame} frame`],
+      ["clock", `${s6.clock_source} // ${s6.clock_range}`],
+      ["MIDI remote", s6.midi_remote],
+      ["redundancy", s6.redundancy ? "on" : "off"],
+      ["lock", s6.madi_lock
+        ? `locked${s6.madi_sync ? " and synced" : ", NOT synced - check the clock source"}`
+        : "no lock"],
+    ];
+  }
+  return [];
+}
+
+function madiFactList(rows) {
+  const dl = document.createElement("dl");
+  dl.className = "rig-facts";
+  for (const [k, v] of rows) {
+    dl.append(Object.assign(document.createElement("dt"), { textContent: k }));
+    dl.append(Object.assign(document.createElement("dd"), { textContent: v ?? "?" }));
+  }
+  return dl;
+}
+
+function rigPanel(photo, face, device, madi) {
+  const frame = document.createElement("div");
+  frame.className = "rig-frame";
+  frame.dataset.face = face;
+
+  const img = document.createElement("img");
+  img.src = `/img/${photo.slug}-${face}.png`;
+  img.alt = `${photo.of}, ${face === "back" ? "rear" : "front"} panel`;
+  img.title = `RME press photograph of the ${photo.of}`;
+  img.loading = "lazy";
+  frame.append(img);
+
+  // Markers belong on the rear only: the sockets are not on the front.
+  if (face === "back") {
+    for (const port of RIG_PORTS[photo.slug] || []) {
+      const { state: tone, why } = rigPortState(photo.slug, port, device, madi);
+      const dot = document.createElement("span");
+      dot.className = "rig-port";
+      dot.dataset.tone = tone;
+      dot.style.left = `${port.x * 100}%`;
+      dot.style.top = `${port.y * 100}%`;
+      // The ring is the size of the socket it rings, so it reads as that
+      // port being highlighted rather than as a dot floating near it.
+      dot.style.setProperty("--d", `${(port.r ?? 0.026) * 100}%`);
+      dot.title = `${port.label} - ${why}`;
+      dot.append(Object.assign(document.createElement("b"), { textContent: port.label }));
+      frame.append(dot);
+    }
+  }
+  return frame;
+}
 
 function rigPhoto(device) {
   const name = `${device.model || ""} ${device.name || ""}`.toLowerCase();
@@ -6363,12 +6651,12 @@ function rigDeviceCard(device, madi) {
   const shot = document.createElement("div");
   shot.className = "rig-shot";
   if (photo) {
-    const img = document.createElement("img");
-    img.src = `/img/${photo.slug}-${state.rigFace}.png`;
-    img.alt = `${photo.of}, ${state.rigFace} panel`;
-    img.title = `RME press photograph of the ${photo.of}`;
-    img.loading = "lazy";
-    shot.append(img);
+    // One panel, built the same way whichever face it is. "both" draws the
+    // two side by side, which is what the rear markers are usually read
+    // against - a socket means more next to the knob it belongs to.
+    const faces = state.rigFace === "both" ? ["front", "back"] : [state.rigFace];
+    shot.dataset.faces = String(faces.length);
+    for (const face of faces) shot.append(rigPanel(photo, face, device, madi));
   } else {
     shot.dataset.empty = "1";
     shot.textContent = "no photograph for this model";
@@ -6385,6 +6673,7 @@ function rigDeviceCard(device, madi) {
     const s = madi.state;
     const panel = document.createElement("div");
     panel.className = "rig-panel";
+    panel.append(madiFactList(madiFacts(madi)));
     panel.append(rigLamps("MADI audio", s.madi_audio, "audio"));
     panel.append(rigLamps("AES lock", s.aes_lock, "lock"));
     panel.append(rigLamps("AES sync", s.aes_sync, "lock"));
@@ -6394,6 +6683,22 @@ function rigDeviceCard(device, madi) {
     note.textContent = "MADI audio is one lamp per stereo pair, so 32 lamps is "
       + "64 channels. The AES rows are one lamp per port, each also a pair.";
     panel.append(note);
+    card.append(panel);
+  }
+
+  // The ADI-8 QS reports its panel too, in a different shape: eight trims
+  // each way and a clock section rather than 128 lamps.
+  if (device.kind === "madi" && madi?.state_8qs) {
+    const s = madi.state_8qs;
+    const panel = document.createElement("div");
+    panel.className = "rig-panel";
+    panel.append(madiFactList(madiFacts(madi)));
+    panel.append(rigLamps("trim in", s.trim_in?.map((v) => v !== 0), "audio"));
+    panel.append(rigLamps("muted out", s.mute_outputs, "lock"));
+    // Four AES ports, not one. Lock/Sync 3 carries AES 2-4 and went
+    // undecoded for a while, so the panel used to show AES 1 alone.
+    panel.append(rigLamps("AES lock", s.aes_lock, "lock"));
+    panel.append(rigLamps("AES sync", s.aes_sync, "lock"));
     card.append(panel);
   }
   return card;
@@ -6421,6 +6726,9 @@ function renderRig() {
   if (!host) return;
   const devices = state.devices || [];
   const scans = state.madi?.devices || [];
+  // Two panels in one card need the width that is otherwise empty either
+  // side; the CSS reads this rather than every card deciding for itself.
+  host.dataset.faces = state.rigFace === "both" ? "2" : "1";
   // The registry's id for a MADI device is madi-<model>-<device>, decimal,
   // which is exactly what the scan record carries.
   const scanFor = (d) => scans.find((m) => `madi-${m.model_id}-${m.device_id}` === d.id) || null;
@@ -6455,11 +6763,7 @@ function renderRig() {
     for (const conv of converters) {
       if (carrier.get(conv) !== device) continue;
       const scan = scanFor(conv);
-      const s = scan?.state;
-      branch.append(rigLink("MADI",
-        s ? `${s.active_input.toLowerCase()} \u00b7 MIDI on the channel 56 user bit \u00b7 ${rigPortName(scan.port_name)}`
-          : rigPortName(scan?.port_name),
-        s?.madi_lock ? "live" : "dead"));
+      branch.append(rigLink(...rigLinkText(scan, scans)));
       branch.append(rigDeviceCard(conv, scan));
     }
     host.append(branch);
@@ -6472,7 +6776,7 @@ function renderRig() {
     const scan = scanFor(conv);
     const branch = document.createElement("div");
     branch.className = "rig-branch";
-    branch.append(rigLink("MIDI", rigPortName(scan?.port_name) || "unknown port", "live"));
+    branch.append(rigLink(...rigLinkText(scan, scans)));
     branch.append(rigDeviceCard(conv, scan));
     host.append(branch);
   }
@@ -6529,9 +6833,13 @@ function wire() {
   const rigFace = $("#rig-face");
   if (rigFace) {
     rigFace.addEventListener("click", () => {
-      state.rigFace = state.rigFace === "front" ? "back" : "front";
-      rigFace.textContent = state.rigFace === "front" ? "Rear panels" : "Front panels";
-      rigFace.classList.toggle("is-on", state.rigFace === "back");
+      // front -> rear -> both. The label names what the next press gives,
+      // which is how every other toggle on this page reads.
+      const next = { front: "back", back: "both", both: "front" };
+      state.rigFace = next[state.rigFace] || "front";
+      rigFace.textContent = { front: "Rear panels", back: "Both panels",
+        both: "Front panels" }[state.rigFace];
+      rigFace.classList.toggle("is-on", state.rigFace !== "front");
       renderRig();
     });
   }
@@ -6809,6 +7117,13 @@ function wire() {
       }
     });
     openSheet.addEventListener("click", openTheSheet);
+    // Every view that shows meters opens the same sheet. There is one set of
+    // display settings - floor, LFE trim, peak hold, ballistics - because a
+    // dash card showing the same channels as the home page has to read the
+    // same way, and a setting that differs per page is a setting nobody can
+    // find twice.
+    const dashGear = $("#dash-meter-opts");
+    if (dashGear) dashGear.addEventListener("click", openTheSheet);
 
     const bindSelect = (id, apply) => {
       const node = $(id);
