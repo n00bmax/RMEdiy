@@ -229,6 +229,8 @@ through banks and only meters the visible one.
   colours, and a signal panel with digital, VU and Dorrough meter faces.
 - **Mixer** — TotalMix's three rows: hardware in, software playback, hardware
   out. Click an output to pick its submix and the rows above show what feeds it.
+  The chip in a strip's header opens that channel's EQ, low cut, dynamics, auto
+  level and - on an output - its nine-band room EQ.
 - **Meters** — a full meter bridge with peak hold, a selectable floor and
   configurable ballistics.
 - **Surround** — a polar scope and a per-speaker grid, with layout detection.
@@ -236,7 +238,12 @@ through banks and only meters the visible one.
 - **EQ** — the ADI-2's bands, with the real frequency and gain scaling.
 - **OSC** — send arbitrary OSC or SysEx and watch the feed, with a diagnostics
   ring that tags what RMEdiy made of each inbound address.
-- **Device** — the device rail, discovery and per-device state.
+- **Dash** — a page you lay out yourself, from the main out meter, the signal
+  wall, the surround scope and the surround faces. The layout is in the URL, so
+  `?panels=scope,faces&embed=1` is a Home Assistant Webpage card showing the
+  real meters at 60 fps instead of entity states.
+- **Device** — the device rail, discovery and per-device state: control room,
+  monitoring assignments, groups, reverb and echo, snapshots and DURec.
 - **Setup** — edit `config.yaml`, pick MIDI ports by name, re-run detection.
 
 State arrives over one websocket; control goes back over the REST API.

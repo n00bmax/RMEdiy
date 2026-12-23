@@ -360,6 +360,38 @@ must announce a controller carrying `{id, name, ip, port}` through
 is parsed and then nothing happens. `signalrgb/legacy/` keeps the working
 plugin this was derived from.
 
+**A channel's processing chain is in the mirror, not in a hard-coded
+table.** TotalMix publishes three EQ bands, a low cut, a compressor and
+expander, auto level and - on an output - a nine-band room EQ for every
+channel, as `/input|output|playback/{n}/...`. The chip in a mixer strip's
+header opens all of it. Three things bit while building it.
+
+The bus names in the channel list are `input`, `playback` and `output`,
+not the `in`/`out` of a meter key, and the first version tested for the
+meter-key form. Every test fell through to the input branch, so an
+output's chip opened the hardware input of the same number *with the
+output's name in the title* - a wrong panel that looks entirely right.
+
+`ctlValue` reports a missing address as `null`, not `undefined`. The band
+guard tested `undefined`, so every band existed: a playback channel, which
+has no EQ at all, came back with three bands at 0 Hz and a curve drawn
+through them, which is indistinguishable from an EQ that is simply flat.
+Inputs and outputs were right only because their addresses really are
+there. Anything reading the mirror has to test for `null`.
+
+RME numbers a band's types relative to its position, so one flat table
+gets the top band wrong - band 1 and band 3 both report type `1`, and it is
+a low shelf on one and a high shelf on the other. Only the edge bands carry
+a type at all (checked on the wire: `/eq/band1type` and `/eq/band3type`
+exist, `band2type` does not, and the room EQ's are on 1, 8 and 9), and the
+top one is found rather than assumed, so room EQ band 8 keeps a generic
+table instead of being promoted into band 9's.
+
+A block whose controls are all absent is dropped rather than disabled. On a
+desk with 196 channels most blocks would otherwise be a heading over
+nothing - an ADAT return has no 48 V switch - so what is on screen is what
+the channel actually has.
+
 **A meter is not an entity, and the dash exists partly to say so.** Driving
 meters as Home Assistant entities puts every update through the state machine
 and the recorder; at the 20 Hz TotalMix really sends that is 20 rows a second

@@ -893,7 +893,12 @@ are in AGENTS.md if you want the numbers.
   choose its submix; the two rows above then light the channels that feed it,
   and the chosen output is marked distinctly from the sources. An output the
   matrix never names as a destination is marked unselectable rather than
-  offering a click that does nothing.
+  offering a click that does nothing. The chip in a strip's header opens that
+  channel's processing: three EQ bands over a live curve, a low cut, a
+  compressor and expander, auto level, and on an output a nine-band room EQ.
+  A control TotalMix has not published for that channel is not drawn, so a
+  playback strip shows the handful it really has rather than a page of
+  disabled boxes.
 - **Meters** — a meter bridge over every channel, with a selectable floor and
   peak hold. Three faces: digital ladder, true VU, and Dorrough peak-plus-average.
 - **Surround** — a polar scope and a per-speaker meter grid. Stereo and mono are
@@ -905,7 +910,16 @@ are in AGENTS.md if you want the numbers.
 - **OSC** — arbitrary OSC and SysEx, with a feed of what was sent and a
   diagnostics ring tagging what RMEdiy made of each inbound address. Anything
   tagged `unmatched` is an address this build ignores.
-- **Device** — the device rail and per-device state.
+- **Dash** — a page you choose the contents of: main out, the signal wall, the
+  surround scope and the surround meter faces, in any combination. The layout
+  is in the URL as well as in `localStorage`, so `?panels=scope,faces` picks the
+  contents and `?embed=1` drops the header and the tabs - which is what makes it
+  usable as a Home Assistant Webpage card. Use **Copy link** to get the URL with
+  your layout already in it.
+- **Device** — the device rail and per-device state. For a TotalMix host that is
+  the control room (dim, mono, speaker B, talkback and the rest), the monitoring
+  assignments, the global mute and solo, the four fader/mute/solo groups, the
+  reverb and echo, the eight snapshots and DURec.
 - **Setup** — the config form, MIDI ports by name, a Detect button, and a
   TotalMix checklist. Saving writes `config.yaml`; restart for MIDI, OSC, host
   or port changes.
