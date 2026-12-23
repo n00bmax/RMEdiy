@@ -135,6 +135,11 @@ type MADIConfig struct {
 	// than the 29s device-id sweep, which is why repeating it is reasonable
 	// at all.
 	RescanSeconds int `yaml:"rescan_seconds" json:"rescan_seconds"`
+	// LevelIntervalMS is how often to ask a converter for its level meters.
+	// The reply is a peak-since-last-request, so this sets the meter's
+	// integration window as well as its rate: too slow and every peak is
+	// held across a long gap, which reads as a meter that sticks.
+	LevelIntervalMS int `yaml:"level_interval_ms" json:"level_interval_ms"`
 }
 
 // RGBConfig controls the meter colour sync: which screen it samples and how
@@ -483,6 +488,9 @@ func getConfig() error {
 	}
 	config.Auth.applyDefaults()
 	// Negative means "off" as surely as 0 does, and a negative ticker panics.
+	if config.MADI.LevelIntervalMS == 0 {
+		config.MADI.LevelIntervalMS = 100
+	}
 	if config.MADI.RescanSeconds == 0 {
 		config.MADI.RescanSeconds = 300
 	} else if config.MADI.RescanSeconds < 0 {

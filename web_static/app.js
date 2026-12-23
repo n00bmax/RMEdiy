@@ -140,6 +140,12 @@ const state = {
   // time the question is "what is this unit" rather than "what is
   // plugged into it". The toggle is for the second question.
   rigConns: false,
+  /* Kept only as the floor's lower bound. "Active" used to be a second,
+   * independent floor at -80 dB while the meters drew to -60, so a channel
+   * at -70 was listed as live and then drawn as nothing at all - the Signal
+   * panel's count and its own meters disagreed about the same channel.
+   * signalFloor() is the one answer now; this is what it falls back to
+   * before the meter floor is known. */
   signalFloor: -80,
   sends: [],
   mainDestination: undefined,
@@ -328,6 +334,14 @@ function meterFloor(now = performance.now()) {
 }
 /* The floor the controls should show and write: the active face's own when
  * they are kept apart, the shared one otherwise. */
+/* What counts as "there is signal here". It is the floor the meters are
+ * drawing to, so a channel the list calls active is one you can actually see
+ * move - with a guard, because a -40 dB floor would otherwise hide channels
+ * that are quietly doing their job and make the desk look half dead. */
+function signalFloor(now = performance.now()) {
+  return Math.min(state.signalFloor, -Math.abs(meterFloor(now)));
+}
+
 function activeFloor() {
   if (meterOpts.floorPerFace) {
     const own = meterOpts.floorBy?.[state.meterStyle];
@@ -600,9 +614,29 @@ function renderStatus() {
 
   $("#brand-sub").textContent = `${adi.name || "NO ADI"} // ${tm.enabled ? (tm.device || tm.name) : "TM OFF"}`;
   $("#status-json").textContent = JSON.stringify(s, null, 2);
-  $("#mixer-hint").textContent = tm.enabled
-    ? `${state.channels.length} ch // ${tm.mode} osc`
+  /* How many channels there are is not a fact about the desk - it is a
+   * count of what TotalMix has mentioned since RMEdiy connected. The only
+   * full listing is the dump TotalMix sends when its remote controller is
+   * enabled, so a RMEdiy that started afterwards sees nothing but the
+   * channels that have since carried signal or had a send changed: a UFX+
+   * with 94 inputs shows nine, and the other 85 look as though they do not
+   * exist. The mirrored control count is the tell - a dump brings thousands
+   * of addresses, and without one there are a handful - so say so here
+   * rather than leaving a short list to be read as the whole desk. */
+  const partial = tm.enabled && (tm.controls ?? 0) < 100;
+  const hint = $("#mixer-hint");
+  hint.textContent = tm.enabled
+    ? `${state.channels.length} ch // ${tm.mode} osc${partial ? " // partial" : ""}`
     : "totalmix disabled";
+  hint.title = partial
+    ? "TotalMix only lists every channel in the dump it sends when its remote "
+      + "controller is enabled, and RMEdiy started after that one. Silent "
+      + "channels never announce themselves, so this list is the channels "
+      + "that have carried signal since. Toggle In Use off and on in "
+      + "TotalMix's OSC settings to get the rest; they are then cached and "
+      + "survive the next restart."
+    : "";
+  hint.dataset.partial = partial ? "1" : "";
 }
 
 /* The device rail is the multi-device view, built from /api/devices so it
@@ -664,7 +698,15 @@ const METER_SOURCES = {
     opts: ["bus", "face"],
     w: 12, h: 7,
     cells: (o, now) => signalCells(signalChannels(now, o.bus)),
-    empty: () => "Nothing above the floor right now.",
+    // Two different empties. "Nothing is loud enough" sends you to the floor
+    // setting; "this bus has no metered channels" sends you to the filter.
+    empty: (o) => {
+      const code = dashBusCode(o.bus);
+      if (code === "active") return "Nothing above the floor right now.";
+      if (code === "all") return "No metered channels yet.";
+      const names = Object.fromEntries(DASH_BUSES);
+      return `No metered channels on ${names[code] || code}.`;
+    },
   },
   main: {
     name: "Main Out",
@@ -805,7 +847,7 @@ const DASH_DEFAULT = ["main", "scope", "signal"];
 function dashChannels(keys) {
   if (!keys) return [];
   const list = String(keys).split(",").filter(Boolean);
-  const byKey = new Map((state.channels || []).map((c) => [c.key, c]));
+  const byKey = new Map(allChannels().map((c) => [c.key, c]));
   return list.map((k) => byKey.get(k)).filter(Boolean);
 }
 
@@ -882,7 +924,15 @@ function normaliseItem(raw) {
   // column scale and an h that never meant anything, so double the one and
   // take the element's own row count for the other. Without x it is placed
   // by the packer in reading order, which is how it used to be drawn.
-  const legacy = raw.x === undefined && raw.y === undefined;
+  /* A legacy board is one saved on the old six-column scale, and the only
+   * honest marker of that is a width that cannot be a twelve-column one.
+   * Testing for "no x and no y" also caught every hand-written ?dash= link
+   * and every item built by hand, and doubled its width: 6 became 12 and 4
+   * became 8, so a card asked for half the grid took all of it. Six columns
+   * was the whole grid then, so w <= 6 with no position is the real signal,
+   * and anything wider than that was already a twelve-column board. */
+  const legacy = raw.x === undefined && raw.y === undefined
+    && Number(raw.w) > 0 && Number(raw.w) <= 6 && raw.h === undefined;
   return {
     t: raw.t,
     x: clamp(raw.x, 0, DASH_COLS - 1, 0),
@@ -1216,9 +1266,10 @@ const dashSurround = surroundResolved;
 function dashBusMatch(ch, bus, now) {
   const values = meterValues(ch.key);
   if (!values.length) return false;
-  if (bus === "all") return true;
-  if (bus === "active") return Math.max(...values) > state.signalFloor;
-  return ch.bus === bus;
+  const code = dashBusCode(bus);
+  if (code === "all") return true;
+  if (code === "active") return Math.max(...values) > signalFloor(now);
+  return ch.bus === code;
 }
 
 /* ---- the editor ---------------------------------------------------------
@@ -1230,8 +1281,19 @@ function dashBusMatch(ch, bus, now) {
  */
 const DASH_FACES = [["", "Follow the page"], ["digital", "Digital"],
   ["analogue", "Analogue VU"], ["dorrough", "Dorrough"]];
+/* The values here must be the bus codes the server actually sends, which are
+ * in, pb and out - not the input/playback/output of an OSC address. They were
+ * the address spellings, so every one of the three specific filters matched
+ * nothing at all and the card said "Nothing above the floor right now" over a
+ * desk with 82 live channels. The two vocabularies look close enough that
+ * nobody reads the mismatch, which is why the legacy spellings are mapped
+ * rather than dropped: boards saved with them still work.
+ */
 const DASH_BUSES = [["active", "Whatever is live"], ["all", "Everything"],
-  ["input", "Hardware in"], ["playback", "Software playback"], ["output", "Hardware out"]];
+  ["in", "Hardware in"], ["pb", "Software playback"], ["out", "Hardware out"]];
+
+const DASH_BUS_ALIASES = { input: "in", playback: "pb", output: "out" };
+function dashBusCode(bus) { return DASH_BUS_ALIASES[bus] || bus || "active"; }
 
 function buildBoardBar() {
   const host = $("#dash-boards");
@@ -1281,7 +1343,7 @@ function dashOptField(kind, item) {
       `<input type="text" data-dopt="text" value="${esc(o.text || "")}"></label>`;
   }
   if (kind === "chan") {
-    const list = state.channels || [];
+    const list = allChannels();
     return `<label class="field"><span>Channel</span><select data-dopt="chan">` +
       `<option value="">-</option>` +
       list.map((c) => `<option value="${esc(c.key)}"${o.chan === c.key ? " selected" : ""}>` +
@@ -1303,14 +1365,14 @@ function dashOptField(kind, item) {
      * ones are hoisted when the sheet opens, and only the numbers move
      * after that. */
     if (!chanOrder.length) {
-      chanOrder = [...(state.channels || [])].sort((a, b) => {
+      chanOrder = [...allChannels()].sort((a, b) => {
         const ra = rank.has(a.key) ? rank.get(a.key) : Infinity;
         const rb = rank.has(b.key) ? rank.get(b.key) : Infinity;
         if (ra !== rb) return ra - rb;
         return (a.name || a.key).localeCompare(b.name || b.key);
       }).map((c) => c.key);
     }
-    const byKey = new Map((state.channels || []).map((c) => [c.key, c]));
+    const byKey = new Map(allChannels().map((c) => [c.key, c]));
     const list = chanOrder.map((k) => byKey.get(k)).filter(Boolean);
     const rows = list.map((c) => {
       const on = rank.has(c.key);
@@ -1334,6 +1396,7 @@ function openCardOptions(i) {
   if (!sheet || !item) return;
   if (optsIndex !== i) chanOrder = [];   // a different card, so re-sort once
   optsIndex = i;
+  pickTarget = null;
   const spec = DASH_ELEMENTS[item.t];
   $("#dash-card-title").textContent = spec.name;
   $("#dash-card-body").innerHTML = spec.opts.map((k) => dashOptField(k, item)).join("");
@@ -1342,7 +1405,44 @@ function openCardOptions(i) {
   if (!sheet.open) sheet.showModal();
 }
 
+/* The Signal panel and the dash's meter wall are the same thing: a set of
+ * channels drawn with the shared face, floor, peak hold and ballistics. The
+ * only thing the panel could not do was choose its channels, so the dash
+ * grew a picker of its own and the two drifted. There is one picker, and
+ * this opens it for the panel instead of for a card. */
+let pickTarget = null;   // null = a dash card, "signal" = the Signal panel
+
+function openSignalPicker() {
+  const sheet = $("#dash-card-settings");
+  if (!sheet) return;
+  pickTarget = "signal";
+  chanOrder = [];
+  const item = { t: "meters", o: { chans: meterOpts.signalChans || "" } };
+  $("#dash-card-title").textContent = "Signal channels";
+  $("#dash-card-body").innerHTML =
+    `<p class="hint">Chosen channels are shown in this order. Choose none to ` +
+    `go back to the bus filter.</p>` + dashOptField("chans", item);
+  if (!sheet.open) sheet.showModal();
+}
+
+function readSignalPicker() {
+  const picked = $$("#dash-card-body [data-dchan]");
+  if (!picked.length) return;
+  const keys = picked.filter((el) => el.checked).map((el) => el.dataset.dchan);
+  meterOpts.signalChans = keys.join(",");
+  saveMeterOpts();
+  // The filter means nothing while a set is chosen, and a control that still
+  // looks live but changes nothing is worse than one that is plainly off.
+  const filter = $("#signal-filter");
+  if (filter) filter.dataset.off = keys.length ? "1" : "";
+  const clear = $("#signal-pick");
+  if (clear) clear.dataset.on = keys.length ? "1" : "";
+  state.dirty.overview = true;
+  invalidateWidths();
+}
+
 function readCardOptions() {
+  if (pickTarget === "signal") { readSignalPicker(); return; }
   const board = dashBoard();
   const item = board.items[optsIndex];
   if (!item) return;
@@ -1945,6 +2045,59 @@ let editorChannel = null;   // the key of the channel being edited
  * not the "in"/"out" of a meter key. Reading them as meter keys is how the
  * first version of this came to open a hardware input's EQ while the title
  * said output: every test fell through to the input branch. */
+/* ---- the controls a strip and the control room carry ------------------
+ *
+ * Both are tables rather than markup, for the same reason the meter walls
+ * are: TotalMix publishes a different set of these per channel - an ADAT
+ * return has no 48 V switch and a playback strip has no gain - so what is
+ * on screen has to be what the channel actually has. A control whose
+ * address is absent is not rendered at all, and a group with nothing left
+ * in it disappears with it; drawing a dead switch is worse than drawing
+ * nothing, because it looks like a switch that does not work.
+ *
+ * ctlValue reports a missing address as null, not undefined. Anything
+ * reading the mirror has to test for null, which is the trap that put three
+ * EQ bands at 0 Hz on every playback channel.
+ */
+const STRIP_TOGGLES = [
+  { addr: "phantom", label: "48V", title: "Phantom power" },
+  { addr: "inst", label: "INST", title: "Instrument input" },
+  { addr: "pad", label: "PAD", title: "Input pad" },
+  { addr: "phase", label: "\u00D8", title: "Invert phase" },
+  { addr: "phaseright", label: "\u00D8R", title: "Invert phase, right half" },
+  { addr: "msproc", label: "MS", title: "M/S processing" },
+  { addr: "stereo", label: "ST", title: "Stereo" },
+  { addr: "loopback", label: "LOOP", title: "Loopback" },
+  { addr: "autoset", label: "AUTO", title: "Auto set" },
+];
+
+/* The control room is global, not per channel, and it is the part of
+ * TotalMix this console had nothing of at all: dim, mono and speaker B are
+ * the three things a monitor controller exists for. */
+const CONTROL_ROOM = [
+  { addr: "/controlroom/dim", label: "DIM", kind: "toggle" },
+  { addr: "/controlroom/mono", label: "MONO", kind: "toggle" },
+  { addr: "/controlroom/talkback", label: "TALK", kind: "toggle" },
+  { addr: "/controlroom/speakerb", label: "SPK B", kind: "toggle" },
+  { addr: "/controlroom/mutefx", label: "MUTE FX", kind: "toggle" },
+  { addr: "/controlroom/recall", label: "RECALL", kind: "press" },
+  { addr: "/global/mute", label: "MUTE", kind: "toggle", title: "Global mute" },
+  { addr: "/global/solo", label: "SOLO", kind: "toggle", title: "Global solo" },
+];
+
+/* Which of a strip's toggles exist, as {addr, label, title, on}. */
+function stripToggles(ch) {
+  const prefix = chanPrefix(ch);
+  const out = [];
+  for (const t of STRIP_TOGGLES) {
+    const address = `${prefix}/${t.addr}`;
+    const value = ctlValue(address);
+    if (value === null || value === undefined) continue;
+    out.push({ ...t, address, on: Number(value) > 0.5 });
+  }
+  return out;
+}
+
 function chanPrefix(ch) {
   if (ch.type === "output") return `/output/${ch.index}`;
   if (ch.type === "playback") return `/playback/${ch.index}`;
@@ -2338,6 +2491,57 @@ function deviceCard({ id, kind, name, state: label, level, detail }) {
       <span class="state">${esc(label)}</span>
       <span class="detail">${esc(detail)}</span>
     </article>`;
+}
+
+/* A converter's channels are not in TotalMix's channel list, because they do
+ * not come from TotalMix at all - RMEdiy polls the unit over MIDI-over-MADI
+ * and folds the result into the same meter map. They still have to be
+ * channels here, or they are meter keys nothing can name, pick or draw: the
+ * picker lists channels, the walls resolve a key through one, and the strips
+ * are built from them.
+ *
+ * So they are synthesised from whatever meter keys are present, on the same
+ * "create it when you see it" rule TotalMix channels follow. The bus is its
+ * own value rather than in/pb/out, so a bus filter cannot sweep a converter
+ * input in with a TotalMix one - they are different desks.
+ */
+function madiChannelsFromMeters() {
+  const out = [];
+  for (const key of Object.keys(state.meters || {})) {
+    if (!key.startsWith("madi/")) continue;
+    const parts = key.split("/");          // madi/<model>/<device>/<ad|da>/<n>
+    if (parts.length !== 5) continue;
+    const [, model, device, side, n] = parts;
+    out.push({
+      key,
+      name: `${madiUnitName(Number(model), Number(device))} ` +
+        `${side === "ad" ? "In" : "Out"} ${Number(n) + 1}`,
+      bus: "madi",
+      type: side === "ad" ? "input" : "output",
+      index: Number(n),
+      level: 0, pan: 0, mute: false, solo: false,
+      // There is no fader behind these: the unit reports a meter and nothing
+      // that moves it, so nothing should offer one.
+      readonly: true,
+    });
+  }
+  out.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  return out;
+}
+
+function madiUnitName(model, device) {
+  const found = (state.madi?.devices || []).find(
+    (d) => d.model_id === model && d.device_id === device);
+  return found?.model || `MADI ${model}/${device}`;
+}
+
+/* The one channel list: TotalMix's, plus any converter's. Everything that
+ * lists, picks or resolves a channel reads this, so adding a transport adds
+ * its channels everywhere at once instead of in each of the four places that
+ * read state.channels directly. */
+function allChannels() {
+  const madi = madiChannelsFromMeters();
+  return madi.length ? (state.channels || []).concat(madi) : (state.channels || []);
 }
 
 function setChannels(channels) {
@@ -2772,18 +2976,15 @@ function paintEQ() {
 function drawEQCurve(canvas, bands, opts = {}) {
   if (!canvas) return;
   const compact = Boolean(opts.compact);
-  const dpr = window.devicePixelRatio || 1;
   const cssW = Math.max(80, (opts.width ?? canvas.parentElement.clientWidth) - (compact ? 2 : 16));
   const cssH = opts.height ?? 320;
-  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    canvas.style.width = `${cssW}px`;
-  }
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const css = getComputedStyle(document.documentElement);
-  const colour = (n) => css.getPropertyValue(n).trim();
+  // This was a third hand-rolled copy of the hi-DPI dance, and like the
+  // bridge's copy it set style.width without style.height - the one thing
+  // hidpi() exists to stop, because CSS then stretches the bitmap and the
+  // curve is drawn at one height and displayed at another.
+  const ctx = hidpi(canvas, cssW, cssH);
+  const t = theme();
+  const colour = (n) => t[n] || "#888";
   ctx.clearRect(0, 0, cssW, cssH);
 
   // Grid: decade lines on a log axis, dB lines every 3 dB.
@@ -3428,19 +3629,12 @@ function bridgeChannels() {
 function paintBridge(now) {
   const canvas = $("#bridge");
   const channels = bridgeChannels();
-  const dpr = window.devicePixelRatio || 1;
   const slot = 22;
   const cssW = Math.max(canvas.parentElement.clientWidth - 20, channels.length * slot + 34);
   const cssH = 360;
-  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    canvas.style.width = `${cssW}px`;
-  }
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const css = getComputedStyle(document.documentElement);
-  const colour = (n) => css.getPropertyValue(n).trim();
+  const ctx = hidpi(canvas, cssW, cssH);
+  const t = theme();
+  const colour = (n) => t[n] || "#888";
   ctx.clearRect(0, 0, cssW, cssH);
 
   const top = 12;
@@ -3894,26 +4088,43 @@ function signalCells(channels) {
  * to print a number should read the one the faces drew rather than start a
  * second integrator for it.
  */
-function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}) {
+/* The grid itself: sizes the canvas, lays the cells out and draws a face in
+ * each. It takes levels that are already resolved, because the two walls get
+ * theirs from different places - the Signal and dash walls resolve a list of
+ * meter keys, the surround wall is handed the levels paintSurround already
+ * resolved once for the scope and the balance rows. Everything after that
+ * point was identical and was written twice, so the gutter, the meterGrid
+ * cell sizes and the minimum height all had to be kept in step by hand.
+ */
+function paintFaceGrid(now, canvas, levels, style, opts = {}) {
+  if (!canvas || !canvas.parentElement) return;
   const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
-  const grid = meterGrid(width, cells.length, style);
+  const grid = meterGrid(width, levels.length, style);
   const { cellH, gap } = grid;
   let cols = grid.cols;
-  if (opts.forceCols > 0) cols = Math.min(opts.forceCols, Math.max(1, cells.length));
+  if (opts.forceCols > 0) cols = Math.min(opts.forceCols, Math.max(1, levels.length));
   // A Dorrough is a wide strip, so a narrow wall stacks it rather than
   // sitting two side by side.
   if (opts.stackDorrough && style === "dorrough") cols = 1;
-  cols = Math.max(1, Math.min(cols, Math.max(1, cells.length)));
+  cols = Math.max(1, Math.min(cols, Math.max(1, levels.length)));
   const cellW = cols === grid.cols && !opts.forceCols && !(opts.stackDorrough && style === "dorrough")
     ? grid.cellW
     : (width - (cols - 1) * gap) / cols;
-  const rows = Math.ceil(cells.length / cols) || 1;
+  const rows = Math.ceil(levels.length / cols) || 1;
   const height = rows * cellH + (rows - 1) * gap;
-  const ctx = hidpi(canvas, width, hostHeight(canvas, height));
-  ctx.clearRect(0, 0, width, height);
+  const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
+  ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
+  levels.forEach((level, i) => {
+    drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
+      cellW, cellH, level, now, style);
+  });
+}
 
+/* A wall over meter keys: resolve each cell, then hand the grid the levels. */
+function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}) {
+  if (!canvas || !canvas.parentElement) return null;
   let loudest = null;
-  cells.forEach((cell, i) => {
+  const levels = cells.map((cell) => {
     const values = cell.keys.flatMap((k) => meterValues(k));
     const raw = values.length ? Math.max(...values) : undefined;
     const level = resolveLevel({
@@ -3926,9 +4137,9 @@ function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}
     if (raw !== undefined) {
       loudest = loudest === null ? level.db : Math.max(loudest, level.db);
     }
-    drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
-      cellW, cellH, level, now, style);
+    return level;
   });
+  paintFaceGrid(now, canvas, levels, style, opts);
   return loudest;
 }
 
@@ -4006,7 +4217,7 @@ const SIGNAL_RECHECK_MS = 500;
  * Signal page's filter, which is a control the user sets by hand. */
 function signalChannels(now, busOver = "") {
   const bus = busOver || state.signalBus || "active";
-  const signature = `${bus}|${state.signalFloor}|${state.channels.length}`;
+  const signature = `${bus}|${signalFloor(now)}|${state.channels.length}`;
   if (busOver) {
     // A card's own filter must not read or write the shared cache, or two
     // cards with different buses would hand each other the wrong list.
@@ -4015,12 +4226,14 @@ function signalChannels(now, busOver = "") {
   if (signature === signalCache.signature && now - signalCache.at < SIGNAL_RECHECK_MS) {
     return signalCache.list;
   }
+  const code = dashBusCode(bus);
+  const floor = signalFloor(now);
   const list = state.channels.filter((ch) => {
     const values = meterValues(ch.key);
     if (!values.length) return false;
-    if (bus === "all") return true;
-    if (bus === "active") return Math.max(...values) > state.signalFloor;
-    return ch.bus === bus;
+    if (code === "all") return true;
+    if (code === "active") return Math.max(...values) > floor;
+    return ch.bus === code;
   });
   signalCache = { list, at: now, signature };
   return list;
@@ -4028,12 +4241,17 @@ function signalChannels(now, busOver = "") {
 
 function renderOverviewMeters(now = performance.now()) {
   const host = $("#overview-meters");
-  const channels = signalChannels(now);
+  // A chosen set wins over the bus filter: it is the whole point of choosing.
+  const chosen = meterOpts.signalChans
+    ? dashChannels(meterOpts.signalChans) : null;
+  const channels = chosen && chosen.length ? chosen : signalChannels(now);
   const floor = meterFloor(now);
 
   $("#signal-count").textContent = channels.length
-    ? `${channels.length} shown`
-    : "nothing above the floor";
+    ? `${channels.length} shown${chosen && chosen.length ? " // chosen" : ""}`
+    : (meterOpts.signalChans
+      ? "none of the chosen channels exist"
+      : "nothing above the floor");
 
   /* Analogue is a wall of needles, not a softer bar.
    *
@@ -4820,14 +5038,27 @@ function radialOutline(ctx, cx, cy, samples, steps = 14) {
 function paintSurroundScope(now, levels, target) {
   const canvas = target || $("#surround-scope");
   if (!canvas || !canvas.parentElement) return;
-  const size = Math.max(200, Math.min(hostWidth(canvas, 320), 420));
-  const fit = Math.min(size, hostHeight(canvas, size));
-  const ctx = hidpi(canvas, fit, fit);
-  const cx = size / 2;
-  const cy = size / 2;
-  const radius = size / 2 - 34;
+  /* Fill the box and centre in it, rather than draw a square of one size on
+   * a canvas of another.
+   *
+   * The scope used to clamp itself to 420px and size the bitmap to that,
+   * while .dash-canvas canvas carries width: 100% - which beats the inline
+   * width hidpi sets, so the browser stretched a 420px bitmap across a wider
+   * card and left its height alone. Every coordinate was then computed from
+   * the pre-stretch size, so the plot sat up and to the left of the rings a
+   * reader measures it against, and the whole picture was subtly oval. It
+   * looks like a centring bug and is really a sizing one.
+   *
+   * The radius still comes from the smaller dimension, so the field stays
+   * round in a card of any shape; only the empty margin changes. */
+  const boxW = Math.max(200, hostWidth(canvas, 320));
+  const boxH = Math.max(160, hostHeight(canvas, boxW));
+  const ctx = hidpi(canvas, boxW, boxH);
+  const cx = boxW / 2;
+  const cy = boxH / 2;
+  const radius = Math.min(boxW, boxH) / 2 - 34;
 
-  ctx.clearRect(0, 0, size, size);
+  ctx.clearRect(0, 0, boxW, boxH);
   const t = theme();
   const line = t["--line"];
   const dim = t["--text-dim"];
@@ -4952,21 +5183,8 @@ function paintSurroundScope(now, levels, target) {
 
 /* The channel strip beside the scope, in whichever style is selected. */
 function paintSurroundMeters(now, levels, target) {
-  const canvas = target || $("#surround-meters");
-  if (!canvas || !canvas.parentElement) return;
-  const width = Math.max(220, hostWidth(canvas, 320));
-  const style = surroundState.style;
-  const { cols, cellW, cellH, gap } = meterGrid(width, levels.length, style);
-  const rows = Math.ceil(levels.length / cols) || 1;
-  const height = rows * cellH + (rows - 1) * gap;
-  const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(120, height)));
-  ctx.clearRect(0, 0, width, height);
-
-  levels.forEach((speaker, i) => {
-    const x = (i % cols) * (cellW + gap);
-    const y = Math.floor(i / cols) * (cellH + gap);
-    drawFace(ctx, x, y, cellW, cellH, speaker, now, style);
-  });
+  paintFaceGrid(now, target || $("#surround-meters"), levels, surroundState.style,
+    { minWidth: 220, fallbackWidth: 320, minHeight: 120 });
 }
 
 /* A moving-coil VU face: the arc, the scale, and a needle. */
@@ -5763,6 +5981,16 @@ function initSurround() {
   }
   markMeterStyle();
 
+  const pick = $("#signal-pick");
+  if (pick) {
+    pick.addEventListener("click", openSignalPicker);
+    // Long-press/right-click is not discoverable, so clearing is a second
+    // click on an already-on button only when nothing is chosen - otherwise
+    // the picker opens and "tick nothing" is the clear.
+    pick.dataset.on = meterOpts.signalChans ? "1" : "";
+    const filter = $("#signal-filter");
+    if (filter) filter.dataset.off = meterOpts.signalChans ? "1" : "";
+  }
   for (const button of $$("#meter-style button")) {
     button.addEventListener("click", () => setMeterStyle(button.dataset.style));
   }
@@ -5833,6 +6061,11 @@ function setMeterStyle(style) {
 }
 
 function markMeterStyle() {
+  // The sheet's select is a third copy of the same setting, so it moves with
+  // the button groups. A control that disagrees with the thing it sets is
+  // worse than no control.
+  const sel = $("#opt-face");
+  if (sel && sel.value !== surroundState.style) sel.value = surroundState.style;
   for (const group of ["#meter-style", "#overview-style"]) {
     for (const button of $$(`${group} button`)) {
       button.classList.toggle("is-active", button.dataset.style === surroundState.style);
@@ -6432,7 +6665,72 @@ const RIG_PHOTOS = [
  * idle: it reports none. unknown: we cannot tell which of two sockets it is,
  * which is the honest answer for an I64 card - it auto-selects between its
  * optical and coaxial inputs and does not say which it chose. */
+/* Panel photographs, and what is on them.
+ *
+ * Every coordinate below is a fraction of its own photograph, measured off
+ * the image rather than guessed, so a marker lands in the same place however
+ * the picture is scaled. The sizes are recorded with them because a fraction
+ * means nothing without the aspect it was measured against - a port read off
+ * a 1400x143 strip and applied to a 900x215 one lands somewhere else
+ * entirely, and the two really are that different here.
+ *
+ *   adi2      900 x 215 back,  900 x 213 front
+ *   adi6432  1400 x 269 back, 1400 x 263 front
+ *   adi8qs   1400 x 132 back, 1400 x 129 front
+ *   ufx      1400 x 143 back, 1400 x 139 front
+ *
+ * Labels are what the panel itself prints, not what the port is for. The
+ * UFX+ rear prints its line inputs 1-8 while TotalMix numbers the same
+ * sockets differently once the front combos are counted, and writing the
+ * TotalMix number on a socket the panel calls something else would be a
+ * guess dressed as a label. Where a port maps to a channel RMEdiy can
+ * actually name, that goes in `channel`; where it does not, there is no
+ * channel field rather than a plausible one.
+ */
+const RIG_PHOTO_SIZE = {
+  adi2: { back: [900, 215], front: [900, 213] },
+  adi6432: { back: [1400, 269], front: [1400, 263] },
+  adi8qs: { back: [1400, 132], front: [1400, 129] },
+  ufx: { back: [1400, 143], front: [1400, 139] },
+};
+
 const RIG_PORTS = {
+  ufx: [
+    // left block: power, MIDI 1, then the digital row
+    { id: "power", label: "AC IN", x: 0.094, y: 0.605, r: 0.030 },
+    { id: "midi1-out", label: "MIDI 1 OUT", x: 0.213, y: 0.567, r: 0.028 },
+    { id: "midi1-in", label: "MIDI 1 IN", x: 0.257, y: 0.567, r: 0.028 },
+    { id: "adat2-out", label: "ADAT 2 OUT", x: 0.313, y: 0.229, r: 0.020 },
+    { id: "adat2-in", label: "ADAT 2 IN", x: 0.340, y: 0.229, r: 0.020 },
+    { id: "adat1-out", label: "ADAT 1 OUT", x: 0.369, y: 0.229, r: 0.020 },
+    { id: "adat1-in", label: "ADAT 1 IN", x: 0.397, y: 0.229, r: 0.020 },
+    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.430, y: 0.229, r: 0.020 },
+    { id: "madi-opt-in", label: "MADI optical IN", x: 0.458, y: 0.229, r: 0.020 },
+    { id: "usb", label: "USB", x: 0.313, y: 0.589, r: 0.022 },
+    { id: "tb", label: "Thunderbolt", x: 0.342, y: 0.605, r: 0.018 },
+    { id: "remote", label: "REMOTE", x: 0.377, y: 0.605, r: 0.020 },
+    { id: "word-madi-out", label: "WORD/MADI OUT", x: 0.421, y: 0.589, r: 0.026 },
+    { id: "word-madi-in", label: "WORD/MADI IN", x: 0.457, y: 0.589, r: 0.026 },
+    // right block: AES, then the analogue I/O as the panel numbers it
+    { id: "aes-out", label: "AES/EBU OUT", x: 0.514, y: 0.494, r: 0.030 },
+    { id: "aes-in", label: "AES/EBU IN", x: 0.568, y: 0.494, r: 0.030 },
+    { id: "out-7", label: "Line out 7", x: 0.620, y: 0.271, r: 0.019 },
+    { id: "out-5", label: "Line out 5", x: 0.654, y: 0.271, r: 0.019 },
+    { id: "out-3", label: "Line out 3", x: 0.687, y: 0.271, r: 0.019 },
+    { id: "out-8", label: "Line out 8", x: 0.620, y: 0.589, r: 0.019 },
+    { id: "out-6", label: "Line out 6", x: 0.654, y: 0.589, r: 0.019 },
+    { id: "out-4", label: "Line out 4", x: 0.687, y: 0.589, r: 0.019 },
+    { id: "out-2", label: "Line out 2", x: 0.735, y: 0.494, r: 0.030 },
+    { id: "out-1", label: "Line out 1", x: 0.789, y: 0.494, r: 0.030 },
+    { id: "in-7", label: "Line in 7", x: 0.839, y: 0.271, r: 0.019 },
+    { id: "in-5", label: "Line in 5", x: 0.873, y: 0.271, r: 0.019 },
+    { id: "in-3", label: "Line in 3", x: 0.907, y: 0.271, r: 0.019 },
+    { id: "in-1", label: "Line in 1", x: 0.942, y: 0.271, r: 0.019 },
+    { id: "in-8", label: "Line in 8", x: 0.839, y: 0.589, r: 0.019 },
+    { id: "in-6", label: "Line in 6", x: 0.873, y: 0.589, r: 0.019 },
+    { id: "in-4", label: "Line in 4", x: 0.907, y: 0.589, r: 0.019 },
+    { id: "in-2", label: "Line in 2", x: 0.942, y: 0.589, r: 0.019 },
+  ],
   adi6432: [
     { id: "midi-out", label: "MIDI OUT", x: 0.106, y: 0.324, r: 0.034 },
     { id: "midi-in", label: "MIDI IN", x: 0.159, y: 0.324, r: 0.034 },
@@ -6524,6 +6822,39 @@ function rigPortState(slug, port, device, madi) {
   const s6432 = madi?.state;
   const s8qs = madi?.state_8qs;
   const out = /-out$/.test(port.id);
+
+  /* The UFX+ is the host, so what RMEdiy knows about it is not a status dump
+   * but the shape of the rig it sits in. Three sockets can be spoken for
+   * with evidence, and the rest cannot - and saying so is the point of the
+   * exercise, because the alternative is 32 markers that all mean "there is
+   * a socket here", which the photograph already says. */
+  if (slug === "ufx") {
+    if (port.id === "usb") {
+      return { state: "live", why: "TotalMix is reachable, so the host link is up" };
+    }
+    if (port.id === "madi-opt-out" || port.id === "madi-opt-in") {
+      // A converter answering on this unit's MIDI port 3 is MIDI carried in
+      // the MADI stream's channel 56, so the optical MADI pair is carrying
+      // it. Which of the two physical sockets each end of the ring uses is
+      // not reported by anything, so both are marked as candidates rather
+      // than one being picked.
+      const viaMadi = (state.madi?.devices || []).some((d) => d.port_name);
+      if (viaMadi) {
+        return {
+          state: "candidate",
+          why: "a converter answers over MIDI-over-MADI, so the ring is up - "
+            + "nothing reports which of the two sockets each leg uses",
+        };
+      }
+      return { state: "idle", why: "no converter is answering over MADI" };
+    }
+    if (/^midi1-/.test(port.id)) {
+      return { state: "unknown", why: "RMEdiy cannot see what is plugged in here" };
+    }
+    // Every other socket is a real socket RMEdiy has no reading for. The
+    // photograph already shows it is there.
+    return { state: "unknown", why: "RMEdiy has no reading for this socket" };
+  }
 
   if (/^midi-/.test(port.id)) {
     // A unit on MADI remote is not using its DIN sockets, and says so.
@@ -7417,6 +7748,7 @@ function wire() {
     set("#opt-floor", activeFloor());
     check("#opt-floor-per-face", meterOpts.floorPerFace);
     set("#opt-lfe-trim", meterOpts.lfeTrim);
+    set("#opt-face", surroundState.style);
     set("#surround-lfe-trim", meterOpts.lfeTrim);
     check("#opt-stereo", meterOpts.stereo);
     set("#opt-peak-attack", meterOpts.peakAttackMs);
@@ -7494,6 +7826,7 @@ function wire() {
       if (node) node.addEventListener("change", () => { apply(node.checked); syncOptForm(); });
     };
 
+    bindSelect("#opt-face", (v) => { setMeterStyle(v); });
     bindSelect("#opt-orientation", (v) => {
       meterOpts.orientation = v === "vertical" ? "vertical" : "horizontal";
       applyMeterOpts();

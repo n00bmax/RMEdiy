@@ -429,6 +429,10 @@ func StartMADIDiscovery() {
 		klog.Infof("MADI discovery: %s", scan.Detail)
 	}()
 
+	// Level meters are a separate poll from the status scan: the scan is a
+	// few seconds apart, a meter has to be a few times a second.
+	StartMADILevelPolling(time.Duration(currentConfig().MADI.LevelIntervalMS) * time.Millisecond)
+
 	every := time.Duration(currentConfig().MADI.RescanSeconds) * time.Second
 	if every <= 0 {
 		return

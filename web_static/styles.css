@@ -2065,3 +2065,11 @@ body[data-embed="1"] main { padding: 8px; }
   background: color-mix(in srgb, var(--neon-2) 55%, transparent);
 }
 .rig-node--host .rig-facts { margin-top: 10px; }
+
+/* A partial channel list is not an error, so it is not red - but it must not
+ * read as a complete one either. */
+#mixer-hint[data-partial="1"] {
+  color: var(--neon-2);
+  cursor: help;
+  border-bottom: 1px dotted color-mix(in srgb, var(--neon-2) 60%, transparent);
+}

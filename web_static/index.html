@@ -163,6 +163,7 @@
               </select>
             </label>
             <label class="field field--check"><input id="overview-peak-hold" type="checkbox" checked><span>Peak hold</span></label>
+            <button class="chip" id="signal-pick" title="Show only the channels you choose">Channels</button>
             <button class="chip" id="signal-reset">Reset over</button>
             <button class="chip" id="meter-settings-open" title="Meter settings" aria-haspopup="dialog">&#9881; Settings</button>
           </div>
@@ -567,6 +568,19 @@
     </header>
 
     <div class="sheet-grid">
+      <!-- The face belongs here with the rest of the display settings. It
+           used to live only in per-page button groups, so it was the one
+           setting you could not change from a page that had no group - and
+           the only one whose "where do I set this" answer differed by
+           page. The button groups stay; they write through the same
+           setMeterStyle, and this select mirrors them. -->
+      <label class="field"><span>Meter face</span>
+        <select id="opt-face">
+          <option value="digital">Digital</option>
+          <option value="analogue">Analogue VU</option>
+          <option value="dorrough">Dorrough</option>
+        </select>
+      </label>
       <label class="field"><span>Orientation</span>
         <select id="opt-orientation">
           <option value="horizontal">Horizontal</option>

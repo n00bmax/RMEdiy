@@ -246,7 +246,13 @@ func (h *Hub) snapshot(topic string) (interface{}, bool) {
 		if totalMix == nil {
 			return nil, false
 		}
-		return totalMix.Meters(), true
+		// A converter's meters go out in the same frame as TotalMix's, keyed
+		// the same way, because a meter is a key and a number wherever it
+		// came from. Every element that can draw a TotalMix channel can then
+		// draw an ADI-8 QS input with no new code on either side - which is
+		// the whole reason the walls take a list of keys rather than a list
+		// of TotalMix channels.
+		return meterSnapshot(totalMix), true
 	case topicChannels:
 		if totalMix == nil {
 			return nil, false

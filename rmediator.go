@@ -494,7 +494,7 @@ func APITotalMixMeters(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		writeJSON(w, http.StatusOK, map[string]float32{})
 		return
 	}
-	writeJSON(w, http.StatusOK, device.Meters())
+	writeJSON(w, http.StatusOK, meterSnapshot(device))
 }
 
 // APITotalMixOSCLog returns the most recent inbound OSC messages with what
