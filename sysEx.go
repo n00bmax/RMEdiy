@@ -110,7 +110,11 @@ func sysExHandlerBody(msg midi.Message, timestampms int32) {
 
 			}
 		case 7:
-			// klog.Infof("\ngot sysex status: % X\n", bt)
+			// The once-per-second status message. It is the only thing
+			// the ADI-2 sends unprompted, so it is also the proof that
+			// the listener's handle is still alive.
+			markStatusUpdate()
+			recordADIStatus(msgByte)
 		case 5:
 			// klog.Infof("\ngot sysex eq: % X\n", bt)
 		}

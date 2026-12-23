@@ -2006,8 +2006,13 @@ body[data-embed="1"] main { padding: 8px; }
   height: 6px;
   background: color-mix(in srgb, var(--neon) 55%, transparent);
 }
-.rig-port[data-named="1"] b,
-.rig-port:hover b { opacity: 1; }
+/* The hovered socket, and the open one. Never every socket at once:
+   data-named used to put a caption on each marker that was carrying
+   something, which on a rear panel is most of them. */
+.rig-port:hover b,
+.rig-port[data-open="1"] b { opacity: 1; }
+/* The one you are pointing at goes on top of the ones beside it. */
+.rig-port:hover, .rig-port[data-open="1"] { z-index: 3; }
 
 /* A lit lamp, drawn where the unit's own lamp is. The photograph already
    shows every lamp unlit, so this only ever adds light - no ring, no outline,
@@ -2236,8 +2241,17 @@ body[data-embed="1"] main { padding: 8px; }
 /* The card is the photograph's width plus the side column and the gap.
    860 + 12 + 320 for one face; the two-face card keeps the 1678 its own
    rule sets for the pair of panels and adds the same column. */
-.rig-pair { width: min(100%, 1172px); }
-#rig-chain[data-faces="2"] .rig-pair { width: min(100%, 2110px); }
+/* The pair is exactly as wide as the card in it.
+ *
+ * It was 1172px to leave room for a readings column beside the
+ * photograph. That column is gone - every reading is a chip in the
+ * header now - so the 860px card sat at the left of a 1172px box with
+ * 312px of nothing to its right, which put it off centre against the
+ * link lines between the cards, and let the full-width lamp panel
+ * overhang the card it belongs to. A wrapper wider than its contents is
+ * invisible until something stretches to fill it. */
+.rig-pair { width: min(100%, 860px); }
+#rig-chain[data-faces="2"] .rig-pair { width: min(100%, 1678px); }
 .rig-pair:has(.rig-shot[data-faces="2"]) { --rig-shot-w: 1678px; }
 #rig-chain[data-faces="2"] .rig-pair { --rig-shot-w: 1678px; }
 
@@ -2310,4 +2324,71 @@ body[data-embed="1"] main { padding: 8px; }
   display: block;
   border-radius: 1px;
   pointer-events: auto;
+}
+
+/* ---- a socket's panel ---------------------------------------------
+ *
+ * The markers on the photograph say where; this says what. It sits in
+ * the pair's second column, which is why the pair grows a column only
+ * when a socket is open. */
+/* The pair grows for the panel; the photograph keeps its width.
+ *
+ * Without the width rule the pair stayed at the 860px it is when there
+ * is only a photograph in it, and the two columns divided that - so
+ * opening a socket shrank the panel it was opened from to about 500px
+ * and still clipped the readings off the right edge. The card is what
+ * grows, which is the same rule the two-face view follows. */
+.rig-pair[data-side="1"] {
+  grid-template-columns: minmax(0, var(--rig-shot-w, 860px)) minmax(280px, 340px);
+  width: min(100%, calc(var(--rig-shot-w, 860px) + 364px));
+}
+.rig-panel--port header {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+}
+.rig-panel--port header h4 { margin: 0; flex: 1 1 auto; }
+.rig-portchans { display: grid; gap: 4px; margin-bottom: 10px; }
+.rig-portchan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px 56px;
+  grid-template-areas: "name bar db" "fdr fdr fdr";
+  align-items: center; gap: 2px 8px;
+  padding: 4px 6px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.rig-portchan[data-muted="1"] { opacity: 0.55; }
+.rig-portchan-name {
+  grid-area: name; font-size: 11px; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rig-portchan-bar {
+  grid-area: bar; height: 6px; border-radius: 1px;
+  background: var(--line); overflow: hidden;
+}
+.rig-portchan-bar i { display: block; height: 100%; background: var(--neon); }
+.rig-portchan-db {
+  grid-area: db; font-size: 10px; text-align: right;
+  color: var(--text-dim); font-variant-numeric: tabular-nums;
+}
+.rig-portchan-fdr { grid-area: fdr; font-size: 10px; color: var(--text-faint); }
+.rig-portsrc { margin-top: 8px; }
+.rig-portsrc h5 {
+  margin: 0 0 4px; font-size: 10px; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-faint);
+}
+.rig-portsrc ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.rig-portsrc li {
+  display: flex; gap: 8px; font-size: 11px;
+  padding: 2px 6px; background: var(--sunken); border-radius: 3px;
+}
+.rig-portsrc li span {
+  flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rig-portsrc li b { color: var(--neon); font-variant-numeric: tabular-nums; }
+
+/* A socket RMEdiy can say something about is clickable and says so. */
+.rig-port[data-has="1"] { cursor: pointer; }
+.rig-port[data-open="1"] {
+  box-shadow: 0 0 0 2px var(--neon-2), 0 0 10px var(--neon-2);
 }

@@ -592,8 +592,26 @@ function handleFrame(frame) {
        * a feature that was never written. */
       state.controls = frame.data || [];
       if (state.view === "osc") renderControls();
-      buildStrips();
-      if (state.view === "device") renderDevice();
+      /* Rebuild only when the address space itself changed, never on a
+       * value.
+       *
+       * The first version rebuilt on every controls frame, and a controls
+       * frame is also how a single fader move arrives - so touching
+       * anything on the desk tore down 220 strips and built them again,
+       * several times a second. The meters are canvases inside those
+       * strips, so each rebuild blanked every meter for a frame and they
+       * read as flashing. What the rebuild is actually for is the opening
+       * snapshot, where 19,446 addresses appear at once and strips built
+       * a moment earlier have no switches on them. A count is enough to
+       * tell those apart: values change constantly, the set of addresses
+       * essentially never does. */
+      if (state.controls.length !== builtControlCount) {
+        builtControlCount = state.controls.length;
+        buildStrips();
+        if (state.view === "device") renderDevice();
+      } else {
+        updateStripValues();
+      }
       break;
     case "adi":
       state.adiStatus = frame.data || {};
@@ -2067,6 +2085,7 @@ function bandTypeTable(n, top) {
 const TMIX_SLOPES = ["6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct"];
 const TMIX_REFLEVEL = ["Lo Gain", "+4 dBu", "-10 dBV"];
 
+let builtControlCount = -1;
 let editorChannel = null;   // the key of the channel being edited
 
 /* The bus names here are the channel list's - input, playback, output - and
@@ -6883,6 +6902,59 @@ const RIG_PHOTO_SIZE = {
   ufx: { back: [1400, 143], front: [1400, 139] },
 };
 
+/* Which TotalMix channels come out of which socket.
+ *
+ * Read off the desk rather than taken from a table of models. TotalMix
+ * names a channel it has never been told about with its own default -
+ * "Output 6", "Input 14" - and names the blocks it does know: "Mic 9",
+ * "AES", "ADAT 1", "Phones 1", "MA 1/2". Those two together say where
+ * the hardware boundaries are without anybody having to look up a
+ * channel count per interface. On this UFX+ the outputs read
+ *
+ *   0..7   analog, defaults "Output 6", "Output 8"
+ *   8..11  "Phones 1" and "Phones 2", a stereo pair each
+ *   12..13 "AES"
+ *   14..21 "ADAT 1".."ADAT 7/8"      - the first ADAT port
+ *   22..29 "ADAT 9/10".."ADAT 15/16" - the second
+ *   30..   MADI
+ *
+ * and the inputs the same, with "Mic 9".."Mic 12" at 8..11 for the four
+ * combo jacks that are on the front rather than the back - which is why
+ * the eight rear line inputs are channels 1..8 and not 5..12.
+ *
+ * The ranges below are those boundaries. They are per socket, not per
+ * model: a unit whose names say something different gets no mapping and
+ * its sockets stay unlabelled, rather than being given this one's. */
+const RIG_SOCKET_CHANNELS = {
+  ufx: {
+    "out-1": ["out", 0, 1], "out-2": ["out", 1, 1], "out-3": ["out", 2, 1],
+    "out-4": ["out", 3, 1], "out-5": ["out", 4, 1], "out-6": ["out", 5, 1],
+    "out-7": ["out", 6, 1], "out-8": ["out", 7, 1],
+    "in-1": ["in", 0, 1], "in-2": ["in", 1, 1], "in-3": ["in", 2, 1],
+    "in-4": ["in", 3, 1], "in-5": ["in", 4, 1], "in-6": ["in", 5, 1],
+    "in-7": ["in", 6, 1], "in-8": ["in", 7, 1],
+    "aes-out": ["out", 12, 2], "aes-in": ["in", 12, 2],
+    "adat1-out": ["out", 14, 8], "adat2-out": ["out", 22, 8],
+    "adat1-in": ["in", 14, 8], "adat2-in": ["in", 22, 8],
+    "madi-opt-out": ["out", 30, 64], "madi-opt-in": ["in", 30, 64],
+  },
+};
+
+/* The channels on a socket, as channel records, skipping any the desk
+ * has not mentioned - a MADI range is declared 64 wide and the desk may
+ * report fewer. */
+function rigSocketChannels(slug, portID) {
+  const spec = RIG_SOCKET_CHANNELS[slug]?.[portID];
+  if (!spec) return [];
+  const [bus, from, count] = spec;
+  const out = [];
+  for (let i = from; i < from + count; i++) {
+    const ch = state.channelsByKey?.get(`${bus}/${i}`);
+    if (ch) out.push(ch);
+  }
+  return out;
+}
+
 const RIG_PORTS = {
   /* The ADI-2 Pro's rear, measured off the photograph at 2x.
    *
@@ -7078,6 +7150,38 @@ function rigPortState(slug, port, device, madi) {
   const s6432 = madi?.state;
   const s8qs = madi?.state_8qs;
   const out = /-out$/.test(port.id);
+
+  /* A socket with TotalMix channels on it is never unknown.
+   *
+   * The note below is from when the only evidence about a UFX+ socket
+   * was the shape of the rig around it, so 29 of its 32 sockets were
+   * drawn as "RMEdiy cannot tell" and then dropped. That was true of the
+   * cable - nothing reports whether one is plugged in - but not of the
+   * socket: the desk says what channel comes out of it, what that
+   * channel is called, what level it is at and what is feeding it. That
+   * is more than enough to mark it and let it be clicked.
+   *
+   * Live means the channel is passing something, so the ring tracks
+   * signal rather than cabling and never claims a cable is there. An
+   * unmuted channel sitting silent is a candidate; a muted one is left
+   * as a plain mark. */
+  const chans = rigSocketChannels(slug, port.id);
+  if (chans.length) {
+    let best = -Infinity;
+    let anyOpen = false;
+    for (const ch of chans) {
+      if (!ch.mute) anyOpen = true;
+      const db = meterValues(ch.key)?.db;
+      if (Number.isFinite(db) && db > best) best = db;
+    }
+    const names = chans.slice(0, 3).map((c) => c.name).join(", ")
+      + (chans.length > 3 ? ` and ${chans.length - 3} more` : "");
+    if (best > state.meterFloor + 1) {
+      return { state: "live", why: `${names} - passing ${formatDB(best)}` };
+    }
+    if (anyOpen) return { state: "candidate", why: `${names} - open, silent` };
+    return { state: "idle", why: `${names} - muted` };
+  }
 
   /* The UFX+ is the host, so what RMEdiy knows about it is not a status dump
    * but the shape of the rig it sits in. Three sockets can be spoken for
@@ -8075,10 +8179,39 @@ function rigPanel(photo, face, device, madi) {
       // port being highlighted rather than as a dot floating near it.
       dot.style.setProperty("--d", `${(port.r ?? 0.026) * 100}%`);
       dot.title = `${port.label} - ${why}`;
-      // Only a port that is actually carrying something is named on the
-      // picture. The rest are a faint outline, and the name is on hover.
-      if (tone === "live" || tone === "candidate") dot.dataset.named = "1";
-      dot.append(Object.assign(document.createElement("b"), { textContent: port.label }));
+      dot.dataset.port = port.id;
+      dot.dataset.slug = photo.slug;
+      /* No name printed on the picture.
+       *
+       * Every marked socket used to carry its own label, and on a rear
+       * panel with 32 of them that is 32 captions overlapping each other
+       * and the silkscreen underneath - which already says ANALOG
+       * OUTPUTS and ADAT OUT, because it is a photograph of a panel with
+       * the names printed on it. The labels hid the thing they were
+       * labelling and repeated what was already legible. What is not on
+       * the panel is which TotalMix channel comes out of a socket, and
+       * that does not fit on the picture either: it is a name, a level
+       * and a list of what feeds it. So the marker is just a ring, and
+       * clicking it opens that beside the photo. */
+      const chans = rigSocketChannels(photo.slug, port.id);
+      if (chans.length) dot.dataset.has = "1";
+      const open = state.rigPort && state.rigPort.slug === photo.slug
+        && state.rigPort.id === port.id;
+      if (open) dot.dataset.open = "1";
+      /* One label at a time, on the socket you are pointing at.
+       *
+       * Printing it on all of them was 32 captions fighting each other
+       * and the silkscreen; printing it on none lost the thing that made
+       * a single highlighted socket readable in the first place. The
+       * label is in the markup for every marker and shown for the one
+       * under the pointer or the one that is open, so the picture stays
+       * a picture and still answers "what is this socket" without a
+       * click. The channel name is the useful half where there is one,
+       * because the socket's own name is printed on the panel already. */
+      const named = chans.length
+        ? `${port.label} // ${chans.slice(0, 2).map((c) => c.name).join(", ")}`
+        : port.label;
+      dot.append(Object.assign(document.createElement("b"), { textContent: named }));
       frame.append(dot);
     }
   }
@@ -8189,6 +8322,95 @@ function rigStatePills(device, madi) {
   return out;
 }
 
+/* The panel a socket opens.
+ *
+ * A rear panel photograph can say which socket is live and nothing more -
+ * there is no room on it for a name, a level and a routing list, and the
+ * attempt to print even the name over every socket buried the picture.
+ * So the picture marks, and this says what is on the mark.
+ *
+ * For an output the interesting part is not the output: it is what is
+ * feeding it. TotalMix is a matrix, so "Main" is whatever has a send
+ * open into out/6, and that list is the answer to the question somebody
+ * walks up to the rack with - why is there nothing coming out of this
+ * socket. A send sitting at the floor is routed but closed and is left
+ * out, the same rule the mixer's highlight follows.
+ */
+function rigPortPanel(slug, portID) {
+  const port = (RIG_PORTS[slug] || []).find((x) => x.id === portID);
+  if (!port) return null;
+  const chans = rigSocketChannels(slug, portID);
+
+  const panel = document.createElement("div");
+  panel.className = "rig-panel rig-panel--port";
+
+  const head = document.createElement("header");
+  head.innerHTML = `<h4>${esc(port.label)}</h4>`;
+  const close = Object.assign(document.createElement("button"),
+    { className: "chip", textContent: "close", title: "Close this socket" });
+  close.dataset.portClose = "1";
+  head.append(close);
+  panel.append(head);
+
+  if (!chans.length) {
+    panel.append(Object.assign(document.createElement("p"),
+      { className: "hint", textContent: "No TotalMix channel is mapped to this socket." }));
+    return panel;
+  }
+
+  const rows = document.createElement("div");
+  rows.className = "rig-portchans";
+  for (const ch of chans) {
+    const db = meterValues(ch.key)?.db;
+    const row = document.createElement("div");
+    row.className = "rig-portchan";
+    row.dataset.muted = ch.mute ? "1" : "0";
+    const lvl = Number.isFinite(db) ? db : null;
+    const pct = lvl === null ? 0
+      : Math.max(0, Math.min(100, ((lvl - state.meterFloor) / (0 - state.meterFloor)) * 100));
+    row.innerHTML =
+      `<span class="rig-portchan-name">${esc(ch.name)}</span>` +
+      `<span class="rig-portchan-bar"><i style="width:${pct.toFixed(1)}%"></i></span>` +
+      `<span class="rig-portchan-db">${lvl === null ? "--" : formatDB(lvl)}</span>` +
+      `<span class="rig-portchan-fdr">${esc(formatDB(ch.level))}${ch.mute ? " // muted" : ""}</span>`;
+    rows.append(row);
+  }
+  panel.append(rows);
+
+  // What feeds it. Outputs only - an input is a source, it has no sources.
+  if (chans[0].bus === "out") {
+    for (const ch of chans.slice(0, 2)) {
+      // The same test the mixer's routed highlight uses, so the two
+      // cannot disagree about whether a send is open. A send parked at
+      // the floor is routed but closed and must not be listed.
+      const srcs = (state.sends || [])
+        .filter((x) => x.destination === ch.index && sendIsOpen(x))
+        .sort((a, b) => b.level - a.level);
+      const box = document.createElement("div");
+      box.className = "rig-portsrc";
+      box.innerHTML = `<h5>Feeding ${esc(ch.name)}</h5>`;
+      if (!srcs.length) {
+        box.append(Object.assign(document.createElement("p"),
+          { className: "hint", textContent: "Nothing is sending into it." }));
+      } else {
+        const ul = document.createElement("ul");
+        for (const srcItem of srcs.slice(0, 24)) {
+          const src = state.channelsByKey?.get(`${srcItem.bus}/${srcItem.source}`);
+          const li = document.createElement("li");
+          li.innerHTML = `<span>${esc(src?.name || `${srcItem.bus} ${srcItem.source + 1}`)}</span>` +
+            `<b>${esc(formatDB(srcItem.level))}</b>`;
+          ul.append(li);
+        }
+        box.append(ul);
+        if (srcs.length > 24) box.append(Object.assign(document.createElement("p"),
+          { className: "hint", textContent: `and ${srcs.length - 24} more` }));
+      }
+      panel.append(box);
+    }
+  }
+  return panel;
+}
+
 function rigDeviceCard(device, madi) {
   const card = document.createElement("article");
   card.className = "rig-node";
@@ -8274,6 +8496,13 @@ function rigDeviceCard(device, madi) {
   const body = document.createElement("div");
   body.className = "rig-pair";
   body.append(card);
+
+  // A socket that has been clicked opens its panel beside the photograph,
+  // which is what the second column of the pair exists for.
+  if (state.rigPort && rigPhoto(device)?.slug === state.rigPort.slug) {
+    const side = rigPortPanel(state.rigPort.slug, state.rigPort.id);
+    if (side) { body.append(side); body.dataset.side = "1"; }
+  }
 
   /* One chip, in the header, next to the name.
    *
@@ -8495,6 +8724,26 @@ function wire() {
     rigConns.addEventListener("click", () => {
       state.rigConns = !state.rigConns;
       rigConns.classList.toggle("is-on", state.rigConns);
+      renderRig();
+    });
+  }
+
+  /* One delegated listener for the whole chain, because renderRig
+   * rebuilds it on every frame that touches a device - anything bound to
+   * a marker would be thrown away with the marker. */
+  const chain = $("#rig-chain");
+  if (chain) {
+    chain.addEventListener("click", (event) => {
+      if (event.target.closest("[data-port-close]")) {
+        state.rigPort = null; renderRig(); return;
+      }
+      const dot = event.target.closest(".rig-port");
+      if (!dot) return;
+      const pick = { slug: dot.dataset.slug, id: dot.dataset.port };
+      // Clicking the open socket again closes it, so the panel is not a
+      // thing you can only get rid of by finding its close button.
+      state.rigPort = (state.rigPort && state.rigPort.slug === pick.slug
+        && state.rigPort.id === pick.id) ? null : pick;
       renderRig();
     });
   }
