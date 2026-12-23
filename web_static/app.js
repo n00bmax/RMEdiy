@@ -640,46 +640,103 @@ function renderStatus() {
  * construction, which is the point - a surround scope on the surround page
  * and a surround scope on a dashboard must not be two pieces of code.
  */
-const ELEMENTS = {
-  meters: {
-    name: "Meter wall", w: 6, h: 6, opts: ["chans", "face", "cols"],
+/* Where a meter wall's cells come from, as a table rather than as a function
+ * per wall. This is the same idea as the ADI-2 parameter table that generates
+ * its controls: the thing that varies between four meter walls is which
+ * channels they show and what to say when there are none, so that is the only
+ * thing written down. Add an entry and the dash offers it, the palette names
+ * it and the painter is already there.
+ */
+const METER_SOURCES = {
+  chosen: {
+    name: "Meter wall",
     // The one that answers "all 8 channels of the receiver": an explicit
-    // channel list, in the order chosen, rather than whatever is loud.
-    paint: (now, canvas, o) => {
-      const chosen = dashChannels(o.chans);
-      if (!chosen.length) {
-        dashPlaceholder(canvas, o.chans
-          ? "None of this card's channels exist any more."
-          : "No meters chosen yet - open Options.");
-        return;
-      }
-      dashPlaceholder(canvas, null);
-      paintSignalVU(now, canvas, chosen, o.face || state.meterStyle, o.cols || 0);
-    },
+    // list, in the order chosen, rather than whatever happens to be loud.
+    opts: ["chans", "face", "cols"],
+    w: 6, h: 6,
+    cells: (o) => signalCells(dashChannels(o.chans)),
+    empty: (o) => (o.chans
+      ? "None of this card's channels exist any more."
+      : "No meters chosen yet - open Options."),
   },
-  signal: {
-    name: "Signal wall (whatever is live)", w: 12, h: 7, opts: ["bus", "face"],
-    paint: (now, canvas, o) => {
-      const channels = signalChannels(now, o.bus);
-      if (!channels.length) {
-        dashPlaceholder(canvas, "Nothing above the floor right now.");
-        return;
-      }
-      dashPlaceholder(canvas, null);
-      paintSignalVU(now, canvas, channels, o.face || state.meterStyle);
-    },
+  live: {
+    name: "Signal wall (whatever is live)",
+    opts: ["bus", "face"],
+    w: 12, h: 7,
+    cells: (o, now) => signalCells(signalChannels(now, o.bus)),
+    empty: () => "Nothing above the floor right now.",
   },
   main: {
-    name: "Main Out", w: 4, h: 6, opts: ["face"],
-    paint: (now, canvas, o) => paintMainVU(now, canvas, o.face || state.meterStyle),
+    name: "Main Out",
+    opts: ["face"],
+    w: 4, h: 6,
+    stackDorrough: true,
+    cells: () => mainOutKeys().map((key, i) => ({
+      key, keys: [key], label: ["L", "R"][i] || key,
+    })),
+    empty: () => "No main output reported.",
   },
+  surround: {
+    name: "Surround meters",
+    opts: ["face"],
+    w: 4, h: 7,
+    // Already resolved speakers rather than channels, so this source hands
+    // its levels to the surround painter instead of the generic wall.
+    painter: (now, canvas) => paintSurroundMeters(now, surroundResolved(now), canvas),
+    cells: () => [],
+    empty: () => "No surround layout.",
+  },
+};
+
+// The cells a source resolves to, by name. Exported in effect: anything that
+// wants a wall asks for one of these rather than knowing how it is built.
+function meterCells(source, o = {}, now = performance.now()) {
+  const spec = METER_SOURCES[source];
+  return spec ? spec.cells(o, now) : [];
+}
+
+/* One entry per meter wall, generated from METER_SOURCES rather than written
+ * four times. Every one of them was the same three steps - resolve a channel
+ * list, say something useful if it is empty, hand it to the wall - differing
+ * only in the first step, which is the thing the source table holds. Adding a
+ * source now adds a placeable element with no code here at all.
+ *
+ * The keys are the ones saved dashboards and shared links already carry, so
+ * they are spelled out rather than taken from the source names.
+ */
+function meterElement(key, source) {
+  const spec = METER_SOURCES[source];
+  return [key, {
+    name: spec.name,
+    w: spec.w, h: spec.h,
+    opts: spec.opts || [],
+    paint: (now, canvas, o = {}) => {
+      // A source may own its painter, where its levels are not channels -
+      // the surround wall draws speakers, which are resolved elsewhere.
+      if (spec.painter) { dashPlaceholder(canvas, null); return spec.painter(now, canvas, o); }
+      const cells = spec.cells(o, now);
+      if (!cells.length) { dashPlaceholder(canvas, spec.empty(o)); return; }
+      dashPlaceholder(canvas, null);
+      paintMeterCells(now, canvas, cells, o.face || state.meterStyle, {
+        forceCols: o.cols || 0,
+        stackDorrough: !!spec.stackDorrough,
+        minWidth: source === "main" ? 220 : 240,
+        fallbackWidth: source === "main" ? 260 : 640,
+      });
+    },
+  }];
+}
+
+const ELEMENTS = {
+  ...Object.fromEntries([
+    meterElement("meters", "chosen"),
+    meterElement("signal", "live"),
+    meterElement("main", "main"),
+    meterElement("faces", "surround"),
+  ]),
   scope: {
     name: "Surround scope", w: 4, h: 9, square: true, opts: [],
     paint: (now, canvas) => paintSurroundScope(now, surroundResolved(now), canvas),
-  },
-  faces: {
-    name: "Surround meters", w: 4, h: 7, opts: ["face"],
-    paint: (now, canvas) => paintSurroundMeters(now, surroundResolved(now), canvas),
   },
   // The same rows the surround page draws, from the same function. This is
   // what an element being an element is supposed to mean: it was DOM bound
@@ -3752,40 +3809,10 @@ function mainOutKeys() {
  * Digital is the DOM ladder; analogue is the same drawVU() the surround view
  * uses, so the two pages read the same way. state.meterStyle is shared. */
 function paintMainVU(now, canvas, style = state.meterStyle) {
-  const keys = mainOutKeys();
-  const labels = ["L", "R"];
-  const width = Math.max(220, hostWidth(canvas, 260));
-  /* meterGrid is the one cell calculator, and this wall used to carry its
-   * own numbers instead - a flat 90px floor whatever the face, which for a
-   * horizontal digital bar is 20px of meter in a 149px cell. That is where
-   * the empty space under Main Out came from. A Dorrough is a wide strip,
-   * so the pair stacks rather than sitting side by side. */
-  const grid = meterGrid(width, keys.length, style);
-  const cols = style === "dorrough" ? 1 : Math.max(1, Math.min(keys.length, grid.cols));
-  const rows = Math.ceil(keys.length / cols) || 1;
-  const cellW = width / cols;
-  const cellH = grid.cellH;
-  const ctx = hidpi(canvas, width, hostHeight(canvas, rows * cellH));
-  ctx.clearRect(0, 0, width, rows * cellH);
-
-  let loudest = null;
-  keys.forEach((key, i) => {
-    const values = meterValues(key);
-    const raw = values.length ? Math.max(...values) : undefined;
-    // Resolve once and read the number off the same value the face draws,
-    // rather than running a second integrator just for the readout.
-    const level = resolveLevel({
-      key,
-      db: raw === undefined ? MIN_DB : raw,
-      label: labels[i] || key,
-      present: raw !== undefined,
-    }, now, style);
-    if (raw !== undefined) {
-      loudest = loudest === null ? level.db : Math.max(loudest, level.db);
-    }
-    drawFace(ctx, (i % cols) * cellW, Math.floor(i / cols) * cellH, cellW, cellH,
-      level, now, style);
-  });
+  // The wall draws it. What is left here is the overview page's two text
+  // readouts, which are page furniture rather than part of the meter.
+  const loudest = paintMeterCells(now, canvas, meterCells("main"), style,
+    { minWidth: 220, fallbackWidth: 260, stackDorrough: true });
 
   const label = $("#main-meter-label");
   if (textFrame) setText(label, loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`);
@@ -3853,30 +3880,62 @@ function signalCells(channels) {
 /* forceCols lets a dash card pin its own column count. meterGrid's own
  * answer is the right default for a wall that fills the page, but a card
  * showing one receiver's eight returns usually wants them in one row. */
-function paintSignalVU(now, canvas, channels, style = state.meterStyle, forceCols = 0) {
-  const width = Math.max(240, hostWidth(canvas, 640));
-  const cells = signalCells(channels);
+/* The meter wall, and the only code that draws one.
+ *
+ * A cell is {key, keys, label} and nothing else, so anything that can produce
+ * a list of those gets a wall for free - which is the point. Main Out used to
+ * be a second copy of this function with its own grid arithmetic, its own
+ * resolveLevel loop and its own drawFace loop, differing only in where the
+ * channels came from and what the cells were called. Two copies of a layout
+ * calculation drift: this one already had the 8px gutter and the meterGrid
+ * cell sizes while Main Out still carried a flat 90px floor.
+ *
+ * Returns the loudest displayed level, or null, because a caller that wants
+ * to print a number should read the one the faces drew rather than start a
+ * second integrator for it.
+ */
+function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}) {
+  const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
   const grid = meterGrid(width, cells.length, style);
   const { cellH, gap } = grid;
-  const cols = forceCols > 0 ? Math.min(forceCols, Math.max(1, cells.length)) : grid.cols;
-  const cellW = forceCols > 0 ? (width - (cols - 1) * gap) / cols : grid.cellW;
+  let cols = grid.cols;
+  if (opts.forceCols > 0) cols = Math.min(opts.forceCols, Math.max(1, cells.length));
+  // A Dorrough is a wide strip, so a narrow wall stacks it rather than
+  // sitting two side by side.
+  if (opts.stackDorrough && style === "dorrough") cols = 1;
+  cols = Math.max(1, Math.min(cols, Math.max(1, cells.length)));
+  const cellW = cols === grid.cols && !opts.forceCols && !(opts.stackDorrough && style === "dorrough")
+    ? grid.cellW
+    : (width - (cols - 1) * gap) / cols;
   const rows = Math.ceil(cells.length / cols) || 1;
   const height = rows * cellH + (rows - 1) * gap;
   const ctx = hidpi(canvas, width, hostHeight(canvas, height));
   ctx.clearRect(0, 0, width, height);
 
+  let loudest = null;
   cells.forEach((cell, i) => {
     const values = cell.keys.flatMap((k) => meterValues(k));
     const raw = values.length ? Math.max(...values) : undefined;
-    drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap), cellW, cellH,
-      resolveLevel({
-        key: cell.key,
-        keys: cell.keys,
-        db: raw === undefined ? MIN_DB : raw,
-        label: cell.label,
-        present: raw !== undefined,
-      }, now, style), now, style);
+    const level = resolveLevel({
+      key: cell.key,
+      keys: cell.keys,
+      db: raw === undefined ? MIN_DB : raw,
+      label: cell.label,
+      present: raw !== undefined,
+    }, now, style);
+    if (raw !== undefined) {
+      loudest = loudest === null ? level.db : Math.max(loudest, level.db);
+    }
+    drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
+      cellW, cellH, level, now, style);
   });
+  return loudest;
+}
+
+// Kept because the harnesses and several call sites name it: a wall over a
+// list of channels, paired into cells the way the channel list says.
+function paintSignalVU(now, canvas, channels, style = state.meterStyle, forceCols = 0) {
+  return paintMeterCells(now, canvas, signalCells(channels), style, { forceCols });
 }
 
 function paintMainOut(now) {
@@ -6468,9 +6527,17 @@ function rigPortState(slug, port, device, madi) {
 
   if (/^midi-/.test(port.id)) {
     // A unit on MADI remote is not using its DIN sockets, and says so.
-    const remote = s6432?.midi_remote || (s8qs ? "see panel" : null);
+    const remote = s6432?.midi_remote;
     if (remote === "MADI") return { state: "idle", why: "remote is on MADI, so the DIN sockets are unused" };
     if (remote === "DIN") return { state: "live", why: "remote is on the DIN sockets" };
+    // The ADI-8 QS's dump does not carry a remote field, but RMEdiy knows
+    // how it reached the unit: a converter answering on a MADI port is not
+    // being driven through its DIN sockets. That is evidence from this end
+    // of the link rather than a reading off the device, so it is phrased
+    // that way.
+    if (madi?.port_name) {
+      return { state: "idle", why: "RMEdiy reaches this unit over MADI, so the DIN sockets are not in use" };
+    }
     return { state: "unknown", why: "RMEdiy cannot see what is plugged in here" };
   }
 
@@ -6496,8 +6563,14 @@ function rigPortState(slug, port, device, madi) {
     if (out) return { state: "unknown", why: "the unit reports no state for its outputs" };
     if (!s8qs.option_lock) return { state: "idle", why: "the MADI input reports no lock" };
     // The card picks between its two inputs by itself and does not report
-    // which, so naming one would be a guess dressed up as a reading.
-    return { state: "unknown", why: "MADI is locked, but the I64 card does not report which socket it chose" };
+    // which, so naming one would be a guess dressed up as a reading. Marking
+    // both says the true thing - the signal is arriving on one of these -
+    // which is more use than marking neither.
+    return {
+      state: "candidate",
+      why: `MADI is locked${s8qs.option_sync ? " and synced" : ", but NOT synced"}`
+        + ", on one of these two - the I64 card does not report which",
+    };
   }
 
   return { state: "unknown", why: "RMEdiy has no status for this port" };
@@ -6764,6 +6837,10 @@ function rigPanel(photo, face, device, madi) {
   if (face === "back" && state.rigConns) {
     for (const port of RIG_PORTS[photo.slug] || []) {
       const { state: tone, why } = rigPortState(photo.slug, port, device, madi);
+      // A marker that says "RMEdiy cannot tell" on every socket is clutter,
+      // not information - it was 17 of 18 on this rig. Only a port RMEdiy
+      // can say something definite about is drawn.
+      if (tone === "unknown") continue;
       const dot = document.createElement("span");
       dot.className = "rig-port";
       dot.dataset.tone = tone;
@@ -6775,7 +6852,7 @@ function rigPanel(photo, face, device, madi) {
       dot.title = `${port.label} - ${why}`;
       // Only a port that is actually carrying something is named on the
       // picture. The rest are a faint outline, and the name is on hover.
-      if (tone === "live") dot.dataset.named = "1";
+      if (tone === "live" || tone === "candidate") dot.dataset.named = "1";
       dot.append(Object.assign(document.createElement("b"), { textContent: port.label }));
       frame.append(dot);
     }

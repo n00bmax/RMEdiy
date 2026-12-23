@@ -1934,10 +1934,17 @@ body[data-embed="1"] main { padding: 8px; }
   cursor: help;
   z-index: 2;
 }
-.rig-port[data-tone="idle"],
-.rig-port[data-tone="unknown"] {
+.rig-port[data-tone="idle"] {
   border-color: color-mix(in srgb, var(--text-faint) 70%, transparent);
   border-width: 1px;
+  background: transparent;
+  box-shadow: none;
+}
+/* "The signal is on one of these two, and the card will not say which."
+   Dashed is the honest shape for that: it reads as a pair of candidates
+   rather than as two confident readings. */
+.rig-port[data-tone="candidate"] {
+  border-style: dashed;
   background: transparent;
   box-shadow: none;
 }
