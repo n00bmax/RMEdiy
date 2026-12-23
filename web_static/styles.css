@@ -1291,3 +1291,13 @@ body[data-readonly="1"] .sync-row button {
   font-size: 12px;
 }
 .plugin-install span { flex: 1 1 260px; min-width: 0; }
+
+/* The surround speaker patch. One row per speaker: a fixed-width label so
+   the selects line up whatever the layout, and the select taking the rest. */
+.patch-rows { display: grid; gap: 6px; margin: 10px 0; }
+.patch-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 10px; }
+.patch-label {
+  font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-dim);
+}
+.patch-row select { width: 100%; min-width: 0; }

@@ -42,6 +42,9 @@ const meterOpts = {
   peakHold: true,            // mirrors state.peakHold
   stereo: true,              // pair channels and show dual meters
   pairOverrides: {},         // "bus/index" -> "stereo" | "mono"
+  /* layout -> { speakerId: "bus/index" }. Empty means derive positionally
+     from First channel, which is what every version before this did. */
+  surroundPatch: {},
   lfeTrim: 10,               // dB added to the LFE before it is displayed
   foldedRows: [],            // mixer rows collapsed to their header
 
@@ -2512,10 +2515,107 @@ function surroundSpeakers() {
  *
  * So the levels leave here untouched and every consumer applies exactly one
  * ballistic, the one its face calls for. */
+/* ------------------------------------------------- surround speaker patch */
+
+/* Build the patch dialog's rows: one select per speaker in the current
+ * layout, listing every channel RMEdiy knows about. The option value is the
+ * meter key, so a speaker can sit on any bus rather than being stuck on the
+ * one the toolbar has selected - a monitor controller fed from playback
+ * while the rest of the layout is on outputs is an ordinary thing to have. */
+function buildSurroundPatch() {
+  const host = $("#surround-patch-rows");
+  if (!host) return;
+  const patch = meterOpts.surroundPatch?.[surroundState.layout] || {};
+  const channels = (state.channels || []).slice().sort((a, b) =>
+    a.type === b.type ? a.index - b.index : a.type.localeCompare(b.type));
+
+  host.textContent = "";
+  for (const [i, speaker] of surroundSpeakers().entries()) {
+    const fallback = `${surroundState.bus}/${surroundState.base + i}`;
+    const row = document.createElement("label");
+    row.className = "patch-row";
+
+    const name = document.createElement("span");
+    name.className = "patch-label";
+    name.textContent = speaker.label + (speaker.lfe ? " (LFE)" : "");
+    row.appendChild(name);
+
+    const select = document.createElement("select");
+    select.dataset.speaker = speaker.id;
+
+    const auto = document.createElement("option");
+    auto.value = "";
+    const fallbackName = state.channelsByKey.get(fallback)?.name;
+    auto.textContent = `Default — ${fallback}${fallbackName ? ` (${fallbackName})` : ""}`;
+    select.appendChild(auto);
+
+    for (const ch of channels) {
+      const opt = document.createElement("option");
+      opt.value = ch.key;
+      opt.textContent = `${ch.key} — ${ch.name}`;
+      select.appendChild(opt);
+    }
+    select.value = patch[speaker.id] || "";
+    row.appendChild(select);
+    host.appendChild(row);
+  }
+
+  const note = $("#surround-patch-note");
+  if (note) {
+    note.textContent = surroundIsPatched()
+      ? "Patched. First channel no longer applies to the speakers set here."
+      : "Following First channel in the layout's own order.";
+  }
+}
+
+function setSurroundPatch(speakerID, key) {
+  if (!meterOpts.surroundPatch) meterOpts.surroundPatch = {};
+  const layout = surroundState.layout;
+  const patch = { ...(meterOpts.surroundPatch[layout] || {}) };
+  if (key) patch[speakerID] = key;
+  else delete patch[speakerID];
+  // Drop an empty layout rather than keeping {} around, so surroundIsPatched
+  // and the saved options both stay honest about whether anything is set.
+  if (Object.keys(patch).length) meterOpts.surroundPatch[layout] = patch;
+  else delete meterOpts.surroundPatch[layout];
+  saveMeterOpts();
+  state.dirty.meters = true;
+}
+
+function clearSurroundPatch() {
+  if (meterOpts.surroundPatch) delete meterOpts.surroundPatch[surroundState.layout];
+  saveMeterOpts();
+  state.dirty.meters = true;
+}
+
+/* Which channel a speaker reads.
+ *
+ * The default is positional - speaker n is channel base+n, in the layout's
+ * own order - because that is how interfaces usually lay surround out. It is
+ * only usually, though, and a wrong guess here is not obviously wrong on
+ * screen: the scope draws a plausible shape out of whatever channels it was
+ * handed. On this rig the 5.1 default puts SL on output 4, which is a Back
+ * Center speaker, and nothing about the picture says so.
+ *
+ * So the patch wins where it is set, per layout, and anything unset falls
+ * back to the old behaviour. Keeping it per layout means switching between
+ * 5.1 and 7.1 does not throw away the mapping for the one you left. */
+function surroundKeyFor(speaker, index) {
+  const patch = meterOpts.surroundPatch?.[surroundState.layout];
+  const mapped = patch?.[speaker.id];
+  if (mapped) return mapped;
+  return `${surroundState.bus}/${surroundState.base + index}`;
+}
+
+function surroundIsPatched() {
+  const patch = meterOpts.surroundPatch?.[surroundState.layout];
+  return Boolean(patch && Object.keys(patch).length);
+}
+
 function surroundLevels(now) {
   const speakers = surroundSpeakers();
   return speakers.map((speaker, i) => {
-    const key = `${surroundState.bus}/${surroundState.base + i}`;
+    const key = surroundKeyFor(speaker, i);
     const raw = state.meters[key];
     return { ...speaker, key, db: raw ?? MIN_DB, present: raw !== undefined };
   });
@@ -3687,7 +3787,11 @@ function initSurround() {
     button.addEventListener("click", () => setMeterStyle(button.dataset.style));
   }
   const layout = $("#surround-layout");
-  if (layout) layout.addEventListener("change", () => { surroundState.layout = layout.value; });
+  if (layout) layout.addEventListener("change", () => {
+    surroundState.layout = layout.value;
+    // A different layout has different speakers, and its own patch.
+    buildSurroundPatch();
+  });
   const bus = $("#surround-bus");
   if (bus) bus.addEventListener("change", () => { surroundState.bus = bus.value; });
   const base = $("#surround-base");
@@ -3696,6 +3800,31 @@ function initSurround() {
   });
   const reset = $("#surround-reset");
   if (reset) reset.addEventListener("click", () => { state.peaks.clear(); vuLevels.clear(); });
+
+  const patchSheet = $("#surround-patch");
+  const patchOpen = $("#surround-patch-open");
+  if (patchSheet && patchOpen) {
+    patchOpen.addEventListener("click", () => {
+      buildSurroundPatch();
+      // showModal() throws InvalidStateError on an already-open dialog,
+      // which would leave the button permanently dead.
+      if (patchSheet.open) patchSheet.close();
+      patchSheet.showModal();
+    });
+    // Delegated, because the rows are rebuilt every time the sheet opens and
+    // per-select listeners would be re-registered on each build.
+    patchSheet.addEventListener("change", (event) => {
+      const select = event.target.closest("select[data-speaker]");
+      if (!select) return;
+      setSurroundPatch(select.dataset.speaker, select.value);
+      buildSurroundPatch();
+    });
+    const patchReset = $("#surround-patch-reset");
+    if (patchReset) patchReset.addEventListener("click", () => {
+      clearSurroundPatch();
+      buildSurroundPatch();
+    });
+  }
 }
 
 /* The meter face is one setting, shown on two pages.

@@ -63,6 +63,13 @@ const SHOTS = [
     })()`,
   },
   { file: "console-surround.png", view: "surround", opts: {}, w: 1600, h: 900 },
+  { file: "console-surround-patch.png", view: "surround", opts: {}, w: 1600, h: 900,
+    action: `(() => {
+      const b = document.querySelector("#surround-patch-open");
+      if (!b) return "no patch button";
+      b.click();
+      return document.querySelector("#surround-patch")?.open ? "patch sheet open" : "sheet did not open";
+    })()` },
   /* The meter face is state.meterStyle, held in memory rather than in
    * localStorage, so it cannot be seeded - the button has to be clicked. */
   { file: "console-meters-vu.png", view: "overview", opts: {}, w: 1600, h: 1100,

@@ -171,7 +171,9 @@ const context = vm.createContext(sandbox);
 
 const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC_PRESETS",
   "BALLISTIC_DEFAULTS", "loadMeterOpts", "saveMeterOpts", "METER_OPTS_KEY",
-  "checkBuild", "assetVersion", "BUILD_KEY"];
+  "checkBuild", "assetVersion", "BUILD_KEY",
+  "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
+  "surroundLevels", "setSurroundPatch", "clearSurroundPatch"];
 const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
 
 try {
@@ -378,6 +380,67 @@ if (fire("opt-reset", "click")) {
   if (reloads !== 2) fail("checkBuild ignored a second, different build");
 
   if (!session.get(app.BUILD_KEY)) fail("checkBuild did not record the build it reloaded for");
+}
+
+/* --------------------------------------------- the surround speaker patch */
+/* The surround view used to read channel base+n in the layout's own order,
+ * with no way to say otherwise. A wrong guess there is not visibly wrong -
+ * the scope draws a plausible shape from whatever channels it is handed - so
+ * this asserts the mapping is actually consulted rather than just stored. */
+{
+  const key = (speakerID) => {
+    const speakers = app.surroundSpeakers();
+    const i = speakers.findIndex((sp) => sp.id === speakerID);
+    if (i < 0) { fail(`no ${speakerID} in the ${app.surroundState.layout} layout`); return null; }
+    return app.surroundKeyFor(speakers[i], i);
+  };
+
+  app.surroundState.layout = "5.1";
+  app.surroundState.bus = "out";
+  app.surroundState.base = 0;
+  app.meterOpts.surroundPatch = {};
+
+  // Default: positional, exactly as before.
+  if (key("L") !== "out/0") fail(`default L should be out/0, got ${key("L")}`);
+  if (key("SL") !== "out/4") fail(`default SL should be out/4, got ${key("SL")}`);
+  if (app.surroundIsPatched()) fail("an empty patch should not count as patched");
+
+  // A patched speaker reads where it was told, and only that speaker moves.
+  app.setSurroundPatch("SL", "out/8");
+  if (key("SL") !== "out/8") fail(`patched SL should read out/8, got ${key("SL")}`);
+  if (key("L") !== "out/0") fail(`patching SL moved L to ${key("L")}`);
+  if (!app.surroundIsPatched()) fail("a set patch should count as patched");
+
+  // It must reach the levels, not just the resolver.
+  app.state.meters = { "out/0": -12, "out/4": -40, "out/8": -3 };
+  const sl = app.surroundLevels(0).find((sp) => sp.id === "SL");
+  if (!sl || sl.key !== "out/8" || sl.db !== -3) {
+    fail(`surroundLevels ignored the patch: key=${sl && sl.key}, db=${sl && sl.db}`);
+  }
+
+  // Each layout keeps its own, so switching does not discard the other.
+  app.surroundState.layout = "7.1";
+  if (key("SL") !== "out/4") fail(`7.1 should not inherit the 5.1 patch, got ${key("SL")}`);
+  app.surroundState.layout = "5.1";
+  if (key("SL") !== "out/8") fail("switching away and back lost the 5.1 patch");
+
+  // Clearing one speaker returns it to positional without clearing the rest.
+  app.setSurroundPatch("L", "out/9");
+  app.setSurroundPatch("SL", "");
+  if (key("SL") !== "out/4") fail(`clearing SL should restore out/4, got ${key("SL")}`);
+  if (key("L") !== "out/9") fail("clearing SL also cleared L");
+
+  // And the whole-layout reset drops back to positional everywhere.
+  app.clearSurroundPatch();
+  if (key("L") !== "out/0" || app.surroundIsPatched()) fail("reset did not restore the default");
+
+  // It has to persist, or it is lost on the next load like any other setting.
+  app.setSurroundPatch("C", "pb/62");
+  const saved = JSON.parse(store.get(app.METER_OPTS_KEY) || "{}");
+  if (saved.surroundPatch?.["5.1"]?.C !== "pb/62") {
+    fail("the patch did not reach localStorage");
+  }
+  app.clearSurroundPatch();
 }
 
 if (failures.length) {

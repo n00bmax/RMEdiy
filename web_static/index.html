@@ -266,6 +266,7 @@
             </select>
           </label>
           <label class="field"><span>First channel</span><input id="surround-base" type="number" min="0" value="0"></label>
+          <button type="button" class="chip" id="surround-patch-open">Patch…</button>
           <label class="field"><span>Floor</span>
             <select id="surround-scale">
               <option value="40">-40 dB</option>
@@ -663,6 +664,23 @@
     </footer>
   </form>
 </dialog>
+
+  <dialog id="surround-patch" class="sheet" aria-labelledby="surround-patch-title">
+    <form method="dialog">
+      <h2 id="surround-patch-title">Speaker patch</h2>
+      <p class="hint">
+        Which channel each speaker is on. The default follows First channel in
+        the layout's own order, which is how interfaces usually lay surround
+        out - but only usually, so set it here when your routing differs.
+      </p>
+      <div id="surround-patch-rows" class="patch-rows"></div>
+      <p class="hint" id="surround-patch-note"></p>
+      <menu>
+        <button type="button" class="chip" id="surround-patch-reset">Back to default</button>
+        <button value="close" class="chip primary">Done</button>
+      </menu>
+    </form>
+  </dialog>
 
   <!-- defer, and last in the body, on purpose. A plain <script> runs the
        moment the parser reaches it, so every element declared below it is
