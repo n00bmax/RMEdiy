@@ -1262,15 +1262,50 @@ Bridge) are remote controlled with a documented SysEx protocol:
 F0 00 20 0D <model> <device> <command> ... F7
 ```
 
-`00 20 0D` is the manufacturer id, `<model>` is the product (**63h = ADI-6432**,
-64h = ADI-648), `<device>` is 00h–7Eh for one unit or 7Fh to broadcast, `10h`
-requests status, `20h` sets a value and `30h` is a value response. RME embed
+`00 20 0D` is the manufacturer id, `<model>` is the product, `<device>` is
+00h–7Eh for one unit or 7Fh to broadcast, `10h` requests status, `11h` requests
+level meter data, `20h` sets a value, `30h` is a value response and `31h` a
+level response.
+
+**A model id is read out of that model's own manual, never inferred from its
+neighbours.** The Premium Line converters sit in a `0x6x` block - 62h ADI-642,
+**63h ADI-6432**, 64h ADI-648, 66h Micstasy, 67h MADI Bridge - and the
+**ADI-8 QS is 41h**, outside it entirely (its manual, ch. 19.1). RMEdiy
+carried it at 65h for a while, guessed from the block, and the cost was
+most of a session: a request addressed to a model nothing recognises draws
+no reply and no error, so the line reads exactly like an unplugged cable.
+Three scans, a device-id sweep and a passive listen all came back empty and
+the cabling got the blame. `madi_models_test.go` pins the documented ids and
+forbids 65h for that reason. RME embed
 MIDI invisibly in the MADI stream (channel 56 user data), so a converter on the
 far end of a MADI cable appears on a MIDI port of the host interface. On a
 Fireface UFX+ that is **MIDI Port 3 (optical) and Port 4 (coaxial)**.
 
 `madi.go` implements this: `ScanMADI` sweeps every RME-looking port, and
 `ListenMADI` watches without transmitting.
+
+**Two things silence a converter, and neither is the cabling.** The model id
+above is one. The other is on the ADI-8 QS's front panel: its REMOTE button
+selects AES, MIDI or OPTN (the Option slot, which is the I64 MADI card here),
+and **it answers over MADI only when OPTN is the sole selection**. With MIDI
+selected alongside it, the unit is silent and nothing on the panel says why.
+Udit found that one; it is what finally brought the unit up.
+
+The matching correction is about the ring itself. An earlier note here, and a
+section of SETUP.md, argued from the ADI-6432 manual's sentence *"The MIDI
+input signal will never be transferred directly from MADI to MADI"* that a
+6432 in the middle makes everything behind it unreachable, and recommended a
+particular cable order on that basis. The live rig contradicts it: with
+`UFX+ -> ADI-8 QS -> ADI-6432 -> UFX+` - the order that reasoning called
+impossible - both converters answer. The sentence may well describe something
+real, but not that. It was documentation reasoned from rather than measured,
+which is the failure mode this file exists to catch.
+
+Worth keeping because it is true and was the other half of the confusion:
+**healthy meters prove nothing about the remote-control path.** The 6432's
+MADI output carries its own AES inputs whatever reaches its MADI input, so
+audio can arrive at the UFX+ perfectly while every remote request goes
+unanswered.
 
 **Result against the live rig (ADI-6432 + UFX+ over USB): it works.** A scan
 returns model `0x63` at device id 0 on **UFX+ MIDI Port 3**, with a full

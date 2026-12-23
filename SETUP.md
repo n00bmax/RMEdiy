@@ -746,10 +746,12 @@ AES inputs; whatever arrived at its MADI input left through the AES outputs
 and does not come back. So you cannot put an ADI-6432 in the middle of a
 chain of ADI-8 QS and expect the chain to survive it.
 
-The second half of the same point matters just as much, and the ADI-6432
-manual is blunt about it: *"The MIDI input signal will never be transferred
-directly from MADI to MADI."* Anything downstream of the 6432 on the MADI
-line is unreachable for remote control, because its replies cannot get back.
+The ADI-6432 manual also says *"The MIDI input signal will never be
+transferred directly from MADI to MADI."* **Do not build an argument on that
+sentence without testing it.** A whole section of this guide used to, and the
+rig contradicts it: with the ring closed through the 6432, a request sent from
+the UFX+ comes back round and both converters answer. Whatever the sentence
+describes, it is not "a 6432 in the ring makes the far side unreachable".
 
 ### The cabling for a UFX+, an ADI-6432 and an ADI-8 QS
 
@@ -771,35 +773,59 @@ ADI-8 QS **replaces** its eight channels rather than adding them. Eight of
 the 6432's AES inputs do not reach the UFX+. Pick the block you are not
 using - see the ID table below.
 
-### What the wrong way round looks like
+### What actually stops the converters answering
 
-Worth knowing because the symptom does not point at the cabling. Cabled
-`UFX+ -> ADI-8 QS -> ADI-6432 -> UFX+`, with everything powered, locked and
-set correctly:
+This is the part that cost a long session, so it is worth reading before
+touching cables. Two things stop a MADI converter answering, and **neither of
+them is the order of the ring**.
 
-- MADI **audio** arrives at the UFX+ perfectly well, because what the UFX+
-  receives is the ADI-6432's own AES inputs. That stream is produced by the
-  6432 whatever reaches its MADI input, so healthy meters say nothing about
-  whether the rest of the line is working.
-- **Nothing answers a MIDI remote request.** Not the ADI-8 QS, which is
-  behind a unit that does not pass MADI through and never forwards MIDI
-  from MADI to MADI; and not the ADI-6432 either, whose requests have to
-  cross the ADI-8 QS to reach it.
-- The ADI-8 QS's eight analog inputs never reach the UFX+, for the same
-  reason its replies do not.
+**The model id has to be right.** RMEdiy had the ADI-8 QS at `0x65`, guessed
+from the Premium Line block the ADI-6432 (`0x63`) and ADI-648 (`0x64`) sit in.
+Its real id is **`0x41`**, published in chapter 19.1 of its own manual. A
+request addressed to a model nothing recognises produces no error and no
+reply - it is indistinguishable from an unplugged cable, a dead port or a
+converter that is switched off. Three sweeps found nothing and the cabling got
+the blame.
 
-Measured on this rig: a 29 second sweep of all four UFX+ MIDI ports, every
-model id and every device id, found nothing at all - while the ADI-2 on its
-own port answered normally, so host MIDI was fine. Before the ADI-8 QS was
-added, the same sweep found the ADI-6432 on Port 3 every time.
+**The ADI-8 QS REMOTE setting has to be OPTN alone.** The front-panel REMOTE
+button selects where the unit listens for remote control: AES, MIDI or OPTN
+(the Option slot - the I64 MADI card on this rig). With more than one selected
+the unit does not answer over MADI. Setting it to OPTN only is what finally
+brought it up. Nothing on the panel suggests the combination is a problem.
 
-Turning the ring the other way round, with the ADI-8 QS between the UFX+ and
-the 6432, gives you the opposite: its DA converters play from TotalMix, but
-its AD lands on the 6432's AES outputs instead of going back to the UFX+,
-and it drops off the remote-control map entirely. If you want both
-directions, the ADI-6432 manual's AES Inserter (chapter 13.4) is the answer:
-loop that block of the 6432's AES outputs back into its AES inputs with
-ordinary XLR cables.
+Once both were right, a single scan found both converters on `UFX+ MIDI Port
+3`: the ADI-6432 at model `0x63` device 0, and the ADI-8 QS at model `0x41`
+device 4.
+
+### The order of the ring, as measured
+
+The working arrangement on this rig is:
+
+```
+UFX+ MADI OUT ───────────► ADI-8 QS MADI IN
+ADI-8 QS MADI OUT ───────► ADI-6432 MADI IN
+ADI-6432 MADI OUT ───────► UFX+ MADI IN
+```
+
+Both converters answer remote requests this way round. An earlier version of
+this guide said this order could not work and recommended the reverse; that
+was reasoning from the manual sentence above rather than from a measurement,
+and it was wrong.
+
+What does still follow from the hardware, and is worth keeping in mind:
+
+- The ADI-8 QS **replaces** its eight channels rather than adding them, so
+  eight of whatever passes through it does not reach the far end. Pick a
+  block you are not using - see the ID table below.
+- The ADI-6432 is a converter, not a repeater: its MADI output carries its
+  own 32 AES inputs. What the UFX+ receives on the return leg is the 6432's
+  AES inputs, not the 8 QS's analog inputs.
+- So **healthy meters prove nothing about the remote-control path.** Audio
+  arriving at the UFX+ and converters answering MIDI are two separate
+  questions, which is most of why this was hard to place.
+- If you want the ADI-8 QS's AD inputs in TotalMix as well, the ADI-6432
+  manual's AES Inserter (chapter 13.4) is the answer: loop that block of the
+  6432's AES outputs back into its AES inputs with ordinary XLR cables.
 
 ### ID is the channel block, and it is not just an address
 
