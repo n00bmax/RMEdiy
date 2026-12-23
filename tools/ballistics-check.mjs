@@ -3,8 +3,8 @@
  * "Less responsive than TotalMix" was measured, not guessed: a screen
  * recording with both on it gave TotalMix an effective tau of 453 ms and
  * RMEdiy 4590 ms - ten times slower. That is the number this script keeps
- * honest, by driving the real ballistics with a 4 Hz level stream (what
- * TotalMix actually sends) and fitting tau to the output the same way.
+ * honest, by driving the real ballistics with a level stream at the rate
+ * TotalMix actually sends and fitting tau to the output the same way.
  *
  * It fails if a face drifts far from the target, so a change to the
  * ballistics cannot quietly make the meters sluggish again.
@@ -61,11 +61,16 @@ const api = ctx.__api;
  * out looking enormously slow. Driving a single step and timing the response
  * is unambiguous.
  *
- * Levels are stepped at 4 Hz because that is what TotalMix actually sends,
- * so the quantisation of the source is part of the measurement.
+ * Levels are stepped at the rate TotalMix actually sends, so the source's
+ * own quantisation is part of the measurement. That rate is 20 Hz with Peak
+ * Hold off and the bandwidth limiter at none - measured on a UFX+ at 20.1,
+ * 20.8 and 21.2 Hz. It used to say 4 Hz here, which was the rate through
+ * those two throttles, and it mattered: a ballistic measured against a
+ * source that steps five times slower than the real one is being asked a
+ * question nobody has.
  */
 const FPS = 60;
-const DATA_HZ = 4;
+const DATA_HZ = 20;
 const HI = -12;
 const LO = -32;
 

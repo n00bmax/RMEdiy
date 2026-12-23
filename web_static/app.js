@@ -304,18 +304,21 @@ function meterPercent(db, floor) {
 
 /* Meter ballistics.
  *
- * TotalMix only sends a level when it changes, which on this rig is about ten
- * times a second. Drawing that directly gives a bar that steps and looks
- * frozen between updates. Real meters rise instantly and fall at a fixed
- * rate, so the displayed value is integrated every animation frame and the
- * motion stays smooth however often the device speaks. */
-/* Peak release.
+ * TotalMix sends a level when it changes, about 20 times a second per channel
+ * once its Peak Hold and bandwidth limiter are both off. Drawing that
+ * directly still steps, because the page paints three times per update, so
+ * the displayed value is integrated every animation frame and the motion
+ * stays smooth however often the device speaks.
  *
- * Measured from a screen recording with both displays in frame, TotalMix's
- * own meters have an effective time constant of 453 ms. At 26 dB/s this end
- * came out at 672 ms - the fall was the dominant lag, not the data rate,
- * since a 40 dB drop took a second and a half while the data itself arrives
- * every 250 ms. tools/ballistics-check.mjs keeps this honest. */
+ * The integration matters less than it did. These constants were chosen when
+ * the source was throttled to 2-4 Hz and the ballistics were carrying the
+ * display across 400 ms gaps; now the release at 48 dB/s is quicker than the
+ * fall TotalMix itself sends (17 dB/s), so on an ordinary decay the bar
+ * simply tracks the source and the release never binds. It still earns its
+ * place for a step change, for classic mode, and for a host that has gone
+ * quiet. Measured against TotalMix's own meters, which have an effective
+ * time constant of 453 ms from a screen recording with both in frame.
+ * tools/ballistics-check.mjs keeps this honest and drives at the real rate. */
 const releaseDbS = () => meterOpts.peakReleaseDbS;
 const peakAttackS = () => meterOpts.peakAttackMs / 1000;
 const displayedLevels = new Map();
@@ -2813,9 +2816,10 @@ function barLanes(start, extent, count, gap = 2) {
 /* The Dorrough average.
  *
  * Not a VU. Integrating amplitude and then taking the logarithm, as a VU
- * does, is very slow in dB terms near the bottom of the scale - measured
- * against a 4 Hz level stream it came out at an effective 1736 ms, against
- * TotalMix's own 453 ms, and that is what made the display feel dead.
+ * does, is very slow in dB terms near the bottom of the scale - measured at
+ * the time against a throttled 4 Hz level stream it came out at an effective
+ * 1736 ms, against TotalMix's own 453 ms, and that is what made the display
+ * feel dead. The conclusion holds at 20 Hz; only the source rate has moved.
  *
  * A Dorrough is a fast, readable loudness display, so this smooths in the dB
  * domain instead, where the response is symmetric and the time constant means
@@ -4361,13 +4365,13 @@ async function saveConfig(event) {
  *
  * 30 fps is smoother than the ~10 fps the device reports at, and half the
  * work. The EQ is not metered, so it still paints only when marked dirty. */
-/* TotalMix sends level messages about seven times a second - measured on the
- * wire, and it is the ceiling, not something this end can raise. Painting at
- * 60 rather than 30 does not invent data; it gives the ballistics twice as
- * many steps to interpolate across each gap, which is the difference between
- * motion that glides and motion that steps. It costs nothing now that the
- * theme colours and container widths are cached instead of being re-measured
- * on every draw call. */
+/* TotalMix sends about 20 level messages a second per channel - measured on
+ * the wire, and it is the ceiling, not something this end can raise.
+ * Painting at 60 rather than 30 does not invent data; it gives the
+ * ballistics about three steps across each gap instead of one and a half,
+ * which is the difference between motion that glides and motion that steps.
+ * It costs nothing now that the theme colours and container widths are
+ * cached instead of being re-measured on every draw call. */
 const METER_FPS = 60;
 const METER_FRAME_MS = 1000 / METER_FPS;
 let lastPaintAt = 0;
