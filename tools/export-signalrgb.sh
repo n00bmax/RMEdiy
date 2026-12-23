@@ -98,6 +98,19 @@ This directory is generated from the RMEdiy repo by
 `tools/export-signalrgb.sh`. Change the plugin there, where
 `tools/signalrgb-smoke.mjs` runs the real lifecycle against a stubbed
 SignalRGB and asserts a push reaches the right endpoint with the right header.
+
+## Credits
+
+Written against [SignalRGB's](https://signalrgb.com/) plugin API, documented by
+WhirlwindFX. The colour mapping it drives lives in RMEdiy rather than here, so
+the ADI-2's six-colour table is not maintained in two places.
+
+RME and ADI-2 are trademarks of RME / Audio AG. Neither this plugin nor RMEdiy
+is affiliated with or endorsed by RME or SignalRGB.
+
+## Licence
+
+MIT, the same as [RMEdiy](https://github.com/n00bmax/RMEdiy); see `LICENSE`.
 MD
 
 cat > "$OUT/.gitignore" <<'MD'

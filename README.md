@@ -294,3 +294,75 @@ See [SETUP.md](./SETUP.md) for worked examples.
 authentication, Home Assistant, and a troubleshooting section organised by
 symptom. [AGENTS.md](./AGENTS.md) records the design decisions, the protocol research
 behind them and the development workflow.
+
+## Credits
+
+RMEdiy is built on other people's work, and on documentation RME and others
+published without being obliged to.
+
+### Protocol research
+
+RME have never published a complete table for TotalMix FX's Global OSC, so most
+of what RMEdiy knows about the wire format was pieced together from these and
+then confirmed against a Fireface UFX+:
+
+- [RME's own forum](https://forum.rme-audio.de/), in particular the
+  [TotalMix FX OSC thread](https://www.forum.rme-audio.de/viewtopic.php?id=18177)
+  for the classic address syntax and the navigation model, and
+  [TotalMix OSC levels](https://forum.rme-audio.de/viewtopic.php?id=30695) for
+  the meter addresses. RME staff answer questions there directly, which is where
+  several of the awkward details came from.
+- [bitfocus/companion-module-rme-totalmix](https://github.com/bitfocus/companion-module-rme-totalmix)
+  — the clearest account anywhere of Global OSC versus classic mode, and of
+  which ports belong to which remote-controller slot.
+- [shells-dw/streamdeck-totalmix](https://shells-dw.github.io/streamdeck-totalmix/setup.html)
+  — the exact OSC tab checkboxes, for both modes, with screenshots.
+- [Gig Performer's community](https://community.gigperformer.com/t/rme-totalmix-fx-2-10-global-osc-and-widget-question/28507)
+  for the fader range, and for establishing that no updated table exists.
+- [michaelforney/oscmix](https://github.com/michaelforney/oscmix) — a far larger
+  reverse-engineering effort than this one, which talks to the interface
+  directly over USB in class-compliant mode. RMEdiy does not use its code, but
+  it is the better answer for a headless Linux host and
+  [SETUP.md](./SETUP.md) says so.
+
+The ADI-2 side is RME's own `MIDITable_ADI-2_230930.ods`, published by RME and
+included in [`static/`](./static/) so the parameter tables can be checked
+against it. Where this README or [AGENTS.md](./AGENTS.md) marks something
+*inferred*, it has not been confirmed on hardware.
+
+### Reference material for the meters
+
+- The EQ curve uses the biquad formulas from Robert Bristow-Johnson's
+  [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/).
+- The Dorrough face is modelled on
+  Dorrough Electronics' loudness monitors, whose
+  simultaneous peak-and-average display is the whole idea; the scale markings
+  follow the 40-A.
+- The surround scope is modelled on the one in RME's **DigiCheck**, which is
+  what made it obvious that connecting the samples in channel order was wrong.
+- The SignalRGB plugin is written against
+  [SignalRGB's](https://signalrgb.com/) plugin API, documented by WhirlwindFX.
+
+### Libraries
+
+| | |
+| --- | --- |
+| [gomidi/midi](https://gitlab.com/gomidi/midi) (MIT) | MIDI, and with it the ADI-2 and the MADI converters |
+| [RtMidi](https://github.com/thestk/rtmidi) by Gary P. Scavone (MIT) | the C++ layer under that, via `gomidi/rtmididrv` — the reason CGO is required |
+| [rivo/tview](https://github.com/rivo/tview) (MIT) and [gdamore/tcell](https://github.com/gdamore/tcell) (Apache-2.0) | the terminal UI |
+| [navidys/tvxwidgets](https://github.com/navidys/tvxwidgets) (MIT) | its gauges |
+| [gorilla/websocket](https://github.com/gorilla/websocket) (BSD-3-Clause) | the state stream |
+| [julienschmidt/httprouter](https://github.com/julienschmidt/httprouter) (BSD-3-Clause) | routing |
+| [kbinani/screenshot](https://github.com/kbinani/screenshot) (MIT) | screen sampling, in the `screencapture` build only |
+| [lucasb-eyer/go-colorful](https://github.com/lucasb-eyer/go-colorful) (MIT) | the HSV maths behind colour matching |
+| [coreos/go-oidc](https://github.com/coreos/go-oidc) and [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2) (Apache-2.0 / BSD-3-Clause) | OIDC |
+| [go-yaml/yaml](https://gopkg.in/yaml.v2) (Apache-2.0 / MIT) | `config.yaml` |
+| [klog](https://github.com/kubernetes/klog) (Apache-2.0) | quietening a dependency's logging |
+
+The OSC codec is written here rather than taken from a library, because
+TotalMix uses a small enough subset of OSC 1.0 that a dependency was not worth
+it — see [`osc.go`](./osc.go).
+
+RME, TotalMix FX, DigiCheck, ADI-2, Fireface and Micstasy are trademarks of
+RME / Audio AG. This project is not affiliated with or endorsed by them, nor by
+SignalRGB or Dorrough Electronics.
