@@ -126,7 +126,8 @@ const state = {
   bus: "all",
   meterBus: "all",
   meterFloor: 60,
-  dash: null,   // null = never chosen; [] = chosen, and chosen to be empty                  // the panels the custom page shows, in order
+  dashBoards: null,   // null = never chosen, so the default board applies
+  dashId: null,
   meterStyle: "digital",
   signalBus: "active",
   submix: null,
@@ -612,43 +613,305 @@ function renderStatus() {
  * tabs, so the page is something a Home Assistant webpage card can point at
  * and get the real meters at 60 fps over RMEdiy's own websocket, rather than
  * entity states through the recorder. */
-const DASH_WIDGETS = {
-  main: {
-    name: "Main Out", span: 1,
-    paint: (now, canvas) => paintMainVU(now, canvas),
-  },
-  signal: {
-    name: "Signal wall", span: 3,
-    paint: (now, canvas) => {
-      const channels = signalChannels(now);
-      if (!channels.length) { clearCanvas(canvas); return; }
-      paintSignalVU(now, canvas, channels);
+/* ---- the dash: several named dashboards, each a list of placed elements ---
+ *
+ * The first version was a tick list of four fixed panels, which answers
+ * "show me the standard page" and nothing else. What a desk actually needs
+ * is a page per job - one watching an AV receiver's eight surround returns
+ * with the scope beside them, another watching the two main outputs - so a
+ * dashboard is a named layout, an element is placed rather than enabled,
+ * and an element that shows meters is told *which* meters.
+ *
+ * An item is {t, w, h, o}: type, column span 1-6, height units, options.
+ * Short keys because the whole layout travels in a URL.
+ */
+const DASH_ELEMENTS = {
+  meters: {
+    name: "Meter wall", w: 3, h: 2, opts: ["chans", "face", "cols"],
+    // The one that answers "all 8 channels of the receiver": an explicit
+    // channel list, in the order chosen, rather than whatever is loud.
+    paint: (now, canvas, o) => {
+      const chosen = dashChannels(o.chans);
+      if (!chosen.length) { clearCanvas(canvas); return; }
+      paintSignalVU(now, canvas, chosen, o.face || state.meterStyle, o.cols || 0);
     },
   },
+  signal: {
+    name: "Signal wall (whatever is live)", w: 6, h: 2, opts: ["bus", "face"],
+    paint: (now, canvas, o) => {
+      const channels = signalChannels(now, o.bus);
+      if (!channels.length) { clearCanvas(canvas); return; }
+      paintSignalVU(now, canvas, channels, o.face || state.meterStyle);
+    },
+  },
+  main: {
+    name: "Main Out", w: 2, h: 2, opts: ["face"],
+    paint: (now, canvas, o) => paintMainVU(now, canvas, o.face || state.meterStyle),
+  },
   scope: {
-    name: "Surround scope", span: 2, square: true,
+    name: "Surround scope", w: 2, square: true, opts: [],
     paint: (now, canvas) => paintSurroundScope(now, dashSurround(now), canvas),
   },
   faces: {
-    name: "Surround meters", span: 2,
+    name: "Surround meters", w: 2, h: 2, opts: ["face"],
     paint: (now, canvas) => paintSurroundMeters(now, dashSurround(now), canvas),
   },
+  eq: {
+    name: "EQ curve", w: 3, h: 2, opts: ["chan"],
+    paint: (now, canvas, o) => {
+      const ch = (state.channels || []).find((c) => c.key === o.chan);
+      if (!ch) { clearCanvas(canvas); return; }
+      const bands = tmixBands(chanPrefix(ch), 3);
+      if (!bands.length) { clearCanvas(canvas); return; }
+      drawEQCurve(canvas, bands, { compact: true, height: 150 });
+    },
+  },
+  adi: {
+    name: "ADI-2 status", w: 2, h: 1, opts: [],
+    html: () => {
+      const adi = state.status?.adi || {};
+      if (adi.available === false) return `<p class="empty">No ADI-2 connected.</p>`;
+      const rows = [
+        ["Volume", adi.volume_db === undefined ? "-" : `${adi.volume_db} dB`],
+        ["Source", adi.source || "-"],
+        ["Sample rate", adi.sample_rate ? `${adi.sample_rate} Hz` : "-"],
+        ["Meter colour", adi.meter_color || "-"],
+      ];
+      return `<dl class="kv">${rows.map(([k, v]) =>
+        `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>`;
+    },
+  },
+  note: {
+    name: "Note", w: 2, h: 1, opts: ["text"],
+    html: (o) => `<p class="dash-note-body">${esc(o.text || "Double-click Options to write something here.")}</p>`,
+  },
 };
+
 const DASH_DEFAULT = ["main", "scope", "signal"];
 
-function clearCanvas(canvas) {
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+/* A channel list is stored as keys, so it survives a reorder of the desk,
+ * and resolved in the order the user chose rather than the order the device
+ * reports - the point of picking them by hand is deciding the order. */
+function dashChannels(keys) {
+  if (!keys) return [];
+  const list = String(keys).split(",").filter(Boolean);
+  const byKey = new Map((state.channels || []).map((c) => [c.key, c]));
+  return list.map((k) => byKey.get(k)).filter(Boolean);
 }
 
-/* The surround levels, resolved once per frame however many cards ask.
- *
- * resolveLevel advances a ballistic keyed per channel, so calling it from
- * the scope card and the faces card in the same frame would integrate twice
- * and halve the effective time constant - the exact fault the surround page
- * already had once. */
-let dashSurroundAt = -1;
-let dashSurroundLevels = [];
+function dashItem(type, over = {}) {
+  const spec = DASH_ELEMENTS[type] || {};
+  return { t: type, w: over.w ?? spec.w ?? 2, h: over.h ?? spec.h ?? 2, o: over.o ?? {} };
+}
+
+function normaliseItem(raw) {
+  if (typeof raw === "string") return DASH_ELEMENTS[raw] ? dashItem(raw) : null;
+  if (!raw || !DASH_ELEMENTS[raw.t]) return null;
+  const clamp = (v, lo, hi, dflt) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : dflt;
+  };
+  const spec = DASH_ELEMENTS[raw.t];
+  return {
+    t: raw.t,
+    w: clamp(raw.w, 1, 6, spec.w ?? 2),
+    h: clamp(raw.h, 1, 6, spec.h ?? 2),
+    o: raw.o && typeof raw.o === "object" ? { ...raw.o } : {},
+  };
+}
+
+function newBoard(name, items) {
+  return {
+    id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    name: name || "Dashboard",
+    items: (items || DASH_DEFAULT).map(normaliseItem).filter(Boolean),
+  };
+}
+
+function dashBoards() {
+  if (!Array.isArray(state.dashBoards) || !state.dashBoards.length) {
+    state.dashBoards = [newBoard("Overview")];
+    state.dashId = state.dashBoards[0].id;
+  }
+  return state.dashBoards;
+}
+
+function dashBoard() {
+  const list = dashBoards();
+  return list.find((b) => b.id === state.dashId) || list[0];
+}
+
+/* The layout of the board on screen. null items are dropped rather than
+ * rendered as a hole: an element removed from a later build would otherwise
+ * take the whole page down on the first paint. */
+function dashLayout() {
+  return (dashBoard().items || []).map(normaliseItem).filter(Boolean);
+}
+
+function saveDash() {
+  try {
+    localStorage.setItem("rmediy.dashboards",
+      JSON.stringify({ active: state.dashId, list: dashBoards() }));
+  } catch { /* private mode */ }
+  /* A layout arriving in the URL is a starting point, not a permanent one.
+   * Leaving ?panels= in the address bar meant the next reload read it again
+   * and silently threw away whatever had been chosen since. */
+  try {
+    const url = new URL(location.href);
+    if ((url.searchParams.has("panels") || url.searchParams.has("dash")) && !isEmbedded()) {
+      url.searchParams.delete("panels");
+      url.searchParams.delete("dash");
+      history.replaceState(null, "", url.toString());
+    }
+  } catch { /* no URL support */ }
+}
+
+const isEmbedded = () => document.body.dataset.embed === "1";
+
+function loadDash() {
+  /* ?dash= carries a whole board, ?panels= the old comma list. A link has
+   * to win over local storage or a shared dashboard would open as whatever
+   * the person who clicked it happens to have saved. */
+  try {
+    const q = new URLSearchParams(location.search);
+    const packed = q.get("dash");
+    if (packed) {
+      const board = JSON.parse(decodeURIComponent(packed));
+      const items = (board.items || []).map(normaliseItem).filter(Boolean);
+      if (items.length || board.name) {
+        const made = newBoard(board.name || "Shared", []);
+        made.items = items;
+        state.dashBoards = [made];
+        state.dashId = made.id;
+        return;
+      }
+    }
+    const panels = q.get("panels");
+    if (panels !== null) {
+      const made = newBoard("Shared", panels.split(",").filter(Boolean));
+      state.dashBoards = [made];
+      state.dashId = made.id;
+      return;
+    }
+  } catch { /* a malformed link falls through to storage */ }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem("rmediy.dashboards") || "null");
+    if (saved && Array.isArray(saved.list) && saved.list.length) {
+      state.dashBoards = saved.list.map((b) => ({
+        id: b.id || newBoard().id,
+        name: b.name || "Dashboard",
+        items: (b.items || []).map(normaliseItem).filter(Boolean),
+      }));
+      state.dashId = saved.active || state.dashBoards[0].id;
+      return;
+    }
+    // The single-board form this replaced, so an existing dash is kept.
+    const old = JSON.parse(localStorage.getItem("rmediy.dash") || "null");
+    if (Array.isArray(old)) {
+      const made = newBoard("Overview", old);
+      state.dashBoards = [made];
+      state.dashId = made.id;
+      return;
+    }
+  } catch { /* unreadable storage */ }
+  state.dashBoards = null;   // null = never chosen, so the default applies
+  state.dashId = null;
+}
+
+const dashCanvases = new Map();
+
+function buildDash(items = dashLayout()) {
+  const host = $("#dash-grid");
+  if (!host) return;
+  // The whole layout is the signature, not just the type list: a width, a
+  // height or a channel list changing has to rebuild, or the card keeps the
+  // shape it was first given.
+  const signature = `${state.dashId}|${JSON.stringify(items)}`;
+  if (host.dataset.signature === signature) return;
+  host.dataset.signature = signature;
+  dashCanvases.clear();
+
+  const note = $("#dash-note");
+  if (!items.length) {
+    host.innerHTML = `<p class="empty">Nothing on this dashboard yet. Use Add element.</p>`;
+    // Before the note was set here too it kept the last count, so a dash the
+    // user had just emptied still read "3 panels" over an empty page.
+    if (note) note.textContent = dashBoard().name;
+    return;
+  }
+
+  host.innerHTML = items.map((item, i) => {
+    const spec = DASH_ELEMENTS[item.t];
+    const title = item.t === "note" ? (item.o.title || spec.name) : spec.name;
+    const body = spec.html
+      ? `<div class="dash-body">${spec.html(item.o)}</div>`
+      : `<div class="dash-canvas"><canvas data-dash="${i}"></canvas></div>`;
+    return `<section class="panel dash-card" draggable="false" data-i="${i}" data-t="${esc(item.t)}"` +
+      ` data-span="${item.w}" data-rows="${item.h}"${spec.square ? ' data-square="1"' : ""}>` +
+      `<h2>${esc(title)}${dashSub(item)}</h2>` +
+      `<div class="dash-tools">` +
+        `<button class="chip" data-dash-act="left" title="Narrower">&minus;</button>` +
+        `<button class="chip" data-dash-act="right" title="Wider">+</button>` +
+        `<button class="chip" data-dash-act="up" title="Move earlier">&#8592;</button>` +
+        `<button class="chip" data-dash-act="down" title="Move later">&#8594;</button>` +
+        (spec.opts.length ? `<button class="chip" data-dash-act="opts">Options</button>` : "") +
+        `<button class="chip danger" data-dash-act="remove" title="Remove">&times;</button>` +
+      `</div>${body}</section>`;
+  }).join("");
+
+  for (const canvas of $$("#dash-grid canvas[data-dash]")) {
+    dashCanvases.set(Number(canvas.dataset.dash), canvas);
+  }
+  if (note) {
+    note.textContent = `${dashBoard().name} // ${items.length} element${items.length === 1 ? "" : "s"}`;
+  }
+}
+
+/* What a card is actually showing, in its heading. Two meter walls with the
+ * same name and different channels are otherwise indistinguishable. */
+function dashSub(item) {
+  const bits = [];
+  if (item.o.chans) {
+    const n = dashChannels(item.o.chans).length;
+    bits.push(`${n} channel${n === 1 ? "" : "s"}`);
+  }
+  if (item.o.chan) {
+    const ch = (state.channels || []).find((c) => c.key === item.o.chan);
+    if (ch) bits.push(ch.name || ch.key);
+  }
+  if (item.o.bus && item.o.bus !== "active") bits.push(item.o.bus);
+  if (item.o.face) bits.push(item.o.face);
+  return bits.length ? ` <span class="hint">${esc(bits.join(" // "))}</span>` : "";
+}
+
+function paintDash(now) {
+  const items = dashLayout();
+  buildDash(items);
+  for (const [i, canvas] of dashCanvases) {
+    const item = items[i];
+    if (!item) continue;
+    const spec = DASH_ELEMENTS[item.t];
+    if (!spec || !spec.paint) continue;
+    try { spec.paint(now, canvas, item.o); }
+    catch (err) { reportError("dash-paint", `${item.t}: ${err.message}`); }
+  }
+}
+
+/* The link carries the board, not a reference to it: a dashboard id means
+ * nothing in somebody else's browser, and a shared page that silently
+ * opened as the reader's own layout would be worse than no link at all. */
+function dashLink(embed = false) {
+  const board = dashBoard();
+  const url = new URL(location.pathname, location.origin);
+  url.searchParams.set("dash", encodeURIComponent(JSON.stringify({
+    name: board.name, items: dashLayout(),
+  })));
+  if (embed) url.searchParams.set("embed", "1");
+  url.hash = "#dash";
+  return url.toString();
+}
+
 function dashSurround(now) {
   if (now !== dashSurroundAt) {
     dashSurroundLevels = surroundLevels(now).map((sp) =>
@@ -658,106 +921,305 @@ function dashSurround(now) {
   return dashSurroundLevels;
 }
 
-/* state.dash === null means "never chosen", and only that falls back to the
- * defaults. An empty array is a choice: unticking every panel used to show
- * the default three while the picker showed nothing ticked, so the page
- * disagreed with the dialog that had just set it. */
-function dashLayout() {
-  if (!Array.isArray(state.dash)) return DASH_DEFAULT.filter((k) => DASH_WIDGETS[k]);
-  return state.dash.filter((k) => DASH_WIDGETS[k]);
-}
-function saveDash() {
-  try { localStorage.setItem("rmediy.dash", JSON.stringify(state.dash)); } catch { /* private */ }
-  /* The URL wins at boot, so editing the panels while on a ?panels= link
-   * looked like it worked and then reverted on reload - the stored layout
-   * was never read. Dropping the parameter once the user has chosen makes
-   * their choice the one that survives. The shared link they arrived on is
-   * unaffected; this only rewrites their own address bar. */
-  try {
-    const url = new URL(location.href);
-    if (url.searchParams.has("panels") && !isEmbedded()) {
-      url.searchParams.delete("panels");
-      history.replaceState(null, "", url.toString());
-    }
-  } catch { /* history is unavailable in some embedding contexts */ }
+/* The same test the shared list uses, pulled out so a card can apply it
+ * without touching the cache. */
+function dashBusMatch(ch, bus, now) {
+  const values = meterValues(ch.key);
+  if (!values.length) return false;
+  if (bus === "all") return true;
+  if (bus === "active") return Math.max(...values) > state.signalFloor;
+  return ch.bus === bus;
 }
 
-const isEmbedded = () => document.body.dataset.embed === "1";
-function loadDash() {
-  // The URL wins over the stored layout, so a shared or embedded link shows
-  // what it says it shows rather than whatever this browser last chose.
-  const fromURL = new URLSearchParams(location.search).get("panels");
-  if (fromURL) {
-    state.dash = fromURL.split(",").map((x) => x.trim()).filter((k) => DASH_WIDGETS[k]);
-    if (state.dash.length) return;
-  }
-  try {
-    const raw = JSON.parse(localStorage.getItem("rmediy.dash") || "null");
-    if (Array.isArray(raw)) {
-      state.dash = raw.filter((k) => DASH_WIDGETS[k]);
-      return;
-    }
-  } catch { /* ignore */ }
-  state.dash = null;   // never chosen: dashLayout() supplies the defaults
-}
+/* ---- the editor ---------------------------------------------------------
+ *
+ * Three dialogs, because they answer three different questions: which
+ * dashboard am I on, what goes on it, and what does this one card show.
+ * Putting all of it in one sheet was the first attempt and the channel
+ * picker for a meter wall is long enough on its own.
+ */
+const DASH_FACES = [["", "Follow the page"], ["digital", "Digital"],
+  ["analogue", "Analogue VU"], ["dorrough", "Dorrough"]];
+const DASH_BUSES = [["active", "Whatever is live"], ["all", "Everything"],
+  ["input", "Hardware in"], ["playback", "Software playback"], ["output", "Hardware out"]];
 
-const dashCanvases = new Map();
-function buildDash() {
-  const host = $("#dash-grid");
+function buildBoardBar() {
+  const host = $("#dash-boards");
   if (!host) return;
-  const keys = dashLayout();
-  const signature = keys.join(",");
-  if (host.dataset.signature === signature) return;
-  host.dataset.signature = signature;
-  dashCanvases.clear();
-
-  const note = $("#dash-note");
-  if (!keys.length) {
-    host.innerHTML = `<p class="empty">No panels chosen. Use Choose panels.</p>`;
-    // Before the note was set here too it kept the last count, so a dash the
-    // user had just emptied still read "3 panels" over an empty page.
-    if (note) note.textContent = "no panels";
-    return;
-  }
-  host.innerHTML = keys.map((key) => {
-    const w = DASH_WIDGETS[key];
-    return `<section class="panel dash-card" data-span="${w.span}"${w.square ? ' data-square="1"' : ""}>` +
-      `<h2>${esc(w.name)}</h2><div class="dash-canvas"><canvas data-dash="${key}"></canvas></div></section>`;
-  }).join("");
-  for (const canvas of $$("#dash-grid canvas[data-dash]")) {
-    dashCanvases.set(canvas.dataset.dash, canvas);
-  }
-  if (note) note.textContent = `${keys.length} panel${keys.length === 1 ? "" : "s"}`;
+  const active = dashBoard().id;
+  host.innerHTML = dashBoards().map((b) =>
+    `<button class="chip" data-board="${esc(b.id)}"${b.id === active ? ' data-selected="1"' : ""}>` +
+    `${esc(b.name)}</button>`).join("");
 }
 
-function paintDash(now) {
+function buildDashPalette() {
+  const host = $("#dash-palette");
+  if (!host) return;
+  host.innerHTML = Object.entries(DASH_ELEMENTS).map(([key, spec]) =>
+    `<button class="chip" data-dash-add="${key}">${esc(spec.name)}</button>`).join("");
+}
+
+/* ---- one card's options ------------------------------------------------ */
+let optsIndex = -1;
+let chanOrder = [];   // the picker's display order, frozen while it is open
+
+function dashOptField(kind, item) {
+  const o = item.o;
+  if (kind === "face") {
+    return `<label class="field"><span>Meter face</span><select data-dopt="face">` +
+      DASH_FACES.map(([v, n]) =>
+        `<option value="${v}"${(o.face || "") === v ? " selected" : ""}>${esc(n)}</option>`).join("") +
+      `</select></label>`;
+  }
+  if (kind === "bus") {
+    return `<label class="field"><span>Which channels</span><select data-dopt="bus">` +
+      DASH_BUSES.map(([v, n]) =>
+        `<option value="${v}"${(o.bus || "active") === v ? " selected" : ""}>${esc(n)}</option>`).join("") +
+      `</select></label>`;
+  }
+  if (kind === "cols") {
+    return `<label class="field"><span>Columns</span><select data-dopt="cols">` +
+      ["0", "1", "2", "3", "4", "6", "8"].map((v) =>
+        `<option value="${v}"${String(o.cols || 0) === v ? " selected" : ""}>` +
+        `${v === "0" ? "Fit the width" : v}</option>`).join("") +
+      `</select></label>`;
+  }
+  if (kind === "text") {
+    return `<label class="field"><span>Heading</span>` +
+      `<input type="text" data-dopt="title" value="${esc(o.title || "")}"></label>` +
+      `<label class="field"><span>Text</span>` +
+      `<input type="text" data-dopt="text" value="${esc(o.text || "")}"></label>`;
+  }
+  if (kind === "chan") {
+    const list = state.channels || [];
+    return `<label class="field"><span>Channel</span><select data-dopt="chan">` +
+      `<option value="">-</option>` +
+      list.map((c) => `<option value="${esc(c.key)}"${o.chan === c.key ? " selected" : ""}>` +
+        `${esc(c.name || c.key)} <!-- ${esc(c.key)} --></option>`).join("") +
+      `</select></label>`;
+  }
+  if (kind === "chans") {
+    /* The whole point of the editor: pick the meters, individually, in the
+     * order they should appear. Chosen ones are listed first with their
+     * position, because "all 8 channels of the receiver" is an order as
+     * much as a set, and a flat alphabetical list loses that. */
+    const chosen = String(o.chans || "").split(",").filter(Boolean);
+    const rank = new Map(chosen.map((k, i) => [k, i]));
+    /* The order on screen is fixed for as long as the sheet is open.
+     * Re-sorting on every tick put the channel just chosen at the top and
+     * moved everything else down, so the second of eight clicks landed on
+     * whatever had slid under the cursor - picking eight channels in a row
+     * was not possible, and the list appeared to jump at random. The chosen
+     * ones are hoisted when the sheet opens, and only the numbers move
+     * after that. */
+    if (!chanOrder.length) {
+      chanOrder = [...(state.channels || [])].sort((a, b) => {
+        const ra = rank.has(a.key) ? rank.get(a.key) : Infinity;
+        const rb = rank.has(b.key) ? rank.get(b.key) : Infinity;
+        if (ra !== rb) return ra - rb;
+        return (a.name || a.key).localeCompare(b.name || b.key);
+      }).map((c) => c.key);
+    }
+    const byKey = new Map((state.channels || []).map((c) => [c.key, c]));
+    const list = chanOrder.map((k) => byKey.get(k)).filter(Boolean);
+    const rows = list.map((c) => {
+      const on = rank.has(c.key);
+      return `<label class="field field--check dash-chan${on ? " is-on" : ""}">` +
+        `<input type="checkbox" data-dchan="${esc(c.key)}"${on ? " checked" : ""}>` +
+        `<span>${on ? `<b>${rank.get(c.key) + 1}.</b> ` : ""}${esc(c.name || c.key)}` +
+        ` <span class="hint">${esc(c.key)}</span></span></label>`;
+    }).join("");
+    return `<div class="field"><span>Meters on this card` +
+      `<span class="hint"> // ${chosen.length} chosen, in order</span></span>` +
+      `<input type="search" id="dash-chan-filter" placeholder="filter by name or key">` +
+      `<div class="dash-chans">${rows || '<p class="empty">No channels yet.</p>'}</div></div>`;
+  }
+  return "";
+}
+
+function openCardOptions(i) {
+  const sheet = $("#dash-card-settings");
+  const items = dashLayout();
+  const item = items[i];
+  if (!sheet || !item) return;
+  if (optsIndex !== i) chanOrder = [];   // a different card, so re-sort once
+  optsIndex = i;
+  const spec = DASH_ELEMENTS[item.t];
+  $("#dash-card-title").textContent = spec.name;
+  $("#dash-card-body").innerHTML = spec.opts.map((k) => dashOptField(k, item)).join("");
+  // showModal() throws InvalidStateError on an already-open dialog, which
+  // would kill the button for the rest of the session.
+  if (!sheet.open) sheet.showModal();
+}
+
+function readCardOptions() {
+  const board = dashBoard();
+  const item = board.items[optsIndex];
+  if (!item) return;
+  for (const el of $$("#dash-card-body [data-dopt]")) {
+    const key = el.dataset.dopt;
+    const value = el.value;
+    if (key === "cols") item.o.cols = Number(value) || 0;
+    else if (value === "") delete item.o[key];
+    else item.o[key] = value;
+  }
+  const picked = $$("#dash-card-body [data-dchan]");
+  if (picked.length) {
+    /* The order is the order of the boxes on screen, and the chosen ones are
+     * rendered first - so ticking a new channel appends it, and the list the
+     * user sees top to bottom is the list the wall draws left to right. */
+    const keys = picked.filter((el) => el.checked).map((el) => el.dataset.dchan);
+    if (keys.length) item.o.chans = keys.join(",");
+    else delete item.o.chans;
+  }
+  saveDash();
   buildDash();
-  for (const [key, canvas] of dashCanvases) {
-    const w = DASH_WIDGETS[key];
-    if (!w) continue;
-    try { w.paint(now, canvas); }
-    catch (err) { reportError("dash-paint", `${key}: ${err.message}`); }
+}
+
+/* One place sets edit mode, because two did and they could disagree: adding
+ * an element turned the mode on without moving the button, so the next click
+ * on "Edit layout" turned it off while the label still said to turn it on. */
+function setDashEdit(on) {
+  if (on) document.body.dataset.dashEdit = "1";
+  else delete document.body.dataset.dashEdit;
+  const button = $("#dash-edit");
+  if (button) {
+    button.dataset.selected = on ? "1" : "";
+    button.textContent = on ? "Done editing" : "Edit layout";
   }
+  invalidateWidths();
 }
 
-/* Built from the origin and path rather than from location.href, so a copied
- * link carries the panels and nothing else. Copying from a page that was
- * itself opened with embed=1, or with the screenshot tool's cache-busting
- * query, would otherwise hand someone a link that hides the whole header. */
-function dashLink() {
-  const url = new URL(location.pathname, location.origin);
-  url.searchParams.set("panels", dashLayout().join(","));
-  url.hash = "#dash";
-  return url.toString();
-}
+// The harness needs to open the picker twice to prove the order holds.
+function resetChanOrder() { chanOrder = []; }
 
-function buildDashPicker() {
-  const host = $("#dash-picker");
-  if (!host) return;
-  const chosen = new Set(dashLayout());
-  host.innerHTML = Object.entries(DASH_WIDGETS).map(([key, w]) =>
-    `<label class="field field--check"><input type="checkbox" data-dash-pick="${key}"` +
-    `${chosen.has(key) ? " checked" : ""}><span>${esc(w.name)}</span></label>`).join("");
+function wireDash() {
+  const grid = $("#dash-grid");
+
+  // The card tool bar. One delegated listener, because the cards are rebuilt
+  // on every change and a per-button listener would not survive it.
+  grid?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-dash-act]");
+    if (!button) return;
+    const card = button.closest(".dash-card");
+    const i = Number(card.dataset.i);
+    const board = dashBoard();
+    const item = board.items[i];
+    if (!item) return;
+    const act = button.dataset.dashAct;
+    if (act === "remove") board.items.splice(i, 1);
+    else if (act === "left") item.w = Math.max(1, item.w - 1);
+    else if (act === "right") item.w = Math.min(6, item.w + 1);
+    else if (act === "up" && i > 0) board.items.splice(i - 1, 0, board.items.splice(i, 1)[0]);
+    else if (act === "down" && i < board.items.length - 1) {
+      board.items.splice(i + 1, 0, board.items.splice(i, 1)[0]);
+    } else if (act === "opts") { openCardOptions(i); return; }
+    saveDash();
+    buildDash();
+    // A card that just changed width or height has a parent of a new size,
+    // and a canvas sized from the old one paints at the wrong scale.
+    invalidateWidths();
+  });
+
+  $("#dash-edit")?.addEventListener("click", () => {
+    setDashEdit(document.body.dataset.dashEdit !== "1");
+  });
+
+  // ---- add an element
+  const palette = $("#dash-palette-sheet");
+  $("#dash-add")?.addEventListener("click", () => {
+    buildDashPalette();
+    if (palette && !palette.open) palette.showModal();
+  });
+  palette?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-dash-add]");
+    if (!button) return;
+    dashBoard().items.push(dashItem(button.dataset.dashAdd));
+    saveDash();
+    buildDash();
+    palette.close();
+    // A new card appears in edit mode, so its options are one click away.
+    setDashEdit(true);
+    openCardOptions(dashBoard().items.length - 1);
+  });
+
+  // ---- the card options sheet
+  const cardSheet = $("#dash-card-settings");
+  cardSheet?.addEventListener("change", (event) => {
+    readCardOptions();
+    // Re-rendering the body would lose the caret, so only a channel tick
+    // rewrites it - and that is wanted, because the numbering has moved.
+    if (event.target.dataset.dchan !== undefined) openCardOptions(optsIndex);
+  });
+  cardSheet?.addEventListener("input", (event) => {
+    const filter = event.target.id === "dash-chan-filter" ? event.target.value.toLowerCase() : null;
+    if (filter === null) return;
+    for (const row of $$("#dash-card-body .dash-chan")) {
+      row.hidden = Boolean(filter) && !row.textContent.toLowerCase().includes(filter);
+    }
+  });
+  cardSheet?.addEventListener("close", () => { optsIndex = -1; chanOrder = []; });
+
+  // ---- the dashboards themselves
+  $("#dash-boards")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-board]");
+    if (!button) return;
+    state.dashId = button.dataset.board;
+    saveDash();
+    buildBoardBar();
+    buildDash();
+    invalidateWidths();
+  });
+  $("#dash-new")?.addEventListener("click", () => {
+    const name = prompt("Name this dashboard", `Dashboard ${dashBoards().length + 1}`);
+    if (name === null) return;
+    const board = newBoard(name.trim() || "Dashboard", []);
+    dashBoards().push(board);
+    state.dashId = board.id;
+    saveDash();
+    buildBoardBar();
+    buildDash();
+  });
+  $("#dash-rename")?.addEventListener("click", () => {
+    const board = dashBoard();
+    const name = prompt("Rename this dashboard", board.name);
+    if (name === null) return;
+    board.name = name.trim() || board.name;
+    saveDash();
+    buildBoardBar();
+    // The name is in the signature, so force the rebuild the name needs.
+    $("#dash-grid").dataset.signature = "";
+    buildDash();
+  });
+  $("#dash-duplicate")?.addEventListener("click", () => {
+    const board = dashBoard();
+    const copy = newBoard(`${board.name} copy`, []);
+    copy.items = JSON.parse(JSON.stringify(board.items));
+    dashBoards().push(copy);
+    state.dashId = copy.id;
+    saveDash();
+    buildBoardBar();
+    buildDash();
+  });
+  $("#dash-delete")?.addEventListener("click", () => {
+    const list = dashBoards();
+    if (list.length < 2) { notify("The last dashboard cannot be deleted", "warn"); return; }
+    const board = dashBoard();
+    if (!confirm(`Delete "${board.name}"?`)) return;
+    state.dashBoards = list.filter((b) => b.id !== board.id);
+    state.dashId = state.dashBoards[0].id;
+    saveDash();
+    buildBoardBar();
+    buildDash();
+  });
+
+  for (const [id, embed] of [["dash-copy-link", false], ["dash-copy-embed", true]]) {
+    $(`#${id}`)?.addEventListener("click", async () => {
+      const link = dashLink(embed);
+      try { await navigator.clipboard.writeText(link); notify("Link copied", "good"); }
+      catch { notify(link, "info"); }
+    });
+  }
 }
 
 function renderDeviceRail(adi, tm, server) {
@@ -2945,10 +3407,16 @@ function signalCells(channels) {
   return cells;
 }
 
-function paintSignalVU(now, canvas, channels, style = state.meterStyle) {
+/* forceCols lets a dash card pin its own column count. meterGrid's own
+ * answer is the right default for a wall that fills the page, but a card
+ * showing one receiver's eight returns usually wants them in one row. */
+function paintSignalVU(now, canvas, channels, style = state.meterStyle, forceCols = 0) {
   const width = Math.max(240, hostWidth(canvas, 640));
   const cells = signalCells(channels);
-  const { cols, cellW, cellH, gap } = meterGrid(width, cells.length, style);
+  const grid = meterGrid(width, cells.length, style);
+  const { cellH, gap } = grid;
+  const cols = forceCols > 0 ? Math.min(forceCols, Math.max(1, cells.length)) : grid.cols;
+  const cellW = forceCols > 0 ? (width - (cols - 1) * gap) / cols : grid.cellW;
   const rows = Math.ceil(cells.length / cols) || 1;
   const height = rows * cellH + (rows - 1) * gap;
   const ctx = hidpi(canvas, width, height);
@@ -3033,9 +3501,16 @@ const overCounts = new Map();
 let signalCache = { list: [], at: 0, signature: "" };
 const SIGNAL_RECHECK_MS = 500;
 
-function signalChannels(now) {
-  const bus = state.signalBus || "active";
+/* busOver lets a dash card ask for a bus of its own without disturbing the
+ * Signal page's filter, which is a control the user sets by hand. */
+function signalChannels(now, busOver = "") {
+  const bus = busOver || state.signalBus || "active";
   const signature = `${bus}|${state.signalFloor}|${state.channels.length}`;
+  if (busOver) {
+    // A card's own filter must not read or write the shared cache, or two
+    // cards with different buses would hand each other the wrong list.
+    return state.channels.filter((ch) => dashBusMatch(ch, bus, now));
+  }
   if (signature === signalCache.signature && now - signalCache.at < SIGNAL_RECHECK_MS) {
     return signalCache.list;
   }
@@ -5800,37 +6275,7 @@ function wire() {
     } catch (err) { logOSC(`!! ${address} ${err.message}`); }
   });
 
-  const dashSheet = $("#dash-settings");
-  if (dashSheet) {
-    $("#dash-edit")?.addEventListener("click", () => {
-      buildDashPicker();
-      // showModal() throws InvalidStateError on an already-open dialog,
-      // which would kill the button for the rest of the session.
-      if (!dashSheet.open) dashSheet.showModal();
-    });
-    dashSheet.addEventListener("change", (event) => {
-      const el = event.target.closest("[data-dash-pick]");
-      if (!el) return;
-      const key = el.dataset.dashPick;
-      const next = new Set(dashLayout());
-      if (el.checked) next.add(key); else next.delete(key);
-      // Registry order, so the page reads the same however it was ticked.
-      state.dash = Object.keys(DASH_WIDGETS).filter((k) => next.has(k));
-      saveDash();
-      buildDash();
-    });
-    $("#dash-reset")?.addEventListener("click", () => {
-      state.dash = [...DASH_DEFAULT];
-      saveDash();
-      buildDashPicker();
-      buildDash();
-    });
-    $("#dash-copy-link")?.addEventListener("click", async () => {
-      const link = dashLink();
-      try { await navigator.clipboard.writeText(link); notify("Link copied", "good"); }
-      catch { notify(link, "info"); }
-    });
-  }
+  wireDash();
 
   $("#setup-form").addEventListener("submit", saveConfig);
   $("#reload-config").addEventListener("click", loadConfig);
@@ -5936,6 +6381,7 @@ async function boot() {
   // Before wire(), so the controls it binds start on the saved values.
   loadMeterOpts();
   loadDash();
+  buildBoardBar();
   // ?embed=1 is the form a Home Assistant webpage card points at: the page
   // without its header or tabs, so the card shows meters rather than
   // chrome.

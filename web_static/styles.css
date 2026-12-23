@@ -1433,11 +1433,54 @@ body[data-readonly="1"] .sync-row button {
   gap: 12px;
   align-items: start;
 }
-.dash-card { min-width: 0; }
-.dash-card[data-span="1"] { grid-column: span 2; }
-.dash-card[data-span="2"] { grid-column: span 3; }
-.dash-card[data-span="3"] { grid-column: span 6; }
+.dash-card { min-width: 0; position: relative; }
+/* The span is the number of the six columns a card takes, so the width
+   buttons in the editor mean what they say. The old table mapped 1/2/3 onto
+   2/3/6, which made "wider" jump by a different amount each press. */
+.dash-card[data-span="1"] { grid-column: span 1; }
+.dash-card[data-span="2"] { grid-column: span 2; }
+.dash-card[data-span="3"] { grid-column: span 3; }
+.dash-card[data-span="4"] { grid-column: span 4; }
+.dash-card[data-span="5"] { grid-column: span 5; }
+.dash-card[data-span="6"] { grid-column: span 6; }
 @media (max-width: 1100px) { .dash-card { grid-column: span 6 !important; } }
+
+/* The tool bar is only there while editing, and it is absolute so turning
+   it on does not reflow every card underneath it. */
+.dash-tools {
+  display: none;
+  gap: 2px;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 2px;
+}
+body[data-dash-edit="1"] .dash-tools { display: flex; }
+body[data-dash-edit="1"] .dash-card { outline: 1px dashed var(--line); }
+.dash-tools .chip { padding: 2px 6px; font-size: 11px; line-height: 1.4; }
+
+.dash-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
+.dash-palette .chip { justify-content: flex-start; padding: 10px 12px; }
+
+/* The channel picker is the long one, so it scrolls inside the sheet rather
+   than pushing Done off the bottom of the screen. */
+.dash-chans {
+  max-height: min(46vh, 420px);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px;
+  margin-top: 6px;
+}
+.dash-chan.is-on { background: color-mix(in srgb, var(--neon) 12%, transparent); border-radius: 6px; }
+.dash-note-body { margin: 0; color: var(--ink); }
+#dash-boards .chip[data-selected="1"] { border-color: var(--neon-2); color: var(--neon-2); }
 /* A canvas with no height collapses, and one sized from a zero-width parent
    paints nothing - which looks exactly like a meter that has stopped. */
 /* No floor on a canvas card. The painter sizes its own canvas from the
@@ -1445,6 +1488,11 @@ body[data-readonly="1"] .sync-row button {
    meter does not use - which is the empty box the overview already had. */
 .dash-canvas { min-height: 0; }
 .dash-card[data-square="1"] .dash-canvas { min-height: 320px; }
+/* A canvas card reserves a small floor only, so a zero-width parent cannot
+   collapse it to nothing. Height is not a control: the painters size
+   themselves from the channel and column counts, so a taller card was blank
+   space rather than more meter. Columns is the control that changes it. */
+.dash-card .dash-canvas { min-height: 60px; }
 .dash-canvas canvas { display: block; width: 100%; }
 .dash-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
 

@@ -202,8 +202,9 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
-  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_WIDGETS",
-  "reportError", "captureFocus", "restoreFocus"];
+  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS",
+  "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
+  "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder"];
 const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
 
 try {
@@ -548,50 +549,129 @@ if (fire("opt-reset", "click")) {
  *  - a reporter called from the frame loop must not be able to flood.
  */
 {
-  const { dashLayout, dashLink, loadDash, saveDash, DASH_DEFAULT, state } = app;
+  const { dashLayout, dashLink, loadDash, saveDash, dashBoards, dashBoard,
+    newBoard, normaliseItem, dashChannels, DASH_DEFAULT, DASH_ELEMENTS, state } = app;
 
-  state.dash = null;
-  if (dashLayout().join() !== DASH_DEFAULT.join()) {
-    fail(`dash: never chosen should give the defaults, got ${dashLayout()}`);
+  state.dashBoards = null;
+  state.dashId = null;
+  if (dashLayout().map((i) => i.t).join() !== DASH_DEFAULT.join()) {
+    fail(`dash: never chosen should give the defaults, got ${JSON.stringify(dashLayout())}`);
   }
-  state.dash = [];
-  if (dashLayout().length !== 0) {
-    fail(`dash: an empty choice must stay empty, got ${dashLayout()} - showing `
-      + `the defaults makes the page disagree with the picker that set it`);
+
+  // An element the build no longer has must be dropped, not rendered as a
+  // hole: paintDash indexes the layout, so a null would take the frame down.
+  if (normaliseItem({ t: "nonsense" }) !== null) fail("dash: an unknown element must be dropped");
+  if (normaliseItem("scope")?.t !== "scope") fail("dash: the old string form must still load");
+
+  // Width is clamped at both ends. The editor's buttons clamp too, but a
+  // hand-edited link does not go through them.
+  if (normaliseItem({ t: "scope", w: 99 }).w !== 6) fail("dash: width must clamp to 6");
+  if (normaliseItem({ t: "scope", w: 0 }).w !== 1) fail("dash: width must clamp to 1");
+  if (normaliseItem({ t: "scope", w: "x" }).w !== DASH_ELEMENTS.scope.w) {
+    fail("dash: an unparseable width must fall back to the element's own");
   }
-  state.dash = ["scope", "nonsense"];
-  if (dashLayout().join() !== "scope") {
-    fail(`dash: an unknown panel must be dropped, got ${dashLayout()}`);
+
+  // Several named boards, which is the whole point: one page per job.
+  state.dashBoards = [newBoard("Overview", ["main"]), newBoard("Surround", ["scope"])];
+  state.dashId = state.dashBoards[1].id;
+  if (dashBoard().name !== "Surround") fail(`dash: the active board is ${dashBoard().name}`);
+  if (dashLayout().map((i) => i.t).join() !== "scope") {
+    fail(`dash: the active board's items are ${JSON.stringify(dashLayout())}`);
+  }
+  state.dashId = "gone";
+  if (dashBoard().name !== "Overview") {
+    fail("dash: an id that names no board must fall back to the first, not crash");
+  }
+  state.dashId = state.dashBoards[1].id;
+
+  // A meter card names its channels by key, in the order chosen - the order
+  // is the point, so it must not come back sorted by the device's own.
+  state.channels = [{ key: "out/2", name: "C" }, { key: "out/0", name: "L" },
+    { key: "out/1", name: "R" }];
+  const picked = dashChannels("out/0,out/1,out/2");
+  if (picked.map((c) => c.name).join() !== "L,R,C") {
+    fail(`dash: a channel list must keep its order, got ${picked.map((c) => c.name)}`);
+  }
+  if (dashChannels("out/0,missing").length !== 1) {
+    fail("dash: a channel that is gone must be skipped, not left as a hole");
   }
 
   // The stray query has to be there, or building the link from location.href
   // gives the same answer and the assertion cannot fail.
   sandbox.location.search = "?embed=1&shot=console-dash.png";
   const link = dashLink();
+  const embedLink = dashLink(true);
   sandbox.location.search = "";
-  if (!link.includes("panels=scope") || !link.endsWith("#dash")) {
-    fail(`dash: link is ${link}`);
-  }
+  if (!link.includes("dash=") || !link.endsWith("#dash")) fail(`dash: link is ${link}`);
   if (link.includes("embed=1") || link.includes("shot=")) {
     fail(`dash: a copied link carries this page's own query: ${link}`);
+  }
+  if (!embedLink.includes("embed=1")) fail("dash: the embed link must set embed=1");
+  // The link carries the board itself, because an id means nothing in
+  // somebody else's browser.
+  const carried = JSON.parse(decodeURIComponent(new URL(link).searchParams.get("dash")));
+  if (carried.name !== "Surround" || carried.items[0].t !== "scope") {
+    fail(`dash: the link does not carry the board: ${JSON.stringify(carried)}`);
   }
 
   // The URL wins at boot, and then stops winning once a choice is saved.
   sandbox.location.search = "?panels=faces,scope";
   loadDash();
-  if (dashLayout().join() !== "faces,scope") {
-    fail(`dash: ?panels= should win at boot, got ${dashLayout()}`);
+  if (dashLayout().map((i) => i.t).join() !== "faces,scope") {
+    fail(`dash: ?panels= should win at boot, got ${JSON.stringify(dashLayout())}`);
   }
-  state.dash = ["main"];
+  sandbox.location.search = `?dash=${encodeURIComponent(JSON.stringify(
+    { name: "Shared", items: [{ t: "meters", w: 4, o: { chans: "out/0,out/1" } }] }))}`;
+  loadDash();
+  if (dashBoard().name !== "Shared" || dashLayout()[0].o.chans !== "out/0,out/1") {
+    fail(`dash: ?dash= should restore a whole board, got ${JSON.stringify(dashBoard())}`);
+  }
+  dashBoard().items = [normaliseItem("main")];
   saveDash();
-  if (sandbox.location.search.includes("panels=")) {
-    fail("dash: saving a layout must drop ?panels= or the edit is lost on reload");
+  if (sandbox.location.search.includes("panels=") || sandbox.location.search.includes("dash=")) {
+    fail("dash: saving a layout must drop the link's query or the edit is lost on reload");
   }
   loadDash();
-  if (dashLayout().join() !== "main") {
-    fail(`dash: the saved layout should survive a reload, got ${dashLayout()}`);
+  if (dashLayout().map((i) => i.t).join() !== "main") {
+    fail(`dash: the saved layout should survive a reload, got ${JSON.stringify(dashLayout())}`);
   }
+  // The single-board form this replaced has to keep loading.
+  sandbox.localStorage.removeItem("rmediy.dashboards");
+  sandbox.localStorage.setItem("rmediy.dash", JSON.stringify(["scope", "faces"]));
+  loadDash();
+  if (dashLayout().map((i) => i.t).join() !== "scope,faces") {
+    fail(`dash: an existing single-board layout must be kept, got ${JSON.stringify(dashLayout())}`);
+  }
+  sandbox.localStorage.removeItem("rmediy.dash");
   sandbox.location.search = "";
+
+  /* The picker's order is frozen while the sheet is open. It used to re-sort
+   * on every tick, hoisting the channel just chosen to the top - so the
+   * second of eight clicks landed on whatever had slid under the cursor, and
+   * picking eight channels in a row was not actually possible. */
+  const { dashOptField } = app;
+  if (dashOptField) {
+    app.resetChanOrder();
+    state.channels = [{ key: "out/9", name: "Zulu" }, { key: "out/0", name: "Alpha" },
+      { key: "out/1", name: "Bravo" }];
+    const item = { t: "meters", w: 3, h: 2, o: { chans: "" } };
+    const first = dashOptField("chans", item);
+    const order = (html) => [...html.matchAll(/data-dchan="([^"]+)"/g)].map((m) => m[1]).join();
+    const before = order(first);
+    item.o.chans = "out/1";                       // as if Bravo was just ticked
+    const after = order(dashOptField("chans", item));
+    if (after !== before) {
+      fail(`dash: the channel list re-sorted under the cursor: ${before} -> ${after}`);
+    }
+    // A fresh open does hoist the chosen ones, which is what makes a saved
+    // selection readable.
+    app.resetChanOrder();
+    const reopened = order(dashOptField("chans", item));
+    if (!reopened.startsWith("out/1")) {
+      fail(`dash: reopening should list the chosen first, got ${reopened}`);
+    }
+    app.resetChanOrder();
+  }
 }
 
 {

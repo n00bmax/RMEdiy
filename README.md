@@ -73,10 +73,13 @@ strip shows the handful it really has instead of a page of disabled boxes.
 
 ![A channel's EQ, dynamics and room EQ](./docs/img/console-channel.png)
 
-**A dashboard you lay out yourself.** Pick the panels; the layout goes in
-the URL as well as in the browser, so `?panels=scope,faces&embed=1` is a
-Home Assistant Webpage card showing the real meters at 60 fps rather than
-entity states crawling through the recorder.
+**Dashboards you lay out yourself.** Keep as many as you want, each built
+from meter walls, the surround scope, EQ curves and the rest. A meter wall is
+told which channels to show and in what order, so a page can watch one AV
+receiver's eight surround returns and nothing else. Copy embed link puts the
+whole dashboard in a URL with the chrome dropped, which is a Home Assistant
+Webpage card showing the real meters at 60 fps rather than entity states
+crawling through the recorder.
 
 ![The dash](./docs/img/console-dash.png)
 
@@ -270,10 +273,15 @@ through banks and only meters the visible one.
 - **EQ** — the ADI-2's bands, with the real frequency and gain scaling.
 - **OSC** — send arbitrary OSC or SysEx and watch the feed, with a diagnostics
   ring that tags what RMEdiy made of each inbound address.
-- **Dash** — a page you lay out yourself, from the main out meter, the signal
-  wall, the surround scope and the surround faces. The layout is in the URL, so
-  `?panels=scope,faces&embed=1` is a Home Assistant Webpage card showing the
-  real meters at 60 fps instead of entity states.
+- **Dash** — a layout editor, and as many named dashboards as you want. Add
+  meter walls, the surround scope, the surround faces, an EQ curve, the ADI-2
+  status or a note; set each card's width; and tell a meter wall *which*
+  channels to show and in what order, from a tick list of everything the device
+  reports. So a dashboard can watch one AV receiver's eight surround returns
+  with the scope beside them and nothing else. Copy link carries the whole
+  dashboard; the embed form drops the header and tabs, which is what a Home
+  Assistant Webpage card points at — the real meters at 60 fps instead of
+  entity states.
 - **Device** — the device rail, discovery and per-device state: control room,
   monitoring assignments, groups, reverb and echo, snapshots and DURec.
 - **Setup** — edit `config.yaml`, pick MIDI ports by name, re-run detection.

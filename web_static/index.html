@@ -393,28 +393,39 @@
       <!-- Dash: a layout the user builds ------------------------------- -->
       <section id="dash" class="view">
         <div class="toolbar" id="dash-toolbar">
-          <button class="chip" id="dash-edit">Choose panels</button>
-          <span class="hint" id="dash-note"></span>
+          <div class="segmented" id="dash-boards"></div>
+          <button class="chip" id="dash-new" title="New dashboard">+ New</button>
+          <button class="chip" id="dash-rename">Rename</button>
+          <button class="chip" id="dash-duplicate">Duplicate</button>
+          <button class="chip danger" id="dash-delete">Delete</button>
           <span class="spacer"></span>
+          <span class="hint" id="dash-note"></span>
+          <button class="chip" id="dash-add">+ Add element</button>
+          <button class="chip" id="dash-edit">Edit layout</button>
           <button class="chip" id="dash-copy-link">Copy link</button>
+          <button class="chip" id="dash-copy-embed" title="A link with the header and tabs dropped, for a Home Assistant webpage card">Copy embed link</button>
         </div>
         <div id="dash-grid" class="dash-grid"></div>
       </section>
 
-      <dialog id="dash-settings" class="sheet">
+      <dialog id="dash-palette-sheet" class="sheet">
         <form method="dialog">
-          <header><h2>Panels</h2><button class="chip" value="close">Close</button></header>
+          <header><h2>Add an element</h2><button class="chip" value="close">Close</button></header>
           <p class="hint">
-            Tick what this page should show. The order follows the list. The layout is
-            kept in this browser, and the link carries it, so a dashboard can be opened
-            anywhere &mdash; or embedded, with <code>?embed=1</code> to drop the header
-            and tabs. That is the one to point a Home Assistant webpage card at.
+            Pick what to put on this dashboard. A meter wall asks which meters to
+            show, so you can build a page for one job &mdash; an AV receiver's eight
+            surround returns beside the scope, say &mdash; rather than the whole desk.
+            Dashboards are kept in this browser; Copy link carries one to another.
           </p>
-          <div id="dash-picker" class="dash-picker"></div>
-          <footer>
-            <button class="chip" id="dash-reset" type="button">Reset</button>
-            <button class="primary" value="close">Done</button>
-          </footer>
+          <div id="dash-palette" class="dash-palette"></div>
+        </form>
+      </dialog>
+
+      <dialog id="dash-card-settings" class="sheet">
+        <form method="dialog">
+          <header><h2 id="dash-card-title">Element</h2><button class="chip" value="close">Close</button></header>
+          <div id="dash-card-body"></div>
+          <footer><button class="primary" value="close">Done</button></footer>
         </form>
       </dialog>
 

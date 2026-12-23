@@ -392,6 +392,52 @@ desk with 196 channels most blocks would otherwise be a heading over
 nothing - an ADAT return has no 48 V switch - so what is on screen is what
 the channel actually has.
 
+**A tick list of four panels is not a dashboard.** The first dash was a
+fixed registry and a checkbox each, which answers "show me the standard
+page" and nothing else. What a desk needs is a page per job - one watching
+an AV receiver's eight surround returns with the scope beside them, another
+watching two main outputs - so a dashboard is now a *named* layout, there
+are as many as the user wants, an element is *placed* rather than enabled,
+and an element that shows meters is told which meters.
+
+An item is `{t, w, h, o}` - type, span, height, options - with short keys
+because the whole layout travels in a URL. `h` is kept only so an old link
+still parses: the height buttons were removed after measuring what they did,
+which was reserve blank space. The meter painters size themselves from the
+channel count and the column count, so a taller card is padding, not more
+meter; columns is the control that changes it. A control that only pads is
+worse than no control.
+
+Three traps, all found by driving it rather than reading it.
+
+**The channel picker re-sorted under the cursor.** Chosen channels are
+hoisted to the top so a saved selection is readable, and the first version
+re-ran that sort on every tick. So clicking the first box moved it to the
+top and slid everything else down, and the second of eight clicks landed on
+whatever had arrived under the pointer. Picking eight channels in a row was
+not possible, and the list appeared to jump at random. The order is now
+frozen for as long as the sheet is open and only the numbers move.
+`tools/settings-check.mjs` clicks by *position* each time, the way a person
+does, so a list that re-sorts fails it.
+
+**Two places set edit mode and could disagree.** Adding an element turns the
+mode on, which is right - the new card's options should be one click away -
+but it did so without moving the button, so the next click on "Edit layout"
+turned the mode off while the label still said to turn it on. `setDashEdit`
+is the single writer.
+
+**The span table lied.** `data-span` 1, 2 and 3 mapped onto 2, 3 and 6 of the
+six columns, which was invisible while the spans were hard-coded per widget
+and became nonsense the moment a user could press "wider": each press moved
+a different amount and three presses hit the wall. Span is now the column
+count itself, 1 to 6.
+
+The link carries the board rather than its id, because an id means nothing
+in another browser - a shared page that silently opened as the reader's own
+layout would be worse than no link. A link also wins over local storage at
+boot and then stops winning: `saveDash` strips the query, or the next reload
+reads it again and throws the edit away.
+
 **A meter is not an entity, and the dash exists partly to say so.** Driving
 meters as Home Assistant entities puts every update through the state machine
 and the recorder; at the 20 Hz TotalMix really sends that is 20 rows a second

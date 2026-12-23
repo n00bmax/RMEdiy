@@ -910,12 +910,8 @@ are in AGENTS.md if you want the numbers.
 - **OSC** — arbitrary OSC and SysEx, with a feed of what was sent and a
   diagnostics ring tagging what RMEdiy made of each inbound address. Anything
   tagged `unmatched` is an address this build ignores.
-- **Dash** — a page you choose the contents of: main out, the signal wall, the
-  surround scope and the surround meter faces, in any combination. The layout
-  is in the URL as well as in `localStorage`, so `?panels=scope,faces` picks the
-  contents and `?embed=1` drops the header and the tabs - which is what makes it
-  usable as a Home Assistant Webpage card. Use **Copy link** to get the URL with
-  your layout already in it.
+- **Dash** — a layout editor, and as many named dashboards as you want. See
+  [Dashboards](#dashboards-build-a-page-per-job) below.
 - **Device** — the device rail and per-device state. For a TotalMix host that is
   the control room (dim, mono, speaker B, talkback and the rest), the monitoring
   assignments, the global mute and solo, the four fader/mute/solo groups, the
@@ -927,6 +923,57 @@ are in AGENTS.md if you want the numbers.
 The console keeps one websocket open for state and uses REST for control, so a
 dropped socket costs live updates but never control. The API key is remembered in
 the browser's local storage.
+
+## Dashboards: build a page per job
+
+The **Dash** tab is a layout editor, not a fixed page. You can keep several
+named dashboards and switch between them from the toolbar — one watching an
+AV receiver's eight surround returns with the scope beside them, another
+watching the two main outputs, a third with nothing but an EQ curve.
+
+**New**, **Rename**, **Duplicate** and **Delete** manage the dashboards
+themselves. **Add element** puts something on the current one:
+
+| Element | What it shows |
+| --- | --- |
+| Meter wall | the channels you pick, in the order you pick them |
+| Signal wall | whatever is above the floor, or one bus |
+| Main Out | the main output pair |
+| Surround scope | the radial outline |
+| Surround meters | the surround bed as meter faces |
+| EQ curve | one channel's EQ |
+| ADI-2 status | volume, source, sample rate, meter colour |
+| Note | a heading and a line of text |
+
+**Edit layout** turns on each card's controls: narrower, wider, move earlier,
+move later, remove, and **Options**. Options is where a meter wall is told
+*which* meters — a filter box over a tick list of every channel the device
+reports, numbered in the order they will be drawn, plus the meter face and the
+column count for that card alone.
+
+There is no height control, deliberately. The meter painters size themselves
+from the channel count and the column count, so a taller card was blank space
+rather than more meter. Set the columns instead.
+
+Dashboards live in this browser under `localStorage` key `rmediy.dashboards`,
+because they are display choices — two people watching the same RMEdiy should
+be able to build different pages. An existing single-page layout under the old
+`rmediy.dash` key is migrated on first load.
+
+**Copy link** puts the whole dashboard in the URL, so you can open it on
+another machine or send it to someone. **Copy embed link** is the same with
+`embed=1`, which drops the header and the tabs; that is the one to point a Home
+Assistant Webpage card at. The link carries the layout itself rather than a
+reference to it, because a dashboard id means nothing in somebody else's
+browser.
+
+A link wins over what is saved locally, so a shared dashboard opens as the
+sender built it. The moment you change anything, the link's query is dropped
+from the address bar — otherwise the next reload would read it again and throw
+away the edit.
+
+The older `?panels=scope,faces` form still works and loads as a single
+dashboard.
 
 ## REST API
 
@@ -1101,10 +1148,12 @@ url: http://10.0.0.50:3333/?panels=scope,faces&embed=1#dash
 aspect_ratio: 75%
 ```
 
-`panels` chooses the contents - any of `main`, `signal`, `scope`, `faces` -
-and `embed=1` drops the header and the tab bar so the card shows meters
-rather than chrome. Build the layout on the Dash page and use **Copy link**;
-it gives you the URL with the panels already in it.
+Build the page you want on the **Dash** tab and press **Copy embed link**;
+that gives you the URL with your whole dashboard in it, `embed=1` already set
+so the card shows meters rather than chrome. The short `?panels=` form above
+still works for the four original panels, but it cannot carry a meter wall's
+channel list, so a card showing specific channels has to come from Copy embed
+link. See [Dashboards](#dashboards-build-a-page-per-job).
 
 Which URL to use depends on how you reach Home Assistant, and the two cases
 need different things.
