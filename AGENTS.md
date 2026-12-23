@@ -406,6 +406,7 @@ node tools/soak-check.mjs         # 4000 frames, nothing accumulates
 node tools/mixer-check.mjs        # the submix highlight means something
 powershell -File tools/install.ps1  # install or update as a logon app
 ./tools/export-signalrgb.sh         # regenerate the standalone plugin repo
+node tools/shoot-console.mjs --scale 1 --out docs/img   # README screenshots
 go build -o .tmp/rmediy.exe .
 python -m compileall home_assistant_rmediy
 ```
@@ -837,6 +838,23 @@ controls changes `meterOpts` or `state`, that choosing a Response preset both
 applies all five numbers and survives the `syncOptForm()` rewrite that follows
 it, that the settings reach `localStorage`, and that Reset restores the
 defaults.
+
+**Screenshots are captured, not taken by hand.** `tools/shoot-console.mjs`
+drives Chrome over the DevTools protocol. Chrome's own `--screenshot` flag is
+not enough: it photographs the viewport of a URL, and the meter face is
+`state.meterStyle`, held in memory rather than in `localStorage`, so the VU
+and Dorrough walls cannot be reached by URL at all - the button has to be
+clicked. Views are addressable as `#mixer`, `#surround` and so on, which also
+means a reload stays where you were; note that navigating to a hash scrolls
+that element into position, so the tool resets the scroll or every picture
+loses its header.
+
+Two things the screenshots found that no harness had: every mixer strip was
+ellipsising its own name to make room for an index chip printing the number
+the name already ended in, and the overview's two columns were stretched to
+equal height, leaving Main Out as a mostly empty box about 500px taller than
+its contents. Both had been on screen for a long time. A picture is a cheap
+test of things no assertion is watching.
 
 **Run the console smoke test after touching `web_static/app.js`.** `node --check`
 proves the file parses and nothing more. An edit that updated four call sites

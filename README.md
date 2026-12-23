@@ -17,7 +17,50 @@ LEDs from a region of your screen or from SignalRGB's lighting.
 Still experimental, but the OSC, meter, discovery and auth paths have all been
 exercised end to end against real hardware: an ADI-2 Pro and a Fireface UFX+.
 
-![](./static/example.png)
+![The RMEdiy console](./docs/img/console-overview.png)
+
+The device rail across the top is every piece of hardware RMEdiy has found: an
+ADI-2 Pro over MIDI, a Fireface UFX+ over OSC, and an ADI-6432 reached over
+MIDI embedded in the MADI stream.
+
+### More of the console
+
+<details>
+<summary>Mixer, submixes, meter faces and the surround scope</summary>
+
+**The mixer is TotalMix's three rows** — hardware in, software playback,
+hardware out — each scrolling sideways rather than wrapping, with one shared
+scale per row instead of the same ruler printed on every strip.
+
+![The mixer](./docs/img/console-mixer.png)
+
+**Click an output to see what feeds it.** The chosen output is marked in a
+different colour from the sources lit behind it, so the submix cannot be
+confused with the channels feeding it, and an output the matrix never names as
+a destination is not clickable at all. Here the Subwoofer bus is selected and
+only the sends that are genuinely open are lit — a fader parked at the bottom
+of its travel counts as closed.
+
+![A submix selected](./docs/img/console-submix.png)
+
+**Three meter faces**, each with its own ballistics and all of them driven by
+the same settings for floor, 0 VU reference and peak hold. Digital ladders,
+true VU with the authentic 300 ms integration, and a Dorrough showing average
+and peak together — the gap between the two being the entire point of that
+display.
+
+![VU meters](./docs/img/console-meters-vu.png)
+
+![Dorrough meters](./docs/img/console-meters-dorrough.png)
+
+**The surround view** plots the speakers on a scope with the outline
+interpolated over angle, so it is star-shaped about the centre by construction
+and cannot knot however lopsided the mix is. The LFE carries a band rather
+than a full-range mix, so it gets its own display trim.
+
+![The surround scope](./docs/img/console-surround.png)
+
+</details>
 
 ## What it does
 
