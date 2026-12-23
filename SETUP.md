@@ -725,6 +725,119 @@ In order of how often it is the answer:
    is around a millisecond, the renderer is not the constraint and no amount
    of CPU will change it.
 
+## Adding an ADI-8 QS to a MADI rig
+
+Everything below is from RME's own manuals: the ADI-8 QS guide (version 1.6,
+chapters 9.5-9.8 and 12.3) and the ADI-6432 guide (version 1.7, chapters
+12.1 and 13.4). Where something is deduced rather than stated, it says so.
+
+### The one thing that decides the cabling
+
+**The ADI-8 QS passes MADI through. The ADI-6432 does not.**
+
+With the optional I64 MADI Card the ADI-8 QS has a *through input*: it takes
+64 channels in, replaces one block of eight with its own converters, and
+sends all 64 out again. That is what lets several of them sit in series -
+RME allow up to eight, and "all 64 combined channels are available at the
+last device's output".
+
+The ADI-6432 is a converter, not a repeater. Its MADI output carries its 32
+AES inputs; whatever arrived at its MADI input left through the AES outputs
+and does not come back. So you cannot put an ADI-6432 in the middle of a
+chain of ADI-8 QS and expect the chain to survive it.
+
+The second half of the same point matters just as much, and the ADI-6432
+manual is blunt about it: *"The MIDI input signal will never be transferred
+directly from MADI to MADI."* Anything downstream of the 6432 on the MADI
+line is unreachable for remote control, because its replies cannot get back.
+
+### The cabling for a UFX+, an ADI-6432 and an ADI-8 QS
+
+MADI is point to point and one direction per cable, so three units is a
+ring, not a line. Put the ADI-8 QS on the leg that returns to the UFX+:
+
+```
+UFX+ MADI OUT ───────────► ADI-6432 MADI IN     (TotalMix out to 32 AES outputs)
+ADI-6432 MADI OUT ───────► ADI-8 QS MADI IN     (the 6432's 32 AES inputs)
+ADI-8 QS MADI OUT ───────► UFX+ MADI IN         (the same 64, with 8 replaced)
+```
+
+The UFX+ then records the 6432's AES inputs *and* the ADI-8 QS's eight
+analog inputs, and the ADI-8 QS is the last unit before the UFX+, so its
+remote control works.
+
+The cost is the point of the design and is worth being clear about: the
+ADI-8 QS **replaces** its eight channels rather than adding them. Eight of
+the 6432's AES inputs do not reach the UFX+. Pick the block you are not
+using - see the ID table below.
+
+Turning the ring the other way round, with the ADI-8 QS between the UFX+ and
+the 6432, gives you the opposite: its DA converters play from TotalMix, but
+its AD lands on the 6432's AES outputs instead of going back to the UFX+,
+and it drops off the remote-control map entirely. If you want both
+directions, the ADI-6432 manual's AES Inserter (chapter 13.4) is the answer:
+loop that block of the 6432's AES outputs back into its AES inputs with
+ordinary XLR cables.
+
+### ID is the channel block, and it is not just an address
+
+On every other RME unit the ID only separates one device from another for
+remote control. With the I64 card fitted it also decides which eight MADI
+channels the unit occupies:
+
+| ID | channels | ID | channels |
+| --- | --- | --- | --- |
+| 1 | 1-8 | 5 | 33-40 |
+| 2 | 9-16 | 6 | 41-48 |
+| 3 | 17-24 | 7 | 49-56 |
+| 4 | 25-32 | 8 | 57-64 |
+
+**Avoid ID 7 unless you have tested it.** Channels 49-56 include channel 56,
+and channel 56's user bit is where both the ADI-6432 and the ADI-8 QS carry
+MIDI inside MADI (channel 28 in 96k frame mode). Neither manual says what
+happens to that user bit when the ADI-8 QS replaces the block, so whether ID
+7 disturbs remote control is **unverified** - this is deduced from the two
+manuals agreeing on the channel, not stated by either. ID 8 avoids the
+question.
+
+With several ADI-8 QS, **Auto ID** does the assignment: set it to On at the
+first device in the chain and the rest become slaves with consecutive IDs.
+
+### Three settings people miss
+
+**Delay Compensation has to be switched on in every unit, by hand.** Each
+ADI-8 QS's MADI I/O costs 3 samples, 6 at Double Speed and 12 at Quad, so
+without it the earlier units in a chain arrive late. The manual's own
+warning: *"Delay Compensation has to be activated manually in each unit!"*
+
+**Channel format follows the input.** The I64 card defaults to 56-channel
+and switches to 64 as soon as it sees a 64-channel input or is set to ID 8.
+96k frame also follows the input automatically and cannot be forced, so the
+card is not a 48k/96k converter.
+
+**There are fewer slots at high rates.** At Double Speed no more than four
+ADI-8 QS can run in series, at Quad Speed no more than two.
+
+### Clock
+
+One master, everything else following the stream. The usual arrangement here
+is the UFX+ as master, the ADI-6432 set to MADI in its clock section, and
+the ADI-8 QS taking its clock from the MADI input (Clock section, OPTN -
+the manual notes the MADI input "will operate as an optional clock source
+... as well as a through input"). RME do not name a recommended master for a
+mixed chain, so this follows the general rule that the unit feeding the ring
+holds the clock.
+
+### What RMEdiy does with it
+
+Nothing needs configuring. The ADI-8 QS is model `0x65` in `madiModels` and
+the startup pass broadcasts to every model from `0x60` to `0x6F`, so once the
+unit is on the MADI line with its remote set to MADI it turns up on the Rig
+tab by itself. Its parameter dump is **not** decoded the way the ADI-6432's
+is - `madi_6432.go` only covers `0x63` - so it shows as raw index/value
+pairs until somebody writes the ADI-8 QS's table from chapter 16 of its
+manual.
+
 ## A worked example
 
 This is the rig RMEdiy is developed against, given as a concrete case rather

@@ -63,6 +63,7 @@ const SHOTS = [
     })()`,
   },
   { file: "console-surround.png", view: "surround", opts: {}, w: 1600, h: 900 },
+  { file: "console-rig.png", view: "rig", opts: {}, w: 1600, h: 1500 },
   { file: "console-surround-patch.png", view: "surround", opts: {}, w: 1600, h: 900,
     action: `(() => {
       const b = document.querySelector("#surround-patch-open");

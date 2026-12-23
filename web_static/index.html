@@ -26,6 +26,7 @@
         <button class="tab" role="tab" data-view="eq">EQ</button>
         <button class="tab" role="tab" data-view="osc">OSC</button>
         <button class="tab" role="tab" data-view="dash">Dash</button>
+        <button class="tab" role="tab" data-view="rig">Rig</button>
         <button class="tab" role="tab" data-view="device" hidden>Device</button>
         <button class="tab" role="tab" data-view="setup">Setup</button>
       </nav>
@@ -428,6 +429,17 @@
           <footer><button class="primary" value="close">Done</button></footer>
         </form>
       </dialog>
+
+      <!-- Rig: what is plugged into what, and what each unit reports ---- -->
+      <section id="rig" class="view">
+        <div class="toolbar">
+          <span class="hint" id="rig-hint"></span>
+          <span class="spacer"></span>
+          <button class="chip" id="rig-face">Rear panels</button>
+          <button class="chip" id="rig-rescan">Rescan MADI</button>
+        </div>
+        <div id="rig-chain"></div>
+      </section>
 
       <section id="device" class="view">
         <div class="toolbar">

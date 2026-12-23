@@ -132,6 +132,9 @@ const state = {
   signalBus: "active",
   submix: null,
   deviceId: null,
+  // Rig view: the last MADI scan, and which side of the units to show.
+  madi: null,
+  rigFace: "front",
   signalFloor: -80,
   sends: [],
   mainDestination: undefined,
@@ -6047,6 +6050,276 @@ setInterval(() => {
   if (++deviceTick % 10 === 0) loadDevices();
 }, 1000);
 
+/* ----------------------------------------------------------------- rig
+
+The Rig view answers one question the rest of the console does not: what is
+plugged into what, and is that link actually carrying anything.
+
+Nothing here is configured. The topology is read off the hardware. A MADI
+converter reports the MIDI port it answered on - "UFX+ Midi Port 3" - and
+that port belongs to an interface RMEdiy already knows about, so the MADI
+cable must run between those two units. That is the same reasoning a person
+does looking at the back of the rack, and it is the only evidence there is:
+MADI itself carries no "who is at the other end".
+
+The photographs are RME's own press shots. They are shown only when the
+model is one of the three they are of, because an ADI-2 Pro and an ADI-2/4
+Pro SE are different units and a confident picture of the wrong one is
+worse than no picture.
+*/
+
+const RIG_PHOTOS = [
+  { test: /6432/, slug: "adi6432", of: "ADI-6432" },
+  { test: /ufx\+/, slug: "ufx", of: "Fireface UFX+" },
+  { test: /adi-?2 pro(?! se)/, slug: "adi2", of: "ADI-2 Pro FS Black Edition" },
+];
+
+function rigPhoto(device) {
+  const name = `${device.model || ""} ${device.name || ""}`.toLowerCase();
+  if (/adi-?2\/4/.test(name)) return null;      // the SE is a different unit
+  return RIG_PHOTOS.find((p) => p.test.test(name)) || null;
+}
+
+/* The interface a MADI converter is hanging off, found by the MIDI port it
+ * answered on. "UFX+ Midi Port 3" names the UFX+; matching on the leading
+ * word of the port against the device's own name is what ties them. */
+function rigCarrier(portName, devices) {
+  const port = (portName || "").toLowerCase();
+  if (!port) return null;
+  return devices.find((d) => {
+    if (d.kind === "madi") return false;
+    const words = `${d.model || ""} ${d.name || ""}`.toLowerCase()
+      .split(/[^a-z0-9+]+/).filter((w) => w.length >= 3);
+    return words.some((w) => port.includes(w));
+  }) || null;
+}
+
+/* gomidi appends the port index to every name, so the UFX+'s third port
+ * arrives as "UFX+ Midi Port 3 2". discovery.go strips it before comparing
+ * names; printing it unstripped just looks like a typo. */
+function rigPortName(name) {
+  return String(name || "").replace(/\s+\d+$/, "");
+}
+
+function rigPill(label, value, tone) {
+  const el = document.createElement("span");
+  el.className = "rig-pill";
+  if (tone) el.dataset.tone = tone;
+  el.innerHTML = `<b>${esc(label)}</b>${esc(String(value))}`;
+  return el;
+}
+
+/* One row of the ADI-6432's front panel: 32 lamps, as the unit reports them.
+ * Labelled every 8 so a lit one can be counted without counting. */
+function rigLamps(label, flags, tone) {
+  const row = document.createElement("div");
+  row.className = "rig-lamps";
+  const name = document.createElement("span");
+  name.className = "rig-lamps-name";
+  name.textContent = label;
+  row.append(name);
+  const strip = document.createElement("div");
+  strip.className = "rig-lamp-strip";
+  (flags || []).forEach((on, i) => {
+    const lamp = document.createElement("i");
+    if (on) lamp.dataset.on = "1";
+    if (tone) lamp.dataset.tone = tone;
+    lamp.title = `${label} ${i + 1}`;
+    strip.append(lamp);
+  });
+  row.append(strip);
+  const count = document.createElement("span");
+  count.className = "rig-lamps-count";
+  const lit = (flags || []).filter(Boolean).length;
+  count.textContent = lit ? `${lit}` : "--";
+  row.append(count);
+  return row;
+}
+
+function rigStatePills(device, madi) {
+  const out = [];
+  if (device.kind === "madi" && madi && madi.state) {
+    const s = madi.state;
+    out.push(rigPill("in", s.active_input, s.madi_lock ? "ok" : "bad"));
+    out.push(rigPill("lock", s.madi_lock ? "yes" : "no", s.madi_lock ? "ok" : "bad"));
+    out.push(rigPill("sync", s.madi_sync ? "yes" : "no", s.madi_sync ? "ok" : "warn"));
+    out.push(rigPill("format", `${s.madi_format} ${s.madi_frame}`));
+    out.push(rigPill("clock", s.clock_source));
+    out.push(rigPill("rate", s.clock_range));
+    out.push(rigPill("remote", s.midi_remote, s.midi_remote === "Off" ? "warn" : "ok"));
+    if (s.redundancy) out.push(rigPill("redundancy", "active", "warn"));
+    if (s.lock_keys) out.push(rigPill("keys", "locked", "warn"));
+    return out;
+  }
+  if (device.kind === "totalmix") {
+    const tm = state.status?.totalmix;
+    // No status frame yet is not the same as a mixer that has gone away.
+    if (!tm) out.push(rigPill("osc", "waiting", "warn"));
+    else out.push(rigPill("osc", tm.online ? "online" : "offline", tm.online ? "ok" : "bad"));
+    if (!tm) return out;
+    if (tm.mode) out.push(rigPill("mode", tm.mode));
+    if (tm.channels) out.push(rigPill("channels", tm.channels));
+    return out;
+  }
+  if (device.kind === "adi2") {
+    const adi = state.status?.adi;
+    if (!adi) { out.push(rigPill("midi", "waiting", "warn")); return out; }
+    out.push(rigPill("midi", adi.status_loaded ? "answering" : "silent",
+      adi.status_loaded ? "ok" : "bad"));
+    if (adi.midi_port_in !== undefined) {
+      out.push(rigPill("ports", `in ${adi.midi_port_in} / out ${adi.midi_port_out}`));
+    }
+    return out;
+  }
+  out.push(rigPill("status", device.status || "--", device.online ? "ok" : "bad"));
+  return out;
+}
+
+function rigDeviceCard(device, madi) {
+  const card = document.createElement("article");
+  card.className = "rig-node";
+  card.dataset.online = device.online ? "1" : "0";
+
+  const head = document.createElement("header");
+  head.innerHTML = `<h3>${esc(device.name || device.model || "device")}</h3>` +
+    `<span class="hint">${esc(device.transport || device.kind || "")}</span>`;
+  card.append(head);
+
+  const photo = rigPhoto(device);
+  const shot = document.createElement("div");
+  shot.className = "rig-shot";
+  if (photo) {
+    const img = document.createElement("img");
+    img.src = `/img/${photo.slug}-${state.rigFace}.png`;
+    img.alt = `${photo.of}, ${state.rigFace} panel`;
+    img.title = `RME press photograph of the ${photo.of}`;
+    img.loading = "lazy";
+    shot.append(img);
+  } else {
+    shot.dataset.empty = "1";
+    shot.textContent = "no photograph for this model";
+  }
+  card.append(shot);
+
+  const pills = document.createElement("div");
+  pills.className = "rig-pills";
+  for (const p of rigStatePills(device, madi)) pills.append(p);
+  card.append(pills);
+
+  // The ADI-6432 reports its whole front panel, so draw it.
+  if (device.kind === "madi" && madi?.state) {
+    const s = madi.state;
+    const panel = document.createElement("div");
+    panel.className = "rig-panel";
+    panel.append(rigLamps("MADI audio", s.madi_audio, "audio"));
+    panel.append(rigLamps("AES lock", s.aes_lock, "lock"));
+    panel.append(rigLamps("AES sync", s.aes_sync, "lock"));
+    panel.append(rigLamps("AES audio", s.aes_audio, "audio"));
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = "MADI audio is one lamp per stereo pair, so 32 lamps is "
+      + "64 channels. The AES rows are one lamp per port, each also a pair.";
+    panel.append(note);
+    card.append(panel);
+  }
+  return card;
+}
+
+function rigLink(label, detail, tone) {
+  const link = document.createElement("div");
+  link.className = "rig-link";
+  if (tone) link.dataset.tone = tone;
+  link.innerHTML = `<span class="rig-link-line"></span>` +
+    `<span class="rig-link-label"><b>${esc(label)}</b>` +
+    `${detail ? esc(detail) : ""}</span>` +
+    `<span class="rig-link-line"></span>`;
+  return link;
+}
+
+function rigAgo(iso) {
+  if (!iso) return "never";
+  const secs = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  return secs < 90 ? `${Math.round(secs)}s ago` : `${Math.round(secs / 60)}m ago`;
+}
+
+function renderRig() {
+  const host = $("#rig-chain");
+  if (!host) return;
+  const devices = state.devices || [];
+  const scans = state.madi?.devices || [];
+  // The registry's id for a MADI device is madi-<model>-<device>, decimal,
+  // which is exactly what the scan record carries.
+  const scanFor = (d) => scans.find((m) => `madi-${m.model_id}-${m.device_id}` === d.id) || null;
+
+  host.replaceChildren();
+  if (!devices.length) {
+    host.innerHTML = `<p class="hint">No devices yet. RMEdiy looks for them at startup.</p>`;
+    return;
+  }
+
+  const converters = devices.filter((d) => d.kind === "madi");
+  const direct = devices.filter((d) => d.kind !== "madi");
+  const carrier = new Map();
+  for (const c of converters) {
+    const scan = scanFor(c);
+    carrier.set(c, scan ? rigCarrier(scan.port_name, devices) : null);
+  }
+
+  const hostCard = document.createElement("article");
+  hostCard.className = "rig-node rig-node--host";
+  hostCard.innerHTML = `<header><h3>Host</h3><span class="hint">`
+    + `${esc(location.hostname || "this machine")}</span></header>`
+    + `<div class="rig-shot" data-empty="1">the RME driver, TotalMix and RMEdiy</div>`;
+  host.append(hostCard);
+
+  for (const device of direct) {
+    const branch = document.createElement("div");
+    branch.className = "rig-branch";
+    branch.append(rigLink("USB", device.kind === "adi2" ? "MIDI SysEx" : "OSC over UDP",
+      device.online ? "live" : "dead"));
+    branch.append(rigDeviceCard(device, null));
+    for (const conv of converters) {
+      if (carrier.get(conv) !== device) continue;
+      const scan = scanFor(conv);
+      const s = scan?.state;
+      branch.append(rigLink("MADI",
+        s ? `${s.active_input.toLowerCase()} \u00b7 MIDI on the channel 56 user bit \u00b7 ${rigPortName(scan.port_name)}`
+          : rigPortName(scan?.port_name),
+        s?.madi_lock ? "live" : "dead"));
+      branch.append(rigDeviceCard(conv, scan));
+    }
+    host.append(branch);
+  }
+
+  // A converter whose carrier could not be worked out still belongs here;
+  // saying "somewhere on this MIDI port" is better than leaving it out.
+  for (const conv of converters) {
+    if (carrier.get(conv)) continue;
+    const scan = scanFor(conv);
+    const branch = document.createElement("div");
+    branch.className = "rig-branch";
+    branch.append(rigLink("MIDI", rigPortName(scan?.port_name) || "unknown port", "live"));
+    branch.append(rigDeviceCard(conv, scan));
+    host.append(branch);
+  }
+
+  const hint = $("#rig-hint");
+  if (hint) {
+    hint.textContent = `${devices.length} device${devices.length === 1 ? "" : "s"}`
+      + (state.madi?.scanned_at ? ` // MADI scanned ${rigAgo(state.madi.scanned_at)}` : "");
+  }
+}
+
+async function loadRig() {
+  // Both, and not just the scan. The rail is populated by whatever else
+  // happened to run first, so opening the Rig view straight after a reload
+  // found state.devices empty and drew "no devices" over a working rig.
+  const jobs = [request("/api/midi/madi").then((m) => { state.madi = m; })];
+  if (!(state.devices || []).length) jobs.push(loadDevices());
+  await Promise.allSettled(jobs);
+  renderRig();
+}
+
 /* ------------------------------------------------------------- wiring */
 
 /* A view is addressable as #mixer, #surround and so on. Without this a
@@ -6073,10 +6346,40 @@ function switchView(view) {
   if (view === "device") renderDevice();
   if (view === "dash") { invalidateWidths(); buildDash(); }
   if (view === "osc") renderControls();
+  if (view === "rig") loadRig();
 }
 
 function wire() {
   for (const tab of $$(".tab")) tab.addEventListener("click", () => switchView(tab.dataset.view));
+
+  const rigFace = $("#rig-face");
+  if (rigFace) {
+    rigFace.addEventListener("click", () => {
+      state.rigFace = state.rigFace === "front" ? "back" : "front";
+      rigFace.textContent = state.rigFace === "front" ? "Rear panels" : "Front panels";
+      rigFace.classList.toggle("is-on", state.rigFace === "back");
+      renderRig();
+    });
+  }
+  const rigRescan = $("#rig-rescan");
+  if (rigRescan) {
+    rigRescan.addEventListener("click", async () => {
+      rigRescan.disabled = true;
+      rigRescan.textContent = "Scanning...";
+      try {
+        // The full sweep, which is what the button is for: it asks every
+        // device id rather than broadcasting, so it finds a unit whose
+        // MIDI Remote offset has been moved off the default.
+        state.madi = await request("/api/midi/madi/scan", { method: "POST" });
+        renderRig();
+      } catch (error) {
+        reportError("rig-rescan", error);
+      } finally {
+        rigRescan.disabled = false;
+        rigRescan.textContent = "Rescan MADI";
+      }
+    });
+  }
   window.addEventListener("hashchange", () => {
     const view = viewFromHash();
     if (view && view !== state.view) switchView(view);
