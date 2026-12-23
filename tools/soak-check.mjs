@@ -157,8 +157,20 @@ for (const [run, list] of byRun) {
   if (list.length < 3) continue;
   const early = list[1];
   const late = list[list.length - 1];
+  /* A ratio alone is not a measurement at this scale. A frame that costs
+   * 0.17 ms and later costs 0.28 ms is 1.7x "slower" and is noise - on a
+   * shared CI runner the scheduler moves it that far between samples, and
+   * the check failed on a commit that only touched Markdown. The absolute
+   * floor is what makes it mean something: a frame still under SLOW_MS is
+   * two orders of magnitude inside the 16.7 ms budget whatever the ratio
+   * did, and a real accumulation walks past it rather than wobbling.
+   *
+   * The retained-collection assertions below stay strict, because those
+   * are counts rather than times and they are what actually catches a
+   * leak. This one only catches work that grows with frame number. */
+  const SLOW_MS = 2;
   const ratio = late.msPerFrame / Math.max(early.msPerFrame, 1e-6);
-  if (ratio > 1.6) {
+  if (ratio > 1.6 && late.msPerFrame > SLOW_MS) {
     bad += 1;
     console.error(`\n  FAIL ${run}: frame cost grew ${ratio.toFixed(2)}x ` +
       `(${early.msPerFrame.toFixed(3)} -> ${late.msPerFrame.toFixed(3)} ms)`);
