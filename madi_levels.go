@@ -22,6 +22,7 @@ package main
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gitlab.com/gomidi/midi/v2"
@@ -149,17 +150,75 @@ func parseMADILevels(msg []byte) (model, device int, ad, da []int, ok bool) {
 // pollMADILevels asks one device for its meters on a ticker until stop closes.
 // It holds the port open for the life of the poll, because reopening it per
 // request costs more than the request does.
+/* A scan and the level poller cannot both hold a MIDI port.
+ *
+ * The poller opens its device's in and out port and keeps them for as long
+ * as the device is there, which is right for a 10 Hz poll - reopening a
+ * port per tick is expensive and loses replies. But a MIDI port on Windows
+ * admits one owner, so while the poller holds UFX+ Midi Port 3, a scan of
+ * that port opens nothing and hears nothing. The symptom was the ADI-6432
+ * dropping off the rig page: a full 29-second sweep came back "scanned 4
+ * ports; nothing answered", and the converter that had been answering all
+ * session looked unplugged.
+ *
+ * It is not a lock ordering problem, it is a handover. A scan announces
+ * that it wants the ports, every poller finishes its tick and closes, the
+ * scan runs, and the pollers reopen. madiScanWanted is what the poller
+ * checks between ticks, and the RWMutex is what makes the scan wait for
+ * them to actually let go rather than racing them to the port.
+ */
+var (
+	madiScanGate   sync.RWMutex
+	madiScanWanted atomic.Int32
+)
+
+// madiHoldPortsForScan takes the ports away from the level pollers. The
+// returned function gives them back; call it with defer.
+func madiHoldPortsForScan() func() {
+	madiScanWanted.Add(1)
+	madiScanGate.Lock()
+	return func() {
+		madiScanGate.Unlock()
+		madiScanWanted.Add(-1)
+	}
+}
+
 func pollMADILevels(dev MADIDevice, every time.Duration, stop <-chan struct{}) {
+	for {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		madiScanGate.RLock()
+		done := pollMADILevelsHolding(dev, every, stop)
+		madiScanGate.RUnlock()
+		if done {
+			return
+		}
+		// Out of the way long enough for the waiting scan to take the lock.
+		select {
+		case <-stop:
+			return
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+}
+
+// pollMADILevelsHolding polls until the device goes away, the caller stops,
+// or a scan asks for the port. It reports whether there is no point coming
+// back.
+func pollMADILevelsHolding(dev MADIDevice, every time.Duration, stop <-chan struct{}) bool {
 	in, err := midi.InPort(dev.InPort)
 	if err != nil {
 		klog.Warningf("MADI levels: cannot open %s in: %v", dev.PortName, err)
-		return
+		return true
 	}
 	defer in.Close()
 	out, err := midi.OutPort(dev.OutPort)
 	if err != nil {
 		klog.Warningf("MADI levels: cannot open %s out: %v", dev.PortName, err)
-		return
+		return true
 	}
 	defer out.Close()
 
@@ -189,7 +248,7 @@ func pollMADILevels(dev MADIDevice, every time.Duration, stop <-chan struct{}) {
 	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: 512})
 	if err != nil {
 		klog.Warningf("MADI levels: cannot listen on %s: %v", dev.PortName, err)
-		return
+		return true
 	}
 	defer listen()
 
@@ -200,13 +259,18 @@ func pollMADILevels(dev MADIDevice, every time.Duration, stop <-chan struct{}) {
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
 	for {
+		// A scan is waiting for this port. Close and let it have it; the
+		// outer loop reopens once the scan is done.
+		if madiScanWanted.Load() > 0 {
+			return false
+		}
 		if err := out.Send(query); err != nil {
 			klog.V(2).Infof("MADI levels: send failed on %s: %v", dev.PortName, err)
-			return
+			return true
 		}
 		select {
 		case <-stop:
-			return
+			return true
 		case <-ticker.C:
 		}
 	}

@@ -2170,14 +2170,15 @@ body[data-embed="1"] main { padding: 8px; }
   /* Readings on the left, photograph on the right. The readings are the
      thing you check, and the photograph is 860px of picture: with the
      column on the right the eye crossed the whole panel to reach it. */
-  grid-template-columns: minmax(240px, 420px) minmax(0, var(--rig-shot-w, 860px));
+  grid-template-columns: minmax(210px, 300px) minmax(0, var(--rig-shot-w, 860px));
   gap: 12px;
-  /* Stretch, not start. A rack photograph is 130px tall for the ADI-8 QS
-     and the readings beside it were 600, so the pair left a tall ragged
-     hole next to a short picture - which is what "wasted space" kept
-     meaning. Stretched, the photograph's panel fills the height and
-     centres the picture in it, so there is no hole to see. */
-  align-items: stretch;
+  /* Each panel is as tall as its own contents. Stretching them to match
+     only moves the empty space from one side to the other, which is what
+     the first two attempts did: the readings were 600px beside a 130px
+     photograph, then the photograph was 2U beside four rows. The fix was
+     making the readings short - one line each, two columns - not forcing
+     the two panels to agree about height. */
+  align-items: start;
 }
 .rig-node--info {
   order: -1;
@@ -2185,16 +2186,20 @@ body[data-embed="1"] main { padding: 8px; }
   display: flex; flex-direction: column; gap: 8px; min-width: 0;
   background: var(--panel-2);
 }
-.rig-node--info header { margin-bottom: 2px; }
+.rig-node--info header { margin-bottom: 0; }
+.rig-node--info .rig-facts { margin: 0; }
 /* One column of tiles in the side, not the auto-fill grid the full width
    wants - two 196px tiles will not fit 230px and the grid would overflow
    rather than wrap. */
 /* Two columns of one-line readings where the width allows, which halves
    the panel's height: 14 rows become 7. One column below about 400px. */
-.rig-node--info .rig-facts {
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  column-gap: 14px;
-}
+/* One column. Two were needed only because the panel was repeating the
+   header's chips as rows; with each reading appearing once there are four
+   to seven of them, which is a short list, and a single column keeps the
+   values aligned down one edge where they can be compared. Two columns
+   also had the left column's value butting against the right column's
+   label - "ADI-2 PRO MIDI PORTS" read as one row saying nothing. */
+.rig-node--info .rig-facts { grid-template-columns: 1fr; }
 .rig-node--info .rig-pills { margin: 0; }
 
 @media (max-width: 1100px) {
@@ -2202,12 +2207,13 @@ body[data-embed="1"] main { padding: 8px; }
   .rig-node--info .rig-facts {
     grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
   }
+  .rig-node--info .rig-fact { padding-right: 10px; }
 }
 
 /* The card is the photograph's width plus the side column and the gap.
    860 + 12 + 320 for one face; the two-face card keeps the 1678 its own
    rule sets for the pair of panels and adds the same column. */
-.rig-pair { width: min(100%, 1292px); }
+.rig-pair { width: min(100%, 1172px); }
 #rig-chain[data-faces="2"] .rig-pair { width: min(100%, 2110px); }
 .rig-pair:has(.rig-shot[data-faces="2"]) { --rig-shot-w: 1678px; }
 #rig-chain[data-faces="2"] .rig-pair { --rig-shot-w: 1678px; }
@@ -2246,9 +2252,11 @@ body[data-embed="1"] main { padding: 8px; }
 .rig-node--info .rig-fact dd {
   text-align: right;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Wrap rather than clip. "127.0.0.1:7001 <- :90..." and "93 known //
+     103 m..." are the two readings on the panel somebody would actually
+     go looking for, and both were the ones being cut off. A reading that
+     takes two lines is better than one you cannot read. */
+  overflow-wrap: anywhere;
 }
 
 /* The liveness chip rides in the header, which had empty space to spare. */

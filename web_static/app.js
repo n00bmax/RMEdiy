@@ -7387,20 +7387,43 @@ function adi8qsDigitalInLeds(s) {
  * says which - so rather than guess, this is always the inputs and the
  * tooltip says so.
  */
-const ADI8QS_METER = {
-  x0: 0.6774, dx: 0.010531,
-  // Top to bottom, with the dB each row stands for. The top row is the
-  // overload lamp, which is red on the hardware.
-  rows: [
-    { y: 0.3952, step: 7, tone: "red", label: "over" },
-    { y: 0.4526, step: 6, tone: "amber", label: "-1" },
-    { y: 0.5066, step: 5, tone: "green", label: "-3" },
-    { y: 0.5623, step: 4, tone: "green", label: "-6" },
-    { y: 0.6180, step: 3, tone: "green", label: "-12" },
-    { y: 0.6737, step: 2, tone: "green", label: "-30" },
-    { y: 0.7311, step: 1, tone: "green", label: "-60" },
-  ],
-};
+/* Both of the unit's meters: INPUT STATE on the left, OUTPUT STATE on the
+ * right. Eight columns of seven lamps each, and the scale printed beside
+ * them - OVR, -1, -3, -6, -12, -30, -60 - is exactly the eight-step ladder
+ * the level byte encodes. That is not a coincidence: the SysEx field and
+ * the front panel are the same meter, so this is the one display on any of
+ * these units that is reproduced rather than approximated.
+ *
+ * The first version drew one block from the AD levels. The block it had
+ * measured was the output meter, so the inputs were being drawn where the
+ * outputs belong and the input meter was left showing the photograph.
+ */
+const ADI8QS_METERS = [
+  {
+    side: "ad", x0: 0.2397, dx: 0.010484,
+    rows: [
+      { y: 0.3867, step: 7, tone: "red", label: "over" },
+      { y: 0.4492, step: 6, tone: "amber", label: "-1" },
+      { y: 0.5032, step: 5, tone: "green", label: "-3" },
+      { y: 0.5589, step: 4, tone: "green", label: "-6" },
+      { y: 0.6146, step: 3, tone: "green", label: "-12" },
+      { y: 0.6737, step: 2, tone: "green", label: "-30" },
+      { y: 0.7311, step: 1, tone: "green", label: "-60" },
+    ],
+  },
+  {
+    side: "da", x0: 0.6774, dx: 0.010531,
+    rows: [
+      { y: 0.3952, step: 7, tone: "red", label: "over" },
+      { y: 0.4526, step: 6, tone: "amber", label: "-1" },
+      { y: 0.5066, step: 5, tone: "green", label: "-3" },
+      { y: 0.5623, step: 4, tone: "green", label: "-6" },
+      { y: 0.6180, step: 3, tone: "green", label: "-12" },
+      { y: 0.6737, step: 2, tone: "green", label: "-30" },
+      { y: 0.7311, step: 1, tone: "green", label: "-60" },
+    ],
+  },
+];
 
 /* dB back to the step it came from. The server reports the lower edge of
  * each band, so this is exact rather than a nearest match - but it is
@@ -7418,19 +7441,24 @@ function adi8qsStep(db) {
   return 0;
 }
 
-function adi8qsMeterLeds() {
+function adi8qsMeterLeds(madi) {
+  // Keyed on the unit that is actually there, not on the ids this rig
+  // happens to use: a second ADI-8 QS answers on a different device id and
+  // would otherwise draw the first one's levels.
+  const model = madi?.model_id ?? 0x41;
+  const device = madi?.device_id ?? 0;
   const out = [];
-  const { x0, dx, rows } = ADI8QS_METER;
-  for (let ch = 0; ch < 8; ch++) {
-    const key = `madi/65/4/ad/${ch}`;
-    const values = meterValues(key);
-    const step = values.length ? adi8qsStep(Math.max(...values)) : 0;
-    for (const row of rows) {
-      out.push({
-        x: x0 + ch * dx, y: row.y, r: 0.0030, tone: row.tone,
-        lit: step >= row.step,
-        why: `AD ${ch + 1} ${row.label}`,
-      });
+  for (const block of ADI8QS_METERS) {
+    for (let ch = 0; ch < 8; ch++) {
+      const values = meterValues(`madi/${model}/${device}/${block.side}/${ch}`);
+      const step = values.length ? adi8qsStep(Math.max(...values)) : 0;
+      for (const row of block.rows) {
+        out.push({
+          x: block.x0 + ch * block.dx, y: row.y, r: 0.0030, tone: row.tone,
+          lit: step >= row.step,
+          why: `${block.side === "ad" ? "In" : "Out"} ${ch + 1} ${row.label}`,
+        });
+      }
     }
   }
   return out;
@@ -7472,11 +7500,28 @@ const RIG_LEDS = {
     led(0.2985, 0.743, st.word_192k, "amber", "word clock: quad speed");
     led(0.2985, 0.797, st.word_96k, "amber", "word clock: double speed");
     // CLOCK SECTION
-    led(0.3616, 0.682, st.clock_source === "AES", "green", "clock: AES");
-    led(0.3616, 0.743, st.clock_source === "MADI", "green", "clock: MADI");
-    led(0.3987, 0.682, st.clock_source === "Input", "green", "clock: input");
-    led(0.3987, 0.743, st.clock_source === "Word", "green", "clock: word clock");
-    led(0.3987, 0.797, st.clock_source === "Internal", "green", "clock: internal");
+    /* The clock section is three choices, not five lamps.
+     *
+     * AES or MADI says which digital input is the reference; INPUT, WCK or
+     * INT says where the clock comes from; 48 or 44.1 is the internal rate
+     * when it is internal. The first version compared clock_source against
+     * "Input", "Word" and "Internal" - none of which it ever reports, since
+     * the values are "Word clock" and "Internal 48 kHz" - so three of the
+     * five were dark whatever the unit said, and 48 and 44.1 were not drawn
+     * at all, which left the photograph's own lamps showing: both rates lit
+     * at once, which the hardware cannot do. */
+    const clk = String(st.clock_source || "");
+    const internal = clk.startsWith("Internal");
+    const fromInput = clk === "AES" || clk === "MADI";
+    led(0.3616, 0.682, clk === "AES", "green", "clock reference: AES");
+    led(0.3616, 0.743, clk === "MADI", "green", "clock reference: MADI");
+    led(0.3987, 0.682, fromInput, "green", "clock: from a digital input");
+    led(0.3987, 0.743, clk.startsWith("Word"), "green", "clock: word clock");
+    led(0.3987, 0.797, internal, "green", "clock: internal");
+    led(0.4438, 0.682, internal && clk.includes("48"), "green",
+      "internal rate: 48 kHz");
+    led(0.4438, 0.743, internal && clk.includes("44.1"), "green",
+      "internal rate: 44.1 kHz");
     led(0.4857, 0.682, st.clock_range === "Quad Speed", "amber", "quad speed");
     led(0.4857, 0.743, st.clock_range === "Double Speed", "amber", "double speed");
     // MADI OUTPUT
@@ -7495,11 +7540,11 @@ const RIG_LEDS = {
     return on;
   },
 
-  adi8qs: (s) => {
+  adi8qs: (s, madi) => {
     if (!s) return [];
     const on = [];
     on.push(...adi8qsDigitalInLeds(s));
-    on.push(...adi8qsMeterLeds());
+    on.push(...adi8qsMeterLeds(madi));
     // Every lamp, lit or not. These are RME press photographs and a press
     // photograph has the whole panel lit at once, so drawing only what is
     // on leaves every lamp RMEdiy reports as OFF still glowing underneath -
@@ -7554,7 +7599,7 @@ const RIG_LEDS = {
 function rigLedsFor(slug, madi) {
   const fn = RIG_LEDS[slug];
   if (!fn) return [];
-  if (slug === "adi8qs") return fn(madi?.state_8qs);
+  if (slug === "adi8qs") return fn(madi?.state_8qs, madi);
   return fn(madi?.state);
 }
 
@@ -7657,6 +7702,9 @@ function rigPill(label, value, tone) {
   const el = document.createElement("span");
   el.className = "rig-pill";
   if (tone) el.dataset.tone = tone;
+  // The value on its own, so a caller can ask whether a row already says
+  // it without having to strip the label back off the text.
+  el.dataset.value = String(value);
   el.innerHTML = `<b>${esc(label)}</b>${esc(String(value))}`;
   return el;
 }
@@ -7732,9 +7780,45 @@ function rigDeviceCard(device, madi) {
   card.className = "rig-node";
   card.dataset.online = device.online ? "1" : "0";
 
+  /* Every reading appears once.
+   *
+   * The page was saying the same thing three times: the ADI-2's header
+   * read "MIDI in 5 / out 6", a chip beside it read PORTS in 5 / out 6,
+   * and a row in the panel read MIDI PORTS in 5 / out 6. The 6432 was
+   * worse - seven chips restating six rows directly beneath them. That is
+   * not "more relevant information on screen", it is the same information
+   * taking three times the space and making the reader check whether the
+   * copies agree.
+   *
+   * So the rows are built first and are the canonical copy, and anything
+   * above them that repeats a value is dropped. What survives in the
+   * header is what the rows do not carry: liveness - MIDI answering, OSC
+   * online - which is the one thing worth reading before anything else. */
+  const rows = device.kind === "madi" ? madiFacts(madi) : rigFacts(device, madi);
+  const said = new Set();
+  for (const [, v] of rows) {
+    const text = String(v ?? "").trim().toLowerCase();
+    if (text) said.add(text);
+  }
+  const alreadySaid = (text) => {
+    const t = String(text ?? "").trim().toLowerCase();
+    if (!t) return true;
+    if (said.has(t)) return true;
+    // A chip reading "64ch 48k" against a row reading "64ch // 48k frame"
+    // is still the same reading, so compare on the words rather than the
+    // punctuation each happens to use.
+    const words = t.split(/[^a-z0-9.:+<>-]+/).filter(Boolean);
+    if (!words.length) return false;
+    for (const other of said) {
+      if (words.every((w) => other.includes(w))) return true;
+    }
+    return false;
+  };
+
   const head = document.createElement("header");
+  const hint = device.transport || device.kind || "";
   head.innerHTML = `<h3>${esc(device.name || device.model || "device")}</h3>` +
-    `<span class="hint">${esc(device.transport || device.kind || "")}</span>`;
+    (alreadySaid(hint) ? "" : `<span class="hint">${esc(hint)}</span>`);
   card.append(head);
 
   const photo = rigPhoto(device);
@@ -7792,13 +7876,15 @@ function rigDeviceCard(device, madi) {
    * every device kind, goes there and the rest go. */
   const pills = document.createElement("div");
   pills.className = "rig-pills";
-  for (const pill of rigStatePills(device, madi)) pills.append(pill);
+  for (const pill of rigStatePills(device, madi)) {
+    if (alreadySaid(pill.dataset.value ?? pill.textContent)) continue;
+    pills.append(pill);
+  }
   if (pills.children.length) head.append(pills);
 
   // A device that is not a MADI converter used to get two pills and nothing
   // else, which is most of why this page looked empty.
   if (device.kind !== "madi") {
-    const rows = rigFacts(device, madi);
     if (rows.length) {
       const panel = document.createElement("div");
       panel.className = "rig-panel";
@@ -7812,7 +7898,7 @@ function rigDeviceCard(device, madi) {
     const s = madi.state;
     const panel = document.createElement("div");
     panel.className = "rig-panel";
-    panel.append(madiFactList(madiFacts(madi)));
+    panel.append(madiFactList(rows));
     side.append(panel);
 
     /* The lamp rows are the same four rows the photograph's input matrix
@@ -7847,7 +7933,7 @@ function rigDeviceCard(device, madi) {
     const s = madi.state_8qs;
     const panel = document.createElement("div");
     panel.className = "rig-panel";
-    panel.append(madiFactList(madiFacts(madi)));
+    panel.append(madiFactList(rows));
     // Eight lamps a row rather than 32, so these fit the side column.
     panel.append(rigLamps("trim in", s.trim_in?.map((v) => v !== 0), "audio"));
     panel.append(rigLamps("muted out", s.mute_outputs, "lock"));

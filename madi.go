@@ -200,13 +200,22 @@ func ListenMADI(seconds int) MADIScan {
 // 10h only requests status, so nothing is changed on any device that answers.
 // ScanMADI sweeps every model and every device id. It takes about half a
 // minute and is what the scan button runs.
-func ScanMADI() MADIScan { return scanMADI(true) }
+// ScanMADI takes the ports from the level pollers for the duration, because
+// a MIDI port admits one owner and a scan that cannot open a port reports
+// the device as gone rather than as unexamined.
+func ScanMADI() MADIScan {
+	defer madiHoldPortsForScan()()
+	return scanMADI(true)
+}
 
 // ScanMADIQuick broadcasts to each model and listens. It is fast enough to
 // run at startup, which is the point: before this, a MADI converter was
 // invisible until somebody pressed a button, so the device rail was empty on
 // a machine that had one plugged in and working.
-func ScanMADIQuick() MADIScan { return scanMADI(false) }
+func ScanMADIQuick() MADIScan {
+	defer madiHoldPortsForScan()()
+	return scanMADI(false)
+}
 
 func scanMADI(full bool) MADIScan {
 	started := time.Now()
