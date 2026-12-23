@@ -80,7 +80,8 @@ type MADIDevice struct {
 	// State is the same dump decoded, for the models whose table RME do
 	// publish. Today that is the ADI-6432; see madi_6432.go. Absent for
 	// anything else, so a client can tell "not decoded" from "all clear".
-	State *MADI6432State `json:"state,omitempty"`
+	State    *MADI6432State `json:"state,omitempty"`
+	State8QS *MADI8QSState  `json:"state_8qs,omitempty"`
 }
 
 // MADIScan is the outcome of one sweep.
@@ -380,6 +381,9 @@ func parseMADIReply(msg []byte) (MADIDevice, bool) {
 	}
 	if decoded, ok := decodeADI6432(device.ModelID, device.Parameters); ok {
 		device.State = &decoded
+	}
+	if decoded, ok := decodeADI8QS(device.ModelID, device.Parameters); ok {
+		device.State8QS = &decoded
 	}
 	return device, true
 }

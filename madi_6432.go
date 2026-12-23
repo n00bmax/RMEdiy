@@ -19,6 +19,20 @@ is showing, and the console can draw it.
 // adi6432ModelID is the Model ID byte RME assign the ADI-6432.
 const adi6432ModelID = 0x63
 
+// Shared by both decoders. They were closures inside decodeADI6432 until the
+// ADI-8 QS needed the same two.
+func bit(v, n int) bool { return v&(1<<n) != 0 }
+
+// pick names a coded value, and says so rather than guessing when the code is
+// outside the table - a clock select of 7 against a six-entry list would
+// otherwise panic, and RME leave codes spare.
+func pick(list []string, i int) string {
+	if i < 0 || i >= len(list) {
+		return "unknown"
+	}
+	return list[i]
+}
+
 // MADI6432State is one ADI-6432's decoded status.
 type MADI6432State struct {
 	// settings byte 1 (parameter 0) - what the buttons are set to
@@ -84,14 +98,6 @@ func decodeADI6432(modelID int, params map[int]int) (MADI6432State, bool) {
 			return MADI6432State{}, false
 		}
 	}
-	bit := func(v, n int) bool { return v&(1<<n) != 0 }
-	pick := func(list []string, i int) string {
-		if i < 0 || i >= len(list) {
-			return "unknown"
-		}
-		return list[i]
-	}
-
 	set1, set2 := params[0], params[1]
 	info1, info2, info3 := params[2], params[3], params[4]
 
