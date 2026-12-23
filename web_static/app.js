@@ -1762,9 +1762,23 @@ function devBlock(title, body) {
 
 function renderDevice() {
   const host = $("#device-detail");
-  const device = (state.devices || []).find((d) => d.id === state.deviceId);
+  const devices = state.devices || [];
+  /* Open on the first device rather than on nothing.
+   *
+   * state.deviceId is only set by clicking the rail, so arriving at the tab
+   * any other way - the nav, a #device link, a reload that remembers the
+   * view - left it unset and fell into the branch below, which says "that
+   * device is no longer reported". Nothing had gone missing and nothing had
+   * ever been picked; the page was reporting a device loss that had not
+   * happened, on a tab the user had simply opened. The two cases need
+   * different words, and the first needs no words at all - just show a
+   * device. */
+  if (!state.deviceId && devices.length) state.deviceId = devices[0].id;
+  const device = devices.find((d) => d.id === state.deviceId);
   if (!device) {
-    host.innerHTML = `<p class="empty">That device is no longer reported.</p>`;
+    host.innerHTML = devices.length
+      ? `<p class="empty">That device is no longer reported.</p>`
+      : `<p class="empty">No devices yet. RMEdiy lists them as it finds them.</p>`;
     $("#device-title").textContent = "";
     return;
   }

@@ -2104,12 +2104,33 @@ body[data-embed="1"] main { padding: 8px; }
    the ones a channel has are rendered, so the row's width varies and it
    wraps rather than forcing a strip wider - a strip is 104px and the point
    of it is the meter, not the switches. */
+/* A fixed three-by-two grid, not a wrapping row.
+ *
+ * Channels do not all have the same switches - a mic input has 48V, INST
+ * and AUTO that an ADAT return does not - so a wrapping row made the mic
+ * strips three rows tall and everything else one, and the fader scales,
+ * the meters and the value readouts stopped lining up across the desk.
+ * A row of strips is read horizontally; anything that makes one strip a
+ * different height breaks that for the whole row.
+ *
+ * Three columns and a reserved two rows means every strip is the same
+ * height whether it has two switches or seven, at the cost of a little
+ * blank space on the plainest channels. The alternative was hiding the
+ * switches a channel does have, which is worse. */
 .strip-toggles {
-  display: flex; flex-wrap: wrap; gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 14px;
+  gap: 2px;
   padding: 0 4px 3px;
+  /* Three rows reserved: a mic input has 48V, INST and AUTO on top of the
+     four every channel has, and a strip that is one row shorter than its
+     neighbour breaks the line the whole row is read along. */
+  min-height: 46px;
+  align-content: start;
 }
 .strip-toggles button {
-  flex: 1 1 auto; min-width: 22px;
+  min-width: 0; overflow: hidden;
   padding: 1px 3px;
   font-size: 8px; letter-spacing: 0.04em;
   line-height: 1.5;
