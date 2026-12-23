@@ -1443,3 +1443,83 @@ body[data-embed="1"] > header,
 body[data-embed="1"] #device-rail,
 body[data-embed="1"] #dash-toolbar { display: none; }
 body[data-embed="1"] main { padding: 8px; }
+
+/* ---- the channel editor ------------------------------------------------
+ *
+ * A channel's whole chain is three EQ bands, a low cut, a compressor, auto
+ * level and, on an output, nine more room EQ bands - so this is the one
+ * sheet that needs the width, and the one that has to scroll. The height is
+ * capped against the viewport rather than left to the content, because a
+ * dialog taller than the screen has no scrollbar of its own and the Done
+ * button simply cannot be reached.
+ */
+.sheet--wide { width: min(1080px, calc(100vw - 32px)); }
+.sheet--wide form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 64px);
+}
+#channel-editor-body {
+  overflow: auto;
+  padding: 0 18px;
+  flex: 1;
+}
+#channel-editor-body .dev-block { margin-bottom: 14px; }
+/* The curve sizes itself from this element, so it needs a width before the
+ * canvas is measured - a canvas sized from a zero-width parent paints
+ * nothing, which looks exactly like an EQ that has no data. */
+.chan-curve {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.ctl-sel {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 4px;
+  max-width: 120px;
+}
+.strip-edit {
+  margin-left: auto;
+  padding: 0 4px;
+  line-height: 1;
+  font-size: 12px;
+  background: none;
+  border: 1px solid transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.strip-edit:hover { color: var(--neon); border-color: var(--line-hot); }
+
+/* A band is a row: frequency, gain, Q and type side by side, with one
+ * header above them all. The shared .dev-grid flows items down each column
+ * instead, which put a band's four fields in four different columns. */
+.eq-rows {
+  display: grid;
+  grid-template-columns: 28px repeat(3, minmax(60px, 1fr)) minmax(90px, 1.4fr);
+  gap: 4px 10px;
+  align-items: center;
+  margin-top: 6px;
+}
+.eq-row { display: contents; }
+.eq-row--head span {
+  font-size: 9px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.eq-band {
+  font-size: 10px;
+  color: var(--neon);
+  letter-spacing: 0.06em;
+}
+.eq-rows .ctl-num { width: 100%; }
+.eq-rows .ctl-num input { width: 100%; min-width: 0; }
+.eq-rows .dev-field { display: contents; }
+.eq-rows .dev-field > span:first-child { display: none; }
+.eq-rows .ctl-sel { max-width: 100%; width: 100%; }

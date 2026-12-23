@@ -718,6 +718,19 @@
     </form>
   </dialog>
 
+  <dialog id="channel-editor" class="sheet sheet--wide">
+    <form method="dialog">
+      <h3 id="channel-editor-title">Channel</h3>
+      <p class="hint">Everything TotalMix publishes for this channel. A control
+        the desk has not mentioned is not shown, so what is here is what the
+        channel has.</p>
+      <div id="channel-editor-body"></div>
+      <menu>
+        <button value="close" class="chip primary">Done</button>
+      </menu>
+    </form>
+  </dialog>
+
   <!-- defer, and last in the body, on purpose. A plain <script> runs the
        moment the parser reaches it, so every element declared below it is
        absent when the script queries the DOM. That is exactly how the meter

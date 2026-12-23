@@ -857,6 +857,22 @@ function ctlEnum(address, label, names) {
   return devField(label, names[i] || `type ${i}`);
 }
 
+/* The writable form. An index TotalMix sends that the name table does not
+ * cover is kept as an option of its own, so choosing another type cannot
+ * silently rewrite an unknown one to 0. */
+function ctlSelect(address, label, names) {
+  if (!ctlHas(address)) return "";
+  const i = Math.round(Number(ctlValue(address)));
+  const options = names.map((n, n_i) =>
+    `<option value="${n_i}"${n_i === i ? " selected" : ""}>${esc(n)}</option>`);
+  if (!names[i] && Number.isFinite(i)) {
+    options.push(`<option value="${i}" selected>type ${i}</option>`);
+  }
+  return `<div class="dev-field dev-field--act"><span>${esc(label)}</span>` +
+    `<select class="ctl-sel" data-ctl="${esc(address)}" data-ctl-kind="select"` +
+    `${state.canWrite ? "" : " disabled"}>${options.join("")}</select></div>`;
+}
+
 function controlRoomBlocks() {
   if (!ctlHas("/controlroom/mainout") && !ctlHas("/controlroom/dim")) return [];
   const blocks = [];
@@ -956,42 +972,290 @@ function durecBlock() {
 /* One delegated listener for the whole detail pane, because renderDevice
  * replaces its innerHTML on every frame that touches the device - anything
  * bound to a node would be thrown away with it. */
-let deviceControlsWired = false;
-function wireDeviceControls() {
-  if (deviceControlsWired) return;
-  const host = $("#device-detail");
-  if (!host) return;
-  deviceControlsWired = true;
+/* ---- the channel editor ------------------------------------------------
+ *
+ * TotalMix publishes a channel's whole processing chain as OSC addresses -
+ * three EQ bands, a low cut, a compressor/expander, auto level, and on an
+ * output a nine-band room EQ - and until now the console showed a fader and
+ * a mute of it. The editor is where the rest lives, because a strip 62px
+ * wide is not where anyone wants to set a Q.
+ *
+ * It reads and writes through the same control mirror the device page uses,
+ * so there is one writer and one optimistic update, not two.
+ */
 
-  const send = async (address, value) => {
-    try {
-      await post("/api/totalmix/control", { address, value }, "Control");
-      // TotalMix does not echo a write back to the client that made it, so
-      // the mirror is updated here or the control springs back.
-      const hit = state.controls.find((c) => c.address === address);
-      if (hit) { hit.value = value; controlIndex.clear(); controlIndexAt = -1; }
-      renderDevice();
-    } catch (err) {
-      // post() has already shown the user the failure; this is for the
-      // diagnostics ring, which is the only way a handler fault is visible
-      // from the server side.
-      reportError("device-control", `${address}: ${err.message}`);
-    }
-  };
+/* RME's EQ numbers a band's types relative to its position, which is why a
+ * flat table gets the top band wrong: band 1 and band 3 both report type 1,
+ * and it is a low shelf on one and a high shelf on the other. The ADI-2 side
+ * of this console already splits them (BAND_TYPES / BAND5_TYPES); these are
+ * the same two tables for TotalMix's channel EQ.
+ *
+ * Only the edge bands carry a type at all - checked against the live mirror,
+ * where /eq/band1type and /eq/band3type exist and band2 does not, and the
+ * room EQ types sit on bands 1, 8 and 9. A middle band that does carry one
+ * is given the generic table rather than being forced into an edge's. */
+const TMIX_LOW_TYPES = ["Peak", "Low Shelf", "High Pass"];
+const TMIX_HIGH_TYPES = ["Peak", "High Shelf", "Low Pass"];
+const TMIX_MID_TYPES = ["Peak", "Shelf", "Pass"];
+const TMIX_LOW_SHAPE = ["peaking", "lowshelf", "highpass"];
+const TMIX_HIGH_SHAPE = ["peaking", "highshelf", "lowpass"];
+const TMIX_MID_SHAPE = ["peaking", "peaking", "peaking"];
 
+function bandTypeTable(n, top) {
+  if (n === 1) return { names: TMIX_LOW_TYPES, shapes: TMIX_LOW_SHAPE };
+  if (n === top) return { names: TMIX_HIGH_TYPES, shapes: TMIX_HIGH_SHAPE };
+  return { names: TMIX_MID_TYPES, shapes: TMIX_MID_SHAPE };
+}
+
+const TMIX_SLOPES = ["6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct"];
+const TMIX_REFLEVEL = ["Lo Gain", "+4 dBu", "-10 dBV"];
+
+let editorChannel = null;   // the key of the channel being edited
+
+/* The bus names here are the channel list's - input, playback, output - and
+ * not the "in"/"out" of a meter key. Reading them as meter keys is how the
+ * first version of this came to open a hardware input's EQ while the title
+ * said output: every test fell through to the input branch.
+ *
+ * Playback has no address family of its own. A playback strip is a software
+ * return with no processing chain, so it gets no prefix rather than being
+ * quietly pointed at the hardware input of the same number. */
+function chanPrefix(ch) {
+  if (ch.type === "output") return `/output/${ch.index}`;
+  if (ch.type === "input") return `/input/${ch.index}`;
+  return null;
+}
+
+/* A band is three or four addresses that have to be read together, and a
+ * band whose freq never arrived is not a band - drawing it at 0 Hz would
+ * put a handle hard against the left edge of the curve. */
+function tmixBands(prefix, count, group = "eq") {
+  const at = (n, role) => `${prefix}/${group}/band${n}${role}`;
+  // The highest band carrying a type is the one whose shelf is a high shelf,
+  // and it is found rather than assumed: a desk that stops publishing a
+  // type would otherwise silently promote a middle band to the top table.
+  let top = 0;
+  for (let n = 1; n <= count; n += 1) if (ctlHas(at(n, "type"))) top = n;
+
+  const bands = [];
+  for (let n = 1; n <= count; n += 1) {
+    const freq = ctlValue(at(n, "freq"));
+    if (freq === undefined) continue;
+    const typeIndex = ctlValue(at(n, "type"));
+    const table = bandTypeTable(n, top);
+    bands.push({
+      label: `B${n}`,
+      freq,
+      gain: ctlValue(at(n, "gain")) ?? 0,
+      q: ctlValue(at(n, "q")) ?? 1,
+      type: typeIndex === undefined ? "peaking"
+        : table.shapes[Math.round(typeIndex)] || "peaking",
+      names: table.names,
+      addresses: {
+        freq: at(n, "freq"), gain: at(n, "gain"),
+        q: at(n, "q"), type: at(n, "type"),
+      },
+    });
+  }
+  return bands;
+}
+
+/* A block whose controls are all absent is a heading over nothing, which on
+ * a desk with 196 channels is most of them - an ADAT return has no 48 V and
+ * no instrument switch. Empty blocks are dropped rather than disabled, so
+ * what the editor shows is what the channel actually has. */
+function chanBlock(title, rows, extra = "") {
+  const body = rows.filter(Boolean).join("");
+  if (!body && !extra) return "";
+  return `<section class="dev-block"><h4>${esc(title)}</h4>
+    ${body ? `<div class="dev-grid">${body}</div>` : ""}${extra}</section>`;
+}
+
+/* Flowed down the shared column grid, a band's four fields land in four
+ * different columns - "B1 freq" above "B1 gain" but "B1 Q" one column over -
+ * so reading one band means tracking across the panel. A band is a row. */
+function eqRows(bands) {
+  const head = `<div class="eq-row eq-row--head"><span></span>
+    <span>Freq</span><span>Gain</span><span>Q</span><span>Type</span></div>`;
+  const body = bands.map((band, i) => `<div class="eq-row">
+    <span class="eq-band">B${i + 1}</span>
+    ${eqCell(band.addresses.freq, "Hz", 1)}
+    ${eqCell(band.addresses.gain, "dB", 0.1)}
+    ${eqCell(band.addresses.q, "", 0.1)}
+    ${ctlHas(band.addresses.type)
+      ? ctlSelect(band.addresses.type, "", band.names)
+      : "<span></span>"}
+  </div>`).join("");
+  return `<div class="eq-rows">${head}${body}</div>`;
+}
+
+function eqCell(address, unit, step) {
+  if (!ctlHas(address)) return "<span></span>";
+  const v = Number(ctlValue(address));
+  return `<span class="ctl-num"><input type="number" data-ctl="${esc(address)}"` +
+    ` data-ctl-kind="number" value="${Number.isFinite(v) ? v : 0}" step="${step}"` +
+    `${state.canWrite ? "" : " disabled"}><i>${esc(unit)}</i></span>`;
+}
+
+function chanEQBlock(ch, prefix) {
+  const bands = tmixBands(prefix, 3);
+  if (!bands.length) return "";
+  return chanBlock("EQ", [ctlToggle(`${prefix}/eq/enable`, "EQ")],
+    `<canvas class="chan-curve" data-eq="eq" data-prefix="${esc(prefix)}"></canvas>`
+    + eqRows(bands));
+}
+
+function chanRoomEQBlock(ch, prefix) {
+  if (ch.type !== "output" || !ctlHas(`${prefix}/roomeq/enable`)) return "";
+  const bands = tmixBands(prefix, 9, "roomeq");
+  if (!bands.length) return "";
+  return chanBlock("Room EQ", [ctlToggle(`${prefix}/roomeq/enable`, "Room EQ")],
+    `<canvas class="chan-curve" data-eq="roomeq" data-prefix="${esc(prefix)}"></canvas>`
+    + eqRows(bands));
+}
+
+function chanBlocks(ch) {
+  const p = chanPrefix(ch);
+  if (!p) return [];
+  const out = ch.type === "output";
+  return [
+    chanBlock("Channel", [
+      ctlToggle(`${p}/mute`, "Mute"),
+      ctlToggle(`${p}/phase`, "Phase invert"),
+      ctlToggle(`${p}/stereo`, "Stereo"),
+      ctlToggle(`${p}/record`, "Record"),
+      ctlToggle(`${p}/48v`, "48 V"),
+      ctlToggle(`${p}/instrument`, "Instrument"),
+      ctlToggle(`${p}/autoset`, "Auto set"),
+      out ? ctlToggle(`${p}/loopback`, "Loopback") : "",
+      out ? ctlToggle(`${p}/talkbacksel`, "Talkback") : "",
+      ctlNumber(`${p}/gain`, "Gain", "dB", 0.5),
+      ctlSelect(`${p}/reflevel`, "Reference level", TMIX_REFLEVEL),
+      out ? ctlNumber(`${p}/volume`, "Volume", "dB", 0.5) : "",
+      out ? ctlNumber(`${p}/balpan`, "Balance", "", 0.01) : ctlNumber(`${p}/width`, "Width", "", 0.01),
+      ctlNumber(`${p}/msproc`, "M/S processing", "", 1),
+      out ? ctlNumber(`${p}/delay`, "Delay", "ms", 0.1) : "",
+      out ? ctlNumber(`${p}/crossfeed`, "Crossfeed", "", 1) : "",
+      out ? ctlNumber(`${p}/fxreturn`, "FX return", "dB", 0.5)
+          : ctlNumber(`${p}/fxsend`, "FX send", "dB", 0.5),
+    ]),
+    chanEQBlock(ch, p),
+    chanBlock("Low cut", [
+      ctlToggle(`${p}/lowcut/enable`, "Low cut"),
+      ctlNumber(`${p}/lowcut/freq`, "Frequency", "Hz", 1),
+      ctlSelect(`${p}/lowcut/slope`, "Slope", TMIX_SLOPES),
+    ]),
+    chanBlock("Dynamics", [
+      ctlToggle(`${p}/dynamics/enable`, "Dynamics"),
+      ctlNumber(`${p}/dynamics/gain`, "Gain", "dB", 0.1),
+      ctlNumber(`${p}/dynamics/compthres`, "Comp threshold", "dB", 0.1),
+      ctlNumber(`${p}/dynamics/compratio`, "Comp ratio", ":1", 0.1),
+      ctlNumber(`${p}/dynamics/expthres`, "Exp threshold", "dB", 0.1),
+      ctlNumber(`${p}/dynamics/expratio`, "Exp ratio", ":1", 0.1),
+      ctlNumber(`${p}/dynamics/attack`, "Attack", "ms", 1),
+      ctlNumber(`${p}/dynamics/release`, "Release", "ms", 1),
+    ]),
+    chanBlock("Auto level", [
+      ctlToggle(`${p}/autolevel/enable`, "Auto level"),
+      ctlNumber(`${p}/autolevel/maxgain`, "Max gain", "dB", 0.1),
+      ctlNumber(`${p}/autolevel/headroom`, "Headroom", "dB", 0.1),
+      ctlNumber(`${p}/autolevel/risetime`, "Rise time", "s", 0.1),
+    ]),
+    chanRoomEQBlock(ch, p),
+  ].filter(Boolean);
+}
+
+function renderChannelEditor() {
+  const sheet = $("#channel-editor");
+  if (!sheet || !editorChannel) return;
+  const ch = state.channelsByKey.get(editorChannel);
+  const body = $("#channel-editor-body");
+  const title = $("#channel-editor-title");
+  if (!ch || !body) return;
+
+  title.textContent = `${ch.name} // ${ch.type} ${ch.index + 1}`;
+  const blocks = chanBlocks(ch);
+  body.innerHTML = blocks.length ? blocks.join("")
+    : `<p class="muted">${ch.type === "playback"
+        ? `A playback channel is a software return. TotalMix gives it a
+           fader and a send into each submix, but no EQ, dynamics or low cut
+           of its own, so there is nothing here to set.`
+        : `TotalMix has not published any processing for this channel yet.
+           It appears as soon as the desk mentions it.`}</p>`;
+
+  // The curve is painted after the markup exists, because it sizes itself
+  // from the parent that the markup just created.
+  for (const canvas of body.querySelectorAll(".chan-curve")) {
+    const group = canvas.dataset.eq;
+    const prefix = canvas.dataset.prefix;
+    drawEQCurve(canvas, tmixBands(prefix, group === "roomeq" ? 9 : 3, group), {
+      height: group === "roomeq" ? 150 : 180,
+      width: canvas.parentElement.clientWidth || 520,
+      enabled: ctlOn(`${prefix}/${group}/enable`),
+    });
+  }
+}
+
+function openChannelEditor(key) {
+  const sheet = $("#channel-editor");
+  if (!sheet) return;
+  editorChannel = key;
+  // Open first, then draw. A closed dialog has no layout, so a canvas sized
+  // from its parent there takes the fallback width and paints a curve half
+  // the width of the panel it sits in.
+  // showModal() throws InvalidStateError on an already-open dialog, which
+  // would kill the control permanently.
+  if (!sheet.open) sheet.showModal();
+  renderChannelEditor();
+}
+/* One writer for every mirrored OSC control, wherever it is drawn. The
+ * device page and the channel editor both replace their innerHTML, so the
+ * listener is delegated to the host that survives. */
+async function sendControl(address, value, redraw) {
+  try {
+    await post("/api/totalmix/control", { address, value }, "Control");
+    // TotalMix does not echo a write back to the client that made it, so
+    // the mirror is updated here or the control springs back.
+    const hit = state.controls.find((c) => c.address === address);
+    if (hit) { hit.value = value; controlIndex.clear(); controlIndexAt = -1; }
+    redraw();
+  } catch (err) {
+    // post() has already shown the user the failure; this is for the
+    // diagnostics ring, which is the only way a handler fault is visible
+    // from the server side.
+    reportError("device-control", `${address}: ${err.message}`);
+  }
+}
+
+function wireControlHost(host, redraw) {
+  if (!host || host.dataset.ctlWired === "1") return;
+  host.dataset.ctlWired = "1";
   host.addEventListener("click", (event) => {
     const el = event.target.closest("[data-ctl]");
     if (!el || el.disabled) return;
     const kind = el.dataset.ctlKind;
-    if (kind === "toggle") send(el.dataset.ctl, ctlOn(el.dataset.ctl) ? 0 : 1);
-    if (kind === "action") send(el.dataset.ctl, 1);
+    if (kind === "toggle") sendControl(el.dataset.ctl, ctlOn(el.dataset.ctl) ? 0 : 1, redraw);
+    if (kind === "action") sendControl(el.dataset.ctl, 1, redraw);
   });
   host.addEventListener("change", (event) => {
-    const el = event.target.closest('[data-ctl-kind="number"]');
+    const el = event.target.closest('[data-ctl-kind="number"], [data-ctl-kind="select"]');
     if (!el || el.disabled) return;
     const v = Number(el.value);
-    if (Number.isFinite(v)) send(el.dataset.ctl, v);
+    if (Number.isFinite(v)) sendControl(el.dataset.ctl, v, redraw);
   });
+}
+
+function wireDeviceControls() {
+  wireControlHost($("#device-detail"), renderDevice);
+}
+
+function wireChannelEditor() {
+  const sheet = $("#channel-editor");
+  if (!sheet) return;
+  wireControlHost(sheet, renderChannelEditor);
+  // Forget the channel on close, so a reopened dialog cannot paint a curve
+  // for a channel the user is no longer looking at.
+  sheet.addEventListener("close", () => { editorChannel = null; });
 }
 
 function totalmixBlocks(device) {
@@ -1326,7 +1590,9 @@ const adiCurves = [];
 
 function paintADICurves() {
   for (const { canvas, address, compact } of adiCurves) {
-    drawEQCurve(canvas, address, { height: compact ? 88 : 180, compact });
+    drawEQCurve(canvas, eqBands(address), {
+      height: compact ? 88 : 180, compact, enabled: adiEQEnabled(address),
+    });
   }
 }
 
@@ -1439,6 +1705,12 @@ const BAND5_TYPES = ["peaking", "highshelf", "lowpass"];
 
 /* eqBands assembles the five bands plus the bass and treble shelves for one
  * EQ address, in display units, from the model and the live status. */
+function adiEQEnabled(address) {
+  const meta = (state.adiModel?.params[String(address)] || [])
+    .find((p) => p.name === "EQ Enable");
+  return meta ? displayValue(meta) !== 0 : true;
+}
+
 function eqBands(address) {
   const model = state.adiModel;
   if (!model) return [];
@@ -1501,7 +1773,9 @@ function eqAddress() {
 }
 
 function paintEQ() {
-  drawEQCurve($("#eq-curve"), eqAddress(), { height: 320 });
+  drawEQCurve($("#eq-curve"), eqBands(eqAddress()), {
+    height: 320, enabled: adiEQEnabled(eqAddress()),
+  });
 }
 
 /* Draw an EQ response onto any canvas.
@@ -1514,7 +1788,11 @@ function paintEQ() {
  *
  * compact drops the grid labels and the per-band traces: at 90px there is no
  * room for them, and the shape is the whole point at that size. */
-function drawEQCurve(canvas, address, opts = {}) {
+/* The curve is the same picture whatever produced the bands - the ADI-2's
+ * parameter model or a TotalMix channel's per-band freq addresses - so it
+ * takes the band list rather than looking one up. opts.enabled dims it when
+ * the EQ is bypassed; opts.maxGain widens the dB axis for a room EQ. */
+function drawEQCurve(canvas, bands, opts = {}) {
   if (!canvas) return;
   const compact = Boolean(opts.compact);
   const dpr = window.devicePixelRatio || 1;
@@ -1557,11 +1835,8 @@ function drawEQCurve(canvas, address, opts = {}) {
     }
   }
 
-  const bands = address === null ? [] : eqBands(address);
-  const enabled = (() => {
-    const meta = (state.adiModel?.params[String(address)] || []).find((p) => p.name === "EQ Enable");
-    return meta ? displayValue(meta) !== 0 : true;
-  })();
+  bands = bands || [];
+  const enabled = opts.enabled !== false;
 
   if (!bands.length) {
     ctx.fillStyle = colour("--text-faint");
@@ -1909,6 +2184,7 @@ function stripMarkup(ch) {
       <div class="strip-head">
         <span class="strip-name" title="${esc(ch.name)} // ${esc(ch.type)} ${ch.index}">${esc(shortName(ch))}</span>
         ${nameCarriesIndex(ch) ? "" : `<span class="strip-sub">${ch.index + 1}</span>`}
+        <button class="strip-edit" data-edit="1" title="EQ, dynamics and the rest of ${esc(ch.name)}" aria-label="Edit ${esc(ch.name)}">&hellip;</button>
       </div>
       <div class="strip-peak">--</div>
       <div class="strip-body">
@@ -5061,6 +5337,14 @@ function wire() {
     }
   });
   strips.addEventListener("click", (event) => {
+    // Before the submix pick, or clicking the chip would also reroute the
+    // desk on the way to opening a dialog.
+    const edit = event.target.closest("button[data-edit]");
+    if (edit) {
+      event.stopPropagation();
+      openChannelEditor(edit.closest(".strip").dataset.key);
+      return;
+    }
     const button = event.target.closest("button[data-control]");
     if (!button) {
       // Anywhere else on an output strip picks it as the submix. Clicking
@@ -5080,6 +5364,8 @@ function wire() {
     if (control === "mute") root.classList.toggle("is-muted", next);
     post(`/api/totalmix/channel/${id}/${control}`, { value: next }, control).catch(() => {});
   });
+
+  wireChannelEditor();
 
   for (const button of $$("#meter-filter button")) {
     button.addEventListener("click", () => {
