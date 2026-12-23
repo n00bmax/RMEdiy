@@ -815,6 +815,28 @@ func MCPTotalMixCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 	APITotalMixOSC(w, r, nil)
 }
 
+/* framePolicy publishes who may put the console in an iframe.
+ *
+ * It wraps the whole router rather than the page routes, because the frame
+ * is only the start: once the page is framed it fetches app.js and opens the
+ * websocket, and a policy that covered the document alone would be a policy
+ * with holes in it.
+ *
+ * With no frame_ancestors configured it sends nothing at all, which is what
+ * a browser reads as "anyone may frame this" and is how RMEdiy has always
+ * behaved - adding a default here would break every wall display that is
+ * already embedding the console.
+ */
+func framePolicy(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ancestors := currentConfig().Auth.FrameAncestors; len(ancestors) > 0 {
+			w.Header().Set("Content-Security-Policy",
+				"frame-ancestors "+strings.Join(ancestors, " "))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func initRmediator() {
 	cfg := currentConfig()
 	router := httprouter.New()
@@ -887,8 +909,14 @@ func initRmediator() {
 		addr = ":" + cfg.Rmediator.Port
 	}
 	klog.Infof("RMEdiator serving requests at %s", addr)
+	if reason := validateEmbedding(cfg); reason != "" {
+		klog.Warning(reason)
+	}
+	if len(cfg.Auth.FrameAncestors) > 0 {
+		klog.Infof("console may be framed by: %s", strings.Join(cfg.Auth.FrameAncestors, " "))
+	}
 	go func() {
-		if err := http.ListenAndServe(addr, router); err != nil {
+		if err := http.ListenAndServe(addr, framePolicy(router)); err != nil {
 			klog.ErrorS(err, "RMEdiator HTTP server exited")
 		}
 	}()

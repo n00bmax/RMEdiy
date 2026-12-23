@@ -126,7 +126,7 @@ const state = {
   bus: "all",
   meterBus: "all",
   meterFloor: 60,
-  dash: [],                  // the panels the custom page shows, in order
+  dash: null,   // null = never chosen; [] = chosen, and chosen to be empty                  // the panels the custom page shows, in order
   meterStyle: "digital",
   signalBus: "active",
   submix: null,
@@ -463,7 +463,25 @@ function connect() {
  * nothing", which reads the same as a handler that was never bound, a page on
  * stale code, or a CSS fault. Reported, it is a stack trace with a line
  * number - readable at GET /api/console/errors. */
+/* Reports are deduplicated and rate limited, because the frame loop can
+ * report. A widget that throws in paintDash throws again 16 ms later and
+ * forever after, so an unguarded reporter would POST sixty times a second
+ * for as long as the page is open - turning a rendering fault into a second,
+ * louder fault, and burying the first report under its own repeats.
+ *
+ * The same message is sent at most once a minute; different messages are
+ * never suppressed, so a cascade of distinct failures still arrives in full.
+ * The map is bounded for the same reason the OSC control mirror is: the key
+ * contains a message this code does not choose. */
+const reportedAt = new Map();
+const REPORT_EVERY_MS = 60000;
+const REPORT_KINDS_MAX = 200;
 function reportError(kind, message, source = "", line = 0, column = 0, stack = "") {
+  const key = `${kind}:${String(message).slice(0, 200)}`;
+  const now = Date.now();
+  const last = reportedAt.get(key);
+  if (last !== undefined && now - last < REPORT_EVERY_MS) return;
+  if (reportedAt.size < REPORT_KINDS_MAX || last !== undefined) reportedAt.set(key, now);
   try {
     fetch("/api/console/error", {
       method: "POST",
@@ -640,13 +658,31 @@ function dashSurround(now) {
   return dashSurroundLevels;
 }
 
+/* state.dash === null means "never chosen", and only that falls back to the
+ * defaults. An empty array is a choice: unticking every panel used to show
+ * the default three while the picker showed nothing ticked, so the page
+ * disagreed with the dialog that had just set it. */
 function dashLayout() {
-  const picked = (state.dash || []).filter((k) => DASH_WIDGETS[k]);
-  return picked.length ? picked : DASH_DEFAULT.filter((k) => DASH_WIDGETS[k]);
+  if (!Array.isArray(state.dash)) return DASH_DEFAULT.filter((k) => DASH_WIDGETS[k]);
+  return state.dash.filter((k) => DASH_WIDGETS[k]);
 }
 function saveDash() {
   try { localStorage.setItem("rmediy.dash", JSON.stringify(state.dash)); } catch { /* private */ }
+  /* The URL wins at boot, so editing the panels while on a ?panels= link
+   * looked like it worked and then reverted on reload - the stored layout
+   * was never read. Dropping the parameter once the user has chosen makes
+   * their choice the one that survives. The shared link they arrived on is
+   * unaffected; this only rewrites their own address bar. */
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.has("panels") && !isEmbedded()) {
+      url.searchParams.delete("panels");
+      history.replaceState(null, "", url.toString());
+    }
+  } catch { /* history is unavailable in some embedding contexts */ }
 }
+
+const isEmbedded = () => document.body.dataset.embed === "1";
 function loadDash() {
   // The URL wins over the stored layout, so a shared or embedded link shows
   // what it says it shows rather than whatever this browser last chose.
@@ -657,9 +693,12 @@ function loadDash() {
   }
   try {
     const raw = JSON.parse(localStorage.getItem("rmediy.dash") || "null");
-    if (Array.isArray(raw)) state.dash = raw.filter((k) => DASH_WIDGETS[k]);
+    if (Array.isArray(raw)) {
+      state.dash = raw.filter((k) => DASH_WIDGETS[k]);
+      return;
+    }
   } catch { /* ignore */ }
-  if (!state.dash?.length) state.dash = [...DASH_DEFAULT];
+  state.dash = null;   // never chosen: dashLayout() supplies the defaults
 }
 
 const dashCanvases = new Map();
@@ -672,8 +711,12 @@ function buildDash() {
   host.dataset.signature = signature;
   dashCanvases.clear();
 
+  const note = $("#dash-note");
   if (!keys.length) {
-    host.innerHTML = `<p class="empty">No panels chosen.</p>`;
+    host.innerHTML = `<p class="empty">No panels chosen. Use Choose panels.</p>`;
+    // Before the note was set here too it kept the last count, so a dash the
+    // user had just emptied still read "3 panels" over an empty page.
+    if (note) note.textContent = "no panels";
     return;
   }
   host.innerHTML = keys.map((key) => {
@@ -684,7 +727,6 @@ function buildDash() {
   for (const canvas of $$("#dash-grid canvas[data-dash]")) {
     dashCanvases.set(canvas.dataset.dash, canvas);
   }
-  const note = $("#dash-note");
   if (note) note.textContent = `${keys.length} panel${keys.length === 1 ? "" : "s"}`;
 }
 
@@ -698,10 +740,14 @@ function paintDash(now) {
   }
 }
 
+/* Built from the origin and path rather than from location.href, so a copied
+ * link carries the panels and nothing else. Copying from a page that was
+ * itself opened with embed=1, or with the screenshot tool's cache-busting
+ * query, would otherwise hand someone a link that hides the whole header. */
 function dashLink() {
-  const url = new URL(location.href);
-  url.hash = "#dash";
+  const url = new URL(location.pathname, location.origin);
   url.searchParams.set("panels", dashLayout().join(","));
+  url.hash = "#dash";
   return url.toString();
 }
 

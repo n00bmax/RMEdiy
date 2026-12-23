@@ -90,6 +90,17 @@ type AuthConfig struct {
 	// empty by default and logged loudly when set.
 	TrustedNetworks []string `yaml:"trusted_networks" json:"trusted_networks"`
 
+	// FrameAncestors are the origins allowed to put the console in an
+	// iframe, as a CSP frame-ancestors list - "https://ha.example.net", or
+	// "'self'". Empty sends no header, which is what a browser treats as
+	// "anyone may frame this" and is how RMEdiy has always behaved.
+	//
+	// It exists because of CrossSiteCookie below. Lax is what stops another
+	// site acting as you in a frame; turning it off without saying who may
+	// frame you is a clickjacking hole, so the two are interlocked rather
+	// than merely documented together.
+	FrameAncestors []string `yaml:"frame_ancestors" json:"frame_ancestors"`
+
 	Forward ForwardAuthConfig `yaml:"forward" json:"forward"`
 	OIDC    OIDCConfig        `yaml:"oidc" json:"oidc"`
 }
@@ -131,6 +142,18 @@ type OIDCConfig struct {
 	// Insecure allows the session cookie over plain HTTP, which is normal on
 	// a LAN without TLS.
 	Insecure bool `yaml:"insecure" json:"insecure"`
+	// CrossSiteCookie sends the session as SameSite=None rather than Lax, so
+	// it survives being loaded in a frame on another origin. That is what a
+	// Home Assistant Webpage card is: the dashboard is ha.example.net and
+	// the console is rmediy.example.net, so a Lax cookie is simply not sent
+	// and the frame shows a login it cannot complete.
+	//
+	// It is off by default and deliberately awkward to turn on. SameSite is
+	// the browser's own CSRF defence, so this needs AuthConfig.FrameAncestors
+	// to say which origins may frame the console, and it cannot be combined
+	// with Insecure - a browser rejects SameSite=None without Secure outright,
+	// so that pair would silently drop every session cookie.
+	CrossSiteCookie bool `yaml:"cross_site_cookie" json:"cross_site_cookie"`
 }
 
 func (c *AuthConfig) applyDefaults() {
@@ -461,6 +484,43 @@ func identifySession(r *http.Request) (Identity, bool) {
 	}, true
 }
 
+/* cookieSameSite answers Lax unless cross-site embedding is both asked for
+ * and safe to grant. The guard is here rather than at load time because the
+ * config can be rewritten from the console: a setting that validated once at
+ * startup would not stay true. A refusal is silent on purpose at this depth -
+ * validateEmbedding reports it once, where somebody will read it. */
+func cookieSameSite(cfg Config) http.SameSite {
+	if embeddingAllowed(cfg) {
+		return http.SameSiteNoneMode
+	}
+	return http.SameSiteLaxMode
+}
+
+func embeddingAllowed(cfg Config) bool {
+	return cfg.Auth.OIDC.CrossSiteCookie &&
+		len(cfg.Auth.FrameAncestors) > 0 &&
+		!cfg.Auth.OIDC.Insecure
+}
+
+// validateEmbedding explains a cross_site_cookie that will not take effect.
+// Returning the reason rather than logging it lets the startup path and the
+// config form say the same thing.
+func validateEmbedding(cfg Config) string {
+	if !cfg.Auth.OIDC.CrossSiteCookie {
+		return ""
+	}
+	if cfg.Auth.OIDC.Insecure {
+		return "auth.oidc.cross_site_cookie is ignored while auth.oidc.insecure is set: " +
+			"a browser rejects SameSite=None without Secure, so every session cookie would be dropped"
+	}
+	if len(cfg.Auth.FrameAncestors) == 0 {
+		return "auth.oidc.cross_site_cookie is ignored while auth.frame_ancestors is empty: " +
+			"SameSite is the browser's CSRF defence, so turning it off without naming the origins " +
+			"allowed to frame the console would leave it open to clickjacking"
+	}
+	return ""
+}
+
 func setSessionCookie(w http.ResponseWriter, s session) error {
 	cfg := currentConfig()
 	value, err := signSession(s)
@@ -472,21 +532,26 @@ func setSessionCookie(w http.ResponseWriter, s session) error {
 		Value:    value,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   !cfg.Auth.OIDC.Insecure,
-		SameSite: http.SameSiteLaxMode,
+		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
+		SameSite: cookieSameSite(cfg),
 		Expires:  time.Unix(s.Expires, 0),
 	})
 	return nil
 }
 
+// clearSessionCookie has to match setSessionCookie's attributes or the
+// browser keeps the old cookie alongside the empty one and the logout does
+// nothing: Name, Path, Secure and SameSite are all part of a cookie's identity.
 func clearSessionCookie(w http.ResponseWriter) {
+	cfg := currentConfig()
 	http.SetCookie(w, &http.Cookie{
-		Name:     currentConfig().Auth.OIDC.CookieName,
+		Name:     cfg.Auth.OIDC.CookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
 		MaxAge:   -1,
-		SameSite: http.SameSiteLaxMode,
+		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
+		SameSite: cookieSameSite(cfg),
 	})
 }
 

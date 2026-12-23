@@ -139,7 +139,28 @@ const documentStub = {
 const sandbox = {
   document: documentStub,
   window: { addEventListener() {}, devicePixelRatio: 1, matchMedia: () => ({ matches: false, addEventListener() {} }), location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" } },
-  location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/", href: "http://127.0.0.1:3333/", reload: () => { reloads += 1; } },
+  /* A real location: href and search have to move together, because saveDash
+   * rewrites the address bar through history.replaceState and loadDash reads
+   * it back. A stub where the two drift apart would pass a test the browser
+   * fails. */
+  location: {
+    protocol: "http:", host: "127.0.0.1:3333", origin: "http://127.0.0.1:3333",
+    pathname: "/", hash: "", reload: () => { reloads += 1; },
+    _search: "",
+    get search() { return this._search; },
+    set search(v) { this._search = v; },
+    get href() { return `http://127.0.0.1:3333/${this._search}${this.hash}`; },
+  },
+  /* Named explicitly rather than through globalThis: this function is created
+   * in the harness's realm and called from the sandbox's, so globalThis here
+   * is Node's and not app.js's. */
+  history: {
+    replaceState(_s, _t, url) {
+      const parsed = new URL(url, "http://127.0.0.1:3333");
+      sandbox.location.search = parsed.search;
+      sandbox.location.hash = parsed.hash;
+    },
+  },
   navigator: { userAgent: "settings-check" },
   sessionStorage: {
     getItem: (k) => (session.has(k) ? session.get(k) : null),
@@ -174,7 +195,9 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "checkBuild", "assetVersion", "BUILD_KEY",
   "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
-  "setMeterStyle", "activeFloor", "meterFloor"];
+  "setMeterStyle", "activeFloor", "meterFloor",
+  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_WIDGETS",
+  "reportError"];
 const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
 
 try {
@@ -506,6 +529,77 @@ if (fire("opt-reset", "click")) {
   if (Number(floorNode.value) !== shared) {
     fail(`shared floor: the faces disagree (${shared} vs ${floorNode.value})`);
   }
+}
+
+/* ---- the dash layout -----------------------------------------------------
+ *
+ * Four behaviours that all looked fine on screen and were not:
+ *  - unticking every panel must mean empty, not a silent fall back to the
+ *    defaults while the picker shows nothing ticked;
+ *  - a layout edited on a ?panels= link must survive a reload, which means
+ *    the parameter has to go when the user chooses;
+ *  - a copied link must carry the panels and not this page's own query;
+ *  - a reporter called from the frame loop must not be able to flood.
+ */
+{
+  const { dashLayout, dashLink, loadDash, saveDash, DASH_DEFAULT, state } = app;
+
+  state.dash = null;
+  if (dashLayout().join() !== DASH_DEFAULT.join()) {
+    fail(`dash: never chosen should give the defaults, got ${dashLayout()}`);
+  }
+  state.dash = [];
+  if (dashLayout().length !== 0) {
+    fail(`dash: an empty choice must stay empty, got ${dashLayout()} - showing `
+      + `the defaults makes the page disagree with the picker that set it`);
+  }
+  state.dash = ["scope", "nonsense"];
+  if (dashLayout().join() !== "scope") {
+    fail(`dash: an unknown panel must be dropped, got ${dashLayout()}`);
+  }
+
+  // The stray query has to be there, or building the link from location.href
+  // gives the same answer and the assertion cannot fail.
+  sandbox.location.search = "?embed=1&shot=console-dash.png";
+  const link = dashLink();
+  sandbox.location.search = "";
+  if (!link.includes("panels=scope") || !link.endsWith("#dash")) {
+    fail(`dash: link is ${link}`);
+  }
+  if (link.includes("embed=1") || link.includes("shot=")) {
+    fail(`dash: a copied link carries this page's own query: ${link}`);
+  }
+
+  // The URL wins at boot, and then stops winning once a choice is saved.
+  sandbox.location.search = "?panels=faces,scope";
+  loadDash();
+  if (dashLayout().join() !== "faces,scope") {
+    fail(`dash: ?panels= should win at boot, got ${dashLayout()}`);
+  }
+  state.dash = ["main"];
+  saveDash();
+  if (sandbox.location.search.includes("panels=")) {
+    fail("dash: saving a layout must drop ?panels= or the edit is lost on reload");
+  }
+  loadDash();
+  if (dashLayout().join() !== "main") {
+    fail(`dash: the saved layout should survive a reload, got ${dashLayout()}`);
+  }
+  sandbox.location.search = "";
+}
+
+{
+  // A frame-loop reporter repeating the same fault must send once, not 60
+  // times a second, while a different fault is never suppressed.
+  let sent = 0;
+  const realFetch = sandbox.fetch;
+  sandbox.fetch = (...a) => { if (String(a[0]).includes("console/error")) sent += 1;
+    return Promise.resolve({ ok: true, json: async () => ({}) }); };
+  for (let i = 0; i < 120; i += 1) app.reportError("dash-paint", "scope: boom");
+  if (sent !== 1) fail(`reportError: sent ${sent} copies of one message, want 1`);
+  app.reportError("dash-paint", "faces: different boom");
+  if (sent !== 2) fail(`reportError: a different message was suppressed (sent ${sent})`);
+  sandbox.fetch = realFetch;
 }
 
 if (failures.length) {

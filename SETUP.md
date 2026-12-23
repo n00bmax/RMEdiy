@@ -1106,18 +1106,41 @@ and `embed=1` drops the header and the tab bar so the card shows meters
 rather than chrome. Build the layout on the Dash page and use **Copy link**;
 it gives you the URL with the panels already in it.
 
-Three things to know before it works:
+Which URL to use depends on how you reach Home Assistant, and the two cases
+need different things.
 
-- **Use the LAN address, not a `*.udit.gg` style hostname behind a
-  forward-auth proxy.** The card is loaded by your browser, so it would face
-  an interactive login inside an iframe.
-- **A Home Assistant served over HTTPS will not load an HTTP iframe.** The
-  browser blocks the mixed content silently and the card is blank. Either
-  reach Home Assistant over HTTP on the LAN too, or put RMEdiy behind the
-  same TLS.
-- **Gated reads need the page to be able to authenticate.** The simplest
-  arrangement is to leave `auth.trusted_networks` covering the LAN the
-  dashboard is viewed from.
+**Both on plain HTTP on the LAN.** Nothing to configure. Point the card at
+`http://<rmediy-host>:3333/...` and add the addresses the dashboard is viewed
+from to `auth.trusted_networks`, so the frame is not asked to log in.
+
+**Home Assistant over HTTPS.** A page served over HTTPS will not load an HTTP
+iframe - the browser blocks the mixed content silently and the card is simply
+blank - so RMEdiy has to be behind TLS too, on its own hostname. That makes
+the frame *cross-site*, and a session cookie is `SameSite=Lax` by default
+precisely so that it is not sent in someone else's frame. The card then shows
+a login it cannot complete.
+
+Two settings fix it, and they are interlocked on purpose:
+
+```yaml
+auth:
+  frame_ancestors:
+    - https://ha.example.net      # who may frame the console
+  oidc:
+    cross_site_cookie: true       # send the session in their frame
+```
+
+`cross_site_cookie` is ignored unless `frame_ancestors` is set, because
+`SameSite` is the browser's own CSRF defence and turning it off without
+naming who may frame you is a clickjacking hole rather than a convenience.
+It is also ignored alongside `oidc.insecure`, since a browser rejects
+`SameSite=None` without `Secure` and the session cookie would be dropped
+entirely. Either mistake is logged at startup rather than failing quietly.
+
+One more thing if RMEdiy sits behind a forward-auth proxy: **the console's
+own hostname must not be behind it.** The card is loaded by your browser, so
+an Authelia login would appear inside the iframe - and most providers refuse
+to be framed at all. Let RMEdiy do its own OIDC on that hostname.
 
 The entities remain the right tool for everything that is not a meter -
 volume, mute, dim, snapshots, parameters - because those are states you want

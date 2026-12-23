@@ -24,6 +24,11 @@ auth:
   admin_users: []
   require_auth_for_reads: false
   trusted_networks: []
+  # Origins allowed to put the console in an iframe, as a CSP
+  # frame-ancestors list. Empty sends no header at all, which browsers read
+  # as "anyone may frame this" - the behaviour RMEdiy has always had.
+  # Required before cross_site_cookie below will do anything.
+  frame_ancestors: []
   forward:
     trusted_proxies:
     - 127.0.0.1
@@ -49,6 +54,13 @@ auth:
     cookie_name: rmediy_session
     session_hours: 12
     insecure: false
+    # Send the session as SameSite=None so it survives being framed on
+    # another origin - a Home Assistant Webpage card pointed at the dash,
+    # for instance. SameSite is the browser's own CSRF defence, so this is
+    # ignored unless auth.frame_ancestors names who may frame the console,
+    # and it cannot be combined with insecure (a browser rejects
+    # SameSite=None without Secure and would drop every session cookie).
+    cross_site_cookie: false
 totalmix:
   id: totalmix-1
   enabled: true
