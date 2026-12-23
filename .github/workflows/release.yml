@@ -120,6 +120,12 @@ jobs:
           if-no-files-found: error
 
   publish:
+    # Strict on purpose: every platform must have built before anything is
+    # published, so a release cannot quietly ship without its macOS binaries.
+    # CI drops macOS because hosted arm64 runners are not reliably available
+    # and a red main for a capacity shortage teaches people to ignore CI. A
+    # release is different - it happens once, with somebody watching, and if
+    # it fails for want of a runner the job is re-run.
     needs: build
     runs-on: ubuntu-24.04
     steps:
