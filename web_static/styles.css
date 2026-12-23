@@ -1186,7 +1186,9 @@ body[data-readonly="1"] .sync-row button {
  * turned the round scope into an ellipse. */
 .scope-wrap canvas { display: block; max-width: 100%; }
 
-.balance-list { display: grid; gap: 6px; }
+/* Now a canvas, drawn by paintBalance, so it needs a box rather than a grid
+   of rows. The .balance-row rules below are dead and kept out of the way. */
+.balance-list { display: block; width: 100%; min-height: 60px; }
 .balance-row {
   display: grid; grid-template-columns: 70px 1fr 74px;
   align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px;
@@ -1915,56 +1917,144 @@ body[data-embed="1"] main { padding: 8px; }
 }
 
 .rig-frame img { display: block; width: 100%; height: auto; }
+/* A port marker should read as that socket being pointed at, not as a sticker
+   stuck over the photograph. So: a thin rounded box the size of the socket, a
+   wash rather than a glow, and the name only on a port that is carrying
+   something. The first version was a filled neon circle with a 10px bloom,
+   which hid the socket it was supposed to indicate. */
 .rig-port {
   position: absolute;
   width: var(--d, 2.6%);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 2px solid var(--neon);
-  background: color-mix(in srgb, var(--neon) 22%, transparent);
-  box-shadow: 0 0 10px var(--neon), inset 0 0 6px var(--neon);
+  border-radius: 3px;
+  border: 1.5px solid color-mix(in srgb, var(--neon) 85%, transparent);
+  background: color-mix(in srgb, var(--neon) 10%, transparent);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--neon) 55%, transparent);
   cursor: help;
   z-index: 2;
 }
-.rig-port[data-tone="idle"] {
-  border-color: var(--ink-dim);
-  background: transparent;
-  box-shadow: none;
-}
+.rig-port[data-tone="idle"],
 .rig-port[data-tone="unknown"] {
-  border-color: var(--warn, #e3b341);
-  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text-faint) 70%, transparent);
+  border-width: 1px;
   background: transparent;
   box-shadow: none;
 }
+
+/* The label sits under the socket on a hairline stem, the way a callout on a
+   rack diagram does. Only a connected port carries one; everything else
+   names itself on hover. */
 .rig-port b {
   position: absolute;
-  bottom: 130%;
+  top: calc(100% + 7px);
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--neon);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--neon) 35%, transparent);
+  border-radius: 2px;
+  padding: 1px 4px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms;
+  transition: opacity 0.12s ease;
 }
-.rig-port:hover { z-index: 3; }
+.rig-port b::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 1px;
+  height: 6px;
+  background: color-mix(in srgb, var(--neon) 55%, transparent);
+}
+.rig-port[data-named="1"] b,
 .rig-port:hover b { opacity: 1; }
 
+/* A lit lamp, drawn where the unit's own lamp is. The photograph already
+   shows every lamp unlit, so this only ever adds light - no ring, no outline,
+   nothing over a lamp that is off. */
+.rig-led {
+  position: absolute;
+  width: 0.62%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: help;
+  z-index: 2;
+}
+.rig-led[data-tone="green"] {
+  background: #4dff88;
+  box-shadow: 0 0 5px 1.5px rgba(77, 255, 136, 0.85);
+}
+.rig-led[data-tone="amber"] {
+  background: #ffd24d;
+  box-shadow: 0 0 5px 1.5px rgba(255, 210, 77, 0.85);
+}
+.rig-led[data-tone="red"] {
+  background: #ff5f56;
+  box-shadow: 0 0 5px 1.5px rgba(255, 95, 86, 0.85);
+}
+
+/* Facts are tiles, not table rows. As many columns as the card is wide -
+   two fixed columns put every value against the left edge and left most of a
+   wide card empty, which is most of what "wasted space" on this page meant -
+   and each one reads label-above-value so the value is the thing the eye
+   lands on. One component: the host card, the converters and the interfaces
+   all use it, so none of them can drift into a layout of its own. */
 .rig-facts {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 10px;
-  margin: 0 0 8px;
-  font-size: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 6px;
+  margin: 0 0 2px;
 }
-.rig-facts dt { color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.06em; }
-.rig-facts dd { margin: 0; color: var(--ink); }
+.rig-fact {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px 7px 12px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+/* A hairline of accent down the left edge, the same marker the panel
+   headings use, so a tile reads as part of this console rather than as a
+   generic table cell. */
+.rig-fact::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 2px;
+  background: color-mix(in srgb, var(--neon) 55%, transparent);
+}
+.rig-facts dt {
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 9px;
+  font-family: var(--mono);
+}
+.rig-facts dd {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+/* The host card is RMEdiy talking about itself, so its tiles take the second
+   accent rather than the first - the same way the console marks a chosen
+   submix apart from the sources feeding it. */
+.rig-node--host .rig-fact::before {
+  background: color-mix(in srgb, var(--neon-2) 55%, transparent);
+}
+.rig-node--host .rig-facts { margin-top: 10px; }

@@ -135,6 +135,11 @@ const state = {
   // Rig view: the last MADI scan, and which side of the units to show.
   madi: null,
   rigFace: "front",
+  // Port markers are off by default. A photograph with a dozen rings
+  // drawn on it is harder to read than the photograph, and most of the
+  // time the question is "what is this unit" rather than "what is
+  // plugged into it". The toggle is for the second question.
+  rigConns: false,
   signalFloor: -80,
   sends: [],
   mainDestination: undefined,
@@ -628,7 +633,14 @@ function renderStatus() {
  * An item is {t, w, h, o}: type, column span 1-6, height units, options.
  * Short keys because the whole layout travels in a URL.
  */
-const DASH_ELEMENTS = {
+/* The element registry. One definition per thing the console can draw, used
+ * by whichever page wants it: the dash places them by name, and a view can
+ * mount the same entry rather than carrying its own copy of the painter and
+ * its own options. An element added here is available everywhere by
+ * construction, which is the point - a surround scope on the surround page
+ * and a surround scope on a dashboard must not be two pieces of code.
+ */
+const ELEMENTS = {
   meters: {
     name: "Meter wall", w: 6, h: 6, opts: ["chans", "face", "cols"],
     // The one that answers "all 8 channels of the receiver": an explicit
@@ -663,11 +675,18 @@ const DASH_ELEMENTS = {
   },
   scope: {
     name: "Surround scope", w: 4, h: 9, square: true, opts: [],
-    paint: (now, canvas) => paintSurroundScope(now, dashSurround(now), canvas),
+    paint: (now, canvas) => paintSurroundScope(now, surroundResolved(now), canvas),
   },
   faces: {
     name: "Surround meters", w: 4, h: 7, opts: ["face"],
-    paint: (now, canvas) => paintSurroundMeters(now, dashSurround(now), canvas),
+    paint: (now, canvas) => paintSurroundMeters(now, surroundResolved(now), canvas),
+  },
+  // The same rows the surround page draws, from the same function. This is
+  // what an element being an element is supposed to mean: it was DOM bound
+  // to one id, so it could only live on that page.
+  balance: {
+    name: "Channel difference", w: 4, h: 5, opts: [],
+    paint: (now, canvas) => paintBalance(now, surroundResolved(now), canvas),
   },
   eq: {
     name: "EQ curve", w: 6, h: 6, opts: ["chan"],
@@ -971,6 +990,9 @@ function buildDash(items = dashLayout()) {
   }
 }
 
+// The dash's name for the registry. Same object, not a copy.
+const DASH_ELEMENTS = ELEMENTS;
+
 /* What a card is actually showing, in its heading. Two meter walls with the
  * same name and different channels are otherwise indistinguishable. */
 function dashSub(item) {
@@ -1112,7 +1134,15 @@ function clearCanvas(canvas) {
 let dashSurroundAt = -1;
 let dashSurroundLevels = [];
 
-function dashSurround(now) {
+/* The resolved surround levels for this frame, and the only place they are
+ * produced. The surround page and the dash each used to map surroundLevels()
+ * through resolveLevel() themselves - identical code, but two of it, and
+ * resolveLevel advances a ballistic keyed per channel. Two callers in one
+ * frame therefore halve the time constant, which is the bug this file
+ * already warns about for the three painters. Cached on the frame stamp so
+ * any number of callers get one integration step.
+ */
+function surroundResolved(now) {
   if (now !== dashSurroundAt) {
     dashSurroundLevels = surroundLevels(now).map((sp) =>
       resolveLevel(sp, now, surroundState.style));
@@ -1120,6 +1150,9 @@ function dashSurround(now) {
   }
   return dashSurroundLevels;
 }
+
+// The name the dash element registry has always used.
+const dashSurround = surroundResolved;
 
 /* The same test the shared list uses, pulled out so a card can apply it
  * without touching the cache. */
@@ -5571,53 +5604,79 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
  * markup parsed, laid out and painted thirty times a second, for values that
  * only move a pixel. The rows are built once per layout now and the frame
  * only writes the pip offset and the number. */
-let balanceLayout = null;
-const balanceNodes = new Map();
 
-function buildSurroundBalance() {
-  const host = $("#surround-balance");
-  if (!host) return;
+/* The channel-difference rows: how far apart the two halves of each pair
+ * are. Written as a canvas painter taking a target, like every other face,
+ * rather than as DOM bound to one element id - which is what kept it on the
+ * surround page and off everything else. The surround page and any dashboard
+ * now draw the same function.
+ */
+function paintBalance(now, levels, target) {
+  const canvas = target || $("#surround-balance");
+  if (!canvas) return;
   const pairs = SURROUND_PAIRS[surroundState.layout] || [];
-  balanceNodes.clear();
+  const width = Math.max(200, hostWidth(canvas, 420));
+  const rowH = 26;
+  const height = Math.max(rowH, pairs.length * rowH);
+  const ctx = hidpi(canvas, width, hostHeight(canvas, height));
+  const t = theme();
+  ctx.clearRect(0, 0, width, height);
+
   if (!pairs.length) {
-    host.innerHTML = `<p class="empty">No pairs in this layout.</p>`;
-    balanceLayout = surroundState.layout;
+    ctx.fillStyle = t["--text-faint"];
+    ctx.font = "11px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("No pairs in this layout.", width / 2, height / 2);
     return;
   }
-  host.innerHTML = pairs.map(([a, b]) =>
-    `<div class="balance-row"><span>${esc(a)} / ${esc(b)}</span>` +
-    `<span class="track"><span class="pip"></span></span>` +
-    `<span class="val">-</span></div>`).join("");
 
-  const rows = host.querySelectorAll(".balance-row");
+  const byId = new Map(levels.map((sp) => [sp.id, sp]));
+  const labelW = 86;
+  const valW = 64;
+  const trackX = labelW + 8;
+  const trackW = Math.max(40, width - labelW - valW - 24);
+
+  ctx.textBaseline = "middle";
   pairs.forEach(([a, b], i) => {
-    const row = rows[i];
-    if (row) balanceNodes.set(`${a}/${b}`, { pip: row.querySelector(".pip"), val: row.querySelector(".val") });
-  });
-  balanceLayout = surroundState.layout;
-}
-
-function renderSurroundBalance(now, levels) {
-  if (!$("#surround-balance")) return;
-  if (balanceLayout !== surroundState.layout) buildSurroundBalance();
-  const byId = new Map(levels.map((s) => [s.id, s]));
-
-  for (const [a, b] of SURROUND_PAIRS[surroundState.layout] || []) {
-    const nodes = balanceNodes.get(`${a}/${b}`);
+    const y = i * rowH + rowH / 2;
     const left = byId.get(a);
     const right = byId.get(b);
-    if (!nodes || !left || !right) continue;
+
+    ctx.font = "10px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = t["--text-dim"];
+    ctx.fillText(`${a} / ${b}`, 0, y);
+
+    // The track, with a centre mark: dead centre is the two sides matched.
+    ctx.fillStyle = t["--meter-track"];
+    ctx.fillRect(trackX, y - 3, trackW, 6);
+    ctx.fillStyle = t["--line"];
+    ctx.fillRect(trackX + trackW / 2 - 0.5, y - 6, 1, 12);
+
+    if (!left || !right) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = t["--text-faint"];
+      ctx.fillText("--", width, y);
+      return;
+    }
 
     const quiet = left.db <= MIN_DB && right.db <= MIN_DB;
     // +-24 dB across the track; beyond that one side is effectively silent.
     const diff = quiet ? 0 : clamp(right.db - left.db, -24, 24);
-    const pos = `${((diff + 24) / 48) * 100}%`;
-    const text = quiet ? "silent" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} dB`;
+    const px = trackX + ((diff + 24) / 48) * trackW;
 
-    // Only touch the DOM when the value actually changed.
-    if (nodes.pip.style.left !== pos) nodes.pip.style.left = pos;
-    if (textFrame) setText(nodes.val, text);
-  }
+    ctx.fillStyle = quiet ? t["--text-faint"] : t["--neon"];
+    ctx.beginPath();
+    ctx.arc(px, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.textAlign = "right";
+    ctx.font = "10px ui-monospace, monospace";
+    ctx.fillStyle = quiet ? t["--text-faint"] : t["--text"];
+    ctx.fillText(quiet ? "silent" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} dB`,
+      width, y);
+  });
 }
 
 /* One frame of the surround view.
@@ -5629,11 +5688,10 @@ function renderSurroundBalance(now, levels) {
  * asked for, and dependent on how many panels happened to be drawn. Doing it
  * once is both correct and cheaper. */
 function paintSurround(now) {
-  const levels = surroundLevels(now).map((speaker) =>
-    resolveLevel(speaker, now, surroundState.style));
+  const levels = surroundResolved(now);
   paintSurroundScope(now, levels);
   paintSurroundMeters(now, levels);
-  renderSurroundBalance(now, levels);
+  paintBalance(now, levels);
 }
 
 function initSurround() {
@@ -6494,14 +6552,184 @@ function madiFacts(madi) {
   return [];
 }
 
+/* The same fact table for a device that is not a MADI converter. Every panel
+ * on this page is built from one of these lists, so a device cannot end up
+ * with a hand-rolled layout of its own that then drifts. Values are read off
+ * the status the server already publishes - nothing here is inferred. */
+/* RMEdiy's own state, for the host card. Everything here comes from
+ * /api/console/stats, which the page already posts to and now also reads -
+ * the server's half of "is this slow", which a page cannot see from inside
+ * itself. frames_dropped especially: a hub shedding frames to a slow client
+ * and a renderer that cannot keep up look identical in the browser.
+ */
+function rigHostFacts() {
+  const st = state.serverStats;
+  if (!st) return [["console", "fetching\u2026"]];
+  const hub = st.hub || {};
+  const src = st.source || {};
+  const rows = [
+    ["address", `${location.host}`],
+    ["uptime", st.uptime_seconds === undefined ? "--" : rigDuration(st.uptime_seconds)],
+    ["build", st.asset_version || "--"],
+    ["websocket clients", `${hub.clients ?? "--"} (${hub.browser ?? 0} browser)`],
+    ["open consoles", String(st.count ?? 0)],
+  ];
+  if (hub.frames_sent !== undefined) {
+    const sent = hub.frames_sent || 0;
+    const drop = hub.frames_dropped || 0;
+    // A dropped frame is not an error - the hub sheds rather than stalling
+    // the mixer - but a high rate is worth seeing next to "the meters feel
+    // stuck", because it is one of the few things that would cause it.
+    rows.push(["frames", `${sent} sent // ${drop} dropped`
+      + (sent ? ` (${(100 * drop / sent).toFixed(1)}%)` : "")]);
+  }
+  if (src.meter_keys !== undefined) {
+    rows.push(["meters tracked", String(src.meter_keys)]);
+  }
+  if (src.level_messages !== undefined) {
+    rows.push(["level messages", String(src.level_messages)]);
+  }
+  // These two are the console's own health check, and 0/0 is what "believe
+  // the rest of this" looks like.
+  rows.push(["stale pages", String(st.stale_pages ?? "--")]);
+  rows.push(["cached pages", String(st.cached_pages ?? "--")]);
+  return rows;
+}
+
+function rigDuration(secs) {
+  const s = Math.max(0, Math.round(secs));
+  if (s < 90) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 90) return `${m}m`;
+  const h = Math.floor(m / 60);
+  return h < 48 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+function rigFacts(device, madi) {
+  if (device.kind === "madi") return madiFacts(madi);
+
+  if (device.kind === "adi2") {
+    const a = state.status?.adi;
+    if (!a || !a.name) return [];
+    return [
+      ["model", a.name],
+      ["MIDI ports", `in ${a.midi_port_in} / out ${a.midi_port_out}`],
+      ["parameter sets", a.status_loaded ? String(a.parameter_sets) : "not loaded"],
+      ["last reply", rigAgo(a.last_update)],
+      ["last change", rigAgo(a.last_change)],
+    ];
+  }
+
+  if (device.kind === "totalmix") {
+    const t = state.status?.totalmix;
+    if (!t) return [];
+    const chans = (state.channels || []).length;
+    const metered = Object.keys(state.meters || {}).length;
+    const rows = [
+      ["device", t.reported?.device || t.device || t.name || "--"],
+      ["OSC", `${t.host}:${t.port} <- :${t.listen_port}`],
+      // A mode mismatch is the single most common reason nothing works, so
+      // it is said outright rather than left to be compared by eye.
+      ["mode", t.mode_mismatch
+        ? `${t.observed_mode} on the wire, ${t.mode} configured`
+        : t.observed_mode || t.mode],
+      ["channels", `${chans} known // ${metered} metered`],
+      ["meter source", t.meter_source || "--"],
+      ["controls mirrored", t.controls_dropped
+        ? `${t.controls} (${t.controls_dropped} refused)`
+        : String(t.controls ?? "--")],
+      ["last feedback", rigAgo(t.last_feedback)],
+    ];
+    if (t.reported?.dsp !== undefined) rows.push(["DSP load", `${t.reported.dsp}%`]);
+    if (t.parse_errors) rows.push(["parse errors", String(t.parse_errors)]);
+    return rows;
+  }
+
+  return [];
+}
+
 function madiFactList(rows) {
   const dl = document.createElement("dl");
   dl.className = "rig-facts";
   for (const [k, v] of rows) {
-    dl.append(Object.assign(document.createElement("dt"), { textContent: k }));
-    dl.append(Object.assign(document.createElement("dd"), { textContent: v ?? "?" }));
+    // dt and dd are wrapped as a pair so the list can flow into as many
+    // columns as the card is wide. Two bare columns left most of a 1678px
+    // card empty with the values crammed against the left edge.
+    const cell = document.createElement("div");
+    cell.className = "rig-fact";
+    cell.append(Object.assign(document.createElement("dt"), { textContent: k }));
+    cell.append(Object.assign(document.createElement("dd"), { textContent: v ?? "?" }));
+    dl.append(cell);
   }
   return dl;
+}
+
+/* Front-panel LEDs, as fractions of the front photograph, measured off it.
+ * The point is that a lit LED should simply look lit - the photograph already
+ * shows the unlit ones, so the overlay adds a small glow exactly where the
+ * lamp is and nothing else. No rings, no labels, no markers over the ones
+ * that are off.
+ *
+ * Only lamps that can be driven from state the unit actually reports are
+ * here. The ADI-8 QS's REMOTE row (AES / MIDI / OPTN) is deliberately absent:
+ * nothing in the status dump says which is selected, and a lamp lit on a
+ * guess is worse than a lamp left alone. Same for the individual AES and
+ * ADAT ports in DIGITAL INPUT - the dump names the family, not the port.
+ */
+const RIG_LEDS = {
+  adi8qs: (s) => {
+    if (!s) return [];
+    const on = [];
+    const led = (x, y, lit, tone, why) => { if (lit) on.push({ x, y, tone, why }); };
+
+    // CLOCK - exactly one of six, from clock_source.
+    const clk = s.clock_source;
+    led(0.475, 0.462, clk === "Option card", "green", "clock: Option card");
+    led(0.475, 0.576, clk === "AES", "green", "clock: AES");
+    led(0.475, 0.688, clk === "ADAT", "green", "clock: ADAT");
+    led(0.506, 0.462, clk === "Word clock", "green", "clock: word clock");
+    led(0.506, 0.576, clk === "Internal 48 kHz", "green", "clock: internal 48 kHz");
+    led(0.506, 0.688, clk === "Internal 44.1 kHz", "green", "clock: internal 44.1 kHz");
+
+    // STATE - lit only above single speed, which is what the panel does.
+    led(0.559, 0.462, s.clock_range === "Quad Speed", "amber", "quad speed");
+    led(0.559, 0.576, s.clock_range === "Double Speed", "amber", "double speed");
+
+    // DIGITAL INPUT - only the Option slot can be told apart from the dump.
+    led(0.608, 0.689, s.digital_input === "Option card", "green",
+      "digital input: Option card");
+
+    // INPUT reference, and DIG when the analog inputs are off.
+    const ain = s.analog_input;
+    led(0.123, 0.390, ain === "+24 dBu", "green", "input +24 dBu");
+    led(0.123, 0.501, ain === "+19 dBu", "green", "input +19 dBu");
+    led(0.123, 0.615, ain === "+13 dBu", "green", "input +13 dBu");
+    led(0.123, 0.733, ain === "+4 dBu", "green", "input +4 dBu");
+    led(0.149, 0.390, ain === "Digital input", "green", "input: digital");
+
+    // LIMITER
+    const lim = s.limiter || "";
+    led(0.189, 0.464, lim.includes("Analog"), "amber", `limiter: ${lim}`);
+    led(0.189, 0.575, lim.includes("Digital") || lim === "Analog + digital",
+      "amber", `limiter: ${lim}`);
+
+    // OUTPUT reference
+    const aout = s.analog_output;
+    led(0.831, 0.392, aout === "+24 dBu", "green", "output +24 dBu");
+    led(0.831, 0.502, aout === "+19 dBu", "green", "output +19 dBu");
+    led(0.831, 0.617, aout === "+13 dBu", "green", "output +13 dBu");
+    led(0.831, 0.733, aout === "+4 dBu", "green", "output +4 dBu");
+    return on;
+  },
+};
+
+// The state a model's lamps are driven from. Kept separate from the table
+// above so a model whose photograph has no mapping yet simply draws nothing.
+function rigLedsFor(slug, madi) {
+  const fn = RIG_LEDS[slug];
+  if (!fn) return [];
+  if (slug === "adi8qs") return fn(madi?.state_8qs);
+  return fn(madi?.state);
 }
 
 function rigPanel(photo, face, device, madi) {
@@ -6516,8 +6744,24 @@ function rigPanel(photo, face, device, madi) {
   img.loading = "lazy";
   frame.append(img);
 
-  // Markers belong on the rear only: the sockets are not on the front.
-  if (face === "back") {
+  // A lit lamp needs no toggle: it is what the unit is doing, drawn where
+  // the unit draws it, and it does not obscure the picture the way a ring
+  // round a socket does.
+  if (face === "front") {
+    for (const l of rigLedsFor(photo.slug, madi)) {
+      const lamp = document.createElement("i");
+      lamp.className = "rig-led";
+      lamp.dataset.tone = l.tone;
+      lamp.style.left = `${l.x * 100}%`;
+      lamp.style.top = `${l.y * 100}%`;
+      lamp.title = l.why;
+      frame.append(lamp);
+    }
+  }
+
+  // Markers belong on the rear only - the sockets are not on the front -
+  // and only when the user has asked to see the connections.
+  if (face === "back" && state.rigConns) {
     for (const port of RIG_PORTS[photo.slug] || []) {
       const { state: tone, why } = rigPortState(photo.slug, port, device, madi);
       const dot = document.createElement("span");
@@ -6529,6 +6773,9 @@ function rigPanel(photo, face, device, madi) {
       // port being highlighted rather than as a dot floating near it.
       dot.style.setProperty("--d", `${(port.r ?? 0.026) * 100}%`);
       dot.title = `${port.label} - ${why}`;
+      // Only a port that is actually carrying something is named on the
+      // picture. The rest are a faint outline, and the name is on hover.
+      if (tone === "live") dot.dataset.named = "1";
       dot.append(Object.assign(document.createElement("b"), { textContent: port.label }));
       frame.append(dot);
     }
@@ -6668,6 +6915,18 @@ function rigDeviceCard(device, madi) {
   for (const p of rigStatePills(device, madi)) pills.append(p);
   card.append(pills);
 
+  // A device that is not a MADI converter used to get two pills and nothing
+  // else, which is most of why this page looked empty.
+  if (device.kind !== "madi") {
+    const rows = rigFacts(device, madi);
+    if (rows.length) {
+      const panel = document.createElement("div");
+      panel.className = "rig-panel";
+      panel.append(madiFactList(rows));
+      card.append(panel);
+    }
+  }
+
   // The ADI-6432 reports its whole front panel, so draw it.
   if (device.kind === "madi" && madi?.state) {
     const s = madi.state;
@@ -6750,8 +7009,13 @@ function renderRig() {
   const hostCard = document.createElement("article");
   hostCard.className = "rig-node rig-node--host";
   hostCard.innerHTML = `<header><h3>Host</h3><span class="hint">`
-    + `${esc(location.hostname || "this machine")}</span></header>`
-    + `<div class="rig-shot" data-empty="1">the RME driver, TotalMix and RMEdiy</div>`;
+    + `${esc(location.hostname || "this machine")} // the RME driver, `
+    + `TotalMix and RMEdiy</span></header>`;
+  // This card used to be a bordered box with one sentence in it, which is a
+  // lot of screen for something nobody needs told twice. RMEdiy knows plenty
+  // about itself that belongs on a page about the rig.
+  const hostRows = rigHostFacts();
+  if (hostRows.length) hostCard.append(madiFactList(hostRows));
   host.append(hostCard);
 
   for (const device of direct) {
@@ -6792,7 +7056,13 @@ async function loadRig() {
   // Both, and not just the scan. The rail is populated by whatever else
   // happened to run first, so opening the Rig view straight after a reload
   // found state.devices empty and drew "no devices" over a working rig.
-  const jobs = [request("/api/midi/madi").then((m) => { state.madi = m; })];
+  const jobs = [
+    request("/api/midi/madi").then((m) => { state.madi = m; }),
+    // The server's own numbers, for the host card. A failure here must not
+    // take the rig down with it - the page is still useful without them.
+    request("/api/console/stats").then((st) => { state.serverStats = st; })
+      .catch(() => { state.serverStats = null; }),
+  ];
   if (!(state.devices || []).length) jobs.push(loadDevices());
   await Promise.allSettled(jobs);
   renderRig();
@@ -6830,6 +7100,16 @@ function switchView(view) {
 function wire() {
   for (const tab of $$(".tab")) tab.addEventListener("click", () => switchView(tab.dataset.view));
 
+  const rigConns = $("#rig-conns");
+  if (rigConns) {
+    rigConns.disabled = state.rigFace === "front";
+    rigConns.addEventListener("click", () => {
+      state.rigConns = !state.rigConns;
+      rigConns.classList.toggle("is-on", state.rigConns);
+      renderRig();
+    });
+  }
+
   const rigFace = $("#rig-face");
   if (rigFace) {
     rigFace.addEventListener("click", () => {
@@ -6840,6 +7120,9 @@ function wire() {
       rigFace.textContent = { front: "Rear panels", back: "Both panels",
         both: "Front panels" }[state.rigFace];
       rigFace.classList.toggle("is-on", state.rigFace !== "front");
+      // The connections toggle only means anything on a rear panel.
+      const cb = $("#rig-conns");
+      if (cb) cb.disabled = state.rigFace === "front";
       renderRig();
     });
   }

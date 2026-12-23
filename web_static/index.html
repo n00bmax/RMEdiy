@@ -305,7 +305,7 @@
 
         <section class="panel" style="margin-top:12px">
           <h2>Level balance <span class="hint">between pairs</span></h2>
-          <div id="surround-balance" class="balance-list"></div>
+          <canvas id="surround-balance" class="balance-list"></canvas>
           <p class="hint">
             These are level differences, not phase correlation. TotalMix sends
             peak levels over OSC, not audio, so a goniometer, a correlation
@@ -441,6 +441,9 @@
           <span class="hint" id="rig-hint"></span>
           <span class="spacer"></span>
           <button class="chip" id="rig-face">Rear panels</button>
+          <!-- Off by default: a photograph with a dozen rings drawn on it is
+               harder to read than the photograph. -->
+          <button class="chip" id="rig-conns" title="Outline the sockets that are carrying something">Show connections</button>
           <button class="chip" id="rig-rescan">Rescan MADI</button>
         </div>
         <div id="rig-chain"></div>

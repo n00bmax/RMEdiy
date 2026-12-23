@@ -104,6 +104,12 @@ func APIConsoleStatsReport(w http.ResponseWriter, r *http.Request, _ httprouter.
 }
 
 // APIConsoleStats serves what the open console pages last reported.
+// serverStarted is when this process came up. A restart is the thing most
+// often mistaken for a bug on this page - a console that reconnected and lost
+// its history looks like a console that stopped working - so the uptime is
+// worth saying out loud.
+var serverStarted = time.Now()
+
 func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	consoleStats.RLock()
 	pages := make([]ConsoleStats, 0, len(consoleStats.byClient))
@@ -141,11 +147,13 @@ func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	}
 
 	out := map[string]interface{}{
-		"pages":         pages,
-		"count":         len(pages),
-		"asset_version": current,
-		"stale_pages":   stale,
-		"cached_pages":  cached,
+		"pages":          pages,
+		"count":          len(pages),
+		"asset_version":  current,
+		"started_at":     serverStarted.Format(time.RFC3339),
+		"uptime_seconds": int(time.Since(serverStarted).Seconds()),
+		"stale_pages":    stale,
+		"cached_pages":   cached,
 		// The server's half of the same question: a page that paints fine
 		// but is being starved by the hub looks identical, from the page, to
 		// a page whose renderer is slow.
