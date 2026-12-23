@@ -1263,7 +1263,36 @@ function openChannelEditor(key) {
 /* One writer for every mirrored OSC control, wherever it is drawn. The
  * device page and the channel editor both replace their innerHTML, so the
  * listener is delegated to the host that survives. */
+/* Both hosts redraw by replacing their innerHTML, which destroys the control
+ * the write came from - so after setting an EQ frequency and pressing Enter
+ * the caret was back at the top of the document, and tabbing to the next band
+ * started from the beginning of the page. With 53 number fields in a channel
+ * editor that makes the sheet unusable for the thing it is for.
+ *
+ * The address is the identity that survives the rebuild, so the focus is
+ * restored by that, along with the caret position where the element has one.
+ */
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || !el.dataset || !el.dataset.ctl) return null;
+  const at = { address: el.dataset.ctl, start: null, end: null };
+  // selectionStart throws on an <input type=number> in some browsers and is
+  // simply null in others, so neither is allowed to break the write.
+  try { at.start = el.selectionStart; at.end = el.selectionEnd; } catch { /* no caret */ }
+  return at;
+}
+
+function restoreFocus(at) {
+  if (!at) return;
+  const el = document.querySelector(`[data-ctl="${CSS.escape(at.address)}"]`);
+  if (!el) return;
+  el.focus();
+  if (at.start === null) return;
+  try { el.setSelectionRange(at.start, at.end); } catch { /* no caret */ }
+}
+
 async function sendControl(address, value, redraw) {
+  const focused = captureFocus();
   try {
     await post("/api/totalmix/control", { address, value }, "Control");
     // TotalMix does not echo a write back to the client that made it, so
@@ -1271,6 +1300,7 @@ async function sendControl(address, value, redraw) {
     const hit = state.controls.find((c) => c.address === address);
     if (hit) { hit.value = value; controlIndex.clear(); controlIndexAt = -1; }
     redraw();
+    restoreFocus(focused);
   } catch (err) {
     // post() has already shown the user the failure; this is for the
     // diagnostics ring, which is the only way a handler fault is visible

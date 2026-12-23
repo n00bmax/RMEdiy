@@ -110,6 +110,11 @@ const HARNESS_BUILD = "aaaabbbbcccc";
 
 function lookup(selector) {
   if (typeof selector !== "string") return null;
+  const ctl = selector.match(/^\[data-ctl="(.+)"\]$/);
+  // CSS.escape backslash-escapes every / in an OSC address, and a real
+  // querySelector resolves that before matching. A stub that did not would
+  // report "not found" for a control that is plainly there.
+  if (ctl) return ctlNodes.get(ctl[1].replace(/\\(.)/g, "$1")) || null;
   const m = selector.match(/^#([A-Za-z0-9_-]+)$/);
   if (m) return byId.get(m[1]) || null;
   // app.js reads its own build off its script tag. Give it a versioned one, or
@@ -136,6 +141,7 @@ const documentStub = {
   addEventListener() {},
 };
 
+const ctlNodes = new Map();   // data-ctl -> stub element, for the focus test
 const sandbox = {
   document: documentStub,
   window: { addEventListener() {}, devicePixelRatio: 1, matchMedia: () => ({ matches: false, addEventListener() {} }), location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" } },
@@ -197,7 +203,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
   "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_WIDGETS",
-  "reportError"];
+  "reportError", "captureFocus", "restoreFocus"];
 const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
 
 try {
@@ -600,6 +606,44 @@ if (fire("opt-reset", "click")) {
   app.reportError("dash-paint", "faces: different boom");
   if (sent !== 2) fail(`reportError: a different message was suppressed (sent ${sent})`);
   sandbox.fetch = realFetch;
+}
+
+/* ---- focus survives a control write --------------------------------------
+ *
+ * Both control hosts redraw by replacing innerHTML, which destroys the node
+ * the write came from. Without this, setting an EQ frequency and pressing
+ * Enter put the caret back at the top of the document, and the next Tab
+ * started from the beginning of the page.
+ */
+{
+  const { captureFocus, restoreFocus } = app;
+  const address = "/output/0/eq/band1freq";
+
+  const before = { dataset: { ctl: address }, selectionStart: 2, selectionEnd: 2,
+    focus() { this.focused = true; }, setSelectionRange(a, b) { this.range = [a, b]; } };
+  sandbox.document.activeElement = before;
+  const at = captureFocus();
+  if (!at || at.address !== address || at.start !== 2) {
+    fail(`captureFocus = ${JSON.stringify(at)}, want the address and caret`);
+  }
+
+  // The rebuild: a new node at the same address, which is the only identity
+  // that survives innerHTML being replaced.
+  let focused = false, range = null;
+  ctlNodes.set(address, { dataset: { ctl: address },
+    focus() { focused = true; }, setSelectionRange(a, b) { range = [a, b]; } });
+  restoreFocus(at);
+  if (!focused) fail("restoreFocus: the rebuilt control was never focused");
+  if (!range || range[0] !== 2) fail(`restoreFocus: caret = ${JSON.stringify(range)}, want [2,2]`);
+
+  // A control that did not come back must not throw.
+  ctlNodes.delete(address);
+  restoreFocus(at);
+  // Nothing focused is fine; a toggle has no caret and must also be safe.
+  sandbox.document.activeElement = { dataset: {}, tagName: "BODY" };
+  if (captureFocus() !== null) fail("captureFocus: a node with no data-ctl should give null");
+  sandbox.document.activeElement = null;
+  if (captureFocus() !== null) fail("captureFocus: no active element should give null");
 }
 
 if (failures.length) {
