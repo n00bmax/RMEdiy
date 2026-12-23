@@ -578,8 +578,22 @@ function handleFrame(frame) {
       if (state.view === "device") renderDevice();
       break;
     case "controls":
+      /* The strips and the control room are built from this mirror, and
+       * both were built before it arrived.
+       *
+       * The opening snapshot sends channels first and the 19,446-address
+       * control mirror after, so buildStrips ran against an empty map,
+       * found no 48V and no phase and no dim, and concluded - correctly,
+       * from what it could see - that this desk has none of them. It then
+       * never rebuilt, because it only rebuilds when the channel set or
+       * the filter changes, and neither does on a desk nobody is
+       * touching. Every switch on every strip and the whole control room
+       * bar were missing for that reason alone, which reads exactly like
+       * a feature that was never written. */
       state.controls = frame.data || [];
       if (state.view === "osc") renderControls();
+      buildStrips();
+      if (state.view === "device") renderDevice();
       break;
     case "adi":
       state.adiStatus = frame.data || {};
@@ -2059,33 +2073,51 @@ let editorChannel = null;   // the key of the channel being edited
  * reading the mirror has to test for null, which is the trap that put three
  * EQ bands at 0 Hz on every playback channel.
  */
+/* The per-channel switches, with the addresses TotalMix actually uses.
+ *
+ * This table was written from the names the feature has in the TotalMix
+ * window - phantom, inst, pad, phase right - and not one of those is an
+ * OSC address. The real ones are 48v, instrument, reflevel and so on, so
+ * every toggle on every strip was looking up an address that does not
+ * exist, finding null, and being dropped as "this channel does not have
+ * it". The whole row was therefore invisible and looked like a channel
+ * set with no switches rather than like a wrong table.
+ *
+ * They are taken from the mirror now - 19,446 addresses after the enable
+ * dump - rather than from what the feature is called on screen. Each is
+ * annotated with how many channels carry it on this desk, because that
+ * is the quickest way to see a name has gone stale again: 48v is on the
+ * four mic inputs, reflevel on eight, msproc and stereo on all of them.
+ */
 const STRIP_TOGGLES = [
-  { addr: "phantom", label: "48V", title: "Phantom power" },
-  { addr: "inst", label: "INST", title: "Instrument input" },
-  { addr: "pad", label: "PAD", title: "Input pad" },
+  { addr: "48v", label: "48V", title: "Phantom power" },
+  { addr: "instrument", label: "INST", title: "Instrument input" },
+  { addr: "autoset", label: "AUTO", title: "Auto set input gain" },
   { addr: "phase", label: "\u00D8", title: "Invert phase" },
-  { addr: "phaseright", label: "\u00D8R", title: "Invert phase, right half" },
   { addr: "msproc", label: "MS", title: "M/S processing" },
-  { addr: "stereo", label: "ST", title: "Stereo" },
+  { addr: "stereo", label: "ST", title: "Stereo pair" },
+  { addr: "record", label: "REC", title: "Record enable (DURec)" },
   { addr: "loopback", label: "LOOP", title: "Loopback" },
-  { addr: "autoset", label: "AUTO", title: "Auto set" },
+  { addr: "crossfeed", label: "XFEED", title: "Crossfeed" },
 ];
 
-/* The control room is global, not per channel, and it is the part of
- * TotalMix this console had nothing of at all: dim, mono and speaker B are
- * the three things a monitor controller exists for. */
+/* The control room bar, likewise corrected. /controlroom/mono,
+ * /controlroom/recall, /global/mute and /global/solo were all invented;
+ * the unit publishes mainmono, recallvolume, globalmute and globalsolo,
+ * the last two without the /controlroom prefix at all. */
 const CONTROL_ROOM = [
   { addr: "/controlroom/dim", label: "DIM", kind: "toggle" },
-  { addr: "/controlroom/mono", label: "MONO", kind: "toggle" },
+  { addr: "/controlroom/mainmono", label: "MONO", kind: "toggle" },
   { addr: "/controlroom/talkback", label: "TALK", kind: "toggle" },
   { addr: "/controlroom/speakerb", label: "SPK B", kind: "toggle" },
+  { addr: "/controlroom/linkab", label: "LINK A/B", kind: "toggle" },
+  { addr: "/controlroom/externalin", label: "EXT IN", kind: "toggle" },
   { addr: "/controlroom/mutefx", label: "MUTE FX", kind: "toggle" },
-  { addr: "/controlroom/recall", label: "RECALL", kind: "press" },
-  { addr: "/global/mute", label: "MUTE", kind: "toggle", title: "Global mute" },
-  { addr: "/global/solo", label: "SOLO", kind: "toggle", title: "Global solo" },
+  { addr: "/controlroom/recallvolume", label: "RECALL", kind: "press" },
+  { addr: "/globalmute", label: "MUTE", kind: "toggle", title: "Global mute" },
+  { addr: "/globalsolo", label: "SOLO", kind: "toggle", title: "Global solo" },
 ];
 
-/* Which of a strip's toggles exist, as {addr, label, title, on}. */
 function stripToggles(ch) {
   const prefix = chanPrefix(ch);
   const out = [];

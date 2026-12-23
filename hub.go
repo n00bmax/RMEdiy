@@ -329,7 +329,21 @@ func ServeWS(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	klog.V(2).Infof("websocket client connected (%d total)", hub.Clients())
 
 	go client.writeLoop()
-	for _, topic := range []string{topicStatus, topicChannels, topicSends, topicADI, topicMeters} {
+	/* Controls belongs in the opening snapshot.
+	 *
+	 * It was left out, and the only thing that sends it is an inbound
+	 * control message - so a page that connected after the enable dump saw
+	 * an empty mirror until something on the desk moved. On a desk nobody
+	 * is touching that is forever. Everything built on the mirror was
+	 * therefore blank through no fault of its own: the per-channel EQ and
+	 * dynamics panels, the 48V and phase switches, the control room bar.
+	 * They were all looking up addresses in a map the page had never been
+	 * given, which reads exactly like "this desk has no such control".
+	 *
+	 * It is 19,446 addresses on this rig, about 2 MB, which is why leaving
+	 * it out looked reasonable. But it is sent once per connection, and
+	 * the alternative is every feature that depends on it being dead. */
+	for _, topic := range []string{topicStatus, topicChannels, topicSends, topicControls, topicADI, topicMeters} {
 		if payload, ok := hub.snapshot(topic); ok {
 			if data, err := json.Marshal(hubMessage{Type: topic, Data: payload, TS: time.Now().UnixMilli(), AV: AssetVersion()}); err == nil {
 				select {
