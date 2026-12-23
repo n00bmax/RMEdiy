@@ -1,0 +1,140 @@
+# Build and publish the release artifacts for every platform.
+#
+# Why this exists rather than `make release`: that target builds for the host
+# only, which is why v0.1.0 and v0.1.1 shipped Windows binaries and nothing
+# else. rtmidi is C++, so every build needs cgo, and cross-compiling cgo from
+# one host needs a C++ toolchain per target. A runner per platform is simpler
+# and builds natively.
+#
+# It also closes the trap recorded in AGENTS.md: the first release's binaries
+# were built before the last commit, so the published pair predated the fix it
+# was meant to carry. CI builds from the tag, so that cannot happen again.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build and publish'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            goos: linux
+            goarch: amd64
+          # Free for public repositories, and the Pi/ARM box in SETUP.md is a
+          # real deployment target rather than a hypothetical one.
+          - os: ubuntu-24.04-arm
+            goos: linux
+            goarch: arm64
+          - os: macos-14
+            goos: darwin
+            goarch: arm64
+          # Cross-built from the arm64 runner rather than on an Intel one:
+          # macos-13 is being retired, and Apple's clang targets x86_64 with
+          # -arch, so cgo cross-compiles cleanly without a second runner.
+          - os: macos-14
+            goos: darwin
+            goarch: amd64
+            cc: clang -arch x86_64
+            cxx: clang++ -arch x86_64
+          - os: windows-latest
+            goos: windows
+            goarch: amd64
+            ext: .exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Install ALSA headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Both variants, for the reason in the Makefile: the default download is
+      # the one that installs without Defender quarantining it, and the
+      # screen-colour sampler is there for whoever wants it.
+      - name: Build
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          # Not CC/CXX in env: a matrix entry without them renders as an empty
+          # string rather than being absent, and an empty CC is not reliably
+          # the same as no CC.
+          MATRIX_CC: ${{ matrix.cc }}
+          MATRIX_CXX: ${{ matrix.cxx }}
+        run: |
+          if [ -n "$MATRIX_CC" ]; then
+            export CC="$MATRIX_CC" CXX="$MATRIX_CXX"
+            echo "cross-compiling with CC=$CC"
+          fi
+          suffix="${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
+          mkdir -p dist
+          # No -trimpath and no -ldflags games: AGENTS.md records that
+          # changing the build to alter the binary's signature is evasion of
+          # the user's security software, and that decision stands here too.
+          go build -o "dist/rmediy-$suffix" .
+          go build -tags screencapture -o "dist/rmediy-screencapture-$suffix" .
+          ls -l dist
+
+      # A binary that predates the newest commit is the failure this whole
+      # workflow exists to prevent, so check rather than assume.
+      - name: Check the build carries this tree
+        shell: bash
+        run: |
+          binary="dist/rmediy-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
+          # yaml struct tags, so they are certainly in the binary as strings -
+          # unlike a Go function name, which depends on the symbol table.
+          for symbol in rescan_seconds max_controls; do
+            if ! grep -qa "$symbol" "$binary"; then
+              echo "::error::$binary does not contain $symbol"; exit 1
+            fi
+          done
+          echo "ok: $binary carries this tree"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rmediy-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: staging
+          merge-multiple: true
+
+      # Written here rather than by hand: the first release's checksums were
+      # worked out manually, which proved nothing about the artifacts.
+      - name: Checksums
+        run: |
+          cd staging
+          sha256sum rmediy-* > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: staging/*
+          fail_on_unmatched_files: true

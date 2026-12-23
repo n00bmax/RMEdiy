@@ -1,0 +1,86 @@
+# gofmt, vet, the Go tests and the browser-console harnesses, on both the
+# platforms RMEdiy is actually run on.
+#
+# rtmidi is C++, so every job needs cgo. On Linux that means ALSA headers
+# (-lasound, from the #cgo directives in rtmididrv) and a C++11 compiler.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install ALSA headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: gofmt
+        shell: bash
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "not gofmt'd:"; echo "$unformatted"; exit 1
+          fi
+
+      - run: go vet ./...
+
+      # Both tag sets. A stub that stops compiling is invisible otherwise:
+      # the default build never references the real capture code and the
+      # capture build never references the stubs.
+      - run: go test -count=1 ./...
+      - run: go test -count=1 -tags screencapture ./...
+
+      # The race detector is the reason this job exists on more than one OS.
+      # It only reports races on paths a test drives concurrently, so the
+      # tests that matter here are the ones that drive them deliberately.
+      - run: go test -race -count=1 -timeout 300s ./...
+        env:
+          CGO_ENABLED: 1
+
+  console:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # Every harness that needs neither a running server nor a browser.
+      # node --check only proves the file parses; these load app.js for real,
+      # dispatch events and assert the model moved.
+      - name: Console harnesses
+        run: |
+          for harness in console-smoke settings-check layout-check scope-check \
+                         ballistics-check soak-check mixer-check \
+                         signalrgb-smoke config-path-smoke; do
+            echo "== $harness"
+            node "tools/$harness.mjs"
+          done
+
+  home-assistant:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m compileall -q home_assistant_rmediy

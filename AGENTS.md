@@ -890,6 +890,29 @@ shapes the server sends (including classic stereo meter keys and a dialect
 mismatch) and paints every view twice, so the ballistics decay path runs too.
 It exits non-zero on any ReferenceError or thrown exception.
 
+**Releases are built by GitHub Actions, not by `make release`.** `make
+release` builds for the host only, which is why v0.1.0 and v0.1.1 shipped
+`rmediy.exe` and `rmediy-screencapture.exe` and nothing else - no Linux, no
+macOS, despite `build-darwin` existing in the Makefile. rtmidi is C++, so
+every build needs cgo (`-lasound` on Linux, CoreMIDI on macOS, winmm on
+Windows), and cross-compiling cgo from one host needs a C++ toolchain per
+target; a runner per platform is simpler and builds natively.
+`.github/workflows/release.yml` builds Linux amd64/arm64, macOS arm64/amd64
+and Windows amd64, both variants each, and writes `SHA256SUMS` itself.
+`ubuntu-24.04-arm` is free for public repos, and the Pi in §6 is a real
+deployment target.
+
+It also closes the trap below permanently: CI builds from the tag, so a
+binary cannot predate the commit it is supposed to carry, and the workflow
+greps each binary for a string from a recent change before uploading it.
+`.github/workflows/ci.yml` runs gofmt, vet, both tag sets, `-race`, the nine
+headless console harnesses and `compileall` on push and on every pull
+request.
+
+Note that `-trimpath` is deliberately absent. Altering the build to change
+the binary's signature is evasion of the user's security software, as §12
+records, and that applies to CI as much as to a local build.
+
 **A release is built by `make release`, which starts with `clean`.** That
 removes `dist/` entirely, so nothing hand-written survives there - a set of
 release notes staged in `dist/` was deleted by the next build. Notes belong
@@ -1023,16 +1046,14 @@ bytes>` and `Sec-WebSocket-Version: 13`; the server never masks, so frames are
    has to be updated optimistically.
 5. **Wake-on-LAN** from RMEdiy itself, so the API can wake a sleeping TotalMix
    host rather than leaving it to a Home Assistant automation.
-6. **CI**: GitHub Actions running `gofmt -l`, `go vet`, `go test` and
-   `compileall` on the integration.
-7. **`/api/config` validation.** A `PUT` currently trusts the body; a bad channel
+6. **`/api/config` validation.** A `PUT` currently trusts the body; a bad channel
    count or port is only caught at the next start.
-8. **Low Vol Ref** reads back outside its documented −90…−20 dB range, so its
+7. **Low Vol Ref** reads back outside its documented −90…−20 dB range, so its
    scale may not be ÷10 like its neighbours. Check against the device display.
-9. **Classic-mode meter curve.** Classic level messages are normalised 0…1 and
+8. **Classic-mode meter curve.** Classic level messages are normalised 0…1 and
    are converted with the fader taper, which is inferred rather than documented.
    Global OSC sends real dB, so this only affects TotalMix 1.96–2.0.
-10. **OIDC / forward auth.** See below; the single shared API key is the only
+9. **OIDC / forward auth.** See below; the single shared API key is the only
     authentication today.
 
 ## 9. MADI devices over MIDI — investigation record

@@ -113,7 +113,9 @@ selects the build that can sample a screen region for meter colour; see
 ### Run
 
 [Download](https://github.com/n00bmax/RMEdiy/releases) the latest release for your
-platform, or from the repo directory:
+platform — Linux (amd64, arm64), macOS (Apple silicon, Intel) and Windows, each
+in both variants (`rmediy-*` and `rmediy-screencapture-*`) — or from the repo
+directory:
 
 ```sh
 go run .
