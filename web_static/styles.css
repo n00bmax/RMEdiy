@@ -1821,7 +1821,21 @@ body[data-embed="1"] main { padding: 8px; }
 #rig-chain {
   display: flex; flex-direction: column; align-items: center;
   gap: 0; padding: 4px 0 24px;
+  /* Capped, or the socket panel sits a long way off to the right.
+   *
+   * The chain is a max-content grid column so the rail lands against the
+   * cards. A card is min(100%, 860px), but a percentage behaves as auto
+   * while the column is being intrinsically sized, so the column takes
+   * the widest child's *text* - and the MADI link labels run to
+   * "MIDI over MADI, on the channel 56 user bit · socket not reported ·
+   * UFX+ Midi Port 3", well past 860. That extra width was empty on both
+   * sides of every card and read as a gap between the card and the
+   * panel. The cap makes the column exactly as wide as a card, and the
+   * long label wraps. */
+  max-width: 860px;
 }
+#rig-chain[data-faces="2"] { max-width: 1678px; }
+.rig-link-label { min-width: 0; text-align: center; }
 /* Each panel keeps the size it has on its own; the card simply becomes wide
    enough for two of them. 860 each, plus the 10px column gap, plus the
    .rig-shot padding (10 each side) and the .rig-node padding (14 each side)

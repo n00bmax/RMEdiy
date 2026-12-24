@@ -1465,18 +1465,29 @@ error cannot be seen; at 2400px it is obvious. Check a panel this way
 after changing its table - every error above was found by looking at
 that picture, not by reading the numbers.
 
-**A converter's socket resolves to two places, and both are worth
-showing.** The ADI-8 QS has no TotalMix channels - it is on the far end of
-a MADI cable and TotalMix has never heard of it - so clicking one of its
+**Knowing a converter's MADI block is not knowing its socket order.**
+The ADI-8 QS has no TotalMix channels - it is on the far end of a MADI
+cable and TotalMix has never heard of it - so clicking one of its
 analogue sockets opens the converter's own A/D or D/A meter, which it
-reports over SysEx in reply to 11h, beside the UFX+ MADI channel the same
-audio lands on. The block is 33-40 from the panel ID, the UFX+ numbers
-MADI from in/30, so channel 33 is in/62; TotalMix names that channel
-"MA 33/34" itself, which checked the arithmetic rather than being where it
-came from. The trap is the odd channels: TotalMix addresses a stereo pair
-only at its even index, so in/63 is the right half of the MA 33/34 strip
-carrying a generated "Input 64", and printing that for MADI channel 34 is
-accurate about the index and useless about where the audio is.
+reports over SysEx in reply to 11h. The block is 33-40 from the panel ID
+and the UFX+ numbers MADI from in/30, so it lands on in/62 onwards; that
+much is confirmed, because TotalMix names in/62 "MA 33/34" itself.
+
+The first version went one step further and printed a channel per
+socket - analogue in 1 to MADI 33, in order. Udit: "no, the analog ins
+dont map like that, nor do the analog outs." Which socket sits on which
+channel inside the block is a routing question, not an arithmetic one,
+and it depends on what the INPUT selector is doing as well: with
+"Digital input" chosen the A/D is not what feeds MADI at all. Nothing in
+the 11h reply or the parameter dump says. The panel now names the block
+and says the per-socket mapping is not reported, which is the same rule
+the UFX+'s STATE lamps follow.
+
+Worth keeping from that attempt, for whenever the mapping *is* known:
+TotalMix addresses a stereo pair only at its even index, so in/63 is the
+right half of the MA 33/34 strip carrying a generated "Input 64", and
+printing that for a channel is accurate about the index and useless
+about where the audio is.
 
 **The ADI-8 QS level reply is not constant.** An earlier note here recorded
 it stuck at `02`. It now returns

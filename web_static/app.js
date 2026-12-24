@@ -6962,6 +6962,19 @@ const RIG_SOCKET_CHANNELS = {
 const ADI8QS_MADI_FIRST = 33;
 const UFX_MADI_IN_BASE = 30; // MADI channel 1 is in/30 and out/30
 
+/* The desk strips the QS's MADI block lands on, named the way TotalMix
+ * names them. A stereo pair is addressed only at its even index, so the
+ * block is four strips rather than eight channels. */
+function adi8qsDeskStrips() {
+  const first = UFX_MADI_IN_BASE + ADI8QS_MADI_FIRST - 1;
+  const names = [];
+  for (let i = first; i < first + 8; i += 2) {
+    const ch = state.channelsByKey?.get(`in/${i}`);
+    if (ch) names.push(ch.name);
+  }
+  return names.length ? names.join(", ") : `in/${first}\u2013${first + 7}`;
+}
+
 function adi8qsSocket(portID) {
   let m = /^(in|out)-([1-8])$/.exec(portID);
   if (m) {
@@ -8641,51 +8654,36 @@ function rigPortPanel(slug, portID) {
     const ids = /madi-(\d+)-(\d+)/.exec(dev?.id || "madi-65-4");
     const pre = `madi/${ids[1]}/${ids[2]}/${qs.side}`;
     const cells = [];
-    const rows = [];
     for (let i = qs.from; i < qs.from + qs.count; i += 1) {
-      const madiCh = ADI8QS_MADI_FIRST + i;
-      const deskIdx = UFX_MADI_IN_BASE + madiCh - 1;
-      const bus = qs.side === "ad" ? "in" : "out";
-      /* Name the strip, not the index.
-       *
-       * TotalMix addresses a stereo pair only at its even index, so
-       * in/62 is the whole strip "MA 33/34" and in/63 is its right half
-       * carrying a generated "Input 64". Printing that for MADI channel
-       * 34 is accurate about the index and useless about where the
-       * audio is - nobody looks for "Input 64" in the mixer. So an odd
-       * channel whose own name is generated is reported as the right
-       * half of the strip beside it. */
-      const own = state.channelsByKey?.get(`${bus}/${deskIdx}`);
-      const mate = deskIdx % 2
-        ? state.channelsByKey?.get(`${bus}/${deskIdx - 1}`)
-        : null;
-      const generated = own && /^(Input|Output|Playback) \d+$/.test(own.name);
-      const desk = generated && mate ? mate : own;
-      const half = generated && mate ? " \u00b7 right" : "";
       cells.push({
         key: `${pre}/${i}`, keys: [`${pre}/${i}`],
         label: `${qs.side === "ad" ? "A/D" : "D/A"} ${i + 1}`,
       });
-      rows.push([`MADI ch ${madiCh}`,
-        desk ? `${desk.name}${half} (${bus}/${deskIdx})`
-             : `${bus}/${deskIdx}, not reported`]);
     }
+    /* Which MADI channel an analogue socket lands on is deliberately not
+     * stated. The block is 33-40 - that much is read off the panel ID
+     * and confirmed by TotalMix naming in/62 "MA 33/34" - but which
+     * socket sits on which channel inside the block is a routing
+     * question, not an arithmetic one. Socket 1 to channel 33 in order
+     * is the obvious guess and it is wrong on this rig, and it would in
+     * any case depend on the INPUT selector, since with "Digital input"
+     * chosen the A/D is not what feeds MADI. Nothing in the 11h reply or
+     * the parameter dump says which. So the panel shows the meter the
+     * converter does report and names the block, and leaves the rest
+     * open rather than printing a mapping nobody checked. */
     const note = document.createElement("p");
     note.className = "hint";
-    note.textContent = qs.side === "ad"
-      ? "The converter's own A/D meter. Eight steps, not a continuous reading - "
-        + "it is the front panel's ladder, so it moves in bands."
-      : "The converter's own D/A meter, fed from its MADI block.";
+    note.textContent = (qs.side === "ad"
+      ? "The converter's own A/D meter. Eight steps, not a continuous "
+        + "reading - it is the front panel's ladder, so it moves in bands. "
+      : "The converter's own D/A meter. ")
+      + `The unit fills MADI channels ${ADI8QS_MADI_FIRST}-${ADI8QS_MADI_FIRST + 7}`
+      + ` (${adi8qsDeskStrips()}); which socket is on which of them is not reported.`;
     panel.append(note);
     const canvas = document.createElement("canvas");
     canvas.className = "rig-portmeter";
     panel.append(canvas);
     rigMeters.push({ canvas, cells });
-    const where = document.createElement("div");
-    where.className = "rig-portfdr";
-    where.innerHTML = rows.map(([a, b]) =>
-      `<span>${esc(a)}</span><b>${esc(b)}</b>`).join("");
-    panel.append(where);
     return panel;
   }
 
