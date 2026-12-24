@@ -12,190 +12,14 @@
  *   node tools/settings-check.mjs
  */
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
-import vm from "node:vm";
+import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..", "web_static");
-const html = readFileSync(join(root, "index.html"), "utf8");
-const source = readFileSync(join(root, "app.js"), "utf8");
-
-const failures = [];
-const PENDING_TOOLBARS = [];
+/* The browser stub lives in tools/lib/sandbox.mjs, shared with
+ * rig-check. It was 200 lines in this file, and a second harness
+ * needing the same stub is how two of them come to disagree about what
+ * a browser does. */
+const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
-
-function makeElement(id = "") {
-  const listeners = new Map();
-  const element = {
-    id,
-    tagName: "DIV",
-    dataset: {},
-    _listeners: listeners,
-    _modalOpens: 0,
-    style: new Proxy({}, { get: () => "", set: () => true }),
-    classList: {
-      _set: new Set(),
-      add(...c) { c.forEach((x) => this._set.add(x)); },
-      remove(...c) { c.forEach((x) => this._set.delete(x)); },
-      toggle(c, on) { on ? this._set.add(c) : this._set.delete(c); },
-      contains(c) { return this._set.has(c); },
-    },
-    textContent: "", innerHTML: "",
-    value: "", checked: false, hidden: false, disabled: false,
-    isConnected: true, children: [], options: [], selectedIndex: 0,
-    clientWidth: 900, clientHeight: 400, width: 900, height: 400,
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
-    },
-    removeEventListener() {},
-    dispatchEvent(ev) {
-      for (const fn of listeners.get(ev.type) || []) fn(ev);
-      return true;
-    },
-    // Model the real contract: showModal() sets .open, and calling it on an
-    // already-open dialog throws InvalidStateError. A stub that merely counts
-    // calls lets a handler "pass" while the dialog never actually opens.
-    open: false,
-    showModal() {
-      if (element.open) {
-        const err = new Error("InvalidStateError");
-        err.name = "InvalidStateError";
-        throw err;
-      }
-      element.open = true;
-      element._modalOpens += 1;
-    },
-    close() { element.open = false; },
-    append() {}, appendChild() {}, remove() {}, insertAdjacentHTML() {},
-    setAttribute() {}, removeAttribute() {}, getAttribute: () => null,
-    focus() {}, blur() {}, scrollIntoView() {}, click() {
-      element.dispatchEvent({ type: "click", target: element });
-    },
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 400, right: 900, bottom: 400 }),
-    closest() { return null; },
-    querySelector: () => null,
-    querySelectorAll: () => [],
-    getContext: () => ctx2d,
-  };
-  element._parent = null;
-  Object.defineProperty(element, "parentElement", {
-    get() {
-      if (!element._parent) {
-        element._parent = { clientWidth: 900, clientHeight: 400, dataset: {}, style: new Proxy({}, { get: () => "", set: () => true }), classList: element.classList };
-      }
-      return element._parent;
-    },
-  });
-  return element;
-}
-
-const ctx2d = new Proxy({}, {
-  get: (_t, k) => {
-    if (k === "measureText") return () => ({ width: 12 });
-    if (k === "canvas") return { width: 900, height: 400 };
-    if (k === "createLinearGradient") return () => ({ addColorStop() {} });
-    return () => {};
-  },
-  set: () => true,
-});
-
-const ids = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
-const byId = new Map(ids.map((id) => [id, makeElement(id)]));
-const $ = (id) => byId.get(id);
-
-const HARNESS_BUILD = "aaaabbbbcccc";
-
-function lookup(selector) {
-  if (typeof selector !== "string") return null;
-  const ctl = selector.match(/^\[data-ctl="(.+)"\]$/);
-  // CSS.escape backslash-escapes every / in an OSC address, and a real
-  // querySelector resolves that before matching. A stub that did not would
-  // report "not found" for a control that is plainly there.
-  if (ctl) return ctlNodes.get(ctl[1].replace(/\\(.)/g, "$1")) || null;
-  const m = selector.match(/^#([A-Za-z0-9_-]+)$/);
-  if (m) return byId.get(m[1]) || null;
-  // app.js reads its own build off its script tag. Give it a versioned one, or
-  // assetVersion comes out "unversioned" and the build check takes its
-  // can't-compare branch - which would make the self-heal test vacuous.
-  if (selector.includes("app.js")) {
-    const el = makeElement();
-    el.src = `http://127.0.0.1:3333/app.js?v=${HARNESS_BUILD}`;
-    return el;
-  }
-  return makeElement();
-}
-
-const store = new Map();
-const session = new Map();
-let reloads = 0;
-const documentStub = {
-  documentElement: makeElement("html"),
-  body: makeElement("body"),
-  activeElement: null,
-  createElement: (tag) => { const el = makeElement(); el.tagName = String(tag).toUpperCase(); return el; },
-  querySelector: lookup,
-  querySelectorAll: () => [],
-  addEventListener() {},
-};
-
-const ctlNodes = new Map();   // data-ctl -> stub element, for the focus test
-const sandbox = {
-  document: documentStub,
-  window: { addEventListener() {}, devicePixelRatio: 1, matchMedia: () => ({ matches: false, addEventListener() {} }), location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" } },
-  /* A real location: href and search have to move together, because saveDash
-   * rewrites the address bar through history.replaceState and loadDash reads
-   * it back. A stub where the two drift apart would pass a test the browser
-   * fails. */
-  location: {
-    protocol: "http:", host: "127.0.0.1:3333", origin: "http://127.0.0.1:3333",
-    pathname: "/", hash: "", reload: () => { reloads += 1; },
-    _search: "",
-    get search() { return this._search; },
-    set search(v) { this._search = v; },
-    get href() { return `http://127.0.0.1:3333/${this._search}${this.hash}`; },
-  },
-  /* Named explicitly rather than through globalThis: this function is created
-   * in the harness's realm and called from the sandbox's, so globalThis here
-   * is Node's and not app.js's. */
-  history: {
-    replaceState(_s, _t, url) {
-      const parsed = new URL(url, "http://127.0.0.1:3333");
-      sandbox.location.search = parsed.search;
-      sandbox.location.hash = parsed.hash;
-    },
-  },
-  navigator: { userAgent: "settings-check" },
-  sessionStorage: {
-    getItem: (k) => (session.has(k) ? session.get(k) : null),
-    setItem: (k, v) => session.set(k, String(v)),
-    removeItem: (k) => session.delete(k),
-  },
-  localStorage: {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k),
-  },
-  performance: { now: () => Date.now() },
-  CSS: { escape: (s) => String(s).replace(/[^\w-]/g, "\\$&") },
-  // vm contexts get no Node globals: without URL, app.js's build sniffer
-  // throws and reports "unknown", which silently skips the self-heal path.
-  URL, URLSearchParams,
-  console,
-  requestAnimationFrame: () => 1,
-  cancelAnimationFrame() {},
-  setTimeout: (fn) => { if (typeof fn === "function") fn(); return 0; },
-  clearTimeout() {}, setInterval: () => 0, clearInterval() {},
-  fetch: async () => ({ ok: true, status: 200, text: async () => "{}" }),
-  WebSocket: class { constructor() { this.readyState = 0; } addEventListener() {} close() {} send() {} },
-  getComputedStyle: () => ({ getPropertyValue: () => "#00e5ff" }),
-};
-sandbox.globalThis = sandbox;
-sandbox.window.document = documentStub;
-const context = vm.createContext(sandbox);
-
 const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC_PRESETS",
   "BALLISTIC_DEFAULTS", "loadMeterOpts", "saveMeterOpts", "METER_OPTS_KEY",
   "checkBuild", "assetVersion", "BUILD_KEY",
@@ -206,59 +30,8 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder"];
-const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
-
-try {
-  vm.runInContext(source + epilogue, context, { filename: "app.js" });
-} catch (error) {
-  console.error("loading app.js failed:", error);
-  process.exit(1);
-}
-
-/* 0. Document order. The harness builds its id map from the whole file, so it
- *    cannot see this by construction - and neither can the browser tell you,
- *    because a null lookup inside `if (el)` throws nothing. A plain <script>
- *    runs the instant the parser reaches it, so every element below it is
- *    absent when the script queries the DOM. The settings dialog sat one line
- *    below the script tag and its entire binding block was skipped in silence.
- */
-{
-  const tag = html.match(/<script\b[^>]*\bsrc=["'][^"']*app\.js[^"']*["'][^>]*>/);
-  if (!tag) {
-    fail("no <script src=...app.js> in index.html");
-  } else {
-    const deferred = /\bdefer\b/.test(tag[0]) || /\btype=["']module["']/.test(tag[0]);
-    const below = [...html.slice(html.indexOf(tag[0]) + tag[0].length).matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
-    if (!deferred && below.length) {
-      fail(`app.js is loaded without defer and ${below.length} element(s) are declared below it ` +
-           `(${below.slice(0, 5).join(", ")}${below.length > 5 ? ", …" : ""}) - ` +
-           `they will not exist when the script runs, and any \`if (el)\` guard will skip silently`);
-    }
-  }
-}
-if (failures.length) { failures.forEach((f) => console.error("  FAIL " + f)); process.exit(1); }
-
-/* 0b. A segmented toolbar's `is-active` button must match the state default it
- *     drives, or the control lies: the mixer marked "All rows" active while
- *     state.bus was "input", so the toolbar claimed three rows and one
- *     rendered. Nothing throws; the page is simply wrong from the first
- *     paint, and only a click "fixes" it. */
-const TOOLBARS = [
-  ["bus-filter", "bus"],         // the mixer's three rows
-  ["signal-filter", "signalBus"], // the overview Signal panel
-  ["meter-filter", "meterBus"],   // the Meters tab
-];
-{
-  for (const [id, field] of TOOLBARS) {
-    const block = html.match(new RegExp(`id="${id}"[^>]*>([\\s\\S]*?)</div>`));
-    if (!block) { fail(`toolbar #${id} is not in index.html`); continue; }
-    const active = block[1].match(/<button[^>]*class="[^"]*is-active[^"]*"[^>]*data-bus="([^"]+)"/);
-    if (!active) { fail(`toolbar #${id} marks no button is-active`); continue; }
-    PENDING_TOOLBARS.push([id, field, active[1]]);
-  }
-}
-
-const app = sandbox.__app;
+const { app, sandbox, $, html, store, session, ctlNodes,
+        PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
   if (app.state[field] !== marked) {
     fail(`#${id} marks "${marked}" active but state.${field} defaults to ` +
@@ -391,26 +164,26 @@ if (fire("opt-reset", "click")) {
  *    Without this, rebuilding the binary leaves every open page running the
  *    old JavaScript and looking perfectly healthy. */
 {
-  reloads = 0;
+  reloads.n = 0;
   session.clear();
   if (app.assetVersion !== HARNESS_BUILD) {
     fail(`app.js read its build as "${app.assetVersion}", expected "${HARNESS_BUILD}" - ` +
          `the version-sniffing code changed shape`);
   }
   app.checkBuild(app.assetVersion);
-  if (reloads !== 0) fail("checkBuild reloaded on a matching build");
+  if (reloads.n !== 0) fail("checkBuild reloaded on a matching build");
 
   app.checkBuild("deadbeefcafe");
-  if (reloads !== 1) fail(`checkBuild did not reload on a new build (reloads=${reloads})`);
+  if (reloads.n !== 1) fail(`checkBuild did not reload on a new build (reloads=${reloads.n})`);
 
   // Second sighting of the same server build: the reload clearly did not take,
   // so it must warn rather than spin.
   app.checkBuild("deadbeefcafe");
-  if (reloads !== 1) fail(`checkBuild reloaded again for the same build - reload loop (reloads=${reloads})`);
+  if (reloads.n !== 1) fail(`checkBuild reloaded again for the same build - reload loop (reloads=${reloads.n})`);
 
   // A different new build is a fresh event and may reload again.
   app.checkBuild("0123456789ab");
-  if (reloads !== 2) fail("checkBuild ignored a second, different build");
+  if (reloads.n !== 2) fail("checkBuild ignored a second, different build");
 
   if (!session.get(app.BUILD_KEY)) fail("checkBuild did not record the build it reloaded for");
 }

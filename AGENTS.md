@@ -559,6 +559,7 @@ node tools/layout-check.mjs       # no face paints outside its cell
 node tools/scope-check.mjs        # the surround outline does not knot
 node tools/soak-check.mjs         # 4000 frames, nothing accumulates
 node tools/mixer-check.mjs        # the submix highlight means something
+node tools/rig-check.mjs          # every socket mark is backed by a reading
 powershell -File tools/install.ps1  # install or update as a logon app
 ./tools/export-signalrgb.sh         # regenerate the standalone plugin repo
 node tools/shoot-console.mjs --scale 1 --out docs/img   # README screenshots
@@ -1547,6 +1548,62 @@ is the four mic strips: TotalMix mirrors `/input/N/48v` and
 `/input/N/instrument` for exactly the four combo inputs, zero-based and
 offset, so the panel's channel 9 is `/input/8` - confirmed by its name
 coming back as "Mic 9" rather than assumed.
+
+**A fall-through branch marks every socket it did not name.** Each
+model's arm of `rigPortState` ended in a bare `return`, so the last
+sentence in it was printed on whatever the arm had not tested for. On
+the ADI-6432 that meant the mains inlet, the RS-232 port and both word
+clock sockets were drawn as lit rings reading "the unit reports it is
+listening on Optical"; on the ADI-8 QS the mains inlet, the remote
+socket, both ADAT outputs and both analogue D-subs were marked
+candidates carrying "MADI is locked and synced, on one of these two" -
+a reading about the I64 card's two sockets, drawn on eight that are not
+them. Nothing is wrong on screen in either case: the ring is the right
+colour, the tooltip is a real sentence, and it is about a different
+socket. Each arm is now keyed on the sockets its reading is about.
+
+**Three deciders disagreed about whether a socket had anything behind
+it.** The marker asked `rigSocketChannels`, which is TotalMix only, so
+every ADI-8 QS socket came back empty and none got the pointer cursor -
+while the panel knew better and opened the converter's own A/D meter
+anyway. The click handler asked nothing at all, so a socket with no
+reading of any kind opened a panel whose entire content was "No
+TotalMix channel is mapped to this socket", a sentence about RMEdiy
+rather than about the rig; the mains inlet said it. `rigSocketKnown` is
+the single test, and `rig-check` asserts the invariant directly: a
+socket is clickable exactly when there is a panel behind it. A mark
+with no meter stays a mark - the AES breakouts are worth showing
+because the converter reports lock on them, and a click that produced a
+panel saying there was nothing to show was worse than a click that does
+nothing.
+
+An absence is not a reading anywhere else either: the ADI-2 page used
+to draw a Clock block whose one grey row said "not reported", taking
+the space of a block with four real values in it. A block with nothing
+in it is dropped, the same rule the channel strip's processing blocks
+follow. The exception is a lamp, because the photograph shows it lit -
+knocking it back and labelling it is correcting the picture, not
+reporting an absence.
+
+**`tools/rig-check.mjs` exists because no other harness renders the Rig
+page.** `console-smoke` paints eight views and the rig is not one of
+them, so an edit that dropped a variable the marker loop still read
+shipped a `ReferenceError` that rendered no device cards at all - and
+gofmt, vet, the Go tests and all nine JS harnesses stayed green. It
+drives `rigPortState` over every socket of every model against the live
+rig's own device state, asserts no mark lands on something that carries
+no signal path, asserts the clickable-iff-openable invariant, and
+renders every panel at both faces. Verified by restoring both faults:
+it names the three ADI-6432 sockets and the ReferenceError by file
+position.
+
+**The browser stub is one file, `tools/lib/sandbox.mjs`.** It was 200
+lines inside `settings-check`, and the moment a second harness needed
+it the choice was a copy or a shared module. A copy is how two
+harnesses come to disagree about what a browser does - and the stub has
+already invented failures twice, once for a `parentElement` with no
+`dataset` and once for a `style` with no `setProperty`. Both are fixed
+in the one place now.
 
 **Nothing in this design dashes a line.** A dashed stroke reads as a
 selection marquee or as a drag in progress, not as a reading, and four

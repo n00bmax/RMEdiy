@@ -4141,16 +4141,21 @@ function renderDeviceQuick() {
   }
   clock.sort((a, b) => a.index - b.index);
 
-  const clockFields = clock.length
-    ? clock.map((meta) => {
-        const value = displayValue(meta);
-        if (value === undefined) return devField(meta.name, "--", "idle");
-        const text = meta.options
-          ? meta.options[Math.round(value)] ?? String(value)
-          : formatValue(meta, value);
-        return devField(meta.name, text, "good");
-      }).join("")
-    : devField("Clock", "not reported", "idle");
+  /* No clock block rather than a clock block saying "not reported".
+   *
+   * A heading over one grey row that announces RMEdiy knows nothing is
+   * a sentence about RMEdiy, not about the ADI-2, and it takes the same
+   * space as a block with four real readings in it. Same rule the
+   * channel strip's processing blocks follow: a block whose contents
+   * are all absent is dropped. */
+  const clockFields = clock.map((meta) => {
+    const value = displayValue(meta);
+    if (value === undefined) return devField(meta.name, "--", "idle");
+    const text = meta.options
+      ? meta.options[Math.round(value)] ?? String(value)
+      : formatValue(meta, value);
+    return devField(meta.name, text, "good");
+  }).join("");
 
   const stale = adi.last_update
     ? (Date.now() - new Date(adi.last_update).getTime()) / 1000
@@ -4167,7 +4172,7 @@ function renderDeviceQuick() {
   ].join("");
 
   host.innerHTML = `<div class="dev-grid">` +
-    devBlock("Clock", clockFields) +
+    (clockFields ? devBlock("Clock", clockFields) : "") +
     devBlock("Device", deviceFields) +
     `</div>`;
 
@@ -7215,6 +7220,41 @@ function rigTransport(scan, allScans) {
 /* What each marked socket is doing, from what the unit reports. Returns
  * {state, why} so the title can say why a dot is lit, which matters when
  * the answer is "we cannot tell". */
+/* The one test for "RMEdiy has something to show for this socket".
+ *
+ * There were two, and they disagreed. The marker asked
+ * rigSocketChannels, which is TotalMix only, so every ADI-8 QS socket
+ * came back empty and none of them got the pointer cursor - while the
+ * panel knew better and opened the converter's own A/D meter anyway.
+ * And the click handler asked nothing at all, so a socket with no
+ * reading of any kind opened a panel whose entire content was "No
+ * TotalMix channel is mapped to this socket", which is a sentence about
+ * RMEdiy rather than about the rig. The mains inlet said it. */
+/* The converter's own meter keys for a socket, in panel order.
+ *
+ * madi_levels publishes these as madi/<model>/<device>/<ad|da>/<n>,
+ * model 65 being 0x41, the ADI-8 QS. The prefix was built inline in the
+ * panel, which meant rigPortState could not see these meters at all and
+ * marked every analogue socket on the unit "RMEdiy has no status for
+ * this port" - so the eight sockets whose levels RMEdiy actually polls
+ * were the eight it drew nothing on. */
+function adi8qsMeterKeys(portID) {
+  const sock = adi8qsSocket(portID);
+  if (!sock) return [];
+  const dev = (state.devices || []).find((d) => d.id?.startsWith("madi-65-"));
+  const ids = /madi-(\d+)-(\d+)/.exec(dev?.id || "madi-65-4");
+  const keys = [];
+  for (let i = sock.from; i < sock.from + sock.count; i += 1) {
+    keys.push(`madi/${ids[1]}/${ids[2]}/${sock.side}/${i}`);
+  }
+  return keys;
+}
+
+function rigSocketKnown(slug, portID) {
+  if (rigSocketChannels(slug, portID).length) return true;
+  return slug === "adi8qs" && adi8qsSocket(portID) !== null;
+}
+
 function rigPortState(slug, port, device, madi) {
   const s6432 = madi?.state;
   const s8qs = madi?.state_8qs;
@@ -7250,6 +7290,30 @@ function rigPortState(slug, port, device, madi) {
     }
     if (anyOpen) return { state: "candidate", why: `${names} - open, silent` };
     return { state: "idle", why: `${names} - muted` };
+  }
+
+  /* A socket the converter meters itself, same rule as a TotalMix one.
+   *
+   * The ADI-8 QS is on the far end of a MADI cable and TotalMix has
+   * never heard of it, so rigSocketChannels is empty for all sixteen of
+   * its analogue sockets - but the unit answers 11h with a level per
+   * A/D and D/A channel, which is a better reading than most of this
+   * panel has. It is eight steps rather than a continuous level, so
+   * "passing" is any step above the bottom one. */
+  if (slug === "adi8qs") {
+    const keys = adi8qsMeterKeys(port.id);
+    if (keys.length) {
+      let best = -Infinity;
+      for (const k of keys) {
+        const db = meterValues(k)?.db;
+        if (Number.isFinite(db) && db > best) best = db;
+      }
+      const what = adi8qsSocket(port.id).side === "ad" ? "A/D" : "D/A";
+      if (best > -100) {
+        return { state: "live", why: `${what} - passing ${formatDB(best)}` };
+      }
+      return { state: "candidate", why: `${what} - the unit reports silence` };
+    }
   }
 
   /* The UFX+ is the host, so what RMEdiy knows about it is not a status dump
@@ -7381,7 +7445,15 @@ function rigPortState(slug, port, device, madi) {
     }
   }
 
-  if (slug === "adi6432" && s6432) {
+  /* Scoped to the MADI inputs, because it used to be the fall-through.
+   *
+   * "The unit reports it is listening on Optical" is a true sentence
+   * about madi-bnc-in and a meaningless one about the mains inlet, the
+   * RS-232 port and the word clock sockets - which is where it was
+   * being printed, in an idle ring, on a photograph. Each of those got
+   * a mark asserting something the dump says nothing about. A reading
+   * that is about one socket has to be tested against that socket. */
+  if (slug === "adi6432" && s6432 && /^madi-(opt|bnc)-(in|out)$/.test(port.id)) {
     if (out) {
       // The dump has nothing about the outputs. A downstream unit reporting
       // lock is the only evidence they carry anything, and it still does not
@@ -7399,7 +7471,12 @@ function rigPortState(slug, port, device, madi) {
     };
   }
 
-  if (slug === "adi8qs" && s8qs) {
+  /* Scoped for the same reason. As the fall-through this marked the
+   * mains inlet, the remote socket, both ADAT outputs and both analogue
+   * D-subs as candidates carrying "MADI is locked and synced, on one of
+   * these two" - a reading about the I64 card's two sockets, printed on
+   * eight that are not them. */
+  if (slug === "adi8qs" && s8qs && /^madi-(opt|coax)-(in|out)$/.test(port.id)) {
     if (out) return { state: "unknown", why: "the unit reports no state for its outputs" };
     if (!s8qs.option_lock) return { state: "idle", why: "the MADI input reports no lock" };
     // The card picks between its two inputs by itself and does not report
@@ -8455,7 +8532,7 @@ function rigPanel(photo, face, device, madi) {
        * and a list of what feeds it. So the marker is just a ring, and
        * clicking it opens that beside the photo. */
       const chans = rigSocketChannels(photo.slug, port.id);
-      if (chans.length) dot.dataset.has = "1";
+      if (rigSocketKnown(photo.slug, port.id)) dot.dataset.has = "1";
       const open = state.rigPort && state.rigPort.slug === photo.slug
         && state.rigPort.id === port.id;
       if (open) dot.dataset.open = "1";
@@ -8650,16 +8727,10 @@ function rigPortPanel(slug, portID) {
 
   const qs = slug === "adi8qs" ? adi8qsSocket(portID) : null;
   if (qs) {
-    const dev = (state.devices || []).find((d) => d.id?.startsWith("madi-65-"));
-    const ids = /madi-(\d+)-(\d+)/.exec(dev?.id || "madi-65-4");
-    const pre = `madi/${ids[1]}/${ids[2]}/${qs.side}`;
-    const cells = [];
-    for (let i = qs.from; i < qs.from + qs.count; i += 1) {
-      cells.push({
-        key: `${pre}/${i}`, keys: [`${pre}/${i}`],
-        label: `${qs.side === "ad" ? "A/D" : "D/A"} ${i + 1}`,
-      });
-    }
+    const cells = adi8qsMeterKeys(portID).map((key, n) => ({
+      key, keys: [key],
+      label: `${qs.side === "ad" ? "A/D" : "D/A"} ${qs.from + n + 1}`,
+    }));
     /* Which MADI channel an analogue socket lands on is deliberately not
      * stated. The block is 33-40 - that much is read off the panel ID
      * and confirmed by TotalMix naming in/62 "MA 33/34" - but which
@@ -8687,11 +8758,9 @@ function rigPortPanel(slug, portID) {
     return panel;
   }
 
-  if (!chans.length) {
-    panel.append(Object.assign(document.createElement("p"),
-      { className: "hint", textContent: "No TotalMix channel is mapped to this socket." }));
-    return panel;
-  }
+  // Unreachable from the UI - the marker is not clickable without a
+  // reading - and kept so a bad state.rigPort cannot render an empty card.
+  if (!chans.length) return null;
 
   /* The meters here are the meters. Not a bar drawn for this panel.
    *
@@ -9140,6 +9209,15 @@ function wire() {
       }
       const dot = event.target.closest(".rig-port");
       if (!dot) return;
+      /* A mark RMEdiy has no meter for is a reading, not a button.
+       *
+       * The AES breakouts and the MADI inputs are marked because the
+       * converter reports lock on them, and that belongs on the picture
+       * - but there is nothing behind them to open, and a click that
+       * produced a panel saying so was worse than a click that does
+       * nothing. The tooltip carries the reading; the cursor already
+       * says which sockets are clickable. */
+      if (dot.dataset.has !== "1") return;
       const pick = { slug: dot.dataset.slug, id: dot.dataset.port };
       // Clicking the open socket again closes it, so the panel is not a
       // thing you can only get rid of by finding its close button.
