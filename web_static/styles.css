@@ -1952,7 +1952,11 @@ body[data-embed="1"] main { padding: 8px; }
   width: var(--d, 2.6%);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
-  border-radius: 3px;
+  /* Round, because a TRS, an XLR, a BNC and a DIN are round. A port
+     that is not - a D-sub, a TOSLINK square, an IEC inlet - declares
+     its own footprint and is drawn as that rectangle instead, so the
+     mark traces the connector rather than a box near it. */
+  border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--neon) 85%, transparent);
   background: color-mix(in srgb, var(--neon) 10%, transparent);
   box-shadow: 0 0 4px color-mix(in srgb, var(--neon) 55%, transparent);
@@ -2331,6 +2335,61 @@ body[data-embed="1"] main { padding: 8px; }
  * The markers on the photograph say where; this says what. It sits in
  * the pair's second column, which is why the pair grows a column only
  * when a socket is open. */
+/* The chain, and a rail beside it for whatever is open.
+ *
+ * The rail takes the page margin that was going spare either side of
+ * the chain, so a socket panel costs the device cards no width and no
+ * height. It sticks to the top of the viewport because the chain is
+ * several screens long, and a panel opened from the 6432 at the bottom
+ * would otherwise be read against the ADI-2 at the top. */
+#rig-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+/* The chain column takes the width its widest card needs and no more,
+   so the rail sits against the cards instead of across the page from
+   them - with 1fr the chain kept the whole remaining width, the cards
+   centred inside it, and the panel ended up a screen away from the
+   socket it described. The pair is centred together. */
+#rig-split:has(#rig-detail:not([hidden])) {
+  grid-template-columns: minmax(0, max-content) minmax(280px, 340px);
+  justify-content: center;
+}
+#rig-detail {
+  /* Pushed down to the card it was opened from, then sticky from there
+     so it stays on screen while that unit is being looked at. */
+  margin-top: var(--rig-rail-top, 0px);
+  position: sticky;
+  top: 12px;
+}
+/* A canvas sized from a parent that is about to grow a scrollbar will
+   overflow it, and the scrollbar then narrows the parent, so the two
+   argue. Capping the canvas and refusing sideways scroll settles it. */
+.rig-portmeter { display: block; width: 100%; max-width: 100%; }
+.rig-panel--port { overflow-x: hidden; }
+.rig-portfdr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 8px;
+  margin: 6px 0 2px;
+  font-size: 11px;
+}
+.rig-portfdr span {
+  color: var(--text-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rig-portfdr b { color: var(--text); font-variant-numeric: tabular-nums; }
+#rig-detail .rig-panel--port {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
 /* The pair grows for the panel; the photograph keeps its width.
  *
  * Without the width rule the pair stayed at the 860px it is when there
@@ -2341,6 +2400,21 @@ body[data-embed="1"] main { padding: 8px; }
 .rig-pair[data-side="1"] {
   grid-template-columns: minmax(0, var(--rig-shot-w, 860px)) minmax(280px, 340px);
   width: min(100%, calc(var(--rig-shot-w, 860px) + 364px));
+  /* The panel does not set the card's height.
+   *
+   * A rear panel photograph is wide and short - the UFX+ is about 200px
+   * tall at full width - and a socket feeding six sources is 450. With
+   * the pair stretching both columns to the taller one, opening a
+   * socket doubled the height of the card and pushed everything below
+   * it down the page, so clicking a socket moved the thing you clicked.
+   * The panel scrolls inside the height the photograph already needed
+   * instead. */
+  align-items: start;
+}
+.rig-panel--port {
+  align-self: start;
+  max-height: var(--rig-shot-h, 420px);
+  overflow-y: auto;
 }
 .rig-panel--port header {
   display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
@@ -2389,6 +2463,7 @@ body[data-embed="1"] main { padding: 8px; }
 
 /* A socket RMEdiy can say something about is clickable and says so. */
 .rig-port[data-has="1"] { cursor: pointer; }
+.rig-port[data-shape="rect"] { border-radius: 3px; aspect-ratio: auto; }
 .rig-port[data-open="1"] {
   box-shadow: 0 0 0 2px var(--neon-2), 0 0 10px var(--neon-2);
 }

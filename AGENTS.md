@@ -1408,6 +1408,63 @@ stream rather than taking a slice of it, and it does not answer 11h at all -
 checked on the live rig, where the request draws no reply, so it has no
 level metering to read.
 
+**A socket's outline is read out of the photograph, never measured by
+eye.** The Rig page marks each connector on a picture of the real panel,
+and a mark that is a few pixels out sits visibly beside the thing it is
+marking. The first set was read off a fraction grid laid over the image:
+it put the 8 QS's two TRS rows a third of a socket too wide and about
+0.008 low in x all the way along, and had every D-sub shell too narrow -
+errors that are invisible on one socket and obvious across eight.
+
+`tools/portfind` reads them instead. The panels are dark and the
+connectors are bright metal, so the outlines are already in the image:
+threshold on luminance, label the connected components, drop the ones
+too small or too large to be a socket, and each one reports its own
+centre and size to a fraction of a pixel. Several passes are needed per
+panel, because not every connector is brighter than the panel around
+it - `dark` finds the ones that are darker, such as a DIN's ring (its
+body reads 37 against a panel at 40, so what is found is the outline),
+and `band lo hi` finds the ones that are neither, such as an IEC inlet
+sitting between its black recess and the panel beyond.
+
+It reports the **silhouette**, not a bounding box. For each component it
+walks 20 scan rows and records where the component starts and ends on
+each, tracing the left and right profile, and emits that as a CSS
+polygon in percentages of the component's own box. Every connector on
+these panels is convex seen head-on, so the profile captures it exactly.
+That matters most for the shapes a hand-written rule gets wrong: a D-sub
+is not a trapezoid - its shell has a flange that steps out top and
+bottom, its corners are rounded, and it rakes about a third as much as
+the `polygon(0% 0%, 100% 0%, 95.5% 100%, 4.5% 100%)` that used to stand
+in for all three of them. A C14 inlet's chamfer is the same story.
+
+`tools/portfind/attach.py` carries a trace into `RIG_PORTS`, and three
+rules in it were each written after a failure:
+
+- It takes the nearest **usable** candidate, not the nearest. Several
+  passes over one photograph leave a socket with one clean trace and a
+  handful of fragments around it, and the fragment is often closer.
+- A trace has to be about the size of the socket. A bar of shadow under
+  an IEC inlet has the right bounding box and the wrong shape; taking it
+  clipped the inlet to a bar, which reads as the socket vanishing.
+- A trace has to span its own box. A partial outline - the left edge of
+  a recess plus the shadow below it - passes the size test and then
+  clips the socket away to nothing.
+
+The geometry is rewritten from the matched detection as well as the
+clip, because a polygon in percentages is meaningless against a box it
+was not measured in. A D-sub that never separates from the panel (the
+6432's COM socket is the same grey as the panel) borrows a traced
+sibling's outline instead: same connector family, same rake, different
+width.
+
+`tools/portfind/verify.mjs` draws the table app.js actually ships over
+the photograph it describes, at any zoom, numbered. The page renders
+these markers about 800px wide, where a socket is 17px and a three-pixel
+error cannot be seen; at 2400px it is obvious. Check a panel this way
+after changing its table - every error above was found by looking at
+that picture, not by reading the numbers.
+
 **Nothing in this design dashes a line.** A dashed stroke reads as a
 selection marquee or as a drag in progress, not as a reading, and four
 places had drifted into using one: the scope's peak-hold trace, the dash

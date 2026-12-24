@@ -21,6 +21,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -45,9 +46,11 @@ type MADILevels struct {
 	GainReduction []float64 `json:"gain_reduction"`
 	OverAD        []bool    `json:"over_ad"`
 	OverDA        []bool    `json:"over_da"`
-	RawAD         []int     `json:"raw_ad"`
-	RawDA         []int     `json:"raw_da"`
-	At            time.Time `json:"at"`
+	// The reply exactly as it arrived, for the diagnostics endpoint.
+	Raw   string    `json:"raw"`
+	RawAD []int     `json:"raw_ad"`
+	RawDA []int     `json:"raw_da"`
+	At    time.Time `json:"at"`
 }
 
 var (
@@ -228,10 +231,15 @@ func pollMADILevelsHolding(dev MADIDevice, every time.Duration, stop <-chan stru
 		if !ok || model != dev.ModelID || device != dev.DeviceID {
 			return
 		}
+		hexed := make([]string, len(msg))
+		for i, b := range msg {
+			hexed[i] = fmt.Sprintf("%02X", b)
+		}
 		reading := MADILevels{
 			AD: make([]float64, 8), DA: make([]float64, 8),
 			GainReduction: make([]float64, 8),
 			OverAD:        make([]bool, 8), OverDA: make([]bool, 8),
+			Raw:   strings.Join(hexed, " "),
 			RawAD: ad, RawDA: da, At: time.Now(),
 		}
 		for i := range ad {
@@ -297,6 +305,18 @@ func addMADIMeters(into map[string]float32) {
 			into[fmt.Sprintf("madi/%s/da/%d", key, i)] = float32(db)
 		}
 	}
+}
+
+// AllMADILevels returns every converter's last reading, raw bytes
+// included, for the diagnostics endpoint.
+func AllMADILevels() map[string]MADILevels {
+	madiLevelMu.RLock()
+	defer madiLevelMu.RUnlock()
+	out := make(map[string]MADILevels, len(madiLevels))
+	for k, v := range madiLevels {
+		out[k] = v
+	}
+	return out
 }
 
 // StartMADILevelPolling keeps one poller running per device that supports the

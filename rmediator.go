@@ -184,6 +184,13 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 
 // APIMADIScan reports, and on POST re-runs, the search for RME Premium Line
 // devices reachable over MIDI - including MIDI embedded in a MADI stream.
+// APIMADILevels serves the converters' last level replies with the raw
+// bytes alongside the decode, so a decode that looks wrong can be
+// checked against what the unit actually sent rather than argued about.
+func APIMADILevels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	writeJSON(w, http.StatusOK, map[string]interface{}{"levels": AllMADILevels()})
+}
+
 func APIMADIScan(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if r.Method == http.MethodPost {
 		if !requireWrite(w, r) {
@@ -885,6 +892,7 @@ func initRmediator() {
 	router.POST("/api/adi/discover", APIADIDiscover)
 	router.GET("/api/midi/madi", readGate(APIMADIScan))
 	router.POST("/api/midi/madi/scan", APIMADIScan)
+	router.GET("/api/midi/madi/levels", readGate(APIMADILevels))
 	router.GET("/api/totalmix/status", readGate(APITotalMixStatus))
 	router.GET("/api/totalmix/channels", readGate(APITotalMixChannels))
 	router.GET("/api/totalmix/meters", readGate(APITotalMixMeters))
