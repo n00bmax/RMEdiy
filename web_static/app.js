@@ -6941,6 +6941,39 @@ const RIG_SOCKET_CHANNELS = {
   },
 };
 
+/* The ADI-8 QS's sockets, which resolve to two different things.
+ *
+ * It has no TotalMix channels of its own - it is on the far end of a
+ * MADI cable, and TotalMix has never heard of it. So a socket here maps
+ * to the converter's own A/D or D/A meter, which it reports over SysEx
+ * in reply to 11h, *and* to the UFX+ MADI channel the same audio lands
+ * on, which is where you would reach for it in the mixer.
+ *
+ * The block is channels 33-40, worked out from the panel ID (19.1: the
+ * low nibble is the device ID, 9.5 numbers the panel from 1, 12.3 says
+ * one block of eight is replaced; wire nibble 4 means panel ID 5 means
+ * 33-40). The UFX+ numbers MADI from in/30, so channel 33 is in/62 -
+ * and TotalMix names that channel "MA 33/34" itself, which is what
+ * checked the arithmetic rather than being where it came from.
+ *
+ * Both halves are worth showing. The converter's meter says what its
+ * A/D actually sees; the desk channel says where that signal is. A
+ * socket that is silent on one and not the other is the useful case. */
+const ADI8QS_MADI_FIRST = 33;
+const UFX_MADI_IN_BASE = 30; // MADI channel 1 is in/30 and out/30
+
+function adi8qsSocket(portID) {
+  let m = /^(in|out)-([1-8])$/.exec(portID);
+  if (m) {
+    const side = m[1] === "in" ? "ad" : "da";
+    const i = Number(m[2]) - 1;
+    return { side, from: i, count: 1 };
+  }
+  m = /^analog-(in|out)-dsub$/.exec(portID);
+  if (m) return { side: m[1] === "in" ? "ad" : "da", from: 0, count: 8 };
+  return null;
+}
+
 /* The channels on a socket, as channel records, skipping any the desk
  * has not mentioned - a MADI range is declared 64 wide and the desk may
  * report fewer. */
@@ -8601,6 +8634,60 @@ function rigPortPanel(slug, portID) {
   close.dataset.portClose = "1";
   head.append(close);
   panel.append(head);
+
+  const qs = slug === "adi8qs" ? adi8qsSocket(portID) : null;
+  if (qs) {
+    const dev = (state.devices || []).find((d) => d.id?.startsWith("madi-65-"));
+    const ids = /madi-(\d+)-(\d+)/.exec(dev?.id || "madi-65-4");
+    const pre = `madi/${ids[1]}/${ids[2]}/${qs.side}`;
+    const cells = [];
+    const rows = [];
+    for (let i = qs.from; i < qs.from + qs.count; i += 1) {
+      const madiCh = ADI8QS_MADI_FIRST + i;
+      const deskIdx = UFX_MADI_IN_BASE + madiCh - 1;
+      const bus = qs.side === "ad" ? "in" : "out";
+      /* Name the strip, not the index.
+       *
+       * TotalMix addresses a stereo pair only at its even index, so
+       * in/62 is the whole strip "MA 33/34" and in/63 is its right half
+       * carrying a generated "Input 64". Printing that for MADI channel
+       * 34 is accurate about the index and useless about where the
+       * audio is - nobody looks for "Input 64" in the mixer. So an odd
+       * channel whose own name is generated is reported as the right
+       * half of the strip beside it. */
+      const own = state.channelsByKey?.get(`${bus}/${deskIdx}`);
+      const mate = deskIdx % 2
+        ? state.channelsByKey?.get(`${bus}/${deskIdx - 1}`)
+        : null;
+      const generated = own && /^(Input|Output|Playback) \d+$/.test(own.name);
+      const desk = generated && mate ? mate : own;
+      const half = generated && mate ? " \u00b7 right" : "";
+      cells.push({
+        key: `${pre}/${i}`, keys: [`${pre}/${i}`],
+        label: `${qs.side === "ad" ? "A/D" : "D/A"} ${i + 1}`,
+      });
+      rows.push([`MADI ch ${madiCh}`,
+        desk ? `${desk.name}${half} (${bus}/${deskIdx})`
+             : `${bus}/${deskIdx}, not reported`]);
+    }
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = qs.side === "ad"
+      ? "The converter's own A/D meter. Eight steps, not a continuous reading - "
+        + "it is the front panel's ladder, so it moves in bands."
+      : "The converter's own D/A meter, fed from its MADI block.";
+    panel.append(note);
+    const canvas = document.createElement("canvas");
+    canvas.className = "rig-portmeter";
+    panel.append(canvas);
+    rigMeters.push({ canvas, cells });
+    const where = document.createElement("div");
+    where.className = "rig-portfdr";
+    where.innerHTML = rows.map(([a, b]) =>
+      `<span>${esc(a)}</span><b>${esc(b)}</b>`).join("");
+    panel.append(where);
+    return panel;
+  }
 
   if (!chans.length) {
     panel.append(Object.assign(document.createElement("p"),

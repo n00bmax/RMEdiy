@@ -1465,6 +1465,28 @@ error cannot be seen; at 2400px it is obvious. Check a panel this way
 after changing its table - every error above was found by looking at
 that picture, not by reading the numbers.
 
+**A converter's socket resolves to two places, and both are worth
+showing.** The ADI-8 QS has no TotalMix channels - it is on the far end of
+a MADI cable and TotalMix has never heard of it - so clicking one of its
+analogue sockets opens the converter's own A/D or D/A meter, which it
+reports over SysEx in reply to 11h, beside the UFX+ MADI channel the same
+audio lands on. The block is 33-40 from the panel ID, the UFX+ numbers
+MADI from in/30, so channel 33 is in/62; TotalMix names that channel
+"MA 33/34" itself, which checked the arithmetic rather than being where it
+came from. The trap is the odd channels: TotalMix addresses a stereo pair
+only at its even index, so in/63 is the right half of the MA 33/34 strip
+carrying a generated "Input 64", and printing that for MADI channel 34 is
+accurate about the index and useless about where the audio is.
+
+**The ADI-8 QS level reply is not constant.** An earlier note here recorded
+it stuck at `02`. It now returns
+`F0 00 20 0D 41 04 31 00 00 ... F7` - sixteen zero bytes - with the unit's
+analogue input set to Digital input and nothing routed to its MADI block.
+`02` was a real reading of the -30..-12 band, `00` is a real reading of
+silence, and the transport, the request and the bit-field decode are all
+working. There is nothing to fix; to see it move, route audio to MADI
+channels 33-40.
+
 **A lamp is placed and coloured from the photograph, like a socket.**
 The front panels are mapped the same way the rear ones are, with
 `tools/portfind` and `PORTFIND_MIN=0.012 PORTFIND_MAX=0.06` to bring the
