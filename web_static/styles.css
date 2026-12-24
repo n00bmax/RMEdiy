@@ -2023,7 +2023,10 @@ body[data-embed="1"] main { padding: 8px; }
    nothing over a lamp that is off. */
 .rig-led {
   position: absolute;
-  width: 0.62%;
+  /* The diameter comes from the photograph - RIG_LED_STYLE sets
+     --led-size - because the two panels were not shot at the same scale
+     and one hard-coded 0.62% was undersized on the 6432. */
+  width: var(--led-size, 0.62%);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   border-radius: 50%;
@@ -2171,10 +2174,47 @@ body[data-embed="1"] main { padding: 8px; }
    is dark olive, a red is maroon - which is exactly what the ADI-6432's
    OPT, 56 CH and ERROR lamps look like in the same picture. A neutral grey
    film read as a smudge on the photograph instead. */
-.rig-led[data-lit="0"] { box-shadow: none; }
-.rig-led[data-lit="0"][data-tone="green"] { background: #0b2b16; }
-.rig-led[data-lit="0"][data-tone="amber"] { background: #3f3109; }
-.rig-led[data-lit="0"][data-tone="red"] { background: #46100d; }
+/* Blue is not a status colour anywhere else in this console, and it is
+   here only because the ADI-8 QS's analogue limiter lamp really is blue.
+   Reading it off the photograph is the whole point of these overlays. */
+.rig-led[data-tone="blue"] {
+  background: #27cffe;
+  box-shadow: 0 0 5px 1.5px rgba(39, 207, 254, 0.85);
+}
+
+/* An off lamp has to cover the photograph's own lamp, which may well be
+   lit in the picture - the 6432 was shot with its WORD ERROR lamp on. A
+   disc the same size as the lamp leaves a bright annulus of the original
+   glow around it, which reads as half-lit rather than off, so the cover is
+   drawn 1.2x oversize. At that size a hard edge would be a visible disc of
+   its own against the panel, so the rim fades: the centre is the colour
+   this photograph's genuinely-unlit lamps are, and the last fifth of the
+   radius falls away to nothing. */
+.rig-led[data-lit="0"] {
+  box-shadow: none;
+  background: none;
+}
+.rig-led[data-lit="0"]::after {
+  content: "";
+  position: absolute;
+  /* -16%, not -10%. A lamp lit in the photograph throws a glow past its
+     own edge, and a cover sized to the lamp leaves a bright crescent on
+     one side - caught on the QS's fourth AES lamp, which looked
+     half-locked. The extra reach is all in the feathered part, so it
+     fades out over the panel rather than drawing a disc of its own. */
+  inset: -16%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--led-off) 0 58%,
+    color-mix(in srgb, var(--led-off) 55%, transparent) 78%,
+    transparent 100%
+  );
+}
+.rig-led[data-lit="0"][data-tone="green"] { --led-off: #0b2b16; }
+.rig-led[data-lit="0"][data-tone="amber"] { --led-off: #3f3109; }
+.rig-led[data-lit="0"][data-tone="red"] { --led-off: #46100d; }
+.rig-led[data-lit="0"][data-tone="blue"] { --led-off: #10303f; }
 /* Hovering lifts it back towards its lit colour, so "what would this be"
    is answerable without reading the tooltip. */
 .rig-led[data-lit="0"]:hover { filter: brightness(2.6); }

@@ -194,13 +194,25 @@ func main() {
 	// A socket is a decent fraction of the panel's height and not the
 	// whole chassis. These bounds are in units of the panel height, so
 	// they hold whatever resolution the photograph is.
-	minSide := float64(h) * 0.06
-	maxSide := float64(h) * 0.95
+	// A socket is a decent fraction of the panel's height. A front
+	// panel lamp is not - it is a few pixels across - so the bounds
+	// are settable rather than fixed, and the same detector finds
+	// both. PORTFIND_MIN and PORTFIND_MAX are fractions of the
+	// panel's height.
+	minF, maxF := 0.06, 0.95
+	if v := os.Getenv("PORTFIND_MIN"); v != "" {
+		minF, _ = strconv.ParseFloat(v, 64)
+	}
+	if v := os.Getenv("PORTFIND_MAX"); v != "" {
+		maxF, _ = strconv.ParseFloat(v, 64)
+	}
+	minSide := float64(h) * minF
+	maxSide := float64(h) * maxF
 	var keep []comp
 	for _, c := range found {
 		bw := float64(c.x1 - c.x0 + 1)
 		bh := float64(c.y1 - c.y0 + 1)
-		if bh < minSide || bh > maxSide || bw < minSide*0.5 || bw > float64(w)*0.35 {
+		if bh < minSide || bh > maxSide || bw < minSide*0.5 || bw > float64(w)*maxF*0.37 {
 			continue
 		}
 		keep = append(keep, c)

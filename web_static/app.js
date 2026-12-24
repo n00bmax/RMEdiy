@@ -7661,14 +7661,15 @@ function adi6432MatrixLeds(st) {
   for (const row of ADI6432_MATRIX.rows) {
     const value = st[row.field];
     if (row.single) {
-      out.push({ x: x0, y: row.y, r, tone: "green", lit: !!value, why: row.label });
+      out.push({ x: x0, y: row.y, r, tone: "green", lit: !!value,
+        dark: true, why: row.label });
       continue;
     }
     if (!Array.isArray(value)) continue;
     for (let i = 0; i < Math.min(32, value.length); i++) {
       // The pair, not the channel: lamp i covers channels 2i+1 and 2i+2.
       out.push({
-        x: x0 + i * dx, y: row.y, r, tone: "green", lit: !!value[i],
+        x: x0 + i * dx, y: row.y, r, tone: "green", lit: !!value[i], dark: true,
         why: `${row.label} ${i * 2 + 1}/${i * 2 + 2}${value[i] ? "" : ": none"}`,
       });
     }
@@ -7689,20 +7690,20 @@ function adi6432MatrixLeds(st) {
  */
 function adi8qsDigitalInLeds(s) {
   const out = [];
-  const x = [0.6079, 0.6185, 0.6289, 0.6395];
+  const x = [0.6082, 0.6186, 0.6289, 0.6396];
   for (let i = 0; i < 4; i++) {
     const lock = !!(s.aes_lock || [])[i];
     const sync = !!(s.aes_sync || [])[i];
     out.push({
-      x: x[i], y: 0.4644, tone: lock && !sync ? "amber" : "green", lit: lock,
+      x: x[i], y: 0.4665, tone: lock && !sync ? "amber" : "green", lit: lock,
       why: `AES ${i + 1}: ` + (lock ? (sync ? "locked and synced" : "locked, NOT synced") : "no lock"),
     });
   }
-  out.push({ x: x[0], y: 0.5808, tone: "green", lit: !!s.adat1_lock,
+  out.push({ x: x[0], y: 0.5775, tone: "green", lit: !!s.adat1_lock,
     why: `ADAT 1: ${s.adat1_lock ? "locked" : "no lock"}` });
-  out.push({ x: x[1], y: 0.5808, tone: "green", lit: !!s.adat2_lock,
+  out.push({ x: x[1], y: 0.5775, tone: "green", lit: !!s.adat2_lock,
     why: `ADAT 2: ${s.adat2_lock ? "locked" : "no lock"}` });
-  out.push({ x: x[0], y: 0.6939, tone: "green", lit: !!s.option_lock,
+  out.push({ x: x[0], y: 0.6938, tone: "green", lit: !!s.option_lock,
     why: `Option card: ${s.option_lock ? (s.option_sync ? "locked and synced" : "locked, NOT synced") : "no lock"}` });
   return out;
 }
@@ -7789,6 +7790,7 @@ function adi8qsMeterLeds(madi) {
       for (const row of block.rows) {
         out.push({
           x: block.x0 + ch * block.dx, y: row.y, r: 0.0030, tone: row.tone,
+          dark: true,
           lit: step >= row.step,
           why: `${block.side === "ad" ? "In" : "Out"} ${ch + 1} ${row.label}`,
         });
@@ -7798,7 +7800,78 @@ function adi8qsMeterLeds(madi) {
   return out;
 }
 
+/* The Fireface UFX+'s front panel.
+ *
+ * Three of its lamp groups can be read and two cannot, and saying which is
+ * which is the point of mapping it at all.
+ *
+ * The four MIC/LINE strips are readable. TotalMix mirrors /input/N/48v and
+ * /input/N/instrument for exactly four channels - the unit's four combo
+ * inputs - and the level stream gives each one a signal. They are
+ * zero-based and offset: the panel's channel 9 is /input/8, whose name
+ * comes back as "Mic 9", which is how the offset was confirmed rather than
+ * assumed.
+ *
+ * The STATE block cannot be read at all. There is no clock or sync address
+ * anywhere in a 21,069-entry mirror off a live UFX+ - /status carries
+ * connection, device and dsp and nothing else - so WC, AES, ADAT and MADI
+ * lock, and the five MIDI lamps beside them, are unknown. The press
+ * photograph has all ten lit, which would have the page assert that every
+ * input on the unit is locked. They are drawn knocked back and labelled
+ * instead, the same rule the 6432's ERROR columns follow: an unknown shown
+ * as unknown beats a photograph's guess shown as a reading.
+ *
+ * TRS is the same case per channel. The lamp means a jack rather than an
+ * XLR is in the combo socket, which is a property of the connector and is
+ * not in the mirror; the Inst switch next to it is a different setting and
+ * using it here would be wrong in a way nobody would notice. */
+const UFX_MIC_X = [0.1250, 0.2057, 0.2864, 0.3675];
+// Sampled off the photograph: an off lamp on the UFX+'s silver strip is
+// grey, not a dark tint of its colour, because there is no coloured lens
+// to see through when it is dark.
+const UFX_MIC_OFF = "#5d5d5d";
+
+function ufxFrontLeds() {
+  const out = [];
+  for (let i = 0; i < 4; i += 1) {
+    const ch = 9 + i;
+    const src = 8 + i; // zero-based in the mirror
+    const x = UFX_MIC_X[i];
+    const lv = meterValues(`in/${src}`);
+    const db = lv.length ? Math.max(...lv) : MIN_DB;
+    const sig = db > -60;
+    out.push({
+      x, y: 0.2014, tone: "green", lit: sig, off: UFX_MIC_OFF,
+      why: `Mic/Line ${ch}: ${sig ? `signal, ${db.toFixed(1)} dB` : "no signal"}`,
+    });
+    const v48 = ctlValue(`/input/${src}/48v`);
+    out.push({
+      x, y: 0.3705, tone: "red", lit: v48 === 1, off: UFX_MIC_OFF,
+      why: v48 === null || v48 === undefined
+        ? `Mic/Line ${ch} phantom power: not reported`
+        : `Mic/Line ${ch}: 48 V phantom ${v48 === 1 ? "on" : "off"}`,
+    });
+    out.push({
+      x, y: 0.5360, tone: "green", lit: false, off: UFX_MIC_OFF,
+      why: `Mic/Line ${ch} jack type: not reported`,
+    });
+  }
+  const rows = [
+    [0.2500, "word clock", "MIDI over host"],
+    [0.3579, "AES", "MIDI 1 in"],
+    [0.4640, "ADAT 1", "MIDI 1 out"],
+    [0.5701, "ADAT 2", "MIDI 2 in"],
+    [0.6763, "MADI", "MIDI 2 out"],
+  ];
+  for (const [y, sync, midi] of rows) {
+    out.push({ x: 0.6011, y, tone: "green", lit: false, why: `${sync} lock: not reported` });
+    out.push({ x: 0.6114, y, tone: "amber", lit: false, why: `${midi}: not reported` });
+  }
+  return out;
+}
+
 const RIG_LEDS = {
+  ufx: ufxFrontLeds,
   /* The status lamps along the bottom of the ADI-6432, plus its matrix.
    * Only lamps the dump can drive are here - there is no ERROR field in it,
    * so the ERROR lamps in each group are absent rather than drawn dark,
@@ -7815,10 +7888,10 @@ const RIG_LEDS = {
       on.push({ x, y, tone, lit: !!lit, why: lit ? why : `${why}: off` });
     on.push(...adi6432MatrixLeds(st));
     // MADI INPUT: which socket, and what the stream looks like
-    led(0.1227, 0.682, st.madi_input === "BNC", "green", "MADI input: BNC");
-    led(0.1227, 0.743, st.madi_input === "Optical", "green", "MADI input: optical");
-    led(0.1692, 0.743, st.madi_in_64ch, "green", "MADI in: 64 channel");
-    led(0.1692, 0.797, st.madi_in_96k_frame, "amber", "MADI in: 96k frame");
+    led(0.1221, 0.6820, st.madi_input === "BNC", "green", "MADI input: BNC");
+    led(0.1221, 0.7376, st.madi_input === "Optical", "green", "MADI input: optical");
+    led(0.1694, 0.7376, st.madi_in_64ch, "green", "MADI in: 64 channel");
+    led(0.1694, 0.7938, st.madi_in_96k_frame, "amber", "MADI in: 96k frame");
     /* The STATE columns. These were left undrawn, so each showed whatever
      * the press photograph had lit - which included a bright red ERROR on
      * WORD INPUT, on a unit reporting no error at all. A false alarm is the
@@ -7826,13 +7899,23 @@ const RIG_LEDS = {
      * is drawn even where the dump has no field for it: an ERROR we cannot
      * read is knocked back and says so, which suppresses the photograph's
      * claim without making one of our own. */
-    led(0.1692, 0.682, false, "red", "MADI in error: not reported");
-    led(0.2271, 0.682, false, "red", "AES in error: not reported");
-    led(0.2271, 0.743, st.aes_in_192k, "amber", "AES in: quad speed");
-    led(0.2271, 0.797, st.aes_in_96k, "amber", "AES in: double speed");
-    led(0.2985, 0.682, !st.word_lock, "red", "word clock: no lock");
-    led(0.2985, 0.743, st.word_192k, "amber", "word clock: quad speed");
-    led(0.2985, 0.797, st.word_96k, "amber", "word clock: double speed");
+    /* An ERROR lamp is about the input the unit is *using*. A desk with
+     * nothing in its word clock socket is not in error, it simply is not
+     * clocked from word clock - and `!word_lock` alone said it was, which
+     * put a bright red ERROR on a healthy unit. That is the same false
+     * alarm this block was written to remove, arriving by the other door.
+     * So a missing lock is only an error on the input the clock section
+     * has selected. */
+    const ref = String(st.clock_source || "");
+    led(0.1694, 0.6820, ref === "MADI" && st.madi_lock === false, "red",
+      "MADI in: no lock on the selected clock source");
+    led(0.2270, 0.6820, false, "red", "AES in error: not reported");
+    led(0.2270, 0.7376, st.aes_in_192k, "amber", "AES in: quad speed");
+    led(0.2270, 0.7938, st.aes_in_96k, "amber", "AES in: double speed");
+    led(0.2998, 0.6820, ref.startsWith("Word") && !st.word_lock, "red",
+      "word clock: selected as the clock source, no lock");
+    led(0.2998, 0.7376, st.word_192k, "amber", "word clock: quad speed");
+    led(0.2998, 0.7938, st.word_96k, "amber", "word clock: double speed");
     // CLOCK SECTION
     /* The clock section is three choices, not five lamps.
      *
@@ -7847,30 +7930,30 @@ const RIG_LEDS = {
     const clk = String(st.clock_source || "");
     const internal = clk.startsWith("Internal");
     const fromInput = clk === "AES" || clk === "MADI";
-    led(0.3616, 0.682, clk === "AES", "green", "clock reference: AES");
-    led(0.3616, 0.743, clk === "MADI", "green", "clock reference: MADI");
-    led(0.3987, 0.682, fromInput, "green", "clock: from a digital input");
-    led(0.3987, 0.743, clk.startsWith("Word"), "green", "clock: word clock");
-    led(0.3987, 0.797, internal, "green", "clock: internal");
-    led(0.4438, 0.682, internal && clk.includes("48"), "green",
+    led(0.3611, 0.6820, clk === "AES", "green", "clock reference: AES");
+    led(0.3611, 0.7376, clk === "MADI", "green", "clock reference: MADI");
+    led(0.3980, 0.6820, fromInput, "green", "clock: from a digital input");
+    led(0.3980, 0.7376, clk.startsWith("Word"), "green", "clock: word clock");
+    led(0.3980, 0.7938, internal, "green", "clock: internal");
+    led(0.4530, 0.6820, internal && clk.includes("48"), "green",
       "internal rate: 48 kHz");
-    led(0.4438, 0.743, internal && clk.includes("44.1"), "green",
+    led(0.4530, 0.7376, internal && clk.includes("44.1"), "green",
       "internal rate: 44.1 kHz");
-    led(0.4857, 0.682, st.clock_range === "Quad Speed", "amber", "quad speed");
-    led(0.4857, 0.743, st.clock_range === "Double Speed", "amber", "double speed");
+    led(0.4912, 0.6820, st.clock_range === "Quad Speed", "amber", "quad speed");
+    led(0.4912, 0.7376, st.clock_range === "Double Speed", "amber", "double speed");
     // MADI OUTPUT
-    led(0.5504, 0.682, st.madi_frame === "96k", "green", "MADI out: 96k frame");
-    led(0.5504, 0.743, st.madi_frame === "48k", "green", "MADI out: 48k frame");
-    led(0.5944, 0.682, st.madi_format === "64ch", "green", "MADI out: 64 channel");
-    led(0.5944, 0.743, st.madi_format === "56ch", "green", "MADI out: 56 channel");
+    led(0.5493, 0.6820, st.madi_frame === "96k", "green", "MADI out: 96k frame");
+    led(0.5493, 0.7376, st.madi_frame === "48k", "green", "MADI out: 48k frame");
+    led(0.5939, 0.6820, st.madi_format === "64ch", "green", "MADI out: 64 channel");
+    led(0.5939, 0.7376, st.madi_format === "56ch", "green", "MADI out: 56 channel");
     // REMOTE, MIDI INPUT, COM, LOCK KEYS
-    led(0.6528, 0.682, st.midi_remote === "DIN", "green", "remote: DIN");
-    led(0.6528, 0.743, st.midi_remote === "MADI", "green", "remote: MADI");
-    led(0.7150, 0.682, st.midi_in_din, "green", "MIDI in: DIN");
-    led(0.7150, 0.743, st.midi_in_madi, "green", "MIDI in: MADI");
-    led(0.7776, 0.682, st.com_rx, "amber", "COM: RX");
-    led(0.7776, 0.743, st.com_tx, "amber", "COM: TX");
-    led(0.8384, 0.712, st.lock_keys, "red", "keys locked");
+    led(0.6530, 0.6820, st.midi_remote === "DIN", "green", "remote: DIN");
+    led(0.6530, 0.7376, st.midi_remote === "MADI", "green", "remote: MADI");
+    led(0.7143, 0.6820, st.midi_in_din, "green", "MIDI in: DIN");
+    led(0.7143, 0.7376, st.midi_in_madi, "green", "MIDI in: MADI");
+    led(0.7773, 0.6820, st.com_rx, "amber", "COM: RX");
+    led(0.7773, 0.7376, st.com_tx, "amber", "COM: TX");
+    led(0.8386, 0.7093, st.lock_keys, "red", "keys locked");
     return on;
   },
 
@@ -7889,42 +7972,101 @@ const RIG_LEDS = {
 
     // CLOCK - exactly one of six, from clock_source.
     const clk = s.clock_source;
-    led(0.475, 0.462, clk === "Option card", "green", "clock: Option card");
-    led(0.475, 0.576, clk === "AES", "green", "clock: AES");
-    led(0.475, 0.688, clk === "ADAT", "green", "clock: ADAT");
-    led(0.506, 0.462, clk === "Word clock", "green", "clock: word clock");
-    led(0.506, 0.576, clk === "Internal 48 kHz", "green", "clock: internal 48 kHz");
-    led(0.506, 0.688, clk === "Internal 44.1 kHz", "green", "clock: internal 44.1 kHz");
+    led(0.4746, 0.4651, clk === "Option card", "green", "clock: Option card");
+    led(0.4746, 0.5795, clk === "AES", "green", "clock: AES");
+    led(0.4746, 0.6938, clk === "ADAT", "green", "clock: ADAT");
+    led(0.5061, 0.4651, clk === "Word clock", "green", "clock: word clock");
+    led(0.5061, 0.5775, clk === "Internal 48 kHz", "green", "clock: internal 48 kHz");
+    led(0.5061, 0.6938, clk === "Internal 44.1 kHz", "green", "clock: internal 44.1 kHz");
 
     // STATE - lit only above single speed, which is what the panel does.
-    led(0.559, 0.462, s.clock_range === "Quad Speed", "amber", "quad speed");
-    led(0.559, 0.576, s.clock_range === "Double Speed", "amber", "double speed");
-
-    // DIGITAL INPUT - only the Option slot can be told apart from the dump.
-    led(0.608, 0.689, s.digital_input === "Option card", "green",
-      "digital input: Option card");
+    led(0.5593, 0.4651, s.clock_range === "Quad Speed", "amber", "quad speed");
+    led(0.5593, 0.5814, s.clock_range === "Double Speed", "amber", "double speed");
 
     // INPUT reference, and DIG when the analog inputs are off.
     const ain = s.analog_input;
-    led(0.123, 0.390, ain === "+24 dBu", "green", "input +24 dBu");
-    led(0.123, 0.501, ain === "+19 dBu", "green", "input +19 dBu");
-    led(0.123, 0.615, ain === "+13 dBu", "green", "input +13 dBu");
-    led(0.123, 0.733, ain === "+4 dBu", "green", "input +4 dBu");
-    led(0.149, 0.390, ain === "Digital input", "green", "input: digital");
+    led(0.1229, 0.3915, ain === "+24 dBu", "green", "input +24 dBu");
+    led(0.1229, 0.5039, ain === "+19 dBu", "green", "input +19 dBu");
+    led(0.1229, 0.6202, ain === "+13 dBu", "green", "input +13 dBu");
+    led(0.1229, 0.7364, ain === "+4 dBu", "green", "input +4 dBu");
+    led(0.1489, 0.3915, ain === "Digital input", "green", "input: digital");
 
-    // LIMITER
+    /* LIMITER. The analogue lamp is blue on this panel, not amber - it is
+     * the one lamp on either unit that is not in the green/amber/red
+     * family, and drawing it amber left a blue ring showing round it. */
     const lim = s.limiter || "";
-    led(0.189, 0.464, lim.includes("Analog"), "amber", `limiter: ${lim}`);
-    led(0.189, 0.575, lim.includes("Digital") || lim === "Analog + digital",
+    led(0.1896, 0.4651, lim.includes("Analog"), "blue", `limiter: ${lim}`);
+    led(0.1896, 0.5814, lim.includes("Digital") || lim === "Analog + digital",
       "amber", `limiter: ${lim}`);
+
+    /* METER and REMOTE.
+     *
+     * Peak hold is in the dump - Off, Auto reset, Manual or Reset - so the
+     * PH block is read rather than left to the photograph. The GR AUTO
+     * lamp and the three REMOTE lamps are not: nothing in the parameter
+     * dump says which remote source the unit is listening to, which is
+     * awkward because that setting is the whole reason this unit answers
+     * at all (it has to be OPTN alone). They are still drawn, knocked back
+     * and labelled "not reported", because the press photograph has GR
+     * AUTO and PH ON lit and leaving them uncovered would have the page
+     * assert a setting nobody read. An unknown shown as unknown is the
+     * only honest option. */
+    const ph = s.peak_hold || "";
+    led(0.3854, 0.4651, ph && ph !== "Off", "green", `peak hold: ${ph || "not reported"}`);
+    led(0.3854, 0.5775, ph === "Auto reset", "green", "peak hold: auto reset");
+    led(0.3502, 0.4651, false, "green", "gain-reduction meter, auto: not reported");
+    led(0.4268, 0.4651, false, "green", "remote: MIDI: not reported");
+    led(0.4271, 0.5775, false, "green", "remote: Option card: not reported");
 
     // OUTPUT reference
     const aout = s.analog_output;
-    led(0.831, 0.392, aout === "+24 dBu", "green", "output +24 dBu");
-    led(0.831, 0.502, aout === "+19 dBu", "green", "output +19 dBu");
-    led(0.831, 0.617, aout === "+13 dBu", "green", "output +13 dBu");
-    led(0.831, 0.733, aout === "+4 dBu", "green", "output +4 dBu");
+    led(0.8311, 0.3915, aout === "+24 dBu", "green", "output +24 dBu");
+    led(0.8311, 0.5078, aout === "+19 dBu", "green", "output +19 dBu");
+    led(0.8311, 0.6202, aout === "+13 dBu", "green", "output +13 dBu");
+    led(0.8311, 0.7364, aout === "+4 dBu", "green", "output +4 dBu");
     return on;
+  },
+};
+
+/* What an unlit lamp looks like is a property of the photograph.
+ *
+ * One flat off-colour cannot serve both units. The ADI-8 QS was shot under
+ * enough light that its dark lamps read as a visible forest green
+ * (#21602b) and its unlit amber and blue ones as plain grey; the ADI-6432
+ * was shot darker, so an unlit green there is nearly black (#002806) and
+ * an unlit amber is olive. Drawing the QS's lamps in the 6432's near-black
+ * put a row of holes next to the photograph's own off lamps, which is what
+ * "the unlit ones look off" meant: the reference is the lamps already in
+ * that same picture, and nothing else.
+ *
+ * The diameter is measured the same way, by tools/portfind, because a disc
+ * narrower than the lamp underneath leaves a bright ring of the
+ * photograph's own glow around an off lamp - which reads as half-lit.
+ * `off` is drawn 1.2x oversize with a feathered rim for the same reason:
+ * it has to cover the glow, and a hard edge at that size would be a
+ * visible disc of its own. */
+const RIG_LED_STYLE = {
+  adi6432: {
+    size: 0.0071,
+    off: { green: "#002806", amber: "#8d881b", red: "#55201e", blue: "#1b3a52" },
+    offDark: "#070714",
+  },
+  ufx: {
+    size: 0.0062,
+    off: { green: "#1d3324", amber: "#38381f", red: "#38211f", blue: "#1f2c38" },
+    offDark: "#0a0a0c",
+  },
+  adi8qs: {
+    size: 0.0064,
+    /* Sampled off this photograph's own unlit lamps and then taken down
+       to about 60% of that. The sampled #21602b is right beside the
+       picture's lamps at 4x and wrong at the size the page actually draws
+       them: a flat disc of mid-green with no specular highlight reads as
+       a lamp dimly on, and four unlocked AES ports looked locked. The
+       photograph's lamp has shading to tell you it is dark; a disc has
+       only its value. */
+    off: { green: "#153c1b", amber: "#3b3c3a", red: "#3b3331", blue: "#2f3a40" },
+    offDark: "#080605",
   },
 };
 
@@ -7934,6 +8076,9 @@ function rigLedsFor(slug, madi) {
   const fn = RIG_LEDS[slug];
   if (!fn) return [];
   if (slug === "adi8qs") return fn(madi?.state_8qs, madi);
+  // The UFX+ reads the TotalMix mirror and the level stream directly - it
+  // has no MADI dump behind it - so it takes no argument.
+  if (slug === "ufx") return fn();
   return fn(madi?.state);
 }
 
@@ -8176,7 +8321,23 @@ function rigPanel(photo, face, device, madi) {
       lamp.dataset.lit = l.lit === false ? "0" : "1";
       lamp.style.left = `${l.x * 100}%`;
       lamp.style.top = `${l.y * 100}%`;
-      if (l.r) lamp.style.width = `${l.r * 200}%`;
+      const sty = RIG_LED_STYLE[photo.slug];
+      const size = l.r ? l.r * 2 : sty?.size;
+      if (size) lamp.style.setProperty("--led-size", `${size * 100}%`);
+      /* A lamp inside an LED window is a different problem from one on
+         the panel. The 6432's matrix and the QS's meters sit on black, so
+         an off cell there is the window itself - #070714 and #080605 as
+         sampled - while an off status lamp on the blue-grey panel is a
+         dark tint of its own colour. One value for both left a grid of
+         grey-green dots in a black window, which reads as a meter stuck
+         at its bottom segment rather than one that is off. */
+      /* A lamp may name its own off colour. The UFX+ needs it: its four
+         mic strips are on a silver panel where an off lamp is plain grey,
+         and its STATE block is on blue four centimetres away where the
+         same lamp off is a dark tint. One map per device cannot describe
+         both, and the grey discs looked like holes punched in the blue. */
+      const off = l.off ?? (l.dark ? sty?.offDark : sty?.off?.[l.tone]);
+      if (off) lamp.style.setProperty("--led-off", off);
       lamp.title = l.why;
       frame.append(lamp);
     }
@@ -8684,7 +8845,13 @@ function rigDeviceCard(device, madi) {
   if (device.kind === "madi" && madi?.state_8qs) {
     const s = madi.state_8qs;
     const panel = document.createElement("div");
-    panel.className = "rig-panel";
+    /* --wide as well, which is what puts it in a card. Without it the
+       block has a top border and nothing else, so on the Rig page the
+       QS's four lamp rows floated on the page background between its card
+       and the 6432's - reading as rows belonging to neither unit. The
+       6432's equivalent block had the class and looked right, which is
+       why it took a screenshot to notice. */
+    panel.className = "rig-panel rig-panel--wide";
     // Eight lamps a row rather than 32, so these sit under the photograph.
     panel.append(rigLamps("trim in", s.trim_in?.map((v) => v !== 0), "audio"));
     panel.append(rigLamps("muted out", s.mute_outputs, "lock"));

@@ -1465,6 +1465,56 @@ error cannot be seen; at 2400px it is obvious. Check a panel this way
 after changing its table - every error above was found by looking at
 that picture, not by reading the numbers.
 
+**A lamp is placed and coloured from the photograph, like a socket.**
+The front panels are mapped the same way the rear ones are, with
+`tools/portfind` and `PORTFIND_MIN=0.012 PORTFIND_MAX=0.06` to bring the
+size filter down from socket-sized to lamp-sized. Reading coordinates off
+a fraction grid put the ADI-6432's clock STATE column 0.0055 out and its
+48/44.1 column 0.0092 out, which is half a lamp - visible as soon as two
+columns are compared, invisible on one.
+
+Three things the detector settled that eyes had not:
+
+The **ADI-8 QS's DIGITAL INPUT block is a lock grid, not a selector** -
+four AES lamps, two ADAT, one OPTN, and all seven can be on at once. It
+had been mapped as "which input is selected", one lamp driven from
+`digital_input`, so a unit with every AES pair locked showed a single dark
+dot with the photograph's four lit lamps around it. Every one of them was
+already in the dump.
+
+**An ERROR lamp is about the input the unit is using.** `!word_lock` alone
+lit a bright red ERROR on the 6432's WORD INPUT, on a unit clocked
+perfectly well from MADI with nothing plugged into its word clock socket.
+That is the same false alarm the block was written to remove, arriving by
+the other door; the condition is now `clock_source` selects that input
+*and* it has no lock.
+
+**What an unlit lamp looks like is a property of the photograph, and
+sometimes of where on it the lamp sits.** One flat off-colour served
+neither unit: the QS was shot bright enough that its dark lamps read
+`#21602b` and its unlit ambers plain grey, the 6432 was shot darker and
+reads `#002806`, and the UFX+ has its mic strips on silver (`#5d5d5d`
+off) four centimetres from its STATE block on blue. A lamp inside an LED
+window is a third case again - the 6432's matrix and the QS's meters sit
+on black, where off is the window itself. So `RIG_LED_STYLE` carries a
+per-photograph `off` map and `offDark`, a lamp may override with its own
+`off`, and the diameter comes from the detector too, because a disc
+narrower than the lamp under it leaves a ring of the photograph's own
+glow which reads as half-lit. The cover is drawn 1.2x oversize with a
+feathered rim for the same reason.
+
+**The UFX+'s STATE block cannot be read, and says so.** There is no clock
+or sync address anywhere in a 21,069-entry control mirror off a live
+UFX+ - `/status` carries `connection`, `device` and `dsp` and nothing
+else - so WC, AES, ADAT 1, ADAT 2 and MADI lock, and the five MIDI lamps
+beside them, are unknown. The press photograph has all ten lit. They are
+drawn knocked back and labelled "not reported" rather than left showing,
+the same rule the 6432's ERROR columns follow. What *is* readable there
+is the four mic strips: TotalMix mirrors `/input/N/48v` and
+`/input/N/instrument` for exactly the four combo inputs, zero-based and
+offset, so the panel's channel 9 is `/input/8` - confirmed by its name
+coming back as "Mic 9" rather than assumed.
+
 **Nothing in this design dashes a line.** A dashed stroke reads as a
 selection marquee or as a drag in progress, not as a reading, and four
 places had drifted into using one: the scope's peak-hold trace, the dash
