@@ -204,7 +204,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "setMeterStyle", "activeFloor", "meterFloor",
   "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
-  "dashPack", "dashOverlaps", "DASH_COLS",
+  "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder"];
 const epilogue = `\nglobalThis.__app = { ${EXPORTS.map((n) => `${n}: typeof ${n} === "undefined" ? undefined : ${n}`).join(", ")} };`;
 
@@ -558,6 +558,30 @@ if (fire("opt-reset", "click")) {
   state.dashId = null;
   if (dashLayout().map((i) => i.t).join() !== DASH_DEFAULT.join()) {
     fail(`dash: never chosen should give the defaults, got ${JSON.stringify(dashLayout())}`);
+  }
+
+  /* A card must follow the page's meter settings unless it was told not to.
+   *
+   * Face and columns are the only two a card can override, and both have to
+   * default to "follow", or placing an element silently pins it to whatever
+   * happened to be first in the list - and then changing the face in the
+   * settings sheet moves the overview and leaves the dash behind, which is
+   * exactly the "settings are not consistent" complaint. Everything else -
+   * floor, peak hold, ballistics, LFE trim - has no per-card control at all
+   * and reaches the dash through paintMeterCells, so the guard here is that
+   * nobody adds one. */
+  if (app.DASH_FACES[0][0] !== "") {
+    fail("dash: the first meter-face option must be the empty follow-the-page value");
+  }
+  for (const [name, el] of Object.entries(DASH_ELEMENTS)) {
+    const o = normaliseItem({ t: name })?.o || {};
+    if (o.face) fail(`dash: ${name} defaults to face "${o.face}" instead of following the page`);
+    if (o.cols) fail(`dash: ${name} defaults to ${o.cols} columns instead of fitting the width`);
+  }
+  for (const kind of ["floor", "peakHold", "lfeTrim", "ballistics", "vuRef"]) {
+    if (app.dashOptField(kind, { o: {} }) !== "") {
+      fail(`dash: ${kind} has a per-card control; it belongs in the settings sheet only`);
+    }
   }
 
   // An element the build no longer has must be dropped, not rendered as a
