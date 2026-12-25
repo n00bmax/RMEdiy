@@ -117,6 +117,16 @@ type TotalMixService struct {
 	// can flush at 20 Hz, but neither sets the pace - TotalMix does, and
 	// nothing at this end can raise it.
 	levelMessages atomic.Uint64
+
+	// A rolling rate, so "how fast is the source" is answerable rather than
+	// arguable. level_messages on its own is a cumulative counter: reading
+	// it twice and subtracting is what every measurement in this repo has
+	// had to do by hand, and the settings sheet told people to look for a
+	// meter_hz that did not exist. The ring holds one sample a second.
+	rateMu     sync.Mutex
+	rateRing   [16]rateSample
+	rateNext   int
+	rateFilled bool
 	// messages counts every inbound OSC message, level or not. Without it
 	// a stall in the level stream cannot be told apart from a stall in the
 	// whole feed: TotalMix goes quiet on /level for about two seconds at a
@@ -330,6 +340,47 @@ func busForID(id int) (string, int) {
 	}
 }
 
+// rateSample is one second's reading of the cumulative level counter.
+type rateSample struct {
+	at    time.Time
+	count uint64
+}
+
+// sampleRate records the current counter. Called once a second.
+func (s *TotalMixService) sampleRate() {
+	s.rateMu.Lock()
+	defer s.rateMu.Unlock()
+	s.rateRing[s.rateNext] = rateSample{at: time.Now(), count: s.levelMessages.Load()}
+	s.rateNext = (s.rateNext + 1) % len(s.rateRing)
+	if s.rateNext == 0 {
+		s.rateFilled = true
+	}
+}
+
+// LevelRate reports inbound /level messages a second over the window the
+// ring covers, and how long that window was. Zero when there is not yet a
+// pair of samples to work from - a freshly started service reports 0 rather
+// than a number derived from one reading.
+func (s *TotalMixService) LevelRate() (perSecond float64, windowSeconds float64) {
+	s.rateMu.Lock()
+	defer s.rateMu.Unlock()
+	n := len(s.rateRing)
+	count := n
+	if !s.rateFilled {
+		count = s.rateNext
+	}
+	if count < 2 {
+		return 0, 0
+	}
+	newest := s.rateRing[(s.rateNext-1+n)%n]
+	oldest := s.rateRing[(s.rateNext-count+n)%n]
+	secs := newest.at.Sub(oldest.at).Seconds()
+	if secs <= 0 || newest.count < oldest.count {
+		return 0, 0
+	}
+	return float64(newest.count-oldest.count) / secs, secs
+}
+
 func (s *TotalMixService) Start() error {
 	if !s.cfg.Enabled {
 		return nil
@@ -457,6 +508,10 @@ func (s *TotalMixService) watchdog() {
 		case <-s.stopCh:
 			return
 		case <-ticker.C:
+			// The watchdog already ticks once a second, which is the rate
+			// sampler's cadence too; a second ticker for it would be a
+			// second thing to stop.
+			s.sampleRate()
 			s.mu.Lock()
 			wasOnline := s.online
 			s.online = !s.lastFeedback.IsZero() && time.Since(s.lastFeedback) < timeout

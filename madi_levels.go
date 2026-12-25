@@ -186,7 +186,16 @@ func madiHoldPortsForScan() func() {
 	}
 }
 
-func pollMADILevels(dev MADIDevice, every time.Duration, stop <-chan struct{}) {
+/* One poller per MIDI port, not per device.
+ *
+ * Two converters answer on UFX+ Midi Port 3, and a port can only be
+ * opened once - so a goroutine each would have had the second one fail
+ * to open, silently, for the whole life of the process. The poller
+ * serves every device it was given: a status request to all of them so
+ * the Rig page's readings are live, and a level request to the ones
+ * whose model is documented to answer 11h.
+ */
+func pollMADIPort(devs []MADIDevice, every time.Duration, stop <-chan struct{}) {
 	for {
 		select {
 		case <-stop:
@@ -194,7 +203,7 @@ func pollMADILevels(dev MADIDevice, every time.Duration, stop <-chan struct{}) {
 		default:
 		}
 		madiScanGate.RLock()
-		done := pollMADILevelsHolding(dev, every, stop)
+		done := pollMADIPortHolding(devs, every, stop)
 		madiScanGate.RUnlock()
 		if done {
 			return
@@ -208,27 +217,47 @@ func pollMADILevels(dev MADIDevice, every time.Duration, stop <-chan struct{}) {
 	}
 }
 
-// pollMADILevelsHolding polls until the device goes away, the caller stops,
-// or a scan asks for the port. It reports whether there is no point coming
-// back.
-func pollMADILevelsHolding(dev MADIDevice, every time.Duration, stop <-chan struct{}) bool {
-	in, err := midi.InPort(dev.InPort)
+// How often each device is asked for its status. Fast enough that turning
+// a knob on the front panel shows up while the hand is still on it, slow
+// enough to leave the port to the level stream.
+const madiStatusEvery = time.Second
+
+func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan struct{}) bool {
+	if len(devs) == 0 {
+		return true
+	}
+	port := devs[0]
+	in, err := midi.InPort(port.InPort)
 	if err != nil {
-		klog.Warningf("MADI levels: cannot open %s in: %v", dev.PortName, err)
+		klog.Warningf("MADI poll: cannot open %s in: %v", port.PortName, err)
 		return true
 	}
 	defer in.Close()
-	out, err := midi.OutPort(dev.OutPort)
+	out, err := midi.OutPort(port.OutPort)
 	if err != nil {
-		klog.Warningf("MADI levels: cannot open %s out: %v", dev.PortName, err)
+		klog.Warningf("MADI poll: cannot open %s out: %v", port.PortName, err)
 		return true
 	}
 	defer out.Close()
 
-	key := fmt.Sprintf("%d/%d", dev.ModelID, dev.DeviceID)
+	wanted := map[string]bool{}
+	for _, d := range devs {
+		wanted[fmt.Sprintf("%d/%d", d.ModelID, d.DeviceID)] = true
+	}
+
 	listen, err := in.Listen(func(msg []byte, _ int32) {
+		// A status reply refreshes what the Rig page draws. It arrives on
+		// the same port as the levels and is told apart by its command
+		// byte, so both share one listener.
+		if model, device, params, ok := parseMADIStatusReply(msg); ok {
+			if wanted[fmt.Sprintf("%d/%d", model, device)] &&
+				updateMADIDeviceState(model, device, params) {
+				hub.Invalidate(topicStatus)
+			}
+			return
+		}
 		model, device, ad, da, ok := parseMADILevels(msg)
-		if !ok || model != dev.ModelID || device != dev.DeviceID {
+		if !ok || !wanted[fmt.Sprintf("%d/%d", model, device)] {
 			return
 		}
 		hexed := make([]string, len(msg))
@@ -250,43 +279,57 @@ func pollMADILevelsHolding(dev MADIDevice, every time.Duration, stop <-chan stru
 			reading.OverDA[i] = madiLevelOver(da[i])
 		}
 		madiLevelMu.Lock()
-		madiLevels[key] = reading
+		madiLevels[fmt.Sprintf("%d/%d", model, device)] = reading
 		madiLevelMu.Unlock()
 		hub.Invalidate(topicMeters)
 	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: 512})
 	if err != nil {
-		klog.Warningf("MADI levels: cannot listen on %s: %v", dev.PortName, err)
+		klog.Warningf("MADI poll: cannot listen on %s: %v", port.PortName, err)
 		return true
 	}
 	defer listen()
 
-	klog.Infof("MADI levels: polling %s (model %#x, device %d) every %v",
-		dev.Model, dev.ModelID, dev.DeviceID, every)
-	query := []byte{0xF0, 0x00, 0x20, 0x0D, byte(dev.ModelID), byte(dev.DeviceID),
-		rmeLevelRequest, 0xF7}
+	klog.Infof("MADI poll: %d device(s) on %s, levels every %v, status every %v",
+		len(devs), port.PortName, every, madiStatusEvery)
+
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
+	status := time.NewTicker(madiStatusEvery)
+	defer status.Stop()
 	for {
 		// A scan is waiting for this port. Close and let it have it; the
 		// outer loop reopens once the scan is done.
 		if madiScanWanted.Load() > 0 {
 			return false
 		}
-		if err := out.Send(query); err != nil {
-			klog.V(2).Infof("MADI levels: send failed on %s: %v", dev.PortName, err)
-			return true
+		for _, d := range devs {
+			if !madiLevelModels[d.ModelID] {
+				continue
+			}
+			q := []byte{0xF0, 0x00, 0x20, 0x0D, byte(d.ModelID), byte(d.DeviceID),
+				rmeLevelRequest, 0xF7}
+			if err := out.Send(q); err != nil {
+				klog.V(2).Infof("MADI poll: level send failed on %s: %v", d.PortName, err)
+				return true
+			}
 		}
 		select {
 		case <-stop:
 			return true
+		case <-status.C:
+			for _, d := range devs {
+				q := []byte{0xF0, 0x00, 0x20, 0x0D, byte(d.ModelID), byte(d.DeviceID),
+					rmeStatusRequest, 0xF7}
+				if err := out.Send(q); err != nil {
+					klog.V(2).Infof("MADI poll: status send failed on %s: %v", d.PortName, err)
+					return true
+				}
+			}
 		case <-ticker.C:
 		}
 	}
 }
 
-// addMADIMeters writes every polled converter's channels into a meter map,
-// under keys of the form madi/<model>-<device>/ad/<n>. The prefix keeps them
-// out of TotalMix's in/pb/out namespace, where a bare index would collide.
 func addMADIMeters(into map[string]float32) {
 	madiLevelMu.RLock()
 	defer madiLevelMu.RUnlock()
@@ -342,12 +385,13 @@ func StartMADILevelPolling(every time.Duration) {
 
 	go func() {
 		for {
-			scan := LastMADIScan()
-			want := map[string]MADIDevice{}
-			for _, d := range scan.Devices {
-				if madiLevelModels[d.ModelID] {
-					want[madiKey(d)] = d
-				}
+			// Grouped by port, because that is the thing that can only be
+			// opened once. Every scanned device is polled, not only the
+			// level-capable ones: the status request is what keeps the Rig
+			// page's lock, clock and input-selector readings live.
+			want := map[string][]MADIDevice{}
+			for _, d := range LastMADIScan().Devices {
+				want[d.PortName] = append(want[d.PortName], d)
 			}
 			mu.Lock()
 			for key, stop := range running {
@@ -356,27 +400,29 @@ func StartMADILevelPolling(every time.Duration) {
 					delete(running, key)
 				}
 			}
-			for key, dev := range want {
+			for key, devs := range want {
 				if _, ok := running[key]; ok {
 					continue
 				}
 				stop := make(chan struct{})
 				running[key] = stop
-				go func(d MADIDevice, stop chan struct{}, key string) {
-					pollMADILevels(d, every, stop)
-					// The poll returned, so the port is gone or the device
-					// stopped answering. Drop the reading rather than leave
-					// the last one to be drawn as live, and clear the slot so
-					// the next pass starts a fresh poller.
+				go func(devs []MADIDevice, stop chan struct{}, key string) {
+					pollMADIPort(devs, every, stop)
+					// The poll returned, so the port is gone or the devices
+					// stopped answering. Drop the readings rather than leave
+					// the last ones to be drawn as live, and clear the slot
+					// so the next pass starts a fresh poller.
 					madiLevelMu.Lock()
-					delete(madiLevels, key)
+					for _, d := range devs {
+						delete(madiLevels, madiKey(d))
+					}
 					madiLevelMu.Unlock()
 					mu.Lock()
 					if running[key] == stop {
 						delete(running, key)
 					}
 					mu.Unlock()
-				}(dev, stop, key)
+				}(devs, stop, key)
 			}
 			mu.Unlock()
 			time.Sleep(5 * time.Second)

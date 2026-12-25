@@ -94,6 +94,8 @@ const CASES = [
   ["opt-reference", "change", "-20", () => app.meterOpts.reference === -20],
   ["opt-hold-ms", "change", "3000", () => app.meterOpts.holdMs === 3000],
   ["opt-floor", "change", "90", () => Math.abs(app.state.meterFloor) === 90],
+  ["opt-active-hold", "change", "20", () => app.meterOpts.activeHold === 20],
+  ["opt-paint-fps", "change", "30", () => app.meterOpts.paintFps === 30],
   ["opt-lfe-trim", "change", "6", () => app.meterOpts.lfeTrim === 6],
   ["opt-peak-attack", "change", "5", () => app.meterOpts.peakAttackMs === 5],
   ["opt-peak-release", "change", "90", () => app.meterOpts.peakReleaseDbS === 90],

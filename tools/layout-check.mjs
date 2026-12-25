@@ -61,6 +61,12 @@ function recorder() {
     closePath() {},
     moveTo(x, y) { grow(x, y); },
     lineTo(x, y) { grow(x, y); },
+    // Rectangles added to a path, which is how the Dorrough fills a whole
+    // band of segments in one call. Recorded the same way a fillRect is,
+    // or a batched face would report no marks at all and pass every check
+    // by drawing nothing the harness can see.
+    rect(x, y, w, h) { grow(x, y); grow(x + w, y + h); },
+    roundRect(x, y, w, h) { grow(x, y); grow(x + w, y + h); },
     arc(cx, cy, r, a0, a1) {
       // Sample the swept arc rather than its whole circle, so a 120 degree
       // dial is not reported as a full disc.

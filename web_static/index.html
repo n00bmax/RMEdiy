@@ -616,13 +616,28 @@
         <small>Pick the floor from the signal, so the bars use their full length. Overrides the Floor setting.</small>
       </label>
 
+      <label class="field"><span>Active hold</span>
+        <select id="opt-active-hold">
+          <option value="0">Off - drop out at once</option>
+          <option value="3">3 seconds</option>
+          <option value="8">8 seconds</option>
+          <option value="20">20 seconds</option>
+          <option value="60">1 minute</option>
+        </select>
+        <small>How long a channel stays in the Active list after it goes quiet.
+          With no hold a gap between tracks drops it out and the list rebuilds
+          under you; the hold is how long a silence to tolerate.</small>
+      </label>
+
       <label class="field"><span>Floor</span>
         <select id="opt-floor">
           <option value="40">-40 dB</option>
           <option value="60">-60 dB</option>
           <option value="90">-90 dB</option>
         </select>
-        <small>The bottom of the scale. Shared by every face unless kept apart below.</small>
+        <small>The bottom of the scale, in dBFS. Shared by every face unless kept
+          apart below. Every face honours it exactly: the number a meter prints
+          is the level the device reported, with no alignment shift applied.</small>
       </label>
 
       <label class="field field--check"><input id="opt-floor-per-face" type="checkbox">
@@ -648,7 +663,9 @@
           <option value="-18">-18 dBFS (EBU)</option>
           <option value="-20">-20 dBFS (SMPTE)</option>
         </select>
-        <small>Where 0 reads on the VU and Dorrough faces.</small>
+        <small>Where 0 reads on the VU dial. The Dorrough is a dBFS meter and
+          is not shifted by this &mdash; it only uses it to place the reference
+          marks, the always-lit pair on its scale.</small>
       </label>
 
       <label class="field field--check">
@@ -693,10 +710,25 @@
 
     <h3 class="sheet-section">Ballistics</h3>
     <p class="sheet-note">How the needle moves, not how often the data arrives.
-      TotalMix sends roughly 1.5 updates a second per channel and nothing here
-      changes that &mdash; check <code>meter_hz</code> in
+      A UFX+ with Peak Hold off and the OSC bandwidth limiter set to none
+      sends about 20 updates a second per channel; with either of those on it
+      drops to 2&ndash;3 Hz and stalls for seconds at a time, which is what
+      reads as a frozen meter that then jumps. Nothing here changes the rate
+      &mdash; read <code>source.meter_hz</code> in
       <code>/api/console/stats</code> before blaming these.</p>
     <div class="sheet-grid">
+      <label class="field"><span>Paint rate</span>
+        <select id="opt-paint-fps">
+          <option value="60">60 fps</option>
+          <option value="30">30 fps</option>
+          <option value="20">20 fps</option>
+        </select>
+        <small>How often the faces redraw. The source is about 20 Hz, so the
+          frames in between are the ballistics interpolating. Drop this on a
+          board carrying hundreds of meters &mdash; it scales the work
+          directly and the bars still read as moving.</small>
+      </label>
+
       <label class="field"><span>Response</span>
         <select id="opt-ballistics-preset">
           <option value="fast">Fast</option>
@@ -714,7 +746,8 @@
           <option value="12">12 ms</option>
           <option value="30">30 ms</option>
         </select>
-        <small>How fast the digital bar rises.</small>
+        <small>How fast the digital bar rises, and the Dorrough's live peak
+          with it &mdash; one detector, both faces.</small>
       </label>
 
       <label class="field"><span>Peak release</span>
@@ -734,7 +767,8 @@
           <option value="300">300 ms</option>
           <option value="600">600 ms</option>
         </select>
-        <small>The bar behind the floating peak segment.</small>
+        <small>The Dorrough's persistence bar. The live peak ahead of it is the
+          Peak attack/release pair above; this is only the average.</small>
       </label>
 
       <label class="field"><span>VU integration</span>
@@ -752,7 +786,8 @@
           <option value="22">22 dB/s</option>
           <option value="40">40 dB/s</option>
         </select>
-        <small>How fast a held peak slides once its hold time is up.</small>
+        <small>How fast a held peak slides once its hold time is up. Peak hold
+          adds a third mark to the Dorrough; it does not replace the live peak.</small>
       </label>
     </div>
 

@@ -163,7 +163,7 @@ const documentStub = {
 const ctlNodes = new Map();   // data-ctl -> stub element, for the focus test
 const sandbox = {
   document: documentStub,
-  window: { addEventListener() {}, devicePixelRatio: 1, matchMedia: () => ({ matches: false, addEventListener() {} }), location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" } },
+  window: { addEventListener() {}, devicePixelRatio: 1, innerHeight: 900, innerWidth: 1440, matchMedia: () => ({ matches: false, addEventListener() {} }), location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" } },
   /* A real location: href and search have to move together, because saveDash
    * rewrites the address bar through history.replaceState and loadDash reads
    * it back. A stub where the two drift apart would pass a test the browser

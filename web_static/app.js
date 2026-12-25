@@ -34,6 +34,13 @@ const METER_OPTS_KEY = "rmediy.meterOpts";
 const meterOpts = {
   orientation: "horizontal", // horizontal | vertical, for digital + dorrough
   autoScale: false,          // pick the floor from the signal
+  activeHold: 8,             // seconds a channel stays "active" after it goes quiet
+  /* How often the meter faces repaint. The source is about 20 Hz, so the
+   * frames between samples are showing the ballistics interpolating -
+   * real smoothness, but bought at a cost that scales with how many
+   * faces are on screen. On a board with a few hundred of them, halving
+   * the paint rate halves the work and the bars still read as moving. */
+  paintFps: 60,
   reference: -18,            // 0 VU alignment in dBFS: -14, -18 (EBU), -20 (SMPTE)
   holdMs: PEAK_HOLD_MS_DEFAULT,
   columns: 0,                // 0 = fit to width
@@ -134,7 +141,7 @@ const state = {
   deviceId: null,
   // Rig view: the last MADI scan, and which side of the units to show.
   madi: null,
-  rigFace: "front",
+  rigFace: "both",
   // Port markers are off by default. A photograph with a dozen rings
   // drawn on it is harder to read than the photograph, and most of the
   // time the question is "what is this unit" rather than "what is
@@ -1293,14 +1300,48 @@ function surroundResolved(now) {
 // The name the dash element registry has always used.
 const dashSurround = surroundResolved;
 
+/* "Active" holds for a few seconds after the signal stops.
+ *
+ * The test used to be the instantaneous level against the floor,
+ * re-run twice a second, so a channel left the list the moment a track
+ * ended or a vocal paused and rejoined half a second later. On music
+ * that is several rebuilds a minute, and a rebuild is the whole
+ * overview list relaying out - which reads as the page stuttering
+ * rather than as a filter doing its job, and is why "the active meters
+ * keep switching" and "the front page lags" are one fault.
+ *
+ * So the floor decides when a channel becomes active and a hold decides
+ * when it stops being: it drops out only after it has been quiet for
+ * meterOpts.activeHold seconds without a break. The hold is a setting
+ * because how long a gap should be tolerated is a property of the
+ * material - a few seconds between tracks, far longer between takes. */
+const activeSince = new Map();
+
+function channelIsActive(ch, now) {
+  const values = meterValues(ch.key);
+  if (!values.length) return false;
+  if (Math.max(...values) > signalFloor(now)) {
+    activeSince.set(ch.key, now);
+    return true;
+  }
+  const last = activeSince.get(ch.key);
+  if (last === undefined) return false;
+  const hold = Math.max(0, Number(meterOpts.activeHold) || 0) * 1000;
+  if (now - last < hold) return true;
+  // Dropped for good: forget it rather than keeping a row per channel
+  // the desk has ever passed signal on.
+  activeSince.delete(ch.key);
+  return false;
+}
+
 /* The same test the shared list uses, pulled out so a card can apply it
  * without touching the cache. */
 function dashBusMatch(ch, bus, now) {
+  const code = dashBusCode(bus);
+  if (code === "active") return channelIsActive(ch, now);
   const values = meterValues(ch.key);
   if (!values.length) return false;
-  const code = dashBusCode(bus);
   if (code === "all") return true;
-  if (code === "active") return Math.max(...values) > signalFloor(now);
   return ch.bus === code;
 }
 
@@ -4295,7 +4336,8 @@ function paintFaceGrid(now, canvas, levels, style, opts = {}) {
   if (!canvas || !canvas.parentElement) return;
   const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
   const grid = meterGrid(width, levels.length, style);
-  const { cellH, gap } = grid;
+  const { gap } = grid;
+  let cellH = grid.cellH;
   let cols = grid.cols;
   if (opts.forceCols > 0) cols = Math.min(opts.forceCols, Math.max(1, levels.length));
   // A Dorrough is a wide strip, so a narrow wall stacks it rather than
@@ -4306,6 +4348,18 @@ function paintFaceGrid(now, canvas, levels, style, opts = {}) {
     ? grid.cellW
     : (width - (cols - 1) * gap) / cols;
   const rows = Math.ceil(levels.length / cols) || 1;
+  /* fillHeight: take the box's height rather than the cell's natural one.
+   *
+   * meterGrid returns the height a face reads well at, which is right for
+   * a wall of 196 channels and wrong for one channel in a panel with a
+   * screen's worth of space beside it - a 34px ladder at the foot of an
+   * empty column. The stretch is bounded, because a horizontal strip
+   * three times its own height is a box with a thin line in it; past
+   * that the space is better left empty. */
+  if (opts.fillHeight > 0) {
+    const want = (opts.fillHeight - (rows - 1) * gap) / rows;
+    cellH = Math.max(cellH, Math.min(want, cellH * (opts.fillMax || 2.6)));
+  }
   const height = rows * cellH + (rows - 1) * gap;
   const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
   ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
@@ -4412,7 +4466,7 @@ const SIGNAL_RECHECK_MS = 500;
  * Signal page's filter, which is a control the user sets by hand. */
 function signalChannels(now, busOver = "") {
   const bus = busOver || state.signalBus || "active";
-  const signature = `${bus}|${signalFloor(now)}|${state.channels.length}`;
+  const signature = `${bus}|${signalFloor(now)}|${state.channels.length}|${meterOpts.activeHold}`;
   if (busOver) {
     // A card's own filter must not read or write the shared cache, or two
     // cards with different buses would hand each other the wrong list.
@@ -4421,15 +4475,7 @@ function signalChannels(now, busOver = "") {
   if (signature === signalCache.signature && now - signalCache.at < SIGNAL_RECHECK_MS) {
     return signalCache.list;
   }
-  const code = dashBusCode(bus);
-  const floor = signalFloor(now);
-  const list = state.channels.filter((ch) => {
-    const values = meterValues(ch.key);
-    if (!values.length) return false;
-    if (code === "all") return true;
-    if (code === "active") return Math.max(...values) > floor;
-    return ch.bus === code;
-  });
+  const list = state.channels.filter((ch) => dashBusMatch(ch, bus, now));
   signalCache = { list, at: now, signature };
   return list;
 }
@@ -4927,12 +4973,25 @@ function resolveLevel(speaker, now, style) {
   const raw = speaker.db;
   const isLfe = !!speaker.lfe || lfeKeys().has(speaker.key);
   let db;
+  let peak;
   if (style === "analogue") {
     // A real VU integrates the signal, not its level, and 300 ms is the
     // standard. It is slow on purpose; that is what a VU is.
     db = vuBallistic(`vu:${speaker.key}`, raw, now);
   } else if (style === "dorrough") {
     db = averageBallistic(`avg:${speaker.key}`, raw, now);
+    /* The Dorrough's second reading is an instantaneous *peak*, which on
+     * the hardware is a detector - fast attack, defined release - not the
+     * bare sample. Drawn from the bare sample it sat below the average
+     * whenever the signal was decaying, because the average is an
+     * integrator and lags above a falling level: the face printed
+     * "avg -48.1  pk -48.5", a negative crest factor, which cannot
+     * happen on a peak meter. Same detector the digital ladders use, on
+     * its own key so two faces over one channel never advance each
+     * other's integrator - the fault paintSurround was built to avoid.
+     * Resolved here because resolveLevel is the one place a raw level
+     * becomes a displayed one, once per channel per frame. */
+    peak = ballistic(`dpk:${speaker.key}`, raw, now) ?? MIN_DB;
   } else {
     db = ballistic(`pk:${speaker.key}`, raw, now) ?? MIN_DB;
   }
@@ -4946,16 +5005,35 @@ function resolveLevel(speaker, now, style) {
       const sraw = values.length ? Math.max(...values) : undefined;
       const input = sraw === undefined ? MIN_DB : sraw;
       let sdb;
-      if (style === "analogue") sdb = vuBallistic(`vu:${key}`, input, now);
-      else if (style === "dorrough") sdb = averageBallistic(`avg:${key}`, input, now);
-      else sdb = ballistic(`pk:${key}`, input, now) ?? MIN_DB;
+      let speak;
+      if (style === "dorrough") {
+        sdb = averageBallistic(`avg:${key}`, input, now);
+        speak = ballistic(`dpk:${key}`, input, now) ?? MIN_DB;
+      } else if (style === "analogue") {
+        sdb = vuBallistic(`vu:${key}`, input, now);
+      } else {
+        sdb = ballistic(`pk:${key}`, input, now) ?? MIN_DB;
+      }
       return { key, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
+        peak: speak === undefined ? undefined : lfeTrimmed(speak, isLfe),
         present: sraw !== undefined, side: i ? "R" : "L" };
     });
   }
-  // The trim shifts only what is drawn. dbTrue stays the real level, which
-  // is what the numeric readouts print, and they say the trim is on.
-  return { ...speaker, raw, db: lfeTrimmed(db, isLfe), dbTrue: db, lfe: isLfe, sides };
+  /* The trim shifts only what is drawn. dbTrue stays the real level, which
+   * is what the numeric readouts print, and they say the trim is on.
+   *
+   * It has to move the peak with the bar. It did not, so on the one
+   * channel it applies to - the LFE - the Dorrough's persistence bar sat
+   * 10 dB above its own peak dot, which is impossible on a peak meter,
+   * and at a quiet moment the untrimmed dot fell off the bottom of the
+   * scale and the face printed "avg -41.4  pk --". That is what the
+   * subwoofer looking wrong and jumpy was: not the data, which arrives
+   * at 21 Hz with no stalls, but two marks on one channel being drawn
+   * against different scales. */
+  return {
+    ...speaker, raw, db: lfeTrimmed(db, isLfe), dbTrue: db, lfe: isLfe, sides,
+    peak: peak === undefined ? undefined : lfeTrimmed(peak, isLfe),
+  };
 }
 
 // A silent channel stays silent: lifting MIN_DB by the trim would float an
@@ -5230,6 +5308,8 @@ function radialOutline(ctx, cx, cy, samples, steps = 14) {
   }
 }
 
+const SCOPE_MAX = 640;
+
 function paintSurroundScope(now, levels, target) {
   const canvas = target || $("#surround-scope");
   if (!canvas || !canvas.parentElement) return;
@@ -5246,8 +5326,25 @@ function paintSurroundScope(now, levels, target) {
    *
    * The radius still comes from the smaller dimension, so the field stays
    * round in a card of any shape; only the empty margin changes. */
-  const boxW = Math.max(200, hostWidth(canvas, 320));
-  const boxH = Math.max(160, hostHeight(canvas, boxW));
+  /* Bounded, because a square that follows its column's width has no
+   * upper limit and the column is half a desktop window.
+   *
+   * The 420px clamp that used to be here was removed when the dash card
+   * needed the scope to fill it, and nothing replaced it on the surround
+   * page - where .scope-wrap is width:100%, so on a 2560px display the
+   * field came out about 1240px across with a ring of empty space round
+   * it, beside a channel panel holding six 70px meters. Bigger is not
+   * more readable past the point where the whole picture stops fitting
+   * in one look: the useful size is set by the screen's shorter axis,
+   * not its longer one. A dash card still fills itself, because there
+   * the user chose the card's size. */
+  let boxW = Math.max(200, hostWidth(canvas, 320));
+  let boxH = Math.max(160, hostHeight(canvas, boxW));
+  if (canvas.dataset.dash === undefined) {
+    const vh = Number(window.innerHeight) || 900;
+    boxW = Math.max(200, Math.min(boxW, Math.round(vh * 0.68), SCOPE_MAX));
+    boxH = boxW;
+  }
   const ctx = hidpi(canvas, boxW, boxH);
   const cx = boxW / 2;
   const cy = boxH / 2;
@@ -5571,41 +5668,54 @@ function groupLevels(group) {
  * Dorrough calls the bar PERSISTENCE and the dot PEAK, and when the two
  * agree "the last displayed LED [is] brighter than the remainder".
  */
-/* A real Dorrough 40-A runs -25 to +14 VU, and at the -18 dBFS alignment that
- * bottoms out at -43 dBFS - above the level most of this desk's channels sit
- * at, so the meter read empty on perfectly good programme. The top of the
- * scale is the hardware's, because that is where the reference marks and the
- * no-dot band mean something; the bottom follows the same floor setting as
- * the digital ladders, so all three faces agree about what "nothing" is. */
-const DORROUGH_HI = 14;
-const DORROUGH_NO_DOT = new Set([-1, 0, 1]);
+/* The scale is dBFS, and it is the reading, not a translation of it.
+ *
+ * This face was drawn in VU for a while: the level was shifted by the
+ * alignment reference and the readout said VU. On a 40-AES/EBU that is
+ * simply wrong - it is an AES/EBU digital meter and its printed scale is
+ * dBFS, 0 at the right. Shifting by 18 also made every number on screen
+ * disagree with every other number in RMEdiy by 18 dB, so a channel the
+ * API reported at -19.3 dBFS read -1.3 on the meter beside it. A meter
+ * that has to be mentally un-shifted to be believed is worse than no
+ * meter. dB is dB here.
+ *
+ * The top is 0 dBFS, which is where the scale ends on the hardware, and
+ * the bottom is the floor setting - the same one the digital ladders and
+ * the surround faces use, so all three agree about what nothing is. There
+ * is no cap: a deep floor gives a long scale, which is what a deep floor
+ * means, and capping it was how the Floor control came to do nothing at
+ * two of its three settings.
+ */
+const DORROUGH_HI = 0;
 
 function dorroughLo() {
-  // state.meterFloor is dB below 0 dBFS; the scale is VU, so shift by the
-  // alignment. -60 dBFS at a -18 dBFS reference is -42 VU.
-  // The hardware's bottom is -25 VU and its span 39 VU. Deriving the bottom
-  // from the floor alone gave -42 VU at the default -60 dB floor, a 56 VU
-  // span - 44% wider than a 40-A, so every dB moved 44% less of the bar and
-  // the meter read as barely alive. The span is capped at 45 VU: enough to
-  // keep a deep floor usable, close enough to the hardware that the movement
-  // per dB is the one the face was designed around. The top stays the
-  // hardware's, because the reference marks and the no-dot band live there.
-  const fromFloor = Math.round(-meterFloor() - vuReference());
-  return Math.max(fromFloor, DORROUGH_HI - 45);
+  return Math.round(-meterFloor());
 }
 
-/* Ticks: the hardware's close-spaced marks wherever they are on the scale,
- * then 10 VU steps down through the extended region, which would otherwise
- * be a long unlabelled run. */
+/* The three LEDs at the reference marks, where the hardware does not drive
+ * the dot: on the real face they are the red pair and their neighbour at
+ * the alignment point. Expressed from the reference setting rather than
+ * hard-coded, because moving the reference moves the marks. */
+function dorroughNoDot(v) {
+  const ref = -vuReference();
+  return v >= ref - 1 && v <= ref + 1;
+}
+
+/* Ticks in dBFS: the close marks near the top where the resolution is
+ * wanted, then a regular run down through the quiet end, which would
+ * otherwise be a long unlabelled stretch. The step is chosen from the
+ * span so a -40 floor and a -90 floor both carry a handful of marks. */
 let dorroughTickCache = { lo: null, ticks: [] };
 function dorroughTicks() {
   const lo = dorroughLo();
   if (dorroughTickCache.lo === lo) return dorroughTickCache.ticks;
-  const ticks = [-20, -15, -10, -7, -5, -3, 0, 3, 5, 8, 10, 14].filter((v) => v >= lo);
-  for (let v = -30; v > lo; v -= 10) ticks.push(v);
-  // The end of the scale is always marked, but a -60 dB floor lands on -42 VU
-  // and the decade run already put a tick at -40: two labels 2 VU apart
-  // collide at any width, so the nearer one gives way.
+  const ticks = [0, -3, -6, -10, -14, -18, -20].filter((v) => v >= lo);
+  const extent = -20 - lo;
+  const step = extent <= 0 ? 10 : extent <= 20 ? 5 : extent <= 45 ? 10 : 20;
+  for (let v = -20 - step; v > lo; v -= step) ticks.push(v);
+  /* The end of the scale is always marked, but the regular run may have
+   * already put a tick within a couple of dB of it, and two labels that
+   * close collide at any width. The nearer one gives way. */
   const lowest = Math.min(...ticks);
   if (lowest - lo >= 4) ticks.push(lo);
   else ticks[ticks.indexOf(lowest)] = lo;
@@ -5617,8 +5727,8 @@ function dorroughTicks() {
 const dorroughPeaks = new Map();
 
 // dorroughPeak is a fast-attack, held, then slowly falling peak - the
-// floating segment. Separate from the shared peakFor() because this one is
-// in VU units and has its own hold.
+// floating segment. Separate from the shared peakFor() because it has its
+// own hold and fall independent of the ladders'.
 function dorroughPeak(key, value, now) {
   const held = dorroughPeaks.get(key);
   if (!held || value >= held.value) {
@@ -5635,33 +5745,143 @@ function dorroughPeak(key, value, now) {
   return fallen;
 }
 
-// The zone a segment sits in, which is what gives the meter its colour.
-function dorroughColour(vu) {
-  const t = theme();
-  if (vu >= 0) return t["--meter-clip"];
-  if (vu >= -6) return t["--meter-high"];
-  if (vu >= -20) return t["--meter-mid"];
-  return t["--meter-low"];
+/* The bands printed on the face, which are what the meter is read by.
+ *
+ * A Dorrough's scale is not a ramp from quiet to loud. It carries five
+ * printed bands - the green persistence range, the gold upper persistence
+ * range, the two red reference marks, the amber Normal Peak Range and the
+ * red top - and knowing which band the bar has reached is the reading.
+ * This face had three thresholds spread over the whole scale instead, so
+ * at a -60 dB floor two thirds of it came out one flat colour with no
+ * band visible anywhere.
+ *
+ * The anchors are the hardware's, in dBFS. The colours are this theme's,
+ * so the face belongs to the rest of the console; what is copied is the
+ * structure - where the bands change, and that the reference marks are a
+ * hard break in the middle rather than a step in a gradient. */
+function dorroughZone(db) {
+  if (dorroughNoDot(db)) return "ref";
+  if (db >= -8) return "top";
+  if (db >= -18) return "range";
+  if (db >= -31) return "upper";
+  return "low";
 }
 
-/* What the Dorrough is showing, independent of which way it is pointing. */
+function dorroughColour(db) {
+  const t = theme();
+  switch (dorroughZone(db)) {
+    case "ref": return t["--meter-clip"];
+    case "top": return t["--meter-clip"];
+    case "range": return t["--meter-high"];
+    case "upper": return t["--meter-mid"];
+    default: return t["--meter-low"];
+  }
+}
+
+/* How bright a segment is drawn. An unlit segment keeps its own band's
+ * colour knocked back rather than going flat grey - that is what makes
+ * the bands readable before the bar ever reaches them, and it is how the
+ * hardware looks with the signal low: dark olive through the peak range
+ * and dark red across the top, not an empty trough.
+ *
+ * The reference marks are the exception and are always lit. They are the
+ * one fixed landmark on the scale; a meter that only shows you where the
+ * reference is once you have reached it is no help in getting there. */
+function dorroughAlpha(db, lit, brightest) {
+  if (brightest) return 1;
+  if (lit) return 0.8;
+  return dorroughZone(db) === "ref" ? 0.75 : 0.26;
+}
+
+/* What the Dorrough is showing, independent of which way it is pointing.
+ *
+ * Three readings, which is what the instrument is for. From the technical
+ * manual, Operation / Peak Display Functions: "By default, average and
+ * instantaneous peak are always displayed, however, the maximum peak can
+ * be turned on or off and has two modes" - 3-second auto reset, or hold
+ * until reset.
+ *
+ * So the held maximum is the optional one and the instantaneous peak is
+ * not. This face had them the wrong way round: one floating segment that
+ * was the held peak when peak hold was on and the instantaneous peak when
+ * it was off, so turning hold on *replaced* the live peak rather than
+ * adding a mark beside it. The gap between average and live peak is the
+ * crest factor and is the whole reason the meter exists; losing it to a
+ * setting is losing the instrument.
+ *
+ *   avg     the bar, what Dorrough calls persistence
+ *   peak    instantaneous, always drawn
+ *   hold    the held maximum, only when peak hold is on, null otherwise
+ */
 function dorroughValues(speaker, now) {
   const lo = dorroughLo();
   const avgDB = speaker.db;
-  const avg = avgDB === -Infinity ? lo : avgDB - vuReference();
-  const peakSource = speaker.raw === undefined ? speaker.db : speaker.raw;
-  const rawPeak = peakSource === undefined || peakSource === null
-    ? lo
-    : peakSource - vuReference();
-  const instant = clamp(rawPeak, lo, DORROUGH_HI);
-  // Peak hold is the same setting the digital ladders use. With it off the
-  // floating segment still shows the true peak, it just stops lingering -
-  // dropping the segment entirely would throw away half of what a Dorrough
-  // is for, which is the gap between peak and average.
-  const peak = state.peakHold
-    ? dorroughPeak(`dor:${speaker.key}`, instant, now)
-    : instant;
-  return { lo, avg, peak };
+  const avg = avgDB === -Infinity ? lo : avgDB;
+  /* speaker.peak is the detector resolveLevel ran; speaker.raw is the bare
+   * sample, kept as the fallback for a caller that hands this face a level
+   * it resolved itself. */
+  const src = speaker.peak !== undefined && speaker.peak !== null
+    ? speaker.peak
+    : (speaker.raw === undefined ? speaker.db : speaker.raw);
+  /* The peak can never read below the average it is drawn beside. The two
+   * marks are fed the same level but through different time constants -
+   * the peak falls at the Peak release setting, the bar at the Dorrough
+   * average - and nothing says the first is the slower of the two. With
+   * the defaults it is not: 267 ms against 300 ms, so on a decay the bar
+   * overtakes the dot and the face prints "avg -10.7  pk -11.1", a
+   * negative crest factor, which is the one reading this display exists
+   * to show and cannot produce. Clamping here rather than forcing the
+   * two constants into a fixed order keeps both settings free. */
+  const peak = clamp(
+    Math.max(src === undefined || src === null ? lo : src, avg),
+    lo, DORROUGH_HI);
+  const hold = state.peakHold
+    ? dorroughPeak(`dor:${speaker.key}`, peak, now)
+    : null;
+  return { lo, avg, peak, hold };
+}
+
+/* Segments are drawn one fillRect at a time, and that is the fast way.
+ *
+ * Collecting them into a path per colour was tried, on the theory that a
+ * Dorrough's ~90 LEDs a channel meant ~90 fillStyle changes and ~90 fills
+ * that could be cut to about a dozen of each. Measured at DPR 2 over 32
+ * cells it was no faster and slightly slower - 1.9 ms median before,
+ * 2.4 ms after, at a -90 dB floor. fillRect is a fast path in the
+ * rasteriser; a path of 90 rectangles has to be tessellated first. The
+ * batching was removed again rather than left in as complexity that pays
+ * nothing.
+ */
+
+/* measureText is a text-shaping call, and the tick labels are the same
+ * dozen short strings in the same font on every cell of a wall. A
+ * 32-channel Dorrough wall was asking for ~320 measurements a frame to
+ * lay out numbers that never change. The cache is keyed by font as well
+ * as string, so a theme or size change still measures afresh. */
+const textWidthCache = new Map();
+function textWidth(ctx, text) {
+  const key = `${ctx.font}|${text}`;
+  let w = textWidthCache.get(key);
+  if (w === undefined) {
+    w = ctx.measureText(text).width;
+    if (textWidthCache.size > 400) textWidthCache.clear();
+    textWidthCache.set(key, w);
+  }
+  return w;
+}
+
+/* The tick list in drawing order: most important first, so a crowded
+ * scale thins from the middle and keeps its ends. Sorted once per scale
+ * rather than once per cell - it was re-sorting a fresh copy of the array
+ * for every channel on the wall. */
+let dorroughRankCache = { lo: null, ticks: [] };
+function dorroughTicksByRank() {
+  const lo = dorroughLo();
+  if (dorroughRankCache.lo === lo) return dorroughRankCache.ticks;
+  const rank = (v) => (v === 0 ? 0 : v % 20 === 0 ? 1 : v % 10 === 0 ? 2 : 3);
+  const ticks = [...dorroughTicks()].sort((a, b) => rank(a) - rank(b));
+  dorroughRankCache = { lo, ticks };
+  return ticks;
 }
 
 function drawDorrough(ctx, x, y, w, h, speaker, now) {
@@ -5676,7 +5896,7 @@ function drawDorrough(ctx, x, y, w, h, speaker, now) {
  * the text with it. */
 function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   const t = theme();
-  const { lo, avg, peak } = dorroughValues(speaker, now);
+  const { lo, avg, peak, hold } = dorroughValues(speaker, now);
 
   ctx.save();
   ctx.fillStyle = t["--sunken"];
@@ -5711,18 +5931,21 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   // scale, which is how a pair reads on the hardware too.
   const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
   const lanes = barLanes(barX, barW, sides ? sides.length : 1);
-  const perSide = sides ? sides.map((side) => dorroughValues(side, now)) : [{ lo, avg, peak }];
+  const perSide = sides ? sides.map((side) => dorroughValues(side, now)) : [{ lo, avg, peak, hold }];
   perSide.forEach((v, si) => {
     const { start: lx, extent: lw } = lanes[si];
     const sTop = Math.floor(v.avg);
     const sDot = v.peak > lo ? Math.floor(v.peak) : null;
+    const sHold = v.hold !== null && v.hold > lo ? Math.floor(v.hold) : null;
     for (let i = 0; i < segments; i += 1) {
-      const vu = lo + i;
-      const lit = vu <= v.avg;
-      const isDot = sDot === vu && !DORROUGH_NO_DOT.has(vu);
-      const brightest = lit && (vu === sTop || isDot);
-      ctx.fillStyle = lit || isDot ? dorroughColour(vu) : t["--line"];
-      ctx.globalAlpha = brightest || isDot ? 1 : lit ? 0.8 : 0.22;
+      const db = lo + i;
+      const lit = db <= v.avg;
+      const isDot = sDot === db && !dorroughNoDot(db);
+      const isHold = sHold === db && sHold !== sDot;
+      const brightest = lit && (db === sTop || isDot);
+      const marker = isHold && !lit && !isDot;
+      ctx.fillStyle = marker ? t["--meter-peak"] : dorroughColour(db);
+      ctx.globalAlpha = marker ? 0.9 : dorroughAlpha(db, lit, brightest || isDot);
       ctx.fillRect(lx, bottom - (i + 1) * segH, lw, Math.max(1, segH - gap));
     }
   });
@@ -5763,7 +5986,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
 function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   const t = theme();
   // Already integrated by paintSurround(); see the note there.
-  const { lo, avg, peak } = dorroughValues(speaker, now);
+  const { lo, avg, peak, hold } = dorroughValues(speaker, now);
 
   ctx.save();
   ctx.fillStyle = t["--sunken"];
@@ -5782,6 +6005,13 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.font = "10px ui-monospace, monospace";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
+  /* No PHASE lamp. The hardware carries one in the upper left of a stereo
+   * face, and it cannot be driven from anything RMEdiy receives: a
+   * correlator needs the two waveforms, and Global OSC sends one level
+   * number per channel. Two channels can sit at identical levels and be
+   * perfectly out of phase, so there is nothing in the level pair to read
+   * it from. Drawing it unlit was tried and removed - a lamp that can
+   * never light is a question on the screen, not an answer. */
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
   ctx.fillText(speaker.label, left, y + 12);
   ctx.textAlign = "right";
@@ -5789,7 +6019,13 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = t["--text-dim"];
   const avgText = avg <= lo ? "--" : avg.toFixed(1);
   const peakText = peak <= lo ? "--" : peak.toFixed(1);
-  ctx.fillText(`avg ${avgText}  pk ${peakText}`, right, y + 12);
+  /* Named, because a Dorrough reads in VU and the digital ladder beside
+   * it reads in dBFS. At the -18 dBFS alignment the same signal prints 18
+   * higher here, which with no unit on either looks like this face is
+   * simply wrong - reported as "the meters are showing much higher dB
+   * than actual". The two numbers are both right and they are not the
+   * same quantity, so the one that is not dBFS says what it is. */
+  ctx.fillText(`avg ${avgText}  pk ${peakText} dBFS`, right, y + 12);
 
   // The LED row. One segment per dB keeps the scale honest and reads like
   // the hardware rather than like a smooth bar.
@@ -5809,16 +6045,19 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
     const { start: ly, extent: lh } = lanes[si];
     const topLit = Math.floor(v.avg);
     const dotAt = v.peak > lo ? Math.floor(v.peak) : null;
+    const holdAt = v.hold !== null && v.hold > lo ? Math.floor(v.hold) : null;
     for (let i = 0; i < segments; i += 1) {
-      const vu = lo + i;
-      const lit = vu <= v.avg;
+      const db = lo + i;
+      const lit = db <= v.avg;
       // The dot driver is wired to every LED except the three at the reference.
-      const isDot = dotAt === vu && !DORROUGH_NO_DOT.has(vu);
+      const isDot = dotAt === db && !dorroughNoDot(db);
+      const isHold = holdAt === db && holdAt !== dotAt;
       // Where bar and dot coincide the hardware shows one brighter LED, which
       // is how it tells you peak and persistence are equal.
-      const brightest = lit && (vu === topLit || isDot);
-      ctx.fillStyle = lit || isDot ? dorroughColour(vu) : t["--line"];
-      ctx.globalAlpha = brightest || isDot ? 1 : lit ? 0.8 : 0.22;
+      const brightest = lit && (db === topLit || isDot);
+      const marker = isHold && !lit && !isDot;
+      ctx.fillStyle = marker ? t["--meter-peak"] : dorroughColour(db);
+      ctx.globalAlpha = marker ? 0.9 : dorroughAlpha(db, lit, brightest || isDot);
       ctx.fillRect(left + i * segW, ly, Math.max(1, segW - gap), lh);
     }
   });
@@ -5828,6 +6067,23 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.font = "8px ui-monospace, monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
+  /* Labels are measured and placed in order of importance, not dropped by
+   * a pixels-per-dB rule. The rule was a proxy for "will these collide",
+   * and it got it wrong the moment the scale changed units: at a 60 dB
+   * span 320px wide it said there was room, and -20 and -18 - two dB
+   * apart - printed on top of each other. measureText answers the real
+   * question. A decade mark outranks an intermediate one, so a crowded
+   * scale thins out from the middle rather than losing its ends. */
+  const taken = [];
+  for (const tick of dorroughTicksByRank()) {
+    const px = posFor(tick);
+    const label = String(tick);
+    const half = textWidth(ctx, label) / 2 + 2;
+    if (taken.some((o) => px - half < o[1] && px + half > o[0])) continue;
+    taken.push([px - half, px + half]);
+    ctx.fillStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
+    ctx.fillText(label, px, barY + barH + 5);
+  }
   for (const tick of dorroughTicks()) {
     const px = posFor(tick);
     ctx.strokeStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
@@ -5835,11 +6091,6 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
     ctx.moveTo(px, barY + barH + 1);
     ctx.lineTo(px, barY + barH + 4);
     ctx.stroke();
-    // Enough room for this label, given how wide the scale now is.
-    if (w / (DORROUGH_HI - lo) > 4.8 || tick % 10 === 0 || tick === 0) {
-      ctx.fillStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
-      ctx.fillText(String(tick), px, barY + barH + 5);
-    }
   }
   ctx.restore();
 }
@@ -6640,7 +6891,25 @@ async function saveConfig(event) {
  * It costs nothing now that the theme colours and container widths are
  * cached instead of being re-measured on every draw call. */
 const METER_FPS = 60;
-const METER_FRAME_MS = 1000 / METER_FPS;
+/* The paint gate, with slack, and the slack is the whole point.
+ *
+ * METER_FPS is 60 and a display is 60 Hz, so `now - lastPaintAt >= 16.667`
+ * is a gate set to exactly the interval it is being handed. requestAnimation
+ * Frame timestamps jitter either side of the refresh interval by a fraction
+ * of a millisecond, so roughly half the frames arrive at 16.4 or 16.6 ms and
+ * are rejected - then the next one, at 33 ms, is accepted. The meters paint
+ * 60, 30, 60, 30 times a second in no pattern, which is seen as a stutter on
+ * a slow-moving bar and is invisible in every counter: the page reports a
+ * healthy 50-plus fps, paint cost stays at a millisecond, no frame is long,
+ * and the stream underneath is arriving at a clean 20 Hz.
+ *
+ * Three milliseconds of slack is far less than one frame at any refresh rate
+ * this runs at, so it cannot let a second paint through within one vsync,
+ * and it puts the gate below the jitter band instead of inside it. */
+function meterFrameMs() {
+  const fps = Number(meterOpts.paintFps) || METER_FPS;
+  return 1000 / fps - 3;
+}
 let lastPaintAt = 0;
 
 /* Render diagnostics.
@@ -6769,10 +7038,18 @@ function notePerfFrame(now, paintMS) {
 function frame(now) {
   openTextWindow(now);
   if (state.view === "dash") {
-    const t0 = performance.now();
-    paintDash(now);
-    notePerfFrame(now, performance.now() - t0);
-    lastFrameAt = now;
+    /* Gated like every other view. The dash had no gate at all, so a
+     * board carrying a few hundred meter faces repainted on every
+     * animation frame regardless of the setting, while the overview
+     * beside it honoured one - which is why a big dash felt worse than
+     * the same meters on the home page. */
+    if (now - lastPaintAt >= meterFrameMs()) {
+      const t0 = performance.now();
+      lastPaintAt = now;
+      paintDash(now);
+      notePerfFrame(now, performance.now() - t0);
+      lastFrameAt = now;
+    }
     requestAnimationFrame(frame);
     return;
   }
@@ -6794,11 +7071,12 @@ function frame(now) {
   if (state.view === "rig") {
     // The screens are the only moving part of this page, and they move at
     // the meter rate rather than the frame rate.
-    if (now - lastPaintAt >= METER_FRAME_MS) {
+    if (now - lastPaintAt >= meterFrameMs()) {
       const t0 = performance.now();
       lastPaintAt = now;
       paintRigScreens();
       paintRigMeters(now);
+      refreshRigTones();
       notePerfFrame(now, performance.now() - t0);
     }
     lastFrameAt = now;
@@ -6815,7 +7093,7 @@ function frame(now) {
     return;
   }
 
-  if (now - lastPaintAt >= METER_FRAME_MS) {
+  if (now - lastPaintAt >= meterFrameMs()) {
     const t0 = performance.now();
     lastPaintAt = now;
     if (state.view === "surround") {
@@ -6944,7 +7222,41 @@ const RIG_SOCKET_CHANNELS = {
     "adat1-in": ["in", 14, 8], "adat2-in": ["in", 22, 8],
     "madi-opt-out": ["out", 30, 64], "madi-opt-in": ["in", 30, 64],
   },
+  /* The ADI-6432's AES breakouts, which are TotalMix channels like any
+   * other socket on the desk.
+   *
+   * These were skipped on the grounds that nothing reports where a
+   * converter's analogue sockets land - the rule written for the ADI-8
+   * QS, whose eight A/D channels sit somewhere inside a block of eight
+   * and the unit does not say where. The 6432 is not that case. It is a
+   * 1:1 breakout: it converts all 64 MADI channels to AES and back, the
+   * panel prints the block under each connector ("Channel 1-8" and so
+   * on), and the mapping is the identity. The two facts needed to turn
+   * that into a TotalMix channel are both confirmed - the panel's own
+   * legend, and that the UFX+ numbers MADI from index 30, which
+   * TotalMix settles itself by naming in/62 "MA 33/34".
+   *
+   * Each connector is AES I/O, so it carries both directions: the AES
+   * outputs are the desk's MADI sends and the AES inputs are its MADI
+   * returns.
+   *
+   * One caveat is real and is stated on the socket rather than hidden:
+   * MADI 33-40 is also the ADI-8 QS's block, so on that one connector
+   * whichever converter is last in the ring owns the return half. */
+  adi6432: {
+    "aes-1-4": [["out", 30, 8], ["in", 30, 8]],
+    "aes-5-8": [["out", 38, 8], ["in", 38, 8]],
+    "aes-9-12": [["out", 46, 8], ["in", 46, 8]],
+    "aes-13-16": [["out", 54, 8], ["in", 54, 8]],
+    "aes-17-20": [["out", 62, 8], ["in", 62, 8]],
+    "aes-21-24": [["out", 70, 8], ["in", 70, 8]],
+    "aes-25-28": [["out", 78, 8], ["in", 78, 8]],
+    "aes-29-32": [["out", 86, 8], ["in", 86, 8]],
+  },
 };
+
+// The one connector whose return half the ADI-8 QS takes over.
+const RIG_6432_QS_OVERLAP = "aes-17-20";
 
 /* The ADI-8 QS's sockets, which resolve to two different things.
  *
@@ -6992,17 +7304,46 @@ function adi8qsSocket(portID) {
   return null;
 }
 
+/* Whether the unit's A/D is actually in circuit.
+ *
+ * The INPUT selector chooses what feeds the unit's MADI block, and with
+ * "Digital input" chosen that is the AES or ADAT input, not the A/D -
+ * the unit is a digital patch and the analogue inputs are out of the
+ * path. RMEdiy was marking all eight of them from the 11h level reply
+ * anyway, and opening an "Analog inputs" meter on them, which is a
+ * reading about a converter that is not converting anything. The D/A
+ * side is unaffected: MADI to analogue out runs whatever the input
+ * selector is doing. */
+function adi8qsADLive() {
+  const st = rigScanFor("adi8qs")?.state_8qs;
+  if (!st || st.analog_input === undefined) return true;
+  return !String(st.analog_input).toLowerCase().includes("digital");
+}
+
+// The side of the converter a socket is on, or null when that side is
+// not in circuit.
+function adi8qsLiveSocket(portID) {
+  const sock = adi8qsSocket(portID);
+  if (!sock) return null;
+  if (sock.side === "ad" && !adi8qsADLive()) return null;
+  return sock;
+}
+
 /* The channels on a socket, as channel records, skipping any the desk
  * has not mentioned - a MADI range is declared 64 wide and the desk may
  * report fewer. */
 function rigSocketChannels(slug, portID) {
   const spec = RIG_SOCKET_CHANNELS[slug]?.[portID];
   if (!spec) return [];
-  const [bus, from, count] = spec;
+  // One block, or several: an AES breakout carries a send block and a
+  // return block on the same connector.
+  const blocks = Array.isArray(spec[0]) ? spec : [spec];
   const out = [];
-  for (let i = from; i < from + count; i++) {
-    const ch = state.channelsByKey?.get(`${bus}/${i}`);
-    if (ch) out.push(ch);
+  for (const [bus, from, count] of blocks) {
+    for (let i = from; i < from + count; i++) {
+      const ch = state.channelsByKey?.get(`${bus}/${i}`);
+      if (ch) out.push(ch);
+    }
   }
   return out;
 }
@@ -7239,7 +7580,7 @@ function rigTransport(scan, allScans) {
  * this port" - so the eight sockets whose levels RMEdiy actually polls
  * were the eight it drew nothing on. */
 function adi8qsMeterKeys(portID) {
-  const sock = adi8qsSocket(portID);
+  const sock = adi8qsLiveSocket(portID);
   if (!sock) return [];
   const dev = (state.devices || []).find((d) => d.id?.startsWith("madi-65-"));
   const ids = /madi-(\d+)-(\d+)/.exec(dev?.id || "madi-65-4");
@@ -7252,7 +7593,7 @@ function adi8qsMeterKeys(portID) {
 
 function rigSocketKnown(slug, portID) {
   if (rigSocketChannels(slug, portID).length) return true;
-  return slug === "adi8qs" && adi8qsSocket(portID) !== null;
+  return slug === "adi8qs" && adi8qsLiveSocket(portID) !== null;
 }
 
 function rigPortState(slug, port, device, madi) {
@@ -7301,6 +7642,15 @@ function rigPortState(slug, port, device, madi) {
    * panel has. It is eight steps rather than a continuous level, so
    * "passing" is any step above the bottom one. */
   if (slug === "adi8qs") {
+    if (adi8qsSocket(port.id)?.side === "ad" && !adi8qsADLive()) {
+      // Worth saying rather than leaving blank: this is the answer to
+      // "why is nothing coming in on my analogue inputs".
+      return {
+        state: "idle",
+        why: "the INPUT selector is on Digital input, so the A/D is out of "
+          + "circuit and these sockets feed nothing",
+      };
+    }
     const keys = adi8qsMeterKeys(port.id);
     if (keys.length) {
       let best = -Infinity;
@@ -7336,13 +7686,82 @@ function rigPortState(slug, port, device, madi) {
     // The selected input is a parameter, not a status field: /api/status.adi
     // carries ports and timestamps only, so reading a.clock_source here
     // matched nothing and both sockets stayed unknown.
-    const src = String(adiNamed("Clock Source", 12)?.value ?? "").toLowerCase();
-    if (port.id === "spdif-in" && src.includes("spdif")) {
-      return { state: "candidate", why: "SPDIF is the selected digital input" };
+    const clock = String(adiNamed("Clock Source", 12)?.value ?? "").toLowerCase();
+    if (port.id === "spdif-in") {
+      return clock.includes("spdif")
+        ? { state: "live", why: "SPDIF is the clock source, so this input is locked and in use" }
+        : { state: "unknown" };
     }
-    if (port.id === "aes3" && src.includes("aes")) {
-      return { state: "candidate", why: "AES is the selected digital input" };
+    if (port.id === "aes3") {
+      return clock.includes("aes")
+        ? { state: "live", why: "AES is the clock source, so this input is locked and in use" }
+        : { state: "unknown" };
     }
+
+    /* The analogue outputs, from the parameters the unit really reports.
+     *
+     * The XLR and TRS pairs are not the same output. Line Out always
+     * feeds the XLRs; the rear TRS pair is switchable and the unit says
+     * which way it is set, in "Rear TRS Source" - Line 1/2 or Ph. 3/4.
+     * That one parameter is the whole reason these four sockets can be
+     * marked at all, and it is documented rather than inferred.
+     *
+     * Deliberately not read: the status byte's "active output" and
+     * "active line output" fields. They exist in the dump and their
+     * enumerations do not - the MIDI table's Status sheet stops at
+     * "detailed description follows" - so turning a 1 into "XLR" would
+     * be a guess printed as a reading. */
+    const lineOutLabel = (what) => {
+      const source = adiNamed("Source", 3)?.value;
+      const vol = adiNamed("Volume", 3);
+      const muted = Number(adiNamed("Mute", 3)?.value) === 1;
+      const bits = [what];
+      if (source) bits.push(`fed from ${source}`);
+      if (vol && vol.value !== undefined && vol.value !== null) bits.push(`${vol.value} dB`);
+      if (muted) bits.push("muted");
+      return bits.join(" \u00b7 ");
+    };
+
+    if (port.id === "out-xlr-l" || port.id === "out-xlr-r") {
+      const muted = Number(adiNamed("Mute", 3)?.value) === 1;
+      return { state: muted ? "idle" : "live", why: lineOutLabel("Line Out, on the XLRs") };
+    }
+    if (port.id === "out-trs-l" || port.id === "out-trs-r") {
+      const trs = String(adiNamed("Rear TRS Source", 3)?.value ?? "");
+      if (!trs) return { state: "unknown" };
+      if (trs.toLowerCase().startsWith("ph")) {
+        const vol = adiNamed("Volume", 9);
+        const bits = ["Phones 3/4, switched to the rear TRS jacks"];
+        if (vol && vol.value !== undefined && vol.value !== null) bits.push(`${vol.value} dB`);
+        return { state: "live", why: bits.join(" \u00b7 ") };
+      }
+      const muted = Number(adiNamed("Mute", 3)?.value) === 1;
+      return { state: muted ? "idle" : "live", why: lineOutLabel("Line Out, on the rear TRS jacks") };
+    }
+
+    /* The analogue inputs are in circuit when something is listening to
+     * them. The three outputs each name their own source, so "Analog"
+     * anywhere means the A/D is feeding something. */
+    if (port.id === "in-l" || port.id === "in-r") {
+      const listeners = [[3, "Line Out"], [6, "Phones 1/2"], [9, "Phones 3/4"]]
+        .filter(([addr]) => String(adiNamed("Source", addr)?.value ?? "").toLowerCase() === "analog")
+        .map(([, name]) => name);
+      if (!listeners.length) {
+        return { state: "idle", why: "no output is taking the analogue input" };
+      }
+      return { state: "live", why: `feeding ${listeners.join(" and ")}` };
+    }
+
+    if (port.id === "spdif-out") {
+      const dig = adiNamed("Digital Out Source", 12)?.value;
+      return dig
+        ? { state: "live", why: `digital output carrying ${dig}` }
+        : { state: "unknown" };
+    }
+
+    /* Everything else - the mains inlet - has no reading, and an arm
+     * that ends in a bare return prints its last sentence on whatever
+     * it did not test for. */
     return { state: "unknown" };
   }
 
@@ -7969,7 +8388,10 @@ function ufxFrontLeds() {
     });
     const v48 = ctlValue(`/input/${src}/48v`);
     out.push({
-      x, y: 0.3705, tone: "red", lit: v48 === 1, off: UFX_MIC_OFF,
+      // Amber: the UFX+'s phantom lamp is yellow, not red. Red on a
+      // panel means a fault, so drawing 48 V in it says something is
+      // wrong with a channel that is working exactly as asked.
+      x, y: 0.3705, tone: "amber", lit: v48 === 1, off: UFX_MIC_OFF,
       why: v48 === null || v48 === undefined
         ? `Mic/Line ${ch} phantom power: not reported`
         : `Mic/Line ${ch}: 48 V phantom ${v48 === 1 ? "on" : "off"}`,
@@ -7979,16 +8401,53 @@ function ufxFrontLeds() {
       why: `Mic/Line ${ch} jack type: not reported`,
     });
   }
+  /* The STATE block is two columns, read off the photograph rather than
+   * guessed: green on the left is lock (WC, AES, ADAT 1, ADAT 2, MADI),
+   * amber on the right is HOST and the four MIDI ports. An earlier table
+   * had the right column as "MIDI over host / MIDI 1 in / ..." which put
+   * every label one row out of step with the panel.
+   *
+   * Two of the ten can be read, and neither comes from an OSC address -
+   * there is no clock or lock address anywhere in the mirror. They are
+   * read from the fact that a path is carrying:
+   *
+   *   HOST - TotalMix is talking to us, so a host is attached over USB
+   *          and running the driver. Nothing else can produce that feed.
+   *   MADI - a converter answered over MIDI embedded in MADI channel 56
+   *          on one of the UFX+'s MADI ports. That user bit only arrives
+   *          if the UFX+'s MADI input is locked, so a reply is the lock.
+   *
+   * Both say so in the tooltip, because they are inferred from traffic
+   * rather than reported by the unit, and somebody comparing the screen
+   * with the panel should know which kind of claim each one is. */
+  const hostUp = !!state.status?.online;
+  const madiPorts = (state.madi?.devices || [])
+    .map((d) => d.port_name || "")
+    .filter((n) => /port\s*[34]/i.test(n));
+  const madiUp = madiPorts.length > 0;
   const rows = [
-    [0.2500, "word clock", "MIDI over host"],
-    [0.3579, "AES", "MIDI 1 in"],
-    [0.4640, "ADAT 1", "MIDI 1 out"],
-    [0.5701, "ADAT 2", "MIDI 2 in"],
-    [0.6763, "MADI", "MIDI 2 out"],
+    [0.2500, "WC", null, "HOST",
+      hostUp, hostUp
+        ? "a host is attached: TotalMix is connected over USB and feeding RMEdiy"
+        : "no host: TotalMix is not connected, so RMEdiy cannot tell whether USB is plugged in"],
+    [0.3579, "AES", null, "MIDI IN 1", null, null],
+    [0.4640, "ADAT 1", null, "MIDI OUT 1", null, null],
+    [0.5701, "ADAT 2", null, "MIDI IN 2", null, null],
+    [0.6763, "MADI",
+      madiUp
+        ? `MADI locked: a converter is answering over MIDI in MADI channel 56 on ${madiPorts[0]}, which only carries on a locked input`
+        : null,
+      "MIDI OUT 2", null, null],
   ];
-  for (const [y, sync, midi] of rows) {
-    out.push({ x: 0.6011, y, tone: "green", lit: false, why: `${sync} lock: not reported` });
-    out.push({ x: 0.6114, y, tone: "amber", lit: false, why: `${midi}: not reported` });
+  for (const [y, sync, syncWhy, midi, midiLit, midiWhy] of rows) {
+    out.push({
+      x: 0.6011, y, tone: "green", lit: !!syncWhy,
+      why: syncWhy || `${sync} lock: not reported`,
+    });
+    out.push({
+      x: 0.6114, y, tone: "amber", lit: !!midiLit,
+      why: midiWhy || `${midi}: not reported`,
+    });
   }
   return out;
 }
@@ -8238,6 +8697,41 @@ let rigScreens = [];
 // Canvases on the Rig page driven by the shared meter painter.
 let rigMeters = [];
 
+/* Re-read every socket marker's state on the frame, in place.
+ *
+ * The tones were decided in renderRig and then left alone, and renderRig
+ * runs on the device poll and on a toolbar click - so a marker whose
+ * reading is a live meter was a snapshot from up to several seconds ago
+ * and only moved when something else happened to rebuild the page. On
+ * the ADI-2, whose markers hang off the SysEx dump, that meant turning
+ * Show connections on and seeing nothing change until a poll landed.
+ *
+ * Rebuilding the cards every frame is not the answer - the comment on
+ * the delegated click listener says why - so this walks the markers that
+ * are already there and writes the three attributes that can move. A
+ * marker that drops to "unknown" is hidden rather than removed, so the
+ * set of nodes stays put and nothing relayouts. */
+function refreshRigTones() {
+  if (!state.rigConns) return;
+  for (const dot of $$("#rig-chain .rig-port")) {
+    const slug = dot.dataset.slug;
+    const port = (RIG_PORTS[slug] || []).find((x) => x.id === dot.dataset.port);
+    if (!port) continue;
+    const { state: tone, why } =
+      rigPortState(slug, port, rigDeviceFor(slug), rigScanFor(slug));
+    if (tone === "unknown") { dot.hidden = true; continue; }
+    dot.hidden = false;
+    if (dot.dataset.tone !== tone) dot.dataset.tone = tone;
+    const label = `${port.label}${why ? ` - ${why}` : ""}`;
+    if (dot.title !== label) dot.title = label;
+    const has = rigSocketKnown(slug, port.id) ? "1" : "";
+    if ((dot.dataset.has || "") !== has) {
+      if (has) dot.dataset.has = "1";
+      else dot.removeAttribute("data-has");
+    }
+  }
+}
+
 function paintRigMeters(now) {
   // A canvas whose panel has been replaced is detached; drop it rather
   // than painting into nothing for the rest of the session.
@@ -8246,7 +8740,7 @@ function paintRigMeters(now) {
   }
   for (const m of rigMeters) {
     paintMeterCells(now, m.canvas, m.cells, state.meterStyle,
-      { forceCols: 1, minWidth: 180, fallbackWidth: 300 });
+      { forceCols: 1, minWidth: 180, fallbackWidth: 300, fillHeight: m.fill || 0 });
   }
 }
 
@@ -8329,51 +8823,6 @@ function drawScreenMeters(ctx, x, y, w, h, levels, label) {
  * /api/status.adi, which holds the port numbers and the timestamps and no
  * audio settings at all - a mistake already made once on the dashboard
  * card, where every row read "-". */
-function drawADI2Screen(ctx, w, h) {
-  ctx.fillStyle = "#07090b";
-  ctx.fillRect(0, 0, w, h);
-  const a = state.status?.adi;
-  const strip = Math.max(9, h * 0.16);
-
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "center";
-  ctx.fillStyle = a?.status_loaded ? "#e8eef6" : "#6f7782";
-  ctx.font = `${Math.max(7, h * 0.14)}px ${SCREEN_MONO}`;
-  // Centred on the panel, and the panel is narrow: at h*0.15 the title ran
-  // off both edges of the ADI-2's screen.
-  ctx.fillText(a?.status_loaded ? "Main Output 1/2" : "no reply", w / 2, h * 0.15);
-
-  const rows = adi2ScreenRows();
-  ctx.font = `${Math.max(6, h * 0.13)}px ${SCREEN_MONO}`;
-  rows.slice(0, 3).forEach(([k, v], i) => {
-    const y = h * 0.38 + i * h * 0.18;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#6f7782";
-    ctx.fillText(k, 5, y);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#79d7e4";
-    ctx.fillText(v, w - 5, y);
-  });
-
-  ctx.fillStyle = "#c9ced6";
-  ctx.fillRect(0, h - strip, w, strip);
-  ctx.fillStyle = "#13161a";
-  ctx.textAlign = "left";
-  ctx.font = `${Math.max(6, strip * 0.58)}px ${SCREEN_MONO}`;
-  ctx.fillText(a?.name || "ADI-2", 5, h - strip / 2);
-}
-
-/* A parameter by name, in display units, resolving an enum to its label.
- *
- * The enum part is not cosmetic. Sample Rate came out as "1" on the first
- * pass, which is the index of "48 kHz" in its options list - a number that
- * looks like a reading and is not one. Anything with options has to be
- * read through them.
- *
- * Returns null rather than 0 when the parameter is absent, because 0 is a
- * real volume. An address is optional, for the parameters that exist on
- * several - Volume is on 3, 6 and 9, one per output, and the screen wants
- * the main one rather than whichever comes first out of an object. */
 function adiNamed(name, address) {
   const model = state.adiModel;
   if (!model) return null;
@@ -8395,19 +8844,114 @@ function adiNamed(name, address) {
   return null;
 }
 
-function adi2ScreenRows() {
-  const rows = [];
-  for (const [label, name, address] of [
-    // Address 3 is the main output; 6 and 9 are the two phones outputs,
-    // and all three carry a parameter called Volume.
-    ["VOL", "Volume", 3],
-    ["CLK", "Clock Source", 12],
-    ["RATE", "Sample Rate", 12],
-  ]) {
-    const got = adiNamed(name, address);
-    if (got) rows.push([label, `${got.value}${got.unit ? ` ${got.unit}` : ""}`]);
+/* The ADI-2's screen, laid out the way the unit lays it out.
+ *
+ * The reference is a photograph of the real display: two output blocks,
+ * each with its name and big right-aligned volume, its reference level
+ * under that and its bass and treble under that, over a status strip
+ * reading "1/2 -32.0  3/4 -16.0  INT  44.1".
+ *
+ * What was here printed "ADI-2 PRO" in the strip - which the card's own
+ * heading says two centimetres above - and then spent two of its three
+ * body rows on CLK and RATE because the strip was not carrying them. One
+ * line repeated the page and two did the strip's job.
+ *
+ * Which second block is shown is the unit's own answer: bit 6 of the
+ * status message is "Phones 34 active", so the screen follows whichever
+ * headphone output is in use rather than always naming one.
+ */
+function adi2Blocks() {
+  const a = state.status?.adi;
+  const phones = a?.device_status?.phones_34 ? 9 : 6;
+  const out = [];
+  for (const [name, address] of [["Main Out 1/2", 3],
+    [phones === 9 ? "Phones 3/4" : "Phones 1/2", phones]]) {
+    const vol = adiNamed("Volume", address);
+    if (vol === null || vol.value === undefined || vol.value === null) continue;
+    const ref = adiNamed("Ref Level", address);
+    /* Bass and Treble are the tone controls in the output's own EQ
+     * section - address+1, which is that output's EQ L: 4 for Line Out,
+     * 7 for Phones 1/2, 10 for Phones 3/4. The first version read
+     * "Loudness Bass Gain" from the output section instead, which is a
+     * different control on the same unit, and printed its value as the
+     * tone setting: the screen said B 1.4 T 1.4 on a unit sitting at
+     * 0.0. Both parameters exist, both are real, and only one of them
+     * is what the hardware prints here.
+     *
+     * With Bass/Treble switched off the unit shows the band flat rather
+     * than hiding it, so a disabled band reads 0.0. */
+    const eq = address + 1;
+    const on = adiNamed("Bass/Treble Enable", eq);
+    const bass = adiNamed("Bass Gain", eq);
+    const treble = adiNamed("Treble Gain", eq);
+    const enabled = !on || Number(on.value) !== 0;
+    const num = (m) => (enabled && m && m.value !== undefined && m.value !== null
+      ? Number(m.value).toFixed(1) : "0.0");
+    out.push({
+      name,
+      vol: `${vol.value}`,
+      ref: ref && ref.value !== undefined && ref.value !== null ? String(ref.value) : "",
+      tone: bass || treble ? `B ${num(bass)}  T ${num(treble)}` : "",
+    });
   }
-  return rows;
+  return out;
+}
+
+/* The strip: clock source, rate and basic mode, in the unit's shorthand.
+ * Anything the device has not reported is left out rather than filled
+ * in, so a short strip means a quiet device and never a guessed one. */
+function adi2StatusBar() {
+  const bits = [];
+  for (const name of ["Clock Source", "Sample Rate", "Basic Mode"]) {
+    const got = adiNamed(name, 12);
+    if (got === null || got.value === undefined || got.value === null) continue;
+    bits.push(String(got.value).replace(/\s*kHz$/i, "k"));
+  }
+  return bits.length ? bits.join("  ") : "no reply";
+}
+
+function drawADI2Screen(ctx, w, h) {
+  ctx.fillStyle = "#07090b";
+  ctx.fillRect(0, 0, w, h);
+  const a = state.status?.adi;
+  const strip = Math.max(9, h * 0.16);
+  ctx.textBaseline = "middle";
+
+  const blocks = a?.status_loaded ? adi2Blocks() : [];
+  if (!blocks.length) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#6f7782";
+    ctx.font = `${Math.max(7, h * 0.14)}px ${SCREEN_MONO}`;
+    ctx.fillText(a?.status_loaded ? "no values yet" : "no reply", w / 2, h * 0.4);
+  }
+
+  const body = h - strip;
+  const slot = body / Math.max(1, blocks.length);
+  blocks.forEach((b, n) => {
+    const top = n * slot;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#e8eef6";
+    ctx.font = `${Math.max(6, slot * 0.26)}px ${SCREEN_MONO}`;
+    ctx.fillText(b.name, 4, top + slot * 0.21);
+    // The volume is the number you are looking for, so it is the one
+    // drawn big - as it is on the unit.
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#79d7e4";
+    ctx.font = `${Math.max(9, slot * 0.46)}px ${SCREEN_MONO}`;
+    ctx.fillText(b.vol, w - 4, top + slot * 0.52);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#6f7782";
+    ctx.font = `${Math.max(5, slot * 0.21)}px ${SCREEN_MONO}`;
+    if (b.ref) ctx.fillText(b.ref, 4, top + slot * 0.52);
+    if (b.tone) ctx.fillText(b.tone, 4, top + slot * 0.80);
+  });
+
+  ctx.fillStyle = "#c9ced6";
+  ctx.fillRect(0, h - strip, w, strip);
+  ctx.fillStyle = "#13161a";
+  ctx.textAlign = "left";
+  ctx.font = `${Math.max(6, strip * 0.58)}px ${SCREEN_MONO}`;
+  ctx.fillText(adi2StatusBar(), 4, h - strip / 2);
 }
 
 function rigPanel(photo, face, device, madi) {
@@ -8554,6 +9098,25 @@ function rigPanel(photo, face, device, madi) {
     }
   }
   return frame;
+}
+
+/* The device and the MADI scan behind a photograph's slug.
+ *
+ * renderRig had both to hand as locals, which was fine while it was the
+ * only thing that read a socket's state. The frame loop now re-reads
+ * every marker, and a marker knows only its slug, so the lookup has to
+ * exist outside that one function. The registry's id for a MADI device
+ * is madi-<model>-<device> in decimal, which is exactly what the scan
+ * record carries. */
+function rigDeviceFor(slug) {
+  return (state.devices || []).find((d) => rigPhoto(d)?.slug === slug) || null;
+}
+
+function rigScanFor(slug) {
+  const device = rigDeviceFor(slug);
+  if (!device) return null;
+  return (state.madi?.devices || [])
+    .find((m) => `madi-${m.model_id}-${m.device_id}` === device.id) || null;
 }
 
 function rigPhoto(device) {
@@ -8725,7 +9288,7 @@ function rigPortPanel(slug, portID) {
   head.append(close);
   panel.append(head);
 
-  const qs = slug === "adi8qs" ? adi8qsSocket(portID) : null;
+  const qs = slug === "adi8qs" ? adi8qsLiveSocket(portID) : null;
   if (qs) {
     const cells = adi8qsMeterKeys(portID).map((key, n) => ({
       key, keys: [key],
@@ -8762,6 +9325,33 @@ function rigPortPanel(slug, portID) {
   // reading - and kept so a bad state.rigPort cannot render an empty card.
   if (!chans.length) return null;
 
+  /* An AES breakout says two things the desk cannot: whether the
+   * converter has lock on each of its four AES inputs, and - on the one
+   * connector that collides with the ADI-8 QS's block - that the return
+   * half is not this unit's. Both belong here rather than in the ring's
+   * tooltip, because this is where somebody stands when a channel has
+   * gone missing and they are deciding which cable to pull. */
+  const aesRange = slug === "adi6432" ? /^aes-(\d+)-(\d+)$/.exec(portID) : null;
+  if (aesRange) {
+    const st = (state.madi?.devices || []).find((d) => d.state)?.state;
+    const lock = (st?.aes_lock || []).slice(Number(aesRange[1]) - 1, Number(aesRange[2]));
+    const bits = [];
+    if (lock.length) {
+      const n = lock.filter(Boolean).length;
+      bits.push(n
+        ? `${n} of its ${lock.length} AES inputs ${n === 1 ? "is" : "are"} locked.`
+        : `None of its ${lock.length} AES inputs is locked, so nothing is coming in on them.`);
+    }
+    bits.push("A 1:1 breakout - the panel prints this connector's MADI block, "
+      + "and the desk numbers MADI from in/30, so these are its strips.");
+    if (portID === RIG_6432_QS_OVERLAP) {
+      bits.push("These are also the ADI-8 QS's channels: whichever converter "
+        + "is last in the MADI ring owns the return half.");
+    }
+    panel.append(Object.assign(document.createElement("p"),
+      { className: "hint", textContent: bits.join(" ") }));
+  }
+
   /* The meters here are the meters. Not a bar drawn for this panel.
    *
    * This had its own name-bar-readout row, which meant a second meter
@@ -8773,10 +9363,20 @@ function rigPortPanel(slug, portID) {
    * and so does this: one meter, drawn the same way, wherever it
    * appears. Changing the face or the floor in the settings sheet
    * changes it here too, which is the whole point. */
-  const chanCells = chans.map((ch) => ({
-    key: ch.key, keys: [ch.key],
-    label: ch.name + (ch.mute ? " (muted)" : ""),
-  }));
+  /* Strips, not channel indices - signalCells is the one place that
+   * knows how the desk pairs them, and it is what every other wall on
+   * this console is drawn from.
+   *
+   * Listing the channels raw put both halves of every stereo pair in
+   * the panel, so a breakout carrying four AES pairs came out as eight
+   * rows: "MA 33/34" followed by "Output 64", which is that same strip's
+   * right half wearing its generated default name. Sixteen rows of that
+   * on an eight-channel connector is why the panel needed a scrollbar of
+   * its own inside a page that already had one. */
+  const chanCells = signalCells(chans).map((cell) => {
+    const ch = state.channelsByKey?.get(cell.key);
+    return ch?.mute ? { ...cell, label: `${cell.label} (muted)` } : cell;
+  });
   const chanCanvas = document.createElement("canvas");
   chanCanvas.className = "rig-portmeter";
   panel.append(chanCanvas);
@@ -8789,8 +9389,10 @@ function rigPortPanel(slug, portID) {
     `<b>${esc(formatDB(chanFader(ch)))}</b>`).join("");
   panel.append(fdr);
 
-  // What feeds it. Outputs only - an input is a source, it has none.
-  if (chans[0].bus === "out") {
+  // What feeds it. Outputs only - an input is a source, it has none -
+  // and not on a breakout, where the sends into the first two of sixteen
+  // channels say nothing about the connector.
+  if (chans[0].bus === "out" && !aesRange) {
     for (const ch of chans.slice(0, 2)) {
       // The same test the mixer's routed highlight uses, so the two
       // cannot disagree about whether a send is open. A send parked at
@@ -8814,12 +9416,26 @@ function rigPortPanel(slug, portID) {
          * Spotify is playing. The send level and the signal on it are
          * different questions and the panel is there to answer the
          * second one. */
-        const cells = srcs.map((x) => {
-          const src = state.channelsByKey?.get(`${x.bus}/${x.source}`);
-          return {
-            key: `${x.bus}/${x.source}`, keys: [`${x.bus}/${x.source}`],
-            label: `${src?.name || `${x.bus} ${x.source + 1}`}  ${formatDB(x.level)}`,
-          };
+        /* Paired through signalCells, the same way every other wall in
+         * the console pairs channels. A stereo strip sends from its even
+         * index only - Spotify is pb/62 and pb/63 is never addressed -
+         * so listing the send's source channel on its own drew Spotify
+         * as a mono meter here while the mixer, the overview and
+         * TotalMix itself all show it as one stereo strip. The send
+         * level is attached afterwards rather than being built into a
+         * second copy of the pairing rule. */
+        const levelByKey = new Map();
+        const srcChans = [];
+        for (const x of srcs) {
+          const key = `${x.bus}/${x.source}`;
+          levelByKey.set(key, x.level);
+          const src = state.channelsByKey?.get(key);
+          if (src) srcChans.push(src);
+          else srcChans.push({ key, bus: x.bus, index: x.source, name: `${x.bus} ${x.source + 1}` });
+        }
+        const cells = signalCells(srcChans).map((cell) => {
+          const lv = levelByKey.get(cell.key);
+          return lv === undefined ? cell : { ...cell, label: `${cell.label}  ${formatDB(lv)}` };
         });
         const canvas = document.createElement("canvas");
         canvas.className = "rig-portmeter";
@@ -9044,10 +9660,28 @@ function renderRigDetail() {
   rail.innerHTML = "";
   rigMeters = rigMeters.filter((m) => m.canvas.isConnected);
   if (!state.rigPort) { rail.hidden = true; return; }
+  const before = rigMeters.length;
   const panel = rigPortPanel(state.rigPort.slug, state.rigPort.id);
   if (!panel) { rail.hidden = true; return; }
   rail.hidden = false;
   rail.append(panel);
+
+  /* Spend the column's height on the meters.
+   *
+   * meterGrid sizes a cell the way a cell reads well in a wall of them,
+   * which for one horizontal ladder is 34px - and the rail is a column
+   * the height of the window with one socket's worth of content in it,
+   * so a socket opened from the unit at the foot of the chain drew a
+   * 34px line under a screen of nothing. The budget is the window less
+   * the panel's own furniture, split between however many meters the
+   * panel asked for, and paintFaceGrid caps the stretch so a strip does
+   * not become a box with a line in it. */
+  const mine = rigMeters.slice(before);
+  if (mine.length) {
+    const room = Math.max(0, (Number(window.innerHeight) || 900) - 200);
+    const each = Math.floor(room / mine.length);
+    for (const m of mine) m.fill = each;
+  }
 
   /* Beside the device it belongs to, not at the top of the page.
    *
@@ -9058,12 +9692,34 @@ function renderRigDetail() {
    * clicked, and sticks only once that card has scrolled past the top,
    * so it stays on screen while you are looking at that unit and does
    * not wander up to another one. */
+  positionRigRail();
+}
+
+/* Beside its device, but never below the fold.
+ *
+ * Anchoring to the card is right and was not enough: the chain is
+ * several screens long, so a socket on the last unit put the panel at
+ * the very bottom of the page with the whole right-hand column empty
+ * above it - a sliver of meter in the last 190px of the window. The
+ * anchor is now the card's top or the lowest point that still leaves
+ * the whole panel on screen, whichever is higher, so the panel rises
+ * into the empty space instead of hanging off the end. Sticky still
+ * handles scrolling the other way, and this runs on scroll as well as
+ * on render, because both numbers move when the user scrolls. */
+function positionRigRail() {
+  const rail = $("#rig-detail");
+  const chain = $("#rig-chain");
+  if (!rail || rail.hidden || !chain || !state.rigPort) return;
   const card = [...$$(".rig-node")].find((n) =>
     n.querySelector(`.rig-port[data-slug="${state.rigPort.slug}"]`));
-  const chain = $("#rig-chain");
-  const top = card && chain
-    ? card.getBoundingClientRect().top - chain.getBoundingClientRect().top
-    : 0;
+  if (!card) return;
+  const chainTop = chain.getBoundingClientRect().top;
+  const cardTop = card.getBoundingClientRect().top - chainTop;
+  const panelH = rail.firstElementChild
+    ? rail.firstElementChild.getBoundingClientRect().height : 0;
+  const vh = Number(window.innerHeight) || 900;
+  const lowest = vh - 12 - panelH - chainTop;
+  const top = Math.min(cardTop, Math.max(0, lowest));
   rail.style.setProperty("--rig-rail-top", `${Math.max(0, Math.round(top))}px`);
 }
 
@@ -9490,6 +10146,10 @@ function wire() {
       // only ever selected by this.
       preset.value = nameNow;
     }
+    const hold = $("#opt-active-hold");
+    if (hold) hold.value = String(meterOpts.activeHold ?? 8);
+    const pf = $("#opt-paint-fps");
+    if (pf) pf.value = String(meterOpts.paintFps ?? 60);
     check("#opt-auto-scale", meterOpts.autoScale);
     check("#opt-peak-hold", state.peakHold);
     check("#opt-readout", meterOpts.readout);
@@ -9497,7 +10157,10 @@ function wire() {
     // rather than sitting there looking live and doing nothing.
     for (const id of ["#opt-floor", "#overview-scale", "#meter-scale", "#surround-scale"]) {
       const n = $(id);
-      if (n) n.disabled = meterOpts.autoScale;
+      if (!n) continue;
+      n.disabled = meterOpts.autoScale;
+      n.title = "";
+      n.dataset.held = "";
     }
   };
 
@@ -9568,6 +10231,17 @@ function wire() {
     });
     bindSelect("#opt-hold-ms", (v) => {
       meterOpts.holdMs = Math.max(100, Number(v) || PEAK_HOLD_MS_DEFAULT);
+      applyMeterOpts({ rebuild: false });
+    });
+    bindSelect("#opt-active-hold", (v) => {
+      meterOpts.activeHold = Math.max(0, Number(v) || 0);
+      // The cached Active list is keyed on the hold, so it re-filters on
+      // the next tick rather than keeping the set the old hold produced.
+      signalCache.signature = "";
+      applyMeterOpts({ rebuild: false });
+    });
+    bindSelect("#opt-paint-fps", (v) => {
+      meterOpts.paintFps = Math.max(1, Number(v) || 60);
       applyMeterOpts({ rebuild: false });
     });
     bindSelect("#opt-floor", (v) => applyFloor(v));
@@ -9654,7 +10328,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,
@@ -9786,6 +10460,18 @@ function wire() {
 
   wireEQDrag();
   window.addEventListener("resize", () => { state.dirty.bridge = state.dirty.eq = true; });
+
+  /* The socket rail's anchor depends on where the page is scrolled to,
+     so it is recomputed on scroll - coalesced to a frame, because a
+     scroll fires far faster than anything needs to move. */
+  let railQueued = false;
+  const nudgeRail = () => {
+    if (railQueued) return;
+    railQueued = true;
+    requestAnimationFrame(() => { railQueued = false; positionRigRail(); });
+  };
+  window.addEventListener("scroll", nudgeRail, { passive: true });
+  window.addEventListener("resize", nudgeRail);
 }
 
 /* ---------------------------------------------------------------- boot */

@@ -35,7 +35,7 @@ const fail = (msg) => failures.push(msg);
 
 const EXPORTS = ["state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
-  "adi8qsMeterKeys"];
+  "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor"];
 const { app } = makeSandbox(EXPORTS);
 
 /* A socket that carries no signal path. Whatever a device reports, none
@@ -67,8 +67,29 @@ const MADI = {
 };
 
 app.state.status = { adi: { status_loaded: true } };
-app.state.madi = { devices: Object.values(MADI) };
-app.state.devices = [{ id: "madi-65-4" }];
+/* The scan records and the registry entries have to match the way the
+ * page matches them - photo slug to device, device id to scan - or
+ * rigScanFor returns null, every reading that depends on a device's own
+ * state falls back to its default, and the harness quietly stops
+ * testing the thing it was written for. That is not hypothetical: the
+ * ADI-8 QS's input-selector check passed here while returning the wrong
+ * answer, because the lookup found no state to read. */
+app.state.madi = {
+  devices: [
+    { model_id: 99, device_id: 0, ...MADI.adi6432 },
+    { model_id: 65, device_id: 4, ...MADI.adi8qs },
+  ],
+};
+app.state.devices = [
+  { id: "madi-99-0", kind: "madi", model: "ADI-6432", name: "ADI-6432" },
+  { id: "madi-65-4", kind: "madi", model: "ADI-8 QS", name: "ADI-8 QS" },
+  { id: "adi2", kind: "adi2", model: "ADI-2 Pro", name: "ADI-2 Pro" },
+  { id: "ufx", kind: "totalmix", model: "Fireface UFX+", name: "Fireface UFX+" },
+];
+if (!app.rigScanFor("adi8qs")?.state_8qs) {
+  fail("rigScanFor(adi8qs) found no scan - the harness is not modelling the "
+     + "registry, so nothing below tests what it claims to");
+}
 app.state.channelsByKey = new Map([
   ["out/0", { key: "out/0", bus: "out", index: 0, name: "Front L", mute: false, fader: -6 }],
   ["in/0", { key: "in/0", bus: "in", index: 0, name: "Front L (AV", mute: false, fader: 0 }],
@@ -147,16 +168,46 @@ for (const slug of Object.keys(app.RIG_PORTS)) {
 }
 
 // 5. The converter's meters are the reason its analogue sockets are
-//    clickable at all, so the keys have to be real ones.
-for (const id of ["in-1", "out-8", "analog-in-dsub"]) {
+//    clickable at all, so the keys have to be real ones - and the A/D
+//    only exists when the INPUT selector has it in circuit.
+const AD_IN = ["in-1", "in-8", "analog-in-dsub"];
+const DA_OUT = ["out-1", "out-8", "analog-out-dsub"];
+for (const id of DA_OUT) {
   const keys = app.adi8qsMeterKeys(id);
-  if (!keys.length) fail(`adi8qsMeterKeys(${id}) is empty - the socket cannot be metered`);
+  if (!keys.length) fail(`adi8qsMeterKeys(${id}) is empty - the D/A runs whatever the input selector says`);
   for (const k of keys) {
     if (!/^madi\/\d+\/\d+\/(ad|da)\/\d+$/.test(k)) {
       fail(`adi8qsMeterKeys(${id}) produced "${k}", which is not a madi meter key`);
     }
   }
 }
+/* With "Digital input" selected the unit is a digital patch and its A/D
+ * is not converting anything, so an analogue-input socket must carry no
+ * meter and must not open one. Both states are checked, because the
+ * first version read the selector and nothing tested that it had. */
+if (app.adi8qsADLive()) fail('adi8qsADLive() is true while the unit reports "Digital input"');
+for (const id of AD_IN) {
+  if (app.adi8qsMeterKeys(id).length) {
+    fail(`${id} is metered from the A/D while the INPUT selector is on Digital input`);
+  }
+  if (app.rigSocketKnown("adi8qs", id)) {
+    fail(`${id} is clickable while the A/D is out of circuit`);
+  }
+  const { state: tone, why } = app.rigPortState("adi8qs",
+    app.RIG_PORTS.adi8qs.find((x) => x.id === id), null, app.rigScanFor("adi8qs"));
+  if (tone === "live") fail(`${id} is marked live while the A/D is out of circuit`);
+  if (!/digital input/i.test(why || "")) {
+    fail(`${id} does not say why it is dark - it reads "${why}"`);
+  }
+}
+// Switch the selector back and the A/D returns, or the gate is a
+// one-way door that hides the sockets for good.
+app.rigScanFor("adi8qs").state_8qs.analog_input = "Analog input";
+if (!app.adi8qsADLive()) fail("adi8qsADLive() stayed false after the selector moved to Analog input");
+for (const id of AD_IN) {
+  if (!app.adi8qsMeterKeys(id).length) fail(`${id} has no A/D meter with the selector on Analog input`);
+}
+app.rigScanFor("adi8qs").state_8qs.analog_input = "Digital input";
 
 if (!marked) fail("no socket on any device is marked - the page would be blank");
 if (!clickable) fail("no socket is clickable - nothing on the page opens");

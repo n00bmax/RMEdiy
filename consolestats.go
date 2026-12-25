@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"sort"
 	"sync"
@@ -172,10 +173,28 @@ func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	// The source rate, alongside, so both halves are in one answer: the page
 	// can only be as fresh as what reaches it.
 	if svc := totalMixFor(r); svc != nil {
-		out["source"] = map[string]interface{}{
+		rate, window := svc.LevelRate()
+		keys := len(svc.Meters())
+		source := map[string]interface{}{
 			"level_messages": svc.levelMessages.Load(),
-			"meter_keys":     len(svc.Meters()),
+			"meter_keys":     keys,
+			// A rate, not just a counter. Every measurement of the source
+			// in this repo had to poll level_messages twice and subtract,
+			// and the meter settings sheet told people to read a meter_hz
+			// that was never served - so the figure quoted there went
+			// uncorrected for a long time while being wrong by more than
+			// a decade (it said 1.5 Hz a channel; it is about 20).
+			"level_rate_hz": round1(rate),
+			"rate_window_s": round1(window),
 		}
+		// Per channel, which is the number a meter is actually read at.
+		// Averaged over the keys that exist, so it describes the desk
+		// rather than any one channel - a silent channel and a busy one
+		// do not arrive at the same rate.
+		if keys > 0 {
+			source["meter_hz"] = round1(rate / float64(keys))
+		}
+		out["source"] = source
 	}
 
 	writeJSON(w, http.StatusOK, out)
@@ -187,4 +206,10 @@ func hubStatsOrNil() interface{} {
 		return nil
 	}
 	return hub.Stats()
+}
+
+// round1 keeps a rate readable: these are measurements, not identities, and
+// a figure like 20.766666666666666 invites a precision that is not there.
+func round1(v float64) float64 {
+	return math.Round(v*10) / 10
 }

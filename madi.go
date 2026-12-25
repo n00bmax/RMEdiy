@@ -113,6 +113,68 @@ var (
 	lastMADIScanMu sync.RWMutex
 )
 
+/* Fold a fresh status reply into the stored scan.
+ *
+ * The scan ran at boot and then every madi.rescan_seconds - 300 by
+ * default - and every reading the Rig page draws from a converter came
+ * out of it: lock, sync, clock source, the ADI-8 QS's INPUT selector,
+ * every front-panel lamp. So the markers were being recomputed sixty
+ * times a second over a state that was up to five minutes old, and
+ * turning the 8 QS's selector from Digital to Analog did nothing on
+ * screen until a rescan happened to land. The poller that already holds
+ * these ports for level requests asks for status as well now, and this
+ * is where the answer lands.
+ *
+ * It updates in place rather than appending: a status reply is new
+ * values for a device the scan already found, never a discovery. A
+ * device the scan has not seen is ignored here and left to the scan,
+ * which is the thing that knows how to pair ports by name. */
+func updateMADIDeviceState(model, device int, params map[int]int) bool {
+	if len(params) == 0 {
+		return false
+	}
+	lastMADIScanMu.Lock()
+	defer lastMADIScanMu.Unlock()
+	for i := range lastMADIScan.Devices {
+		d := &lastMADIScan.Devices[i]
+		if d.ModelID != model || d.DeviceID != device {
+			continue
+		}
+		d.Parameters = params
+		if decoded, ok := decodeADI6432(model, params); ok {
+			d.State = &decoded
+		}
+		if decoded, ok := decodeADI8QS(model, params); ok {
+			d.State8QS = &decoded
+		}
+		return true
+	}
+	return false
+}
+
+// parseMADIStatusReply reads a 30h value response, returning the model,
+// device id and parameter map. It is the decoding half of
+// madiDeviceFromReply without the discovery half, so a poller can refresh
+// a device the scan already paired.
+func parseMADIStatusReply(msg []byte) (model, device int, params map[int]int, ok bool) {
+	start := 0
+	if len(msg) > 0 && msg[0] == 0xF0 {
+		start = 1
+	}
+	// manufacturer (3) + model + device + command
+	if len(msg) < start+6 {
+		return 0, 0, nil, false
+	}
+	if msg[start] != 0x00 || msg[start+1] != 0x20 || msg[start+2] != 0x0D {
+		return 0, 0, nil, false
+	}
+	if msg[start+5] != rmeValueResponse {
+		return 0, 0, nil, false
+	}
+	return int(msg[start+3]), int(msg[start+4]),
+		parseMADIParameters(msg[start+6:]), true
+}
+
 func LastMADIScan() MADIScan {
 	lastMADIScanMu.RLock()
 	defer lastMADIScanMu.RUnlock()

@@ -1996,6 +1996,42 @@ body[data-embed="1"] main { padding: 8px; }
 /* The label sits under the socket on a hairline stem, the way a callout on a
    rack diagram does. Only a connected port carries one; everything else
    names itself on hover. */
+/* A shaped socket is filled, not outlined.
+ *
+ * Two reasons, both found by rendering the panel at 3x and looking.
+ * clip-path clips the border away: the polygon is inset from the
+ * element's edge almost everywhere, so a 1px ring survives only where
+ * the trace touches 0%, and a candidate or idle marker - which clear
+ * the background - had nothing left to draw. And a D-sub is a bright
+ * metal connector, so even where the line did survive it was a hairline
+ * of cyan on chrome, invisible at the ~800px the page draws the panel
+ * at, while the same line on a dark TRS socket reads perfectly. The
+ * round markers stay rings because they work; a shape gets a tint over
+ * the connector and a rim from drop-shadow, which follows the clipped
+ * silhouette rather than the element's box. */
+.rig-port[data-shape="rect"] {
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--neon) 34%, transparent);
+  filter:
+    drop-shadow(0 0 1px var(--neon))
+    drop-shadow(0 0 4px color-mix(in srgb, var(--neon) 60%, transparent));
+}
+.rig-port[data-shape="rect"][data-tone="candidate"] {
+  /* Not dimmed as a whole: opacity on a filled shape takes the rim with
+     it. The claim is made weaker by using less fill instead. */
+  opacity: 1;
+  background: color-mix(in srgb, var(--neon) 18%, transparent);
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--neon) 80%, transparent));
+}
+.rig-port[data-shape="rect"][data-tone="idle"] {
+  opacity: 1;
+  background: color-mix(in srgb, var(--text-faint) 20%, transparent);
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--text-faint) 75%, transparent));
+}
+
 .rig-port b {
   position: absolute;
   top: calc(100% + 7px);
@@ -2469,6 +2505,20 @@ body[data-embed="1"] main { padding: 8px; }
   align-self: start;
   max-height: var(--rig-shot-h, 420px);
   overflow-y: auto;
+  /* A panel inside a page that already scrolls gets a second bar, and
+     two full-weight bars side by side read as a broken layout. The
+     panel's is thin and takes the panel's own colours, so it reads as
+     part of the card. The real fix was upstream - the panel listed both
+     halves of every stereo pair, so an eight-channel breakout came out
+     sixteen rows long and needed to scroll at all. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hot) transparent;
+}
+.rig-panel--port::-webkit-scrollbar { width: 8px; }
+.rig-panel--port::-webkit-scrollbar-track { background: transparent; }
+.rig-panel--port::-webkit-scrollbar-thumb {
+  background: var(--line-hot);
+  border-radius: 4px;
 }
 .rig-panel--port header {
   display: flex; align-items: center; gap: 8px; margin-bottom: 8px;

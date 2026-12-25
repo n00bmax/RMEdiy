@@ -69,6 +69,11 @@ func apiStatusPayload() map[string]interface{} {
 			"last_change":    lastStatusChange,
 			"status_loaded":  statusLoaded(),
 			"parameter_sets": len(Parameters),
+			// The once-per-second status message. parseADIStatus has
+			// decoded it since it was written and nothing ever read the
+			// result, so the console had no way to know which output the
+			// unit is actually driving - only which one it is set to.
+			"device_status": GetADIStatus(),
 		},
 		"totalmix":   totalMixStatus(),
 		"meter_sync": rgbSync.State(),

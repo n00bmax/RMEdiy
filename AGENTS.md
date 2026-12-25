@@ -761,6 +761,89 @@ average is the whole point of the display. Ticks are generated from the floor,
 and the scale end gives way to the decade tick when the two would collide -
 `layout-check` caught exactly that at -42 against -40.
 
+**A paint gate set to exactly the refresh rate halves the frame rate, at
+random.** The meter faces were gated on `now - lastPaintAt >= 1000 / 60` and
+the display is 60 Hz, so the gate was being handed the interval it was set
+to. requestAnimationFrame timestamps jitter a fraction of a millisecond
+either side of the refresh interval, so roughly a third of frames arrive at
+16.4 or 16.6 ms and are rejected - and the next one, at 33 ms, is accepted.
+Simulated over 600 vsyncs with realistic jitter: **383 paints, and 217 of the
+intervals two frames long.** The meters ran at an irregular mixture of 60 and
+30 Hz, which is seen as a stutter on a slow-moving bar, and is invisible in
+every counter - the page reports a healthy 50-plus fps, the paint costs a
+millisecond, no frame is long, and the stream underneath arrives at a clean
+20 Hz. Three milliseconds of slack puts the gate below the jitter band: all
+600 paint, every interval one frame. The slack is far less than one frame at
+any refresh rate this runs at, so it cannot let two paints through in one
+vsync.
+
+The dash had no gate at all, which is the other half of the same story: a
+board carrying a few hundred faces repainted on every animation frame while
+the overview beside it honoured a setting. It is gated now, and the rate is
+`meterOpts.paintFps` (60, 30 or 20) because the source is 20 Hz - the frames
+in between are the ballistics interpolating, which is real smoothness bought
+at a cost that scales directly with how many faces are on screen.
+
+**The LFE display trim has to move both marks.** `lfeTrimmed` was applied to
+a channel's average and not to its peak, so on the one channel it applies to
+the Dorrough's persistence bar sat 10 dB above its own peak dot - impossible
+on a peak meter - and at a quiet moment the untrimmed dot fell off the bottom
+of the scale and the face printed `avg -41.4  pk --`. That is what the
+subwoofer looking wrong was: not the data, which arrives at 21 Hz with no
+stalls, and not the renderer, but two marks on one channel drawn against
+different scales. `dbTrue` and `raw` stay untrimmed, because they are what
+the numeric readouts print.
+
+**The Dorrough is a dBFS meter, and it shows three things.** An earlier
+build shifted its scale by the 0 VU reference and capped its span at 45 dB,
+so a -45 dBFS signal printed as -27. A meter that prints a number the device
+did not report is not a meter. The scale is now the floor to 0 dBFS like
+every other face, the readout says `dBFS`, and the reference setting only
+places the always-lit pair of marks. Per the hardware manual's Peak Display
+Functions, average and instantaneous peak are *both* always shown and the
+held maximum is the third, optional one - so `dorroughValues` returns
+`{avg, peak, hold}` and the live peak is its own detector (`dpk:`), not the
+bare sample, which had been printing `avg -48.1  pk -48.5`.
+
+Its colours are the hardware's five bands mapped onto this theme's tokens
+rather than a ramp, because the bands are where the reference marks and the
+Normal Peak Range mean something. Unlit segments keep their band's hue at
+low alpha, which is what the real face does.
+
+Tick labels are placed by `measureText` in rank order and rejected on
+collision, not by a width heuristic. The heuristic was a proxy that happened
+to work in VU and broke the moment the units changed - `layout-check` caught
+`-20` overlapping `-18` at four cell sizes. Both the measurement and the
+rank sort are cached per floor.
+
+**Batching the Dorrough's segments into one path per colour is slower.**
+Measured at DPR 2 over 32 cells: 1.9 ms median before, 2.4 ms after, at a
+-90 dB floor. `fillRect` is a fast path in the rasteriser; a path of ninety
+rectangles has to be tessellated first. Reverted, and recorded so it is not
+tried again. Run-to-run variance on that benchmark is about 30%, so compare
+medians across several runs before believing a difference that size.
+
+**The UFX+'s HOST and MADI lamps can be lit; the rest of STATE cannot.**
+HOST means a host is attached over USB, which is exactly what "TotalMix is
+answering" proves. MADI lock is provable from the other end: a converter
+answering MIDI embedded in MADI channel 56 on UFX+ Port 3 or 4 can only be
+heard over a locked input. WC, AES and the two ADAT lamps, and the four MIDI
+ones, stay knocked back and labelled - there is no clock or sync address
+anywhere in a live control mirror. The right column's labels were also one
+row out of step with the left.
+
+**The ADI-2's rear sockets are read from its parameters, not from its status
+byte.** `Rear TRS Source` - Line 1/2 or Ph. 3/4 - is what makes the four
+analogue output sockets markable at all, because the XLR pair and the rear
+TRS pair are not the same output. `Source` on each of the three output
+sections says what feeds it, which also settles whether the A/D is in
+circuit; `Clock Source` settles which digital input is locked; `Digital Out
+Source` settles the digital output. Deliberately *not* read: the status
+byte's "active output" and "active line output" fields. They are in the dump
+and their enumerations are not - the MIDI table's Status sheet stops at
+"detailed description follows" - so turning a 1 into "XLR" would be a guess
+printed as a reading.
+
 **Meter display settings live in the browser, not in `config.yaml`.** The
 gear on the Signal panel opens a native `<dialog>` holding orientation,
 columns, auto scale, floor, 0 VU reference, peak hold and its hold time, and
