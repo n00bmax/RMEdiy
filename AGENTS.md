@@ -1518,6 +1518,38 @@ whole time; keyword-searching the extracted text slid past it because PDF
 extraction interleaves table columns and the prose around the hits reads
 like the whole story. Read the chapter, not the grep hits.
 
+**The ADI-8 QS gets its own meter face, because it does not report a
+level.** It reports which of eight bands a channel is in, and drawing
+that on a dB ladder misrepresents it twice: the bar lands on an exact
+number the converter never sent, and the bands are nothing like evenly
+spaced, so equal steps of the hardware come out as wildly unequal
+lengths of bar. `drawADI8QS` is the panel's own ladder - seven segments
+plus OVR, equal width, one segment per step - and it prints the band as
+a range ("-12 to -6 dBFS") rather than as a reading. The limiter's gain
+reduction is a second row under it, A/D only because chapter 19.2 marks
+the field A/D only; `madi_levels` now publishes it as
+`madi/<model>/<dev>/gr/<n>` beside the levels.
+
+It is not a style anyone picks. A rig meter canvas may name its own face
+and the QS's does, because a style is a display choice and this is what
+the hardware sends. It is also excepted from the `fillHeight` stretch:
+it has a fixed eight segments and a legend, so nothing in it grows and
+every stretched pixel is blank panel - the same "a control that only
+pads" fault the dash's height buttons were removed for.
+
+Writing it turned up a duplicate `adi8qsStep`. A second copy declared
+beside the face would have shadowed the one the front-panel lamps read -
+last declaration wins, nothing thrown - so there is one, and it says so.
+
+Two more faults in the harness stubs, both of the same shape as the
+colour one. `fontPx` was `parseFloat(state.font)`, so a font of
+`"600 10px ui-monospace"` measured as 600px and every label under a
+weighted font came out sixty times too wide - which `layout-check`
+reported as a label escaping its cell by two thousand pixels, a fault in
+the stub printed as a fault in the face. And `layout-check`'s `STYLES`
+listed only the three a user can choose, so a face that no menu offers
+was swept by nothing; it is in the list now, 122 combinations.
+
 **A converter's MADI channels are documented, not guessed.** Three chapters
 give it. 19.1: "The lower nibble refers to the device ID (0..7), the higher
 nibble refers to the bank number (0..7)". 9.5 numbers the front panel's ID

@@ -4276,7 +4276,12 @@ function paintMainVU(now, canvas, style = state.meterStyle) {
 function meterGrid(width, count, style) {
   const gap = 8;
   const vertical = isVertical();
-  const perCell = style === "dorrough"
+  /* The ADI-8 QS's ladder has a fixed eight segments and a legend under
+   * them, so its natural size is its own - and it has no vertical form,
+   * because its legend is eight thresholds wide and would be unreadable
+   * turned on its side. It ignores the orientation for that reason. */
+  const perCell = style === "adi8qs" ? 260
+    : style === "dorrough"
     ? (vertical ? 86 : 260)
     : style === "analogue" ? 150
     : (vertical ? 76 : 240);
@@ -4284,7 +4289,8 @@ function meterGrid(width, count, style) {
   const cols = Math.max(1, Math.min(count || 1, meterOpts.columns || fit));
   const cellW = (width - gap * (cols - 1)) / cols;
   let cellH;
-  if (style === "analogue") cellH = Math.max(104, cellW * 0.72);
+  if (style === "adi8qs") cellH = 48;
+  else if (style === "analogue") cellH = Math.max(104, cellW * 0.72);
   else if (style === "dorrough") cellH = vertical ? Math.max(130, cellW * 1.9) : 62;
   else cellH = vertical ? Math.max(96, cellW * 1.3) : 34;
   return { cols, cellW, cellH, gap };
@@ -4364,7 +4370,12 @@ function paintFaceGrid(now, canvas, levels, style, opts = {}) {
    * empty column. The stretch is bounded, because a horizontal strip
    * three times its own height is a box with a thin line in it; past
    * that the space is better left empty. */
-  if (opts.fillHeight > 0) {
+  /* The ADI-8 QS's ladder is excepted. It has a fixed eight segments and
+   * a legend under them, so there is nothing in it that grows: every
+   * pixel the stretch adds is blank panel between one channel and the
+   * next, which is the same "a control that only pads" fault the dash's
+   * height buttons were removed for. */
+  if (opts.fillHeight > 0 && style !== "adi8qs") {
     const want = (opts.fillHeight - (rows - 1) * gap) / rows;
     cellH = Math.max(cellH, Math.min(want, cellH * (opts.fillMax || 2.6)));
   }
@@ -5504,8 +5515,121 @@ function paintSurroundMeters(now, levels, target) {
  * ballistics with a hold, which is exactly the pairing the hardware makes.
  * The scale is the 40-A's: -40 to +14 around a 0 reference, with 0 VU at
  * -18 dBFS like the rest of this console. */
+/* ------------------------------------------- the ADI-8 QS's own ladder */
+
+/* The ADI-8 QS does not report a level. It reports which of eight bands a
+ * channel is in, and drawing that on a continuous scale misrepresents it
+ * twice over: the bar lands on an exact number the converter never sent,
+ * and the bands are nothing like evenly spaced, so equal steps of the
+ * hardware come out as wildly unequal lengths of bar.
+ *
+ * Chapter 19.2's table: bits 0-2 are the level as eight thresholds and
+ * bits 3-5 are limiter gain reduction, A/D channels only. Each step means
+ * "below this threshold", so what the unit is saying about step 3 is
+ * "somewhere between -12 and -6 dBFS" - a range, not a reading. This face
+ * draws the range and prints it as one, because a meter that turns a band
+ * into a number is the same mistake as a meter that overstates.
+ *
+ * The segments are the front panel's own: seven plus OVR, equal width, so
+ * one step of the hardware is one segment here. That is the whole point of
+ * giving it its own face rather than reusing the dB ladders. */
+const ADI8QS_EDGES = [null, -60, -30, -12, -6, -3, -1, 0];
+const ADI8QS_LABELS = ["-60", "-30", "-12", "-6", "-3", "-1", "0", "OVR"];
+
+function adi8qsBand(step) {
+  if (step <= 0) return "below -60 dBFS";
+  if (step >= 7) return "over 0 dBFS";
+  return `${ADI8QS_EDGES[step]} to ${ADI8QS_EDGES[step + 1]} dBFS`;
+}
+
+function adi8qsSegColour(t, i) {
+  if (i >= 7) return t["--meter-clip"];
+  if (i >= 5) return t["--meter-high"];
+  if (i >= 3) return t["--meter-mid"];
+  return t["--meter-low"];
+}
+
+function drawADI8QS(ctx, x, y, w, h, speaker, now) {
+  const t = theme();
+  ctx.fillStyle = t["--meter-track"];
+  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+
+  const step = adi8qsStep(speaker.raw !== undefined ? speaker.raw : speaker.db);
+  /* The limiter's own reading, on the key madi_levels publishes beside the
+   * level. It is A/D only - the table says so - so a D/A channel simply has
+   * no gr key and the row is not drawn, rather than drawn empty. */
+  const grKey = speaker.key && speaker.key.includes("/ad/")
+    ? speaker.key.replace("/ad/", "/gr/") : null;
+  const grValues = grKey ? meterValues(grKey) : [];
+  const gr = grValues.length ? Math.max(...grValues) : null;
+
+  ctx.font = "600 10px ui-monospace, monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
+  ctx.fillText(speaker.label, x + 8, y + 6);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = t["--text-dim"];
+  ctx.font = "10px ui-monospace, monospace";
+  const note = gr ? `${adi8qsBand(step)}  lim -${gr.toFixed(0)}` : adi8qsBand(step);
+  ctx.fillText(note, x + w - 8, y + 6);
+
+  const left = x + 8;
+  const span = Math.max(16, w - 16);
+  const barY = y + 22;
+  const barH = Math.max(7, Math.min(14, h - 40));
+  const segW = span / ADI8QS_LABELS.length;
+  const gap = segW > 6 ? 2 : 1;
+  for (let i = 0; i < ADI8QS_LABELS.length; i += 1) {
+    const lit = step >= i + 1;
+    ctx.fillStyle = adi8qsSegColour(t, i + 1);
+    ctx.globalAlpha = lit ? 1 : 0.22;
+    ctx.fillRect(left + i * segW, barY, Math.max(1, segW - gap), barH);
+  }
+  ctx.globalAlpha = 1;
+
+  /* The limiter row, under the level and only where there is one. The
+   * panel's limiter lamps are a separate column of LEDs, not part of the
+   * level ladder, and merging them would make a limited channel read as a
+   * louder one. */
+  let below = barY + barH;
+  if (gr !== null && gr > 0 && h >= 52) {
+    const grY = barY + barH + 3;
+    const grH = Math.max(3, Math.min(5, h - barH - 36));
+    const steps = Math.min(7, Math.max(1, Math.round(gr)));
+    for (let i = 0; i < 7; i += 1) {
+      ctx.fillStyle = t["--meter-clip"];
+      ctx.globalAlpha = i < steps ? 0.85 : 0.14;
+      ctx.fillRect(left + i * segW, grY, Math.max(1, segW - gap), grH);
+    }
+    ctx.globalAlpha = 1;
+    below = grY + grH;
+  }
+
+  // The thresholds, printed under the segments they belong to. They are the
+  // panel's own legend and they are what makes the uneven bands readable.
+  /* Directly under the bar, not at the bottom of the cell. Pinned to the
+   * cell it left a band of empty panel between the segments and the
+   * numbers that name them, which reads as two unrelated rows rather than
+   * as one meter with a scale. */
+  if (h >= 44 && segW >= 18) {
+    ctx.font = "9px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = t["--text-faint"];
+    const ty = Math.min(below + 4, y + h - 12);
+    for (let i = 0; i < ADI8QS_LABELS.length; i += 1) {
+      ctx.fillText(ADI8QS_LABELS[i], left + i * segW + (segW - gap) / 2, ty);
+    }
+  }
+}
+
 function drawFace(ctx, x, y, w, h, speaker, now, style) {
   // The dial has no orientation to have - it is round.
+  /* The converter's own ladder is not a style the user picks. It is what
+   * the ADI-8 QS reports, and every other face would turn its eight bands
+   * into a number it never sent. */
+  if (style === "adi8qs") return drawADI8QS(ctx, x, y, w, h, speaker, now);
   if (style === "analogue") return drawVU(ctx, x, y, w, h, speaker, now);
   if (style === "dorrough") return drawDorrough(ctx, x, y, w, h, speaker, now);
   return drawDigital(ctx, x, y, w, h, speaker, now);
@@ -6177,8 +6301,17 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
 
 function drawVU(ctx, x, y, w, h, speaker, now) {
   // Already integrated by the caller; see paintSurround().
+  /* The needle points at the level TotalMix sent, in dBFS, on a scale
+   * printed in dBFS. It used to subtract a 0 VU alignment (-18 dBFS) and
+   * draw a -20..+3 VU face, so a -12 dBFS channel - ordinary for mastered
+   * playback - read +6 VU and pinned in the red, while every other face on
+   * the page said -12. A reading that has to be converted in your head
+   * before it agrees with the digital ladder beside it is a wrong reading.
+   * The 300 ms integration stays: that is how the needle moves, not what
+   * it says. */
+  const LO = -meterFloor(now);
   const db = speaker.db;
-  const vu = db === -Infinity ? -60 : db - vuReference();
+  const vu = db === -Infinity || db === undefined || db === null || Number.isNaN(db) ? LO : db;
 
   // The label gets a reserved band at the top and the dial is sized from what
   // is left, so the arc can never reach up into the name. Deriving the radius
@@ -6197,15 +6330,10 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   ctx.strokeStyle = cssVar("--line", "#16212f");
   ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
 
-  // -20 VU at the left end on the hardware, +3 at the right, across 120
-  // degrees. The bottom follows the meter floor instead, the same way the
-  // Dorrough's does, because a fixed -20 VU is -38 dBFS at the default
-  // reference: on a desk whose programme sits at -45 dBFS every needle rests
-  // on the left stop and the face reads as broken rather than as quiet.
-  // Never *narrower* than the hardware's 23 VU, so a high floor still gives
-  // a real VU scale rather than a magnified one.
-  const HI = 3;
-  const LO = Math.min(-20, Math.round(-meterFloor(now) - vuReference()));
+  // The floor at the left stop, 0 dBFS at the right, across 120 degrees:
+  // the same range as the digital ladders, so the two faces agree.
+  const HI = 0;
+  const RED = -3;
   const A0 = Math.PI * 1.17;
   const A1 = Math.PI * 1.83;
   const angleFor = (v) => A0 + ((clamp(v, LO, HI) - LO) / (HI - LO)) * (A1 - A0);
@@ -6216,25 +6344,29 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   ctx.arc(cx, cy, r, A0, A1);
   ctx.stroke();
 
-  // the red zone above 0 VU, as on a real face
+  // the last 3 dB before full scale
   ctx.strokeStyle = cssVar("--bad", "#ff3b30");
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, angleFor(0), A1);
+  ctx.arc(cx, cy, r, angleFor(RED), A1);
   ctx.stroke();
 
-  // Every tick gets its mark, but a small dial cannot carry every number:
-  // -5 and -3 are two VU apart on a 23 VU scale, so below about a 90px radius
-  // their labels sit on each other. Numbers are accepted in order of how much
-  // they matter, and only while they still clear the ones already placed.
+  // Every tick gets its mark, but a small dial cannot carry every number,
+  // so numbers are accepted in order of how much they matter and only while
+  // they still clear the ones already placed.
+  const ticks = [0, -3, -6, -10, -20, -30, -40, -50, -60, -70, -80, -90]
+    .filter((t) => t >= LO);
+  const bottom = ticks[ticks.length - 1];
+  const priority = [0, bottom, -20, -10, -40, -6, -30, -60, -3, -50, -70, -80, -90]
+    .filter((t, i, all) => ticks.includes(t) && all.indexOf(t) === i);
   const labelR = Math.max(1, r - 13);
   ctx.font = "8px ui-monospace, monospace";
   // Measure the numbers rather than assuming a width: "-20" is half again as
-  // wide as "3", so a single fixed gap either lets the long ones touch or
+  // wide as "0", so a single fixed gap either lets the long ones touch or
   // throws away room the short ones did not need.
   const halfArc = (tick) => (ctx.measureText(String(tick)).width / 2 + 3) / labelR;
   const keep = [];
-  for (const tick of [0, -20, 3, -10, -5, -3]) {
+  for (const tick of priority) {
     const a = angleFor(tick);
     const clears = keep.every((k) =>
       Math.abs(a - angleFor(k)) >= halfArc(tick) + halfArc(k));
@@ -6244,10 +6376,10 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  for (const tick of [-20, -10, -5, -3, 0, 3]) {
+  for (const tick of ticks) {
     const a = angleFor(tick);
     const inner = r - 5;
-    ctx.strokeStyle = tick >= 0 ? cssVar("--bad", "#ff3b30") : cssVar("--text-faint", "#4d6076");
+    ctx.strokeStyle = tick >= RED ? cssVar("--bad", "#ff3b30") : cssVar("--text-faint", "#4d6076");
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
@@ -6259,7 +6391,7 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   }
 
   const a = angleFor(vu);
-  ctx.strokeStyle = vu >= 0 ? cssVar("--bad", "#ff3b30") : cssVar("--neon", "#00e5ff");
+  ctx.strokeStyle = vu >= RED ? cssVar("--bad", "#ff3b30") : cssVar("--neon", "#00e5ff");
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(cx, cy);
@@ -8386,6 +8518,10 @@ const ADI8QS_METERS = [
  * each band, so this is exact rather than a nearest match - but it is
  * written as a threshold walk anyway, because a lookup keyed on an exact
  * float would break the first time anything rounded. */
+/* Back to the step the converter sent, from the band edge madi_levels
+ * publishes as the dB. One definition: the face and the front-panel lamps
+ * both read it, and a second copy written beside the face would have
+ * shadowed this one - last declaration wins, with nothing thrown. */
 function adi8qsStep(db) {
   if (db === undefined || db === null) return 0;
   if (db >= 0) return 7;
@@ -8819,7 +8955,11 @@ function paintRigMeters(now) {
     rigMeters = rigMeters.filter((m) => m.canvas.isConnected);
   }
   for (const m of rigMeters) {
-    paintMeterCells(now, m.canvas, m.cells, state.meterStyle,
+    /* A canvas may name its own face. The ADI-8 QS reports eight bands
+     * rather than a level, so its meters are drawn as the converter's own
+     * ladder whatever face the rest of the console is set to - a style is
+     * a display choice, and this is what the hardware sends. */
+    paintMeterCells(now, m.canvas, m.cells, m.style || state.meterStyle,
       { forceCols: 1, minWidth: 180, fallbackWidth: 300, fillHeight: m.fill || 0 });
   }
 }
@@ -9397,7 +9537,7 @@ function rigPortPanel(slug, portID) {
     const canvas = document.createElement("canvas");
     canvas.className = "rig-portmeter";
     panel.append(canvas);
-    rigMeters.push({ canvas, cells });
+    rigMeters.push({ canvas, cells, style: "adi8qs" });
     return panel;
   }
 

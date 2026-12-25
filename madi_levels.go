@@ -347,6 +347,12 @@ func addMADIMeters(into map[string]float32) {
 		for i, db := range reading.DA {
 			into[fmt.Sprintf("madi/%s/da/%d", key, i)] = float32(db)
 		}
+		// Limiter gain reduction, published alongside the levels so the
+		// console can draw the front panel's limiter lamps. The table marks
+		// the field A/D only, so there is no da equivalent here either.
+		for i, gr := range reading.GainReduction {
+			into[fmt.Sprintf("madi/%s/gr/%d", key, i)] = float32(gr)
+		}
 	}
 }
 

@@ -28,7 +28,15 @@ function recorder() {
   let path = null;
   const state = { font: "10px monospace", textAlign: "start", textBaseline: "alphabetic", lineWidth: 1 };
   const stack = [];
-  const fontPx = () => parseFloat(state.font) || 10;
+  /* The px size, not the first number in the string. A font of
+  // "600 10px ui-monospace" parsed with parseFloat gives 600, so every
+  // text measured under a weighted font came out sixty times too wide -
+  // which reads as a label escaping its cell by two thousand pixels, a
+  // fault in the stub reported as a fault in the face. */
+  const fontPx = () => {
+    const m = /([\d.]+)px/.exec(state.font || "");
+    return m ? parseFloat(m[1]) : 10;
+  };
 
   const note = (kind, x0, y0, x1, y1) => {
     if ([x0, y0, x1, y1].some((v) => !Number.isFinite(v))) return;
@@ -168,7 +176,11 @@ const speaker = (key, label) => ({
  */
 const PANELS = [320, 480, 640, 900, 1280];
 const COUNTS = [1, 2, 4, 6, 8, 12];
-const STYLES = ["digital", "analogue", "dorrough"];
+/* The ADI-8 QS's ladder is in here even though no user can choose it.
+ * It is a face, it paints into a shared bitmap like every other one, and
+ * a mark escaping its cell looks exactly the same whether the face was
+ * picked from a menu or forced by the hardware it represents. */
+const STYLES = ["digital", "analogue", "dorrough", "adi8qs"];
 const ORIENTATIONS = ["horizontal", "vertical"];
 const TOLERANCE = 0.5;        // half a pixel of rounding is not an overlap
 const failures = [];
