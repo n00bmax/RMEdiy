@@ -5759,6 +5759,27 @@ function dorroughPeak(key, value, now) {
  * so the face belongs to the rest of the console; what is copied is the
  * structure - where the bands change, and that the reference marks are a
  * hard break in the middle rather than a step in a gradient. */
+/* The dark segment that keeps the dot off the bar.
+ *
+ * A Dorrough's floating element is one LED, and the one below it is held
+ * off so the dot always reads as separate from the bar beneath. Without
+ * that gap the two merge into a single run the moment the crest factor
+ * falls to a couple of dB - which is most programme material - and the
+ * display stops showing the one thing it exists to show. The same goes
+ * for the held maximum sitting just above a live peak.
+ *
+ * The gap is only taken where there is room for it. Where the dot is on
+ * the bar's own top segment the hardware shows one brighter LED instead,
+ * which is how it says peak and persistence are equal, and punching a
+ * hole there would delete the top of the bar rather than separate
+ * anything. */
+function dorroughGap(db, topLit, dotAt, holdAt) {
+  if (dotAt !== null && dotAt > topLit && db === dotAt - 1) return true;
+  if (holdAt !== null && holdAt - 1 > (dotAt === null ? topLit : dotAt)
+      && db === holdAt - 1) return true;
+  return false;
+}
+
 function dorroughZone(db) {
   if (dorroughNoDot(db)) return "ref";
   if (db >= -8) return "top";
@@ -5944,8 +5965,11 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
       const isHold = sHold === db && sHold !== sDot;
       const brightest = lit && (db === sTop || isDot);
       const marker = isHold && !lit && !isDot;
+      const gapped = !isDot && !isHold && dorroughGap(db, sTop, sDot, sHold);
       ctx.fillStyle = marker ? t["--meter-peak"] : dorroughColour(db);
-      ctx.globalAlpha = marker ? 0.9 : dorroughAlpha(db, lit, brightest || isDot);
+      ctx.globalAlpha = gapped
+        ? dorroughAlpha(db, false, false)
+        : (marker ? 0.9 : dorroughAlpha(db, lit, brightest || isDot));
       ctx.fillRect(lx, bottom - (i + 1) * segH, lw, Math.max(1, segH - gap));
     }
   });
@@ -6056,8 +6080,11 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
       // is how it tells you peak and persistence are equal.
       const brightest = lit && (db === topLit || isDot);
       const marker = isHold && !lit && !isDot;
+      const gapped = !isDot && !isHold && dorroughGap(db, topLit, dotAt, holdAt);
       ctx.fillStyle = marker ? t["--meter-peak"] : dorroughColour(db);
-      ctx.globalAlpha = marker ? 0.9 : dorroughAlpha(db, lit, brightest || isDot);
+      ctx.globalAlpha = gapped
+        ? dorroughAlpha(db, false, false)
+        : (marker ? 0.9 : dorroughAlpha(db, lit, brightest || isDot));
       ctx.fillRect(left + i * segW, ly, Math.max(1, segW - gap), lh);
     }
   });

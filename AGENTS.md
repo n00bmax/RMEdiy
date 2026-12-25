@@ -816,6 +816,17 @@ to work in VU and broke the moment the units changed - `layout-check` caught
 `-20` overlapping `-18` at four cell sizes. Both the measurement and the
 rank sort are cached per floor.
 
+**The floating dot needs a dark segment under it or it is not floating.**
+A Dorrough's peak element is one LED and the one below it is held off, so
+the dot always reads as separate from the bar. Without that gap the two
+merge into a single run as soon as the crest factor falls to a couple of
+dB - which is most programme material - and the display stops showing the
+one thing it exists for. The same applies to a held maximum sitting just
+above a live peak. The gap is only taken where there is room: where the dot
+is on the bar's own top segment the hardware shows one brighter LED, and
+punching a hole there would delete the top of the bar rather than separate
+anything from it.
+
 **Batching the Dorrough's segments into one path per colour is slower.**
 Measured at DPR 2 over 32 cells: 1.9 ms median before, 2.4 ms after, at a
 -90 dB floor. `fillRect` is a fast path in the rasteriser; a path of ninety
