@@ -12,6 +12,7 @@
  * arc, and the left and right header texts running into each other.
  */
 import { readFileSync } from "node:fs";
+import { tokenColour } from "./lib/sandbox.mjs";
 import vm from "node:vm";
 
 const src = readFileSync("web_static/app.js", "utf8");
@@ -31,7 +32,8 @@ function recorder() {
 
   const note = (kind, x0, y0, x1, y1) => {
     if ([x0, y0, x1, y1].some((v) => !Number.isFinite(v))) return;
-    marks.push({ kind, x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) });
+    marks.push({ kind, fill: ctx.fillStyle, alpha: ctx.globalAlpha,
+      x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) });
   };
   const grow = (x, y) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -114,7 +116,16 @@ const sandbox = {
   WebSocket: function () { this.addEventListener = () => {}; this.readyState = 0; },
   CSS: { escape: (v) => v },
   location: { protocol: "http:", host: "localhost", hash: "" },
-  getComputedStyle: () => ({ getPropertyValue: () => "" }),
+  /* Each token its own colour, through the shared resolver.
+   *
+   * This stub returned "" for every custom property, so theme() filled
+   * its whole map with the "#888" fallback and every colour in every
+   * face came out identical. Any check that asks "is this mark drawn in
+   * a different colour from the one beside it" was therefore vacuously
+   * false, which is how a held peak that was never drawn at all passed
+   * for years. It is the shared helper and not a third copy because
+   * that is how the two stubs came to disagree in the first place. */
+  getComputedStyle: () => ({ getPropertyValue: tokenColour }),
   addEventListener: () => {},
   localStorage: { getItem: () => null, setItem: () => {} },
   fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }),
@@ -131,7 +142,7 @@ sandbox.document = {
 };
 vm.createContext(sandbox);
 vm.runInContext(
-  src + "\n;globalThis.__api = { drawFace, surroundState, resolveLevel, meterGrid, meterOpts };",
+  src + "\n;globalThis.__api = { drawFace, surroundState, resolveLevel, meterGrid, meterOpts, state, holdColour };",
   sandbox,
   { filename: "app.js" },
 );
@@ -241,6 +252,58 @@ for (const orientation of ORIENTATIONS) {
   }
 }
 api.meterOpts.orientation = "horizontal";
+
+/* Both Dorrough orientations have to draw the held maximum, and a mono
+ * channel has to get it as surely as a stereo pair does.
+ *
+ * The two faces each built their own per-lane values by hand and drifted:
+ * the horizontal one left `hold` out of its mono lane, so the white
+ * marker was never drawn and what was on screen was the live peak in its
+ * band colour - indistinguishable from a peak hold that is working and
+ * sitting on the peak. Nothing threw and no other check compares one
+ * orientation against the other. */
+{
+  /* Asserted by difference rather than against a colour value: the face
+   * resolves its colours through theme() and the check would otherwise be
+   * comparing two different resolutions of the same token and failing on
+   * the string. With peak hold off the face must not paint anything the
+   * same face paints with it on. */
+  const holdCases = [
+    ["mono", { key: "out/0", label: "Mono", present: true, db: -30, dbTrue: -30, raw: -24, peak: -24 }],
+    ["stereo", { key: "out/0", label: "Pair", present: true, db: -30, dbTrue: -30, raw: -24, peak: -24,
+      sides: [
+        { key: "out/0", side: "L", present: true, db: -30, dbTrue: -30, raw: -24, peak: -24 },
+        { key: "out/1", side: "R", present: true, db: -32, dbTrue: -32, raw: -26, peak: -26 },
+      ] }],
+  ];
+  const was = api.state.peakHold;
+  const fillsAfterDecay = (speaker, on, tag) => {
+    api.state.peakHold = on;
+    // The hold has to be charged by a loud frame and then left behind by
+    // a quiet one, which is the only moment it is a separate mark.
+    const warm = recorder();
+    api.drawFace(warm.ctx, 0, 0, 260, 120, { ...speaker, key: `${speaker.key}:${tag}` }, 1000, "dorrough");
+    const quiet = { ...speaker, key: `${speaker.key}:${tag}`, db: -50, dbTrue: -50, raw: -48, peak: -48,
+      sides: speaker.sides && speaker.sides.map((o) => ({ ...o, db: -50, dbTrue: -50, raw: -48, peak: -48 })) };
+    const rec = recorder();
+    api.drawFace(rec.ctx, 0, 0, 260, 120, quiet, 1400, "dorrough");
+    return new Set(rec.marks.map((m) => m.fill));
+  };
+  for (const [what, speaker] of holdCases) {
+    for (const orientation of ["horizontal", "vertical"]) {
+      api.meterOpts.orientation = orientation;
+      const tag = `${what}-${orientation}`;
+      const on = fillsAfterDecay(speaker, true, `${tag}-on`);
+      const off = fillsAfterDecay(speaker, false, `${tag}-off`);
+      const extra = [...on].filter((c) => !off.has(c));
+      if (!extra.length) {
+        failures.push(`dorrough ${orientation} ${what}: peak hold draws nothing the same face does not draw with hold off, so the held maximum has no mark of its own`);
+      }
+    }
+  }
+  api.state.peakHold = was;
+  api.meterOpts.orientation = "horizontal";
+}
 
 if (failures.length) {
   console.error("layout check FAILED\n");

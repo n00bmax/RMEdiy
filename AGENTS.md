@@ -816,6 +816,41 @@ to work in VU and broke the moment the units changed - `layout-check` caught
 `-20` overlapping `-18` at four cell sizes. Both the measurement and the
 rank sort are cached per floor.
 
+**A held peak was never drawn on a mono Dorrough, and no check could
+see it.** The two orientations each built their per-lane values by hand
+and drifted: the horizontal one wrote its mono lane as `[{ avg, peak }]`
+and left `hold` out, so `holdAt` came back null and the white marker was
+simply absent. What was on screen was the live peak in its band colour,
+which is indistinguishable from a peak hold that is working and happens
+to sit on the peak - which is how it was reported. `dorroughSides` is
+the one lane builder now, and it takes the values the caller already
+resolved rather than recomputing them, because `dorroughValues` advances
+a hold ballistic keyed per channel and calling it twice in a frame would
+halve the hold time the same way two painters sharing an integrator
+halve a time constant.
+
+The reason no harness caught it is worse than the bug. `layout-check`
+carried **its own** browser stub whose `getPropertyValue` returned `""`
+for every custom property, so `theme()` filled its whole map with the
+`#888` fallback and every colour in every face came out identical. Any
+check of the form "is this mark a different colour from the one beside
+it" was vacuously false. `tools/lib/sandbox.mjs` had the same fault with
+a different constant - one colour for all tokens - and that is exactly
+the second copy the stub was consolidated to prevent. There is now one
+exported `tokenColour` that hashes the property name, both stubs use it,
+and `layout-check` asserts by difference rather than against a colour
+value: with peak hold off the face must not paint anything the same face
+paints with it on, for mono and stereo at both orientations. Verified
+against the restored bug - it names the mono horizontal case.
+
+**The held-peak colour is a setting.** `meterOpts.holdColour` picks a
+theme token (violet, clip red, neon, neon alt, plain) or "band", which
+turns the distinct mark off. One resolver, `holdColour()`, serves the
+digital ladder, the VU and both Dorrough orientations, because a setting
+that moves three faces of four is worse than no setting: the one it
+misses reads as a broken face rather than as an option that did not
+apply.
+
 **The floating dot needs a dark segment under it or it is not floating.**
 A Dorrough's peak element is one LED and the one below it is held off, so
 the dot always reads as separate from the bar. Without that gap the two

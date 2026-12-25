@@ -717,6 +717,21 @@
       &mdash; read <code>source.meter_hz</code> in
       <code>/api/console/stats</code> before blaming these.</p>
     <div class="sheet-grid">
+      <label class="field"><span>Peak hold colour</span>
+        <select id="opt-hold-colour">
+          <option value="peak">Violet</option>
+          <option value="clip">Clip red</option>
+          <option value="neon">Neon</option>
+          <option value="neon2">Neon alt</option>
+          <option value="text">Plain</option>
+          <option value="band">Match the scale</option>
+        </select>
+        <small>What a held peak is drawn in, on every face that draws one.
+          The default sits close to the top of the Dorrough&rsquo;s own ramp,
+          so on a loud channel the held mark can be hard to pick out. Match
+          the scale turns the distinct mark off.</small>
+      </label>
+
       <label class="field"><span>Paint rate</span>
         <select id="opt-paint-fps">
           <option value="60">60 fps</option>

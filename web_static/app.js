@@ -41,6 +41,14 @@ const meterOpts = {
    * faces are on screen. On a board with a few hundred of them, halving
    * the paint rate halves the work and the bars still read as moving. */
   paintFps: 60,
+  /* What colour a held peak is drawn in. It is its own setting because
+   * the default sits close to the top of the Dorrough's own band ramp,
+   * and on a face whose live peak is already near the top the held mark
+   * can be hard to pick out from the segments around it. Every value is
+   * a theme token, so both themes stay in step and nothing here hard
+   * codes a colour. "band" turns the distinct mark off and draws the
+   * held peak in whatever colour that part of the scale already uses. */
+  holdColour: "peak",
   reference: -18,            // 0 VU alignment in dBFS: -14, -18 (EBU), -20 (SMPTE)
   holdMs: PEAK_HOLD_MS_DEFAULT,
   columns: 0,                // 0 = fit to width
@@ -5425,7 +5433,7 @@ function paintSurroundScope(now, levels, target) {
       ctx.beginPath();
       radialOutline(ctx, cx, cy, peaks);
       ctx.closePath();
-      ctx.strokeStyle = t["--meter-peak"];
+      ctx.strokeStyle = holdColour(t) || t["--meter-high"];
       ctx.globalAlpha = 0.55;
       ctx.lineWidth = 1;
       ctx.stroke();
@@ -5759,6 +5767,49 @@ function dorroughPeak(key, value, now) {
  * so the face belongs to the rest of the console; what is copied is the
  * structure - where the bands change, and that the reference marks are a
  * hard break in the middle rather than a step in a gradient. */
+/* The colour a held peak is drawn in, for every face that draws one.
+ *
+ * One resolver so the digital ladder, the VU and both Dorrough
+ * orientations cannot disagree - a setting that moves three of the four
+ * is worse than no setting, because the one it misses looks like the
+ * face is broken rather than like the option did not apply. Returns null
+ * for "band", meaning draw the held peak in the colour that part of the
+ * scale already uses. */
+const HOLD_COLOURS = {
+  peak: "--meter-peak",
+  clip: "--meter-clip",
+  neon: "--neon",
+  neon2: "--neon-2",
+  text: "--text",
+};
+function holdColour(t) {
+  const token = HOLD_COLOURS[meterOpts.holdColour];
+  if (!token) return null;
+  return (t && t[token]) || cssVar(token, "#b388ff");
+}
+
+/* The per-lane values a Dorrough face draws: one entry for a mono
+ * channel, one per side for a stereo pair.
+ *
+ * It exists because the two faces each built this by hand and drifted.
+ * The horizontal one wrote its mono lane as `[{ avg, peak }]` and left
+ * `hold` out, so `holdAt` came back null and the held maximum was never
+ * drawn - on a mono channel the white marker simply did not appear, and
+ * what was on screen was the live peak in its band colour, which is
+ * indistinguishable from a peak hold that is working and happens to sit
+ * on the peak. The vertical face had it. Nothing threw, and no harness
+ * compares one face against the other.
+ *
+ * `own` is the value the caller already resolved for its readout, passed
+ * in rather than recomputed: dorroughValues advances a hold ballistic
+ * keyed per channel, so calling it twice in a frame would halve the hold
+ * time the same way two painters sharing an integrator halve a time
+ * constant. */
+function dorroughSides(speaker, now, own) {
+  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
+  return sides ? sides.map((side) => dorroughValues(side, now)) : [own];
+}
+
 /* The dark segment that keeps the dot off the bar.
  *
  * A Dorrough's floating element is one LED, and the one below it is held
@@ -5952,7 +6003,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   // scale, which is how a pair reads on the hardware too.
   const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
   const lanes = barLanes(barX, barW, sides ? sides.length : 1);
-  const perSide = sides ? sides.map((side) => dorroughValues(side, now)) : [{ lo, avg, peak, hold }];
+  const perSide = dorroughSides(speaker, now, { lo, avg, peak, hold });
   perSide.forEach((v, si) => {
     const { start: lx, extent: lw } = lanes[si];
     const sTop = Math.floor(v.avg);
@@ -5966,10 +6017,11 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
       const brightest = lit && (db === sTop || isDot);
       const marker = isHold && !lit && !isDot;
       const gapped = !isDot && !isHold && dorroughGap(db, sTop, sDot, sHold);
-      ctx.fillStyle = marker ? t["--meter-peak"] : dorroughColour(db);
+      const held = marker ? holdColour(t) : null;
+      ctx.fillStyle = held || dorroughColour(db);
       ctx.globalAlpha = gapped
         ? dorroughAlpha(db, false, false)
-        : (marker ? 0.9 : dorroughAlpha(db, lit, brightest || isDot));
+        : (held ? 0.9 : dorroughAlpha(db, lit, brightest || isDot));
       ctx.fillRect(lx, bottom - (i + 1) * segH, lw, Math.max(1, segH - gap));
     }
   });
@@ -6064,7 +6116,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   // Stereo stacks L over R against the one printed scale.
   const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
   const lanes = barLanes(barY, barH, sides ? sides.length : 1, 1);
-  const perSide = sides ? sides.map((side) => dorroughValues(side, now)) : [{ avg, peak }];
+  const perSide = dorroughSides(speaker, now, { lo, avg, peak, hold });
   perSide.forEach((v, si) => {
     const { start: ly, extent: lh } = lanes[si];
     const topLit = Math.floor(v.avg);
@@ -6081,10 +6133,11 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
       const brightest = lit && (db === topLit || isDot);
       const marker = isHold && !lit && !isDot;
       const gapped = !isDot && !isHold && dorroughGap(db, topLit, dotAt, holdAt);
-      ctx.fillStyle = marker ? t["--meter-peak"] : dorroughColour(db);
+      const held = marker ? holdColour(t) : null;
+      ctx.fillStyle = held || dorroughColour(db);
       ctx.globalAlpha = gapped
         ? dorroughAlpha(db, false, false)
-        : (marker ? 0.9 : dorroughAlpha(db, lit, brightest || isDot));
+        : (held ? 0.9 : dorroughAlpha(db, lit, brightest || isDot));
       ctx.fillRect(left + i * segW, ly, Math.max(1, segW - gap), lh);
     }
   });
@@ -6280,7 +6333,7 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
       const peak = peakFor(`sur:${side.key}`, side.db, now);
       if (peak > MIN_DB) {
         const px = barX + (meterPercent(peak, floor) / 100) * barW;
-        ctx.fillStyle = t["--meter-peak"];
+        ctx.fillStyle = holdColour(t) || t["--meter-high"];
         ctx.fillRect(px - 1, ly, 2, lh);
       }
     }
@@ -6329,7 +6382,7 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
       const peak = peakFor(`sur:${side.key}`, side.db, now);
       if (peak > MIN_DB) {
         const py = by + bh - (meterPercent(peak, floor) / 100) * bh;
-        ctx.fillStyle = cssVar("--meter-peak", "#ffffff");
+        ctx.fillStyle = holdColour(null) || cssVar("--meter-high", "#ffffff");
         ctx.fillRect(lx, py - 1, lw, 2);
       }
     }
@@ -10177,6 +10230,8 @@ function wire() {
     if (hold) hold.value = String(meterOpts.activeHold ?? 8);
     const pf = $("#opt-paint-fps");
     if (pf) pf.value = String(meterOpts.paintFps ?? 60);
+    const hc = $("#opt-hold-colour");
+    if (hc) hc.value = String(meterOpts.holdColour ?? "peak");
     check("#opt-auto-scale", meterOpts.autoScale);
     check("#opt-peak-hold", state.peakHold);
     check("#opt-readout", meterOpts.readout);
@@ -10267,6 +10322,10 @@ function wire() {
       signalCache.signature = "";
       applyMeterOpts({ rebuild: false });
     });
+    bindSelect("#opt-hold-colour", (v) => {
+      meterOpts.holdColour = String(v || "peak");
+      applyMeterOpts({ rebuild: false });
+    });
     bindSelect("#opt-paint-fps", (v) => {
       meterOpts.paintFps = Math.max(1, Number(v) || 60);
       applyMeterOpts({ rebuild: false });
@@ -10355,7 +10414,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,

@@ -1,3 +1,9 @@
+export function tokenColour(name) {
+  let h = 0;
+  for (const ch of String(name)) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+  return `#${(h & 0xffffff).toString(16).padStart(6, "0")}`;
+}
+
 /* The browser stub every console harness runs app.js inside.
  *
  * settings-check built this and it was 200 lines of it; rig-check then
@@ -209,7 +215,16 @@ const sandbox = {
   clearTimeout() {}, setInterval: () => 0, clearInterval() {},
   fetch: async () => ({ ok: true, status: 200, text: async () => "{}" }),
   WebSocket: class { constructor() { this.readyState = 0; } addEventListener() {} close() {} send() {} },
-  getComputedStyle: () => ({ getPropertyValue: () => "#00e5ff" }),
+  /* A distinct colour per token, not one colour for all of them.
+   *
+   * This returned "#00e5ff" for every custom property, which made every
+   * colour-dependent assertion in every harness vacuously true: a face
+   * that painted its held peak in the same colour as the segment beside
+   * it was indistinguishable from one that painted it correctly, because
+   * both came back as the same string. Hashing the name keeps it
+   * deterministic while making two different tokens two different
+   * colours, which is the only property such a check needs. */
+  getComputedStyle: () => ({ getPropertyValue: tokenColour }),
 };
 sandbox.globalThis = sandbox;
 sandbox.window.document = documentStub;
