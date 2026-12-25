@@ -76,7 +76,7 @@ func RestartSysExListener() error {
 }
 
 func listenOn(in drivers.In) error {
-	stop, err := midi.ListenTo(in, sysExHandler, midi.UseSysEx())
+	stop, err := midi.ListenTo(in, sysExHandler, midi.UseSysEx(), midi.SysExBufferSize(sysExBuffer))
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", in.String(), err)
 	}

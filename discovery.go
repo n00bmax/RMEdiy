@@ -303,7 +303,7 @@ func probeADI(inPort, outPort int) (DeviceID, bool) {
 		case answer <- id:
 		default:
 		}
-	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: 1024})
+	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
 	if err != nil {
 		klog.V(3).Infof("discovery: cannot listen on MIDI in %d: %v", inPort, err)
 		return 0, false

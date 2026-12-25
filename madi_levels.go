@@ -282,7 +282,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		madiLevels[fmt.Sprintf("%d/%d", model, device)] = reading
 		madiLevelMu.Unlock()
 		hub.Invalidate(topicMeters)
-	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: 512})
+	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
 	if err != nil {
 		klog.Warningf("MADI poll: cannot listen on %s: %v", port.PortName, err)
 		return true

@@ -33,6 +33,20 @@ const (
 	rmeStatusRequest  = 0x10
 	rmeValueResponse  = 0x30
 	rmeMinReplyLength = 8
+
+	// sysExBuffer sizes every MIDI listener, MADI and ADI-2 alike. gomidi writes
+	// SysEx into a fixed buffer with no bounds check, so a message one byte
+	// longer than it panics inside the MIDI callback thread - where nothing
+	// of ours runs yet and nothing can recover - and takes the whole server
+	// down. The level poller had 512, enough while one unit answered; the
+	// rescan that found the second converter brought a status dump past it
+	// and the process died with "index out of range [512] with length 512".
+	// A Premium Line parameter dump is two bytes per parameter, so 8 KiB is
+	// an order of magnitude past any of them, for 8 KiB of memory. The ADI-2
+	// listener used gomidi's unstated 1024 default and the discovery probe
+	// 1024 by hand; neither has overflowed, but a port can carry another
+	// unit's traffic, so every listener gets the same room.
+	sysExBuffer = 8192
 )
 
 // madiModels maps the documented model ids to names. The ids RME publish are
@@ -230,7 +244,7 @@ func ListenMADI(seconds int) MADIScan {
 			mu.Lock()
 			seen = append(seen, device)
 			mu.Unlock()
-		}, drivers.ListenConfig{SysEx: true, SysExBufferSize: 2048})
+		}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
 		if err != nil {
 			_ = port.Close()
 			continue
@@ -372,7 +386,7 @@ func probeMADIPort(inPort, outPort int, portName string, full bool) ([]MADIDevic
 		mu.Lock()
 		found[fmt.Sprintf("%d/%d", device.ModelID, device.DeviceID)] = device
 		mu.Unlock()
-	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: 2048})
+	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
 	if err != nil {
 		return nil, fmt.Errorf("cannot listen: %w", err)
 	}
