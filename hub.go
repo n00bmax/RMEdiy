@@ -41,6 +41,12 @@ type HubClientInfo struct {
 	Addr    string `json:"addr"`
 	Browser bool   `json:"browser"`
 	AgeSec  int    `json:"age_s"`
+	// Per socket, because the hub-wide figure cannot say *who* is losing
+	// frames: Home Assistant on the far side of the network and a browser on
+	// this machine add into one number, and a page that stutters looks the
+	// same as one that is fine beside a slow integration.
+	Sent    uint64 `json:"frames_sent"`
+	Dropped uint64 `json:"frames_dropped"`
 }
 
 // HubStats is what the hub will admit to.
@@ -76,6 +82,7 @@ func (h *Hub) Stats() HubStats {
 		out.Detail = append(out.Detail, HubClientInfo{
 			Agent: c.agent, Addr: c.addr, Browser: browser,
 			AgeSec: int(now.Sub(c.since).Seconds()),
+			Sent:   c.sent, Dropped: c.dropped,
 		})
 	}
 	return out
@@ -94,6 +101,10 @@ type hubClient struct {
 	agent string
 	addr  string
 	since time.Time
+
+	// Guarded by hub.mu, like the hub-wide counters beside them.
+	sent    uint64
+	dropped uint64
 }
 
 type hubMessage struct {
@@ -289,10 +300,12 @@ func (h *Hub) broadcast(topic string, payload interface{}) {
 		select {
 		case client.sendCh <- data:
 			h.sent++
+			client.sent++
 		default:
 			// A client that cannot keep up loses this frame rather than
 			// stalling the mixer; meters are sent again on the next tick.
 			h.dropped++
+			client.dropped++
 			klog.V(4).Infof("dropping %s frame for a slow websocket client", topic)
 		}
 	}
