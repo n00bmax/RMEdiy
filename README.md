@@ -1,10 +1,14 @@
 # RMEdiy
 
-Remote control for RME ADI-2 series DACs and for any RME interface that TotalMix FX drives.
+Remote control and metering for an RME rig: ADI-2 series DACs, any interface
+TotalMix FX drives, and Premium Line MADI converters such as the ADI-6432 and
+ADI-8 QS. One server, one web console, one Home Assistant integration.
 
 The ADI-2 side speaks MIDI SysEx, using RME's own [MIDI table](./static/MIDITable_ADI-2_230930.ods).
 The TotalMix side speaks OSC, so a Fireface, Babyface, Digiface or UFX is controlled through
-the same server, the same web console and the same Home Assistant integration.
+the same server. MADI converters are reached over the MIDI that RME carries
+inside the MADI stream itself, so a unit at the far end of a fibre shows up
+with no extra cable.
 
 It started as an attempt to emulate the ADI-2 Remote app in a terminal.
 __RMEdiator__, aka __RME MIDI mediator__, adds the network layer: a REST API, a
@@ -20,8 +24,15 @@ exercised end to end against real hardware: an ADI-2 Pro and a Fireface UFX+.
 ![The RMEdiy console](./docs/img/console-overview.png)
 
 The device rail across the top is every piece of hardware RMEdiy has found: an
-ADI-2 Pro over MIDI, a Fireface UFX+ over OSC, and an ADI-6432 reached over
-MIDI embedded in the MADI stream.
+ADI-2 Pro over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432
+reached over MIDI embedded in the MADI stream.
+
+![The Rig page](./docs/img/console-rig.png)
+
+**The Rig page** draws every unit front and back from its own photograph, with
+the front-panel lamps and the display driven by what the device reports rather
+than by whatever RME's press shot had lit. Show connections marks the sockets
+RMEdiy has a reading for; click one to see what comes out of it.
 
 ### More of the console
 
@@ -44,10 +55,14 @@ of its travel counts as closed.
 ![A submix selected](./docs/img/console-submix.png)
 
 **Three meter faces**, each with its own ballistics and all of them driven by
-the same settings for floor, 0 VU reference and peak hold. Digital ladders,
-true VU with the authentic 300 ms integration, and a Dorrough showing average
+the same settings for floor and peak hold. Digital ladders, a moving-coil
+needle with the authentic 300 ms integration, and a Dorrough showing average
 and peak together — the gap between the two being the entire point of that
-display.
+display. Every face reads in dBFS, so a channel at -12 says -12 on all three;
+nothing is converted to VU behind your back. An ADI-8 QS channel is always
+drawn as the converter's own eight-segment ladder, because the unit reports a
+band rather than a level and any other face would invent a number it never
+sent.
 
 ![VU meters](./docs/img/console-meters-vu.png)
 
@@ -123,6 +138,54 @@ and not -145.
 - **Can be locked down.** A shared key for machine clients, optional gating of
   reads, and OIDC against a provider like Authelia if you want real logins.
   Leaving it open is also a supported choice.
+
+## Additional features
+
+The things that are easy to miss, because each one lives on its own page or
+only shows up when you need it.
+
+- **MADI converters with no extra cabling.** RME embed MIDI in the MADI
+  stream, so an ADI-6432 or ADI-8 QS on the far end of a fibre answers on one
+  of the interface's MIDI ports. RMEdiy finds them at startup, rescans every
+  five minutes so a unit powered on later turns up by itself, and keeps a
+  known unit on screen while another program has the port, rather than
+  reporting it gone.
+- **The ADI-8 QS's own meter.** Its levels arrive as eight bands plus limiter
+  gain reduction, and they are drawn that way, as the front panel's ladder
+  with its limiter lamps, with the band printed as a range ("-12 to -6 dBFS")
+  rather than turned into a number the unit never sent.
+- **A Rig page built from the hardware's photographs.** Front and rear panels
+  for every unit, with real lamp states, the real display, and the sockets
+  RMEdiy can read marked and clickable.
+- **Dashboards you can embed.** Any number of named layouts, dragged about on
+  a grid, each card with its own meter face and its own list of channels.
+  Copy embed link gives a URL that a Home Assistant Webpage card or a spare
+  tablet can show full screen at 60 fps.
+- **Surround metering that knows its speakers.** A polar scope that cannot
+  knot, a per-speaker meter grid, an LFE display trim, and a patch sheet for
+  which output is which speaker. On the dash each surround card can have its
+  own layout and speakers, so one scope can watch the inputs and another the
+  outputs; a speaker you leave unset follows the Surround page.
+- **Meter settings per browser.** Floor, orientation, columns, peak hold,
+  paint rate, smoothing per face and all five ballistics constants, with Fast,
+  Standard and Slow presets. Two people watching the same desk can each have it their way.
+- **ADI-2 meter colour that follows your lighting.** From a region of the
+  screen, or from SignalRGB through a device plugin the console installs for
+  you, finding SignalRGB's plugin folder from its own log.
+- **Survives a sleeping host.** TotalMix going quiet is shown as offline
+  rather than as stale faders, the ADI-2's MIDI ports are reopened when the
+  host wakes, and channel names and the control mirror persist across a
+  restart.
+- **Self-updating console.** Every frame carries the build it came from, so an
+  open page notices a new server and reloads itself instead of running stale
+  code.
+- **Diagnostics you can read off an endpoint.** An OSC log that tags each
+  inbound address with what RMEdiy made of it (`/api/totalmix/osc/log`), and
+  per-page paint timings, per-socket frame counts and browser errors reported
+  back to the server (`/api/console/stats`, `/api/console/errors`).
+- **Runs where you want it.** A logon app on Windows (`tools/install.ps1`), a
+  launchd or systemd service elsewhere, or `-headless` on a Linux box or a Pi
+  that stays awake. Releases are built on CI for Linux, macOS and Windows.
 
 ## Usage
 
@@ -284,6 +347,8 @@ through banks and only meters the visible one.
   entity states.
 - **Device** — the device rail, discovery and per-device state: control room,
   monitoring assignments, groups, reverb and echo, snapshots and DURec.
+- **Rig** — every unit front and back, with real lamp and display state, the
+  sockets RMEdiy has readings for, and server throughput.
 - **Setup** — edit `config.yaml`, pick MIDI ports by name, re-run detection.
 
 State arrives over one websocket; control goes back over the REST API.

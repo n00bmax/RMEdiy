@@ -41,6 +41,12 @@ const meterOpts = {
    * faces are on screen. On a board with a few hundred of them, halving
    * the paint rate halves the work and the bars still read as moving. */
   paintFps: 60,
+  // Jitter buffer per face, ms; 0 draws each reading on arrival. The digital
+  // face is otherwise near-instant, so the delay is most of its lag and it
+  // gets the shortest; the VU and Dorrough are slow by design and hide it.
+  delayDigital: 60,
+  delayAnalogue: 100,
+  delayDorrough: 100,
   /* What colour a held peak is drawn in. It is its own setting because
    * the default sits close to the top of the Dorrough's own band ramp,
    * and on a face whose live peak is already near the top the held mark
@@ -71,6 +77,12 @@ const meterOpts = {
   /* layout -> { speakerId: "bus/index" }. Empty means derive positionally
      from First channel, which is what every version before this did. */
   surroundPatch: {},
+  /* The Surround page's own layout, bus and first channel. They lived only
+   * in memory, so every reload - and the console reloads itself after every
+   * rebuild - put a page set to 7.1 back on 5.1. */
+  surroundLayout: "5.1",
+  surroundBus: "out",
+  surroundBase: 0,
   lfeTrim: 10,               // dB added to the LFE before it is displayed
   foldedRows: [],            // mixer rows collapsed to their header
 
@@ -116,6 +128,18 @@ function loadMeterOpts() {
       }
     }
   }
+}
+
+/* Put the saved Surround page settings back into the page state and onto the
+ * three selects, which otherwise carry the markup's 5.1 / Output / 0. */
+function restoreSurroundPage() {
+  if (SURROUND_LAYOUTS[meterOpts.surroundLayout]) surroundState.layout = meterOpts.surroundLayout;
+  if (["in", "pb", "out"].includes(meterOpts.surroundBus)) surroundState.bus = meterOpts.surroundBus;
+  surroundState.base = Math.max(0, Number(meterOpts.surroundBase) || 0);
+  const set = (id, v) => { const el = $(id); if (el) el.value = String(v); };
+  set("#surround-layout", surroundState.layout);
+  set("#surround-bus", surroundState.bus);
+  set("#surround-base", surroundState.base);
 }
 
 function saveMeterOpts() {
@@ -405,8 +429,28 @@ let lastFrameAt = 0;
  * two or three frames instead of landing in one.
  *
  * Both edges are time-based, so the shape is the same at any frame rate. */
+/* Each integrator steps a key at most once per frame.
+ *
+ * The step is the time since the last *frame*, not since this key was last
+ * advanced, so a second call for the same key in the same frame applied the
+ * whole step again: twice the attack, twice the release, twice the
+ * integration. Nothing has to be wrong for that to happen - a meter wall
+ * and a surround card showing the same channel do it, and so do two
+ * surround cards with overlapping speakers. The meter then responds at a
+ * speed that depends on how many cards happen to show it. A repeat call in
+ * the same frame now returns the value the first one produced. */
+const steppedAt = new Map();
+
+function steppedThisFrame(tag, key, now) {
+  const k = tag + key;
+  if (steppedAt.get(k) === now) return true;
+  steppedAt.set(k, now);
+  return false;
+}
+
 function ballistic(key, target, now) {
   if (target === undefined || target === null) return null;
+  if (steppedThisFrame("p|", key, now) && displayedLevels.has(key)) return displayedLevels.get(key);
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const previous = displayedLevels.get(key);
   if (previous === undefined || dt <= 0) {
@@ -426,11 +470,83 @@ function ballistic(key, target, now) {
   return value;
 }
 
-function meterValues(key) {
-  const l = state.meters[`${key}L`];
-  const r = state.meters[`${key}R`];
+/* A jitter buffer for the level stream.
+ *
+ * TotalMix sends about 20 Hz per channel, but not evenly: measured on the
+ * live UFX+, the median gap is 42 ms and one in ten is 83 ms or more, up to
+ * 160 ms - a missed beat or two roughly once a second. Drawn on arrival, a
+ * missed beat is the bar standing still and then jumping, which is the
+ * stutter, and no paint rate or ballistic can hide it because the reading
+ * simply is not there yet. The page was fine throughout: 59 fps, 5 ms paint.
+ *
+ * So each reading is kept with the time it arrived, and the faces are drawn
+ * a face's delay (delayFor) in the past, on the straight line between the two real
+ * readings either side. Every reading the device sent is still drawn,
+ * exactly, just later; nothing beyond the line between two of them is
+ * invented. A gap longer than the delay still holds, because there is
+ * nothing to draw towards. */
+const meterHist = new Map();     // key -> { t: [], v: [] }, oldest first
+const METER_HIST_LEN = 8;
+
+function delayFor(face) {
+  const ms = face === "analogue" ? meterOpts.delayAnalogue
+    : face === "dorrough" ? meterOpts.delayDorrough
+    : meterOpts.delayDigital;
+  return Number(ms) > 0 ? Number(ms) : 0;
+}
+
+function noteMeterArrivals(data, t) {
+  if (!(delayFor("digital") || delayFor("analogue") || delayFor("dorrough"))) {
+    if (meterHist.size) meterHist.clear();
+    return;
+  }
+  for (const key in data) {
+    const v = data[key];
+    if (typeof v !== "number" || key.startsWith("madi/")) continue;
+    let h = meterHist.get(key);
+    if (!h) { h = { t: [], v: [] }; meterHist.set(key, h); }
+    const n = h.t.length;
+    // The snapshot repeats a channel nothing new arrived for.
+    if (n && h.v[n - 1] === v) continue;
+    // A long pause was a level holding, not a slow ramp towards the next one.
+    if (n && t - h.t[n - 1] > 250) { h.t.push(t - 50); h.v.push(h.v[n - 1]); }
+    h.t.push(t);
+    h.v.push(v);
+    if (h.t.length > METER_HIST_LEN) {
+      h.t.splice(0, h.t.length - METER_HIST_LEN);
+      h.v.splice(0, h.v.length - METER_HIST_LEN);
+    }
+  }
+  for (const key of meterHist.keys()) if (!(key in data)) meterHist.delete(key);
+}
+
+function meterLevel(key, face = "digital") {
+  const latest = state.meters[key];
+  const delay = delayFor(face);
+  const h = meterHist.get(key);
+  if (latest === undefined || !h || !(delay > 0)) return latest;
+  // A converter's meter is not TotalMix's stream: the ADI-8 QS reports one
+  // of eight bands, and a line between two band edges crosses bands the
+  // unit never reported. Its readings are drawn as they come.
+  const at = performance.now() - delay;
+  const ts = h.t, vs = h.v, n = ts.length;
+  if (at >= ts[n - 1]) return vs[n - 1];
+  if (at <= ts[0]) return vs[0];
+  for (let i = n - 1; i > 0; i -= 1) {
+    if (ts[i - 1] > at) continue;
+    const a = vs[i - 1], b = vs[i];
+    // A silent channel reads -Infinity; there is no line to that.
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return a;
+    return a + (b - a) * ((at - ts[i - 1]) / (ts[i] - ts[i - 1]));
+  }
+  return vs[0];
+}
+
+function meterValues(key, face = "digital") {
+  const l = meterLevel(`${key}L`, face);
+  const r = meterLevel(`${key}R`, face);
   if (l !== undefined || r !== undefined) return [l ?? MIN_DB, r ?? MIN_DB];
-  const mono = state.meters[key];
+  const mono = meterLevel(key, face);
   return mono === undefined ? [] : [mono];
 }
 
@@ -567,7 +683,7 @@ function checkBuild(serverVersion) {
   let tried = null;
   try { tried = sessionStorage.getItem(BUILD_KEY); } catch { /* private mode */ }
   if (tried === serverVersion) {
-    notify(`Still on ${assetVersion}; server has ${serverVersion}. Hard-reload (ctrl-shift-R).`, "error");
+    notify("This page is older than the server and did not update itself. Press ctrl-shift-R to reload it.", "error");
     return;
   }
   try { sessionStorage.setItem(BUILD_KEY, serverVersion); } catch { /* private mode */ }
@@ -637,6 +753,7 @@ function handleFrame(frame) {
       state.meters = frame.data || {};
       state.frames += 1;
       state.lastMeterAt = performance.now();
+      noteMeterArrivals(state.meters, state.lastMeterAt);
       perf.meterFrames += 1;
       state.dirty.strips = true;
       state.dirty.bridge = true;
@@ -741,7 +858,7 @@ const METER_SOURCES = {
       : "No meters chosen yet - open Options."),
   },
   live: {
-    name: "Signal wall (whatever is live)",
+    name: "Signal wall (active channels)",
     opts: ["bus", "face"],
     w: 12, h: 7,
     cells: (o, now) => signalCells(signalChannels(now, o.bus)),
@@ -767,11 +884,16 @@ const METER_SOURCES = {
   },
   surround: {
     name: "Surround meters",
-    opts: ["face"],
+    opts: ["surround", "face"],
     w: 4, h: 7,
     // Already resolved speakers rather than channels, so this source hands
     // its levels to the surround painter instead of the generic wall.
-    painter: (now, canvas) => paintSurroundMeters(now, surroundResolved(now), canvas),
+    // "Follow the page" is the surround page's face, which is what this
+    // card showed before it had a choice of its own.
+    painter: (now, canvas, o = {}) => {
+      const face = o.face || surroundState.style;
+      paintSurroundMeters(now, surroundResolved(now, face, dashSurroundCfg(o)), canvas, face);
+    },
     cells: () => [],
     empty: () => "No surround layout.",
   },
@@ -824,15 +946,20 @@ const ELEMENTS = {
     meterElement("faces", "surround"),
   ]),
   scope: {
-    name: "Surround scope", w: 4, h: 9, square: true, opts: [],
-    paint: (now, canvas) => paintSurroundScope(now, surroundResolved(now), canvas),
+    name: "Surround scope", w: 4, h: 9, square: true, opts: ["surround"],
+    paint: (now, canvas, o = {}) =>
+      paintSurroundScope(now, surroundResolved(now, surroundState.style, dashSurroundCfg(o)), canvas),
   },
   // The same rows the surround page draws, from the same function. This is
   // what an element being an element is supposed to mean: it was DOM bound
   // to one id, so it could only live on that page.
   balance: {
-    name: "Channel difference", w: 4, h: 5, opts: [],
-    paint: (now, canvas) => paintBalance(now, surroundResolved(now), canvas),
+    name: "Channel difference", w: 4, h: 5, opts: ["surround"],
+    paint: (now, canvas, o = {}) => {
+      const cfg = dashSurroundCfg(o);
+      paintBalance(now, surroundResolved(now, surroundState.style, cfg), canvas,
+        cfg ? cfg.layout : surroundState.layout);
+    },
   },
   eq: {
     name: "EQ curve", w: 6, h: 6, opts: ["chan"],
@@ -1296,13 +1423,35 @@ let dashSurroundLevels = [];
  * already warns about for the three painters. Cached on the frame stamp so
  * any number of callers get one integration step.
  */
-function surroundResolved(now) {
-  if (now !== dashSurroundAt) {
-    dashSurroundLevels = surroundLevels(now).map((sp) =>
-      resolveLevel(sp, now, surroundState.style));
-    dashSurroundAt = now;
+/* Cached per face as well as per frame. A dash card can pick a face other
+ * than the surround page's, and the faces integrate differently - a VU on
+ * its own vu: keys, a Dorrough on avg: and dpk: - so a card asking for one
+ * face cannot be handed levels resolved for another. It used to be: this
+ * always resolved for surroundState.style and the painter drew that style
+ * too, so every face but "Follow the page" was ignored without a word.
+ * Each face's ballistics are keyed apart, so resolving two in one frame
+ * advances nothing twice. */
+const surroundByFace = new Map();
+
+function surroundResolved(now, style = surroundState.style, cfg = null) {
+  if (!cfg && style === surroundState.style) {
+    if (now !== dashSurroundAt) {
+      dashSurroundLevels = surroundLevels(now, surroundState, style).map((sp) => resolveLevel(sp, now, style));
+      dashSurroundAt = now;
+    }
+    return dashSurroundLevels;
   }
-  return dashSurroundLevels;
+  const sig = `${style}|${cfg ? cfg.sig : "page"}`;
+  const hit = surroundByFace.get(sig);
+  if (hit && hit.at === now) return hit.levels;
+  const levels = surroundLevels(now, cfg || surroundState, style).map((sp) => resolveLevel(sp, now, style));
+  // Every edit to a card's speakers is a new signature; keep only what is
+  // being drawn, or the map grows for as long as somebody edits cards.
+  if (surroundByFace.size > 32) {
+    for (const [k, v] of surroundByFace) if (v.at !== now) surroundByFace.delete(k);
+  }
+  surroundByFace.set(sig, { at: now, levels });
+  return levels;
 }
 
 // The name the dash element registry has always used.
@@ -1370,7 +1519,7 @@ const DASH_FACES = [["", "Follow the page"], ["digital", "Digital"],
  * nobody reads the mismatch, which is why the legacy spellings are mapped
  * rather than dropped: boards saved with them still work.
  */
-const DASH_BUSES = [["active", "Whatever is live"], ["all", "Everything"],
+const DASH_BUSES = [["active", "Active channels"], ["all", "Everything"],
   ["in", "Hardware in"], ["pb", "Software playback"], ["out", "Hardware out"]];
 
 const DASH_BUS_ALIASES = { input: "in", playback: "pb", output: "out" };
@@ -1396,8 +1545,47 @@ function buildDashPalette() {
 let optsIndex = -1;
 let chanOrder = [];   // the picker's display order, frozen while it is open
 
+/* A surround card's own speakers. `lay` is its layout and `spk` its
+ * assignments, "L:out/0,R:out/1"; both are optional, and whatever is left
+ * unset does exactly what the Surround page does. So a new card is the page,
+ * and a second card can be an input scope by choosing different channels
+ * for the same speakers. Null means nothing is set: draw the page's own. */
+function dashSurroundCfg(o = {}) {
+  if (!o.lay && !o.spk) return null;
+  const layout = SURROUND_LAYOUTS[o.lay] ? o.lay : surroundState.layout;
+  const patch = {};
+  for (const pair of String(o.spk || "").split(",")) {
+    const at = pair.indexOf(":");
+    if (at > 0) patch[pair.slice(0, at)] = pair.slice(at + 1);
+  }
+  return { layout, patch, sig: `${layout}|${o.spk || ""}` };
+}
+
+function surroundCardField(o) {
+  const cfg = dashSurroundCfg(o) || { layout: surroundState.layout, patch: {} };
+  const layouts = Object.keys(SURROUND_LAYOUTS);
+  const list = allChannels();
+  const nameOf = (key) => state.channelsByKey.get(key)?.name || key;
+  let html = `<label class="field"><span>Layout</span><select data-dopt="lay">` +
+    `<option value="">Follow the page (${esc(surroundState.layout)})</option>` +
+    layouts.map((l) => `<option value="${l}"${o.lay === l ? " selected" : ""}>${esc(l)}</option>`).join("") +
+    `</select></label>`;
+  html += `<p class="hint">Each speaker follows the Surround page unless you choose its channel here.</p>`;
+  surroundSpeakers(cfg).forEach((speaker, i) => {
+    const own = cfg.patch[speaker.id] || "";
+    const fallback = surroundKeyFor(speaker, i, { layout: cfg.layout });
+    html += `<label class="field"><span>${esc(speaker.label)}</span><select data-dspk="${esc(speaker.id)}">` +
+      `<option value="">As the page: ${esc(nameOf(fallback))}</option>` +
+      list.map((c) => `<option value="${esc(c.key)}"${own === c.key ? " selected" : ""}>` +
+        `${esc(c.name || c.key)}</option>`).join("") +
+      `</select></label>`;
+  });
+  return html;
+}
+
 function dashOptField(kind, item) {
   const o = item.o;
+  if (kind === "surround") return surroundCardField(o);
   if (kind === "face") {
     return `<label class="field"><span>Meter face</span><select data-dopt="face">` +
       DASH_FACES.map(([v, n]) =>
@@ -1533,6 +1721,12 @@ function readCardOptions() {
     if (key === "cols") item.o.cols = Number(value) || 0;
     else if (value === "") delete item.o[key];
     else item.o[key] = value;
+  }
+  const speakers = $$("#dash-card-body [data-dspk]");
+  if (speakers.length) {
+    const spk = speakers.filter((el) => el.value).map((el) => `${el.dataset.dspk}:${el.value}`);
+    if (spk.length) item.o.spk = spk.join(",");
+    else delete item.o.spk;
   }
   const picked = $$("#dash-card-body [data-dchan]");
   if (picked.length) {
@@ -1709,6 +1903,8 @@ function wireDash() {
     // Re-rendering the body would lose the caret, so only a channel tick
     // rewrites it - and that is wanted, because the numbering has moved.
     if (event.target.dataset.dchan !== undefined) openCardOptions(optsIndex);
+    // A new layout has different speakers, so their rows have to be redrawn.
+    if (event.target.dataset.dopt === "lay") openCardOptions(optsIndex);
   });
   cardSheet?.addEventListener("input", (event) => {
     const filter = event.target.id === "dash-chan-filter" ? event.target.value.toLowerCase() : null;
@@ -1799,7 +1995,7 @@ function renderDeviceRail(adi, tm, server) {
     name: `:${server.port ?? ""}`,
     state: state.identity?.role || (server.auth ? "keyed" : "open"),
     level: state.canWrite ? "good" : "warn",
-    detail: `${server.clients ?? 0} live client(s) // meters ${sync?.enabled ? "syncing" : tmFps()}`,
+    detail: `${server.clients ?? 0} client(s) connected // meters ${sync?.enabled ? "syncing" : tmFps()}`,
   }));
 
   $("#device-rail").innerHTML = cards.join("");
@@ -2506,7 +2702,7 @@ function totalmixBlocks(device) {
     devField("Listen", `:${extra.listen_port || ""}`),
     devField("Parse errors", String(extra.parse_errors ?? 0),
       extra.parse_errors ? "bad" : "idle"),
-    devField("Cached", extra.restored ? "yes" : "live", extra.restored ? "idle" : "good"),
+    devField("Cached", extra.restored ? "yes" : "no", extra.restored ? "idle" : "good"),
   ].join(""))];
 
   blocks.push(devBlock("Signal", [
@@ -2626,6 +2822,10 @@ function madiChannelsFromMeters() {
     const parts = key.split("/");          // madi/<model>/<device>/<ad|da>/<n>
     if (parts.length !== 5) continue;
     const [, model, device, side, n] = parts;
+    // gr/<n> is an A/D channel's limiter gain reduction, published beside
+    // the levels; it is not a channel, and as one it came out as a second
+    // "Out N" carrying a gain-reduction figure as its level.
+    if (side !== "ad" && side !== "da") continue;
     // The MADI channel this one replaces in the stream, where the server
     // worked it out. Carrying it in the name is what lets somebody match a
     // converter input against the desk strip it arrives on - "ADI-8 QS In 1"
@@ -4346,8 +4546,24 @@ function signalCells(channels) {
  * point was identical and was written twice, so the gutter, the meterGrid
  * cell sizes and the minimum height all had to be kept in step by hand.
  */
-function paintFaceGrid(now, canvas, levels, style, opts = {}) {
+/* Whether a meter key is one of an ADI-8 QS's channels. The converter
+ * reports a band, not a level, so its channels are drawn with its own
+ * ladder whatever face the wall around them uses: a Dorrough over one
+ * printed "avg -12.0 pk -12.0", a reading made of a band edge the unit
+ * never sent, which is the thing drawADI8QS exists to stop. */
+function isADI8QSKey(key) {
+  const parts = String(key || "").split("/");
+  if (parts.length !== 5 || parts[0] !== "madi" || (parts[3] !== "ad" && parts[3] !== "da")) return false;
+  const unit = madiUnitFor(Number(parts[1]), Number(parts[2]));
+  return !!unit && /adi-?8\s*qs/i.test(unit.model || "");
+}
+
+function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   if (!canvas || !canvas.parentElement) return;
+  // A wall of nothing but converter channels takes the ladder's own cell
+  // size; a mixed wall keeps the chosen face's and fits the ladder in it.
+  const qs = levels.map((l) => isADI8QSKey(l.key));
+  const style = levels.length && qs.every(Boolean) ? "adi8qs" : chosenStyle;
   const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
   const grid = meterGrid(width, levels.length, style);
   const { gap } = grid;
@@ -4384,7 +4600,7 @@ function paintFaceGrid(now, canvas, levels, style, opts = {}) {
   ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
   levels.forEach((level, i) => {
     drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
-      cellW, cellH, level, now, style);
+      cellW, cellH, level, now, qs[i] ? "adi8qs" : style);
   });
 }
 
@@ -4393,7 +4609,7 @@ function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}
   if (!canvas || !canvas.parentElement) return null;
   let loudest = null;
   const levels = cells.map((cell) => {
-    const values = cell.keys.flatMap((k) => meterValues(k));
+    const values = cell.keys.flatMap((k) => meterValues(k, style));
     const raw = values.length ? Math.max(...values) : undefined;
     const level = resolveLevel({
       key: cell.key,
@@ -4830,8 +5046,12 @@ const SURROUND_PAIRS = {
 
 const surroundState = { layout: "5.1", bus: "out", base: 0, style: "digital" };
 
-function surroundSpeakers() {
-  return SURROUND_LAYOUTS[surroundState.layout] || SURROUND_LAYOUTS["5.1"];
+/* A surround config is { layout, patch? }. The page's own is surroundState;
+ * a dash card builds one from its options (dashSurroundCfg), so two scopes
+ * can watch different speakers - the inputs on one, the outputs on another.
+ * Anything a card leaves unset falls back to what the page does. */
+function surroundSpeakers(cfg = surroundState) {
+  return SURROUND_LAYOUTS[cfg.layout] || SURROUND_LAYOUTS["5.1"];
 }
 
 /* Speaker n reads meter key `{bus}/{base + n}`. The order is the channel
@@ -4936,9 +5156,12 @@ function clearSurroundPatch() {
  * So the patch wins where it is set, per layout, and anything unset falls
  * back to the old behaviour. Keeping it per layout means switching between
  * 5.1 and 7.1 does not throw away the mapping for the one you left. */
-function surroundKeyFor(speaker, index) {
-  const patch = meterOpts.surroundPatch?.[surroundState.layout];
-  const mapped = patch?.[speaker.id];
+function surroundKeyFor(speaker, index, cfg = surroundState) {
+  // A card's own choice for this speaker, then the page's patch for the
+  // layout, then the page's bus and first channel in layout order.
+  const own = cfg.patch?.[speaker.id];
+  if (own) return own;
+  const mapped = meterOpts.surroundPatch?.[cfg.layout || surroundState.layout]?.[speaker.id];
   if (mapped) return mapped;
   return `${surroundState.bus}/${surroundState.base + index}`;
 }
@@ -4948,11 +5171,11 @@ function surroundIsPatched() {
   return Boolean(patch && Object.keys(patch).length);
 }
 
-function surroundLevels(now) {
-  const speakers = surroundSpeakers();
+function surroundLevels(now, cfg = surroundState, face = "digital") {
+  const speakers = surroundSpeakers(cfg);
   return speakers.map((speaker, i) => {
-    const key = surroundKeyFor(speaker, i);
-    const raw = state.meters[key];
+    const key = surroundKeyFor(speaker, i, cfg);
+    const raw = meterLevel(key, face);
     return { ...speaker, key, db: raw ?? MIN_DB, present: raw !== undefined };
   });
 }
@@ -5020,7 +5243,7 @@ function resolveLevel(speaker, now, style) {
   let sides;
   if (speaker.keys && speaker.keys.length > 1) {
     sides = speaker.keys.map((key, i) => {
-      const values = meterValues(key);
+      const values = meterValues(key, style);
       const sraw = values.length ? Math.max(...values) : undefined;
       const input = sraw === undefined ? MIN_DB : sraw;
       let sdb;
@@ -5055,11 +5278,23 @@ function resolveLevel(speaker, now, style) {
   };
 }
 
-// A silent channel stays silent: lifting MIN_DB by the trim would float an
-// LFE that is not there off the bottom of the scale.
+/* A flat offset, the same at every level, so the sub moves exactly as its
+ * data does - one dB of signal is one dB of bar.
+ *
+ * Two earlier versions each made the sub stutter. All or nothing at MIN_DB
+ * (-65) jumped ten dB every time the level crossed it, and a sub's peak
+ * reading is a sawtooth that decays through -65 after every note. Fading the
+ * trim in over -65..-55 removed the jump but drew every dB in that band as
+ * two, which is where a quiet sub lives, and it looked worse.
+ *
+ * Only "no data" is exempt: a channel with no reading resolves to exactly
+ * MIN_DB, and lifting that would float an LFE that is not there onto the
+ * scale. A real reading below -65 is lifted like any other and simply stays
+ * under the floor. */
 function lfeTrimmed(db, isLfe) {
-  if (!isLfe || db <= MIN_DB) return db;
-  return db + (meterOpts.lfeTrim || 0);
+  const trim = meterOpts.lfeTrim || 0;
+  if (!isLfe || !trim || db === MIN_DB || !(db > -Infinity)) return db;
+  return db + trim;
 }
 
 /* Split a bar run into one lane per side. Two mono meters in a stereo cell
@@ -5086,6 +5321,7 @@ const averageTau = () => meterOpts.avgTauMs / 1000;
 const averageLevels = new Map();
 
 function averageBallistic(key, db, now) {
+  if (steppedThisFrame("a|", key, now) && averageLevels.has(key)) return averageLevels.get(key);
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const target = db === undefined || db === null ? MIN_DB : db;
   const previous = averageLevels.get(key);
@@ -5112,6 +5348,10 @@ const vuReference = () => meterOpts.reference;
 const vuLevels = new Map();
 
 function vuBallistic(key, db, now) {
+  if (steppedThisFrame("v|", key, now) && vuLevels.has(key)) {
+    const held = vuLevels.get(key);
+    return held <= 0 ? -Infinity : 20 * Math.log10(held);
+  }
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const target = db === undefined || db === null ? 0 : Math.pow(10, db / 20);
   const previous = vuLevels.get(key) ?? 0;
@@ -5396,7 +5636,7 @@ function paintSurroundScope(now, levels, target) {
   for (const speaker of spokes) {
     const rad = ((speaker.angle - 90) * Math.PI) / 180;
     const fraction = meterPercent(speaker.db, floor) / 100;
-    const peakDb = state.peakHold ? peakFor(`scope:${speaker.id}`, speaker.db, now) : speaker.db;
+    const peakDb = state.peakHold ? peakFor(`scope:${speaker.key || speaker.id}`, speaker.db, now) : speaker.db;
     points.push({ rad, r: radius * fraction, angle: speaker.angle });
     peaks.push({ rad, r: radius * (meterPercent(peakDb, floor) / 100), angle: speaker.angle });
 
@@ -5497,8 +5737,8 @@ function paintSurroundScope(now, levels, target) {
 }
 
 /* The channel strip beside the scope, in whichever style is selected. */
-function paintSurroundMeters(now, levels, target) {
-  paintFaceGrid(now, target || $("#surround-meters"), levels, surroundState.style,
+function paintSurroundMeters(now, levels, target, style = surroundState.style) {
+  paintFaceGrid(now, target || $("#surround-meters"), levels, style,
     { minWidth: 220, fallbackWidth: 320, minHeight: 120 });
 }
 
@@ -6550,10 +6790,10 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
  * surround page and off everything else. The surround page and any dashboard
  * now draw the same function.
  */
-function paintBalance(now, levels, target) {
+function paintBalance(now, levels, target, layout = surroundState.layout) {
   const canvas = target || $("#surround-balance");
   if (!canvas) return;
-  const pairs = SURROUND_PAIRS[surroundState.layout] || [];
+  const pairs = SURROUND_PAIRS[layout] || [];
   const width = Math.max(200, hostWidth(canvas, 420));
   const rowH = 26;
   const height = Math.max(rowH, pairs.length * rowH);
@@ -6659,14 +6899,22 @@ function initSurround() {
   const layout = $("#surround-layout");
   if (layout) layout.addEventListener("change", () => {
     surroundState.layout = layout.value;
+    meterOpts.surroundLayout = layout.value;
+    saveMeterOpts();
     // A different layout has different speakers, and its own patch.
     buildSurroundPatch();
   });
   const bus = $("#surround-bus");
-  if (bus) bus.addEventListener("change", () => { surroundState.bus = bus.value; });
+  if (bus) bus.addEventListener("change", () => {
+    surroundState.bus = bus.value;
+    meterOpts.surroundBus = bus.value;
+    saveMeterOpts();
+  });
   const base = $("#surround-base");
   if (base) base.addEventListener("change", () => {
     surroundState.base = Math.max(0, Number(base.value) || 0);
+    meterOpts.surroundBase = surroundState.base;
+    saveMeterOpts();
   });
   const reset = $("#surround-reset");
   if (reset) reset.addEventListener("click", () => { state.peaks.clear(); vuLevels.clear(); });
@@ -6799,7 +7047,7 @@ function applyCaptureAvailability(available, note) {
   if (screenButton) {
     screenButton.disabled = !available;
     screenButton.title = available ? "" :
-      "This build has no screen capture. Use a build made with -tags screencapture.";
+      "This copy of RMEdiy has no screen capture. Use the rmediy-screencapture download instead.";
   }
 
   const banner = $("#no-capture-note");
@@ -10370,6 +10618,11 @@ function wire() {
     if (hold) hold.value = String(meterOpts.activeHold ?? 8);
     const pf = $("#opt-paint-fps");
     if (pf) pf.value = String(meterOpts.paintFps ?? 60);
+    for (const [id, k] of [["#opt-delay-digital", "delayDigital"], ["#opt-delay-analogue", "delayAnalogue"],
+                           ["#opt-delay-dorrough", "delayDorrough"]]) {
+      const el = $(id);
+      if (el) el.value = String(meterOpts[k] ?? 0);
+    }
     const hc = $("#opt-hold-colour");
     if (hc) hc.value = String(meterOpts.holdColour ?? "peak");
     check("#opt-auto-scale", meterOpts.autoScale);
@@ -10466,6 +10719,13 @@ function wire() {
       meterOpts.holdColour = String(v || "peak");
       applyMeterOpts({ rebuild: false });
     });
+    for (const [id, k] of [["#opt-delay-digital", "delayDigital"], ["#opt-delay-analogue", "delayAnalogue"],
+                           ["#opt-delay-dorrough", "delayDorrough"]]) {
+      bindSelect(id, (v) => {
+        meterOpts[k] = Math.max(0, Number(v) || 0);
+        applyMeterOpts({ rebuild: false });
+      });
+    }
     bindSelect("#opt-paint-fps", (v) => {
       meterOpts.paintFps = Math.max(1, Number(v) || 60);
       applyMeterOpts({ rebuild: false });
@@ -10554,7 +10814,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, holdColour: "peak", reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,
@@ -10785,6 +11045,7 @@ async function loadADI() {
 async function boot() {
   // Before wire(), so the controls it binds start on the saved values.
   loadMeterOpts();
+  restoreSurroundPage();
   loadDash();
   buildBoardBar();
   // ?embed=1 is the form a Home Assistant webpage card points at: the page

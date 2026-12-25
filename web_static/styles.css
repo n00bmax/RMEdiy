@@ -332,6 +332,8 @@ input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; p
 .field > span { text-transform: uppercase; letter-spacing: 0.14em; }
 .field--key input { width: 160px; }
 .field--check { flex-direction: row; align-items: center; gap: 6px; }
+.delay-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--text-dim); }
+.delay-row select { min-width: 96px; }
 
 .icon-button {
   width: 28px; height: 28px; display: grid; place-items: center;

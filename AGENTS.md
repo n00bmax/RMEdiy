@@ -784,6 +784,63 @@ the overview beside it honoured a setting. It is gated now, and the rate is
 in between are the ballistics interpolating, which is real smoothness bought
 at a cost that scales directly with how many faces are on screen.
 
+**The stutter that remained at 20 Hz was the source, and it needed a jitter
+buffer.** With the paint gate fixed the page ran at 59 fps with a 5 ms paint
+and the hub dropped nothing in steady state, and the dash still stuttered.
+Timing one channel's arrivals for ten seconds showed why: TotalMix's 20 Hz is
+not even. The median gap is 42 ms but one in ten is 83 ms or more, up to
+160 ms - a missed beat or two about once a second - and a missed beat is a bar
+standing still and then jumping, which no paint rate or ballistic can hide
+because the reading has not arrived. `meterLevel` keeps each key's last few
+readings with their arrival times and draws `delayFor(face)` ms in the past,
+on the line between the two real readings either side: every reading is still
+drawn exactly, only later. The delay is per face because the cost is not:
+60 ms is most of a digital ladder's lag and nothing beside a VU's 300 ms, so
+the defaults are 60 / 100 / 100. MADI keys bypass it - the ADI-8 QS reports a
+band, and a line between two band edges crosses bands it never sent.
+
+Measure arrivals by polling `/api/totalmix/meters` every few ms and timing the
+value changes; the OSC log at `/api/totalmix/osc/log` samples and is useless
+for intervals.
+
+**An integrator stepped twice in one frame runs twice as fast.**
+`ballistic`, `averageBallistic` and `vuBallistic` take their step from the
+frame clock, not from when the key last moved, so a second call for the same
+key in the same frame applied the whole step again. A meter wall and a
+surround card showing the same channel did it, and so did two surround cards
+with overlapping speakers - the meter's speed depended on how many cards were
+on screen. Each now steps a key once per frame (`steppedThisFrame`). The
+check for it in `settings-check` was vacuous at first: the sandbox's frame
+clock was 0, so every step was zero and both calls agreed. It drives
+`frame()` now and fails if the step is zero.
+
+**A SysEx listener's buffer is a crash, not a tuning knob.** gomidi copies
+SysEx into a fixed buffer without a bounds check, so a message one byte past
+it panics on the MIDI callback thread, where nothing can recover, and the
+server exits. The MADI level poller had 512 bytes; the rescan that found a
+second converter brought a longer dump onto that port and the process died
+with `index out of range [512] with length 512`. Every listener now uses
+`sysExBuffer` (8 KiB), including the ADI-2's, which had been getting gomidi's
+unstated 1024 default. `TestMIDIListenersHaveRoomForADump` parses the package
+and fails on any SysEx listener not sized with it, including one that leaves
+the size out.
+
+**`madi/<model>/<dev>/gr/<n>` is not a channel.** It is an A/D channel's
+limiter gain reduction, published beside the levels with the same five-part
+shape. `madiChannelsFromMeters` accepted any five-part key, so each one
+became a second "ADI-8 QS Out N" carrying a gain-reduction figure as a level.
+Anything that walks meter keys has to check the side is `ad` or `da`.
+
+**A dash surround card has its own speakers.** `lay` and `spk`
+(`"L:in/0,R:in/1"`) on the item; whatever is unset follows the Surround page,
+so a new card is the page and a second can be an input scope.
+`surroundKeyFor` resolves card choice, then the page's patch for that layout,
+then the page's bus and first channel. Anything keyed per speaker has to key
+on the channel, not the speaker id: the scope's held peak was `scope:L`, so an
+input scope and an output scope shared one. The Surround page's own layout,
+bus and first channel are saved too - they were memory only, and the console
+reloads itself on every rebuild, which put a 7.1 page back on 5.1 each time.
+
 **The LFE display trim has to move both marks.** `lfeTrimmed` was applied to
 a channel's average and not to its peak, so on the one channel it applies to
 the Dorrough's persistence bar sat 10 dB above its own peak dot - impossible

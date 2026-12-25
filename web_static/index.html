@@ -172,7 +172,7 @@
         </section>
 
         <details class="panel" style="margin-top:12px">
-          <summary>Live snapshot</summary>
+          <summary>Status snapshot (raw JSON)</summary>
           <pre id="status-json" class="code"></pre>
         </details>
       </section>
@@ -635,16 +635,14 @@
           <option value="60">-60 dB</option>
           <option value="90">-90 dB</option>
         </select>
-        <small>The bottom of the scale, in dBFS. Shared by every face unless kept
-          apart below. Every face honours it exactly: the number a meter prints
-          is the level the device reported, with no alignment shift applied.</small>
+        <small>The bottom of the scale, in dBFS. Anything quieter reads as
+          silence. Every face reads in dBFS, as the device reports it.</small>
       </label>
 
       <label class="field field--check"><input id="opt-floor-per-face" type="checkbox">
         <span>Floor per face</span>
-        <small>Off: one floor for all three, so they agree about what nothing is.
-          On: each face remembers its own, because a VU and a digital ladder do
-          not want the same bottom.</small>
+        <small>Off: all three faces share one floor. On: each face keeps its
+          own, for example a higher one for the VU.</small>
       </label>
           <label class="field">
             <span>Level source
@@ -657,15 +655,14 @@
             </select>
           </label>
 
-      <label class="field"><span>Reference (0 VU)</span>
+      <label class="field"><span>Reference level</span>
         <select id="opt-reference">
           <option value="-14">-14 dBFS</option>
           <option value="-18">-18 dBFS (EBU)</option>
           <option value="-20">-20 dBFS (SMPTE)</option>
         </select>
-        <small>Where 0 reads on the VU dial. The Dorrough is a dBFS meter and
-          is not shifted by this &mdash; it only uses it to place the reference
-          marks, the always-lit pair on its scale.</small>
+        <small>Your alignment level. It places the Dorrough&rsquo;s two always-lit
+          reference marks. Every face still reads in dBFS.</small>
       </label>
 
       <label class="field field--check">
@@ -684,6 +681,19 @@
         <small>How long a peak sits before it starts falling.</small>
       </label>
 
+      <label class="field"><span>Peak hold colour</span>
+        <select id="opt-hold-colour">
+          <option value="peak">Violet</option>
+          <option value="clip">Clip red</option>
+          <option value="neon">Neon</option>
+          <option value="neon2">Neon alt</option>
+          <option value="text">Plain</option>
+          <option value="band">Match the scale</option>
+        </select>
+        <small>The colour of the held peak mark, on every face that has one.
+          Match the scale draws it in the scale&rsquo;s own colour instead.</small>
+      </label>
+
       <label class="field field--check">
         <input id="opt-readout" type="checkbox">
         <span>Numeric readout</span>
@@ -693,7 +703,9 @@
       <label class="field field--check">
         <input id="opt-stereo" type="checkbox">
         <span>Pair stereo channels</span>
-        <small>One strip with two bars where TotalMix names a pair rather than each half. Click a strip&rsquo;s ST badge to correct a guess.</small>
+        <small>Show a stereo pair as one strip with two bars, as TotalMix does.
+          Pairs come from how TotalMix groups its channels; click a
+          strip&rsquo;s ST badge to change one.</small>
       </label>
 
       <label class="field"><span>LFE trim</span>
@@ -704,46 +716,65 @@
           <option value="15">+15 dB</option>
           <option value="20">+20 dB</option>
         </select>
-        <small>Display offset for the sub, which carries a band rather than a full-range mix and so reads low on a shared scale.</small>
+        <small>Draws the subwoofer this much higher. It carries only low
+          frequencies, so it reads low beside the other speakers. The number
+          printed stays the true level.</small>
       </label>
     </div>
 
-    <h3 class="sheet-section">Ballistics</h3>
-    <p class="sheet-note">How the needle moves, not how often the data arrives.
-      A UFX+ with Peak Hold off and the OSC bandwidth limiter set to none
-      sends about 20 updates a second per channel; with either of those on it
-      drops to 2&ndash;3 Hz and stalls for seconds at a time, which is what
-      reads as a frozen meter that then jumps. Nothing here changes the rate
-      &mdash; read <code>source.meter_hz</code> in
-      <code>/api/console/stats</code> before blaming these.</p>
+    <h3 class="sheet-section">Drawing</h3>
+    <p class="sheet-note">If the meters freeze for a second or more and then
+      jump, the cause is in TotalMix, not here: in TotalMix FX &rsaquo;
+      Options &rsaquo; Settings &rsaquo; OSC, untick Peak Hold and set
+      Bandwidth limitation to none.</p>
     <div class="sheet-grid">
-      <label class="field"><span>Peak hold colour</span>
-        <select id="opt-hold-colour">
-          <option value="peak">Violet</option>
-          <option value="clip">Clip red</option>
-          <option value="neon">Neon</option>
-          <option value="neon2">Neon alt</option>
-          <option value="text">Plain</option>
-          <option value="band">Match the scale</option>
-        </select>
-        <small>What a held peak is drawn in, on every face that draws one.
-          The default sits close to the top of the Dorrough&rsquo;s own ramp,
-          so on a loud channel the held mark can be hard to pick out. Match
-          the scale turns the distinct mark off.</small>
-      </label>
-
       <label class="field"><span>Paint rate</span>
         <select id="opt-paint-fps">
           <option value="60">60 fps</option>
           <option value="30">30 fps</option>
           <option value="20">20 fps</option>
         </select>
-        <small>How often the faces redraw. The source is about 20 Hz, so the
-          frames in between are the ballistics interpolating. Drop this on a
-          board carrying hundreds of meters &mdash; it scales the work
-          directly and the bars still read as moving.</small>
+        <small>How often the meters redraw. 60 is smoothest. Lower it on a
+          dashboard with hundreds of meters if the page gets slow.</small>
       </label>
 
+      <div class="field"><span>Smoothing</span>
+        <div class="delay-row"><span>Digital</span>
+        <select id="opt-delay-digital">
+          <option value="0">Off</option>
+          <option value="30">30 ms</option>
+          <option value="60">60 ms</option>
+          <option value="100">100 ms</option>
+          <option value="150">150 ms</option>
+        </select></div>
+        <div class="delay-row"><span>Analogue VU</span>
+        <select id="opt-delay-analogue">
+          <option value="0">Off</option>
+          <option value="30">30 ms</option>
+          <option value="60">60 ms</option>
+          <option value="100">100 ms</option>
+          <option value="150">150 ms</option>
+        </select></div>
+        <div class="delay-row"><span>Dorrough</span>
+        <select id="opt-delay-dorrough">
+          <option value="0">Off</option>
+          <option value="30">30 ms</option>
+          <option value="60">60 ms</option>
+          <option value="100">100 ms</option>
+          <option value="150">150 ms</option>
+        </select></div>
+        <small>TotalMix sends each meter about 20 times a second, but now
+          and then skips an update, which shows as a small hitch. Smoothing
+          draws the meter this much later and glides over the gap. More
+          smoothing hides longer gaps but adds that much lag. Off shows each
+          reading the moment it arrives.</small>
+      </div>
+
+    </div>
+
+    <h3 class="sheet-section">Ballistics</h3>
+    <p class="sheet-note">How quickly the meters rise and fall.</p>
+    <div class="sheet-grid">
       <label class="field"><span>Response</span>
         <select id="opt-ballistics-preset">
           <option value="fast">Fast</option>
@@ -761,8 +792,8 @@
           <option value="12">12 ms</option>
           <option value="30">30 ms</option>
         </select>
-        <small>How fast the digital bar rises, and the Dorrough's live peak
-          with it &mdash; one detector, both faces.</small>
+        <small>How fast the digital bar rises. The Dorrough&rsquo;s peak dot
+          uses the same setting.</small>
       </label>
 
       <label class="field"><span>Peak release</span>
@@ -782,8 +813,7 @@
           <option value="300">300 ms</option>
           <option value="600">600 ms</option>
         </select>
-        <small>The Dorrough's persistence bar. The live peak ahead of it is the
-          Peak attack/release pair above; this is only the average.</small>
+        <small>How fast the Dorrough&rsquo;s main bar follows the average level.</small>
       </label>
 
       <label class="field"><span>VU integration</span>
@@ -792,7 +822,8 @@
           <option value="300">300 ms (standard)</option>
           <option value="600">600 ms</option>
         </select>
-        <small>300 ms is what makes a VU a VU. Changing it is no longer one.</small>
+        <small>How fast the VU needle responds. 300 ms is the standard for a
+          VU meter.</small>
       </label>
 
       <label class="field"><span>Peak fall</span>
@@ -801,8 +832,7 @@
           <option value="22">22 dB/s</option>
           <option value="40">40 dB/s</option>
         </select>
-        <small>How fast a held peak slides once its hold time is up. Peak hold
-          adds a third mark to the Dorrough; it does not replace the live peak.</small>
+        <small>How fast a held peak drops once its hold time is up.</small>
       </label>
     </div>
 

@@ -29,7 +29,9 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
-  "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder"];
+  "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
+  "dashSurroundCfg", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
+  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -96,6 +98,9 @@ const CASES = [
   ["opt-floor", "change", "90", () => Math.abs(app.state.meterFloor) === 90],
   ["opt-active-hold", "change", "20", () => app.meterOpts.activeHold === 20],
   ["opt-paint-fps", "change", "30", () => app.meterOpts.paintFps === 30],
+  ["opt-delay-digital", "change", "30", () => app.meterOpts.delayDigital === 30],
+  ["opt-delay-analogue", "change", "150", () => app.meterOpts.delayAnalogue === 150],
+  ["opt-delay-dorrough", "change", "0", () => app.meterOpts.delayDorrough === 0],
   ["opt-hold-colour", "change", "clip", () => app.meterOpts.holdColour === "clip"],
   ["opt-lfe-trim", "change", "6", () => app.meterOpts.lfeTrim === 6],
   ["opt-peak-attack", "change", "5", () => app.meterOpts.peakAttackMs === 5],
@@ -568,6 +573,111 @@ if (fire("opt-reset", "click")) {
   if (captureFocus() !== null) fail("captureFocus: a node with no data-ctl should give null");
   sandbox.document.activeElement = null;
   if (captureFocus() !== null) fail("captureFocus: no active element should give null");
+}
+
+/* Surround cards carry their own speakers, so one scope can watch inputs and
+ * another outputs. Anything a card leaves unset must do what the page does,
+ * and the page's own layout must survive a reload - it used to reset to 5.1. */
+{
+  const { surroundState, surroundSpeakers, surroundKeyFor, dashSurroundCfg,
+          meterOpts, restoreSurroundPage } = app;
+  const page = { ...surroundState };
+  if (dashSurroundCfg({}) !== null) fail("surround card: a card with no options should follow the page (null cfg)");
+
+  surroundState.layout = "5.1"; surroundState.bus = "out"; surroundState.base = 0;
+  const cfg = dashSurroundCfg({ lay: "7.1", spk: "L:in/4,R:in/5" });
+  if (!cfg || cfg.layout !== "7.1") fail(`surround card: lay=7.1 gave layout ${cfg && cfg.layout}`);
+  const sp = surroundSpeakers(cfg);
+  if (sp.length !== 8) fail(`surround card: 7.1 should have 8 speakers, got ${sp.length}`);
+  const keys = sp.map((s, i) => surroundKeyFor(s, i, cfg));
+  if (keys[0] !== "in/4" || keys[1] !== "in/5") fail(`surround card: chosen speakers not used, got ${keys.slice(0, 2)}`);
+  if (keys[2] !== surroundKeyFor(sp[2], 2)) fail(`surround card: an unset speaker should fall back to the page, got ${keys[2]}`);
+  if (surroundKeyFor(sp[0], 0) !== "out/0") fail("surround card: a card's choice leaked into the page");
+
+  meterOpts.surroundLayout = "7.1"; meterOpts.surroundBus = "in"; meterOpts.surroundBase = 8;
+  surroundState.layout = "5.1"; surroundState.bus = "out"; surroundState.base = 0;
+  restoreSurroundPage();
+  if (surroundState.layout !== "7.1" || surroundState.bus !== "in" || surroundState.base !== 8) {
+    fail(`surround page: saved 7.1/in/8 restored as ${surroundState.layout}/${surroundState.bus}/${surroundState.base}`);
+  }
+  Object.assign(surroundState, page);
+  meterOpts.surroundLayout = page.layout; meterOpts.surroundBus = page.bus; meterOpts.surroundBase = page.base;
+
+  for (const t of ["scope", "balance"]) {
+    if (!app.DASH_ELEMENTS[t]?.opts?.includes("surround")) fail(`dash element ${t} has no surround options`);
+  }
+  const form = app.dashOptField("surround", { t: "scope", o: { lay: "quad" } });
+  const rows = (form.match(/data-dspk=/g) || []).length;
+  if (rows !== 4) fail(`surround options: quad should offer 4 speaker rows, got ${rows}`);
+}
+
+/* The jitter buffer: a missed beat must become a straight line between the
+ * two real readings, never a value outside them, and Off must draw the
+ * latest reading untouched. */
+{
+  const { noteMeterArrivals, meterLevel, meterOpts, state } = app;
+  let clock = 0;
+  const realNow = sandbox.performance.now;
+  sandbox.performance.now = () => clock;
+  const saved = [meterOpts.delayDigital, meterOpts.delayAnalogue, meterOpts.delayDorrough];
+  meterOpts.delayDigital = 100; meterOpts.delayAnalogue = 30; meterOpts.delayDorrough = 100;
+  const feed = (t, v) => { clock = t; state.meters = { "out/9": v }; noteMeterArrivals(state.meters, t); };
+  feed(1000, -40); feed(1042, -30); feed(1084, -20); feed(1210, -50);  // 126 ms gap: a missed beat
+  const at = (t) => { clock = t; return meterLevel("out/9"); };
+  const mid = at(1247);   // drawn at 1147, halfway along 1084 -> 1210
+  if (Math.abs(mid - (-35)) > 0.01) fail(`jitter buffer: halfway through a missed beat drew ${mid}, want -35`);
+  const exact = at(1184);
+  if (Math.abs(exact - (-20)) > 0.01) fail(`jitter buffer: a real reading drew as ${exact}, want -20 exactly`);
+  for (let t = 1100; t < 1400; t += 7) {
+    const v = at(t);
+    if (v > -20 + 1e-9 || v < -50 - 1e-9) fail(`jitter buffer: drew ${v} at ${t}, outside every reading`);
+  }
+  if (at(1400) !== -50) fail("jitter buffer: after the last reading it should hold it");
+  // Each face has its own delay: at 1247 the VU's 30 ms puts it past the
+  // last reading, where the digital face's 100 ms is still mid-line.
+  clock = 1247;
+  if (meterLevel("out/9", "analogue") !== -50) fail("jitter buffer: the analogue face did not use its own delay");
+  meterOpts.delayDigital = 0;
+  feed(1500, -12);
+  if (meterLevel("out/9") !== -12) fail("jitter buffer: with smoothing off the latest reading must be drawn");
+  [meterOpts.delayDigital, meterOpts.delayAnalogue, meterOpts.delayDorrough] = saved;
+  sandbox.performance.now = realNow;
+  state.meters = {};
+}
+
+/* An integrator steps a key once per frame however many cards draw it. Its
+ * step is the time since the last frame, so a second call used to apply the
+ * whole step again and the meter moved at a speed set by how many cards
+ * showed the channel. */
+{
+  const { ballistic, averageBallistic, vuBallistic } = app;
+  for (const [name, fn] of [["ballistic", ballistic], ["averageBallistic", averageBallistic],
+                            ["vuBallistic", vuBallistic]]) {
+    const key = `twice:${name}`;
+    // The step comes from the module's frame clock, which only frame()
+    // advances; without it every step is zero and this proves nothing.
+    app.frame(1000);
+    fn(key, -60, 1000);
+    app.frame(1016.7);
+    const first = fn(key, -10, 1033.4);
+    const again = fn(key, -10, 1033.4);
+    if (first === -60) fail(`${name}: the step was zero, so this check is not testing anything`);
+    if (first !== again) fail(`${name}: a second call in one frame moved the meter again (${first} then ${again})`);
+  }
+}
+
+/* A converter's limiter gain reduction is published beside its levels, as
+ * madi/<model>/<dev>/gr/<n>. It is not a channel. */
+{
+  const saved = app.state.meters;
+  app.state.meters = { "madi/65/4/ad/0": -30, "madi/65/4/da/0": -20, "madi/65/4/gr/0": -3 };
+  const keys = app.madiChannelsFromMeters().map((c) => c.key);
+  if (keys.includes("madi/65/4/gr/0")) fail("madiChannelsFromMeters: a gain-reduction key became a channel");
+  if (!keys.includes("madi/65/4/ad/0") || !keys.includes("madi/65/4/da/0")) {
+    fail(`madiChannelsFromMeters: lost a real channel, got ${keys}`);
+  }
+  if (app.isADI8QSKey("madi/65/4/gr/0")) fail("isADI8QSKey: a gain-reduction key was taken for a channel");
+  app.state.meters = saved;
 }
 
 if (failures.length) {
