@@ -367,7 +367,7 @@ function autoFloor(now) {
 
 /* The floor every face reads. One place, so auto scale reaches all of them. */
 function showFloor(value) {
-  for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale"]) {
+  for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale", "#mixer-floor"]) {
     const node = document.querySelector(id);
     if (node && node.value !== String(value)) node.value = String(value);
   }
@@ -3984,30 +3984,32 @@ function railSnapshots() {
  * be edited from here: the spec is explicit that membership is
  * host-owned and the Remote writes only the enable flags. */
 function railGroups() {
-  const kinds = [["mutegroup", "mute"], ["sologroup", "solo"], ["fadergroup", "fader"]];
+  const kinds = [["mutegroup", "mute", "mute"], ["sologroup", "solo", "solo"],
+    ["fadergroup", "fader", "fader"]];
   if (!kinds.some(([k]) => ctlHas(`/${k}/1`))) return "";
   const head = `<div class="rail-grow rail-grow--head">`
-    + kinds.map(([, label]) => `<span>${label}</span>`).join("") + `</div>`;
+    + kinds.map(([, , label]) => `<span>${label}</span>`).join("") + `</div>`;
   let body = "";
   for (let n = 1; n <= 4; n += 1) {
-    body += `<div class="rail-grow">` + kinds.map(([kind, label]) => {
+    body += `<div class="rail-grow">` + kinds.map(([kind, key, label]) => {
       const addr = `/${kind}/${n}`;
       if (!ctlHas(addr)) return `<span></span>`;
-      const members = kind === "fadergroup" ? faderGroupMembers(n) : null;
-      const title = members === null
-        ? `${label} group ${n} - TotalMix does not publish which channels are in it`
-        : `${label} group ${n} - ${members} channel${members === 1 ? "" : "s"}`;
+      /* Membership and engagement are two different things, and the
+       * panel has to show both: a group can hold six channels and be
+       * switched off. TotalMix draws it as an underline for "has
+       * members" and a fill for "engaged"; so does this. */
+      const members = groupMemberCount(key, n);
+      const title = `${label} group ${n} - `
+        + (members ? `${members} channel${members === 1 ? "" : "s"}` : "no members")
+        + `, ${ctlOn(addr) ? "engaged" : "not engaged"}`;
       return `<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="toggle"`
-        + ` data-on="${ctlOn(addr) ? 1 : 0}" data-kind="${kind}" title="${esc(title)}">`
+        + ` data-on="${ctlOn(addr) ? 1 : 0}" data-g="${n}"`
+        + ` data-members="${members ? 1 : 0}" title="${esc(title)}">`
         + `${label === "fader" ? n : label[0].toUpperCase() + n}`
         + (members ? `<i>${members}</i>` : "") + `</button>`;
     }).join("") + `</div>`;
   }
   return railBlock("Groups", head + body);
-}
-
-function faderGroupMembers(n) {
-  return state.channels.filter((c) => faderGroupsOf(c).includes(n)).length;
 }
 
 /* The control room, which is nineteen addresses and had one toolbar of
@@ -4292,10 +4294,7 @@ function stripMarkup(ch) {
         ${nameCarriesIndex(ch) ? "" : `<span class="strip-sub">${ch.index + 1}</span>`}
       </div>
       ${stripPanMarkup(ch, stereo)}
-      <div class="strip-switches">
-        <button data-control="mute" title="Mute ${esc(ch.name)}">M</button
-        ><button data-control="solo" title="Solo ${esc(ch.name)}">S</button>
-      </div>
+      ${stripSwitchesMarkup(ch)}
       <div class="strip-peaks" aria-hidden="true">
         <span class="strip-peak">--</span>${stereo ? `<span class="strip-peak">--</span>` : ""}
       </div>
@@ -4412,66 +4411,16 @@ function wireDragOnly(host) {
   });
 }
 
-/* Which fader groups a channel belongs to: an array of 1..4, plus 0 for
- * the free (shift-click) group.
- *
- * The encoding is bits 12..15 of the channel's groupflags word for fader
- * groups 1..4, and bit 16 for the free group. That is not a guess read
- * off this desk's bit pattern - an earlier version of this function was
- * exactly that and got it wrong, calling one group two. It is the layout
- * in the TotalMix remote-protocol spec, whose own verification records
- * the member channels moving from 0 to 4096 (0x1000) when Fader Group 1
- * was edited, and it agrees with this rig: 0x1000 on fourteen outputs,
- * and Udit has fader group 1 and nothing else set.
- *
- * The low bits of the same word are the cell's other flags and are NOT
- * group membership. Reading them as such is what produced the wrong
- * answer; they are deliberately masked off here.
- *
- * Note it is published on outputs only - a 24,168-address mirror off a
- * live UFX+ has no /input/N/groupflags and no /playback/N/groupflags -
- * so a group on a source channel cannot be seen from here. */
-function faderGroupsOf(ch) {
-  const raw = ctlValue(`/${ch.type}/${ch.index}/groupflags`);
-  if (raw === null || raw === undefined) return [];
-  const bits = Number(raw);
-  const out = [];
-  for (let g = 0; g < 4; g++) if (bits & (1 << (12 + g))) out.push(g + 1);
-  if (bits & (1 << 16)) out.push(0);
-  return out;
-}
-
-/* The first group a channel is in, which is what gets drawn. A channel
- * can be in more than one, but a single spine can only say one thing and
- * the title carries the rest. */
-function faderGroupOf(ch) {
-  const groups = faderGroupsOf(ch);
-  return groups.length ? groups[0] : null;
-}
-
-function faderGroupLabel(ch) {
-  const groups = faderGroupsOf(ch);
-  if (!groups.length) return "";
-  const named = groups.map((g) => (g === 0 ? "the free group" : `fader group ${g}`));
-  const mates = state.channels.filter(
-    (c) => c.type === ch.type && c.key !== ch.key && faderGroupsOf(c).includes(groups[0]),
-  ).length;
-  return `In ${named.join(" and ")} with ${mates} other channel${mates === 1 ? "" : "s"}`;
-}
-
 /* The one knob markup, used by every knob on the console.
  *
  * `spec` is {addr, min, max, step, zero, unit, cap, fmt, size, hue}.
  * `zero` is where the arc starts in value terms - the centre for a
  * bipolar control such as pan or a dB gain, the minimum for a unipolar
- * one such as a frequency - and defaults to min, which is right for
- * everything unipolar and visibly wrong for anything bipolar, so a
- * missed `zero` shows up rather than hiding.
+ * one such as a frequency - and defaults to min.
  *
  * It renders a real <input type="range">, so the keyboard works and
  * wireDragOnly's click-versus-drag rule applies without a second
- * implementation. Nothing here reads state: the caller passes the
- * value, and knobSet() writes it back on a frame. */
+ * implementation. */
 function knobMarkup(spec, value) {
   const { addr, min, max, step = 0.1, cap = "", unit = "", size = "", hue = "" } = spec;
   const zero = spec.zero === undefined ? min : spec.zero;
@@ -4489,7 +4438,7 @@ function knobMarkup(spec, value) {
 }
 
 /* How a knob prints its value. Frequencies go to k above 1000 because
- * "12000" does not fit in a 34px dial and "12.0k" does. */
+ * "12000" does not fit in a 26px dial and "12.0k" does. */
 function knobText(v, spec) {
   if (spec.fmt) return spec.fmt(v);
   if (spec.unit === "Hz" && Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)}k`;
@@ -4498,13 +4447,14 @@ function knobText(v, spec) {
   return v.toFixed(places);
 }
 
-/* Move a rendered knob to a value without rebuilding it. Called from the
- * value pass, so it writes only when something changed - a style write
- * per knob per frame on a desk with hundreds of them is a style
- * recalculation per knob per frame. */
+/* Move a rendered knob without rebuilding it, writing only on change -
+ * a style write per knob per frame is a style recalculation per knob
+ * per frame, and a desk has hundreds. */
 function knobSet(node, value, spec) {
-  const min = Number(node.querySelector("input").min);
-  const max = Number(node.querySelector("input").max);
+  const input = node.querySelector("input");
+  if (!input) return;
+  const min = Number(input.min);
+  const max = Number(input.max);
   const v = Number.isFinite(Number(value)) ? Number(value) : Number(node.dataset.zero);
   const turn = (max === min ? 0 : (Math.min(max, Math.max(min, v)) - min) / (max - min)).toFixed(4);
   if (node.style.getPropertyValue("--knob-turn") !== turn) {
@@ -4513,8 +4463,125 @@ function knobSet(node, value, spec) {
   const text = knobText(v, spec || { step: 0.1 });
   const label = node.querySelector(".knob-val");
   if (label && label.textContent !== text) label.textContent = text;
-  const input = node.querySelector("input");
-  if (input && document.activeElement !== input && Number(input.value) !== v) input.value = v;
+  if (document.activeElement !== input && Number(input.value) !== v) input.value = v;
+}
+
+/* Every group a channel belongs to, decoded from its groupflags word.
+ *
+ * The whole mask, from the TotalMix remote-protocol spec:
+ *
+ *   bit 0       Mute Global membership
+ *   bits 1-4    Mute Groups 1-4
+ *   bit 6       Solo Global membership
+ *   bits 7-10   Solo Groups 1-4
+ *   bits 12-15  Fader Groups 1-4
+ *   bit 16      the free (shift-click) fader group
+ *   bits 5, 11  no meaning
+ *
+ * Two earlier readings of this word were wrong and both are worth
+ * remembering. The first called channels sharing the low bits "grouped"
+ * and turned one fader group into two. The second fixed the fader bits
+ * and then threw the low bits away as "the cell's other flags" - which
+ * discarded the mute membership that was sitting right there. On this
+ * desk the low bits decode to Mute Group 1 holding Center, Back Center,
+ * MADI 3 and MA 5/6, and Mute Group 2 holding Subwoofer and MADI 4,
+ * which is exactly what TotalMix's own groups panel shows: M1 and M2
+ * marked as having members, fader 1 lit as active.
+ *
+ * Note the distinction the panel draws and this must too: /mutegroup/N
+ * and friends are whether a group is *engaged*, and these bits are who
+ * is *in* it. A group can have members and be switched off. */
+function channelGroups_mask(ch) {
+  const raw = ctlValue(`/${ch.type}/${ch.index}/groupflags`);
+  if (raw === null || raw === undefined) return null;
+  const bits = Number(raw);
+  const pick = (base) => {
+    const out = [];
+    for (let g = 0; g < 4; g += 1) if (bits & (1 << (base + g))) out.push(g + 1);
+    return out;
+  };
+  return {
+    mute: pick(1), solo: pick(7), fader: pick(12),
+    muteGlobal: !!(bits & 1), soloGlobal: !!(bits & (1 << 6)),
+    free: !!(bits & (1 << 16)),
+  };
+}
+
+function faderGroupsOf(ch) {
+  const m = channelGroups_mask(ch);
+  if (!m) return [];
+  return m.free ? [...m.fader, 0] : m.fader;
+}
+
+function faderGroupOf(ch) {
+  const groups = faderGroupsOf(ch);
+  return groups.length ? groups[0] : null;
+}
+
+/* Mute and solo, with their group ring.
+ *
+ * A channel in mute group 2 gets a ring round its M in group 2's
+ * colour. That is the whole mark: the button it affects is the button
+ * that carries it, so there is nothing extra on the strip and nothing
+ * to look up. Same for solo on S, and the fader group is already the
+ * coloured spine behind the fader - three kinds of group, three marks,
+ * each on the control it governs.
+ *
+ * A channel can be in only one group of each kind (the spec: stored
+ * membership is exclusive), so one ring per button is enough. */
+function stripSwitchesMarkup(ch) {
+  const m = channelGroups_mask(ch);
+  const ring = (list, kind) => {
+    const n = list && list.length ? list[0] : null;
+    return n === null ? "" : ` data-g="${n}" title-group="${kind} group ${n}"`;
+  };
+  const muteG = m && m.mute.length ? m.mute[0] : null;
+  const soloG = m && m.solo.length ? m.solo[0] : null;
+  const title = (base, kind, n) => n === null
+    ? base : `${base} - in ${kind} group ${n}`;
+  return `<div class="strip-switches">
+        <button data-control="mute"${muteG === null ? "" : ` data-g="${muteG}"`}
+          title="${esc(title(`Mute ${ch.name}`, "mute", muteG))}">M</button
+        ><button data-control="solo"${soloG === null ? "" : ` data-g="${soloG}"`}
+          title="${esc(title(`Solo ${ch.name}`, "solo", soloG))}">S</button>
+      </div>`;
+}
+
+/* The badges under a strip's name: one per group the channel is in.
+ * M for mute, S for solo, F for fader, each in its group's own colour,
+ * so two channels in the same group are the same colour on screen and
+ * two different groups never are. */
+function groupBadges(ch) {
+  const m = channelGroups_mask(ch);
+  if (!m) return "";
+  const out = [];
+  const add = (kind, letter, n) => out.push(
+    `<i class="gbadge" data-kind="${kind}" data-g="${n}"`
+    + ` title="${letter === "M" ? "Mute" : letter === "S" ? "Solo" : "Fader"} group ${n}">`
+    + `${letter}${n}</i>`);
+  m.mute.forEach((n) => add("mute", "M", n));
+  m.solo.forEach((n) => add("solo", "S", n));
+  m.fader.forEach((n) => add("fader", "F", n));
+  if (m.free) out.push(`<i class="gbadge" data-kind="fader" data-g="0" title="Free fader group">F</i>`);
+  return out.length ? `<div class="strip-groups">${out.join("")}</div>` : "";
+}
+
+/* How many channels are in a given group, for the rail's counts. Works
+ * for all three kinds now, where before only the fader column could
+ * show one. */
+function groupMemberCount(kind, n) {
+  return state.channels.filter((c) => {
+    const m = channelGroups_mask(c);
+    return m ? m[kind].includes(n) : false;
+  }).length;
+}
+
+function faderGroupLabel(ch) {
+  const m = channelGroups_mask(ch);
+  if (!m || !m.fader.length) return "";
+  const n = m.fader[0];
+  const mates = groupMemberCount("fader", n) - 1;
+  return `Fader group ${n}, with ${mates} other channel${mates === 1 ? "" : "s"}`;
 }
 
 /* The pan knob, or the word MONO where there is nothing to pan.
@@ -4553,24 +4620,44 @@ function stripPanMarkup(ch, stereo) {
 function stripChipsMarkup(ch) {
   const has = (addr) => ctlValue(`/${ch.type}/${ch.index}${addr}`) !== null;
   const on = (addr) => Number(ctlValue(`/${ch.type}/${ch.index}${addr}`)) > 0.5;
+  /* Loopback has two ends and both are worth marking.
+   *
+   * On an output it is a switch: the output is fed back into the
+   * hardware input of the same number instead of that input's socket.
+   * On that input it is a *reading* - the strip is not carrying its own
+   * socket any more - so the input's mark is not clickable and says
+   * where the signal is coming from instead. Only the output carries
+   * the address; the two ends share an index, which holds along both
+   * lists (output ADAT 1 is 14 and so is input ADAT 1). */
+  const loopFromOutput = ch.type === "input"
+    ? ctlValue(`/output/${ch.index}/loopback`) : null;
   const chips = [
-    /* Loopback is a state, not a page, so it is a lit mark rather than a
-     * chip that opens something. TotalMix marks the output strip itself:
-     * the output is fed back to the hardware input of the same number,
-     * and the thing you need to see at a glance is which outputs are
-     * doing it - not a duplicate meter somewhere else. */
     ["loopback", "\u21ba", "Loopback to the matching hardware input",
       has("/loopback"), on("/loopback")],
+    ["loopin", "\u21ba",
+      `Fed by loopback from ${outputNameAt(ch.index) || "the matching output"}`
+      + " - this strip is not carrying its own input socket",
+      loopFromOutput !== null && Number(loopFromOutput) > 0.5, true],
     ["settings", "\u2699", "Settings", true, false],
     ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), on("/eq")],
     ["dyn", "D", "Dynamics and auto level", has("/dynamics/gain"), on("/dynamics")],
   ];
   return `<div class="strip-chips">` + chips
     .filter(([, , , present]) => present)
-    .map(([page, label, title, , lit]) => page === "loopback"
-      ? `<button data-ctl="/${ch.type}/${ch.index}/loopback" data-ctl-kind="toggle"`
-        + ` class="chip-loop" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`
-      : `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`)
+    .map(([page, label, title, , lit]) => {
+      if (page === "loopback") {
+        return `<button data-ctl="/${ch.type}/${ch.index}/loopback" data-ctl-kind="toggle"`
+          + ` class="chip-loop" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
+      }
+      if (page === "loopin") {
+        /* A reading, not a switch. The input has no loopback address of
+         * its own, and a button on this strip writing to another
+         * channel's address is a control nobody could predict. */
+        return `<span class="chip-loop chip-loop--in" data-on="1"`
+          + ` title="${esc(title)}">${label}</span>`;
+      }
+      return `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
+    })
     .join("") + `</div>`;
 }
 
@@ -4682,13 +4769,18 @@ function paintStripMeters(now) {
           ?? peakFor(`${key}:${i}`, db, now);
         setPeak(nodes.peaks[i], peak > MIN_DB ? meterPercent(peak, floor) : null);
       } else setPeak(nodes.peaks[i], null);
-      /* The held mark takes the one hold colour the faces share. A
-       * setting that moves three faces of four is worse than no setting:
-       * the one it misses reads as a broken face rather than as an
-       * option that did not apply - and the mixer was that fourth. */
+      /* The held mark takes the one hold colour the faces share.
+       *
+       * borderBottomColor, not background. `.meter-peak` is a full-height
+       * box positioned from the bottom, and the only part of it anyone
+       * ever sees is its 2px bottom border - the mark itself. Setting a
+       * background on it painted the entire box, so every meter grew a
+       * violet column from the top of the lane down to the peak. On
+       * screen that reads as the bar being drawn upside down, which is
+       * nothing like the actual fault. */
       if (nodes.peaks[i] && nodes.peaks[i]._hc !== holdTone) {
         nodes.peaks[i]._hc = holdTone;
-        nodes.peaks[i].style.background = holdTone || "";
+        nodes.peaks[i].style.borderBottomColor = holdTone || "";
       }
     });
     nodes.meter.classList.toggle("is-clipped", clipped);
@@ -11675,7 +11767,7 @@ function wire() {
     check("#opt-readout", meterOpts.readout);
     // Auto scale owns the floor while it is on, so the manual control says so
     // rather than sitting there looking live and doing nothing.
-    for (const id of ["#opt-floor", "#overview-scale", "#meter-scale", "#surround-scale"]) {
+    for (const id of ["#opt-floor", "#overview-scale", "#meter-scale", "#surround-scale", "#mixer-floor"]) {
       const n = $(id);
       if (!n) continue;
       n.disabled = meterOpts.autoScale;
@@ -11785,6 +11877,7 @@ function wire() {
       applyMeterOpts({ rebuild: false });
     });
     bindSelect("#opt-floor", (v) => applyFloor(v));
+    bindSelect("#mixer-floor", (v) => applyFloor(v));
     bindCheck("#opt-floor-per-face", (on) => {
       meterOpts.floorPerFace = on;
       // Turning it on seeds each face from the shared value, so nothing jumps

@@ -682,6 +682,53 @@ input[type="range"]::-moz-range-thumb {
 .rail-assign span { color: var(--text-faint); }
 .rail-assign b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---- group colours -------------------------------------------------
+   One hue per group number, shared by all three kinds, with the letter
+   saying which kind it is. Two channels in the same group are the same
+   colour anywhere on the page; two different groups never are. Using a
+   separate palette per kind would need twelve hues that stay apart from
+   each other and from the meters, which no dark theme has. */
+.gbadge, .rail-slot {
+  --g1: var(--neon);
+  --g2: var(--neon-2);
+  --g3: var(--warn);
+  --g4: var(--meter-mid);
+}
+.gbadge[data-g="1"], .rail-slot[data-g="1"] { --ghue: var(--g1); }
+.gbadge[data-g="2"], .rail-slot[data-g="2"] { --ghue: var(--g2); }
+.gbadge[data-g="3"], .rail-slot[data-g="3"] { --ghue: var(--g3); }
+.gbadge[data-g="4"], .rail-slot[data-g="4"] { --ghue: var(--g4); }
+.gbadge[data-g="0"] { --ghue: var(--dim); }
+
+/* A ring round the button the group governs. No extra row on the strip:
+   mute group membership belongs on M, solo on S, and the fader group is
+   already the spine behind the fader. */
+.strip-switches button[data-g] {
+  box-shadow: 0 0 0 1.5px var(--ghue, var(--dim)) inset;
+}
+.strip-switches button[data-g="1"] { --ghue: var(--neon); }
+.strip-switches button[data-g="2"] { --ghue: var(--neon-2); }
+.strip-switches button[data-g="3"] { --ghue: var(--warn); }
+.strip-switches button[data-g="4"] { --ghue: var(--meter-mid); }
+/* The spine behind a grouped fader takes the same hue as its badge. */
+.fader-rail[data-group="1"] { --group-hue: var(--neon); }
+.fader-rail[data-group="2"] { --group-hue: var(--neon-2); }
+.fader-rail[data-group="3"] { --group-hue: var(--warn); }
+.fader-rail[data-group="4"] { --group-hue: var(--meter-mid); }
+
+/* A rail slot that has members carries its group's colour even when the
+   group is switched off - TotalMix draws exactly this distinction, an
+   underline for "has members" and a fill for "engaged". */
+.rail-slot[data-members="1"] {
+  color: var(--ghue, var(--text-faint));
+  border-bottom-color: var(--ghue, var(--line));
+  border-bottom-width: 2px;
+}
+.rail-slot[data-members="1"][data-on="1"] {
+  color: var(--void); background: var(--ghue, var(--neon));
+  border-color: var(--ghue, var(--neon));
+}
+
 /* Loopback is a lit mark, not a page. */
 .strip-chips .chip-loop { font-size: 10px; line-height: 1; padding: 1px 0; }
 .strip-chips .chip-loop[data-on="1"] {
@@ -872,7 +919,7 @@ input[type="range"]::-moz-range-thumb {
      EQ button was rendered, present in the DOM, correctly wired, and a
      few pixels outside the box. Nothing throws, and the strip looks
      merely a little tight. */
-  grid-template-columns: 15px 16px minmax(0, 1fr) 17px;
+  grid-template-columns: 12px 19px minmax(0, 1fr) 17px;
   gap: 2px;
   height: var(--strip-body-h);
   padding: 2px 3px;
@@ -886,14 +933,8 @@ input[type="range"]::-moz-range-thumb {
   background: var(--meter-track);
   box-shadow: 0 0 0 1px var(--line) inset;
   overflow: hidden;
-  /* TotalMix separates a stereo pair's two lanes with a visible dark
-     gap, not a hairline: at 1px the two bars read as one wide bar and
-     the whole point of metering a pair - seeing the sides differ - is
-     lost at a glance. The gap is track-coloured rather than transparent
-     so it reads as part of the meter. */
-  display: flex; gap: 3px; padding: 1px;
+  display: flex; gap: 1px; padding: 1px;
 }
-.strip-meter .meter-bar { flex: 1 1 0; min-width: 0; position: relative; }
 /* The colour ramp belongs to the track, at full height, so a level is drawn
    in the colour that level deserves. It used to be on the lit bar, whose
    height is the level - so the whole ramp was compressed into however tall
