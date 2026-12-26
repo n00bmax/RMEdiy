@@ -447,10 +447,9 @@ watching two main outputs - so a dashboard is now a *named* layout, there
 are as many as the user wants, an element is *placed* rather than enabled,
 and an element that shows meters is told which meters.
 
-An item is `{t, w, h, o}` - type, span, height, options - with short keys
-because the whole layout travels in a URL. `h` is kept only so an old link
-still parses: the height buttons were removed after measuring what they did,
-which was reserve blank space. The meter painters size themselves from the
+An item is `{t, x, y, w, h, o}` - type, position, span, height, options -
+with short keys because the whole layout travels in a URL. `x`, `y`, `w` and
+`h` are all set by dragging in Edit layout, `h` by the grip in the corner. The meter painters size themselves from the
 channel count and the column count, so a taller card is padding, not more
 meter; columns is the control that changes it. A control that only pads is
 worse than no control.
@@ -2644,21 +2643,15 @@ swatch and the mark on the strip disagree. This is the third time
 this file has recorded two unrelated things sharing one colour, after
 the scope's peak trace and the LFE disc.
 
-**A dash card follows the face it holds.** `--h` spans fixed 42px rows
-and the buttons that set it were removed - after measuring that what
-they did was reserve blank space - but the CSS went on honouring their
-default of 5. So Main Out was a 302px box holding two 34px ladders,
-and a Signal wall with nothing above the floor was a 354px box holding
-one sentence. Neither is anybody's choice; it is a default nobody can
-change.
-
-`paintFaceGrid` records the height the face reads well at - before the
-`fillHeight` stretch - on the canvas, and `fitDashCards` sizes the card
-from it. Recorded rather than recomputed, because two copies of that
-arithmetic are how the two drift. A face with nothing to draw hides its
-canvas and shows a line of text, so that line is the content then. A
-`square` card keeps its span: a scope has no natural height, and a
-bigger one really is a bigger scope.
+**A dash card's height belongs to the person who set it.** A version
+here sized each card from the face inside it, on the claim that nobody
+could change `h` any more. That was read off the note above about the
+height buttons and was false: the buttons went, and a resize grip
+replaced them. The auto-fit rewrote `--h` on every paint, so a resize
+sprang back, the packer's rows and the drawn rows disagreed, and a
+signal wall changed height as channels came and went. Reverted. An
+empty-looking card is fixed by a better default `h` for that element or
+by dragging it, not by overriding a saved layout.
 
 **A switch whose state is only a class cannot be read at all.** Every
 toggle on the page carried `is-on` or `data-on` and nothing else, so a
