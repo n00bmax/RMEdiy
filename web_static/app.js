@@ -3661,7 +3661,8 @@ function updateADIValues() {
       continue;
     }
     control.readout.textContent = formatValue(control.meta, value);
-    if (document.activeElement === control.input) continue;
+    // A button keeps the focus after a click, and has nothing half-typed to lose.
+    if (document.activeElement === control.input && control.kind !== "toggle") continue;
     if (control.kind === "toggle") {
       control.input.classList.toggle("is-on", value !== 0);
       control.input.setAttribute("aria-pressed", String(value !== 0));
@@ -3770,8 +3771,6 @@ function eqBands(address) {
       const index = Math.round(displayValue(roles.type) ?? 0);
       const table = band === 5 ? BAND5_TYPES : BAND_TYPES;
       type = table[index] ?? "peaking";
-      // "Shelf" on band 1 is a low shelf; on band 5 it is a high shelf.
-      if (band === 1 && type === "lowshelf") type = "lowshelf";
     }
     bands.push({
       band,
@@ -4209,6 +4208,7 @@ function fxRackMarkup() {
         + ctlSelect(sel.addr, "", sel.names) + `</label>`).join("");
     return `<section class="fx-card" data-on="${ctlOn(fx.enable) ? 1 : 0}">
       <header><button class="fx-power" data-ctl="${esc(fx.enable)}" data-ctl-kind="toggle"
+        aria-pressed="${ctlOn(fx.enable)}"${state.canWrite ? "" : " disabled"}
         title="${esc(fx.title)} on or off">${ctlOn(fx.enable) ? "ON" : "OFF"}</button>
         <h4>${esc(fx.title)}</h4></header>
       ${selects}<div class="fx-knobs">${knobs}</div></section>`;
@@ -4218,7 +4218,6 @@ function fxRackMarkup() {
 
 /* Kept as a name because buildStrips and the controls frame both ask
  * for it; the rail is what actually renders now. */
-function renderFXRack() { renderMixRail(); }
 
 /* The control rail: device, global switches, snapshots, groups and the
  * control room. All of it is addresses we already mirror and none of it
@@ -4329,7 +4328,9 @@ function updateRackAndRail() {
          page had when it was built rather than the one on screen */
       setPressed(el, on === "1");
       const word = on === "1" ? "ON" : "OFF";
-      if (el.classList.contains("ctl-toggle") && el.textContent !== word) el.textContent = word;
+      const power = el.classList.contains("fx-power");
+      if ((power || el.classList.contains("ctl-toggle")) && el.textContent !== word) el.textContent = word;
+      if (power) el.closest(".fx-card").dataset.on = on;
     });
     host.querySelectorAll('input[data-ctl-kind="number"], input[data-ctl-kind="text"]').forEach((el) => {
       if (document.activeElement === el) return;
@@ -4418,7 +4419,8 @@ function railAction(address, label, title, confirmText = "") {
 
 function railSwitch(address, label, title) {
   return `<button class="rail-sw" data-ctl="${esc(address)}" data-ctl-kind="toggle"`
-    + ` data-on="${ctlOn(address) ? 1 : 0}" title="${esc(title)}">${esc(label)}</button>`;
+    + ` data-on="${ctlOn(address) ? 1 : 0}" aria-pressed="${ctlOn(address)}"`
+    + ` title="${esc(title)}"${state.canWrite ? "" : " disabled"}>${esc(label)}</button>`;
 }
 
 /* Scenes are kept by RMEdiy, not by TotalMix. Its snapshots leave out Room
@@ -4561,7 +4563,6 @@ function stripCount(bus, shown) {
 }
 
 function buildStrips() {
-  renderFXRack();
   renderMixRail();
   // A rename in progress owns the markup; rebuilding would delete the input
   // the user is typing into, which reads as the field refusing keystrokes.
