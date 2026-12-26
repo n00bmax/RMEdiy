@@ -583,13 +583,42 @@ Global OSC:
 
 | Purpose | Address | Value |
 | --- | --- | --- |
-| Channel fader | `/input/{n}/fader`, `/playback/{n}/fader`, `/output/{n}/fader` | dB, −65…+6 |
-| Mute / solo | `/input/{n}/mute`, `/input/{n}/solo` | 0 or 1 |
-| Pan | `/input/{n}/pan` | −100…+100 |
+| Channel fader | `/mix/{in\|pb}/{source}/{destination}/fader` | dB, −300…+6 |
+| Output fader | `/output/{n}/volume` | dB |
+| Mute | `/input/{n}/mute`, `/playback/{n}/mute`, `/output/{n}/mute` | 0 or 1 |
+| Solo | `/mix/{in\|pb}/{source}/{destination}/solo` | 0 or 1 |
+| Pan | `/input/{n}/balpan` | −1…+1 |
+| Stereo | `/input\|playback\|output/{n}/stereo` | 0 or 1 |
+| Groups | `/{input\|playback\|output}/{n}/groupflags` | bitmask, see below |
+| Loopback | `/output/{n}/loopback` | 0 or 1 |
+| Cue | `/controlroom/cuechan` | output index, −1 for none |
 | Submix send | `/mix/{in\|pb}/{source}/{destination}/fader` | dB |
 | Main out | `/controlroom/mainout/fader` | dB |
 | Meters | `/level/{in\|pb\|out}/{n}` | dBFS, inbound only |
 | Meter source | `/set/level/{peak\|rms}` | 1 |
+
+Three of those contradict what third-party documentation says, and each
+was checked on a live UFX+ rather than inferred:
+
+- **There is no channel fader and no channel solo.** A fader is a *send* -
+  the level of one source into one submix - which is why `/input/{n}/fader`
+  never appears; the same goes for solo, where the only addresses are the
+  4205 `/mix/{in|pb}/{src}/{dst}/solo`, one per matrix cell. An output is
+  the exception: it has `/output/{n}/volume`, and no solo at all, because
+  on the hardware outputs row TotalMix shows CUE in that position.
+- **Pan is `balpan` and runs −1…+1**, not `pan` over ±100.
+- **`groupflags` is published on outputs only.** Bit 0 is the global mute,
+  bits 1–4 are mute groups 1–4, bit 6 the global solo, bits 7–10 solo
+  groups 1–4, bits 12–15 fader groups 1–4, and bit 16 the free
+  shift-click group. `/fadergroup/{n}` is an arm and reads back;
+  `/mutegroup/{n}` and `/sologroup/{n}` report whether the group has
+  members, not whether it is pressed.
+
+**Mixer layouts and snapshot store are not reachable.** Enumerating the
+whole mirror off a live UFX+ gives 183 distinct address shapes and no
+layout address of any kind, plus `/snapshot/load/1..8` with no matching
+store. Both are in TotalMix's own right-hand pane and neither can be
+driven over OSC.
 | Device name | `/status/device` | string, inbound |
 
 Classic layout: `/1/busInput`, `/1/busPlayback`, `/1/busOutput` and `/setBankStart`

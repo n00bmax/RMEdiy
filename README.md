@@ -100,7 +100,7 @@ crawling through the recorder.
 
 **The mixer's own controls**, per device: the control room with dim, mono,
 speaker B and talkback, the monitoring assignments, the fader, mute and solo
-groups, the reverb and echo, the eight snapshots and DURec.
+groups, the reverb and echo, and the eight snapshots.
 
 ![The device page](./docs/img/console-device.png)
 
@@ -347,7 +347,7 @@ through banks and only meters the visible one.
   Assistant Webpage card points at — the real meters at 60 fps instead of
   entity states.
 - **Device** — the device rail, discovery and per-device state: control room,
-  monitoring assignments, groups, reverb and echo, snapshots and DURec.
+  monitoring assignments, groups, reverb and echo, and snapshots.
 - **Rig** — every unit front and back, with real lamp and display state, the
   sockets RMEdiy has readings for, and server throughput.
 - **Setup** — edit `config.yaml`, pick MIDI ports by name, re-run detection.
@@ -380,6 +380,7 @@ Running with `auth.mode: open` stays supported, and will not be taken away.
 | GET | `/api/totalmix/channels` | discovered channels with level, pan, mute, solo |
 | GET | `/api/totalmix/meters` | latest level values, keyed `bus/index` |
 | POST | `/api/totalmix/channel/:id/:action` | `level`, `pan`, `mute`, `solo` |
+| POST | `/api/totalmix/control` | any mirrored OSC address, including sends |
 | POST | `/api/totalmix/master/level` | main out level in dB |
 | POST | `/api/totalmix/mix/:bus/:source/:destination` | one submix send |
 | POST | `/api/totalmix/osc` | raw OSC |
