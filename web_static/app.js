@@ -47,6 +47,8 @@ const meterOpts = {
   groupColours: ["", "", "", ""],
   /* The mixer's floor, which is the mixer's alone. */
   mixerFloor: 60,
+  /* Which rail blocks are folded shut, by id. */
+  railShut: [],
   activeHold: 8,             // seconds a channel stays "active" after it goes quiet
   /* How often the meter faces repaint. The source is about 20 Hz, so the
    * frames between samples are showing the ballistics interpolating -
@@ -2818,6 +2820,10 @@ function wireControlHost(host, redraw) {
     const el = event.target.closest("[data-ctl]");
     if (!el || el.disabled) return;
     const kind = el.dataset.ctlKind;
+    // A mute or solo group slot is handled by its own listener, which
+    // writes the member channels; this must not also write the group
+    // address, or the two would fight.
+    if (el.dataset.gkind && el.dataset.gkind !== "fader") return;
     if (kind === "toggle") sendControl(el.dataset.ctl, ctlOn(el.dataset.ctl) ? 0 : 1, redraw);
     if (kind === "action") sendControl(el.dataset.ctl, 1, redraw);
     if (kind === "colour") sendControl(el.dataset.ctl, Number(el.dataset.colour), redraw);
@@ -3107,6 +3113,7 @@ function controlMarkupSignature(channels) {
       out += `,${ctlValue(`/output/${c.index}/loopback`) ?? ""}`;
     }
   }
+  out += `|cue${ctlValue("/controlroom/cuechan") ?? ""}`;
   return out;
 }
 
@@ -4041,6 +4048,16 @@ function renderMixRail() {
       saveMeterOpts();
     });
     host.addEventListener("click", (event) => {
+      const fold = event.target.closest("[data-railfold]");
+      if (fold) { toggleRailBlock(fold.dataset.railfold); return; }
+      /* A mute or solo group slot writes its members, not the group
+         address - see pressChannelGroup. Handled before the generic
+         [data-ctl] path, and that path skips it. */
+      const slot = event.target.closest("[data-gkind]");
+      if (slot && slot.dataset.gkind !== "fader") {
+        pressChannelGroup(slot.dataset.gkind, Number(slot.dataset.gnum));
+        return;
+      }
       if (!event.target.closest("[data-gcolour-reset]")) return;
       meterOpts.groupColours = ["", "", "", ""];
       applyGroupColours();
@@ -4127,8 +4144,35 @@ function updateRackAndRail() {
   }
 }
 
-function railBlock(title, body) {
-  return body ? `<section class="rail-block"><h4>${esc(title)}</h4>${body}</section>` : "";
+/* A rail block folds, and each has its own header colour.
+ *
+ * TotalMix gives snapshots, groups, mixer layout and the recorder a
+ * coloured header apiece and a caret that folds them, which is not
+ * decoration: the rail is taller than the window on a small screen,
+ * and the block you are not using is the one you want out of the way.
+ * The fold state is per block in meterOpts, so a desk where nobody
+ * touches the control room keeps it shut across reloads. */
+function railBlockCR(body) { return railBlock("Control room", body, "cr"); }
+
+function railBlock(title, body, hue) {
+  if (!body) return "";
+  const id = title.toLowerCase().replace(/[^a-z]+/g, "-");
+  const shut = (meterOpts.railShut || []).includes(id);
+  return `<section class="rail-block"${hue ? ` data-hue="${hue}"` : ""}`
+    + ` data-shut="${shut ? 1 : 0}">`
+    + `<h4><button class="rail-fold" data-railfold="${id}"`
+    + ` aria-expanded="${shut ? "false" : "true"}"`
+    + ` title="${esc(shut ? `Show ${title}` : `Hide ${title}`)}">`
+    + `${shut ? "\u203a" : "\u2039"}</button>${esc(title)}</h4>`
+    + `<div class="rail-body">${body}</div></section>`;
+}
+
+function toggleRailBlock(id) {
+  const shut = new Set(meterOpts.railShut || []);
+  if (shut.has(id)) shut.delete(id); else shut.add(id);
+  meterOpts.railShut = [...shut];
+  saveMeterOpts();
+  renderMixRail();
 }
 
 function railGlobals() {
@@ -4159,7 +4203,8 @@ function railSnapshots() {
     slots.push(`<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="action"`
       + ` data-on="${ctlOn(addr) ? 1 : 0}">Mix ${i}</button>`);
   }
-  return railBlock("Snapshots", slots.length ? `<div class="rail-grid">${slots.join("")}</div>` : "");
+  return railBlock("Snapshots",
+    slots.length ? `<div class="rail-grid">${slots.join("")}</div>` : "", "snap");
 }
 
 /* The groups block, which is the enable switches and nothing more.
@@ -4198,18 +4243,30 @@ function railGroups() {
        * is membership exactly. So those two slots show the member
        * count and the group's colour, and never a pressed look they
        * cannot prove. */
-      const armed = kind === "fadergroup" && ctlOn(addr);
+      /* A fader group's address is an arm and reads back, so that
+       * slot reflects it. A mute or solo group's does not: pressing
+       * one mutes the members, and what comes back is only whether
+       * the group has any. So those two slots are lit when every
+       * member is actually muted or soloed, which is a state the
+       * device does report - one address per channel - and which the
+       * member strips are already showing. The button and the strips
+       * it governs then agree by construction. */
+      const armed = kind === "fadergroup"
+        ? ctlOn(addr)
+        : members > 0 && groupAllSet(key, n);
       const title = `${label} group ${n} - `
         + (members ? `${members} channel${members === 1 ? "" : "s"}` : "no members")
-        + (kind === "fadergroup" ? (armed ? ", armed" : ", not armed") : "");
+        + (kind === "fadergroup" ? (armed ? ", armed" : ", not armed")
+          : armed ? `, all ${key}d` : "");
       return `<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="toggle"`
+        + ` data-gkind="${key}" data-gnum="${n}"`
         + ` data-on="${armed ? 1 : 0}" data-g="${n}"`
         + ` data-members="${members ? 1 : 0}" title="${esc(title)}">`
         + `${label === "fader" ? n : label[0].toUpperCase() + n}`
         + (members ? `<i>${members}</i>` : "") + `</button>`;
     }).join("") + `</div>`;
   }
-  return railBlock("Groups", head + body + railGroupColours());
+  return railBlock("Groups", head + body + railGroupColours(), "group");
 }
 
 /* The control room, which is nineteen addresses and had one toolbar of
@@ -4245,7 +4302,7 @@ function railControlRoom() {
   }).join("");
   const body = (sw ? `<div class="rail-switches">${sw}</div>` : "")
     + (knobs ? `<div class="rail-knobs">${knobs}</div>` : "") + rows;
-  return railBlock("Control room", body);
+  return railBlockCR(body);
 }
 
 function outputNameAt(index) {
@@ -4813,11 +4870,22 @@ function stripSwitchesMarkup(ch) {
       + `${Math.max(0, groupMemberCount(kind, n) - 1)} other channels`;
   // The ring is membership. There is no second state: see groupDefined.
   const mark = (kind, n) => n === null ? "" : ` data-g="${n}"`;
+  /* An output has no solo - it has CUE, as TotalMix's hardware
+   * outputs row shows. There is no /output/N/solo anywhere in the
+   * mirror either; soloing is a property of a send, not of an output
+   * socket. Cue is one destination at a time: /controlroom/cuechan
+   * holds the output's index, or -1 for none, which is the same index
+   * space as mainout and phones1. */
+  const second = ch.type === "output"
+    ? `<button data-control="cue" data-cue="${ch.index}"`
+      + `${ctlValue("/controlroom/cuechan") === ch.index ? ` class="is-on"` : ""}`
+      + ` title="${esc(`Cue ${ch.name} to the control room`)}">CUE</button>`
+    : `<button data-control="solo"${mark("solo", soloG)}`
+      + ` title="${esc(title(`Solo ${ch.name}`, "solo", soloG))}">S</button>`;
   return `<div class="strip-switches">
         <button data-control="mute"${mark("mute", muteG)}
           title="${esc(title(`Mute ${ch.name}`, "mute", muteG))}">M</button
-        ><button data-control="solo"${mark("solo", soloG)}
-          title="${esc(title(`Solo ${ch.name}`, "solo", soloG))}">S</button>
+        >${second}
       </div>`;
 }
 
@@ -4843,6 +4911,49 @@ function groupBadges(ch) {
 /* How many channels are in a given group, for the rail's counts. Works
  * for all three kinds now, where before only the fader column could
  * show one. */
+/* Every channel in this group, as channel objects. */
+function groupMembers(kind, n) {
+  return state.channels.filter((c) => {
+    const m = channelGroups_mask(c);
+    return m ? m[kind].includes(n) : false;
+  });
+}
+
+/* Is every member of the group muted (or soloed)? */
+function groupAllSet(kind, n) {
+  const members = groupMembers(kind, n);
+  return members.length > 0 && members.every((c) => Boolean(c[kind]));
+}
+
+/* Press a mute or solo group: set every member to the opposite of
+ * where the group is now.
+ *
+ * TotalMix's own group button does this on the desk and reports
+ * nothing back about it - the group address carries membership, not a
+ * pressed state - so there is no feedback to wait for and no state to
+ * mirror. Writing the members directly gets the same result on the
+ * hardware, lights each member's own M, and lights this button,
+ * because the button is drawn from the members. One write per channel
+ * is what the endpoint takes; a group is a handful of channels, not a
+ * desk. */
+async function pressChannelGroup(kind, n) {
+  const members = groupMembers(kind, n);
+  if (!members.length) return;
+  const next = !groupAllSet(kind, n);
+  for (const ch of members) {
+    ch[kind] = next;                       // optimistic, as every switch here is
+    state.pending.set(`${ch.key}:${kind}`, undefined);
+  }
+  updateStripValues();
+  renderMixRail();
+  await Promise.allSettled(members.map((ch) =>
+    post(`/api/totalmix/channel/${ch.id}/${kind}`, { value: next }, kind)
+      .catch(() => { ch[kind] = !next; })));
+  for (const ch of members) state.pending.delete(`${ch.key}:${kind}`);
+  updateStripValues();
+  renderMixRail();
+}
+
 function groupMemberCount(kind, n) {
   return state.channels.filter((c) => {
     const m = channelGroups_mask(c);
@@ -11985,6 +12096,16 @@ applyRowWidths();
     const root = button.closest(".strip");
     const id = Number(root.dataset.id);
     const control = button.dataset.control;
+    /* Cue is exclusive: one output at a time, held in a single
+     * control-room address rather than a switch per channel. Clicking
+     * the cued output clears it, the way clicking the chosen submix
+     * clears that. */
+    if (control === "cue") {
+      const here = Number(button.dataset.cue);
+      const next = ctlValue("/controlroom/cuechan") === here ? -1 : here;
+      sendControl("/controlroom/cuechan", next, buildStrips);
+      return;
+    }
     /* The state is read from the channel, not from the button's class.
      * The class was toggled here and the channel left alone, so the next
      * frame wrote the old value back onto the button and the click after

@@ -2487,3 +2487,24 @@ mirror finds no layout address of any kind - no `/layout`, no
 `/workspace`, no `/preset` - and `/snapshot/load/1..8` with no matching
 store. Both are in TotalMix's own right-hand pane and neither can be
 driven from here, so neither is built.
+
+**An output has CUE, not solo, and there is no channel solo address at
+all.** The mirror carries no `/output/N/solo` and no `/input/N/solo` -
+soloing is a property of a *send*, `/mix/{in,pb}/{src}/{dst}/solo`,
+4205 of them. TotalMix's hardware outputs row shows M and CUE for the
+same reason. Cue is exclusive and lives in one address,
+`/controlroom/cuechan`, holding the output's index or -1 for none, in
+the same index space as `mainout` and `phones1` - verified by writing
+it: clicking an output set it to 2 and lit exactly one button,
+clicking again cleared it to -1.
+
+**A mute group button writes its members, because there is nothing
+else to write.** `/mutegroup/N` reports membership, not a pressed
+state, so pressing the address would set a value TotalMix does not
+read back and the button would sit lit over channels that were still
+playing. `pressChannelGroup` sets every member's own mute instead:
+that is what the group does on the desk, it lights each member's M,
+and it lights the group button, which is drawn from the members rather
+than from the group address. Verified against the hardware - pressing
+mute group 1 put `/output/{2,4,32,34}/mute` to 1 on the wire and
+pressing again cleared all four.

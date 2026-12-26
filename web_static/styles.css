@@ -651,6 +651,26 @@ input[type="range"]::-moz-range-thumb {
 .fx-sel span { font-size: 8px; color: var(--text-faint); }
 .fx-sel select { font-size: 9px; padding: 1px 2px; min-width: 0; width: 100%; }
 
+/* A rail block folds from its header, and each kind has its own hue,
+   as TotalMix gives snapshots, groups and the control room. The rail
+   is taller than the window on a small screen, so the block you are
+   not using is the one you want out of the way. */
+.rail-block > h4 {
+  display: flex; align-items: center; gap: 4px;
+  border-radius: 3px 3px 0 0; padding: 2px 4px;
+  background: color-mix(in srgb, var(--block-hue, var(--line)) 30%, var(--panel-2));
+  border-bottom: 1px solid color-mix(in srgb, var(--block-hue, var(--line)) 55%, transparent);
+}
+.rail-block[data-hue="snap"] { --block-hue: var(--warn); }
+.rail-block[data-hue="group"] { --block-hue: var(--neon); }
+.rail-block[data-hue="cr"] { --block-hue: var(--neon-2); }
+.rail-fold {
+  border: 0; background: none; color: var(--dim);
+  cursor: pointer; font-size: 11px; line-height: 1; padding: 0 2px;
+}
+.rail-fold:hover { color: var(--ink); }
+.rail-block[data-shut="1"] .rail-body { display: none; }
+
 .rail-device { margin-bottom: 4px; }
 .rail-device b { display: block; font-size: 10px; color: var(--text); }
 .rail-device span { font-size: 8px; color: var(--text-faint); }
@@ -705,6 +725,15 @@ button.strip-send {
 button.strip-send:hover { border-color: var(--neon-2); }
 .strip-send[data-none="1"], .strip-send[data-self="1"] {
   color: var(--dim); font-size: 8px;
+}
+
+/* CUE is a destination, not a per-channel switch, so it is lit in the
+   submix colour rather than the solo yellow - clicking it sends that
+   output to the control room, which is the same kind of act as
+   choosing a submix. */
+.strip-switches button[data-control="cue"] { font-size: 7px; letter-spacing: 0; }
+.strip-switches button[data-control="cue"].is-on {
+  background: var(--neon-2); color: var(--void); border-color: var(--neon-2);
 }
 
 .gcolours { display: flex; gap: 3px; align-items: center; margin-top: 5px; }
