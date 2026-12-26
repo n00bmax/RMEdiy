@@ -22,7 +22,6 @@ package main
 import (
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -122,33 +121,115 @@ func madiLevelGR(b int) float64 {
 // level: the table calls it "over" instead of giving it a threshold.
 func madiLevelOver(b int) bool { return b&0x07 == 7 }
 
-// parseMADILevels pulls the channel bytes out of a 31h reply. The driver may
-// or may not include the F0 framing byte, the same ambiguity parseMADIReply
-// handles, so both layouts are accepted.
-func parseMADILevels(msg []byte) (model, device int, ad, da []int, ok bool) {
+// Lower edges of the steps the other units send, silence first. The Micstasy
+// and DMC-842 share fourteen steps; the M series has its own for AD and DA.
+var (
+	micLevelBands = []float64{madiLevelSilent, -70, -60, -50, -42, -36, -30, -24, -18, -12, -6, -3, -1, 0}
+	mADLevelBands = []float64{madiLevelSilent, -42, -18, -9, -3, 0}
+	mDALevelBands = []float64{madiLevelSilent, -54, -36, -18, -9, -3, 0}
+	mGainBands    = []float64{0, 1, 3, 6, 9, 12, 15, 18}
+)
+
+func step(bands []float64, i int) float64 {
+	if i >= len(bands) {
+		i = len(bands) - 1
+	}
+	return bands[i]
+}
+
+// octaMicLevelDB is the formula from the OctaMic XTC's level meter table.
+func octaMicLevelDB(v int) float64 {
+	switch {
+	case v >= 126:
+		return 0
+	case v >= 95:
+		return float64(v-125) * 0.2
+	case v >= 23:
+		return float64(v-107) * 0.5
+	case v >= 1:
+		return float64(v - 65)
+	}
+	return madiLevelSilent
+}
+
+// parseMADILevels reads the meters out of any reply that carries them. Most
+// units send 31h with a byte per channel. The M series has its levels in the
+// status dump, and the OctaMic XTC sends them as status parameters.
+func parseMADILevels(msg []byte) (model, device int, l MADILevels, ok bool) {
 	if len(msg) > 0 && msg[0] == 0xF0 {
 		msg = msg[1:]
 	}
 	if len(msg) < 7 || msg[0] != 0x00 || msg[1] != 0x20 || msg[2] != 0x0D {
-		return 0, 0, nil, nil, false
+		return 0, 0, l, false
 	}
-	if msg[5] != rmeLevelResponse {
-		return 0, 0, nil, nil, false
-	}
+	model, device = int(msg[3]), int(msg[4])
 	payload := msg[6:]
 	for len(payload) > 0 && payload[len(payload)-1] == 0xF7 {
 		payload = payload[:len(payload)-1]
 	}
-	if len(payload) < 16 {
-		return 0, 0, nil, nil, false
+	l = MADILevels{Raw: fmt.Sprintf("% X", msg), At: time.Now()}
+	ad := func(raw int, db float64, over bool) {
+		l.RawAD, l.AD, l.OverAD = append(l.RawAD, raw), append(l.AD, db), append(l.OverAD, over)
 	}
-	ad = make([]int, 8)
-	da = make([]int, 8)
-	for i := 0; i < 8; i++ {
-		ad[i] = int(payload[i] & 0x7F)
-		da[i] = int(payload[8+i] & 0x7F)
+	da := func(raw int, db float64, over bool) {
+		l.RawDA, l.DA, l.OverDA = append(l.RawDA, raw), append(l.DA, db), append(l.OverDA, over)
 	}
-	return int(msg[3]), int(msg[4]), ad, da, true
+	switch {
+	case msg[5] == rmeLevelResponse && model == 0x41 && len(payload) >= 16:
+		for i := 0; i < 8; i++ {
+			a, d := int(payload[i]&0x7F), int(payload[8+i]&0x7F)
+			ad(a, madiLevelDB(a), madiLevelOver(a))
+			da(d, madiLevelDB(d), madiLevelOver(d))
+			l.GainReduction = append(l.GainReduction, madiLevelGR(a))
+		}
+	case msg[5] == rmeLevelResponse && (model == modelMicstasy || model == modelDMC842) && len(payload) >= 8:
+		for _, b := range payload[:8] {
+			v := int(b & 0x0F)
+			ad(int(b), step(micLevelBands, v), v >= 13)
+		}
+	case msg[5] == rmeValueResponse && model == modelMSeries:
+		p := parseMADIParameters(model, payload)
+		info, known := p[3]
+		if !known {
+			return 0, 0, MADILevels{}, false
+		}
+		count := 16
+		if bit(info, 1) {
+			count = 32
+		}
+		for i := 0; i < count; i++ {
+			v, sent := p[7+i]
+			if !sent {
+				break
+			}
+			if bit(info, 0) {
+				da(v, step(mDALevelBands, v&7), v&7 >= 6)
+				continue
+			}
+			ad(v, step(mADLevelBands, v&7), v&7 >= 5)
+			gr := 0.0
+			if bit(v, 6) {
+				gr = mGainBands[v>>3&7]
+			}
+			l.GainReduction = append(l.GainReduction, gr)
+		}
+	case msg[5] == rmeValueResponse && model == modelOctaMic:
+		p := parseMADIParameters(model, payload)
+		for i := 26; i <= 31; i++ {
+			pair, sent := p[i]
+			if !sent {
+				return 0, 0, MADILevels{}, false
+			}
+			for _, v := range []int{lowByte(pair), highByte(pair)} {
+				if i < 30 {
+					ad(v, octaMicLevelDB(v), v >= 126)
+				} else {
+					da(v, octaMicLevelDB(v), v >= 126)
+				}
+			}
+		}
+	}
+	return model, device, l, len(l.AD)+len(l.DA) > 0
 }
 
 // pollMADILevels asks one device for its meters on a ticker until stop closes.
@@ -247,37 +328,16 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 	}
 
 	listen, err := in.Listen(func(msg []byte, _ int32) {
-		// A status reply refreshes what the Rig page draws. It arrives on
-		// the same port as the levels and is told apart by its command
-		// byte, so both share one listener.
+		// A reply can carry the settings, the levels or both.
 		if model, device, params, ok := parseMADIStatusReply(msg); ok {
 			if wanted[fmt.Sprintf("%d/%d", model, device)] &&
 				updateMADIDeviceState(model, device, params) {
 				hub.Invalidate(topicStatus)
 			}
-			return
 		}
-		model, device, ad, da, ok := parseMADILevels(msg)
+		model, device, reading, ok := parseMADILevels(msg)
 		if !ok || !wanted[fmt.Sprintf("%d/%d", model, device)] {
 			return
-		}
-		hexed := make([]string, len(msg))
-		for i, b := range msg {
-			hexed[i] = fmt.Sprintf("%02X", b)
-		}
-		reading := MADILevels{
-			AD: make([]float64, 8), DA: make([]float64, 8),
-			GainReduction: make([]float64, 8),
-			OverAD:        make([]bool, 8), OverDA: make([]bool, 8),
-			Raw:   strings.Join(hexed, " "),
-			RawAD: ad, RawDA: da, At: time.Now(),
-		}
-		for i := range ad {
-			reading.AD[i] = madiLevelDB(ad[i])
-			reading.DA[i] = madiLevelDB(da[i])
-			reading.GainReduction[i] = madiLevelGR(ad[i])
-			reading.OverAD[i] = madiLevelOver(ad[i])
-			reading.OverDA[i] = madiLevelOver(da[i])
 		}
 		madiLevelMu.Lock()
 		madiLevels[fmt.Sprintf("%d/%d", model, device)] = reading
@@ -304,11 +364,12 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 			return false
 		}
 		for _, d := range devs {
-			if !madiLevelModels[d.ModelID] {
+			request, ok := madiLevelRequest[d.ModelID]
+			if !ok {
 				continue
 			}
 			q := []byte{0xF0, 0x00, 0x20, 0x0D, byte(d.ModelID), byte(d.DeviceID),
-				rmeLevelRequest, 0xF7}
+				request, 0xF7}
 			if err := out.Send(q); err != nil {
 				klog.V(2).Infof("MADI poll: level send failed on %s: %v", d.PortName, err)
 				return true
@@ -375,12 +436,14 @@ func AllMADILevels() map[string]MADILevels {
 // whose port has gone away returns, so something has to notice and start it
 // again when the device comes back.
 //
-// Only models known to answer 11h are polled. A request to a model that does
-// not understand it draws no reply and no error, which is indistinguishable
-// from a dead cable, so a silent poller would be a permanent false negative
-// rather than a harmless no-op.
-var madiLevelModels = map[int]bool{
-	0x41: true, // ADI-8 QS, manual ch. 19.2
+// Only models whose manual describes levels are asked. The others would not
+// answer, which looks the same as a dead cable.
+var madiLevelRequest = map[int]byte{
+	0x41:          rmeLevelRequest,  // manual 19.2
+	modelMicstasy: rmeLevelRequest,  // manual 20.2
+	modelDMC842:   rmeLevelRequest,  // manual 21.2
+	modelOctaMic:  rmeLevelRequest,  // manual 29.2
+	modelMSeries:  rmeStatusRequest, // the levels are in the status dump
 }
 
 func StartMADILevelPolling(every time.Duration) {
@@ -465,7 +528,7 @@ func meterSnapshot(device *TotalMixService) map[string]float32 {
 	return meters
 }
 
-// MADIChannelBlock is which eight MADI channels an ADI-8 QS occupies.
+// MADIChannelBlock is which eight MADI channels a unit occupies.
 //
 // This is read out of the manual rather than inferred. Chapter 19.1: "The
 // lower nibble refers to the device ID (0..7), the higher nibble refers to
@@ -480,11 +543,12 @@ func meterSnapshot(device *TotalMixService) map[string]float32 {
 // desk shows its signal arriving - which is a check of the arithmetic, not
 // the source of it.
 //
-// Only the ADI-8 QS is modelled. The ADI-6432 is a 64 channel converter that
-// fills the stream rather than taking a block of it, and nothing here should
-// pretend otherwise.
+// The Micstasy (11.4) and DMC-842 (10.2) manuals give the same list. The other
+// converters fill the stream rather than taking a block of it.
 func MADIChannelBlock(modelID, deviceID int) (first, last int, ok bool) {
-	if modelID != 0x41 {
+	switch modelID {
+	case 0x41, modelMicstasy, modelDMC842:
+	default:
 		return 0, 0, false
 	}
 	id := deviceID & 0x0F // the low nibble; the high nibble is the bank

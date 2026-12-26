@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -10,8 +12,8 @@ import (
 	"k8s.io/klog/v2"
 )
 
-// RME Premium Line devices (ADI-6432, ADI-648, ADI-642, ADI-8 QS, the M
-// series, the MADI Bridge) are remote controlled over MIDI with a documented
+// RME converters and preamps (ADI-6432, ADI-648, ADI-642, ADI-8 QS, M-32 and
+// M-16, Micstasy, DMC-842, OctaMic XTC) are remote controlled over MIDI with a documented
 // SysEx protocol:
 //
 //	F0 00 20 0D <model> <device> <command> ... F7
@@ -49,25 +51,20 @@ const (
 	sysExBuffer = 8192
 )
 
-// madiModels maps the documented model ids to names. The ids RME publish are
-// 63h for the ADI-6432 and 64h for the ADI-648; the rest of the Premium Line
-// sits around them, so the scan sweeps the block and reports whatever answers
-// rather than pretending to know every id.
-//
-// The ADI-8 QS is the exception that proves the block is a guess rather than
-// a rule: its manual gives 41h, nowhere near the others, and it was listed
-// here as 65h on the assumption that the family was contiguous. A unit that
-// is never asked is indistinguishable from one that is not there, so it sat
-// on a working MADI line answering nothing for as long as that stood - and
-// the fault looked like cabling, because every other explanation had been
-// ruled out on the wire.
+// madiModels maps model ids to names. Each id comes from that unit's own
+// manual, and nothing is listed without one: a request to an id nothing
+// recognises gets no answer and no error, so a guess looks like a dead cable.
+// The MADI Converter, MADI Router, ADI-8 DS and ADI-192 DD manuals describe no
+// SysEx at all, so they cannot be found this way.
 var madiModels = map[byte]string{
-	0x41: "ADI-8 QS",
-	0x62: "ADI-642",
-	0x63: "ADI-6432",
-	0x64: "ADI-648",
-	0x66: "Micstasy",
-	0x67: "MADI Bridge",
+	modelMSeries:  "M-32/M-16", // the dump says which; see decodeMSeries
+	0x41:          "ADI-8 QS",
+	modelDMC842:   "DMC-842",
+	modelADI642:   "ADI-642",
+	0x63:          "ADI-6432",
+	modelADI648:   "ADI-648",
+	modelMicstasy: "Micstasy",
+	modelOctaMic:  "OctaMic XTC",
 }
 
 func madiModelName(id byte) string {
@@ -96,6 +93,8 @@ type MADIDevice struct {
 	// anything else, so a client can tell "not decoded" from "all clear".
 	State    *MADI6432State `json:"state,omitempty"`
 	State8QS *MADI8QSState  `json:"state_8qs,omitempty"`
+	// Report is the decoded dump of every other model; see madi_report.go.
+	Report *MADIReport `json:"report,omitempty"`
 	// PanelID is the ID the unit's own front panel shows, which is one more
 	// than the nibble on the wire, and Bank is the address byte's high
 	// nibble. Both are carried so nobody has to redo the split downstream -
@@ -139,7 +138,7 @@ var (
  * these ports for level requests asks for status as well now, and this
  * is where the answer lands.
  *
- * It updates in place rather than appending: a status reply is new
+ * It reports whether anything changed. It updates in place rather than appending: a status reply is new
  * values for a device the scan already found, never a discovery. A
  * device the scan has not seen is ignored here and left to the scan,
  * which is the thing that knows how to pair ports by name. */
@@ -154,16 +153,42 @@ func updateMADIDeviceState(model, device int, params map[int]int) bool {
 		if d.ModelID != model || d.DeviceID != device {
 			continue
 		}
-		d.Parameters = params
-		if decoded, ok := decodeADI6432(model, params); ok {
-			d.State = &decoded
-		}
-		if decoded, ok := decodeADI8QS(model, params); ok {
-			d.State8QS = &decoded
-		}
-		return true
+		before := d.Parameters
+		return d.setParameters(params) && !maps.Equal(before, d.Parameters)
 	}
 	return false
+}
+
+// setParameters stores a dump and decodes it. A partial dump of a model that
+// has a decoder is refused, because it would replace the full one: the OctaMic
+// XTC answers a level request with a status reply that holds only levels.
+func (d *MADIDevice) setParameters(params map[int]int) bool {
+	// Levels are published as meters. Left in here they would make every dump
+	// a change of settings.
+	switch d.ModelID {
+	case modelMSeries:
+		maps.DeleteFunc(params, func(i, _ int) bool { return i >= 7 && i <= 38 })
+	case modelOctaMic:
+		maps.DeleteFunc(params, func(i, _ int) bool { return i >= 26 && i <= 31 })
+	}
+	report, ok := decodeMADIReport(d.ModelID, params)
+	if _, decodes := madiDecoders[d.ModelID]; decodes && !ok {
+		return false
+	}
+	d.Parameters = params
+	if ok {
+		d.Report = report
+		if report.Model != "" {
+			d.Model = report.Model
+		}
+	}
+	if decoded, ok := decodeADI6432(d.ModelID, params); ok {
+		d.State = &decoded
+	}
+	if decoded, ok := decodeADI8QS(d.ModelID, params); ok {
+		d.State8QS = &decoded
+	}
+	return true
 }
 
 // parseMADIStatusReply reads a 30h value response, returning the model,
@@ -186,7 +211,7 @@ func parseMADIStatusReply(msg []byte) (model, device int, params map[int]int, ok
 		return 0, 0, nil, false
 	}
 	return int(msg[start+3]), int(msg[start+4]),
-		parseMADIParameters(msg[start+6:]), true
+		parseMADIParameters(int(msg[start+3]), msg[start+6:]), true
 }
 
 // madiScanRun keeps the timer's scan and a requested one off the same port.
@@ -196,6 +221,19 @@ func LastMADIScan() MADIScan {
 	lastMADIScanMu.RLock()
 	defer lastMADIScanMu.RUnlock()
 	return lastMADIScan
+}
+
+// madiSearches says whether a MIDI port may have converters behind it.
+func madiSearches(name string) bool {
+	if looksLikeRME(name) {
+		return true
+	}
+	for _, part := range currentConfig().MADI.Ports {
+		if part = strings.TrimSpace(part); part != "" && strings.Contains(strings.ToLower(name), strings.ToLower(part)) {
+			return true
+		}
+	}
+	return false
 }
 
 // ListenMADI opens every RME-looking MIDI port and reports any SysEx that
@@ -224,7 +262,7 @@ func ListenMADI(seconds int) MADIScan {
 
 	for _, in := range midi.GetInPorts() {
 		name := in.String()
-		if !looksLikeRME(name) {
+		if !madiSearches(name) {
 			continue
 		}
 		if adiAvailable && in.Number() == currentConfig().ADI.InPort {
@@ -313,7 +351,7 @@ func scanMADI(full bool) MADIScan {
 
 	for _, in := range ins {
 		name := in.String()
-		if !looksLikeRME(name) {
+		if !madiSearches(name) {
 			continue
 		}
 		// Skip the port the ADI-2 is already using; it is held open by the
@@ -481,30 +519,31 @@ func parseMADIReply(msg []byte) (MADIDevice, bool) {
 		return MADIDevice{}, false
 	}
 	device := MADIDevice{
-		Model:      madiModelName(model),
-		ModelID:    int(model),
-		DeviceID:   int(msg[start+4]),
-		Reply:      fmt.Sprintf("% X", msg),
-		Parameters: parseMADIParameters(msg[start+6:]),
+		Model:    madiModelName(model),
+		ModelID:  int(model),
+		DeviceID: int(msg[start+4]),
+		Reply:    fmt.Sprintf("% X", msg),
 	}
-	if decoded, ok := decodeADI6432(device.ModelID, device.Parameters); ok {
-		device.State = &decoded
-	}
-	if decoded, ok := decodeADI8QS(device.ModelID, device.Parameters); ok {
-		device.State8QS = &decoded
-	}
+	// A partial dump still proves the unit is there.
+	device.setParameters(parseMADIParameters(device.ModelID, msg[start+6:]))
 	return device, true
 }
 
-// parseMADIParameters reads the index/value byte pairs that follow the command
-// byte of a value response, stopping at the SysEx terminator.
-func parseMADIParameters(payload []byte) map[int]int {
+// parseMADIParameters reads the parameters that follow the command byte of a
+// value response: an index and a value each, or an index and two values on the
+// OctaMic XTC, which are joined low byte first.
+func parseMADIParameters(model int, payload []byte) map[int]int {
+	size := 2
+	if model == modelOctaMic {
+		size = 3
+	}
 	params := map[int]int{}
-	for i := 0; i+1 < len(payload); i += 2 {
-		if payload[i] == 0xF7 {
-			break
+	for i := 0; i+size <= len(payload) && payload[i] != 0xF7; i += size {
+		value := int(payload[i+1])
+		if size == 3 {
+			value |= int(payload[i+2]) << 7
 		}
-		params[int(payload[i])] = int(payload[i+1])
+		params[int(payload[i])] = value
 	}
 	if len(params) == 0 {
 		return nil

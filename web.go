@@ -144,6 +144,8 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request, name string) {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	case strings.HasSuffix(name, ".png"):
 		w.Header().Set("Content-Type", "image/png")
+	case strings.HasSuffix(name, ".webp"):
+		w.Header().Set("Content-Type", "image/webp")
 	case strings.HasSuffix(name, ".svg"):
 		w.Header().Set("Content-Type", "image/svg+xml")
 	default:
@@ -154,7 +156,7 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request, name string) {
 	// content. Everything else must revalidate; the ETag keeps that to a 304.
 	sum := sha256.Sum256(data)
 	tag := hex.EncodeToString(sum[:])[:16]
-	if !strings.HasSuffix(name, ".png") {
+	if !strings.HasSuffix(name, ".png") && !strings.HasSuffix(name, ".webp") {
 		w.Header().Set("Vary", "Accept-Encoding")
 		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 			data = gzipped(tag, data)

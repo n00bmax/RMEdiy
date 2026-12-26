@@ -99,6 +99,9 @@ totalmix:
 # button because it takes about 29s.
 madi:
   rescan_seconds: 300
+  # RME's own MIDI ports are always searched. For a unit connected with a MIDI
+  # cable, name the port it is on (part of the name is enough):
+  # ports: ["UM-ONE"]
 
 
 sync:

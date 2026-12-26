@@ -779,6 +779,21 @@ In order of how often it is the answer:
    is around a millisecond, the renderer is not the constraint and no amount
    of CPU will change it.
 
+## Converters on a MIDI cable
+
+RME's interfaces carry MIDI inside MADI, so a converter on a MADI cable is found
+without any settings. One connected with MIDI cables is on some other MIDI
+port, and RMEdiy sends nothing to ports that are not RME's until you name them:
+
+```yaml
+madi:
+  ports: ["UM-ONE"]   # part of the port's name is enough
+```
+
+Restart RMEdiy, then press Rescan MADI on the Rig page. The unit's own remote
+setting has to be on MIDI, or on the MADI or option card when it is reached that
+way.
+
 ## Adding an ADI-8 QS to a MADI rig
 
 Everything below is from RME's own manuals: the ADI-8 QS guide (version 1.6,
@@ -1501,7 +1516,7 @@ gofmt -l .
 python -m compileall home_assistant_rmediy
 ```
 
-The authoritative ADI-2 SysEx table is `static/MIDITable_ADI-2_230930.ods`, with
+The authoritative ADI-2 SysEx table is `static/MIDITable_ADI-2_261030.ods`, with
 parsed CSV sheets under `static/ods_sheets/`.
 
 To exercise the OSC path without TotalMix running, send OSC to the listen port

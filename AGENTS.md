@@ -50,7 +50,7 @@ the Home Assistant integration both follow that split.
 
 **Every ADI-2 Pro revision is one device to this protocol.** Pro, FS, FS R and
 FS R Black Edition all answer on device id `0x72`, share the MIDI
-implementation in `static/MIDITable_ADI-2_230930.ods`, and are named
+implementation in `static/MIDITable_ADI-2_261030.ods`, and are named
 "ADI-2 Pro Midi Port 1" by RME's driver - there is no variant anywhere in the
 port name or in the SysEx reply, so nothing can distinguish them and nothing
 needs to. The signature table matches on `adi-2 pro` for that reason. Only the
@@ -239,8 +239,9 @@ keys and digital outputs differ between the DAC, the Pro and the 2/4 Pro SE.
 
 ### ADI-2 SysEx
 
-`static/MIDITable_ADI-2_230930.ods` is authoritative, with parsed sheets in
-`static/ods_sheets/`. Messages are `F0 00 20 0D <device-id> <command> … F7`.
+`static/MIDITable_ADI-2_261030.ods` is authoritative. The sheets in
+`static/ods_sheets/` were parsed from the 2023 table, which stays for its example
+dump. Messages are `F0 00 20 0D <device-id> <command> … F7`.
 The driver hands the payload over **without the F0/F7 framing**, so in received
 data byte 0 starts the `00 20 0D` manufacturer header, the device id is byte 3
 and the command is byte 4 — which is why `SysExListener` switches on `msg[4]`.
@@ -1889,6 +1890,30 @@ it is off and when everything is fed from MADI 1-8, so a patch is only
 reported once something in it is not 0. The position of Setup 5's flag
 did not survive the PDF's text extraction; the byte holds nothing else,
 so any set bit counts.
+
+**Every other converter goes through one report** (`madi_report.go`): facts,
+lamps, a channel table and routing, which the console and MCP draw without
+knowing the model. To add a unit, read its manual's MIDI chapter, then add the
+id, a decoder and a level request if it has one. Things the tables taught:
+
+- 66h and 67h were in the model list with no source, and the Micstasy is 68h.
+- The M series puts its levels in the status dump, so it is polled with 10h.
+- The OctaMic XTC sends two data bytes per index and answers a level request
+  with a status reply holding only levels. `setParameters` refuses a partial
+  dump, or it would replace the settings.
+- Levels are taken out of the stored parameters. Left in, every dump looks like
+  a change and sends a status frame.
+- The ADI-648 manual does not say which matrix numbers are MADI and which are
+  ADAT, so the numbers are shown as they are.
+
+None of these has been tried on hardware. The pictures are RME's own, from
+their press archive, and light up lamps that are not readings, so they carry a
+note saying so.
+
+**The ADI-2 reports lock and sync on its own inputs** (`decodeADIIO`), in two
+28 bit words sent low byte first. High byte first gives plausible nonsense.
+The Rig page used to call an input locked because the clock setting pointed at
+it.
 
 **ADI-2 backup and restore** (`adiBackupData`, `adiRestorePlan`) works on the
 parameter model in display units. A backup only goes back to the same model,

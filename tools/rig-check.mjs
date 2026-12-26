@@ -35,7 +35,8 @@ const fail = (msg) => failures.push(msg);
 
 const EXPORTS = ["state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
-  "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor"];
+  "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
+  "madiFacts", "madiReportHTML", "rigDeviceCard"];
 const { app } = makeSandbox(EXPORTS);
 
 /* A socket that carries no signal path. Whatever a device reports, none
@@ -208,6 +209,27 @@ for (const id of AD_IN) {
   if (!app.adi8qsMeterKeys(id).length) fail(`${id} has no A/D meter with the selector on Analog input`);
 }
 app.rigScanFor("adi8qs").state_8qs.analog_input = "Digital input";
+
+/* A unit with no photograph and no front panel of its own is drawn from its
+ * report: facts as chips, then lamps, channel table and routing. */
+const report = {
+  facts: [{ name: "clock", value: "MADI // Single Speed" }, { name: "MADI", value: "locked, NOT synced", state: "bad" }],
+  lamps: [{ name: "AES lock", tone: "lock", on: [true, false] }],
+  table: { columns: ["Mic", "Gain"], rows: [["1", "+20.5 dB"]] },
+  routing: [{ name: "MADI out 1-8", value: "AES in 1-8" }],
+};
+const unit = { model: "Micstasy", model_id: 104, device_id: 0, report, madi_first: 1, madi_last: 8, panel_id: 1 };
+const facts = app.madiFacts(unit);
+if (facts.length !== 3 || facts[2][2] !== "bad") fail(`a report's facts came out as ${JSON.stringify(facts)}`);
+const html = app.madiReportHTML(report);
+for (const want of ["+20.5 dB", "MADI out 1-8", "AES in 1-8"]) {
+  if (!html.includes(want)) fail(`a report is drawn without "${want}"`);
+}
+try {
+  app.rigDeviceCard({ id: "madi-104-0", kind: "madi", name: "Micstasy", model: "Micstasy", online: true }, unit);
+} catch (error) {
+  fail(`rigDeviceCard threw on a report: ${error.message}`);
+}
 
 if (!marked) fail("no socket on any device is marked - the page would be blank");
 if (!clickable) fail("no socket is clickable - nothing on the page opens");

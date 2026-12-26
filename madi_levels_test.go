@@ -9,7 +9,8 @@ func TestTheLevelReplyIsEightInputsAndEightOutputs(t *testing.T) {
 	msg := []byte{0xF0, 0x00, 0x20, 0x0D, 0x41, 0x04, 0x31,
 		0x02, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x7F,
 		0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0xF7}
-	model, device, ad, da, ok := parseMADILevels(msg)
+	model, device, l, ok := parseMADILevels(msg)
+	ad, da := l.RawAD, l.RawDA
 	if !ok {
 		t.Fatal("a documented level reply was not recognised")
 	}
@@ -36,8 +37,9 @@ func TestTheLevelReplyDecodesWithAndWithoutTheFramingByte(t *testing.T) {
 	framed := []byte{0xF0, 0x00, 0x20, 0x0D, 0x41, 0x04, 0x31,
 		0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C,
 		0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0xF7}
-	_, _, ad1, da1, ok1 := parseMADILevels(framed)
-	_, _, ad2, da2, ok2 := parseMADILevels(framed[1:])
+	_, _, l1, ok1 := parseMADILevels(framed)
+	_, _, l2, ok2 := parseMADILevels(framed[1:])
+	ad1, da1, ad2, da2 := l1.RawAD, l1.RawDA, l2.RawAD, l2.RawDA
 	if !ok1 || !ok2 {
 		t.Fatalf("framed=%v unframed=%v, want both", ok1, ok2)
 	}
@@ -56,7 +58,7 @@ func TestALevelRequestIsNotReadAsALevelReply(t *testing.T) {
 	status := []byte{0xF0, 0x00, 0x20, 0x0D, 0x41, 0x04, 0x30,
 		0x00, 0x50, 0x01, 0x34, 0x02, 0x34, 0x03, 0x00,
 		0x04, 0x12, 0x05, 0x00, 0x06, 0x00, 0x07, 0x00, 0xF7}
-	if _, _, _, _, ok := parseMADILevels(status); ok {
+	if _, _, _, ok := parseMADILevels(status); ok {
 		t.Fatal("a 30h value response was decoded as a level reply")
 	}
 }

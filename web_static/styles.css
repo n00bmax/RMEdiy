@@ -2666,6 +2666,7 @@ body[data-embed="1"] main { padding: 8px; }
   background: var(--sunken); border: 1px solid var(--line);
   border-radius: 4px; padding: 10px;
 }
+.rig-still { grid-column: 1 / -1; margin: 6px 0 0; }
 .rig-shot img { display: block; width: 100%; height: auto; }
 .rig-shot[data-empty="1"] {
   padding: 18px 10px; font-size: 10px; letter-spacing: 0.06em;
@@ -2692,6 +2693,18 @@ body[data-embed="1"] main { padding: 8px; }
   margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 5px;
 }
+/* A converter's channel table and routing list. */
+.report-scroll { overflow-x: auto; }
+.report-table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.report-table th, .report-table td { padding: 4px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.report-table th { color: var(--text-dim); font-weight: 500; }
+.report-table tr:last-child td { border-bottom: 0; }
+.report-head { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-dim); }
+.report-routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 18px; font-size: 12px; }
+.report-routes > div { display: flex; justify-content: space-between; gap: 10px; }
+.report-routes span { color: var(--text-dim); }
+.report-routes b { font-weight: 500; }
+
 .rig-lamps { display: grid; grid-template-columns: 78px 1fr 24px; align-items: center; gap: 8px; }
 .rig-lamps-name,
 .rig-lamps-count {

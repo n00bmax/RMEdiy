@@ -99,6 +99,7 @@ func ListMIDIPorts() ([]MIDIPort, []MIDIPort) {
 var rmeFamilies = []string{
 	"adi-2", "adi 2", "fireface", "rme",
 	"ufx", "ucx", "uc ", "babyface", "digiface", "madiface", "hdsp", "fface",
+	"octamic",
 }
 
 func looksLikeRME(name string) bool {

@@ -1,0 +1,94 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// The two words an ADI-2 Pro sent while set to internal clock at 48 kHz, with
+// ADAT on its optical input. Its own settings said the same, so
+// this pins the byte order, which RME's table does not give.
+func liveADIStatus() []byte {
+	return []byte{0x00, 0x20, 0x0D, 0x72, 0x07, 0x15,
+		0x3A, 0x5E, 0x08, 0x09, 0x00, 0x14, 0x4A, 0x00, 0x01, 0x02}
+}
+
+func TestTheStatusWordsAgreeWithTheUnitsOwnSettings(t *testing.T) {
+	s, ok := parseADIStatus(liveADIStatus())
+	if !ok {
+		t.Fatal("a real status message was refused")
+	}
+	io := s.IO
+	if io.Clock != "Internal" || io.Rate != "48 kHz" || io.SPDIFSource != "Optical" {
+		t.Errorf("clock %q, rate %q, SPDIF from %q", io.Clock, io.Rate, io.SPDIFSource)
+	}
+	if !io.ADAT || io.SPDIF != (ADIDigitalIn{}) {
+		t.Errorf("ADAT is on the optical input and SPDIF reads %+v", io.SPDIF)
+	}
+	msg := liveADIStatus()
+	msg[6] &^= 1 << 5 // the same words without ADAT
+	s, _ = parseADIStatus(msg)
+	in := s.IO.SPDIF
+	if !in.Lock || !in.Sync || in.Rate != "48 kHz" || !in.Bits24 || !in.NonAudio {
+		t.Errorf("SPDIF reads %+v", in)
+	}
+	if io.AES != (ADIDigitalIn{}) {
+		t.Errorf("AES has no signal and reads %+v", io.AES)
+	}
+	if len(io.Faults) != 0 {
+		t.Errorf("a healthy unit reports %v", io.Faults)
+	}
+}
+
+func TestStatusFaultsAreNamed(t *testing.T) {
+	msg := append(liveADIStatus(), 0x00, 0x08)
+	msg[9] |= 1 << 4  // bit 25 of word 1
+	msg[13] |= 1 << 3 // bit 24 of word 2
+	s, _ := parseADIStatus(msg)
+	got := strings.Join(s.IO.Faults, "; ")
+	want := "over-current on phones 1; power failure; DC detected on the line output"
+	if got != want {
+		t.Errorf("faults = %q, want %q", got, want)
+	}
+}
+
+// An EX answers on the SE's device id. Its input reference level is sent as
+// -6..4, and everything outside this program counts options from 0.
+func TestTheEXHasItsOwnInputLists(t *testing.T) {
+	adiStatusMu.Lock()
+	old := adiStatus
+	adiStatus = ADIStatus{Seen: true, Revision: 1}
+	adiStatusMu.Unlock()
+	oldID, oldStatus := config.ADI.ID, CurrentDeviceStatusMap
+	defer func() {
+		adiStatusMu.Lock()
+		adiStatus = old
+		adiStatusMu.Unlock()
+		config.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus
+	}()
+	config.ADI.ID, CurrentDeviceStatusMap = ADI24, nil
+
+	p, ok := LookupParam(0, 1)
+	if !ok || len(p.Options) != 11 {
+		t.Fatalf("Ref Level has %d options", len(p.Options))
+	}
+	for raw, want := range map[int]string{-6: "-35 dBu", 0: "+1 dBu", 2: "+13 dBu", 4: "+24 dBu"} {
+		i := p.Display(raw)
+		if got := p.Options[int(i)]; got != want {
+			t.Errorf("wire value %d reads %q, want %q", raw, got, want)
+		}
+		if back := p.Raw(i); back != raw {
+			t.Errorf("option %v is sent as %d, want %d", i, back, raw)
+		}
+	}
+	if got := p.Raw(p.Default); got != 2 {
+		t.Errorf("the default is sent as %d, want 2", got)
+	}
+	if _, ok := LookupParam(0, 13); !ok {
+		t.Error("the EX has a balanced impedance switch")
+	}
+	config.ADI.ID = ADI2Pro
+	if _, ok := LookupParam(0, 13); ok {
+		t.Error("the Pro has no balanced impedance switch")
+	}
+}

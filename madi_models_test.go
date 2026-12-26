@@ -10,12 +10,14 @@ import "testing"
 // gives 41h in chapter 19.1.
 func TestTheModelIDsAreTheOnesRMEDocument(t *testing.T) {
 	documented := map[byte]string{
-		0x41: "ADI-8 QS", // ADI-8 QS manual 19.1: F0 00 20 0D 41 ...
-		0x62: "ADI-642",
-		0x63: "ADI-6432", // confirmed against the live unit
-		0x64: "ADI-648",
-		0x66: "Micstasy",
-		0x67: "MADI Bridge",
+		0x41: "ADI-8 QS",    // ADI-8 QS manual 19.1: F0 00 20 0D 41 ...
+		0x32: "M-32/M-16",   // M-32 AD manual 19.1
+		0x42: "DMC-842",     // DMC-842 manual 21.1
+		0x62: "ADI-642",     // ADI-642 manual 16.1
+		0x63: "ADI-6432",    // confirmed against the live unit
+		0x64: "ADI-648",     // ADI-648 manual 15.1
+		0x68: "Micstasy",    // Micstasy manual 20.1
+		0x69: "OctaMic XTC", // OctaMic XTC manual 29.1
 	}
 	for id, name := range documented {
 		if got := madiModels[id]; got != name {
@@ -27,9 +29,11 @@ func TestTheModelIDsAreTheOnesRMEDocument(t *testing.T) {
 			t.Errorf("model %#02x is listed as %q and is not documented here", id, name)
 		}
 	}
-	// 65h was the guess. Nothing may claim it again without a source.
-	if name, ok := madiModels[0x65]; ok {
-		t.Errorf("65h is back in the table as %q; it was never an RME model id", name)
+	// These were guesses. Nothing may claim them again without a source.
+	for _, id := range []byte{0x65, 0x66, 0x67} {
+		if name, ok := madiModels[id]; ok {
+			t.Errorf("%#02x is back in the table as %q; no manual gives it", id, name)
+		}
 	}
 }
 

@@ -135,6 +135,10 @@ type MADIConfig struct {
 	// than the 29s device-id sweep, which is why repeating it is reasonable
 	// at all.
 	RescanSeconds int `yaml:"rescan_seconds" json:"rescan_seconds"`
+	// Ports adds MIDI ports to search, by part of their name. RME's own ports
+	// are always searched. A unit connected with a MIDI cable is on somebody
+	// else's port, and SysEx is not sent there without being told to.
+	Ports []string `yaml:"ports,omitempty" json:"ports,omitempty"`
 	// LevelIntervalMS is how often to ask a converter for its level meters.
 	// The reply is a peak-since-last-request, so this sets the meter's
 	// integration window as well as its rate: too slow and every peak is

@@ -36,6 +36,7 @@ class RmeParameter:
     options: list[str] = field(default_factory=list)
     band: int = 0
     role: str = ""
+    offset: int = 0
 
     @property
     def key(self) -> str:
@@ -77,8 +78,8 @@ class RmeParameter:
         if raw is None:
             return None
         if not self.scale:
-            return float(raw)
-        value = raw / self.scale
+            return float(raw - self.offset)
+        value = (raw - self.offset) / self.scale
         return round(value, 3)
 
     def clamp(self, value: float) -> float:
@@ -123,6 +124,7 @@ def parse_model(payload: dict[str, Any]) -> tuple[list[RmeParameter], dict[int, 
                     options=[str(option) for option in (item.get("options") or [])],
                     band=int(item.get("band", 0) or 0),
                     role=str(item.get("role", "")),
+                    offset=int(item.get("offset", 0) or 0),
                 )
             )
 

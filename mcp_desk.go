@@ -580,6 +580,8 @@ func deviceTools() []mcpTool {
 					row["state"] = d.State
 				case d.State8QS != nil:
 					row["state"] = d.State8QS
+				case d.Report != nil:
+					row["state"] = d.Report
 				default:
 					row["state"] = "RMEdiy cannot read this model's settings"
 				}
@@ -587,8 +589,10 @@ func deviceTools() []mcpTool {
 					row["madi_channels"] = fmt.Sprintf("%d-%d", first, last)
 				}
 				if l, ok := MADILevelsFor(d.ModelID, d.DeviceID); ok {
-					row["levels_dbfs"] = map[string]interface{}{"analog_in": l.AD, "analog_out": l.DA,
-						"note": "steps, not exact: the converter only says which of eight ranges a level is in"}
+					row["levels_dbfs"] = map[string]interface{}{"analog_in": l.AD, "analog_out": l.DA}
+					if d.ModelID != modelOctaMic {
+						row["levels_note"] = "steps, not exact: the unit only says which range a level is in"
+					}
 				}
 				out = append(out, row)
 			}

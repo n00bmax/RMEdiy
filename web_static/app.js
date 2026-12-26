@@ -3131,8 +3131,11 @@ function madiBlocks(device) {
   const facts = madiFacts(madi);
   if (facts.length) {
     blocks.push(devBlock("Reported state", facts.map(
-      ([k, v]) => devField(k, v ?? "?")).join("")));
+      ([k, v, tone]) => devField(k, v ?? "?", tone)).join("")));
   }
+
+  const report = madiReportHTML(madi.report);
+  if (report) blocks.push(`<div class="dev-block" style="grid-column:1/-1">${report}</div>`);
 
   if (entries.length) {
     blocks.push(`<div class="dev-block" style="grid-column:1/-1">
@@ -3193,7 +3196,7 @@ function madiChannelsFromMeters() {
     out.push({
       key,
       name: `${unit?.model || `MADI ${model}/${device}`} ` +
-        `${side === "ad" ? "In" : "Out"} ${ch}` +
+        (unit?.report?.[`${side}_names`]?.[Number(n)] || `${side === "ad" ? "In" : "Out"} ${ch}`) +
         (first ? ` \u00b7 MADI ${first + Number(n)}` : ""),
       bus: "madi",
       type: side === "ad" ? "input" : "output",
@@ -3427,7 +3430,9 @@ function displayValue(meta) {
   if (pendingValue !== undefined) return pendingValue;
   const raw = rawValue(meta.address, meta.index);
   if (raw === undefined || raw === null) return undefined;
-  return meta.scale ? raw / meta.scale : raw;
+  // offset is where a list starts when that is not 0.
+  const own = raw - (meta.offset || 0);
+  return meta.scale ? own / meta.scale : own;
 }
 
 function buildADISections() {
@@ -10271,7 +10276,7 @@ does looking at the back of the rack, and it is the only evidence there is:
 MADI itself carries no "who is at the other end".
 
 The photographs are RME's own press shots. They are shown only when the
-model is one of the three they are of, because an ADI-2 Pro and an ADI-2/4
+model is the one in the picture, because an ADI-2 Pro and an ADI-2/4
 Pro SE are different units and a confident picture of the wrong one is
 worse than no picture.
 */
@@ -10281,6 +10286,18 @@ const RIG_PHOTOS = [
   { test: /ufx\+/, slug: "ufx", of: "Fireface UFX+" },
   { test: /adi-?8\s*qs/, slug: "adi8qs", of: "ADI-8 QS" },
   { test: /adi-?2 pro(?! se)/, slug: "adi2", of: "ADI-2 Pro FS Black Edition" },
+  // From RME's press archive. `still` marks a picture with no traced lamps or
+  // sockets, so what is lit in it is not a reading.
+  ...[
+    [/adi-?2 dac/, "adi2dac", "ADI-2 DAC"],
+    [/adi-?642/, "adi642", "ADI-642"], [/adi-?648/, "adi648", "ADI-648"],
+    [/dmc-?842/, "dmc842", "DMC-842"], [/micstasy/, "micstasy", "Micstasy"],
+    [/octamic xtc/, "octamicxtc", "OctaMic XTC"],
+    [/m-?32 ad(?! pro)/, "m32ad", "M-32 AD"], [/m-?32 da(?! pro)/, "m32da", "M-32 DA"],
+    [/m-?16 ad/, "m16ad", "M-16 AD"], [/m-?16 da/, "m16da", "M-16 DA"],
+    [/fireface 802(?! ?fs)/, "ff802", "Fireface 802"], [/fireface ucx(?! ?(ii|2))/, "ucx", "Fireface UCX"],
+    [/madiface xt(?! ?(ii|2))/, "madifacext", "MADIface XT"],
+  ].map(([test, slug, of]) => ({ test, slug, of, ext: "webp", still: true })),
 ];
 
 /* Where the sockets are on each rear photograph, as fractions of the image,
@@ -10790,19 +10807,23 @@ function rigPortState(slug, port, device, madi) {
     if (port.id === "usb") {
       return { state: "live", why: "the unit is answering SysEx over USB" };
     }
-    // The selected input is a parameter, not a status field: /api/status.adi
-    // carries ports and timestamps only, so reading a.clock_source here
-    // matched nothing and both sockets stayed unknown.
-    const clock = String(adiNamed("Clock Source", 12)?.value ?? "").toLowerCase();
-    if (port.id === "spdif-in") {
-      return clock.includes("spdif")
-        ? { state: "live", why: "SPDIF is the clock source, so this input is locked and in use" }
-        : { state: "unknown" };
-    }
-    if (port.id === "aes3") {
-      return clock.includes("aes")
-        ? { state: "live", why: "AES is the clock source, so this input is locked and in use" }
-        : { state: "unknown" };
+    // Lock comes from the unit's status message. A clock set to SPDIF says
+    // nothing about whether a signal is there.
+    const io = a.device_status?.seen ? a.device_status.io : null;
+    if (port.id === "spdif-in" || port.id === "aes3") {
+      if (!io) return { state: "unknown" };
+      const optical = io.spdif_source === "Optical";
+      const mine = port.id === "spdif-in"
+        ? [optical && ["SPDIF", io.spdif]]
+        // The breakout cable carries AES and coaxial SPDIF.
+        : [["AES", io.aes], !optical && ["coaxial SPDIF", io.spdif]];
+      const locked = mine.filter((m) => m && m[1].lock);
+      if (locked.length) {
+        return { state: "live", why: locked.map(([n, i]) => `${n} ${adiInputText(i)}`).join(" \u00b7 ") };
+      }
+      if (port.id === "spdif-in" && io.adat) return { state: "live", why: "ADAT signal detected" };
+      if (port.id === "spdif-in" && !optical) return { state: "idle", why: "the unit is using the coaxial input" };
+      return { state: "idle", why: "no signal locked" };
     }
 
     /* The analogue outputs, from the parameters the unit really reports.
@@ -10813,11 +10834,8 @@ function rigPortState(slug, port, device, madi) {
      * That one parameter is the whole reason these four sockets can be
      * marked at all, and it is documented rather than inferred.
      *
-     * Deliberately not read: the status byte's "active output" and
-     * "active line output" fields. They exist in the dump and their
-     * enumerations do not - the MIDI table's Status sheet stops at
-     * "detailed description follows" - so turning a 1 into "XLR" would
-     * be a guess printed as a reading. */
+     * Not read: the status message's "active output" and "active line
+     * output". RME's table names the fields and not their values. */
     const lineOutLabel = (what) => {
       const source = adiNamed("Source", 3)?.value;
       const vol = adiNamed("Volume", 3);
@@ -11083,7 +11101,27 @@ function madiFacts(madi) {
         : "no lock"],
     ];
   }
-  return [];
+  // Every other model describes itself; see madi_report.go.
+  const block = madi?.madi_first
+    ? [["madi block", `ch ${madi.madi_first}-${madi.madi_last} (panel ID ${madi.panel_id})`]]
+    : [];
+  return madi?.report ? [...block, ...madi.report.facts.map((f) => [f.name, f.value, f.state])] : [];
+}
+
+/* The channel table and routing of a report, for the Rig page and the device
+ * page alike. */
+function madiReportHTML(report) {
+  let html = "";
+  if (report?.table) {
+    const cells = (row, tag) => row.map((c) => `<${tag}>${esc(c)}</${tag}>`).join("");
+    html += `<div class="report-scroll"><table class="report-table"><thead><tr>${cells(report.table.columns, "th")}</tr></thead>` +
+      `<tbody>${report.table.rows.map((r) => `<tr>${cells(r, "td")}</tr>`).join("")}</tbody></table></div>`;
+  }
+  if (report?.routing?.length) {
+    html += `<h5 class="report-head">Routing</h5><div class="report-routes">${report.routing.map(
+      (r) => `<div><span>${esc(r.name)}</span><b>${esc(r.value)}</b></div>`).join("")}</div>`;
+  }
+  return html;
 }
 
 /* The same fact table for a device that is not a MADI converter. Every panel
@@ -11177,6 +11215,33 @@ function rigDuration(secs) {
   return h < 48 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
+/* One digital input of the ADI-2, as the unit reports it. */
+function adiInputText(input) {
+  if (!input?.lock) return "no lock";
+  const bits = [input.sync ? "locked and synced" : "locked, NOT synced"];
+  if (input.rate) bits.push(input.rate);
+  bits.push(input.dsd ? "DSD" : input.non_audio ? "bitstream, not PCM" : input.bits_24 ? "24 bit" : "PCM");
+  if (input.emphasis) bits.push("emphasis");
+  return bits.join(", ");
+}
+
+function adiIOFacts(status, dac) {
+  const io = status?.seen ? status.io : null;
+  if (!io) return [];
+  return [
+    ["clock", [io.clock, io.rate].filter(Boolean).join(" // ")],
+    ...(dac ? [] : [["AES in", adiInputText(io.aes)]]),
+    // ADAT and optical SPDIF share a socket, so it is one or the other.
+    ...(io.adat ? [["optical in", "ADAT detected"]] : []),
+    ...(io.adat && io.spdif_source === "Optical" ? []
+      : [[`SPDIF in, ${String(io.spdif_source).toLowerCase()}`, adiInputText(io.spdif)]]),
+    ["phones 1 socket", io.phones_1_plug ? "plugged in" : "empty"],
+    // The DAC has one headphone amp to report and no AES input.
+    ...(dac ? [] : [["phones 2 socket", io.phones_2_plug ? "plugged in" : "empty"]]),
+    ...(io.faults || []).map((f) => ["fault", f]),
+  ];
+}
+
 function rigFacts(device, madi) {
   if (device.kind === "madi") return madiFacts(madi);
 
@@ -11189,6 +11254,7 @@ function rigFacts(device, madi) {
       ["parameter sets", a.status_loaded ? String(a.parameter_sets) : "not loaded"],
       ["last reply", rigAgo(a.last_update)],
       ["last change", rigAgo(a.last_change)],
+      ...adiIOFacts(a.device_status, a.id === 0x71),
     ];
   }
 
@@ -12066,7 +12132,7 @@ function rigPanel(photo, face, device, madi) {
   frame.dataset.face = face;
 
   const img = document.createElement("img");
-  img.src = `/img/${photo.slug}-${face}.png`;
+  img.src = `/img/${photo.slug}-${face}.${photo.ext || "png"}`;
   img.alt = `${photo.of}, ${face === "back" ? "rear" : "front"} panel`;
   img.title = `RME press photograph of the ${photo.of}`;
   img.loading = "lazy";
@@ -12618,6 +12684,10 @@ function rigDeviceCard(device, madi) {
     const faces = state.rigFace === "both" ? ["front", "back"] : [state.rigFace];
     shot.dataset.faces = String(faces.length);
     for (const face of faces) shot.append(rigPanel(photo, face, device, madi));
+    if (photo.still && faces.includes("front")) {
+      shot.insertAdjacentHTML("beforeend",
+        `<p class="hint rig-still">RME's product picture. The lamps and numbers in it are not readings.</p>`);
+    }
   } else {
     shot.dataset.empty = "1";
     shot.textContent = "no photograph for this model";
@@ -12685,10 +12755,10 @@ function rigDeviceCard(device, madi) {
     if (norm(pill.dataset.key) === "lock") locked = true;
     pills.append(pill);
   }
-  for (const [k, v] of chips) {
+  for (const [k, v, tone] of chips) {
     // The lock and sync chips above say this, and carry the colour.
     if (locked && norm(k) === "lock") continue;
-    pills.append(rigPill(k, v));
+    pills.append(rigPill(k, v, { good: "ok", bad: "bad" }[tone]));
   }
   if (pills.children.length) head.append(pills);
 
@@ -12746,6 +12816,15 @@ function rigDeviceCard(device, madi) {
     // undecoded for a while, so the panel used to show AES 1 alone.
     panel.append(rigLamps("AES lock", s.aes_lock, "lock"));
     panel.append(rigLamps("AES sync", s.aes_sync, "lock"));
+    body.append(panel);
+  }
+
+  const report = device.kind === "madi" ? madi?.report : null;
+  if (report?.lamps || report?.table || report?.routing) {
+    const panel = document.createElement("div");
+    panel.className = "rig-panel rig-panel--wide";
+    for (const l of report.lamps || []) panel.append(rigLamps(l.name, l.on, l.tone));
+    panel.insertAdjacentHTML("beforeend", madiReportHTML(report));
     body.append(panel);
   }
   return body;

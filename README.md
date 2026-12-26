@@ -1,10 +1,9 @@
 # RMEdiy
 
 Remote control and metering for an RME rig: ADI-2 series DACs, any interface
-TotalMix FX drives, and Premium Line MADI converters such as the ADI-6432 and
-ADI-8 QS. One server, one web console, one Home Assistant integration.
+TotalMix FX drives, and RME's converters and preamps on MADI or MIDI. One server, one web console, one Home Assistant integration.
 
-The ADI-2 side speaks MIDI SysEx, using RME's own [MIDI table](./static/MIDITable_ADI-2_230930.ods).
+The ADI-2 side speaks MIDI SysEx, using RME's own [MIDI table](./static/MIDITable_ADI-2_261030.ods).
 The TotalMix side speaks OSC, so a Fireface, Babyface, Digiface or UFX is controlled through
 the same server. MADI converters are reached over the MIDI that RME carries
 inside the MADI stream itself, so a unit at the far end of a fibre shows up
@@ -111,6 +110,26 @@ and not -145.
 ![The ADI-2 page](./docs/img/console-adi.png)
 
 </details>
+
+## Supported devices
+
+| | How | What you get | Tested on hardware |
+| --- | --- | --- | --- |
+| ADI-2 Pro, all versions | MIDI | everything in RME's table | yes |
+| ADI-2 DAC, ADI-2/4 Pro SE | MIDI | everything in RME's table | no |
+| Any interface with TotalMix FX 2.1 or later | Global OSC | the whole mixer | Fireface UFX+ |
+| TotalMix FX 1.96 to 2.0 | classic OSC | the bank in view | no |
+| ADI-6432, ADI-8 QS | MIDI over MADI | settings, lock state, levels on the QS | yes |
+| ADI-642, ADI-648, DMC-842, Micstasy, OctaMic XTC, M-32 and M-16 AD/DA | MIDI or MIDI over MADI | settings and lock state; levels except on the ADI-642 and 648 | no |
+
+The converters are read only. Those marked "no" follow the MIDI chapter of each
+unit's manual and have not been tried on the unit itself, so please open an
+issue if something reads wrong. The ADI-8 DS Mk III, ADI-192 DD, ADI-4 DD,
+OctaMic II, MADI Converter and MADI Router manuals describe no remote protocol,
+so RMEdiy cannot see them.
+
+A unit connected with an ordinary MIDI cable needs its port named in
+`config.yaml`, see [Setup](SETUP.md#converters-on-a-midi-cable).
 
 ## What it does
 
@@ -458,7 +477,7 @@ against a Fireface UFX+:
   it is the better answer for a headless Linux host and
   [SETUP.md](./SETUP.md) says so.
 
-The ADI-2 side is RME's own `MIDITable_ADI-2_230930.ods`, published by RME and
+The ADI-2 side is RME's own `MIDITable_ADI-2_261030.ods`, published by RME and
 included in [`static/`](./static/) so the parameter tables can be checked
 against it. Where this README or [AGENTS.md](./AGENTS.md) marks something
 *inferred*, it has not been confirmed on hardware.

@@ -156,6 +156,8 @@ func TestModelMatchesTheConnectedUnit(t *testing.T) {
 		{ADI2DAC, 3, 2, "-5 dBu,+1 dBu,+7 dBu,+13 dBu"},
 		{ADI2Pro, 3, 19, "-"},
 		{ADI24, 3, 19, "Line 1/2,Ph. 3/4"},
+		{ADI24, 3, 2, "+1 dBu,+7 dBu,+13 dBu,+19 dBu,+24 dBu"},
+		{ADI2Pro, 3, 2, "+4 dBu,+13 dBu,+19 dBu,+24 dBu"},
 		{ADI2Pro, 12, 1, "-"},
 		{ADI2DAC, 12, 15, "Auto,INT,SPDIF c,Optical"},
 		{ADI2DAC, 12, 40, "-"},

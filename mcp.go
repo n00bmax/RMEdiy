@@ -176,6 +176,9 @@ func mcpStatusSummary() map[string]interface{} {
 		mixers = append(mixers, m)
 	}
 	out["mixers"] = mixers
+	if status := GetADIStatus(); adiAvailable && status.IOStatus1 != 0 {
+		out["adi_2_inputs"] = status.IO
+	}
 	return out
 }
 

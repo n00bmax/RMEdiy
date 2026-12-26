@@ -1,43 +1,40 @@
 package main
 
 import (
+	"reflect"
 	"sync"
 	"time"
 )
 
-/* The ADI-2's once-per-second status message, which was thrown away.
+/* The ADI-2's once-per-second status message.
  *
- * Command 0x07 arrives about every second once the device has heard a
- * valid message from us, and sysExHandlerBody had `case 7:` with a
- * commented-out log in it. So the only thing RMEdiy knew about the
- * ADI-2's actual I/O state came from parameter dumps, which report what
- * the device is *set to* rather than what is happening at its sockets -
- * a clock source of "SPDIF" is a setting whether or not anything is
- * plugged into the SPDIF input.
+ * Parameter dumps say what the unit is set to. This says what is happening at
+ * its sockets: a clock source of "SPDIF" is a setting whether or not anything
+ * is plugged into the SPDIF input.
  *
- * Layout, from static/MIDITable_ADI-2_230930.ods sheet "Status", with
- * the F0 stripped by the driver so byte 1 of the table is msg[0]:
+ * Layout, from static/MIDITable_ADI-2_261030.ods, sheet "Status", with the F0
+ * stripped by the driver so byte 1 of the table is msg[0]:
  *
- *   msg[0..4]  00 20 0D <device id> 07
- *   msg[5]     bit 1..0 active output (on a Pro, of channel 1/2)
- *              bit 3..2 device revision
- *              bit 5..4 active line output
- *              bit 6    Phones 3/4 active
- *   msg[6..9]  IOStatus1, four 7-bit bytes making a 28-bit word
+ *   msg[0..4]   00 20 0D <device id> 07
+ *   msg[5]      bit 1..0 active output (on a Pro, of channel 1/2)
+ *               bit 3..2 device revision; 1 on an ADI-2/4 is the EX
+ *               bit 5..4 active line output
+ *               bit 6    Phones 3/4 active
+ *   msg[6..9]   IOStatus1, four 7-bit bytes making a 28-bit word
  *   msg[10..13] IOStatus2, likewise
- *   msg[14]    bit 2..0 device mode, bit 3 balanced mode,
- *              bit 6..4 DSD decode on outputs
- *   msg[15]    protocol revision (1)
- *   msg[16]    reserved
+ *   msg[14]     bit 2..0 device mode, bit 3 balanced mode,
+ *               bit 6..4 DSD decode on outputs
+ *   msg[15]     bit 3..0 protocol revision, bit 4 8-channel mode
+ *   msg[16]     DAC mode sample rate, 4-pole/penta plug
+ *   msg[17]     bit test, bit 3 DC on line, bit 4 DC on phones
  *
- * The two IOStatus words are where RME's table says "detailed
- * description follows" and then nothing follows - the sheet ends. They
- * are kept here raw and unlabelled for that reason: naming a bit we have
- * not been told the meaning of would put a guess on screen next to
- * values that were actually reported, which is the one thing the rig
- * display must not do. ioChanged counts how many of the 56 bits have
- * ever been seen to move, so whether they carry anything live is a
- * measurement rather than an argument.
+ * The table does not give the byte order of the two words. It is low byte
+ * first, measured on an ADI-2 Pro: read that way the word agrees with every
+ * setting of the unit (optical, 48 kHz, 24 bit), and the other way it
+ * reports an over-current on both headphone outputs.
+ *
+ * The values of "active output" and "active line output" are still not in
+ * the table, so nothing names them.
  */
 
 type ADIStatus struct {
@@ -58,6 +55,105 @@ type ADIStatus struct {
 	// reading. A bit that never moves is a constant, whatever it means.
 	IOChanged1 uint32 `json:"iostatus1_changed"`
 	IOChanged2 uint32 `json:"iostatus2_changed"`
+	// IO is the two words by name.
+	IO ADIIO `json:"io"`
+}
+
+// ADIDigitalIn is one digital input as the unit sees it. Everything but Lock
+// is only filled in while the input is locked.
+type ADIDigitalIn struct {
+	Lock         bool   `json:"lock"`
+	Sync         bool   `json:"sync"`
+	Rate         string `json:"rate,omitempty"`
+	Bits24       bool   `json:"bits_24"`
+	Professional bool   `json:"professional"`
+	Emphasis     bool   `json:"emphasis"`
+	// NonAudio is the channel status bit a Dolby or DTS bitstream sets.
+	NonAudio bool `json:"non_audio"`
+	DSD      bool `json:"dsd"`
+}
+
+// ADIIO is what the unit reports about its sockets.
+type ADIIO struct {
+	AES         ADIDigitalIn `json:"aes"`
+	SPDIF       ADIDigitalIn `json:"spdif"`
+	SPDIFSource string       `json:"spdif_source"` // Coax | Optical
+	ADAT        bool         `json:"adat"`
+	Clock       string       `json:"clock"`          // Internal | AES | SPDIF
+	Rate        string       `json:"rate,omitempty"` // empty above 192 kHz, where the table stops
+	Phones1     bool         `json:"phones_1_plug"`
+	Phones2     bool         `json:"phones_2_plug"`
+	DSDUSB      bool         `json:"dsd_usb"`
+	EightCh     bool         `json:"eight_channel"`
+	// Faults is empty on a healthy unit.
+	Faults []string `json:"faults,omitempty"`
+}
+
+var adiRates = [11]string{"32 kHz", "44.1 kHz", "48 kHz", "", "64 kHz",
+	"88.2 kHz", "96 kHz", "", "128 kHz", "176.4 kHz", "192 kHz"}
+
+func adiRate(code uint32) string {
+	if int(code) < len(adiRates) {
+		return adiRates[code]
+	}
+	return ""
+}
+
+func decodeADIIO(w1, w2 uint32, msg []byte) ADIIO {
+	one := func(n uint) bool { return w1>>n&1 != 0 }
+	two := func(n uint) bool { return w2>>n&1 != 0 }
+	// The AES bit comes first in every pair and the SPDIF bit follows it.
+	input := func(n uint) ADIDigitalIn {
+		if !one(n) {
+			return ADIDigitalIn{}
+		}
+		return ADIDigitalIn{Lock: true, Sync: one(2 + n), Rate: adiRate(w1 >> (8 + 4*n) & 0x0F),
+			DSD: two(6 + n), Bits24: two(8 + n), Professional: two(10 + n),
+			Emphasis: two(12 + n), NonAudio: two(16 + n)}
+	}
+	io := ADIIO{
+		AES: input(0), SPDIF: input(1), SPDIFSource: "Coax", ADAT: one(5),
+		Clock:   [4]string{"Internal", "AES", "SPDIF", "Internal"}[w1>>6&0x03],
+		Rate:    adiRate(w1 >> 16 & 0x1F),
+		Phones1: one(21), Phones2: one(27), DSDUSB: two(2),
+		EightCh: msg[15]&0x10 != 0,
+	}
+	if one(4) {
+		io.SPDIFSource = "Optical"
+		// ADAT comes in on the same socket. The unit still fills in the SPDIF
+		// fields then, and they are noise: sync, professional, emphasis and
+		// non-audio flip every second.
+		if io.ADAT {
+			io.SPDIF = ADIDigitalIn{}
+		}
+	}
+	for _, f := range []struct {
+		on   bool
+		what string
+	}{
+		{one(25), "over-current on phones 1"},
+		{one(26), "over-current on phones 2"},
+		{two(18), "DC on phones 1"},
+		{two(19), "DC on phones 2"},
+		{two(24), "power failure"},
+		{len(msg) > 17 && msg[17]&0x08 != 0, "DC detected on the line output"},
+		{len(msg) > 17 && msg[17]&0x10 != 0, "DC detected on the phones output"},
+	} {
+		if f.on {
+			io.Faults = append(io.Faults, f.what)
+		}
+	}
+	return io
+}
+
+// adiIsEX tells an ADI-2/4 Pro EX from the SE. They share a device id, and
+// only the status message says which one it is.
+func adiIsEX(id DeviceID) bool {
+	if id != ADI24 {
+		return false
+	}
+	s := GetADIStatus()
+	return s.Seen && s.Revision == 1
 }
 
 var (
@@ -69,15 +165,13 @@ var (
 	}
 )
 
-// word28 reads four 7-bit SysEx bytes as one 28-bit value, most
-// significant first. SysEx cannot carry a byte with bit 7 set, which is
-// why RME split the word this way rather than using four plain bytes.
+// word28 reads four 7-bit SysEx bytes as one 28-bit value, low byte first.
 func word28(b []byte) uint32 {
 	if len(b) < 4 {
 		return 0
 	}
 	var v uint32
-	for i := 0; i < 4; i++ {
+	for i := 3; i >= 0; i-- {
 		v = v<<7 | uint32(b[i]&0x7F)
 	}
 	return v
@@ -101,8 +195,9 @@ func parseADIStatus(msg []byte) (ADIStatus, bool) {
 		DeviceMode:   int(msg[14] & 0x07),
 		Balanced:     msg[14]&0x08 != 0,
 		DSDDecode:    int(msg[14]>>4) & 0x07,
-		Protocol:     int(msg[15]),
+		Protocol:     int(msg[15] & 0x0F),
 	}
+	s.IO = decodeADIIO(s.IOStatus1, s.IOStatus2, msg)
 	return s, true
 }
 
@@ -116,6 +211,10 @@ func recordADIStatus(msg []byte) {
 	if !adiStatusFirst.set {
 		adiStatusFirst.set = true
 		adiStatusFirst.w1, adiStatusFirst.w2 = s.IOStatus1, s.IOStatus2
+	}
+	// Not the raw words: reserved bits in them change all the time.
+	if !reflect.DeepEqual(s.IO, adiStatus.IO) {
+		hub.Invalidate(topicStatus)
 	}
 	s.Count = adiStatus.Count + 1
 	s.IOChanged1 = adiStatus.IOChanged1 | (s.IOStatus1 ^ adiStatusFirst.w1)

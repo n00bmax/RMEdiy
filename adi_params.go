@@ -3,8 +3,7 @@ package main
 import "fmt"
 
 // Rich parameter metadata for the ADI-2 family, transcribed from RME's own
-// MIDI table (static/MIDITable_ADI-2_230930.ods, parsed into
-// static/ods_sheets/).
+// MIDI table (static/MIDITable_ADI-2_261030.ods).
 //
 // The older `Parameters` map carries raw wire ranges only, which is why the
 // console could do no better than render every parameter as a number box. The
@@ -14,7 +13,7 @@ import "fmt"
 // drawn as a response curve.
 //
 // Scale is the factor between the wire value and the displayed one:
-// raw = display * Scale. RME sends every value as a count of its increment
+// raw = display * Scale + Offset. RME sends every value as a count of its increment
 // ("-1.5dB Gain EQ gives send value -3"), so a gain with a 0.5 dB step has a
 // scale of 2, Width and Balance (0.01) of 100, Q (0.1) of 10, and frequencies
 // are whole Hz. Volume is the one exception: its step is 0.5 dB but it is sent
@@ -42,9 +41,12 @@ type ParamMeta struct {
 	Max     float64   `json:"max"`
 	Step    float64   `json:"step"`
 	Scale   float64   `json:"scale"`
-	Unit    string    `json:"unit"`
-	Default float64   `json:"default"`
-	Options []string  `json:"options,omitempty"`
+	// Offset is where a list starts when that is not 0. Display values always
+	// count from the first option.
+	Offset  int      `json:"offset,omitempty"`
+	Unit    string   `json:"unit"`
+	Default float64  `json:"default"`
+	Options []string `json:"options,omitempty"`
 	// Band is 1..5 for an EQ band parameter, 0 otherwise. Bass and treble use
 	// 6 and 7 so the console can lay them out alongside the bands.
 	Band int `json:"band,omitempty"`
@@ -56,17 +58,17 @@ type ParamMeta struct {
 // Display converts a wire value to display units.
 func (p ParamMeta) Display(raw int) float64 {
 	if p.Scale == 0 {
-		return float64(raw)
+		return float64(raw - p.Offset)
 	}
-	return float64(raw) / p.Scale
+	return float64(raw-p.Offset) / p.Scale
 }
 
 // Raw converts a display value back to the wire.
 func (p ParamMeta) Raw(display float64) int {
 	if p.Scale == 0 {
-		return int(display)
+		return int(display) + p.Offset
 	}
-	return int(display*p.Scale + sign(display)*0.5)
+	return int(display*p.Scale+sign(display)*0.5) + p.Offset
 }
 
 func sign(value float64) float64 {
@@ -137,6 +139,7 @@ var inputChannelParams = []ParamMeta{
 	enum(10, "DC Filter", "Input", 0, "Auto", "ADC", "RME", "none"),
 	enum(11, "RIAA Mode", "Input", 0, "OFF", "+14 dB", "+20 dB", "+26 dB", "+32 dB", "+38 dB"),
 	toggle(12, "RIAA Mono Bass", "Input", 0),
+	enum(13, "Bal. Impedance", "Input", 0, "94 k", "47 k"),
 }
 
 // outputChannelParams covers Line Out and both Phones pairs (addresses 3, 6, 9).
@@ -272,6 +275,7 @@ var deviceParams = []ParamMeta{
 	enum(41, "SRC Mode", "Digital", 2, "OFF", "AES In", "SPDIF In"),
 	enum(42, "SRC Gain dig.", "Digital", 0, "0 dB", "-3 dB"),
 	enum(43, "Optical Out Source", "Digital", 0, "SPDIF", "ADAT"),
+	toggle(62, "Load Volume", "Behaviour", 0),
 }
 
 // The output Source list depends on the device and its Basic Mode. RME's
@@ -282,6 +286,7 @@ var deviceParams = []ParamMeta{
 var (
 	sourceOptionsNormal = []string{"Auto", "AES", "SPDIF", "Analog", "USB 1/2", "USB 3/4"}
 	sourceOptionsDAC    = []string{"Auto", "AES", "SPDIF c", "Optical", "Analog", "USB 1/2", "USB 3/4"}
+	sourceOptionsEX     = []string{"Auto", "AES", "SPDIF", "Analog", "USB 1/2", "USB 3/4", "ADAT 3/4"}
 	sourceOptionsADIDAC = []string{"Auto", "SPDIF coax", "Optical", "USB", "USB (Rec coax)", "USB (Rec opt.)"}
 )
 
@@ -299,6 +304,9 @@ func sourceOptionsFor() []string {
 			return sourceOptionsDAC
 		}
 	}
+	if adiIsEX(currentConfig().ADI.ID) {
+		return sourceOptionsEX
+	}
 	return sourceOptionsNormal
 }
 
@@ -311,21 +319,38 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 		p.Max = float64(len(options) - 1)
 		p.Default = float64(def)
 	}
-	dac, se := id == ADI2DAC, id == ADI24
+	// se is any ADI-2/4; ex is the EX alone, whose input side differs again.
+	dac, se, ex := id == ADI2DAC, id == ADI24, adiIsEX(id)
 
 	switch p.Address {
 	case 0:
 		switch p.Index {
 		case 1:
-			if se {
+			switch {
+			case ex:
+				// Sent as -6..4. Below +1 dBu it is digital gain.
+				list(8, "-35 dBu", "-29 dBu", "-23 dBu", "-17 dBu", "-11 dBu", "-5 dBu",
+					"+1 dBu", "+7 dBu", "+13 dBu", "+19 dBu", "+24 dBu")
+				p.Offset = -6
+			case se:
 				list(2, "+1 dBu", "+7 dBu", "+13 dBu", "+19 dBu", "+24 dBu")
 			}
 		case 10:
-			if se {
+			switch {
+			case ex:
+				list(0, "ADC", "RME", "none")
+			case se:
 				list(0, "RME", "none")
 			}
-		case 11, 12: // RIAA
+		case 11: // RIAA Mode
+			if ex {
+				list(0, "OFF", "0 dB", "+14 dB", "+20 dB", "+26 dB", "+32 dB", "+38 dB")
+			}
 			return p, se
+		case 12: // RIAA Mono Bass
+			return p, se
+		case 13: // Bal. Impedance
+			return p, ex
 		}
 	case 3, 6, 9:
 		switch p.Index {
@@ -339,6 +364,8 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 				list(0, "Lo-Power", "Hi-Power")
 			case dac:
 				list(2, "-5 dBu", "+1 dBu", "+7 dBu", "+13 dBu")
+			case se:
+				list(1, "+1 dBu", "+7 dBu", "+13 dBu", "+19 dBu", "+24 dBu")
 			}
 		case 9:
 			switch {
@@ -360,6 +387,9 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 			return p, dac
 		case 5: // DSD Direct
 			return p, !se
+		case 62: // Load Volume, on newer firmware only
+			_, reported := statusValue(12, 62)
+			return p, reported
 		case 6, 7, 8, 9, 10, 11, 12, 40, 41, 42, 43:
 			return p, !dac
 		case 15:
