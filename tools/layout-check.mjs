@@ -12,7 +12,7 @@
  * arc, and the left and right header texts running into each other.
  */
 import { readFileSync } from "node:fs";
-import { tokenColour, makeStyle } from "./lib/sandbox.mjs";
+import { tokenColour, makeStyle, makeElement } from "./lib/sandbox.mjs";
 import vm from "node:vm";
 
 const src = readFileSync("web_static/app.js", "utf8");
@@ -104,15 +104,7 @@ function recorder() {
   return { ctx, marks };
 }
 
-const stubNode = () => ({
-  addEventListener: () => {}, removeEventListener: () => {},
-  classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
-  dataset: {}, style: makeStyle(), value: "", checked: false, textContent: "", innerHTML: "",
-  hidden: false, querySelector: () => stubNode(), querySelectorAll: () => [],
-  appendChild: () => {}, getContext: () => null,
-  getBoundingClientRect: () => ({ width: 0, height: 0, left: 0, top: 0 }),
-  parentElement: null, previousElementSibling: null, nextElementSibling: null,
-});
+const stubNode = () => makeElement();
 
 const sandbox = {
   URLSearchParams,

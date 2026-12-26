@@ -651,3 +651,34 @@ func TestAnOutOfRangeMeterIndexIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A snapshot counts as loaded only when a slot turns active. A refresh repeats
+// the slots, so treating a repeat as a load would ask for refreshes forever.
+func TestOnlyANewlyActiveSnapshotAsksForARefresh(t *testing.T) {
+	s := NewTotalMixService(TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal})
+	report := func(v float32) bool {
+		s.refreshPending.Store(false)
+		s.rememberControl("/snapshot/load/3", []interface{}{v}, "control")
+		return s.refreshPending.Load()
+	}
+	for _, step := range []struct {
+		value float32
+		want  bool
+	}{{0, false}, {2, true}, {2, false}, {3, false}, {2, true}, {0, false}} {
+		if got := report(step.value); got != step.want {
+			t.Errorf("slot reported as %v: refresh requested = %v, want %v", step.value, got, step.want)
+		}
+	}
+}
+
+func TestCommandsThatChangeTheDeskAskForARefresh(t *testing.T) {
+	for address, want := range map[string]bool{
+		"/undo": true, "/redo": true, "/controlroom/recall": true, "/snapshot/load/1": true,
+		"/snapshot/save": true, "/layout/load/2": true, "/output/0/eq/loadpreset": true,
+		"/sendall": false, "/output/0/volume": false, "/controlroom/recallvolume": false,
+	} {
+		if changesDesk(address) != want {
+			t.Errorf("changesDesk(%q) = %v", address, !want)
+		}
+	}
+}

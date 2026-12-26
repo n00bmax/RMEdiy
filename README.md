@@ -132,6 +132,9 @@ and not -145.
   dynamics and delay, with or without the whole send matrix, and recall it
   later. Recall writes only what differs and saves the state it replaced first.
   One output's mix can also be copied onto another, with undo.
+- **Imports EQ filters.** Paste or open filter settings from REW, Equalizer APO
+  or AutoEq and write them to an output's Room EQ or an ADI-2 EQ. It shows what
+  fits and what does not before writing, and can undo it.
 - **Notices a sleeping host.** When TotalMix stops answering, the console and
   Home Assistant say so instead of showing stale faders.
 - **Runs without an ADI-2.** A machine that only has a Fireface still gets the
@@ -338,7 +341,8 @@ through banks and only meters the visible one.
   configurable ballistics.
 - **Surround** — a polar scope and a per-speaker grid, with layout detection.
 - **ADI-2** — every generated parameter, searchable, with live values.
-- **EQ** — the ADI-2's bands, with the real frequency and gain scaling.
+- **EQ** — the ADI-2's bands, with the real frequency and gain scaling, and
+  filter import.
 - **OSC** — send arbitrary OSC or SysEx and watch the feed, with a diagnostics
   ring that tags what RMEdiy made of each inbound address.
 - **Dash** — a layout editor, and as many named dashboards as you want. Add
@@ -421,6 +425,9 @@ authentication, Home Assistant, and a troubleshooting section organised by
 symptom. [AGENTS.md](./AGENTS.md) records the design decisions, the protocol research
 behind them and the development workflow.
 
+See also [what RME users ask for most](./docs/feature-requests.md), and which of
+it RMEdiy does.
+
 ## Credits
 
 RMEdiy is built on other people's work, and on documentation RME and others
@@ -428,9 +435,10 @@ published without being obliged to.
 
 ### Protocol research
 
-RME have never published a complete table for TotalMix FX's Global OSC, so most
-of what RMEdiy knows about the wire format was pieced together from these and
-then confirmed against a Fireface UFX+:
+RME's
+[Global OSC table](https://www.rme-audio.de/downloads/globalosc_protocol_b2.zip)
+is the main reference for TotalMix. The rest came from these, and was confirmed
+against a Fireface UFX+:
 
 - [RME's own forum](https://forum.rme-audio.de/), in particular the
   [TotalMix FX OSC thread](https://www.forum.rme-audio.de/viewtopic.php?id=18177)
@@ -444,7 +452,7 @@ then confirmed against a Fireface UFX+:
 - [shells-dw/streamdeck-totalmix](https://shells-dw.github.io/streamdeck-totalmix/setup.html)
   — the exact OSC tab checkboxes, for both modes, with screenshots.
 - [Gig Performer's community](https://community.gigperformer.com/t/rme-totalmix-fx-2-10-global-osc-and-widget-question/28507)
-  for the fader range, and for establishing that no updated table exists.
+  for the fader range.
 - [michaelforney/oscmix](https://github.com/michaelforney/oscmix) — a far larger
   reverse-engineering effort than this one, which talks to the interface
   directly over USB in class-compliant mode. RMEdiy does not use its code, but

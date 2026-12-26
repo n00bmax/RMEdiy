@@ -184,11 +184,6 @@
              small controls, and height is the one thing the strips want:
              every pixel the bar took came off the faders and the meters.
              The rail is 188px of space that was already there. -->
-        <!-- The control room and the snapshots. Built from the mirror, so a
-             desk that does not publish an address simply has no button for
-             it - and a desk that publishes none has no bar. -->
-        <div class="toolbar" id="control-room" hidden>
-        </div>
 
         <!-- TotalMix's three rows. Choosing a submix is clicking an output,
              not a separate control: the two rows above then show what they
@@ -393,6 +388,7 @@
           </div>
           <span class="spacer"></span>
           <span class="hint" id="eq-hint"></span>
+          <button class="chip" type="button" data-eqimport="adi" title="Load filters exported by REW, Equalizer APO or AutoEq">Import filters</button>
         </div>
         <div class="eq-wrap">
           <div>
@@ -621,6 +617,26 @@
     </main>
 
     <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="eq-import" class="sheet" aria-labelledby="eq-import-title">
+    <form method="dialog" class="sheet-body">
+      <header class="sheet-head">
+        <h2 id="eq-import-title">Import filters</h2>
+        <button class="chip" value="close" aria-label="Close">&times;</button>
+      </header>
+      <div class="eq-import">
+        <p class="hint">Paste filter settings from REW, Equalizer APO or AutoEq, or open the text file. The bands below are replaced when you press Write.</p>
+        <textarea id="eq-import-text" rows="8" spellcheck="false" aria-label="Filter settings"
+          placeholder="Filter 1: ON PK Fc 63.0 Hz Gain -5.0 dB Q 4.00"></textarea>
+        <input type="file" id="eq-import-file" accept=".txt,text/plain" aria-label="Open a filter file">
+        <div id="eq-import-preview" class="eq-import-preview"></div>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" class="chip" id="eq-import-undo" hidden>Undo</button>
+        <button type="button" class="primary" id="eq-import-apply" disabled>Write</button>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog id="meter-settings" class="sheet" aria-labelledby="meter-settings-title">
   <form method="dialog" class="sheet-body">
     <header class="sheet-head">
@@ -756,6 +772,15 @@
         </select>
         <small>The colour of the held peak mark, on every face that has one.
           Match the scale draws it in the scale&rsquo;s own colour instead.</small>
+      </label>
+
+      <label class="field"><span>Dorrough shows</span>
+        <select id="opt-dorrough-mode">
+          <option value="loudness">Average and peak</option>
+          <option value="level">Level only, like digital</option>
+        </select>
+        <small>Level only drops the averaging and the floating dot: one bar,
+          moving exactly as the digital meter does.</small>
       </label>
 
       <label class="field"><span>Dorrough gap</span>

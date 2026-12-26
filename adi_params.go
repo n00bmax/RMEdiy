@@ -14,8 +14,14 @@ import "fmt"
 // drawn as a response curve.
 //
 // Scale is the factor between the wire value and the displayed one:
-// raw = display * Scale. Volume is sent in tenths of a dB, Width and Balance
-// in hundredths, EQ gain and Q in tenths, frequencies as whole Hz.
+// raw = display * Scale. RME sends every value as a count of its increment
+// ("-1.5dB Gain EQ gives send value -3"), so a gain with a 0.5 dB step has a
+// scale of 2, Width and Balance (0.01) of 100, Q (0.1) of 10, and frequencies
+// are whole Hz. Volume is the one exception: its step is 0.5 dB but it is sent
+// in tenths.
+
+// halfDB is the wire scale of every gain with a 0.5 dB step.
+const halfDB = 2
 
 type ParamKind string
 
@@ -119,17 +125,17 @@ func number(index int, name, group string, min, max, step, scale, def float64, u
 // inputChannelParams is address 0. These were missing entirely before, which
 // is why the Input section of the console had nothing in it.
 var inputChannelParams = []ParamMeta{
-	enum(1, "Ref Level", "Input", 2, "+4 dBu", "+13 dBu", "+19 dBu", "+24 dBu", "Lo Gain"),
+	enum(1, "Ref Level", "Input", 2, "+4 dBu", "+13 dBu", "+19 dBu", "+24 dBu"),
 	toggle(2, "Auto Ref Level", "Input", 0),
-	number(3, "Trim Gain Left", "Input", 0, 6, 0.5, 10, 0, "dB"),
-	number(4, "Trim Gain Right", "Input", 0, 6, 0.5, 10, 0, "dB"),
+	number(3, "Trim Gain Left", "Input", 0, 6, 0.5, halfDB, 0, "dB"),
+	number(4, "Trim Gain Right", "Input", 0, 6, 0.5, halfDB, 0, "dB"),
 	enum(5, "Phase Invert", "Input", 0, "OFF", "Both", "Left", "Right"),
 	toggle(6, "M/S-Proc", "Input", 0),
 	enum(7, "AD Filter", "Input", 2, "SD Sharp", "SD Slow", "Sharp", "Slow"),
 	toggle(8, "Dual EQ", "Input", 0),
 	enum(9, "AD Conversion", "Input", 0, "PCM", "DSD"),
-	enum(10, "DC Filter", "Input", 0, "OFF", "ON", "Mode 3", "Mode 4"),
-	enum(11, "RIAA Mode", "Input", 0, "OFF", "RIAA", "RIAA 2", "RIAA 3", "RIAA 4", "RIAA 5"),
+	enum(10, "DC Filter", "Input", 0, "Auto", "ADC", "RME", "none"),
+	enum(11, "RIAA Mode", "Input", 0, "OFF", "+14 dB", "+20 dB", "+26 dB", "+32 dB", "+38 dB"),
 	toggle(12, "RIAA Mono Bass", "Input", 0),
 }
 
@@ -158,14 +164,14 @@ var outputChannelParams = []ParamMeta{
 	enum(18, "Dig. DC Protection", "Conversion", 2, "OFF", "ON", "Filter"),
 	enum(19, "Rear TRS Source", "Routing", 0, "Line 1/2", "Ph. 3/4"),
 	toggle(20, "Loudness Enable", "Loudness", 0),
-	number(21, "Loudness Bass Gain", "Loudness", 1, 10, 0.5, 10, 7, "dB"),
-	number(22, "Loudness Treble Gain", "Loudness", 1, 10, 0.5, 10, 7, "dB"),
-	number(23, "Low Vol Ref", "Loudness", -90, -20, 0.5, 10, -30, "dB"),
+	number(21, "Loudness Bass Gain", "Loudness", 1, 10, 0.5, halfDB, 7, "dB"),
+	number(22, "Loudness Treble Gain", "Loudness", 1, 10, 0.5, halfDB, 7, "dB"),
+	number(23, "Low Vol Ref", "Loudness", -90, -20, 0.5, halfDB, -30, "dB"),
 }
 
 // eqBand builds the four parameters of one band. Band 4 and 5 have a narrower
-// Q range than bands 1 to 3, and band 5 has no high-pass type.
-func eqBand(band, base int, types []string, maxQ float64, defFreq float64) []ParamMeta {
+// Q range than bands 1 to 3 and start at 200 Hz, and band 5 has no high-pass type.
+func eqBand(band, base int, types []string, minFreq, maxQ, defFreq float64) []ParamMeta {
 	group := fmt.Sprintf("Band %d", band)
 	params := []ParamMeta{}
 	if types != nil {
@@ -174,13 +180,26 @@ func eqBand(band, base int, types []string, maxQ float64, defFreq float64) []Par
 		params = append(params, p)
 		base++
 	}
-	gain := number(base, group+" Gain", group, -12, 12, 0.5, 10, 0, "dB")
+	gain := number(base, group+" Gain", group, -12, 12, 0.5, halfDB, 0, "dB")
 	gain.Band, gain.Role = band, "gain"
-	freq := number(base+1, group+" Freq", group, 20, 20000, 1, 1, defFreq, "Hz")
+	freq := number(base+1, group+" Freq", group, minFreq, 20000, 1, 1, defFreq, "Hz")
 	freq.Band, freq.Role = band, "freq"
 	q := number(base+2, group+" Q", group, 0.5, maxQ, 0.1, 10, 1, "")
 	q.Band, q.Role = band, "q"
 	return append(params, gain, freq, q)
+}
+
+// eqPresetNames is the EQ Preset Select list. Selecting an entry loads it.
+func eqPresetNames(rumble bool) []string {
+	names := []string{"Manual", "Temp"}
+	for i := 1; i <= 20; i++ {
+		names = append(names, fmt.Sprintf("Preset %d", i))
+	}
+	names = append(names, "clear")
+	if rumble {
+		names = append(names, "rumble")
+	}
+	return names
 }
 
 var eqParams = func() []ParamMeta {
@@ -188,22 +207,22 @@ var eqParams = func() []ParamMeta {
 		toggle(2, "EQ Enable", "EQ", 0),
 	}
 	peak := []string{"Peak", "Shelf", "Hi Pass", "Hi Cut"}
-	params = append(params, eqBand(1, 3, peak, 9.9, 100)...)
-	params = append(params, eqBand(2, 7, nil, 9.9, 500)...)
-	params = append(params, eqBand(3, 10, nil, 9.9, 1000)...)
-	params = append(params, eqBand(4, 13, nil, 5.0, 5000)...)
-	params = append(params, eqBand(5, 16, []string{"Peak", "Shelf", "Hi Cut"}, 5.0, 10000)...)
+	params = append(params, eqBand(1, 3, peak, 20, 9.9, 100)...)
+	params = append(params, eqBand(2, 7, nil, 20, 9.9, 500)...)
+	params = append(params, eqBand(3, 10, nil, 20, 9.9, 1000)...)
+	params = append(params, eqBand(4, 13, nil, 200, 5.0, 5000)...)
+	params = append(params, eqBand(5, 16, []string{"Peak", "Shelf", "Hi Cut"}, 200, 5.0, 10000)...)
 
 	// Bass and treble shelves share the band layout, numbered 6 and 7 so the
 	// console can show them beside the bands.
-	bassGain := number(21, "Bass Gain", "Bass/Treble", -12, 12, 0.5, 10, 0, "dB")
+	bassGain := number(21, "Bass Gain", "Bass/Treble", -12, 12, 0.5, halfDB, 0, "dB")
 	bassGain.Band, bassGain.Role = 6, "gain"
 	bassFreq := number(22, "Bass Freq", "Bass/Treble", 20, 150, 1, 1, 85, "Hz")
 	bassFreq.Band, bassFreq.Role = 6, "freq"
 	bassQ := number(23, "Bass Q", "Bass/Treble", 0.5, 1.5, 0.1, 10, 0.9, "")
 	bassQ.Band, bassQ.Role = 6, "q"
 
-	trebleGain := number(24, "Treble Gain", "Bass/Treble", -12, 12, 0.5, 10, 0, "dB")
+	trebleGain := number(24, "Treble Gain", "Bass/Treble", -12, 12, 0.5, halfDB, 0, "dB")
 	trebleGain.Band, trebleGain.Role = 7, "gain"
 	trebleFreq := number(25, "Treble Freq", "Bass/Treble", 3000, 10000, 1, 1, 6500, "Hz")
 	trebleFreq.Band, trebleFreq.Role = 7, "freq"
@@ -214,7 +233,7 @@ var eqParams = func() []ParamMeta {
 		toggle(20, "Bass/Treble Enable", "Bass/Treble", 1),
 		bassGain, bassFreq, bassQ, trebleGain, trebleFreq, trebleQ,
 		toggle(27, "Load B/T with Preset", "Preset", 0),
-		number(28, "EQ Preset Select", "Preset", 0, 24, 1, 1, 0, ""),
+		enum(28, "EQ Preset Select", "Preset", 0, eqPresetNames(false)...),
 	)
 	return params
 }()
@@ -235,13 +254,24 @@ var deviceParams = []ParamMeta{
 	enum(15, "Clock Source", "Clock", 0, "Auto", "INT", "AES", "SPDIF"),
 	enum(16, "Sample Rate", "Clock", 1, "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz",
 		"176.4 kHz", "192 kHz", "352.8 kHz", "384 kHz", "705.6 kHz", "768 kHz"),
+	enum(22, "IR Key 5", "Keys", 48, keyActionsPro...),
+	enum(23, "IR Key 6", "Keys", 49, keyActionsPro...),
+	enum(24, "IR Key 7", "Keys", 51, keyActionsPro...),
 	enum(25, "Remap Keys", "Keys", 2, "OFF", "ON", "IR-Remote"),
+	enum(26, "VOL Key (1)", "Keys", 50, keyActionsPro...),
+	enum(27, "I/O Key (2)", "Keys", 47, keyActionsPro...),
+	enum(28, "EQ Key (3)", "Keys", 52, keyActionsPro...),
+	enum(29, "SETUP Key (4)", "Keys", 41, keyActionsPro...),
 	enum(32, "Display Mode", "Display", 0, "Default", "Dark"),
 	enum(33, "Meter Color", "Display", 0, "Green", "Cyan", "Amber", "Monochrome", "Red", "Orange"),
 	enum(34, "Hor. Meter", "Display", 0, "Post-FX", "Pre-FX", "Dual", "Post-FX dBu"),
 	toggle(35, "AutoDark Mode", "Display", 0),
 	toggle(36, "Show Vol. Screen", "Display", 1),
 	enum(37, "Lock UI", "Keys", 0, "OFF", "Remote", "Keys", "Keys+Rem."),
+	enum(40, "SPDIF Input", "Digital", 0, "Auto", "Coax", "Optical"),
+	enum(41, "SRC Mode", "Digital", 2, "OFF", "AES In", "SPDIF In"),
+	enum(42, "SRC Gain dig.", "Digital", 0, "0 dB", "-3 dB"),
+	enum(43, "Optical Out Source", "Digital", 0, "SPDIF", "ADAT"),
 }
 
 // The output Source list depends on the device and its Basic Mode. RME's
@@ -272,23 +302,124 @@ func sourceOptionsFor() []string {
 	return sourceOptionsNormal
 }
 
-// ModelForDevice returns the parameter model with the device-dependent option
-// lists resolved against current state.
-func ModelForDevice() map[int][]ParamMeta {
-	resolved := make(map[int][]ParamMeta, len(adiModel.Params))
-	source := sourceOptionsFor()
-	for address, params := range adiModel.Params {
-		copied := make([]ParamMeta, len(params))
-		copy(copied, params)
-		for i := range copied {
-			if copied[i].Name == "Source" && copied[i].Kind == KindEnum {
-				copied[i].Options = source
-				copied[i].Max = float64(len(source) - 1)
+// resolveParam fits one parameter to the connected model. The three units
+// share a parameter map but not its contents: the same index can carry a
+// different list, or not exist at all. False means the unit does not have it.
+func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
+	list := func(def int, options ...string) {
+		p.Options = options
+		p.Max = float64(len(options) - 1)
+		p.Default = float64(def)
+	}
+	dac, se := id == ADI2DAC, id == ADI24
+
+	switch p.Address {
+	case 0:
+		switch p.Index {
+		case 1:
+			if se {
+				list(2, "+1 dBu", "+7 dBu", "+13 dBu", "+19 dBu", "+24 dBu")
+			}
+		case 10:
+			if se {
+				list(0, "RME", "none")
+			}
+		case 11, 12: // RIAA
+			return p, se
+		}
+	case 3, 6, 9:
+		switch p.Index {
+		case 1:
+			list(0, sourceOptionsFor()...)
+		case 2:
+			switch {
+			case p.Address != 3 && se:
+				list(1, "IEM", "Lo-Power", "Hi-Power")
+			case p.Address != 3:
+				list(0, "Lo-Power", "Hi-Power")
+			case dac:
+				list(2, "-5 dBu", "+1 dBu", "+7 dBu", "+13 dBu")
+			}
+		case 9:
+			switch {
+			case se:
+				list(2, "SD Sharp", "SD Slow", "Sharp", "Slow", "SD LD", "Brickwall", "NOS")
+			case dac:
+				list(0, "SD Sharp", "SD Slow", "Sharp", "Slow", "NOS", "SD LD", "Brickwall")
+			}
+		case 17:
+			if dac {
+				list(0, "OFF", "pre FX", "post FX", "post -6dB")
+			}
+		case 19: // Rear TRS Source
+			return p, se
+		}
+	case 12:
+		switch p.Index {
+		case 1: // Mute Line vs.
+			return p, dac
+		case 5: // DSD Direct
+			return p, !se
+		case 6, 7, 8, 9, 10, 11, 12, 40, 41, 42, 43:
+			return p, !dac
+		case 15:
+			if dac {
+				list(0, "Auto", "INT", "SPDIF c", "Optical")
+			}
+		case 22, 23, 24, 26, 27, 28, 29:
+			defaults := map[int]int{}
+			switch {
+			case dac:
+				if p.Index < 26 {
+					return p, false
+				}
+				defaults = map[int]int{26: 10, 27: 13, 28: 19, 29: 20}
+				list(defaults[p.Index], keyActionsDAC...)
+			case se:
+				defaults = map[int]int{26: 51, 27: 48, 28: 53, 29: 42, 22: 49, 23: 50, 24: 52}
+				list(defaults[p.Index], keyActionsSE...)
 			}
 		}
-		resolved[address] = copied
+	default:
+		if p.Index == 28 && se {
+			list(0, eqPresetNames(true)...)
+		}
+	}
+	return p, true
+}
+
+// ModelForDevice returns the parameter model of the connected unit.
+func ModelForDevice() map[int][]ParamMeta {
+	id := currentConfig().ADI.ID
+	resolved := make(map[int][]ParamMeta, len(adiModel.Params))
+	for address, params := range adiModel.Params {
+		kept := make([]ParamMeta, 0, len(params))
+		for _, p := range params {
+			if p, ok := resolveParam(p, id); ok {
+				kept = append(kept, p)
+			}
+		}
+		resolved[address] = kept
 	}
 	return resolved
+}
+
+// adiParameters is the same table in wire units, for the terminal UI and the
+// raw endpoints. It is derived so that the two can never disagree.
+func adiParameters() map[int]map[int]Parameter {
+	out := map[int]map[int]Parameter{}
+	for address, params := range ModelForDevice() {
+		out[address] = make(map[int]Parameter, len(params))
+		for _, p := range params {
+			out[address][p.Index] = Parameter{
+				ParameterKey: ParameterKey{Index: p.Index, Name: p.Name},
+				Min:          p.Raw(p.Min), Max: p.Raw(p.Max),
+				Default: p.Raw(p.Default), Increment: p.Raw(p.Step),
+				Options: p.Options,
+			}
+		}
+	}
+	return out
 }
 
 // adiModel is the metadata served to clients, built once.
@@ -332,11 +463,12 @@ func buildADIModel() ADIModel {
 	return model
 }
 
-// LookupParam returns the metadata for one address and index.
+// LookupParam returns the metadata for one address and index on the connected
+// unit, or false when that unit does not have the parameter.
 func LookupParam(address, index int) (ParamMeta, bool) {
 	meta, ok := adiModel.Lookup[fmt.Sprintf("%d.%d", address, index)]
 	if !ok {
 		return ParamMeta{}, false
 	}
-	return *meta, true
+	return resolveParam(*meta, currentConfig().ADI.ID)
 }

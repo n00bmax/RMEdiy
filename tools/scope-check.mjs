@@ -12,7 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { makeStyle } from "./lib/sandbox.mjs";
+import { makeStyle, makeElement } from "./lib/sandbox.mjs";
 
 const src = readFileSync("web_static/app.js", "utf8");
 
@@ -104,14 +104,7 @@ const canvas = { width: 420, height: 420, style: makeStyle(), dataset: {},
   parentElement: { clientWidth: 380, clientHeight: 380 },
   getContext: () => rec.ctx };
 
-const stubNode = () => ({
-  textContent: "", innerHTML: "", value: "", dataset: {}, style: makeStyle(),
-  classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-  addEventListener() {}, hidden: false, querySelector: () => stubNode(),
-  querySelectorAll: () => [], appendChild() {}, getContext: () => null,
-  getBoundingClientRect: () => ({ width: 0, height: 0, left: 0, top: 0 }),
-  parentElement: null,
-});
+const stubNode = () => makeElement();
 
 const sandbox = {
   URLSearchParams,

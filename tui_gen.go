@@ -16,7 +16,7 @@ func addFormItemsToMap(app *tview.Application) {
 	gauge.SetRect(10, 4, 50, 3)
 	gauge.SetBorder(true)
 
-	for channel, ChannelParameters := range Parameters {
+	for channel, ChannelParameters := range adiParameters() {
 		for _, parameter := range ChannelParameters {
 
 			parameter := parameter
@@ -153,7 +153,7 @@ func AddFormItemsFromMap(form *tview.Form, channel int, key int, keys ...int) {
 var TUIFormMap = map[int]map[int]tview.FormItem{}
 
 func prepFormItemsMap() {
-	for i := 1; i <= 12; i++ {
+	for i := 0; i <= 12; i++ {
 		TUIFormMap[i] = make(map[int]tview.FormItem)
 	}
 }

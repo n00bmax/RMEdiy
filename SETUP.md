@@ -596,8 +596,10 @@ Global OSC:
 | Main out | `/controlroom/mainout/fader` | dB |
 | Meters | `/level/{in\|pb\|out}/{n}` | dBFS, inbound only |
 | Meter source | `/set/level/{peak\|rms}` | 1 |
+| Group switch | `/{mute\|solo\|fader}group/{1..4}` | 0 or 1 |
+| Device name | `/status/device` | string, inbound |
 
-Three of those contradict what third-party documentation says, and each
+Some of those contradict what third-party documentation says, and each
 was checked on a live UFX+ rather than inferred:
 
 - **There is no channel fader and no channel solo.** A fader is a *send* -
@@ -607,27 +609,22 @@ was checked on a live UFX+ rather than inferred:
   the exception: it has `/output/{n}/volume`, and no solo at all, because
   on the hardware outputs row TotalMix shows CUE in that position.
 - **Pan is `balpan` and runs −1…+1**, not `pan` over ±100.
-- **`groupflags` is published on outputs only.** Bit 0 is the global mute,
+- **An output's `groupflags` says which groups it is in.** Bit 0 is the global mute,
   bits 1–4 are mute groups 1–4, bit 6 the global solo, bits 7–10 solo
   groups 1–4, bits 12–15 fader groups 1–4, and bit 16 the free
-  shift-click group. `/fadergroup/{n}` is an arm and reads back;
-  `/mutegroup/{n}` and `/sologroup/{n}` report whether the group has
-  members, not whether it is pressed.
-
-**Mixer layouts and snapshot store are not reachable.** Enumerating the
-whole mirror off a live UFX+ gives 183 distinct address shapes and no
-layout address of any kind, plus `/snapshot/load/1..8` with no matching
-store. Both are in TotalMix's own right-hand pane and neither can be
-driven over OSC.
-| Device name | `/status/device` | string, inbound |
+  shift-click group. A source has one per submix instead, at
+  `/mix/{in|pb}/{source}/{destination}/groupflags`.
+- **`/mutegroup/{n}`, `/sologroup/{n}` and `/fadergroup/{n}` are the groups'
+  own switches.** Turning one on does not change its members' own mute or solo.
 
 Classic layout: `/1/busInput`, `/1/busPlayback`, `/1/busOutput` and `/setBankStart`
 to navigate, then `/1/volume{slot}`, `/1/mute/1/{slot}`, `/1/solo/1/{slot}` and
 `/1/pan{slot}` for the eight (or however many) faders in view, with
 `/1/level{slot}Left` and `/1/level{slot}Right` coming back as meters.
 
-RME has not published a full table for Global OSC. If a control does not respond,
-watch the real traffic with an OSC monitor such as Protokol, then use
+RME's own table is in
+[globalosc_protocol_b2.zip](https://www.rme-audio.de/downloads/globalosc_protocol_b2.zip).
+If a control does not respond, watch the real traffic with an OSC monitor such as Protokol, then use
 `POST /api/totalmix/osc` or the console's Raw tab to try the address. The
 `channel_base` setting exists for builds that number channels from 1 rather
 than 0.
@@ -637,8 +634,8 @@ than 0.
 TotalMix treats an address with no arguments as a write of `1.0`, not as a query.
 RMEdiy refuses to send one. Current values come from the feedback stream instead:
 tick **Send changes** and **Send status**, and state fills in as TotalMix reports
-it. Restarting TotalMix (with **Send all data on start** ticked) forces a full
-dump if RMEdiy started later.
+it. RMEdiy also sends `/sendall` when it connects, which makes TotalMix send
+everything, so it does not matter which of the two started first.
 
 ### Offline detection
 
@@ -924,13 +921,10 @@ holds the clock.
 
 ### What RMEdiy does with it
 
-Nothing needs configuring. The ADI-8 QS is model `0x65` in `madiModels` and
-the startup pass broadcasts to every model from `0x60` to `0x6F`, so once the
-unit is on the MADI line with its remote set to MADI it turns up on the Rig
-tab by itself. Its parameter dump is **not** decoded the way the ADI-6432's
-is - `madi_6432.go` only covers `0x63` - so it shows as raw index/value
-pairs until somebody writes the ADI-8 QS's table from chapter 16 of its
-manual.
+Nothing needs configuring. The ADI-8 QS is model `0x41`, and the startup pass
+asks every known model, so once the unit is on the MADI line with its remote set
+to OPTN it turns up on the Rig tab by itself, with its settings, lock lamps and
+meters.
 
 ## A worked example
 

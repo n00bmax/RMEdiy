@@ -138,3 +138,32 @@ func TestTheADI8QSReportsAllFourAESPorts(t *testing.T) {
 		}
 	}
 }
+
+// Setup 4 and the patch sources were read off the wire and thrown away.
+func TestADI8QSSetup4AndPatch(t *testing.T) {
+	p := liveADI8QS()
+	s, _ := decodeADI8QS(adi8QSModelID, p)
+	if s.LimiterDrive != "5 dB" { // 0x60, and the manual's default
+		t.Errorf("limiter drive %q, want 5 dB", s.LimiterDrive)
+	}
+	if s.GRAuto || s.OutputDim || s.DirectLevel || s.TrimEnabled || s.LevelEnabled {
+		t.Errorf("0x60 sets only the limiter drive, got %+v", s)
+	}
+	if s.Patch != nil {
+		t.Errorf("an all-zero patch was reported as a routing: %v", s.Patch)
+	}
+
+	p[20], p[27] = 0x1f, 0x40
+	p[32], p[39] = 11, 4 // MADI 33-40 from Analog, Analog from MADI 33-40
+	s, _ = decodeADI8QS(adi8QSModelID, p)
+	if !s.GRAuto || !s.OutputDim || !s.DirectLevel || !s.TrimEnabled || !s.LevelEnabled || s.LimiterDrive != "1.5 dB" {
+		t.Errorf("0x1f decoded as %+v", s)
+	}
+	if s.DigitalToDigital != "Effects" {
+		t.Errorf("digital to digital %q, want Effects", s.DigitalToDigital)
+	}
+	if len(s.Patch) != 12 || s.Patch[4] != (MADI8QSPatch{"MADI 33-40", "Analog"}) ||
+		s.Patch[11] != (MADI8QSPatch{"Analog", "MADI 33-40"}) {
+		t.Errorf("patch decoded as %v", s.Patch)
+	}
+}

@@ -524,7 +524,8 @@ input[type="range"]::-moz-range-thumb {
 .strips {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: var(--strip-w);
+  /* Each strip states its own width, so narrow and wide ones can mix. */
+  grid-auto-columns: max-content;
   gap: 3px;
   overflow-x: auto;
   overflow-y: hidden;
@@ -606,6 +607,7 @@ input[type="range"]::-moz-range-thumb {
      and a visible one takes its own, so a sum a few pixels out made every
      row change height after it had been fitted to the window. */
   box-sizing: border-box;
+  width: var(--strip-w);
   height: var(--strip-total-h);
 }
 
@@ -614,7 +616,7 @@ input[type="range"]::-moz-range-thumb {
    A fill at this width is a block of colour with the name fighting it;
    the rule says the same thing and leaves the text legible. */
 .strip-head {
-  --band: var(--neon);
+  --band: var(--text-dim);   /* an untinted strip is grey, as in TotalMix */
   color: var(--band);
   border-bottom: 2px solid var(--band);
   padding: 0 4px;
@@ -624,8 +626,6 @@ input[type="range"]::-moz-range-thumb {
   height: var(--strip-head-h);
   display: flex; align-items: center; gap: 3px;
 }
-.strip[data-bus="playback"] .strip-head { --band: var(--neon-2); }
-.strip[data-bus="output"]   .strip-head { --band: var(--warn); }
 /* A channel TotalMix has coloured keeps its own colour, which is how a rig
    groups strips - surround inputs one colour, mic pres another. It
    overrides the bus tint because the user's grouping is the more specific
@@ -756,6 +756,9 @@ input[type="range"]::-moz-range-thumb {
 .rail-sw:hover, .rail-slot:hover { color: var(--neon); border-color: var(--line-hot); }
 .rail-sw[data-on="1"] { color: var(--void); background: var(--neon); border-color: var(--neon); }
 .rail-slot[data-on="1"] { color: var(--neon); border-color: var(--neon); }
+/* The active snapshot is filled; once the desk has moved on, outlined. */
+[data-snap="active"] { color: var(--void); background: var(--neon); border-color: var(--neon); }
+[data-snap="changed"] { color: var(--neon); border-color: var(--neon); }
 .rail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
 .rail-grow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px; margin-bottom: 3px; }
 .rail-grow--head span {
@@ -982,11 +985,11 @@ button.strip-send:hover { border-color: var(--neon-2); }
   /* 0.75turn of travel starting at 0.625turn (7:30 on a clock face), so
      the dead third sits at the bottom where a hardware knob's does. */
   background: conic-gradient(from 225deg,
-    var(--knob-hue) 0 0,
+    transparent 0 calc(min(var(--knob-turn), var(--knob-zero)) * 0.75turn - 0.008turn),
     color-mix(in srgb, var(--knob-hue) 85%, transparent)
-      calc(min(var(--knob-turn), var(--knob-zero)) * 0.75turn)
-      calc(max(var(--knob-turn), var(--knob-zero)) * 0.75turn),
-    transparent calc(max(var(--knob-turn), var(--knob-zero)) * 0.75turn));
+      calc(min(var(--knob-turn), var(--knob-zero)) * 0.75turn - 0.008turn)
+      calc(max(var(--knob-turn), var(--knob-zero)) * 0.75turn + 0.008turn),
+    transparent calc(max(var(--knob-turn), var(--knob-zero)) * 0.75turn + 0.008turn));
   box-shadow: 0 0 0 1px var(--line);
   cursor: ns-resize;
 }
@@ -1030,20 +1033,19 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .knob[data-size="lg"] .knob-val { font-size: 11px; }
 
 .strip-pan {
-  --pan-turn: 0.75;
+  --pan-turn: 0.5;
   position: relative;
   width: var(--knob-size); height: var(--knob-size);
   margin: 4px auto 3px;
   border-radius: 50%;
   display: grid; place-items: center;
-  /* The wedge, drawn edge to edge and then covered in the middle by the
-     face. A conic gradient starts at the centre, so without the face on
-     top of it the pointer was a line straight across the knob rather than
-     a mark on its rim - which reads as a crosshair, not a pointer. */
+  /* An arc from the centre to the value, as TotalMix draws it, with the
+     face covering the middle. At centre it shrinks to a mark at the top. */
   background: conic-gradient(from 180deg,
-    transparent 0 calc(var(--pan-turn) * 1turn - 0.013turn),
-    var(--neon) calc(var(--pan-turn) * 1turn - 0.013turn) calc(var(--pan-turn) * 1turn + 0.013turn),
-    transparent calc(var(--pan-turn) * 1turn + 0.013turn));
+    transparent 0 calc(min(var(--pan-turn), 0.5) * 1turn - 0.012turn),
+    var(--neon) calc(min(var(--pan-turn), 0.5) * 1turn - 0.012turn)
+      calc(max(var(--pan-turn), 0.5) * 1turn + 0.012turn),
+    transparent calc(max(var(--pan-turn), 0.5) * 1turn + 0.012turn));
   box-shadow: 0 0 0 1px var(--line);
   cursor: ns-resize;
 }
@@ -1062,6 +1064,10 @@ button.strip-send:hover { border-color: var(--neon-2); }
   font-size: 9px; color: var(--text-dim);
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
+.strip-pan[data-nopan="1"] { background: none; box-shadow: none; cursor: default; }
+.strip-pan[data-nopan="1"]::before { display: none; }
+.strip-pan[data-nopan="1"] input { pointer-events: none; }
+.strip-pan[data-nopan="1"] span { letter-spacing: 0.12em; color: var(--text-faint); }
 .strip-pan:focus-within { box-shadow: 0 0 0 1px var(--neon-2), inset 0 1px 2px rgba(0, 0, 0, 0.6); }
 
 /* Where a mono output's knob would be. Same height as the knob so the
@@ -1086,6 +1092,10 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .strip-switches button:hover { color: var(--text); background: var(--panel); }
 .strip-switches button.is-on[data-control="mute"] { background: var(--bad); color: #fff; border-color: var(--bad); }
 .strip-switches button.is-on[data-control="solo"] { background: var(--warn); color: #140d00; border-color: var(--warn); }
+/* Muted or soloed by its group: the group's colour, not the channel's own. */
+.strip-switches button.is-on.is-by-group {
+  background: var(--ghue); border-color: var(--ghue); color: var(--void); box-shadow: none;
+}
 
 /* One peak number per lane, so a pair's two halves can be read apart -
    which is the whole reason a pair is one strip rather than two. */
@@ -1212,7 +1222,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
    value with dashes rather than as a ruler. */
 .strip-scale span {
   position: absolute; left: 0; right: 5px; transform: translateY(50%);
-  font-size: 9px; color: var(--text-faint); line-height: 1; text-align: right;
+  font-size: 9px; color: var(--text-dim); line-height: 1; text-align: right;
 }
 /* Number first, then the tick, with the tick against the fader it
    measures - the order TotalMix prints, and not for looks. Spacing was
@@ -1234,26 +1244,38 @@ button.strip-send:hover { border-color: var(--neon-2); }
    the processing chips, the fader's value - is dropped rather than
    squeezed, because a 10px-wide scale is not a scale. One renderer: this
    is a width class on the row, not a second strip. */
-.mix-row[data-narrow="1"] .strips { grid-auto-columns: 30px; }
-.mix-row[data-narrow="1"] .strip-pan,
-.mix-row[data-narrow="1"] .strip-mono,
-.mix-row[data-narrow="1"] .strip-peaks,
-.mix-row[data-narrow="1"] .strip-scale,
-.mix-row[data-narrow="1"] .strip-chips,
-.mix-row[data-narrow="1"] .strip-pair,
-.mix-row[data-narrow="1"] .strip-foot { display: none; }
-.mix-row[data-narrow="1"] .strip-name {
+.strip[data-narrow="1"] { --strip-w: 30px; --cap-w: 12px; }
+.strip[data-narrow="1"] .strip-pan,
+.strip[data-narrow="1"] .strip-mono,
+.strip[data-narrow="1"] .strip-peaks,
+.strip[data-narrow="1"] .strip-scale,
+.strip[data-narrow="1"] .strip-chips,
+.strip[data-narrow="1"] .strip-pair,
+.strip[data-narrow="1"] .strip-sub,
+.strip[data-narrow="1"] .strip-readout,
+.strip[data-narrow="1"] .strip-send { display: none; }
+/* The name takes whatever the hidden rows gave up, so the meter and the
+   fader start and end level with the wide strips on either side. */
+.strip[data-narrow="1"] .strip-head {
+  flex: 1 1 0; min-height: 0; height: auto; padding: 4px 0;
+  justify-content: center; border-bottom-width: 0;
+  box-shadow: inset 0 2px 0 var(--band);
+}
+.strip[data-narrow="1"] .strip-name {
   writing-mode: vertical-rl; transform: rotate(180deg);
-  height: 62px; width: 100%; text-align: right;
-  overflow: hidden; text-overflow: ellipsis;
+  flex: 0 1 auto; max-height: 100%; min-height: 0;
 }
-.mix-row[data-narrow="1"] .strip-head { height: auto; padding: 2px 0 3px; }
-.mix-row[data-narrow="1"] .strip-index { display: none; }
-.mix-row[data-narrow="1"] .strip-switches {
-  grid-template-columns: 1fr; gap: 1px;
+.strip[data-narrow="1"] .strip-switches { grid-template-columns: 1fr; gap: 1px; padding: 0 3px 3px; }
+.strip[data-narrow="1"] .strip-switches button[data-control="cue"] { font-size: 8px; }
+.strip[data-narrow="1"] .strip-body { grid-template-columns: 10px minmax(0, 1fr); padding: 2px; }
+.strip[data-narrow="1"] .strip-inline { visibility: hidden; }
+.strip[data-narrow="1"] .strip-foot { grid-template-columns: 1fr; padding: 1px 2px; }
+.strip-width {
+  appearance: none; background: none; border: 0; border-radius: 2px;
+  color: var(--text-dim); font: inherit; font-size: 12px; line-height: 1;
+  min-width: 14px; min-height: 19px; padding: 0; cursor: pointer;
 }
-.mix-row[data-narrow="1"] .strip-body { grid-template-columns: 12px 1fr; }
-.mix-row[data-narrow="1"] .chan-panel { grid-column: span 11; }
+.strip-width:hover { color: var(--neon); background: var(--sunken); }
 /* The button that does it, beside the fold caret. */
 .mix-narrow {
   background: none; border: 0; color: var(--text-faint); cursor: pointer;
@@ -1323,7 +1345,7 @@ input[type="range"].fader { min-width: 0; width: 100%; }
 input[type="range"].fader {
   -webkit-appearance: none; appearance: none;
   writing-mode: vertical-lr; direction: rtl;
-  width: 24px; height: 100%; cursor: ns-resize; background: transparent;
+  width: var(--cap-w, 24px); height: 100%; cursor: ns-resize; background: transparent;
 }
 input[type="range"].fader::-webkit-slider-runnable-track {
   /* A real slot: a recess you can see when the cap is at either end,
@@ -1349,7 +1371,7 @@ input[type="range"].fader::-webkit-slider-thumb {
      cap was the brightest thing on the strip, so a row of them pulled
      the eye away from the meters, which are what the page is for. Same
      shape and the same index line, two thirds the brightness. */
-  width: 24px; height: 14px; margin-left: -9px;
+  width: var(--cap-w, 24px); height: 14px; margin-left: calc((7px - var(--cap-w, 24px)) / 2);
   background:
     linear-gradient(180deg, transparent 0 5px, #05080c 5px 8px, transparent 8px),
     repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
@@ -1372,7 +1394,7 @@ input[type="range"].fader::-moz-range-track {
   box-shadow: 0 0 0 1px var(--void) inset, 0 1px 3px rgba(0, 0, 0, 0.7) inset;
 }
 input[type="range"].fader::-moz-range-thumb {
-  width: 24px; height: 14px; border-radius: 3px;
+  width: var(--cap-w, 24px); height: 14px; border-radius: 3px;
   background:
     repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
     linear-gradient(180deg, #9fb0c0, #6d7f91 48%, #44525f 52%, #8496a6);
@@ -1408,12 +1430,12 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 }
 
 .strip-foot {
-  display: grid; grid-template-columns: 1fr auto; gap: 2px;
+  display: grid; grid-template-columns: 1fr auto auto; gap: 2px;
   align-items: center; padding: 1px 3px;
   border-top: 1px solid var(--line);
 }
 /* Only a chosen submix is worth naming; otherwise the value has the width. */
-.strip-foot:has(.strip-send[data-none="1"], .strip-send[data-self="1"]) { grid-template-columns: 1fr; }
+.strip-foot:has(.strip-send[data-none="1"], .strip-send[data-self="1"]) { grid-template-columns: 1fr auto; }
 .strip-foot .strip-send[data-none="1"], .strip-foot .strip-send[data-self="1"] { display: none; }
 .mix-rows[data-short="1"] .strip-scale [data-minor="1"] { display: none; }
 .strip-readout {
@@ -1437,7 +1459,8 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   /* Five strip columns. At four a band's type select ran off the edge and
      clipped the one word that says what the band is - "Low S", "High S" -
      and the body carried a horizontal scrollbar to reach it. */
-  grid-column: span 5;
+  width: calc(var(--strip-w) * 5 + 12px);
+  max-width: 92vw;
   /* Exactly a strip tall, and the body scrolls inside it. Left to size
      itself the panel was taller than the strips beside it, so opening one
      stretched the whole row and pushed a second scrollbar onto the page -
@@ -1450,6 +1473,11 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   display: flex; flex-direction: column;
   min-width: 0; overflow: hidden;
 }
+/* The EQ page has the curve beside its bands, so it needs two more strips. */
+.chan-panel[data-page="eq"] { width: calc(var(--strip-w) * 7 + 18px); }
+.eq-split { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 8px; align-items: start; }
+.eq-split .eq-rows { grid-template-columns: 24px repeat(3, 46px) minmax(0, 1fr); gap: 2px 4px; margin-top: 0; }
+@media (max-width: 760px) { .eq-split { grid-template-columns: 1fr; } }
 .chan-panel > header {
   display: flex; align-items: center; gap: 6px;
   padding: 0 4px; height: var(--strip-head-h);
@@ -1813,12 +1841,7 @@ body[data-readonly="1"] .sync-row button {
   border-color: color-mix(in srgb, var(--neon) 60%, var(--line));
 }
 .mix-rows[data-submix="1"] .strip[data-routed="1"] .strip-head { --band: var(--neon); }
-.strip-send {
-  visibility: hidden;
-}
-.strips[data-submix="1"] .strip[data-routed="1"] .strip-send {
-  visibility: visible; color: var(--neon);
-}
+.strip[data-routed="1"] .strip-send { color: var(--neon); }
 
 /* ------------------------------------------------------- device detail */
 
@@ -2546,6 +2569,8 @@ body[data-embed="1"] main { padding: 8px; }
 .chan-panel .dev-field .ctl-toggle,
 .chan-panel .dev-field .ctl-sel,
 .chan-panel .dev-field .ctl-num { flex: 0 0 76px; width: 76px; }
+.chan-panel .eq-rows .dev-field .ctl-sel { width: 100%; }
+.chan-panel[data-page="eq"] .dev-grid .dev-field .ctl-sel { flex-basis: 104px; width: 104px; }
 .chan-panel .dev-field .ctl-num input { width: 100%; min-width: 0; }
 .chan-panel .dev-field .ctl-toggle { padding: 1px 0; text-align: center; }
 .chan-panel .dev-field--wide .ctl-text { flex: 1 1 auto; width: auto; }
@@ -2575,22 +2600,6 @@ body[data-embed="1"] main { padding: 8px; }
   width: 100%;
 }
 .dev-field--wide { grid-column: 1 / -1; }
-.ctl-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
-.ctl-swatch {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  border: 1px solid var(--line);
-  cursor: pointer;
-  padding: 0;
-  color: var(--text-dim);
-  font-size: 12px;
-  line-height: 1;
-  background: transparent;
-}
-.ctl-swatch.is-on { outline: 2px solid var(--neon-2); outline-offset: 1px; }
-.ctl-swatch:disabled { cursor: default; opacity: 0.5; }
-
 /* Renaming a strip in place. The input replaces the name rather than sitting
    beside it, so a 62px strip does not have to find room for both. */
 .strip-rename {
@@ -3432,3 +3441,15 @@ body[data-embed="1"] main { padding: 8px; }
    padding, so the canvas needs a parent that has none. overflow keeps a
    canvas that was measured too wide from holding the page open. */
 .signal-wall { min-width: 0; overflow: hidden; }
+
+.eq-import { display: grid; gap: 10px; padding: 14px; }
+.eq-import textarea { min-height: 120px; }
+.eq-import input[type="file"]::file-selector-button {
+  margin-right: 10px; padding: 4px 10px; font: inherit; color: var(--text);
+  background: var(--sunken); border: 1px solid var(--line); cursor: pointer;
+}
+.eq-import-preview table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+.eq-import-preview th { text-align: left; color: var(--neon); width: 3em; }
+.eq-import-preview td, .eq-import-preview th { padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.eq-import-preview .is-flat td { color: var(--text-dim); }
+.eq-import-preview ul { margin: 8px 0 0; padding-left: 18px; font-size: 11px; color: var(--warn); }

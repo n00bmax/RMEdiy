@@ -32,6 +32,23 @@ type MADI8QSState struct {
 	PeakHold          string `json:"peak_hold"`
 	LockKeys          bool   `json:"lock_keys"`
 
+	// Setup 4 and 5. LimiterDrive is the Setup menu's Effects entry, and
+	// DigitalToDigital says whether digital outputs get the input bit for bit
+	// or after trim, level and limiter.
+	LimiterDrive     string `json:"limiter_drive"`
+	OutputDim        bool   `json:"output_dim"`
+	DirectLevel      bool   `json:"direct_level"`
+	TrimEnabled      bool   `json:"trim_enabled"`
+	LevelEnabled     bool   `json:"level_enabled"`
+	GRAuto           bool   `json:"gr_auto"`
+	DigitalToDigital string `json:"digital_to_digital"`
+
+	// Patch is the digital patch mode: which 8 channel block feeds each
+	// output block. The dump has no flag for whether the mode is on, and
+	// leaves every source at 0 when it is off, which is also what "all from
+	// MADI 1-8" looks like. So it is only filled in when something is routed.
+	Patch []MADI8QSPatch `json:"patch,omitempty"`
+
 	// Lock says a signal is present, sync says it runs at this unit's own
 	// rate. Lock without sync is the interesting case: the input is there
 	// and will not play cleanly, which no single "connected" flag says.
@@ -52,6 +69,23 @@ type MADI8QSState struct {
 	TrimIn      []float64 `json:"trim_in"`
 	MuteOutputs []bool    `json:"mute_outputs"`
 }
+
+// MADI8QSPatch is one output block and the input block feeding it.
+type MADI8QSPatch struct {
+	Output string `json:"output"`
+	Source string `json:"source"`
+}
+
+// adi8QSBlocks are the patch mode's blocks, as sources in value order (table
+// 19.3, parameters 28 to 39). The outputs are parameters 28 to 39 in the same
+// order. "Option n" is MADI block n with the I64 card (chapter 9.16).
+var adi8QSBlocks = [13]string{
+	"MADI 1-8", "MADI 9-16", "MADI 17-24", "MADI 25-32",
+	"MADI 33-40", "MADI 41-48", "MADI 49-56", "MADI 57-64",
+	"ADAT 1", "ADAT 2", "AES", "Analog", "not connected",
+}
+
+var adi8QSDrive = [4]string{"1.5 dB", "3 dB", "4 dB", "5 dB"}
 
 var adi8QSAnalogIn = [5]string{"+4 dBu", "+13 dBu", "+19 dBu", "+24 dBu", "Digital input"}
 var adi8QSAnalogOut = [4]string{"+4 dBu", "+13 dBu", "+19 dBu", "+24 dBu"}
@@ -140,7 +174,31 @@ func decodeADI8QS(modelID int, params map[int]int) (MADI8QSState, bool) {
 		AESSync:   []bool{bit(ls2, 1), bit(ls3, 5), bit(ls3, 3), bit(ls3, 1)},
 		AESLock:   []bool{bit(ls2, 0), bit(ls3, 4), bit(ls3, 2), bit(ls3, 0)},
 	}
-	_ = set4
+	s.LimiterDrive = pick(adi8QSDrive[:], (set4>>5)&0x03)
+	s.OutputDim = bit(set4, 4)
+	s.DirectLevel = bit(set4, 3)
+	s.TrimEnabled = bit(set4, 2)
+	s.LevelEnabled = bit(set4, 1)
+	s.GRAuto = bit(set4, 0)
+	// The byte carries this one flag and nothing else.
+	s.DigitalToDigital = "Direct"
+	if params[27] != 0 {
+		s.DigitalToDigital = "Effects"
+	}
+
+	routed := false
+	patch := make([]MADI8QSPatch, 0, 12)
+	for i := 0; i < 12; i++ {
+		v, ok := params[28+i]
+		if !ok {
+			continue
+		}
+		routed = routed || v != 0
+		patch = append(patch, MADI8QSPatch{adi8QSBlocks[i], pick(adi8QSBlocks[:], v)})
+	}
+	if routed {
+		s.Patch = patch
+	}
 
 	for ch := 0; ch < 8; ch++ {
 		if v, ok := params[1+ch]; ok {

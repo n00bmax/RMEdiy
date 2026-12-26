@@ -23,7 +23,9 @@ const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
   ["state", "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
-    "submixCopyWrites", "submixUndoFor"]);
+    "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb",
+    "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
+    "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
 /* Stable strip elements. The shared stub hands back a fresh element for
  * every selector it does not know, which is right for most of the page
@@ -62,9 +64,9 @@ function stripFor(key) {
       // exactly like a handler that is not wired.
       if (sel === ".fader" || sel.startsWith(".strip-pan")) {
         const pan = sel.startsWith(".strip-pan");
-        el.min = pan ? "-1" : "-65";
-        el.max = pan ? "1" : "6";
-        el.step = pan ? "0.02" : "0.5";
+        el.min = pan ? "-1" : "0";
+        el.max = pan ? "1" : "1023";
+        el.step = pan ? "0.02" : "1";
         el.getBoundingClientRect = () => ({ x: 0, y: 0, width: 24, height: 190, top: 0, bottom: 190, left: 0, right: 24 });
         el.focus = () => {};
         /* A bubbling event reaches the row, because in the page every one
@@ -134,14 +136,15 @@ if (!strip("in/0")) { console.error("  FAIL the strips were not built"); process
 
 // --- 1. a value is not a rebuild -----------------------------------------
 let before = rebuilds;
+const levelOf = (key) => app.faderDb(Number(strip(key).fader.value));
 const faderNode = strip("in/0").fader;
 for (let i = 0; i < 5; i += 1) {
   app.handleFrame({ type: "channels", data: frameOf({ "in/1": { level: -20 + i, mute: i % 2 === 1 } }) });
 }
 if (rebuilds !== before) fail(`five value-only channels frames rebuilt the strips ${rebuilds - before} times`);
 if (strip("in/0").fader !== faderNode) fail("a value-only frame replaced the fader node under the pointer");
-if (Number(strip("in/1").fader.value) !== -16) {
-  fail(`a value-only frame did not reach the fader: it reads ${strip("in/1").fader.value}, want -16`);
+if (levelOf("in/1") !== -16) {
+  fail(`a value-only frame did not reach the fader: it reads ${levelOf("in/1")}, want -16`);
 }
 before = rebuilds;
 app.handleFrame({ type: "channels", data: frameOf({ "in/1": { name: "Renamed" } }) });
@@ -198,7 +201,7 @@ if (app.state.controls[0].value !== 1) fail("a strip switch did not reach the mi
 // --- 4. a fader is the chosen submix's send ------------------------------
 const drag = (key, value) => {
   const node = strip(key).fader;
-  node.value = String(value);
+  node.value = String(app.faderPos(value));
   send("input", node);
 };
 calls.length = 0;
@@ -208,8 +211,8 @@ if (!writes("/api/totalmix/channel/1/level").length) fail("with no submix, an in
 
 app.state.sends = [{ bus: "in", source: 0, destination: 1, level: -6, pan: 0.5 }];
 app.selectSubmix(1);
-if (Number(strip("in/0").fader.value) !== -6) {
-  fail(`choosing a submix left in/0's fader at ${strip("in/0").fader.value}, want its send of -6`);
+if (levelOf("in/0") !== -6) {
+  fail(`choosing a submix left in/0's fader at ${levelOf("in/0")}, want its send of -6`);
 }
 calls.length = 0;
 drag("in/0", -14);
@@ -221,9 +224,9 @@ if (sendWrite.length !== 1 || sendWrite[0].body.value !== -14) {
 }
 if (!writes("/api/totalmix/channel/5/level").length) fail("an output fader stopped writing its own level");
 // A source that never fed this submix still gets a fader, at the bottom.
-if (Number(strip("pb/1").fader.value) > -64) fail("a source with no send into the submix shows a level");
+if (levelOf("pb/1") > -64) fail("a source with no send into the submix shows a level");
 app.selectSubmix(1);
-if (Number(strip("in/0").fader.value) !== -10) fail("clearing the submix did not put the channel's own level back");
+if (levelOf("in/0") !== -10) fail("clearing the submix did not put the channel's own level back");
 
 // --- a click does not move a fader; a drag does --------------------------
 /* A range input jumps to wherever you press, so before this a stray click
@@ -255,6 +258,84 @@ sandbox.window.dispatchEvent({ type: "pointerup" });
 const afterUp = Number(dragNode.value);
 sandbox.window.dispatchEvent({ type: "pointermove", clientY: 100 });
 if (Number(dragNode.value) !== afterUp) fail("the fader kept following the pointer after the release");
+
+// --- double-click centres a pan, and leaves a fader alone ----------------
+{
+  const pan = strip("in/0").pan;
+  pan.value = "0.62";
+  calls.length = 0;
+  rows.dispatchEvent({ type: "dblclick", target: pan, preventDefault() {}, stopPropagation() {} });
+  await settle();
+  const sent = calls.find((c) => c.url.includes("/pan"));
+  if (Number(pan.value) !== 0 || sent?.body.value !== 0) fail("double-clicking a pan knob did not centre it");
+  const fader = strip("in/0").fader;
+  const was = fader.value;
+  calls.length = 0;
+  rows.dispatchEvent({ type: "dblclick", target: fader, preventDefault() {}, stopPropagation() {} });
+  if (fader.value !== was || calls.length) fail("double-clicking a fader moved it");
+}
+
+// --- the fader follows RME's published curve ------------------------------
+for (const [db, pos] of [[6, 1023], [0, 836], [-6, 649], [-65, 0], [-300, 0]]) {
+  if (app.faderPos(db) !== pos) fail(`faderPos(${db}) is ${app.faderPos(db)}, RME's curve says ${pos}`);
+}
+for (let db = -60; db <= 6; db += 0.5) {
+  if (Math.abs(app.faderDb(app.faderPos(db)) - db) > 0.11) fail(`${db} dB comes back as ${app.faderDb(app.faderPos(db))}`);
+}
+
+// --- lookup tables against RME's Global OSC table and the UFX+ manual -----
+{
+  const kept = [app.state.controls, app.state.status];
+  const same = (what, got, want) => {
+    if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${what}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  };
+  app.state.status = { totalmix: { enabled: true, device: "Fireface UFX+ (1)" } };
+  same("line input levels", app.refLevelNames({ type: "input", index: 0 }), ["+4 dBu", "Lo Gain"]);
+  same("output 1 levels", app.refLevelNames({ type: "output", index: 0 }), ["-10 dBV", "+4 dBu", "Hi Gain", "+24 dBu"]);
+  same("output 5 levels", app.refLevelNames({ type: "output", index: 4 }), ["-10 dBV", "+4 dBu", "Hi Gain"]);
+  same("phones levels", app.refLevelNames({ type: "output", index: 8 }), ["Low", "High"]);
+  same("band 1 types", app.bandTypeTable(1).names, ["Peak", "Low Shelf", "High Pass", "Low Pass"]);
+  for (const n of [3, 8, 9]) same(`band ${n} types`, app.bandTypeTable(n).names, ["Peak", "High Shelf", "Low Pass", "High Pass"]);
+  if (app.REVERB_TYPES.length !== 15 || new Set(app.REVERB_TYPES).size !== 15) fail("TotalMix has 15 reverb types, each once");
+  if (app.STRIP_COLOURS[1]) fail("colour 1 is TotalMix's default and must not tint a strip");
+
+  const has = (address, value) => ({ address, value });
+  app.state.controls = [has("/input/0/reflevel", 0), has("/input/0/gain", 0), has("/input/0/color", 3),
+    has("/output/6/stereo", 1), has("/output/6/phase", 0), has("/output/7/phase", 1), has("/output/6/reflevel", 1)];
+  const input = app.chanBlocks({ type: "input", index: 0, key: "in/0" }).join("");
+  if (!/<option value="0" selected>\+4 dBu/.test(input)) fail("input level 0 does not read +4 dBu");
+  if (!/max="12"/.test(input)) fail("a line input's gain is not limited to 12 dB");
+  if (/color/.test(input)) fail("the colour is writable, but TotalMix only ever sends it");
+  const out = app.chanBlocks({ type: "output", index: 6, key: "out/6" }).join("");
+  if (!out.includes('data-ctl="/output/7/phase"')) fail("a stereo output has no control for its right half's phase");
+  app.state.status = { totalmix: { enabled: true, device: "Fireface UCX II" } };
+  if (app.refLevelNames({ type: "input", index: 0 }) !== null) fail("another device was given the UFX+'s level names");
+  [app.state.controls, app.state.status] = kept;
+}
+
+// --- hide silent follows the meters, not the faders -----------------------
+{
+  const realNow = sandbox.performance.now;
+  let t = 1e6;
+  sandbox.performance.now = () => t;
+  const shown = () => ["input", "playback", "output"].flatMap((b) => app.visibleChannels(b)).map((c) => c.key).join(" ");
+  const meters = async (data) => {
+    for (let i = 0; i < 4; i += 1) { t += 200; app.handleFrame({ type: "meters", data }); }
+    t += 200;
+    app.refreshSilent();
+  };
+  app.state.hideSilent = true;
+  await meters({ "in/0": -20, "out/1": -30, "in/1": -99 });
+  if (shown() !== "in/0 out/1") fail(`hide silent shows "${shown()}", want the two channels with signal`);
+  if (!/^0 of [12]$/.test(app.stripCount("input", 0))) fail(`the row count reads "${app.stripCount("input", 0)}"`);
+  await meters({ "in/0": -99, "out/1": -30, "in/1": -20 });
+  if (shown() !== "in/0 in/1 out/1") fail(`a channel that just went quiet, or just started, is wrong: "${shown()}"`);
+  t += 11000;
+  await meters({ "in/0": -99, "out/1": -30, "in/1": -20 });
+  if (shown() !== "in/1 out/1") fail(`a channel silent for 11 s is still shown: "${shown()}"`);
+  app.state.hideSilent = false;
+  sandbox.performance.now = realNow;
+}
 
 // --- the channel panel's own controls are wired -------------------------
 /* The panel became a grid item in the mixer row rather than a dialog, and
@@ -292,6 +373,57 @@ if (Number(dragNode.value) !== afterUp) fail("the fader kept following the point
   }
 }
 
+// --- groups follow the desk ----------------------------------------------
+/* Recorded from a UFX+: pressing mute group 1 in TotalMix sends
+ * /mutegroup/1 1 and nothing else. The members' own mute addresses do not
+ * move, so a strip that reads only its own shows it playing. The console
+ * used to write the members and light the button from them, and could never
+ * agree with the desk in either direction. */
+{
+  const at = (address, value) => ({ address, value });
+  const mirror = (group, own = 0, sourceGroup = 0) => [
+    at("/mutegroup/1", group), at("/mutegroup/2", 0), at("/sologroup/1", 0), at("/fadergroup/1", 0),
+    at("/output/0/groupflags", 0x1002), at("/output/1/groupflags", 0x1004), at("/output/0/mute", own),
+    at("/mix/in/0/0/groupflags", sourceGroup), at("/mix/in/0/1/groupflags", 0),
+  ];
+  const look = (key) => {
+    const b = strip(key).mute;
+    return `${b.classList.contains("is-on") ? "lit" : "dark"}${b.classList.contains("is-by-group") ? " by group" : ""} g${b.dataset.g || "-"}`;
+  };
+  const expect = (key, want, when) => {
+    if (look(key) !== want) fail(`${when}: ${key} mute is "${look(key)}", want "${want}"`);
+  };
+  const slot = () => app.railGroups().match(/<button[^>]*data-ctl="\/mutegroup\/1"[^>]*>/)?.[0] || "";
+  app.handleFrame({ type: "channels", data: frameOf() });
+  app.handleFrame({ type: "controls", data: mirror(0) });
+  expect("out/0", "dark g1", "group off");
+  if (!slot().includes('data-on="0"')) fail("the M1 button is lit while the group is off");
+  app.handleFrame({ type: "controls_patch", data: [at("/mutegroup/1", 1)] });
+  expect("out/0", "lit by group g1", "M1 pressed in TotalMix");
+  expect("out/1", "dark g2", "M1 pressed in TotalMix, a member of M2");
+  if (!slot().includes('data-on="1"')) fail("the M1 button stayed dark when TotalMix turned the group on");
+  app.handleFrame({ type: "controls_patch", data: [at("/mutegroup/1", 0)] });
+  expect("out/0", "dark g1", "M1 released in TotalMix");
+  // The channel's own mute stays its own.
+  app.handleFrame({ type: "channels", data: frameOf({ "out/0": { mute: true } }) });
+  expect("out/0", "lit g1", "own mute with the group off");
+  app.handleFrame({ type: "channels", data: frameOf() });
+  // A source is in a group for one submix, not for all of them.
+  app.handleFrame({ type: "controls", data: mirror(1, 0, 2) });
+  if (app.groupMemberCount("mute", 1) !== 2) fail(`mute group 1 counts ${app.groupMemberCount("mute", 1)} members, want 2`);
+  app.state.submix = null;
+  app.selectSubmix(0);
+  expect("in/0", "lit by group g1", "a source in the submix its group was made in");
+  app.selectSubmix(1);
+  expect("in/0", "dark g-", "the same source in another submix");
+  app.selectSubmix(1);
+
+  // Pressing it here writes the group and leaves the members alone.
+  app.handleFrame({ type: "controls", data: mirror(0) });
+  const src = readFileSync(new URL("../web_static/app.js", import.meta.url), "utf8");
+  if (/gkind/.test(src)) fail("group slots have a click path of their own again; they are plain toggles");
+}
+
 // --- a submix copy takes the mix and nothing else, and can be undone -------
 {
   const at = (address, value) => ({ address, value });
@@ -314,4 +446,4 @@ if (failures.length) {
   failures.forEach((f) => console.error("  FAIL " + f));
   process.exit(1);
 }
-console.log("mixer controls check passed: no rebuild on a value, mute and solo both ways, switches, submix faders, drag-only knobs, a wired channel panel, aria-pressed on the switches, submix copy and undo");
+console.log("mixer controls check passed: no rebuild on a value, mute and solo both ways, switches, submix faders, drag-only knobs, a wired channel panel, aria-pressed on the switches, submix copy and undo, groups follow the desk");

@@ -34,10 +34,10 @@ const METER_OPTS_KEY = "rmediy.meterOpts";
 const meterOpts = {
   orientation: "horizontal", // horizontal | vertical, for digital + dorrough
   autoScale: false,          // pick the floor from the signal
-  /* Which mixer rows are drawn narrow. TotalMix's own narrow strip is a
-     width choice per row, not per strip - you narrow the playback row to
-     fit 40 of them and leave the outputs wide - so this is keyed by bus. */
+  /* Which mixer rows are drawn narrow, by bus, and the strips that differ
+     from their row: "out/6" -> "wide" | "narrow". */
   narrowRows: [],
+  stripWidths: {},
   /* The four group colours, as hex. Empty means "use the theme token",
      which is what the defaults below resolve to at boot - so a user who
      never opens the picker gets the theme, and one who does gets their
@@ -47,6 +47,7 @@ const meterOpts = {
   groupColours: ["", "", "", ""],
   /* The mixer's floor, which is the mixer's alone. */
   mixerFloor: 60,
+  mixerHideSilent: false,
   /* Which rail blocks are folded shut, by id. */
   railShut: [],
   activeHold: 8,             // seconds a channel stays "active" after it goes quiet
@@ -62,6 +63,9 @@ const meterOpts = {
   delayDigital: 60,
   delayAnalogue: 100,
   delayDorrough: 100,
+  /* "loudness" is the instrument: an average bar with the peak floating above
+   * it. "level" draws the digital meter's reading on the same face. */
+  dorroughMode: "loudness",
   dorroughGap: 2,            // unlit segments under the Dorrough's dot and held mark
   // Where a held peak comes from: "device" uses TotalMix's own, from a second
   // remote slot with Peak Hold on, whenever that slot is talking, and holds
@@ -567,7 +571,12 @@ function ballistic(key, target, now) {
 const meterHist = new Map();     // key -> { t: [], v: [] }, oldest first
 const METER_HIST_LEN = 8;
 
-function delayFor(face) {
+// The Dorrough face in level mode is a digital meter in every way but looks.
+const dorroughIsLevel = () => meterOpts.dorroughMode === "level";
+const levelFace = (face) => (face === "dorrough" && dorroughIsLevel() ? "digital" : face);
+
+function delayFor(asked) {
+  const face = levelFace(asked);
   const ms = face === "analogue" ? meterOpts.delayAnalogue
     : face === "dorrough" ? meterOpts.delayDorrough
     : meterOpts.delayDigital;
@@ -870,10 +879,13 @@ function controlsChanged() {
 
 function handleFrame(frame) {
   switch (frame.type) {
-    case "status":
+    case "status": {
+      const could = tmStatus().full_refresh;
       state.status = frame.data;
       renderStatus();
+      if (tmStatus().full_refresh !== could) renderMixRail();
       break;
+    }
     case "channels":
       setChannels(frame.data || []);
       break;
@@ -2313,12 +2325,13 @@ function ctlToggle(address, label) {
     `<button class="ctl-toggle" data-ctl="${esc(address)}" data-ctl-kind="toggle"` +
     ` aria-pressed="${on}"${state.canWrite ? "" : " disabled"}>${on ? "ON" : "OFF"}</button></div>`;
 }
-function ctlNumber(address, label, unit, step) {
+function ctlNumber(address, label, unit, step, range = {}) {
   if (!ctlHas(address)) return "";
   const v = Number(ctlValue(address));
   return `<div class="dev-field dev-field--act"><span>${esc(label)}</span>` +
     `<span class="ctl-num"><input type="number" data-ctl="${esc(address)}" data-ctl-kind="number" aria-label="${esc(label)}"` +
-    ` value="${Number.isFinite(v) ? v : 0}" step="${step || 1}"${state.canWrite ? "" : " disabled"}>` +
+    ` value="${Number.isFinite(v) ? v : 0}" step="${step || 1}"` +
+    `${range.min === undefined ? "" : ` min="${range.min}" max="${range.max}"`}${state.canWrite ? "" : " disabled"}>` +
     `<i>${esc(unit || "")}</i></span></div>`;
 }
 
@@ -2327,19 +2340,13 @@ function ctlNumber(address, label, unit, step) {
  * still shows its number rather than being dropped. */
 const REVERB_TYPES = ["Small Room", "Medium Room", "Large Room", "Walls", "Shorty",
   "Attack", "Swagger", "Old School", "Echoistic", "8plus9", "Grand Wide",
-  "Thicker", "Space", "Envelope", "Gated", "Space"];
+  "Thicker", "Space", "Envelope", "Gated"];
 const ECHO_TYPES = ["Stereo Echo", "Stereo Cross", "Pong Echo"];
 
 /* Echo high cut is an enumeration, not a frequency: this table is the
    remote-protocol spec's own. Drawn as a number it would print 3 and
    mean 8 kHz. */
 const ECHO_HIGHCUT = ["Off", "16 kHz", "12 kHz", "8 kHz", "4 kHz", "2 kHz"];
-function ctlEnum(address, label, names) {
-  if (!ctlHas(address)) return "";
-  const i = Number(ctlValue(address));
-  return devField(label, names[i] || `type ${i}`);
-}
-
 /* The writable form. An index TotalMix sends that the name table does not
  * cover is kept as an option of its own, so choosing another type cannot
  * silently rewrite an unknown one to 0. */
@@ -2367,24 +2374,6 @@ function ctlText(address, label) {
   return `<div class="dev-field dev-field--act dev-field--wide"><span>${esc(label)}</span>` +
     `<input class="ctl-text" type="text" data-ctl="${esc(address)}" data-ctl-kind="text" aria-label="${esc(label)}"` +
     ` value="${esc(v === null ? "" : String(v))}"${state.canWrite ? "" : " disabled"}></div>`;
-}
-
-/* TotalMix stores a colour as an index into its own palette, and 0 is "no
- * colour" rather than the first colour - so the swatch row starts with a
- * clear option instead of making index 0 look like a choice of black. */
-function ctlColour(address, label) {
-  if (!ctlHas(address)) return "";
-  const i = Math.round(Number(ctlValue(address))) || 0;
-  const swatch = (n) => {
-    const colour = STRIP_COLOURS[n] || "";
-    return `<button class="ctl-swatch${n === i ? " is-on" : ""}" data-ctl="${esc(address)}"` +
-      ` data-ctl-kind="colour" data-colour="${n}" title="${n === 0 ? "No colour" : `Colour ${n}`}"` +
-      `${colour ? ` style="background:${colour}"` : ""}${state.canWrite ? "" : " disabled"}>` +
-      `${n === 0 ? "&times;" : ""}</button>`;
-  };
-  const row = STRIP_COLOURS.map((_, n) => swatch(n)).join("");
-  return `<div class="dev-field dev-field--act dev-field--wide"><span>${esc(label)}</span>` +
-    `<span class="ctl-swatches">${row}</span></div>`;
 }
 
 function ctlSelect(address, label, names) {
@@ -2438,10 +2427,6 @@ function controlRoomBlocks() {
   ].filter(Boolean).join("");
   if (global) blocks.push(devBlock("Global", global));
 
-  /* Four fader, mute and solo groups. TotalMix publishes them as flat
-   * toggles with no membership of its own over OSC, so this says which
-   * groups are active and not which channels are in them - that is set on
-   * the desk. */
   const groups = [1, 2, 3, 4].flatMap((n) => [
     ctlToggle(`/fadergroup/${n}`, `Fader ${n}`),
     ctlToggle(`/mutegroup/${n}`, `Mute ${n}`),
@@ -2453,52 +2438,35 @@ function controlRoomBlocks() {
 }
 
 function fxBlocks() {
-  const blocks = [];
-  if (ctlHas("/reverb/enable")) {
-    blocks.push(devBlock("Reverb", [
-      ctlToggle("/reverb/enable", "Enabled"),
-      ctlEnum("/reverb/type", "Type", REVERB_TYPES),
-      ctlNumber("/reverb/volume", "Volume", "dB", 1),
-      ctlNumber("/reverb/time", "Time", "s", 0.1),
-      ctlNumber("/reverb/predelay", "Pre-delay", "ms", 1),
-      ctlNumber("/reverb/lowcut", "Low cut", "Hz", 10),
-      ctlNumber("/reverb/highcut", "High cut", "Hz", 100),
-      ctlNumber("/reverb/highdamp", "High damp", "Hz", 100),
-      ctlNumber("/reverb/width", "Width", "", 0.1),
-      ctlNumber("/reverb/smooth", "Smooth", "", 1),
-      ctlNumber("/reverb/roomscale", "Room scale", "", 0.1),
-      ctlNumber("/reverb/attack", "Attack", "ms", 1),
-      ctlNumber("/reverb/hold", "Hold", "ms", 1),
-      ctlNumber("/reverb/release", "Release", "ms", 1),
-    ].join("")));
-  }
-  if (ctlHas("/echo/enable")) {
-    blocks.push(devBlock("Echo", [
-      ctlToggle("/echo/enable", "Enabled"),
-      ctlEnum("/echo/type", "Type", ECHO_TYPES),
-      ctlNumber("/echo/volume", "Volume", "dB", 1),
-      ctlNumber("/echo/delay", "Delay", "s", 0.05),
-      ctlNumber("/echo/feedback", "Feedback", "%", 1),
-      ctlNumber("/echo/highcut", "High cut", "", 1),
-      ctlNumber("/echo/width", "Width", "", 0.1),
-    ].join("")));
-  }
-  return blocks;
+  return FX_RACK.filter((fx) => ctlHas(fx.enable)).map((fx) => devBlock(fx.title, [
+    ctlToggle(fx.enable, "Enabled"),
+    ...[fx.select, ...(fx.selects || [])].map((s) => ctlSelect(s.addr, s.cap, s.names)),
+    ...fx.knobs.map((k) => ctlNumber(k.addr, k.cap, k.unit, k.step, k)),
+  ].join("")));
 }
 
-/* Snapshots send no feedback at all - loading one changes the whole desk and
- * TotalMix says nothing - so there is no "current snapshot" to show and the
- * buttons cannot light up. They are actions, not state. */
-function snapshotBlock() {
-  const slots = [];
+/* TotalMix reports each slot as 0 off, 2 active or 3 active and changed since
+ * it was loaded. */
+function snapshotSlots(cls, label) {
+  const out = [];
   for (let i = 1; i <= 8; i += 1) {
-    if (!ctlHas(`/snapshot/load/${i}`)) continue;
-    slots.push(`<button class="chip" data-ctl="/snapshot/load/${i}" data-ctl-kind="action"` +
-      `${state.canWrite ? "" : " disabled"}>${i}</button>`);
+    const addr = `/snapshot/load/${i}`;
+    if (!ctlHas(addr)) continue;
+    const mark = snapshotMark(addr);
+    out.push(`<button class="${cls}" data-ctl="${addr}" data-ctl-kind="action" data-snap="${mark}"`
+      + ` title="Load snapshot ${i}"${state.canWrite ? "" : " disabled"}>${label}${i}</button>`);
   }
-  if (!slots.length) return [];
-  return [devBlock("Snapshots", `<div class="ctl-row">${slots.join("")}</div>` +
-    `<p class="hint">Loading a snapshot sends no feedback, so nothing here can show which is active.</p>`)];
+  return out.join("");
+}
+
+function snapshotMark(address) {
+  const v = Number(ctlValue(address));
+  return v === 3 ? "changed" : v === 2 ? "active" : "";
+}
+
+function snapshotBlock() {
+  const slots = snapshotSlots("chip", "");
+  return slots ? [devBlock("Snapshots", `<div class="ctl-row">${slots}</div>`)] : [];
 }
 
 function durecBlock() {
@@ -2522,31 +2490,42 @@ function durecBlock() {
  * so there is one writer and one optimistic update, not two.
  */
 
-/* RME's EQ numbers a band's types relative to its position, which is why a
- * flat table gets the top band wrong: band 1 and band 3 both report type 1,
- * and it is a low shelf on one and a high shelf on the other. The ADI-2 side
- * of this console already splits them (BAND_TYPES / BAND5_TYPES); these are
- * the same two tables for TotalMix's channel EQ.
- *
- * Only the edge bands carry a type at all - checked against the live mirror,
- * where /eq/band1type and /eq/band3type exist and band2 does not, and the
- * room EQ types sit on bands 1, 8 and 9. A middle band that does carry one
- * is given the generic table rather than being forced into an edge's. */
-const TMIX_LOW_TYPES = ["Peak", "Low Shelf", "High Pass"];
-const TMIX_HIGH_TYPES = ["Peak", "High Shelf", "Low Pass"];
-const TMIX_MID_TYPES = ["Peak", "Shelf", "Pass"];
-const TMIX_LOW_SHAPE = ["peaking", "lowshelf", "highpass"];
-const TMIX_HIGH_SHAPE = ["peaking", "highshelf", "lowpass"];
-const TMIX_MID_SHAPE = ["peaking", "peaking", "peaking"];
+/* EQ band types, in list box order. The same index means a different filter
+ * on a low band and a high one. */
+const TMIX_LOW_TYPES = ["Peak", "Low Shelf", "High Pass", "Low Pass"];
+const TMIX_HIGH_TYPES = ["Peak", "High Shelf", "Low Pass", "High Pass"];
+const TMIX_LOW_SHAPE = ["peaking", "lowshelf", "highpass", "lowpass"];
+const TMIX_HIGH_SHAPE = ["peaking", "highshelf", "lowpass", "highpass"];
 
-function bandTypeTable(n, top) {
-  if (n === 1) return { names: TMIX_LOW_TYPES, shapes: TMIX_LOW_SHAPE };
-  if (n === top) return { names: TMIX_HIGH_TYPES, shapes: TMIX_HIGH_SHAPE };
-  return { names: TMIX_MID_TYPES, shapes: TMIX_MID_SHAPE };
+/* Band 1 is the low end. The other bands that carry a type - 3 on a channel,
+ * 8 and 9 in the Room EQ - are all at the high end. */
+function bandTypeTable(n) {
+  return n === 1 ? { names: TMIX_LOW_TYPES, shapes: TMIX_LOW_SHAPE }
+    : { names: TMIX_HIGH_TYPES, shapes: TMIX_HIGH_SHAPE };
 }
 
 const TMIX_SLOPES = ["6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct"];
-const TMIX_REFLEVEL = ["Lo Gain", "+4 dBu", "-10 dBV"];
+const TMIX_CROSSFEED = ["Off", "1", "2", "3", "4", "5"];
+
+const tmStatus = () => state.status?.totalmix || {};
+const isUFXPlus = () => /UFX\+/.test(tmStatus().device || ctlValue("/status/device") || "");
+
+/* Reference levels, in the order of TotalMix's own list box, which is what
+ * the index counts. The list differs per socket and per device, so only the
+ * UFX+ is named, from its manual; anywhere else the bare index is shown. */
+function refLevelNames(ch) {
+  if (!isUFXPlus()) return null;
+  if (ch.type === "input") return ["+4 dBu", "Lo Gain"];
+  if (ch.index >= 8) return ["Low", "High"];
+  const line = ["-10 dBV", "+4 dBu", "Hi Gain"];
+  return ch.index < 2 ? [...line, "+24 dBu"] : line;
+}
+
+/* The UFX+'s line inputs trim 0 to 12 dB, its mic inputs reach 75. */
+function inputGainRange(ch) {
+  if (!isUFXPlus() || ch.type !== "input") return {};
+  return { min: 0, max: ch.index < 8 ? 12 : 75 };
+}
 
 let builtControlCount = -1;
 let editorChannel = null;   // the key of the channel being edited
@@ -2601,23 +2580,6 @@ const STRIP_TOGGLES = [
   { addr: "crossfeed", label: "XFEED", title: "Crossfeed" },
 ];
 
-/* The control room bar, likewise corrected. /controlroom/mono,
- * /controlroom/recall, /global/mute and /global/solo were all invented;
- * the unit publishes mainmono, recallvolume, globalmute and globalsolo,
- * the last two without the /controlroom prefix at all. */
-const CONTROL_ROOM = [
-  { addr: "/controlroom/dim", label: "DIM", kind: "toggle" },
-  { addr: "/controlroom/mainmono", label: "MONO", kind: "toggle" },
-  { addr: "/controlroom/talkback", label: "TALK", kind: "toggle" },
-  { addr: "/controlroom/speakerb", label: "SPK B", kind: "toggle" },
-  { addr: "/controlroom/linkab", label: "LINK A/B", kind: "toggle" },
-  { addr: "/controlroom/externalin", label: "EXT IN", kind: "toggle" },
-  { addr: "/controlroom/mutefx", label: "MUTE FX", kind: "toggle" },
-  { addr: "/controlroom/recallvolume", label: "RECALL", kind: "press" },
-  { addr: "/globalmute", label: "MUTE", kind: "toggle", title: "Global mute" },
-  { addr: "/globalsolo", label: "SOLO", kind: "toggle", title: "Global solo" },
-];
-
 function stripToggles(ch) {
   const prefix = chanPrefix(ch);
   const out = [];
@@ -2641,12 +2603,6 @@ function chanPrefix(ch) {
  * put a handle hard against the left edge of the curve. */
 function tmixBands(prefix, count, group = "eq") {
   const at = (n, role) => `${prefix}/${group}/band${n}${role}`;
-  // The highest band carrying a type is the one whose shelf is a high shelf,
-  // and it is found rather than assumed: a desk that stops publishing a
-  // type would otherwise silently promote a middle band to the top table.
-  let top = 0;
-  for (let n = 1; n <= count; n += 1) if (ctlHas(at(n, "type"))) top = n;
-
   const bands = [];
   for (let n = 1; n <= count; n += 1) {
     // ctlValue reports a missing address as null, not undefined. Testing
@@ -2656,7 +2612,7 @@ function tmixBands(prefix, count, group = "eq") {
     const freq = ctlValue(at(n, "freq"));
     if (freq === null) continue;
     const typeIndex = ctlValue(at(n, "type"));
-    const table = bandTypeTable(n, top);
+    const table = bandTypeTable(n);
     bands.push({
       label: `B${n}`,
       freq,
@@ -2718,19 +2674,13 @@ function chanBlock(title, rows, extra = "", page = "settings", enable = null) {
 /* Flowed down the shared column grid, a band's four fields land in four
  * different columns - "B1 freq" above "B1 gain" but "B1 Q" one column over -
  * so reading one band means tracking across the panel. A band is a row. */
-function eqRows(bands) {
+function eqRows(bands, gainStep) {
   /* Knobs, not number fields. A row of three spinners is a form; three
    * dials with the number inside is a reading you can take at a glance,
    * which is what the hardware and every good mixer UI do. The knob is
    * the shared one - same component as the pan, the dynamics and the FX
    * rack - so there is one thing to fix when a knob is wrong.
-   *
-   * Ranges come from the TotalMix remote-protocol spec where it gives
-   * them (low cut 20-500 Hz, EQ Q 0.7-5, Room EQ Q 0.4-9.9, Room EQ gain
-   * -20..20 dB). The EQ bands' own frequency range is not in the spec,
-   * so 20 Hz-20 kHz is used, which is the audible band and the range the
-   * curve is already drawn over - a wider guess would let a drag write a
-   * frequency the device will clamp, which reads as the knob sticking. */
+   * Ranges and steps are the UFX+ manual's. */
   const body = bands.map((band, i) => {
     const a = band.addresses;
     let knobs = [
@@ -2738,7 +2688,7 @@ function eqRows(bands) {
         { addr: a.freq, min: 20, max: 20000, step: 1, cap: "freq", unit: "Hz", size: "sm",
           hue: "--neon" }, ctlValue(a.freq)),
       ctlHas(a.gain) && knobMarkup(
-        { addr: a.gain, min: -20, max: 20, step: 0.1, zero: 0, cap: "gain", unit: "dB",
+        { addr: a.gain, min: -20, max: 20, step: gainStep, zero: 0, cap: "gain", unit: "dB",
           size: "sm", hue: "--neon-2" }, ctlValue(a.gain)),
       ctlHas(a.q) && knobMarkup(
         { addr: a.q, min: 0.4, max: 9.9, step: 0.1, cap: "Q", size: "sm" }, ctlValue(a.q)),
@@ -2766,29 +2716,33 @@ function eqRows(bands) {
   return `<div class="eq-rows">${body}</div>`;
 }
 
-function eqCell(address, unit, step) {
-  if (!ctlHas(address)) return "<span></span>";
-  const v = Number(ctlValue(address));
-  return `<span class="ctl-num"><input type="number" data-ctl="${esc(address)}"` +
-    ` data-ctl-kind="number" value="${Number.isFinite(v) ? v : 0}" step="${step}"` +
-    `${state.canWrite ? "" : " disabled"}><i>${esc(unit)}</i></span>`;
-}
-
 function chanEQBlock(ch, prefix) {
   const bands = tmixBands(prefix, 3);
   if (!bands.length) return "";
   return chanBlock("EQ", [],
-    `<canvas class="chan-curve" data-eq="eq" data-prefix="${esc(prefix)}"></canvas>`
-    + eqRows(bands), "eq", `${prefix}/eq/enable`);
+    eqSplit("eq", prefix, bands, 0.5), "eq", `${prefix}/eq/enable`);
 }
 
-function chanRoomEQBlock(ch, prefix) {
-  if (ch.type !== "output" || !ctlHas(`${prefix}/roomeq/enable`)) return "";
-  const bands = tmixBands(prefix, 9, "roomeq");
-  if (!bands.length) return "";
-  return chanBlock("Room EQ", [],
-    `<canvas class="chan-curve" data-eq="roomeq" data-prefix="${esc(prefix)}"></canvas>`
-    + eqRows(bands), "eq", `${prefix}/roomeq/enable`);
+function chanRoomEQBlocks(ch, prefix) {
+  if (ch.type !== "output" || !ctlHas(`${prefix}/roomeq/enable`)) return [];
+  const sides = ctlOn(`${prefix}/stereo`)
+    ? [[prefix, " L"], [`/output/${ch.index + 1}`, " R"]] : [[prefix, ""]];
+  return sides.map(([p, side], i) => {
+    const bands = tmixBands(p, 9, "roomeq");
+    if (!bands.length) return "";
+    return chanBlock(`Room EQ${side}`, [
+      ctlNumber(`${p}/delay`, "Delay", "ms", 0.01, { min: 0, max: 42 }),
+      ctlNumber(`${p}/gain`, "Volume cal.", "dB", 0.1, { min: -24, max: 3 }),
+    ], eqSplit("roomeq", p, bands, 0.1)
+      + `<button class="chip" type="button" data-eqimport="${esc(p)}"${state.canWrite ? "" : " disabled"}`
+      + ` title="Load filters exported by REW, Equalizer APO or AutoEq">Import filters</button>`, "eq", i ? null : `${prefix}/roomeq/enable`);
+  });
+}
+
+/* The curve beside its bands, so both stay visible on a short row. */
+function eqSplit(kind, prefix, bands, gainStep) {
+  return `<div class="eq-split"><div class="eq-graph"><canvas class="chan-curve" data-eq="${kind}"`
+    + ` data-prefix="${esc(prefix)}"></canvas></div>${eqRows(bands, gainStep)}</div>`;
 }
 
 /* The editor's three pages, as TotalMix divides them: the gear, EQ and D
@@ -2807,45 +2761,47 @@ function chanPages(ch) {
 
 const CHAN_PAGE_TITLES = { settings: "settings", eq: "EQ", dyn: "dynamics" };
 
+/* Phase, gain, delay and the Room EQ are separate for the two halves of a
+ * stereo channel; the right one is addressed as the next channel. */
+function perSide(ch, name, build) {
+  const at = (i) => `/${ch.type}/${i}/${name}`;
+  if (!ctlOn(`${chanPrefix(ch)}/stereo`)) return build(at(ch.index), "");
+  return build(at(ch.index), " L") + build(at(ch.index + 1), " R");
+}
+
 function chanBlocks(ch) {
   const p = chanPrefix(ch);
   const out = ch.type === "output";
   return [
     chanBlock("Channel", [
       ctlText(`${p}/name`, "Name"),
-      ctlColour(`${p}/color`, "Colour"),
       ctlToggle(`${p}/mute`, "Mute"),
-      ctlToggle(`${p}/phase`, "Phase invert"),
+      perSide(ch, "phase", (addr, side) => ctlToggle(addr, `Phase invert${side}`)),
       ctlToggle(`${p}/stereo`, "Stereo"),
-      ctlToggle(`${p}/record`, "Record"),
       ctlToggle(`${p}/48v`, "48 V"),
+      ctlToggle(`${p}/pad`, "Pad"),
       ctlToggle(`${p}/instrument`, "Instrument"),
       ctlToggle(`${p}/autoset`, "Auto set"),
+      ctlToggle(`${p}/pfl`, "PFL"),
       out ? ctlToggle(`${p}/loopback`, "Loopback") : "",
       out ? ctlToggle(`${p}/talkbacksel`, "Talkback") : "",
-      ctlNumber(`${p}/gain`, "Gain", "dB", 0.5),
-      ctlSelect(`${p}/reflevel`, "Reference level", TMIX_REFLEVEL),
-      out ? ctlNumber(`${p}/volume`, "Volume", "dB", 0.5) : "",
-      out ? ctlNumber(`${p}/balpan`, "Balance", "", 0.01) : ctlNumber(`${p}/width`, "Width", "", 0.01),
-      ctlNumber(`${p}/msproc`, "M/S processing", "", 1),
-      out ? ctlNumber(`${p}/delay`, "Delay", "ms", 0.1) : "",
-      out ? ctlNumber(`${p}/crossfeed`, "Crossfeed", "", 1) : "",
-      /* FX send and return are knobs, as they are in TotalMix's own
-         channel settings panel, and over the fader's range because
-         that is what they are - a send level in dB. Gain beside them
-         stays a number field: the UFX+'s mic pres and its line inputs
-         do not share a range, RME publish neither, and a knob with a
-         guessed range writes values the device clamps, which reads as
-         the knob sticking rather than as a bad range. */
+      out ? "" : perSide(ch, "gain", (addr, side) =>
+        ctlNumber(addr, `Gain${side}`, "dB", 0.5, inputGainRange(ch))),
+      refLevelNames(ch) ? ctlSelect(`${p}/reflevel`, "Reference level", refLevelNames(ch))
+        : ctlNumber(`${p}/reflevel`, "Reference level index", "", 1),
+      out ? ctlNumber(`${p}/volume`, "Volume", "dB", 0.5, { min: MIN_DB, max: MAX_DB }) : "",
+      out ? ctlKnobField(`${p}/balpan`, "Balance", -1, 1, 0.01, "", 0)
+          : ctlKnobField(`${p}/width`, "Width", -1, 1, 0.01, "", 0),
+      ctlToggle(`${p}/msproc`, "M/S processing"),
+      out ? ctlSelect(`${p}/crossfeed`, "Crossfeed", TMIX_CROSSFEED) : "",
       out ? ctlKnobField(`${p}/fxreturn`, "FX return", MIN_DB, MAX_DB, 0.5, "dB")
           : ctlKnobField(`${p}/fxsend`, "FX send", MIN_DB, MAX_DB, 0.5, "dB"),
-      // playchan is which playback channel this hardware channel plays back,
-      // and 132 of them were mirrored with nothing reading a single one.
-      ctlNumber(`${p}/playchan`, "Playback channel", "", 1),
+      ctlToggle(`${p}/record`, "DURec record"),
+      ctlNumber(`${p}/playchan`, "DURec play channel", "", 1),
     ]),
     chanEQBlock(ch, p),
     chanBlock("Low cut", [
-      ctlNumber(`${p}/lowcut/freq`, "Frequency", "Hz", 1),
+      ctlNumber(`${p}/lowcut/freq`, "Frequency", "Hz", 1, { min: 20, max: 500 }),
       ctlSelect(`${p}/lowcut/slope`, "Slope", TMIX_SLOPES),
     ], "", "eq", `${p}/lowcut/enable`),
     chanBlock("Dynamics", [],
@@ -2860,24 +2816,21 @@ function chanBlocks(ch) {
           cap: "exp thr", unit: "dB" },
         { addr: `${p}/dynamics/expratio`, min: 1, max: 10, step: 0.1,
           cap: "exp", unit: ":1" },
-        /* Attack and release are stored as milliseconds plus one, per
-           the remote-protocol spec; the mirror reports the stored
-           value, so the range starts at 1 rather than 0. */
-        { addr: `${p}/dynamics/attack`, min: 1, max: 200, step: 1,
+        { addr: `${p}/dynamics/attack`, min: 0, max: 200, step: 1,
           cap: "attack", unit: "ms" },
-        { addr: `${p}/dynamics/release`, min: 1, max: 999, step: 1,
+        { addr: `${p}/dynamics/release`, min: 100, max: 999, step: 1,
           cap: "release", unit: "ms" },
       ]), "dyn", `${p}/dynamics/enable`),
     chanBlock("Auto level", [],
       ctlKnobRow([
         { addr: `${p}/autolevel/maxgain`, min: 0, max: 18, step: 0.1,
           cap: "max gain", unit: "dB", hue: "--neon-2" },
-        { addr: `${p}/autolevel/headroom`, min: 0, max: 12, step: 0.1,
+        { addr: `${p}/autolevel/headroom`, min: 3, max: 12, step: 0.1,
           cap: "headroom", unit: "dB" },
         { addr: `${p}/autolevel/risetime`, min: 0.1, max: 9.9, step: 0.1,
           cap: "rise", unit: "s" },
       ]), "dyn", `${p}/autolevel/enable`),
-    chanRoomEQBlock(ch, p),
+    ...chanRoomEQBlocks(ch, p),
   ].filter(Boolean);
 }
 
@@ -2901,7 +2854,7 @@ function chanPanelMarkup(ch) {
   const tabs = ["settings", "eq", "dyn"].map((page) =>
     `<button data-chanpage="${page}"${page === editorPage ? ' data-on="1"' : ""}
      >${esc(CHAN_PAGE_TITLES[page])}</button>`).join("");
-  return `<aside class="chan-panel" data-key="${esc(ch.key)}">
+  return `<aside class="chan-panel" data-page="${editorPage}" data-key="${esc(ch.key)}">
     <header>
       <span class="chan-panel-title">${esc(ch.name)} &middot; ${esc(title)}</span>
       <button class="chan-panel-close" data-chanclose="1" aria-label="Close">&times;</button>
@@ -2929,13 +2882,25 @@ function renderChannelEditor() {
   wireControlHost(host, renderChannelEditor);
   // The curve is painted after the markup exists, because it sizes itself
   // from the parent that the markup just created.
-  for (const canvas of host.querySelectorAll(".chan-curve")) {
+  paintChannelCurves(host, true);
+}
+
+/* Draw the panel's EQ curves, skipping any whose bands have not moved. It
+ * runs on every knob step and every controls frame, so an unchanged curve
+ * has to cost a comparison and not a repaint. */
+function paintChannelCurves(host, force) {
+  for (const canvas of host?.querySelectorAll(".chan-curve") || []) {
     const group = canvas.dataset.eq;
     const prefix = canvas.dataset.prefix;
-    drawEQCurve(canvas, tmixBands(prefix, group === "roomeq" ? 9 : 3, group), {
+    const bands = tmixBands(prefix, group === "roomeq" ? 9 : 3, group);
+    const enabled = ctlOn(`${prefix}/${group}/enable`);
+    const sig = JSON.stringify([bands, enabled]);
+    if (!force && canvas.dataset.sig === sig) continue;
+    canvas.dataset.sig = sig;
+    drawEQCurve(canvas, bands, {
       height: group === "roomeq" ? 120 : 130,
       width: canvas.parentElement.clientWidth || 330,
-      enabled: ctlOn(`${prefix}/${group}/enable`),
+      enabled,
     });
   }
 }
@@ -3014,13 +2979,12 @@ function wireControlHost(host, redraw) {
     const el = event.target.closest("[data-ctl]");
     if (!el || el.disabled) return;
     const kind = el.dataset.ctlKind;
-    // A mute or solo group slot is handled by its own listener, which
-    // writes the member channels; this must not also write the group
-    // address, or the two would fight.
-    if (el.dataset.gkind && el.dataset.gkind !== "fader") return;
     if (kind === "toggle") sendControl(el.dataset.ctl, ctlOn(el.dataset.ctl) ? 0 : 1, redraw);
-    if (kind === "action") sendControl(el.dataset.ctl, 1, redraw);
-    if (kind === "colour") sendControl(el.dataset.ctl, Number(el.dataset.colour), redraw);
+    if (kind === "action") {
+      if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
+      // A command, not a value: the mirror keeps what TotalMix last reported.
+      post("/api/totalmix/control", { address: el.dataset.ctl, value: 1 }, "Control").catch(() => {});
+    }
   });
   host.addEventListener("change", (event) => {
     const el = event.target.closest('[data-ctl-kind="number"], [data-ctl-kind="select"], '
@@ -3035,8 +2999,11 @@ function wireControlHost(host, redraw) {
       sendControl(el.dataset.ctl, el.value, redraw);
       return;
     }
-    const v = Number(el.value);
-    if (Number.isFinite(v)) sendControl(el.dataset.ctl, v, redraw);
+    let v = Number(el.value);
+    if (!Number.isFinite(v)) return;
+    // The browser enforces min and max on the arrows but not on typing.
+    if (el.max) v = clamp(v, Number(el.min), Number(el.max));
+    sendControl(el.dataset.ctl, v, redraw);
   });
   /* Knobs write on input, not change: a drag has to be followed, and a
    * range input fires change only when the pointer goes up. The dial and
@@ -3053,7 +3020,8 @@ function wireControlHost(host, redraw) {
     const v = Number(input.value);
     if (!Number.isFinite(v)) return;
     knobSet(knob, v, { step: Number(input.step) || 0.1, unit: knobUnitOf(knob) });
-    sendControl(address, v, false);
+    // The curve beside a band knob follows the drag; nothing else redraws.
+    sendControl(address, v, () => paintChannelCurves(host));
   });
 }
 
@@ -3273,7 +3241,7 @@ function allChannels() {
 function groupEnableSignature() {
   let out = "";
   for (const kind of ["mute", "solo", "fader"]) {
-    for (let n = 1; n <= 4; n += 1) out += groupDefined(kind, n) ? "1" : "0";
+    for (let n = 1; n <= 4; n += 1) out += ctlOn(`/${kind}group/${n}`) ? "1" : "0";
   }
   return out;
 }
@@ -3298,10 +3266,11 @@ let builtControlSig = null;
 function controlMarkupSignature(channels) {
   let out = "";
   for (const kind of ["mute", "solo", "fader"]) {
-    for (let n = 1; n <= 4; n += 1) out += groupDefined(kind, n) ? "1" : "0";
+    for (let n = 1; n <= 4; n += 1) out += ctlOn(`/${kind}group/${n}`) ? "1" : "0";
   }
   for (const c of channels) {
-    out += `|${ctlValue(`/${c.type}/${c.index}/groupflags`) ?? ""}`
+    const flags = groupFlagsAddress(c);
+    out += `|${(flags && ctlValue(flags)) ?? ""}`
       + `,${ctlValue(`/${c.type}/${c.index}/stereo`) ?? ""}`;
     if (c.type === "input" || c.type === "output") {
       out += `,${ctlValue(`/output/${c.index}/loopback`) ?? ""}`;
@@ -3334,11 +3303,6 @@ function channelSignature(channels) {
   sig += `\n${channels.filter((c) => c.type === "input"
     && Number(ctlValue(`/output/${c.index}/loopback`) ?? 0) > 0.5)
     .map((c) => c.key).join(",")}`;
-  // Hide silent filters on the fader as well as the meter, so a fader
-  // leaving the floor is a change to which strips exist.
-  if (state.hideSilent) {
-    sig += `\n${channels.filter((c) => c.level <= MIN_DB).map((c) => c.key).join(",")}`;
-  }
   return sig;
 }
 
@@ -4075,12 +4039,42 @@ function visibleChannels(bus) {
   return state.channels.filter((ch) => {
     if (bus !== "all" && ch.type !== bus) return false;
     if (needle && !`${ch.name} ${ch.key}`.toLowerCase().includes(needle)) return false;
-    if (state.hideSilent) {
-      const loud = meterValues(ch.key).some((db) => db > MIN_DB + 2);
-      if (!loud && ch.level <= MIN_DB) return false;
-    }
+    if (state.hideSilent && !isAudible(ch)) return false;
     return true;
   });
+}
+
+/* Hide silent keeps a strip while its meter shows something and for ten
+ * seconds after, so the rows do not jump at every gap in the music. The
+ * chosen submix and the channel being edited stay whatever they do. */
+const SILENT_AFTER_MS = 10000;
+const heardAt = new Map();
+let audibleSig = "";
+
+function isAudible(ch) {
+  if (ch.key === editorChannel) return true;
+  if (ch.type === "output" && ch.index === state.submix) return true;
+  return performance.now() - (heardAt.get(ch.key) ?? -Infinity) < SILENT_AFTER_MS;
+}
+
+function noteAudible() {
+  const now = performance.now();
+  const floor = -mixerFloor();
+  for (const ch of state.channels) {
+    if (meterValues(ch.key).some((db) => db > floor)) heardAt.set(ch.key, now);
+  }
+}
+
+/* The strips are rebuilt when the set changes, but never under a drag. */
+function refreshSilent() {
+  if (!state.hideSilent) return;
+  noteAudible();
+  if (draggingControl) return;
+  const sig = state.channels.filter(isAudible).map((c) => c.key).join(",");
+  if (sig === audibleSig) return;
+  audibleSig = sig;
+  buildStrips();
+  applySubmixHighlight();
 }
 
 /* The mixer is TotalMix's three rows: hardware in on top, software playback
@@ -4091,99 +4085,6 @@ const MIX_ROWS = [
   { bus: "playback", host: "#strips-playback", count: "#mix-count-playback" },
   { bus: "output", host: "#strips-output", count: "#mix-count-output" },
 ];
-
-/* The control room, the snapshots and the global clears.
- *
- * This is the part of TotalMix the console had nothing of at all - dim, mono
- * and speaker B are the three things a monitor controller exists for, and
- * there was no way to reach any of them. It is generated from the mirror
- * rather than written out, so what appears is what this desk publishes: a
- * button for an address TotalMix never sends would be a button that does
- * nothing, and there is no feedback on a write to tell you so.
- *
- * Snapshots are a special case worth knowing about: loading one sends no
- * feedback at all, so there is nothing to light up and the buttons are
- * momentary rather than a selected-one-of-eight.
- */
-/* The control-room toolbar is gone from the mixer: the rail carries the
- * same switches, the same snapshots and more besides, and two copies of
- * one control is the fault this console has been corrected for on the
- * Rig page twice. It is still built for any other view that wants it. */
-function renderControlRoom() {
-  const host = $("#control-room");
-  if (!host) return;
-  const parts = [];
-
-  for (const c of CONTROL_ROOM) {
-    const value = ctlValue(c.addr);
-    if (value === null || value === undefined) continue;
-    const on = Number(value) > 0.5;
-    parts.push(`<button class="chip" data-cr="${esc(c.addr)}" data-kind="${c.kind}"` +
-      `${on && c.kind === "toggle" ? ' data-on="1"' : ""}` +
-      `${c.title ? ` title="${esc(c.title)}"` : ""}>${esc(c.label)}</button>`);
-  }
-
-  // The main volume is the one control-room value that is a number.
-  const volAddr = "/controlroom/mainvolume";
-  const vol = ctlValue(volAddr);
-  if (vol !== null && vol !== undefined) {
-    parts.push(`<label class="field"><span>Main</span>` +
-      `<input type="range" id="cr-volume" min="${MIN_DB}" max="6" step="0.5" ` +
-      `value="${Number(vol)}"><span class="hint" id="cr-volume-val">` +
-      `${esc(formatDB(Number(vol)))}</span></label>`);
-  }
-
-  const snaps = [];
-  for (let i = 1; i <= 8; i++) {
-    const addr = `/snapshot/load/${i}`;
-    if (ctlValue(addr) === null || ctlValue(addr) === undefined) continue;
-    snaps.push(`<button class="chip" data-cr="${addr}" data-kind="press">${i}</button>`);
-  }
-  if (snaps.length) {
-    parts.push(`<span class="hint">Snapshot</span>` +
-      `<div class="segmented">${snaps.join("")}</div>`);
-  }
-
-  // A bar with nothing in it is a heading over nothing. On a desk that has
-  // not sent its dump this is the normal state, so it hides rather than
-  // showing an empty strip.
-  host.hidden = parts.length === 0;
-  const markup = parts.join("");
-  if (host.dataset.markup !== markup) {
-    host.dataset.markup = markup;
-    host.innerHTML = markup;
-  }
-}
-
-function wireControlRoom() {
-  const host = $("#control-room");
-  if (!host) return;
-  host.addEventListener("click", (e) => {
-    const button = e.target.closest("[data-cr]");
-    if (!button) return;
-    const addr = button.dataset.cr;
-    if (button.dataset.kind === "press") {
-      // A press is a 1. There is no feedback on these at all, so nothing is
-      // lit and nothing waits for confirmation that will not arrive.
-      sendControl(addr, 1, true);
-      return;
-    }
-    const next = button.dataset.on === "1" ? 0 : 1;
-    button.dataset.on = next ? "1" : "";
-    button.setAttribute("aria-pressed", next ? "true" : "false");
-    sendControl(addr, next, true);
-  });
-  host.addEventListener("input", (e) => {
-    if (e.target.id !== "cr-volume") return;
-    const value = Number(e.target.value);
-    const label = $("#cr-volume-val");
-    if (label) label.textContent = formatDB(value);
-  });
-  host.addEventListener("change", (e) => {
-    if (e.target.id !== "cr-volume") return;
-    sendControl("/controlroom/mainvolume", Number(e.target.value), true);
-  });
-}
 
 /* ---- the FX rack and the control rail -----------------------------
  *
@@ -4202,12 +4103,12 @@ const FX_RACK = [
     knobs: [
       { addr: "/reverb/predelay", min: 0, max: 999, step: 1, cap: "pre delay", unit: "ms" },
       { addr: "/reverb/roomscale", min: 0.5, max: 3, step: 0.01, cap: "room scale" },
-      { addr: "/reverb/lowcut", min: 20, max: 999, step: 1, cap: "low cut", unit: "Hz" },
-      { addr: "/reverb/highcut", min: 2000, max: 20000, step: 100, cap: "high cut", unit: "Hz" },
-      { addr: "/reverb/highdamp", min: 2000, max: 20000, step: 100, cap: "damping", unit: "Hz" },
+      { addr: "/reverb/lowcut", min: 20, max: 500, step: 1, cap: "low cut", unit: "Hz" },
+      { addr: "/reverb/highcut", min: 5000, max: 20000, step: 100, cap: "high cut", unit: "Hz" },
+      { addr: "/reverb/highdamp", min: 5000, max: 20000, step: 100, cap: "damping", unit: "Hz" },
       { addr: "/reverb/attack", min: 5, max: 400, step: 1, cap: "attack", unit: "ms" },
       { addr: "/reverb/hold", min: 5, max: 400, step: 1, cap: "hold", unit: "ms" },
-      { addr: "/reverb/release", min: 5, max: 500, step: 1, cap: "release", unit: "ms" },
+      { addr: "/reverb/release", min: 5, max: 400, step: 1, cap: "release", unit: "ms" },
       { addr: "/reverb/time", min: 0.1, max: 4.9, step: 0.1, cap: "time", unit: "s" },
       { addr: "/reverb/smooth", min: 0, max: 100, step: 1, cap: "smooth" },
       { addr: "/reverb/width", min: 0, max: 1, step: 0.01, cap: "width" },
@@ -4276,7 +4177,8 @@ function renderMixRail() {
     railControlRoom()].filter(Boolean).join("");
   slot.innerHTML = blocks;
   slot.hidden = !blocks;
-  wireControlHost(host, renderMixRail);
+  // The strips too: a group pressed here lights the M of its members.
+  wireControlHost(host, () => { renderMixRail(); updateStripValues(); });
   if (host.dataset.gWired !== "1") {
     host.dataset.gWired = "1";
     /* On input, not change: a colour picker streams while you drag
@@ -4296,14 +4198,6 @@ function renderMixRail() {
       if (scene) { sceneAction(scene.dataset.sceneAct, scene.dataset.scene); return; }
       const fold = event.target.closest("[data-railfold]");
       if (fold) { toggleRailBlock(fold.dataset.railfold); return; }
-      /* A mute or solo group slot writes its members, not the group
-         address - see pressChannelGroup. Handled before the generic
-         [data-ctl] path, and that path skips it. */
-      const slot = event.target.closest("[data-gkind]");
-      if (slot && slot.dataset.gkind !== "fader") {
-        pressChannelGroup(slot.dataset.gkind, Number(slot.dataset.gnum));
-        return;
-      }
       if (!event.target.closest("[data-gcolour-reset]")) return;
       meterOpts.groupColours = ["", "", "", ""];
       applyGroupColours();
@@ -4359,25 +4253,32 @@ function groupFallbackHex(n) {
   return /^#[0-9a-f]{6}$/i.test(v) ? v : "#8888ff";
 }
 
-/* Write the rack's and rail's values into the nodes that are already
- * there. Rebuilding them on a controls frame would be correct and
+/* Write the rack's, rail's and open channel panel's values into the nodes
+ * that are already there. Rebuilding them on a controls frame would be correct and
  * unusable: innerHTML replaces the knob under the pointer, which ends
  * the drag - the same fault the strips were fixed for. A control the
  * user is holding is skipped for the same reason. */
 function updateRackAndRail() {
-  for (const host of [document.getElementById("mix-rail")]) {
+  const panel = $(".chan-panel");
+  for (const host of [document.getElementById("mix-rail"), panel]) {
     if (!host || host.hidden) continue;
     host.querySelectorAll("[data-ctl][data-ctl-kind='toggle']").forEach((el) => {
-      /* A group slot's lit state is not its address - see railGroups -
-         so it is left to the next rebuild rather than being written
-         back from the raw value here, which would undo the
-         distinction a frame later. */
-      if (/^\/(mute|solo)group\//.test(el.dataset.ctl)) return;
       const on = ctlOn(el.dataset.ctl) ? "1" : "0";
       if (el.dataset.on !== on) el.dataset.on = on;
       /* in step with the class, or a screen reader reads the state the
          page had when it was built rather than the one on screen */
       setPressed(el, on === "1");
+      const word = on === "1" ? "ON" : "OFF";
+      if (el.classList.contains("ctl-toggle") && el.textContent !== word) el.textContent = word;
+    });
+    host.querySelectorAll('input[data-ctl-kind="number"], input[data-ctl-kind="text"]').forEach((el) => {
+      if (document.activeElement === el) return;
+      const v = ctlValue(el.dataset.ctl);
+      if (v !== null && v !== undefined && el.value !== String(v)) el.value = String(v);
+    });
+    host.querySelectorAll("[data-snap]").forEach((el) => {
+      const mark = snapshotMark(el.dataset.ctl);
+      if (el.dataset.snap !== mark) el.dataset.snap = mark;
     });
     host.querySelectorAll("[data-knob]").forEach((knob) => {
       const input = knob.querySelector("input");
@@ -4386,7 +4287,7 @@ function updateRackAndRail() {
       if (v === null || v === undefined) return;
       if (Number(input.value) === Number(v)) return;
       input.value = String(v);
-      knobSet(knob, Number(v), { step: Number(input.step) || 0.1 });
+      knobSet(knob, Number(v), { step: Number(input.step) || 0.1, unit: knobUnitOf(knob) });
     });
     host.querySelectorAll("select[data-ctl]").forEach((sel) => {
       if (document.activeElement === sel) return;
@@ -4397,6 +4298,7 @@ function updateRackAndRail() {
       }
     });
   }
+  paintChannelCurves(panel);
 }
 
 /* A rail block folds, and each has its own header colour.
@@ -4436,13 +4338,22 @@ function railGlobals() {
     ctlHas("/globalsolo") && railSwitch("/globalsolo", "S", "Global solo"),
     ctlHas("/controlroom/dim") && railSwitch("/controlroom/dim", "DIM", "Dim the main out"),
   ].filter(Boolean).join("");
-  const device = state.status?.device
-    ? `<div class="rail-device"><b>${esc(state.status.device)}</b>`
-      + `<span>${state.status.online ? "online" : "offline"}`
-      + (ctlHas("/status/dsp") ? ` &middot; dsp ${esc(String(ctlValue("/status/dsp")))}` : "")
-      + `</span></div>` : "";
-  return device || rows ? `<section class="rail-block">${device}`
-    + (rows ? `<div class="rail-switches">${rows}</div>` : "") + `</section>` : "";
+  /* These three came with TotalMix FX 2.1, so they wait until this one has
+     answered a refresh. */
+  const desk = tmStatus().full_refresh ? [
+    railAction("/undo", "Undo", "Undo the last change in TotalMix"),
+    railAction("/redo", "Redo", "Redo in TotalMix"),
+    railAction("/sendall", "Refresh", "Read every setting from TotalMix again"),
+  ].join("") : "";
+  return rows || desk ? `<section class="rail-block">`
+    + (rows ? `<div class="rail-switches">${rows}</div>` : "")
+    + (desk ? `<div class="rail-switches">${desk}</div>` : "") + `</section>` : "";
+}
+
+function railAction(address, label, title, confirmText = "") {
+  return `<button class="rail-sw" data-ctl="${esc(address)}" data-ctl-kind="action"`
+    + (confirmText ? ` data-confirm="${esc(confirmText)}"` : "")
+    + ` title="${esc(title)}"${state.canWrite ? "" : " disabled"}>${esc(label)}</button>`;
 }
 
 function railSwitch(address, label, title) {
@@ -4508,26 +4419,21 @@ async function sceneAction(act, id) {
 }
 
 function railSnapshots() {
-  const slots = [];
-  for (let i = 1; i <= 8; i += 1) {
-    const addr = `/snapshot/load/${i}`;
-    if (!ctlHas(addr)) continue;
-    slots.push(`<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="action"`
-      + ` data-on="${ctlOn(addr) ? 1 : 0}">Mix ${i}</button>`);
-  }
-  return railBlock("Snapshots",
-    slots.length ? `<div class="rail-grid">${slots.join("")}</div>` : "", "snap");
+  const slots = snapshotSlots("rail-slot", "Mix ");
+  if (!slots) return "";
+  const store = tmStatus().full_refresh
+    ? railAction("/snapshot/save", "Store", "Store the desk in the active snapshot",
+      "Overwrite the active TotalMix snapshot with the desk as it is now?") : "";
+  return railBlock("Snapshots", `<div class="rail-grid">${slots}</div>`
+    + (store ? `<div class="rail-switches">${store}</div>` : ""), "snap");
 }
 
-/* The groups block, which is the enable switches and nothing more.
+/* The four mute, solo and fader groups.
  *
- * TotalMix publishes /mutegroup/N, /sologroup/N and /fadergroup/N as the
- * four enables of each kind, and membership only as bits of a channel's
- * groupflags - bits 12-15 for fader groups, and the spec gives no bit
- * for the mute and solo ones. So the fader column can say how many
- * channels are in each group and the other two cannot, and neither can
- * be edited from here: the spec is explicit that membership is
- * host-owned and the Remote writes only the enable flags. */
+ * /mutegroup/N, /sologroup/N and /fadergroup/N are the group's own switch.
+ * TotalMix sends it when the button is pressed on the desk and takes it back
+ * the same way, so the slot is a plain toggle on that address. Membership is
+ * separate, in groupflags, and can only be edited in TotalMix. */
 function railGroups() {
   const kinds = [["mutegroup", "mute", "mute"], ["sologroup", "solo", "solo"],
     ["fadergroup", "fader", "fader"]];
@@ -4544,34 +4450,11 @@ function railGroups() {
        * switched off. TotalMix draws it as an underline for "has
        * members" and a fill for "engaged"; so does this. */
       const members = groupMemberCount(key, n);
-      /* Only a fader group's address is a state worth filling.
-       *
-       * /fadergroup/N is an arm and reads back correctly, so the slot
-       * is lit when the group is armed. /mutegroup/N and /sologroup/N
-       * are not: pressing one mutes or solos the members, and what
-       * comes back is whether the group *has* members - /mutegroup/2
-       * reads 1 on a desk where the button is plainly off, and mute
-       * groups 1 and 2 read 1 while the empty 3 and 4 read 0, which
-       * is membership exactly. So those two slots show the member
-       * count and the group's colour, and never a pressed look they
-       * cannot prove. */
-      /* A fader group's address is an arm and reads back, so that
-       * slot reflects it. A mute or solo group's does not: pressing
-       * one mutes the members, and what comes back is only whether
-       * the group has any. So those two slots are lit when every
-       * member is actually muted or soloed, which is a state the
-       * device does report - one address per channel - and which the
-       * member strips are already showing. The button and the strips
-       * it governs then agree by construction. */
-      const armed = kind === "fadergroup"
-        ? ctlOn(addr)
-        : members > 0 && groupAllSet(key, n);
+      const armed = ctlOn(addr);
       const title = `${label} group ${n} - `
         + (members ? `${members} channel${members === 1 ? "" : "s"}` : "no members")
-        + (kind === "fadergroup" ? (armed ? ", armed" : ", not armed")
-          : armed ? `, all ${key}d` : "");
+        + (armed ? ", on" : ", off");
       return `<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="toggle"`
-        + ` data-gkind="${key}" data-gnum="${n}"`
         + ` data-on="${armed ? 1 : 0}" aria-pressed="${armed}" data-g="${n}"`
         + ` data-members="${members ? 1 : 0}" title="${esc(title)}">`
         + `${label === "fader" ? n : label[0].toUpperCase() + n}`
@@ -4591,7 +4474,9 @@ function railControlRoom() {
     ["/controlroom/mainmono", "MONO"], ["/controlroom/speakerb", "SPK B"],
     ["/controlroom/linkab", "LINK"], ["/controlroom/mutefx", "MUTE FX"],
     ["/controlroom/talkback", "TALK"], ["/controlroom/externalin", "EXT IN"],
-  ].filter(([a]) => ctlHas(a)).map(([a, l]) => railSwitch(a, l, l)).join("");
+  ].filter(([a]) => ctlHas(a)).map(([a, l]) => railSwitch(a, l, l)).join("")
+    + (ctlHas("/controlroom/recallvolume") && tmStatus().full_refresh
+      ? railAction("/controlroom/recall", "RECALL", "Set the main out to the recall volume") : "");
   const knobs = [
     { addr: "/controlroom/dimreduction", min: -60, max: 0, step: 0.5, zero: 0,
       cap: "dim", unit: "dB" },
@@ -4622,9 +4507,14 @@ function outputNameAt(index) {
   return ch?.name || ctlValue(`/output/${index}/name`) || "";
 }
 
+/* "3 of 39" while a filter is on, so hidden strips are not a mystery. */
+function stripCount(bus, shown) {
+  const all = stripLeaders(state.channels.filter((c) => c.type === bus)).length;
+  if (shown === all) return all ? `${all}` : "none";
+  return `${shown} of ${all}`;
+}
+
 function buildStrips() {
-  const bar = $("#control-room");
-  if (bar) bar.hidden = true;
   renderFXRack();
   renderMixRail();
   // A rename in progress owns the markup; rebuilding would delete the input
@@ -4651,7 +4541,7 @@ function buildStrips() {
     if (count) {
       count.textContent = folded
         ? `${visibleChannels(row.bus).length} folded`
-        : (rows.length ? `${rows.length}` : "none");
+        : stripCount(row.bus, rows.length);
     }
     channels.push(...rows);
   }
@@ -4679,6 +4569,7 @@ function buildStrips() {
       panLabel: $(".strip-pan span", root),
       chips: $$(".strip-chips button", root),
       send: $(".strip-send", root),
+      width: $(".strip-width", root),
       keys: stripKeys(ch),
     });
   }
@@ -4725,32 +4616,49 @@ function buildStrips() {
  * read, and sharing the fader's would misplace them by the headroom. */
 const STRIP_SCALE = [6, 0, -6, -10, -20, -40, -60];
 
-function faderPercent(db) {
-  const span = MAX_DB - MIN_DB;
-  const at = Math.min(MAX_DB, Math.max(MIN_DB, db));
-  return ((at - MIN_DB) / span) * 100;
+/* TotalMix's fader curve, from the "Fader curve" sheet of RME's Global OSC
+ * table: position 0 to 1023, straight above -6 dB and parabolic below. The
+ * fader input holds the position, so a cap sits where the desk's does. */
+const FADER_TOP = 1023;
+
+function faderPos(db) {
+  if (!(db > MIN_DB)) return 0;
+  const pos = db >= -6 ? (db + 26.8235294118) / 0.0320855615
+    : 826 - Math.sqrt(Math.max(0, -34869 - 11033 * db));
+  return clamp(Math.round(pos), 0, FADER_TOP);
+}
+
+function faderDb(pos) {
+  const db = pos >= 649 ? pos * 0.0320855615 - 26.8235294118
+    : pos * pos * (-1 / 11033) + pos * 0.1497326203 - 65;
+  return db < -64.9 ? MIN_DB : Math.round(clamp(db, MIN_DB, MAX_DB) * 10) / 10;
+}
+
+/* Where a level sits on the strip. The cap is 14px tall and its middle marks
+ * the value, so the scale is inset by half a cap at each end. */
+const faderPlace = (db) => `calc(7px + (100% - 14px) * ${(faderPos(db) / FADER_TOP).toFixed(4)})`;
+
+function setFader(input, db) {
+  input.value = faderPos(db);
+  input.setAttribute("aria-valuetext", `${formatDB(db)} dB`);
 }
 
 function stripScaleMarkup(_floor, ticksOnly = false) {
   return STRIP_SCALE
     .map((db) => {
-      const bottom = faderPercent(db);
+      const bottom = faderPlace(db);
       /* 0 is the one line anyone looks for, so it is the only major. */
       const major = db === 0 ? ' data-major="1"' : "";
       const label = db > 0 ? `+${db}` : String(Math.abs(db));
-      const number = ticksOnly ? "" : `<span style="bottom:${bottom}%"${Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${label}</span>`;
-      return number + `<i style="bottom:${bottom}%"${major}></i>`;
+      const number = ticksOnly ? "" : `<span style="bottom:${bottom}"${Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${label}</span>`;
+      return number + `<i style="bottom:${bottom}"${major}></i>`;
     }).join("");
 }
 
-/* TotalMix assigns each strip a colour index, which is how a rig groups
- * channels - all the surround inputs one colour, the mic pres another. The
- * exact palette RME uses is not published, so these are distinct hues keyed
- * off the same index: the grouping is faithful even where the hue is not. */
-const STRIP_COLOURS = [
-  null, "#e05c5c", "#e0913c", "#d9c640", "#63c45c", "#3fb9a8",
-  "#4a9fe0", "#7a74e0", "#b863d4", "#d45c9c", "#8a99a8", "#c98a5a",
-];
+/* TotalMix's strip colours by index, sampled from its own window. 0 is a
+ * channel hidden there, 1 its default grey, and 2 has not been seen; all
+ * three stay untinted. TotalMix only sends this value, it cannot be set. */
+const STRIP_COLOURS = ["", "", "", "#ff7a1f", "#ff4040", "#4a94ff", "#1fd64a", "#f1c300", "#b86bff"];
 
 /* While a rename is open the strip list must not be rebuilt under it. */
 let renamingKey = null;
@@ -4805,9 +4713,7 @@ function syncMeterSource() {
 }
 
 function stripColour(ch) {
-  const index = ch.color || 0;
-  if (!index) return "";
-  return STRIP_COLOURS[index % STRIP_COLOURS.length] || "";
+  return STRIP_COLOURS[ch.color || 0] || "";
 }
 
 /* A generated name is "Output 12", so printing a 12 chip beside it spends a
@@ -4894,7 +4800,8 @@ function stripMarkup(ch) {
   const group = faderGroupOf(ch);
   return `
     <article class="strip" data-key="${esc(ch.key)}" data-id="${ch.id}" data-bus="${esc(ch.type)}"
-             ${colour ? `style="--strip-colour:${colour}"` : ""} ${ch.color ? `data-coloured="1"` : ""}>
+             data-narrow="${stripIsNarrow(ch) ? "1" : "0"}"
+             ${colour ? `style="--strip-colour:${colour}"` : ""} ${colour ? `data-coloured="1"` : ""}>
       <div class="strip-head">
         <span class="strip-name" title="${esc(ch.name)} // ${esc(ch.type)} ${ch.index}">${esc(shortName(ch))}</span>
         ${nameCarriesIndex(ch) ? "" : `<span class="strip-sub">${ch.index + 1}</span>`}
@@ -4934,8 +4841,8 @@ function stripMarkup(ch) {
           : ` data-group="${group}"`
             + `${faderGroupArmed(group) ? ` data-glive="1"` : ""}`
             + ` title="${esc(faderGroupLabel(ch))}"`}>
-          <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
-                 value="${ch.level}" aria-label="${esc(ch.name)} level">
+          <input class="fader" type="range" min="0" max="${FADER_TOP}" step="1"
+                 value="${faderPos(ch.level)}" aria-label="${esc(ch.name)} level">
         </div>
         ${stripChipsMarkup(ch)}
       </div>
@@ -4943,6 +4850,8 @@ function stripMarkup(ch) {
       <div class="strip-foot">
         <div class="strip-readout">${formatDB(ch.level)}</div>
         ${stripDestMarkup(ch)}
+        <button class="strip-width" data-strip-width="1" title="${esc(stripWidthLabel(ch, stripIsNarrow(ch)))}"
+                aria-label="${esc(stripWidthLabel(ch, stripIsNarrow(ch)))}">${stripIsNarrow(ch) ? "+" : "\u2212"}</button>
       </div>
     </article>`;
 }
@@ -4969,21 +4878,48 @@ function stripMarkup(ch) {
  * The keyboard still works, because the input is still an input: tab to it
  * and the arrow keys step it, which is also the only way to set an exact
  * value now and is why the control was never replaced with a bare div. */
-/* Narrow is a class on the section, not a second strip renderer.
+/* Narrow is an attribute on the strip, not a second strip renderer.
  *
  * The temptation is to build a stripped-down markup for it, which is how
  * two strip implementations come to disagree about what a mute button
  * does. There is one stripMarkup; narrow hides what does not fit and
  * rotates the name, and every handler, every meter key and every node
- * cache carries over untouched. */
+ * cache carries over untouched.
+ *
+ * It is a choice per strip, as in TotalMix: the - and + at the foot of a
+ * strip. The button in a row's header sets the whole row and drops that
+ * row's exceptions, so pressing it always does what it says. */
+function stripIsNarrow(ch) {
+  const own = meterOpts.stripWidths[ch.key];
+  if (own === "wide") return false;
+  if (own === "narrow") return true;
+  return (meterOpts.narrowRows || []).includes(ch.type);
+}
+
 function setRowNarrow(bus, narrow) {
   const rows = new Set(meterOpts.narrowRows || []);
   if (narrow) rows.add(bus); else rows.delete(bus);
   meterOpts.narrowRows = [...rows];
+  meterOpts.stripWidths = Object.fromEntries(Object.entries(meterOpts.stripWidths)
+    .filter(([key]) => state.channelsByKey.get(key)?.type !== bus));
   saveMeterOpts();
   applyRowWidths();
-  fitMixerHeight();
-  invalidateWidths();
+}
+
+function toggleStripWidth(key) {
+  const ch = state.channelsByKey.get(key);
+  if (!ch) return;
+  const narrow = !stripIsNarrow(ch);
+  const widths = { ...meterOpts.stripWidths };
+  if (narrow === (meterOpts.narrowRows || []).includes(ch.type)) delete widths[key];
+  else widths[key] = narrow ? "narrow" : "wide";
+  meterOpts.stripWidths = widths;
+  saveMeterOpts();
+  applyRowWidths();
+}
+
+function stripWidthLabel(ch, narrow) {
+  return `${narrow ? "Widen" : "Narrow"} ${ch.name}`;
 }
 
 /* The strips fill the page rather than being a fixed height.
@@ -5093,12 +5029,35 @@ function applyRowWidths() {
     const button = section.querySelector("[data-narrow-row]");
     if (button) {
       button.dataset.on = narrow ? "1" : "0";
-      button.title = narrow ? "Wide strips" : "Narrow strips";
+      button.title = narrow ? "Widen every strip in this row" : "Narrow every strip in this row";
+      setPressed(button, narrow);
     }
   });
+  for (const [key, nodes] of stripNodes) {
+    const ch = state.channelsByKey.get(key);
+    if (!ch) continue;
+    const narrow = stripIsNarrow(ch);
+    nodes.root.dataset.narrow = narrow ? "1" : "0";
+    if (nodes.width) {
+      setText(nodes.width, narrow ? "+" : "\u2212");
+      nodes.width.title = stripWidthLabel(ch, narrow);
+      nodes.width.setAttribute("aria-label", nodes.width.title);
+    }
+  }
 }
 
+let draggingControl = false;
 function wireDragOnly(host) {
+  /* Double-click centres anything with a centre: pan, balance, width, a band's
+   * gain. A level has none, so a fader stays where it is. */
+  host.addEventListener("dblclick", (event) => {
+    const input = event.target.closest(".strip-pan input, .knob input");
+    if (!input || input.disabled || Number(input.min) !== -Number(input.max)) return;
+    event.preventDefault();
+    if (Number(input.value) === 0) return;
+    input.value = 0;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   host.addEventListener("pointerdown", (event) => {
     const input = event.target.closest(".fader, .strip-pan input, .knob input");
     if (!input || event.button !== 0) return;
@@ -5117,6 +5076,7 @@ function wireDragOnly(host) {
     const box = input.getBoundingClientRect();
     const throwPx = Math.max(box.height, input.classList.contains("fader") ? 60 : 110);
 
+    draggingControl = true;
     const move = (e) => {
       const delta = (startY - e.clientY) / throwPx * (max - min);
       const next = Math.min(max, Math.max(min, Math.round((start + delta) / step) * step));
@@ -5125,6 +5085,7 @@ function wireDragOnly(host) {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     };
     const up = () => {
+      draggingControl = false;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
@@ -5224,11 +5185,21 @@ function knobSet(node, value, spec) {
  * which is exactly what TotalMix's own groups panel shows: M1 and M2
  * marked as having members, fader 1 lit as active.
  *
- * Note the distinction the panel draws and this must too: /mutegroup/N
- * and friends are whether a group is *engaged*, and these bits are who
- * is *in* it. A group can have members and be switched off. */
+ * /mutegroup/N and friends say whether a group is on, and these bits say
+ * who is in it. An output carries its own word. A source has one per submix
+ * (/mix/in/3/0/groupflags), because a mute group acts on the routing it was
+ * made in and not on the whole channel, so a source strip shows the word for
+ * the submix it is showing the fader of. */
+function groupFlagsAddress(ch) {
+  if (ch.type === "output") return `/output/${ch.index}/groupflags`;
+  const dest = state.submix ?? state.mainDestination;
+  if (dest === null || dest === undefined) return null;
+  return `/mix/${ch.type === "input" ? "in" : "pb"}/${ch.index}/${dest}/groupflags`;
+}
+
 function channelGroups_mask(ch) {
-  const raw = ctlValue(`/${ch.type}/${ch.index}/groupflags`);
+  const address = groupFlagsAddress(ch);
+  const raw = address && ctlValue(address);
   if (raw === null || raw === undefined) return null;
   const bits = Number(raw);
   const pick = (base) => {
@@ -5334,14 +5305,6 @@ function stripInlineMarkup(ch) {
 }
 
 function stripSwitchesMarkup(ch) {
-  const m = channelGroups_mask(ch);
-  const muteG = m && m.mute.length ? m.mute[0] : null;
-  const soloG = m && m.solo.length ? m.solo[0] : null;
-  const title = (base, kind, n) => n === null ? base
-    : `${base} - in ${kind} group ${n} with `
-      + `${Math.max(0, groupMemberCount(kind, n) - 1)} other channels`;
-  // The ring is membership. There is no second state: see groupDefined.
-  const mark = (kind, n) => n === null ? "" : ` data-g="${n}"`;
   /* An output has no solo - it has CUE, as TotalMix's hardware
    * outputs row shows. There is no /output/N/solo anywhere in the
    * mirror either; soloing is a property of a send, not of an output
@@ -5353,13 +5316,12 @@ function stripSwitchesMarkup(ch) {
       + ` aria-pressed="${ctlValue("/controlroom/cuechan") === ch.index}"`
       + `${ctlValue("/controlroom/cuechan") === ch.index ? ` class="is-on"` : ""}`
       + ` title="${esc(`Cue ${ch.name} to the control room`)}">CUE</button>`
-    : `<button data-control="solo"${mark("solo", soloG)}`
-      + ` aria-pressed="${!!ch.solo}"`
-      + ` title="${esc(title(`Solo ${ch.name}`, "solo", soloG))}">S</button>`;
+    : `<button data-control="solo"`
+      + ` aria-pressed="${!!ch.solo}" title="${esc(`Solo ${ch.name}`)}">S</button>`;
   return `<div class="strip-switches">
-        <button data-control="mute"${mark("mute", muteG)}
+        <button data-control="mute"
           aria-pressed="${!!ch.mute}"
-          title="${esc(title(`Mute ${ch.name}`, "mute", muteG))}">M</button
+          title="${esc(`Mute ${ch.name}`)}">M</button
         >${second}
       </div>`;
 }
@@ -5383,90 +5345,72 @@ function groupBadges(ch) {
   return out.length ? `<div class="strip-groups">${out.join("")}</div>` : "";
 }
 
-/* How many channels are in a given group, for the rail's counts. Works
- * for all three kinds now, where before only the fader column could
- * show one. */
-/* Every channel in this group, as channel objects. */
-function groupMembers(kind, n) {
-  return state.channels.filter((c) => {
-    const m = channelGroups_mask(c);
-    return m ? m[kind].includes(n) : false;
-  });
-}
-
-/* Is every member of the group muted (or soloed)? */
-function groupAllSet(kind, n) {
-  const members = groupMembers(kind, n);
-  return members.length > 0 && members.every((c) => Boolean(c[kind]));
-}
-
-/* Press a mute or solo group: set every member to the opposite of
- * where the group is now.
- *
- * TotalMix's own group button does this on the desk and reports
- * nothing back about it - the group address carries membership, not a
- * pressed state - so there is no feedback to wait for and no state to
- * mirror. Writing the members directly gets the same result on the
- * hardware, lights each member's own M, and lights this button,
- * because the button is drawn from the members. One write per channel
- * is what the endpoint takes; a group is a handful of channels, not a
- * desk. */
-async function pressChannelGroup(kind, n) {
-  const members = groupMembers(kind, n);
-  if (!members.length) return;
-  const next = !groupAllSet(kind, n);
-  for (const ch of members) {
-    ch[kind] = next;                       // optimistic, as every switch here is
-    state.pending.set(`${ch.key}:${kind}`, undefined);
-  }
-  updateStripValues();
-  renderMixRail();
-  await Promise.allSettled(members.map((ch) =>
-    post(`/api/totalmix/channel/${ch.id}/${kind}`, { value: next }, kind)
-      .catch(() => { ch[kind] = !next; })));
-  for (const ch of members) state.pending.delete(`${ch.key}:${kind}`);
-  updateStripValues();
-  renderMixRail();
-}
-
+/* How many outputs and sends are in a group, for the rail's counts. The
+ * sends are every submix's, so the count does not change with the one in
+ * view. Counted once per mirror: there are thousands of cells. */
+const GROUP_BITS = { mute: 1, solo: 7, fader: 12 };
+let groupCounts = { mirror: null, counts: null };
 function groupMemberCount(kind, n) {
-  return state.channels.filter((c) => {
-    const m = channelGroups_mask(c);
-    return m ? m[kind].includes(n) : false;
-  }).length;
+  if (groupCounts.mirror !== state.controls || !groupCounts.counts) {
+    const counts = {};
+    for (const c of state.controls || []) {
+      const bits = Number(c.value);
+      if (!bits || !c.address.endsWith("/groupflags")) continue;
+      for (const [k, base] of Object.entries(GROUP_BITS)) {
+        for (let g = 1; g <= 4; g += 1) {
+          if (bits & (1 << (base + g - 1))) counts[k + g] = (counts[k + g] || 0) + 1;
+        }
+      }
+    }
+    groupCounts = { mirror: state.controls, counts };
+  }
+  return groupCounts.counts[kind + n] || 0;
 }
 
-/* Does group N exist on this desk?
+/* The group that is muting (or soloing) this channel, or 0.
  *
- * `/mutegroup/N`, `/sologroup/N` and `/fadergroup/N` are NOT enables,
- * which is what two versions here assumed. They read 1 exactly when
- * the group has members. Derived by matching all twelve against the
- * membership in `groupflags`: mute groups 1 and 2 hold channels and
- * read 1, mute 3 and 4 are empty and read 0; fader group 1 holds
- * fourteen and reads 1, fader 2 to 4 are empty and read 0; the four
- * solo groups are empty and all read 0. Twelve for twelve.
- *
- * So there is no third state to draw. A channel is in a group or it is
- * not, and it is muted or it is not - and the second of those comes
- * from its own mute address, never from the group. */
-function groupDefined(kind, n) {
-  if (!n) return false;        // the free shift-click group has no address
-  return ctlOn(`/${kind}group/${n}`);
+ * TotalMix leaves a member's own mute address alone when its group is
+ * pressed: only /mutegroup/N moves. So a strip has to look at both. */
+function groupHolding(ch, kind) {
+  const m = channelGroups_mask(ch);
+  return m?.[kind].find((n) => ctlOn(`/${kind}group/${n}`)) || 0;
+}
+
+/* Solo belongs to a send, not a channel: the submix in view, or the main
+ * destination's when none is chosen. Null for an output, which has CUE. */
+function soloAddress(ch) {
+  const dest = state.submix ?? state.mainDestination;
+  if (ch.type === "output" || dest === null || dest === undefined) return null;
+  return `/mix/${ch.type === "playback" ? "pb" : "in"}/${ch.index}/${dest}/solo`;
+}
+
+/* The one place an M or S button is drawn, from the channel's own switch
+ * and its groups. Held by a group it is lit in that group's colour. */
+function setStripSwitch(button, ch, kind) {
+  const held = groupHolding(ch, kind);
+  const send = kind === "solo" ? soloAddress(ch) : null;
+  const own = send ? ctlOn(send) : !!ch[kind];
+  button.classList.toggle("is-on", own || held > 0);
+  button.classList.toggle("is-by-group", !own && held > 0);
+  setPressed(button, own || held > 0);
+  const verb = kind === "mute" ? "Mute" : "Solo";
+  const n = held || channelGroups_mask(ch)?.[kind][0] || 0;
+  const mates = n ? Math.max(0, groupMemberCount(kind, n) - 1) : 0;
+  // The ring in the group's colour, on the button the group works on.
+  if (n) button.dataset.g = String(n);
+  else delete button.dataset.g;
+  const title = !n ? `${verb} ${ch.name}`
+    : held ? `${ch.name}: ${kind} group ${n} is on. Press ${kind[0].toUpperCase()}${n} under Groups to turn it off.`
+      : `${verb} ${ch.name}. In ${kind} group ${n} with ${mates} other${mates === 1 ? "" : "s"}.`;
+  if (button.title !== title) button.title = title;
+  return own || held > 0;
 }
 
 /* Is this fader group armed?
  *
- * The three kinds do not behave alike, which is what two wrong
- * versions here came from. `/fadergroup/N` is an arm: with it on,
- * moving any member's fader moves the whole group, and with it off the
- * same fader moves only its own channel. So a member strip has two
- * states worth drawing and the fill is one of them.
- *
- * `/mutegroup/N` is not an arm. Pressing it mutes the group's members;
- * pressing M on one output mutes only that output. Nothing is drawn
- * from it on a strip, because a strip's mute comes from the strip's
- * own mute address and inferring it from the group put two channels on
- * screen as muted while TotalMix had them playing. */
+ * With it on, moving any member's fader moves the whole group, and with it
+ * off the same fader moves only its own channel.
+ */
 function faderGroupArmed(n) {
   return !!n && ctlOn(`/fadergroup/${n}`);
 }
@@ -5538,8 +5482,8 @@ function stripChipsMarkup(ch) {
     ["phase", "\u00d8", "Phase invert", ctlHas(`${chanPrefix(ch)}/phase`),
       ctlOn(`${chanPrefix(ch)}/phase`)],
     ["settings", "\u2699", "Settings", true, false],
-    ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), on("/eq")],
-    ["dyn", "D", "Dynamics and auto level", has("/dynamics/gain"), on("/dynamics")],
+    ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), chipBlockOn(ch, "eq")],
+    ["dyn", "D", "Dynamics and auto level", has("/dynamics/gain"), chipBlockOn(ch, "dyn")],
   ];
   return `<div class="strip-chips">` + chips
     .filter(([, , , present]) => present)
@@ -5584,15 +5528,37 @@ function stripToggleMarkup(ch) {
     ` title="${esc(t.title)}">${t.label}</button>`).join("") + `</div>`;
 }
 
-/* The knob's pointer and arc, as a turn fraction on the element.
+/* A mono source going into a mono output has no second side to pan to.
+ * TotalMix prints MONO there, and gives the same strip its knob back when
+ * the submix in view is a stereo one. */
+function panIsMoot(ch) {
+  if (stripIsStereo(ch)) return false;
+  const dest = state.submix ?? state.mainDestination;
+  if (dest === null || dest === undefined) return false;
+  const out = state.channels.find((c) => c.type === "output" && c.index === dest);
+  return !!out && !stripIsStereo(out);
+}
+
+/* Is the block behind a chip switched on? The EQ chip opens EQ and low
+ * cut, and the D chip dynamics and auto level, so either half lights it.
+ * The switch is /eq/enable: there is no bare /eq address, and reading one
+ * left both chips dark on every channel. */
+function chipBlockOn(ch, page) {
+  const p = `/${ch.type}/${ch.index}`;
+  return page === "eq"
+    ? ctlOn(`${p}/eq/enable`) || ctlOn(`${p}/lowcut/enable`)
+    : ctlOn(`${p}/dynamics/enable`) || ctlOn(`${p}/autolevel/enable`);
+}
+
+/* The knob's arc, as a turn fraction on the element.
  *
- * TotalMix's pan knob sweeps about 270 degrees with centre at the top, so
- * -1 is 225 degrees round the dial and +1 is 135 - written here as a
- * fraction of a turn because that is what conic-gradient and rotate() both
- * take. */
+ * TotalMix's pan knob sweeps 270 degrees with centre at the top. The
+ * gradient starts at the bottom of the dial and runs clockwise, so hard
+ * left is an eighth of a turn, centre is a half and hard right is seven
+ * eighths. */
 function setPanAngle(knob, pan) {
   if (!knob) return;
-  const turn = (0.375 + (Number(pan) + 1) / 2 * 0.75).toFixed(4);
+  const turn = (0.5 + Math.max(-1, Math.min(1, Number(pan) || 0)) * 0.375).toFixed(4);
   if (knob.style.getPropertyValue("--pan-turn") !== turn) {
     knob.style.setProperty("--pan-turn", turn);
   }
@@ -5611,10 +5577,8 @@ function updateStripValues() {
     for (const chip of nodes.chips || []) {
       const page = chip.dataset.edit;
       if (page !== "eq" && page !== "dyn") continue;
-      const value = ctlValue(`/${ch.type}/${ch.index}/${page === "eq" ? "eq" : "dynamics"}`);
-      if (value === null || value === undefined) continue;
-      const on = Number(value) > 0.5 ? "1" : "";
-      if (chip.dataset.on !== on) chip.dataset.on = on;
+      const on = chipBlockOn(ch, page) ? "1" : "";
+      if ((chip.dataset.on || "") !== on) chip.dataset.on = on;
       setPressed(chip, on === "1");
     }
     const busy = state.pending.has(key);
@@ -5623,34 +5587,12 @@ function updateStripValues() {
     const send = submixSendFor(ch);
     const level = send ? send.level : ch.level;
     const pan = send ? send.pan : ch.pan;
-    if (document.activeElement !== nodes.fader && !busy) nodes.fader.value = level;
+    if (document.activeElement !== nodes.fader && !busy) setFader(nodes.fader, level);
     if (!busy) setText(nodes.readout, formatDB(level));
     // A click is in flight: the frame that carries it back may not have
     // been built yet, and an older one must not undo it.
-    /* A channel is muted when its own mute address says so, and never
-     * by inference.
-     *
-     * A version here read an *enabled* mute group as muting its
-     * members, on the theory that TotalMix mutes at the group. It does
-     * not: the enable arms the group, so that muting any one member
-     * mutes them all - and when that happens every member's own mute
-     * address goes to 1, which this already follows. Checked against
-     * the desk with both screens up: /mutegroup/2 was enabled, no
-     * output had its own mute on, and the console was drawing
-     * Subwoofer and MADI 4 - group 2's members - as muted while
-     * TotalMix showed them playing. A meter page saying a channel is
-     * muted when it is not is worse than saying nothing, because it is
-     * the one state you act on without listening first. */
     if (!state.pending.has(`${key}:mute`)) {
-      nodes.mute.classList.toggle("is-on", ch.mute);
-      /* A toggle whose state is only a class is a toggle a screen
-         reader cannot read: it announces "M, button" whether the
-         channel is muted or not. TotalMix is unusable this way and it
-         is one of the longest-standing complaints about it, so every
-         switch here carries aria-pressed and every live writer keeps
-         it in step with the class beside it. */
-      setPressed(nodes.mute, !!ch.mute);
-      nodes.root.classList.toggle("is-muted", ch.mute);
+      nodes.root.classList.toggle("is-muted", setStripSwitch(nodes.mute, ch, "mute"));
     }
     /* An output has no solo button - it has CUE, which is exclusive and
      * lives in one control-room address rather than per channel. The
@@ -5660,15 +5602,24 @@ function updateStripValues() {
      * group-mute path, so the symptom was the rail's mute buttons
      * having stopped working. */
     if (nodes.solo && !state.pending.has(`${key}:solo`)) {
-      nodes.solo.classList.toggle("is-on", ch.solo);
-      setPressed(nodes.solo, !!ch.solo);
+      setStripSwitch(nodes.solo, ch, "solo");
     }
     if (nodes.cue) {
-      nodes.cue.classList.toggle("is-on",
-        ctlValue("/controlroom/cuechan") === ch.index);
+      const cued = ctlValue("/controlroom/cuechan") === ch.index;
+      nodes.cue.classList.toggle("is-on", cued);
+      setPressed(nodes.cue, cued);
     }
     // A mono output has no knob at all, so every read of it is guarded.
-    if (nodes.pan && document.activeElement !== nodes.pan && !busy) {
+    const noPan = !!nodes.pan && ch.type !== "output" && panIsMoot(ch);
+    if (nodes.pan) {
+      const flag = noPan ? "1" : "0";
+      if (nodes.panKnob.dataset.nopan !== flag) {
+        nodes.panKnob.dataset.nopan = flag;
+        nodes.pan.disabled = noPan;
+      }
+    }
+    if (noPan) setText(nodes.panLabel, "MONO");
+    else if (nodes.pan && document.activeElement !== nodes.pan && !busy) {
       nodes.pan.value = pan;
       setText(nodes.panLabel, panLabel(pan));
     }
@@ -5924,6 +5875,261 @@ async function runSubmixCopy() {
   showSubmixUndo();
 }
 
+/* ---- importing EQ filters ----------------------------------------------
+ *
+ * Reads the text REW exports as "filter settings", which Equalizer APO and
+ * AutoEq write too, and fits it to a Room EQ or an ADI-2 EQ:
+ *
+ *   Preamp: -6.0 dB
+ *   Filter  1: ON  PK       Fc    63.0 Hz   Gain  -5.0 dB  Q  4.00
+ *
+ * The hardware has fewer bands than those programs and only its outermost
+ * ones can be shelves or cuts, so a file does not always fit. Whatever is
+ * left out or limited is listed before anything is written. */
+const EQ_FILTER_SHAPES = {
+  PK: "peaking", PEQ: "peaking", LS: "lowshelf", LSC: "lowshelf", LSQ: "lowshelf",
+  HS: "highshelf", HSC: "highshelf", HSQ: "highshelf",
+  LP: "lowpass", LPQ: "lowpass", HP: "highpass", HPQ: "highpass",
+};
+
+/* REW writes numbers in the system's locale, so a comma is a decimal point
+ * unless it groups thousands, which only a frequency can reach. */
+function eqNumber(text, grouped) {
+  let s = String(text).replace(/\s/g, "");
+  if (s.includes(",") && s.includes(".")) {
+    s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  } else if (grouped && /^\d{1,3}(,\d{3})+$/.test(s)) s = s.replace(/,/g, "");
+  else s = s.replace(",", ".");
+  return Number(s);
+}
+
+function parseEQFilters(text) {
+  const out = { preamp: null, filters: [], skipped: [] };
+  for (const line of String(text).split(/\r?\n/)) {
+    const pre = line.match(/^\s*Preamp\s*:\s*([-+]?[\d.,]+)\s*dB/i);
+    if (pre) { out.preamp = eqNumber(pre[1]); continue; }
+    const m = line.match(/^\s*Filter\s*\d*\s*:\s*(ON|OFF)\s+([A-Za-z]+)(.*)$/i);
+    if (!m || m[1].toUpperCase() === "OFF" || /^none$/i.test(m[2])) continue;
+    const shape = EQ_FILTER_SHAPES[m[2].toUpperCase()];
+    const fc = m[3].match(/Fc\s+([\d.,\s]+?)\s*(k?)Hz/i);
+    const freq = fc ? eqNumber(fc[1], true) * (fc[2] ? 1000 : 1) : NaN;
+    const gain = m[3].match(/Gain\s+([-+]?[\d.,]+)\s*dB/i);
+    const q = m[3].match(/\bQ\s+([\d.,]+)/i);
+    const bw = m[3].match(/BW\s+Oct\s+([\d.,]+)/i);
+    if (!shape || !(freq > 0)) { out.skipped.push(line.trim()); continue; }
+    let width = 0.7;
+    if (q) width = eqNumber(q[1]);
+    else if (bw) { const k = 2 ** eqNumber(bw[1]); width = Math.sqrt(k) / (k - 1); }
+    out.filters.push({ shape, freq, gain: gain ? eqNumber(gain[1]) : 0, q: width });
+  }
+  return out;
+}
+
+const EQ_SHAPE_NAMES = {
+  peaking: "peak", lowshelf: "low shelf", highshelf: "high shelf", lowpass: "low pass", highpass: "high pass",
+};
+const eqHz = (hz) => (hz >= 1000 ? `${+(hz / 1000).toFixed(2)} kHz` : `${Math.round(hz)} Hz`);
+
+/* Give each filter a band that can take it. Shelves and cuts go first since
+ * few bands accept them; then peaks in frequency order, on fixed bands where
+ * possible. With more filters than bands the smallest gains are left out. */
+function fitEQFilters(filters, bands) {
+  const isCut = (f) => f.shape === "lowpass" || f.shape === "highpass";
+  const weight = (f) => (isCut(f) ? 1000 : Math.abs(f.gain));
+  const ranked = [...filters].sort((a, b) => weight(b) - weight(a));
+  const left = ranked.slice(bands.length).map((f) => ({ f, why: "no band left" }));
+  const keep = ranked.slice(0, bands.length);
+  const free = new Set(bands);
+  const placed = new Map();
+  const place = (f, order) => {
+    const band = order.find((b) => free.has(b)
+      && (b.shapes ? b.shapes.includes(f.shape) : f.shape === "peaking") && f.freq >= b.freq[0]);
+    if (!band) { left.push({ f, why: `no free band takes a ${EQ_SHAPE_NAMES[f.shape]} at ${eqHz(f.freq)}` }); return; }
+    free.delete(band);
+    placed.set(band, f);
+  };
+  for (const f of keep.filter((x) => x.shape !== "peaking")) {
+    place(f, f.shape === "lowshelf" || f.shape === "highpass" ? bands : [...bands].reverse());
+  }
+  const peaks = [...bands.filter((b) => !b.shapes), ...bands.filter((b) => b.shapes)];
+  for (const f of keep.filter((x) => x.shape === "peaking").sort((a, b) => a.freq - b.freq)) place(f, peaks);
+
+  const limited = [];
+  const values = bands.map((band) => {
+    const f = placed.get(band);
+    // An unused band is made flat, or the old curve would stay under the new.
+    if (!f) return { band, gain: 0, type: band.shapes ? 0 : null };
+    const fit = (name, [lo, hi, step]) => {
+      const v = clamp(f[name], lo, hi);
+      if (v !== f[name]) limited.push(`${eqHz(f.freq)}: ${name === "q" ? "Q" : name} ${+f[name].toFixed(2)} limited to ${v}`);
+      return +(Math.round(v / step) * step).toFixed(2);
+    };
+    return {
+      band, filter: f, type: band.shapes ? band.shapes.indexOf(f.shape) : null,
+      freq: fit("freq", band.freq), gain: fit("gain", band.gain), q: fit("q", band.q),
+    };
+  });
+  return { values, left, limited };
+}
+
+/* What an import writes to. `at` names the four controls of a band. */
+function roomEQTarget(prefix) {
+  const ch = state.channels.find((c) => c.type === "output" && `/output/${c.index}` === prefix);
+  const bands = tmixBands(prefix, 9, "roomeq").map((b) => ({
+    label: b.label, at: b.addresses, shapes: ctlHas(b.addresses.type) ? bandTypeTable(Number(b.label.slice(1))).shapes : null,
+    freq: [20, 20000, 1], gain: [-20, 20, 0.1], q: [0.4, 9.9, 0.1],
+  }));
+  return {
+    name: `Room EQ of ${ch ? ch.name : prefix}`, bands,
+    preamp: ctlHas(`${prefix}/gain`) ? { at: `${prefix}/gain`, range: [-24, 3] } : null,
+    read: (at) => ctlValue(at),
+    write: (writes) => request("/api/totalmix/controls", {
+      method: "POST", body: JSON.stringify({ writes: writes.map((w) => ({ address: w.at, value: w.value })) }),
+    }),
+  };
+}
+
+const ADI_BAND_SHAPES = {
+  1: ["peaking", "lowshelf", "highpass", "lowpass"],
+  5: ["peaking", "highshelf", "lowpass"],
+};
+
+function adiEQTarget(address) {
+  const params = state.adiModel?.params[String(address)] || [];
+  const section = state.adiModel?.sections.find((s) => s.address === address);
+  const bands = [1, 2, 3, 4, 5].map((n) => {
+    const at = {};
+    const range = {};
+    for (const m of params.filter((p) => p.band === n)) {
+      at[m.role] = m;
+      range[m.role] = [m.min, m.max, m.step];
+    }
+    return { label: `B${n}`, at, shapes: at.type ? ADI_BAND_SHAPES[n] : null, ...range };
+  }).filter((b) => b.at.gain);
+  return {
+    name: `ADI-2 ${section ? section.name : "EQ"}`, bands, preamp: null,
+    read: (meta) => displayValue(meta),
+    write: async (writes) => {
+      for (const { at, value } of writes) {
+        await request("/api/adi/value", {
+          method: "POST", body: JSON.stringify({ address: at.address, index: at.index, value }),
+        });
+      }
+    },
+  };
+}
+
+function eqImportWrites(target, plan, preamp) {
+  const writes = [];
+  for (const v of plan.values) {
+    if (v.type !== null) writes.push({ at: v.band.at.type, value: v.type });
+    if (v.filter) {
+      writes.push({ at: v.band.at.freq, value: v.freq }, { at: v.band.at.q, value: v.q });
+    }
+    writes.push({ at: v.band.at.gain, value: v.gain });
+  }
+  if (preamp !== null && target.preamp) {
+    writes.push({ at: target.preamp.at, value: clamp(preamp, ...target.preamp.range) });
+  }
+  return writes;
+}
+
+let eqImport = null; // { target, writes, undo }
+
+function openEQImport(target) {
+  const sheet = $("#eq-import");
+  if (!sheet || !target.bands.length) return;
+  eqImport = { target, writes: null, undo: null };
+  $("#eq-import-title").textContent = `Import into ${target.name}`;
+  $("#eq-import-undo").hidden = true;
+  previewEQImport();
+  if (sheet.open) sheet.close();
+  sheet.showModal();
+}
+
+function previewEQImport() {
+  const { target } = eqImport;
+  const parsed = parseEQFilters($("#eq-import-text").value);
+  const out = $("#eq-import-preview");
+  const apply = $("#eq-import-apply");
+  eqImport.writes = null;
+  apply.disabled = true;
+  if (!parsed.filters.length) {
+    out.innerHTML = `<p class="hint">${$("#eq-import-text").value.trim()
+      ? "No filters found. Each should be a line such as: Filter 1: ON PK Fc 63 Hz Gain -5.0 dB Q 4.0"
+      : `${target.bands.length} bands available.`}</p>`;
+    return;
+  }
+  const plan = fitEQFilters(parsed.filters, target.bands);
+  eqImport.writes = eqImportWrites(target, plan, parsed.preamp);
+  apply.disabled = !state.canWrite;
+  const rows = plan.values.map((v) => (v.filter
+    ? `<tr><th>${v.band.label}</th><td>${EQ_SHAPE_NAMES[v.filter.shape]}</td><td>${eqHz(v.freq)}</td>`
+      + `<td>${v.gain.toFixed(1)} dB</td><td>Q ${v.q.toFixed(1)}</td></tr>`
+    : `<tr class="is-flat"><th>${v.band.label}</th><td colspan="4">flat</td></tr>`)).join("");
+  const notes = [
+    ...plan.left.map(({ f, why }) => `Left out ${EQ_SHAPE_NAMES[f.shape]}, ${eqHz(f.freq)}, ${f.gain} dB: ${why}`),
+    ...plan.limited,
+    ...parsed.skipped.map((l) => `Not supported: ${l}`),
+  ];
+  if (parsed.preamp !== null) {
+    notes.push(target.preamp ? `Preamp ${parsed.preamp} dB goes to Volume cal.`
+      : `Preamp ${parsed.preamp} dB is not applied: this EQ has no gain of its own, so lower the volume to match`);
+  }
+  out.innerHTML = `<table>${rows}</table>`
+    + (notes.length ? `<ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : "");
+}
+
+async function writeEQImport(writes, done) {
+  const apply = $("#eq-import-apply");
+  apply.disabled = true;
+  try {
+    await eqImport.target.write(writes);
+    notify(done);
+    return true;
+  } catch (err) {
+    notify(`Import failed: ${err.message}`, "error");
+    return false;
+  } finally {
+    apply.disabled = false;
+  }
+}
+
+function wireEQImport() {
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-eqimport]");
+    if (!button) return;
+    const at = button.dataset.eqimport;
+    if (at !== "adi") openEQImport(roomEQTarget(at));
+    else if (eqAddress() !== null) openEQImport(adiEQTarget(eqAddress()));
+  });
+  $("#eq-import-text")?.addEventListener("input", previewEQImport);
+  $("#eq-import-file")?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    $("#eq-import-text").value = await file.text();
+    event.target.value = "";
+    previewEQImport();
+  });
+  $("#eq-import-apply")?.addEventListener("click", async () => {
+    if (!eqImport?.writes) return;
+    const { target, writes } = eqImport;
+    // Taken before writing and kept on failure: a half-written EQ is the one
+    // that most needs putting back.
+    eqImport.undo ||= writes.map(({ at }) => ({ at, value: target.read(at) }))
+      .filter((w) => w.value !== null && w.value !== undefined);
+    $("#eq-import-undo").hidden = false;
+    await writeEQImport(writes, `Filters written to ${target.name}`);
+  });
+  $("#eq-import-undo")?.addEventListener("click", async () => {
+    if (!eqImport?.undo) return;
+    if (await writeEQImport(eqImport.undo, `Put back ${eqImport.target.name}`)) {
+      eqImport.undo = null;
+      $("#eq-import-undo").hidden = true;
+    }
+  });
+}
+
 function sendLookup(destination) {
   const map = new Map();
   for (const send of state.sends || []) {
@@ -5988,6 +6194,7 @@ function applySubmixHighlight() {
 
   for (const [key, nodes] of stripNodes) {
     const isOutput = nodes.root.dataset.bus === "output";
+    if (nodes.send && !isOutput) nodes.send.dataset.none = active ? "" : "1";
     if (isOutput) {
       // An output is never "routed into the submix" - it *is* the submix, or
       // it is one of the others.
@@ -7246,7 +7453,8 @@ function lfeKeys() {
   return lfeKeyCache;
 }
 
-function resolveLevel(speaker, now, style) {
+function resolveLevel(speaker, now, asked) {
+  const style = levelFace(asked);
   const raw = speaker.db;
   const isLfe = !!speaker.lfe || lfeKeys().has(speaker.key);
   let db;
@@ -8423,6 +8631,11 @@ function dorroughValues(speaker, now) {
   const lo = dorroughLo();
   const avgDB = speaker.db;
   const avg = avgDB === -Infinity ? lo : avgDB;
+  const heldOver = (level) => (state.peakHold
+    ? deviceHold(speaker.key, level, speaker.lfe) ?? dorroughPeak(`dor:${speaker.key}`, level, now)
+    : null);
+  // One reading, so no dot: a peak at the bottom of the scale is not drawn.
+  if (dorroughIsLevel()) return { lo, avg, peak: lo, hold: heldOver(clamp(avg, lo, DORROUGH_HI)) };
   /* speaker.peak is the detector resolveLevel ran; speaker.raw is the bare
    * sample, kept as the fallback for a caller that hands this face a level
    * it resolved itself. */
@@ -8441,10 +8654,7 @@ function dorroughValues(speaker, now) {
   const peak = clamp(
     Math.max(src === undefined || src === null ? lo : src, avg),
     lo, DORROUGH_HI);
-  const hold = state.peakHold
-    ? deviceHold(speaker.key, peak, speaker.lfe) ?? dorroughPeak(`dor:${speaker.key}`, peak, now)
-    : null;
-  return { lo, avg, peak, hold };
+  return { lo, avg, peak, hold: heldOver(peak) };
 }
 
 /* Segments are drawn one fillRect at a time, and that is the fast way.
@@ -8587,7 +8797,8 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = t["--text-dim"];
-    const peakText = peak <= lo ? "--" : peak.toFixed(1);
+    const shown = dorroughIsLevel() ? avg : peak;
+    const peakText = shown <= lo ? "--" : shown.toFixed(1);
     // Under the bar, not the cell: at the 62px an upright cell is, the
     // cell's centre puts the number under the scale's bottom label.
     ctx.fillText(peakText, barX + barW / 2, y + h - 7);
@@ -8637,7 +8848,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
    * simply wrong - reported as "the meters are showing much higher dB
    * than actual". The two numbers are both right and they are not the
    * same quantity, so the one that is not dBFS says what it is. */
-  ctx.fillText(`avg ${avgText}  pk ${peakText} dBFS`, right, y + 12);
+  ctx.fillText(dorroughIsLevel() ? `${avgText} dBFS` : `avg ${avgText}  pk ${peakText} dBFS`, right, y + 12);
 
   // The LED row. One segment per dB keeps the scale honest and reads like
   // the hardware rather than like a smooth bar.
@@ -9696,6 +9907,7 @@ function notePerfFrame(now, paintMS) {
   if (now - perf.lastReportAt >= PERF_REPORT_MS) reportPerf(now);
 }
 
+let silentCheckedAt = 0;
 function frame(now) {
   if (state.view === "dash") {
     /* Gated like every other view. The dash had no gate at all, so a
@@ -9765,7 +9977,9 @@ function frame(now) {
     openTextWindow(now);
     if (state.view === "surround") {
       paintSurround(now);
-    } else if (state.view === "mixer") { paintStripMeters(now); state.dirty.strips = false; }
+    } else if (state.view === "mixer") {
+      if (now - silentCheckedAt >= 500) { silentCheckedAt = now; refreshSilent(); }
+      paintStripMeters(now); state.dirty.strips = false; }
     else if (state.view === "meters") { paintBridge(now); state.dirty.bridge = false; }
     else if (state.view === "overview") {
       paintMainOut(now);
@@ -10395,7 +10609,11 @@ function rigPortState(slug, port, device, madi) {
     }
     if (port.id === "out-trs-l" || port.id === "out-trs-r") {
       const trs = String(adiNamed("Rear TRS Source", 3)?.value ?? "");
-      if (!trs) return { state: "unknown" };
+      // Only the ADI-2/4 has the switch. On an ADI-2 Pro the TRS pair is
+      // always Line Out 1/2 (manual, 21.2), so no switch is an answer too.
+      const switchable = !state.adiModel
+        || (state.adiModel.params?.["3"] || []).some((m) => m.name === "Rear TRS Source");
+      if (!trs && switchable) return { state: "unknown" };
       if (trs.toLowerCase().startsWith("ph")) {
         const vol = adiNamed("Volume", 9);
         const bits = ["Phones 3/4, switched to the rear TRS jacks"];
@@ -10608,8 +10826,14 @@ function madiFacts(madi) {
       ["digital in", s8.digital_input],
       ["analog in", s8.analog_input],
       ["analog out", s8.analog_output],
-      ["limiter", s8.limiter],
-      ["level", `out ${s8.output_level} // ref ${s8.reference_level}`],
+      ["limiter", s8.limiter === "Off" ? "Off" : `${s8.limiter} // drive ${s8.limiter_drive}`],
+      ["level", s8.level_enabled
+        ? `out ${s8.output_level}${s8.output_dim ? ", dimmed" : ""} // stored ${s8.reference_level}`
+        : "global level off, fixed at 0 dB"],
+      ["trim", s8.trim_enabled ? "on" : "off"],
+      ["digital to digital", s8.digital_to_digital],
+      // Reported only while something is patched; see madi_8qs.go.
+      ...(s8.patch || []).map((p) => [`${p.output} out`, `from ${p.source}`]),
       ["delay comp", s8.delay_compensation ? "on" : "off"],
       ["auto device", s8.auto_device ? "on" : "off"],
       // Lock without sync is the state worth seeing: a signal is present and
@@ -11265,19 +11489,19 @@ const RIG_LEDS = {
     /* METER and REMOTE.
      *
      * Peak hold is in the dump - Off, Auto reset, Manual or Reset - so the
-     * PH block is read rather than left to the photograph. The GR AUTO
-     * lamp and the three REMOTE lamps are not: nothing in the parameter
+     * PH block is read rather than left to the photograph, and GR AUTO is
+     * Setup 4's display mode. The three REMOTE lamps are not: nothing in the parameter
      * dump says which remote source the unit is listening to, which is
      * awkward because that setting is the whole reason this unit answers
      * at all (it has to be OPTN alone). They are still drawn, knocked back
-     * and labelled "not reported", because the press photograph has GR
-     * AUTO and PH ON lit and leaving them uncovered would have the page
+     * and labelled "not reported", because the press photograph has
+     * some of them lit and leaving them uncovered would have the page
      * assert a setting nobody read. An unknown shown as unknown is the
      * only honest option. */
     const ph = s.peak_hold || "";
     led(0.3854, 0.4651, ph && ph !== "Off", "green", `peak hold: ${ph || "not reported"}`);
     led(0.3854, 0.5775, ph === "Auto reset", "green", "peak hold: auto reset");
-    led(0.3502, 0.4651, false, "green", "gain-reduction meter, auto: not reported");
+    led(0.3502, 0.4651, s.gr_auto === true, "green", `gain-reduction meter, auto: ${s.gr_auto ? "on" : "off"}`);
     led(0.4268, 0.4651, false, "green", "remote: MIDI: not reported");
     led(0.4271, 0.5775, false, "green", "remote: Option card: not reported");
 
@@ -12566,7 +12790,7 @@ function switchView(view) {
 }
 
 function wire() {
-  wireControlRoom();
+  wireEQImport();
   for (const tab of $$(".tab")) tab.addEventListener("click", () => switchView(tab.dataset.view));
 
   const rigConns = $("#rig-conns");
@@ -12708,7 +12932,15 @@ function wire() {
   const submixCopy = $("#submix-copy");
   if (submixCopy) submixCopy.addEventListener("click", () => { runSubmixCopy(); });
   $("#submix-undo")?.addEventListener("click", () => { undoSubmixCopy(); });
-  $("#hide-silent").addEventListener("change", (e) => { state.hideSilent = e.target.checked; buildStrips(); });
+  $("#hide-silent").addEventListener("change", (e) => { 
+    state.hideSilent = meterOpts.mixerHideSilent = e.target.checked;
+    saveMeterOpts();
+    heardAt.clear();
+    noteAudible();
+    audibleSig = "";
+    buildStrips();
+    applySubmixHighlight();
+  });
 
   /* One delegated listener for all three rows. The rows are rebuilt on every
    * filter change, so a listener on a row host would survive but one on a
@@ -12716,6 +12948,15 @@ function wire() {
   wireSettingsSync();
   const strips = $("#mix-rows");
   wireDragOnly(strips);
+  /* One position is 0.03 dB, so the arrow keys step half a dB instead. */
+  strips.addEventListener("keydown", (event) => {
+    const up = { ArrowUp: 0.5, ArrowRight: 0.5, ArrowDown: -0.5, ArrowLeft: -0.5 }[event.key];
+    const input = event.target.closest(".fader");
+    if (!up || !input) return;
+    event.preventDefault();
+    input.value = faderPos(clamp(faderDb(Number(input.value)) + up, MIN_DB, MAX_DB));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   /* The loopback chip writes a device address, and the strips host is
    * not a wireControlHost host - the FX rack, the rail, the device
    * detail and the channel editor are. So every click on it went
@@ -12749,7 +12990,8 @@ applyRowWidths();
     const key = root.dataset.key;
     const send = submixSendFor(state.channelsByKey.get(key));
     if (event.target.classList.contains("fader")) {
-      const db = Number(event.target.value);
+      const db = faderDb(Number(event.target.value));
+      event.target.setAttribute("aria-valuetext", `${formatDB(db)} dB`);
       $(".strip-readout", root).textContent = formatDB(db);
       if (send) {
         if (!send.missing) send.level = db;
@@ -12814,10 +13056,19 @@ applyRowWidths();
       // and sendControl calls it: every switch threw "redraw is not a
       // function" after the write had gone out.
       sendControl(toggle.dataset.toggle, next, updateStripValues);
+      // Phase is stored per side, and one button on the strip means both.
+      const half = toggle.dataset.toggle.match(/^\/(\w+)\/(\d+)\/phase$/);
+      if (half && ctlOn(`/${half[1]}/${half[2]}/stereo`)) {
+        sendControl(`/${half[1]}/${Number(half[2]) + 1}/phase`, next, false);
+      }
       return;
     }
+    const width = event.target.closest("button[data-strip-width]");
+    if (width) { toggleStripWidth(width.closest(".strip").dataset.key); return; }
     const button = event.target.closest("button[data-control]");
     if (!button) {
+      // Letting go of a fader or a knob is not a click on the strip.
+      if (event.target.closest(".fader, .strip-pan input, .knob input")) return;
       // Anywhere else on an output strip picks it as the submix. Clicking
       // the chosen one again clears the selection.
       const strip = event.target.closest(".strip");
@@ -12861,22 +13112,18 @@ applyRowWidths();
      *
      * An output keeps the channel path - it has no send to solo, and
      * its second button is CUE anyway. */
-    if (control === "solo" && ch && ch.type !== "output") {
-      const dest = state.submix ?? state.mainDestination;
-      if (dest !== null && dest !== undefined) {
-        const bus = ch.type === "playback" ? "pb" : "in";
-        const address = `/mix/${bus}/${ch.index}/${dest}/solo`;
-        const next = !ctlOn(address);
-        button.classList.toggle("is-on", next);
-        sendControl(address, next ? 1 : 0, updateStripValues);
-        return;
-      }
+    const send = control === "solo" && ch ? soloAddress(ch) : null;
+    if (send) {
+      sendControl(send, ctlOn(send) ? 0 : 1, updateStripValues);
+      return;
     }
     const current = ch ? Boolean(ch[control]) : button.classList.contains("is-on");
     const next = !current;
     if (ch) ch[control] = next;
-    button.classList.toggle("is-on", next);
-    if (control === "mute") root.classList.toggle("is-muted", next);
+    if (ch) {
+      const lit = setStripSwitch(button, ch, control);
+      if (control === "mute") root.classList.toggle("is-muted", lit);
+    }
     const mark = `${root.dataset.key}:${control}`;
     state.pending.set(mark, undefined);
     post(`/api/totalmix/channel/${id}/${control}`, { value: next }, control)
@@ -13022,6 +13269,8 @@ applyRowWidths();
     if (hc) hc.value = String(meterOpts.holdColour ?? "peak");
     const dg = $("#opt-dorrough-gap");
     if (dg) dg.value = String(meterOpts.dorroughGap ?? 2);
+    const dm = $("#opt-dorrough-mode");
+    if (dm) dm.value = dorroughIsLevel() ? "level" : "loudness";
     check("#opt-auto-scale", meterOpts.autoScale);
     check("#opt-peak-hold", state.peakHold);
     check("#opt-readout", meterOpts.readout);
@@ -13128,6 +13377,10 @@ applyRowWidths();
       applyMeterOpts({ rebuild: false });
       syncOptForm();
     });
+    bindSelect("#opt-dorrough-mode", (v) => {
+      meterOpts.dorroughMode = v === "level" ? "level" : "loudness";
+      applyMeterOpts({ rebuild: false });
+    });
     bindSelect("#opt-dorrough-gap", (v) => {
       meterOpts.dorroughGap = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(v) || 0));
       applyMeterOpts({ rebuild: false });
@@ -13228,7 +13481,7 @@ applyRowWidths();
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 2, holdSource: "device", holdColour: "peak", reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 2, dorroughMode: "loudness", holdSource: "device", holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,
@@ -13488,6 +13741,7 @@ async function loadADI() {
 async function boot() {
   // Before wire(), so the controls it binds start on the saved values.
   loadMeterOpts();
+  state.hideSilent = $("#hide-silent").checked = Boolean(meterOpts.mixerHideSilent);
   restoreSurroundPage();
   loadDash();
   buildBoardBar();

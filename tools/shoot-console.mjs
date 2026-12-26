@@ -226,8 +226,12 @@ async function main() {
 
   cdp.close();
   proc.kill();
-  await sleep(500);
-  try { rmSync(profile, { recursive: true, force: true }); } catch { /* Windows may still hold it */ }
+  // Windows holds the profile open for a moment after Chrome exits.
+  for (let i = 0; i < 12 && existsSync(profile); i++) {
+    await sleep(400);
+    try { rmSync(profile, { recursive: true, force: true }); } catch { /* try again */ }
+  }
+  if (existsSync(profile)) console.warn(`left a Chrome profile at ${profile}`);
   console.log(`\nwrote ${SHOTS.length} images to ${OUT}`);
 }
 

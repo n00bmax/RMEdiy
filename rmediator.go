@@ -68,7 +68,7 @@ func apiStatusPayload() map[string]interface{} {
 			"last_update":    lastStatusUpdate,
 			"last_change":    lastStatusChange,
 			"status_loaded":  statusLoaded(),
-			"parameter_sets": len(Parameters),
+			"parameter_sets": len(adiParameters()),
 			// The once-per-second status message. parseADIStatus has
 			// decoded it since it was written and nothing ever read the
 			// result, so the console had no way to know which output the
@@ -142,7 +142,7 @@ func APIADIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	setting := ps.ByName("setting")
 	if setting == "" || setting == "all" {
-		writeJSON(w, http.StatusOK, Parameters)
+		writeJSON(w, http.StatusOK, adiParameters())
 		return
 	}
 	address, err := strconv.Atoi(setting)
@@ -150,7 +150,7 @@ func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Para
 		writeAPIError(w, http.StatusBadRequest, "invalid parameter address")
 		return
 	}
-	writeJSON(w, http.StatusOK, Parameters[address])
+	writeJSON(w, http.StatusOK, adiParameters()[address])
 }
 
 // APIMIDIPorts lists the MIDI ports so the setup UI can offer real names
@@ -805,9 +805,9 @@ func RmediySet(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 		return
 	}
 	// safe map access
-	if optsMap, ok := Parameters[c]; ok {
+	if optsMap, ok := adiParameters()[c]; ok {
 		if opt, found := optsMap[p]; found {
-			if v < len(opt.Options) {
+			if v >= 0 && v < len(opt.Options) {
 				fmt.Fprintf(w, "Successfully sent %v request to device. Set to %v", opt.Name, opt.Options[v])
 			} else {
 				fmt.Fprintf(w, "Successfully sent %v request to device. Set to %v", opt.Name, v)
@@ -827,7 +827,7 @@ func RmediySettings(w http.ResponseWriter, r *http.Request, ps httprouter.Params
 	jData := []byte{}
 	var err error
 	if setting == "all" {
-		jData, err = json.Marshal(Parameters)
+		jData, err = json.Marshal(adiParameters())
 		if err != nil {
 			klog.Error(err)
 			http.Error(w, "failed to encode settings", http.StatusInternalServerError)

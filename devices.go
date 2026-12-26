@@ -174,7 +174,7 @@ func adiEntry() DeviceEntry {
 	entry.Online = statusLoaded()
 	if entry.Online {
 		entry.Status = "sync"
-		entry.Detail = fmt.Sprintf("%d parameter sets", len(Parameters))
+		entry.Detail = fmt.Sprintf("%d parameter sets", len(adiParameters()))
 	} else {
 		entry.Status = "wait"
 		entry.Detail = "no status received yet"

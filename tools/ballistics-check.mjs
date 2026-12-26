@@ -11,7 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { makeStyle } from "./lib/sandbox.mjs";
+import { makeStyle, makeElement } from "./lib/sandbox.mjs";
 
 const TARGET_MS = 453;   // measured from TotalMix's own meters
 const MAX_MS = 900;      // twice the target is already visibly behind
@@ -37,14 +37,7 @@ ctx.window = ctx;
 ctx.globalThis = ctx;
 // app.js boots itself at the end of the file, so the stubs have to be
 // complete enough for wire() to run rather than just for the maths.
-const stubNode = () => ({
-  addEventListener: () => {}, removeEventListener: () => {},
-  classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
-  dataset: {}, style: makeStyle(), value: "", checked: false, textContent: "", innerHTML: "",
-  hidden: false, querySelector: () => stubNode(), querySelectorAll: () => [],
-  appendChild: () => {}, getContext: () => null, getBoundingClientRect: () => ({ width: 0, height: 0, left: 0, top: 0 }),
-  parentElement: null, previousElementSibling: null, nextElementSibling: null,
-});
+const stubNode = () => makeElement();
 ctx.document = {
   documentElement: { dataset: {}, style: makeStyle() },
   querySelector: () => stubNode(),

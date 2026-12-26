@@ -92,9 +92,29 @@ whoever builds it are in §8.
 
 ## 3. Protocol research
 
-RME has not published a complete Global OSC table. What follows was gathered from
-RME's documentation, their forum and the better third-party implementations, and
-the parts marked *inferred* should be confirmed with an OSC monitor.
+**RME publish a Global OSC table, and it is the first thing to read.** It is an
+.ods inside [globalosc_protocol_b2.zip](https://www.rme-audio.de/downloads/globalosc_protocol_b2.zip),
+linked from [forum thread 43485](https://forum.rme-audio.de/viewtopic.php?id=43485).
+Much of this section was written before it was found, from the forum, third-party
+code and the wire, and the table has since corrected several entries. What it adds:
+
+- `/sendall 1` makes TotalMix send every parameter. RMEdiy sends it at start-up,
+  after a reconnect and after anything that changes the desk without feedback,
+  such as a snapshot. `/sendsettings`, `/sendchan/{bus}/{n}`, `/sendsubmix/{n}`
+  and `/sendstate` are smaller versions. No query exists for a single value.
+- An index counts entries in TotalMix's own list box from 0, and the list
+  depends on the socket and the device. Reference levels were wrong for this
+  reason: the same number is Lo Gain on one socket and +4 dBu on another.
+- Channels count from 0; snapshots, presets and groups from 1.
+- `/snapshot/load/N` reads back 0 off, 2 active, 3 changed since. `/snapshot/save`,
+  `/layout/load/N`, `/undo`, `/redo` and `/controlroom/recall` are commands.
+- `phase`, `gain`, `delay` and the Room EQ bands have separate left and right
+  values. The right one is at the channel number plus one.
+- An output's `gain` is Room EQ's Volume Cal. `color` is send only.
+- The fader curve is a sheet of its own, and `faderPos`/`faderDb` implement it.
+
+It does not say everything. It marks `/mutegroup/N` as receive only, and a live
+desk sends it. Check the wire too.
 
 ### TotalMix FX OSC: two dialects
 
@@ -142,8 +162,7 @@ Two settings change the wire format:
 Channel indices are zero based; `channel_base` exists because some reports show
 one-based numbering.
 
-Because RME have published no complete table, RMEdiy does not hard code a
-subset. Every inbound address is mirrored into a control map, served by
+RMEdiy does not hard code a subset. Every inbound address is mirrored into a control map, served by
 `/api/totalmix/controls` and writable through `/api/totalmix/control`, and the
 diagnostics ring at `/api/totalmix/osc/log` tags each message with what RMEdiy
 made of it. Anything tagged `unmatched` is an address this build ignores.
@@ -197,11 +216,23 @@ the reason the console could only show raw integers:
 | Parameter | Wire | Display |
 | --- | --- | --- |
 | Volume | −1145…60 | ÷10 dB, 0.5 steps |
-| EQ band gain | −120…120 | ÷10 dB |
+| EQ band gain, B/T gain | −24…24 | ÷2 dB |
 | EQ band Q | 5…99 | ÷10 |
 | EQ band freq | Hz, ×10 flag above 2047 | Hz |
 | Width, Balance | −100…100 | ÷100 |
-| Loudness bass/treble | 10…100 | ÷10 dB |
+| Loudness, Low Vol Ref, trims | varies | ÷2 dB |
+
+**A value is a count of its increment.** The table's own example is "-1.5dB Gain
+EQ gives send value -3", so every 0.5 dB parameter has a scale of 2. Volume is
+the exception and is sent in tenths. The 0.5 dB parameters were treated as tenths
+for a long time: they read at a fifth of the real figure, and a write of +2 dB sent
++10 dB. Nothing looked broken, because a small wrong number is still a plausible
+one. `TestRMEsExampleDumpReadsInRange` now decodes the example dump from RME's
+table and checks every value against its documented range.
+
+**The models do not share one parameter list.** Reference levels, filters, remote
+keys and digital outputs differ between the DAC, the Pro and the 2/4 Pro SE.
+`resolveParam` picks the right list for the connected unit and drops what it lacks.
 
 `adi_params.go` holds this table, along with the parameter set for address 0
 (Input) which had no definitions at all before.
@@ -560,6 +591,7 @@ node tools/scope-check.mjs        # the surround outline does not knot
 node tools/soak-check.mjs         # 4000 frames, nothing accumulates
 node tools/mixer-check.mjs        # the submix highlight means something
 node tools/mixer-controls-check.mjs  # the faders and buttons do something, both ways
+node tools/eq-import-check.mjs    # imported filters land on bands that can hold them
 node tools/rig-check.mjs          # every socket mark is backed by a reading
 powershell -File tools/install.ps1  # install or update as a logon app
 ./tools/export-signalrgb.sh         # regenerate the standalone plugin repo
@@ -1614,8 +1646,8 @@ bytes>` and `Sec-WebSocket-Version: 13`; the server never masks, so frames are
    interface; cheap unbranded cables drop SysEx and running-status bytes.
    Unverified: whether the unit treats a sleeping USB host as "offline" and so
    re-enables stand-alone MIDI.
-2. **Confirm the inferred Global OSC addresses** — pan scaling especially — with
-   Protokol or TMKeyControl's OSC monitor, and fix `totalmix.go` if they differ.
+2. ~~Confirm the inferred Global OSC addresses.~~ Done against RME's table. Not
+   used yet: `loadpreset`, `/layout/load`, `/showwindow`.
 3. **Channel names from TotalMix.** Channels are currently named "Input 3" and so
    on. If TotalMix reports the user's own names, use them.
 4. **Snapshot and workspace control**, plus the `/controlroom` extras (dim, mono,
@@ -1625,8 +1657,7 @@ bytes>` and `Sec-WebSocket-Version: 13`; the server never masks, so frames are
    host rather than leaving it to a Home Assistant automation.
 6. **`/api/config` validation.** A `PUT` currently trusts the body; a bad channel
    count or port is only caught at the next start.
-7. **Low Vol Ref** reads back outside its documented −90…−20 dB range, so its
-   scale may not be ÷10 like its neighbours. Check against the device display.
+7. ~~Low Vol Ref reads outside its range.~~ Fixed: 0.5 dB parameters are ÷2.
 8. **Classic-mode meter curve.** Classic level messages are normalised 0…1 and
    are converted with the fader taper, which is inferred rather than documented.
    Global OSC sends real dB, so this only affects TotalMix 1.96–2.0.
@@ -1819,6 +1850,25 @@ The ADI-6432 has no block. It is a 64 channel converter that fills the
 stream rather than taking a slice of it, and it does not answer 11h at all -
 checked on the live rig, where the request draws no reply, so it has no
 level metering to read.
+
+**The ADI-8 QS and ADI-6432 decoders were checked against every row of
+their tables** (chapters 19.3 and 17.4). The 6432 was right. The QS
+dropped Setup 4, Setup 5 and the patch sources: limiter drive, dim,
+direct level, whether trim and global level are in use at all, the GR
+AUTO lamp, and the digital patch mode. The last has a trap. The dump
+does not say whether the mode is on, and every source reads 0 both when
+it is off and when everything is fed from MADI 1-8, so a patch is only
+reported once something in it is not 0. The position of Setup 5's flag
+did not survive the PDF's text extraction; the byte holds nothing else,
+so any set bit counts.
+
+**Importing EQ filters** (`parseEQFilters`, `fitEQFilters`) reads REW,
+Equalizer APO and AutoEq text for both EQs. The hardware has nine or five
+bands and only the outer ones can be shelves, so a file often does not
+fit: what is left out or limited is listed before anything is written,
+unused bands are made flat, and Undo writes back what was replaced. REW
+uses the system locale, so a comma is a decimal point unless it groups
+thousands, which only a frequency can reach.
 
 **A socket's outline is read out of the photograph, never measured by
 eye.** The Rig page marks each connector on a picture of the real panel,
@@ -2074,7 +2124,7 @@ became 12 instead of 60 — so every ADI-2 write from Home Assistant was off.
 `parameters.py` now parses `/api/adi/model` and writes through `/api/adi/value`
 in display units, which puts the scaling in exactly one place. Verified against
 the live device: Line Out volume raw −145 reads −14.5 dB, EQ gain raw 14 reads
-1.4 dB, Q raw 10 reads 1.0.
+7 dB (÷2, see §3), Q raw 10 reads 1.0.
 
 318 parameters are modelled; 36 are enabled by default. Enabling all of them
 would bury everything else, so only the monitoring groups start on and the rest
@@ -2269,9 +2319,10 @@ gives exactly one group with fourteen members, which is what is set.
 Two things to know about the field. It is published on outputs only -
 a 24,168-address mirror has no `/input/N/groupflags` and no
 `/playback/N/groupflags` - so a group on a source channel cannot be
-seen from here. And `/fadergroup/1..4`, `/mutegroup/1..4` and
-`/sologroup/1..4` are the *enable* switches, not membership; on this
-desk `/fadergroup/1` is 1 and the other eleven are 0.
+seen from here. The sources' membership is per submix, in
+`/mix/{in,pb}/{src}/{dst}/groupflags`. And `/fadergroup/1..4`,
+`/mutegroup/1..4` and `/sologroup/1..4` are the groups' switches, not
+membership.
 
 **TotalMix does publish a stereo flag, and two earlier notes in this
 file said it does not.** `/input/N/stereo`, `/playback/N/stereo` and
@@ -2447,33 +2498,23 @@ and two call sites passed `false`, so the write went out, the mirror
 updated, and the handler died before repainting - the control sprang
 back and the page looked like it had ignored the click.
 
-**The three group kinds do not behave alike, and two wrong versions
-here came from treating them as one.** Checked against the desk with
-both screens up:
+**A group is a switch, and pressing it does not touch its members.**
+Recorded with TotalMix's own buttons: pressing M1 on the desk sends
+`/mutegroup/1 1`, releasing it sends 0, and no member's mute address
+moves. Fader groups send theirs the same way; solo groups are assumed to,
+and RME's table puts their membership bits at 6-9 where this code reads
+7-10, so check both the first time a solo group is used. So a rail slot is a
+plain toggle on that address, and a strip is muted when its own mute is
+on *or* a mute group it belongs to is on. `setStripSwitch` is the one
+function that draws M and S, from both; held by a group, the button is
+lit in that group's colour.
 
-`/fadergroup/N` is an **arm**, and it reads back. With it on, moving
-any member's fader moves the whole group; with it off the same fader
-moves its own channel only. That is a real second state, so a member's
-fader *line* carries the group colour and the line lights when the
-group is armed.
-
-`/mutegroup/N` and `/sologroup/N` are **not** arms. Pressing one mutes
-or solos the group's members, and pressing M on one output mutes only
-that output - but what reads back is whether the group *has members*.
-`/mutegroup/2` reads 1 on a desk where the button is plainly off, and
-mute groups 1 and 2 read 1 while the empty 3 and 4 read 0, which is
-membership exactly, twelve addresses for twelve. So those slots show a
-member count and the group's colour and never a pressed look, and
-`updateRackAndRail` skips them rather than writing the raw value back
-a frame later.
-
-Nothing on a strip is drawn from a mute group. A strip's mute is its
-own mute address. A version here inferred it from the group and put
-Subwoofer and MADI 4 - mute group 2's members - on screen as muted
-while no output's mute address was set and TotalMix showed them
-playing. A page claiming a channel is muted when it is not is worse
-than one that says nothing, because it is the state you act on without
-listening first.
+This file used to say the opposite, that `/mutegroup/N` reported
+whether the group had members. That came from one moment when groups 1
+and 2 read 1 and happened to be the two with members. The mirror was
+stale. The console then muted the members itself and lit the button
+from them, so it never matched the desk from either side. One snapshot
+cannot tell a state from a coincidence: change it and watch the wire.
 
 **The group mark is the fader's own line, not a box round it.** A box
 is a second rectangle beside the strip's existing recess, cap and
@@ -2481,12 +2522,6 @@ meter, and at 88px that is one outline too many - it reads as a
 selection marquee round the control rather than as a property of it.
 The track is the thing being ganged, so the track is what is coloured,
 tinted for a member and lit for an armed one.
-
-**Mixer layouts and snapshot store are not reachable.** Enumerating the
-mirror finds no layout address of any kind - no `/layout`, no
-`/workspace`, no `/preset` - and `/snapshot/load/1..8` with no matching
-store. Both are in TotalMix's own right-hand pane and neither can be
-driven from here, so neither is built.
 
 **An output has CUE, not solo, and there is no channel solo address at
 all.** The mirror carries no `/output/N/solo` and no `/input/N/solo` -
@@ -2497,17 +2532,6 @@ same reason. Cue is exclusive and lives in one address,
 the same index space as `mainout` and `phones1` - verified by writing
 it: clicking an output set it to 2 and lit exactly one button,
 clicking again cleared it to -1.
-
-**A mute group button writes its members, because there is nothing
-else to write.** `/mutegroup/N` reports membership, not a pressed
-state, so pressing the address would set a value TotalMix does not
-read back and the button would sit lit over channels that were still
-playing. `pressChannelGroup` sets every member's own mute instead:
-that is what the group does on the desk, it lights each member's M,
-and it lights the group button, which is drawn from the members rather
-than from the group address. Verified against the hardware - pressing
-mute group 1 put `/output/{2,4,32,34}/mute` to 1 on the wire and
-pressing again cleared all four.
 
 **The surround scope holds its own peaks, and does not take the
 device's.** Everywhere else `deviceHold` is right: TotalMix's second

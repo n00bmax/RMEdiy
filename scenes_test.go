@@ -95,7 +95,8 @@ func TestRecallWritesTheDifferenceAndCanBeUndone(t *testing.T) {
 	}
 
 	// After a TotalMix snapshot the mirror cannot be trusted to say what differs.
-	set("/snapshot/load/2", 1)
+	set("/snapshot/load/2", 0)
+	set("/snapshot/load/2", 2)
 	if n := call(APISceneRecall, saved["id"].(string), "")["applied"]; n != float64(3) {
 		t.Errorf("after a snapshot recall wrote %v values, want all 3", n)
 	}

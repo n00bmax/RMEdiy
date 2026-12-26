@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -142,6 +143,11 @@ type TotalMixService struct {
 	// snapshotLoaded is set once a TotalMix snapshot has been loaded. That
 	// changes the desk with no feedback, so the mirror may be wrong after it.
 	snapshotLoaded atomic.Bool
+	// refreshPending folds refresh requests made close together into one.
+	refreshPending atomic.Bool
+	// refreshAnswered is set once TotalMix has replied to /sendall, which only
+	// versions with the FX 2.1 command set do.
+	refreshAnswered atomic.Bool
 
 	// controls mirrors every address TotalMix has reported, with its latest
 	// value. RME have not published a full Global OSC table, so rather than
@@ -418,6 +424,10 @@ func (s *TotalMixService) Start() error {
 		klog.Warningf("TotalMix OSC listener disabled, state will not update: %v", err)
 	} else {
 		s.listener = listener
+		// A refresh arrives as one burst; the default buffer drops part of it.
+		if err := listener.SetReadBuffer(4 << 20); err != nil {
+			klog.Warningf("could not enlarge the OSC receive buffer: %v", err)
+		}
 		go s.listen()
 	}
 	s.startHoldFeed()
@@ -579,6 +589,7 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		// something else, which is the peak-versus-RMS confusion all over.
 		"meter_source": source,
 		"hold_feed":    s.holdStatus(),
+		"full_refresh": s.refreshAnswered.Load(),
 		"online":       online,
 		"device":       device,
 		"master":       master,
@@ -906,15 +917,62 @@ func (s *TotalMixService) selectClassicSlot(ch TotalMixChannel) (int, error) {
 }
 
 // noteSnapshot is called for messages in both directions, since a snapshot can
-// be loaded from TotalMix or from here.
-func (s *TotalMixService) noteSnapshot(address string, args []interface{}) {
-	if !strings.HasPrefix(address, "/snapshot/load/") {
+// be loaded from TotalMix or from here. previous is what the mirror held.
+//
+// TotalMix reports a slot as 0 off, 2 active or 3 active and changed since. A
+// refresh repeats those values, so only a change to active counts as a load;
+// otherwise every refresh would ask for another one.
+func (s *TotalMixService) noteSnapshot(address string, args []interface{}, previous *TotalMixControl) {
+	if !strings.HasPrefix(address, "/snapshot/load/") || previous == nil {
 		return
 	}
-	if v, ok := firstOSCFloat(args); ok && v > 0.5 {
+	now, ok := firstOSCFloat(args)
+	before, had := firstOSCFloat(previous.Args)
+	if ok && had && now == 2 && before != 2 {
 		s.snapshotLoaded.Store(true)
+		s.RequestRefresh("a snapshot was loaded")
 	}
 }
+
+// changesDesk reports whether a command changes values without TotalMix
+// sending what they became.
+func changesDesk(address string) bool {
+	return address == "/undo" || address == "/redo" || address == "/controlroom/recall" ||
+		strings.HasPrefix(address, "/snapshot/") || strings.HasPrefix(address, "/layout/load/") ||
+		strings.HasSuffix(address, "/loadpreset")
+}
+
+// RequestRefresh asks TotalMix to send everything it has. RME added /sendall in
+// TotalMix FX 2.1 beta; an older version ignores it. Requests close together
+// become one, because the answer is about 17,000 messages.
+func (s *TotalMixService) RequestRefresh(reason string) {
+	if s.cfg.Mode != TotalMixModeGlobal || !s.refreshPending.CompareAndSwap(false, true) {
+		return
+	}
+	time.AfterFunc(refreshDelay, func() {
+		s.refreshPending.Store(false)
+		before := s.messages.Load()
+		if err := s.Send("/sendall", float32(1)); err != nil {
+			klog.Warningf("TotalMix refresh (%s) failed: %v", reason, err)
+			return
+		}
+		klog.Infof("TotalMix refresh requested: %s", reason)
+		time.AfterFunc(refreshSettle, func() {
+			// Only an answer makes the mirror trustworthy again.
+			if s.messages.Load()-before > 1000 {
+				s.snapshotLoaded.Store(false)
+				if !s.refreshAnswered.Swap(true) {
+					hub.Invalidate(topicStatus)
+				}
+			}
+		})
+	})
+}
+
+const (
+	refreshDelay  = 700 * time.Millisecond
+	refreshSettle = 4 * time.Second
+)
 
 // Send writes one OSC message to TotalMix. Sending an address with no
 // arguments is refused on purpose: TotalMix treats a bare address as "set this
@@ -927,7 +985,6 @@ func (s *TotalMixService) Send(address string, args ...interface{}) error {
 	if s.conn == nil {
 		return fmt.Errorf("totalmix OSC connection is not open")
 	}
-	s.noteSnapshot(address, args)
 	if len(args) == 0 {
 		return fmt.Errorf("refusing to send %q with no arguments: TotalMix reads a bare address as a write of 1.0, not a query", address)
 	}
@@ -937,6 +994,13 @@ func (s *TotalMixService) Send(address string, args ...interface{}) error {
 	}
 	if _, err = s.conn.Write(packet); err != nil {
 		return err
+	}
+	if changesDesk(address) {
+		if strings.HasPrefix(address, "/snapshot/load/") {
+			s.snapshotLoaded.Store(true)
+		}
+		s.RequestRefresh(address)
+		return nil
 	}
 	s.reflectWrite(address, args)
 	return nil
@@ -1016,6 +1080,7 @@ func (s *TotalMixService) listen() {
 			s.mu.Unlock()
 			klog.Infof("TotalMix %s is responding", s.cfg.Name)
 			hub.Invalidate(topicStatus)
+			s.RequestRefresh("the link came up")
 		} else {
 			s.mu.Unlock()
 		}
@@ -1079,13 +1144,17 @@ func (s *TotalMixService) rememberControl(address string, args []interface{}, ma
 		}
 		return
 	}
-	s.noteSnapshot(address, args)
+	previous := s.controls[address]
+	s.noteSnapshot(address, args, previous)
 	s.controls[address] = &TotalMixControl{
 		Address: address, Value: value, Type: kind,
 		Args: args, Updated: time.Now(), Matched: matched,
 	}
 	s.mu.Unlock()
-	hub.InvalidateKey(topicControls, address)
+	// A refresh repeats thousands of values the clients already have.
+	if previous == nil || previous.Type != kind || !reflect.DeepEqual(previous.Args, args) {
+		hub.InvalidateKey(topicControls, address)
+	}
 }
 
 // Controls returns the mirrored address space, optionally filtered by prefix.

@@ -33,7 +33,7 @@ func PrepareEQLayout(app *tview.Application, channel int) *tview.Flex {
 				app.QueueUpdate(func() {
 					givenNumbers := []float64{10, 20, 30, 40, 50}
 
-					scaleFactors := []float64{float64(mapRange(float64(val), -12, 12, 0, 10)), mapRange(float64(status[channel][7]), -12, 12, 0, 10), mapRange(float64(status[channel][10]), -12, 12, 0, 10), mapRange(float64(status[channel][13]), -12, 12, 0, 10), mapRange(float64(status[channel][17]), -12, 12, 0, 10)} // Adjust these scale values as needed
+					scaleFactors := []float64{float64(mapRange(float64(val), -24, 24, 0, 10)), mapRange(float64(status[channel][7]), -24, 24, 0, 10), mapRange(float64(status[channel][10]), -24, 24, 0, 10), mapRange(float64(status[channel][13]), -24, 24, 0, 10), mapRange(float64(status[channel][17]), -24, 24, 0, 10)} // Adjust these scale values as needed
 
 					_, yValues := generateContinuousCurve(givenNumbers, scaleFactors)
 

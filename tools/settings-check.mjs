@@ -32,7 +32,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "dashSurroundCfg", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame",
-  "deviceHold", "handleFrame", "dorroughGap"];
+  "deviceHold", "handleFrame", "dorroughGap", "resolveLevel", "dorroughValues", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -101,6 +101,7 @@ const CASES = [
   ["opt-paint-fps", "change", "30", () => app.meterOpts.paintFps === 30],
   ["opt-delay-digital", "change", "30", () => app.meterOpts.delayDigital === 30],
   ["opt-dorrough-gap", "change", "5", () => app.meterOpts.dorroughGap === 5],
+  ["opt-dorrough-mode", "change", "level", () => app.meterOpts.dorroughMode === "level"],
   ["opt-hold-source", "change", "local", () => app.meterOpts.holdSource === "local"],
   ["opt-delay-analogue", "change", "150", () => app.meterOpts.delayAnalogue === 150],
   ["opt-delay-dorrough", "change", "0", () => app.meterOpts.delayDorrough === 0],
@@ -709,6 +710,23 @@ if (fire("opt-reset", "click")) {
   if (deviceHold("out/0", -20) !== undefined) fail("deviceHold: an empty holds frame (slot off) must fall back");
   meterOpts.holdSource = savedSource; meterOpts.lfeTrim = savedTrim;
   sandbox.performance.now = realNow;
+}
+
+/* In level mode the Dorrough face draws the digital meter's own reading. */
+{
+  const { meterOpts, resolveLevel, dorroughValues, delayFor } = app;
+  const kept = meterOpts.dorroughMode;
+  const read = (key, style) => resolveLevel({ key, db: -12, label: key }, 5000, style);
+  meterOpts.dorroughMode = "level";
+  read("dm/a", "digital"); read("dm/b", "dorrough");
+  const digital = read("dm/a", "digital"), level = read("dm/b", "dorrough");
+  if (level.db !== digital.db || level.peak !== undefined) fail(`level mode reads ${level.db}, the digital meter ${digital.db}`);
+  if (delayFor("dorrough") !== delayFor("digital")) fail("level mode kept the Dorrough's own smoothing delay");
+  const drawn = dorroughValues(level, 5000);
+  if (drawn.avg !== digital.db || drawn.peak > drawn.lo) fail("level mode still draws a floating peak dot");
+  meterOpts.dorroughMode = "loudness";
+  if (read("dm/c", "dorrough").peak === undefined) fail("the average and peak mode lost its peak");
+  meterOpts.dorroughMode = kept;
 }
 
 /* The Dorrough gap: unlit segments under the dot and the held mark. Wider
