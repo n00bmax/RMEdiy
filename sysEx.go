@@ -96,6 +96,9 @@ func sysExHandlerBody(msg midi.Message, timestampms int32) {
 	switch {
 
 	case msg.GetSysEx(&bt):
+		if len(bt) < 5 || !bytes.Equal(bt[:3], SysExHeader) {
+			return // not from an RME device, and a panic here ends the process
+		}
 		switch msgByte := bytes.Clone(bt); int(msgByte[4]) {
 		case 1:
 			markStatusUpdate()

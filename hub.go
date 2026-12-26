@@ -147,7 +147,9 @@ var hubUpgrader = websocket.Upgrader{
 	// Assistant and other local clients connect cross-origin. This server is
 	// meant for a trusted LAN and write operations are gated on the API key,
 	// so any origin may read the stream.
-	CheckOrigin: func(r *http.Request) bool { return true },
+	CheckOrigin: func(r *http.Request) bool {
+		return !currentConfig().Auth.RequireAuthForReads || sameOrigin(r)
+	},
 }
 
 const (

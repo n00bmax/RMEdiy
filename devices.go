@@ -65,6 +65,7 @@ func startTotalMixServices() {
 }
 
 func stopTotalMixServices() {
+	PersistNow() // the save on stopping runs in the background, too late here
 	totalMixesMu.RLock()
 	defer totalMixesMu.RUnlock()
 	for _, service := range totalMixes {

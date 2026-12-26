@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 
 	"github.com/julienschmidt/httprouter"
 	"os"
@@ -90,6 +91,10 @@ type AuthConfig struct {
 	// port from one of these addresses can change the devices - so it is
 	// empty by default and logged loudly when set.
 	TrustedNetworks []string `yaml:"trusted_networks" json:"trusted_networks"`
+
+	// TrustedHosts are extra names this server is opened by, for a client on a
+	// trusted network. See ownHostName.
+	TrustedHosts []string `yaml:"trusted_hosts,omitempty" json:"trusted_hosts,omitempty"`
 
 	// FrameAncestors are the origins allowed to put the console in an
 	// iframe, as a CSP frame-ancestors list - "https://ha.example.net", or
@@ -318,7 +323,7 @@ func identify(r *http.Request) Identity {
 
 	// A trusted source address is admin outright. Checked after the API key so
 	// an explicit credential still names the caller in the logs.
-	if trustedNetwork(r.RemoteAddr) {
+	if trustedNetwork(r.RemoteAddr) && ownHostName(r.Host) {
 		return Identity{Authenticated: true, User: "local", Role: RoleAdmin, Via: "trusted-network"}
 	}
 
@@ -391,6 +396,42 @@ func trustedProxy(remoteAddr string) bool {
 // unauthenticated write access.
 func trustedNetwork(remoteAddr string) bool {
 	return ipInList(remoteAddr, currentConfig().Auth.TrustedNetworks)
+}
+
+// privateNames are endings a public DNS server cannot answer for.
+var privateNames = []string{".localhost", ".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa", ".ts.net"}
+
+// ownHostName says whether a request was addressed to this server by a name
+// that can only mean this server.
+//
+// A trusted address needs no login, and the browser on a trusted machine will
+// open any website. A site can point its own domain at 127.0.0.1 and then
+// read and write here as a page of the same origin (DNS rebinding). The one
+// thing it cannot hide is that the browser still asks for its domain.
+func ownHostName(host string) bool {
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	host = strings.ToLower(strings.Trim(strings.TrimSuffix(host, "."), "[]"))
+	if host == "" || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
+		return true
+	}
+	for _, ending := range privateNames {
+		if strings.HasSuffix(host, ending) {
+			return true
+		}
+	}
+	cfg := currentConfig().Auth
+	for _, name := range cfg.TrustedHosts {
+		if strings.EqualFold(name, host) {
+			return true
+		}
+	}
+	if u, err := url.Parse(cfg.OIDC.RedirectURL); err == nil && u.Hostname() != "" && strings.EqualFold(u.Hostname(), host) {
+		return true
+	}
+	klog.V(1).Infof("trusted_networks not applied to a request for %q; add it to auth.trusted_hosts if that is this server", host)
+	return false
 }
 
 func ipInList(remoteAddr string, list []string) bool {

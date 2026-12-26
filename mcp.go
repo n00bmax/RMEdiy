@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -919,7 +918,9 @@ func adiTools() []mcpTool {
 				if err != nil {
 					return nil, err
 				}
-				SendCommand(p.Address, p.Index, p.Raw(value))
+				if err := SendCommand(p.Address, p.Index, p.Raw(value)); err != nil {
+					return nil, err
+				}
 				return fmt.Sprintf("%s: %s, was %s.", what, adiReads(p, p.Raw(value)), adiReads(p, raw)), nil
 			}
 			return nil, fmt.Errorf("%s has no setting called %q. adi_settings has the names", a.text("section"), a.text("setting"))
@@ -992,11 +993,9 @@ func APIMCP(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	// A web page the user happens to visit can post to localhost. The spec
 	// asks for this check by name.
-	if origin := r.Header.Get("Origin"); origin != "" {
-		if u, err := url.Parse(origin); err != nil || u.Host != r.Host {
-			writeAPIError(w, http.StatusForbidden, "requests from another web page are refused")
-			return
-		}
+	if !sameOrigin(r) {
+		writeAPIError(w, http.StatusForbidden, "requests from another web page are refused")
+		return
 	}
 	var m mcpMessage
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&m); err != nil {

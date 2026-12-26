@@ -431,7 +431,7 @@ func SetCurrentStatusMap(vals map[int]map[int]int) {
 		StatusBroker.Publish(statusSnapshot())
 	}
 }
-func SendCommand(channel, parameterIndex, parameterValue int) {
+func SendCommand(channel, parameterIndex, parameterValue int) error {
 	var mess = []byte{}
 	if channel == 12 {
 		klog.V(3).Infoln(channel, parameterIndex)
@@ -449,8 +449,10 @@ func SendCommand(channel, parameterIndex, parameterValue int) {
 			mess = append(mess, generateChannelCommand(channel, parameterIndex, parameterValue)...)
 		}
 	} else {
-		klog.Infof("invalid parameter channel address: %d", channel)
-		return
+		return fmt.Errorf("the ADI-2 has no address %d", channel)
+	}
+	if len(mess) != len(rmeSysExCommandBase)+3 {
+		return fmt.Errorf("%d is out of range for ADI-2 parameter %d.%d", parameterValue, channel, parameterIndex)
 	}
 	mess = append(mess, SysExClose...)
 
@@ -461,7 +463,7 @@ func SendCommand(channel, parameterIndex, parameterValue int) {
 	if err := adiSend(mess); err != nil {
 		klog.ErrorS(err, "ADI-2 SysEx send failed",
 			"address", channel, "index", parameterIndex, "value", parameterValue)
-		return
+		return err
 	}
 
 	// The ADI-2 does not echo a parameter it was told to change, and the next
@@ -469,4 +471,5 @@ func SendCommand(channel, parameterIndex, parameterValue int) {
 	// the old value for up to ten seconds after a click, which reads as the
 	// write having been ignored.
 	SetCurrentStatusMap(map[int]map[int]int{channel: {parameterIndex: parameterValue}})
+	return nil
 }

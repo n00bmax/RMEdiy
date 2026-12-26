@@ -357,6 +357,18 @@ still has to authenticate. Use this when the studio machine should not have to
 log in but the rest of the house should. Accepts plain IPs and CIDRs, and
 works alongside any other mode.
 
+This applies when the console is opened by address, by a single-word name, or by
+a name ending in `.local`, `.lan`, `.home`, `.internal` or `.ts.net`. If you open
+it by a name under a public domain, list that name:
+
+```yaml
+auth:
+  trusted_hosts: ["rmediy.example.com"]
+```
+
+Without that check, a website could point its own domain at your machine and
+control the desk from a browser on a trusted address.
+
 ### The API key
 
 Reads are open; anything that changes a device needs a key. There is no default

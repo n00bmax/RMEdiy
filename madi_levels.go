@@ -21,6 +21,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -395,9 +396,20 @@ func StartMADILevelPolling(every time.Duration) {
 			// opened once. Every scanned device is polled, not only the
 			// level-capable ones: the status request is what keeps the Rig
 			// page's lock, clock and input-selector readings live.
-			want := map[string][]MADIDevice{}
+			byPort := map[string][]MADIDevice{}
 			for _, d := range LastMADIScan().Devices {
-				want[d.PortName] = append(want[d.PortName], d)
+				byPort[d.PortName] = append(byPort[d.PortName], d)
+			}
+			// Keyed by what is on the port as well as the port, so a converter
+			// that turns up later gets a poller that knows about it.
+			want := map[string][]MADIDevice{}
+			for port, devs := range byPort {
+				sort.Slice(devs, func(i, j int) bool { return madiKey(devs[i]) < madiKey(devs[j]) })
+				key := port
+				for _, d := range devs {
+					key += " " + madiKey(d)
+				}
+				want[key] = devs
 			}
 			mu.Lock()
 			for key, stop := range running {

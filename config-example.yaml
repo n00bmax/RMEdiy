@@ -24,6 +24,10 @@ auth:
   admin_users: []
   require_auth_for_reads: false
   trusted_networks: []
+  # Names you open the console by, if trusted_networks should apply to them.
+  # Addresses, single-word names and .local, .lan, .home, .internal and .ts.net
+  # already work; a name under a public domain has to be listed.
+  trusted_hosts: []
   # Origins allowed to put the console in an iframe, as a CSP
   # frame-ancestors list. Empty sends no header at all, which browsers read
   # as "anyone may frame this" - the behaviour RMEdiy has always had.

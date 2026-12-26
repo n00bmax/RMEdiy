@@ -34,6 +34,9 @@ func marshalOSC(address string, args ...interface{}) ([]byte, error) {
 	var tags strings.Builder
 	tags.WriteByte(',')
 	for _, arg := range args {
+		if !finiteOSC(arg) {
+			return nil, fmt.Errorf("%s: %v is not a number the device can take", address, arg)
+		}
 		switch arg.(type) {
 		case int, int32, int64:
 			tags.WriteByte('i')
@@ -67,6 +70,19 @@ func marshalOSC(address string, args ...interface{}) ([]byte, error) {
 		}
 	}
 	return buf.Bytes(), nil
+}
+
+// finiteOSC is false for NaN and infinity. JSON cannot hold either, so one
+// of them in the mirror would stop its whole topic reaching the console.
+func finiteOSC(arg interface{}) bool {
+	var v float64
+	switch n := arg.(type) {
+	case float32:
+		v = float64(n)
+	case float64:
+		v = n
+	}
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
 func writeOSCString(buf *bytes.Buffer, value string) {
@@ -157,6 +173,11 @@ func parseOSC(data []byte) (string, []interface{}, error) {
 			// message cannot be read - but what was decoded so far is still
 			// good, and the message must not take its bundle down with it.
 			return address, args, nil
+		}
+	}
+	for _, arg := range args {
+		if !finiteOSC(arg) {
+			return "", nil, fmt.Errorf("%s carries %v", address, arg)
 		}
 	}
 	return address, args, nil

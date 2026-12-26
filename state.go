@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"k8s.io/klog/v2"
@@ -76,8 +77,10 @@ type persistedState struct {
 }
 
 var (
-	stateMu    sync.Mutex
-	stateDirty bool
+	stateMu sync.Mutex
+	// Not under stateMu: that is held while the file is written, and the OSC
+	// listener sets this on most messages. Waiting there stalled the meters.
+	stateDirty atomic.Bool
 	statePath  = resolveStatePath()
 )
 
@@ -198,7 +201,7 @@ func loadState() persistedState {
 // truncated file that fails to parse on the next start.
 func saveState(state persistedState) error {
 	state.Version = 1
-	data, err := json.MarshalIndent(state, "", "  ")
+	data, err := json.Marshal(state)
 	if err != nil {
 		return err
 	}
@@ -384,11 +387,7 @@ func (s *TotalMixService) snapshot() PersistedDevice {
 
 // MarkStateDirty asks for a save on the next tick. Writes are batched because
 // state changes arrive at meter rate.
-func MarkStateDirty() {
-	stateMu.Lock()
-	stateDirty = true
-	stateMu.Unlock()
-}
+func MarkStateDirty() { stateDirty.Store(true) }
 
 // persistLoop writes the cache at most once every few seconds.
 func persistLoop(stop <-chan struct{}) {
@@ -400,11 +399,7 @@ func persistLoop(stop <-chan struct{}) {
 			PersistNow()
 			return
 		case <-ticker.C:
-			stateMu.Lock()
-			dirty := stateDirty
-			stateDirty = false
-			stateMu.Unlock()
-			if dirty {
+			if stateDirty.Swap(false) {
 				PersistNow()
 			}
 		}

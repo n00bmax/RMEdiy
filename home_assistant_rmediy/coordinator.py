@@ -32,13 +32,8 @@ METER_NOTIFY_INTERVAL = 1.0
 RECONNECT_BACKOFF = (1, 2, 5, 10, 20, 30)
 
 
-def _merge(
-    current: list[dict[str, Any]], changed: list[dict[str, Any]], fields: tuple[str, ...]
-) -> list[dict[str, Any]]:
-    """Apply a websocket patch: replace entries with the same key, add new ones."""
-    merged = {tuple(item.get(f) for f in fields): item for item in current}
-    merged.update({tuple(item.get(f) for f in fields): item for item in changed})
-    return list(merged.values())
+def _send_key(item: dict[str, Any]) -> tuple:
+    return (item.get("bus"), item.get("source"), item.get("destination"))
 
 
 class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
@@ -50,11 +45,12 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
         self.channels: dict[int, dict[str, Any]] = {}
         self.meters: dict[str, float] = {}
         self.status: dict[str, Any] = {}
-        self.sends: list[dict[str, Any]] = []
+        # Keyed, so that a patch costs what changed and not the whole mixer.
+        self.sends: dict[tuple, dict[str, Any]] = {}
         self.main_destination: int | None = None
         self.madi: dict[str, Any] = {}
         self.meter_color: dict[str, Any] = {}
-        self.controls: list[dict[str, Any]] = []
+        self.controls: dict[str, dict[str, Any]] = {}
         self.parameters: list[RmeParameter] = []
         self.sections: dict[int, dict[str, Any]] = {}
         self.connected = False
@@ -92,9 +88,9 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
 
     async def _refresh_sends(self) -> None:
         payload = await self.api.async_sends()
-        self.sends = list(payload.get("sends") or [])
+        self.sends = {_send_key(send): send for send in payload.get("sends") or []}
         destination = payload.get("main_destination")
-        self.main_destination = int(destination) if destination else None
+        self.main_destination = None if destination is None else int(destination)
 
     async def async_refresh_madi(self) -> dict[str, Any]:
         self.madi = await self.api.async_madi()
@@ -149,17 +145,15 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
                 self.channels[int(channel["id"])] = channel
             self.async_update_listeners()
         elif kind == "sends" and isinstance(payload, list):
-            self.sends = payload
-            self.async_update_listeners()
+            self.sends = {_send_key(send): send for send in payload}
         elif kind == "controls" and isinstance(payload, list):
             # The mirrored OSC address space backs the services rather than
             # entities; keeping it current costs nothing.
-            self.controls = payload
+            self.controls = {control["address"]: control for control in payload}
         elif kind == "sends_patch" and isinstance(payload, list):
-            self.sends = _merge(self.sends, payload, ("bus", "source", "destination"))
-            self.async_update_listeners()
+            self.sends.update((_send_key(send), send) for send in payload)
         elif kind == "controls_patch" and isinstance(payload, list):
-            self.controls = _merge(self.controls, payload, ("address",))
+            self.controls.update((control["address"], control) for control in payload)
         elif kind == "adi" and isinstance(payload, dict):
             self.async_set_updated_data({
                 int(address): {int(index): int(value) for index, value in values.items()}

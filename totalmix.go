@@ -699,11 +699,39 @@ func (s *TotalMixService) SoloChannel(id int, solo bool) error {
 	if err != nil {
 		return err
 	}
+	if ch.Bus == busOutput && s.cfg.Mode == TotalMixModeGlobal {
+		return s.cueOutput(ch, solo)
+	}
 	if err := s.sendChannelSwitch(ch, "solo", solo); err != nil {
 		return err
 	}
 	s.updateChannel(id, func(c *TotalMixChannel) { c.Solo = solo })
 	return nil
+}
+
+// cueOutput is what solo means on an output. TotalMix has no solo address
+// there: one address holds the number of the output being cued, or -1.
+func (s *TotalMixService) cueOutput(ch TotalMixChannel, on bool) error {
+	index := s.addressIndex(ch.Index)
+	if !on {
+		if now, known := s.controlValue(cueAddress); known && int(now) != index {
+			return nil
+		}
+		index = -1
+	}
+	return s.SetControl(cueAddress, float64(index))
+}
+
+const cueAddress = "/controlroom/cuechan"
+
+// applyCue mirrors the cued output onto the outputs' solo state.
+func (s *TotalMixService) applyCue(index int) {
+	for _, ch := range s.Channels() {
+		if ch.Bus == busOutput {
+			on := s.addressIndex(ch.Index) == index
+			s.updateChannel(ch.ID, func(c *TotalMixChannel) { c.Solo = on })
+		}
+	}
 }
 
 func (s *TotalMixService) SetMasterLevel(db float32) error {
@@ -767,6 +795,9 @@ func (s *TotalMixService) SetMixSend(bus string, source, destination int, db flo
 	}
 	db = clampDB(db)
 	if s.cfg.Mode == TotalMixModeGlobal {
+		if db <= totalMixMinDB {
+			db = totalMixOffDB
+		}
 		return s.Send(fmt.Sprintf("/mix/%s/%d/%d/fader", bus, s.addressIndex(source), s.addressIndex(destination)), db)
 	}
 	if err := s.Send("/setSubmix", int32(destination)); err != nil {
@@ -907,8 +938,11 @@ func (s *TotalMixService) mixAddress(ch TotalMixChannel, control string) (string
 	default:
 		return "", false
 	}
-	destination := s.MainDestination()
-	if destination == 0 && s.cfg.MainDestination == 0 {
+	s.mu.RLock()
+	destination, known := s.mainDest, s.mainDestSet
+	s.mu.RUnlock()
+	// Not "destination == 0": output 0 is a real destination, and the usual one.
+	if !known && s.cfg.MainDestination == 0 {
 		// Nothing has been reported yet, so there is no submix to aim at.
 		return "", false
 	}
@@ -1284,6 +1318,15 @@ func coerceOSCValue(value interface{}, kind string) (interface{}, error) {
 		}
 		return int32(v), nil
 	case string:
+		// A template or a form sends "1"; a number the desk reads as text is
+		// ignored without a word.
+		if kind == "int" || kind == "float" {
+			number, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			if err != nil {
+				return nil, fmt.Errorf("this setting takes a number, not %q", v)
+			}
+			return coerceOSCValue(number, kind)
+		}
 		return v, nil
 	case nil:
 		return nil, fmt.Errorf("a value is required: TotalMix reads a bare address as a write of 1.0")
@@ -1350,7 +1393,9 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 		if s.status == nil {
 			s.status = map[string]interface{}{}
 		}
-		s.status[field] = args[0]
+		if _, known := s.status[field]; known || len(s.status) < 32 {
+			s.status[field] = args[0]
+		}
 		if name, ok := args[0].(string); ok && field == "device" {
 			s.device = name
 		}
@@ -1367,6 +1412,10 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 	value, ok := firstOSCFloat(args)
 	if !ok {
 		return "unmatched"
+	}
+	if address == cueAddress {
+		s.applyCue(int(value))
+		return "cue"
 	}
 	if matched, ok := s.applyMixSend(address, value); ok {
 		return matched
@@ -1460,7 +1509,7 @@ func (s *TotalMixService) applyChannelMeta(address string, args []interface{}) (
 	}
 	index -= s.cfg.ChannelBase
 	id, err := channelIDFor(bus, index)
-	if err != nil || len(args) == 0 {
+	if err != nil || len(args) == 0 || !s.meterIndexInRange(index) {
 		return "", false
 	}
 
@@ -1529,6 +1578,10 @@ func (s *TotalMixService) applyMixSend(address string, value float32) (string, b
 
 	source -= s.cfg.ChannelBase
 	destination -= s.cfg.ChannelBase
+	// The number comes from the network and becomes a map key.
+	if !s.meterIndexInRange(source) || !s.meterIndexInRange(destination) {
+		return "", false
+	}
 
 	key := fmt.Sprintf("%s/%d/%d", bus, source, destination)
 	s.mu.Lock()
@@ -1835,7 +1888,7 @@ func (s *TotalMixService) globalFeedbackTarget(address string) (int, string, boo
 		return 0, "", false
 	}
 	id, err := channelIDFor(kind, index-s.cfg.ChannelBase)
-	if err != nil {
+	if err != nil || !s.meterIndexInRange(index-s.cfg.ChannelBase) {
 		return 0, "", false
 	}
 	return id, control, true

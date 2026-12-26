@@ -154,7 +154,7 @@ func TestTrustedNetworksGrantWriteWithoutCredentials(t *testing.T) {
 
 	for _, addr := range []string{"127.0.0.1:5000", "192.168.10.42:5000"} {
 		r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
-		r.RemoteAddr = addr
+		r.RemoteAddr, r.Host = addr, "127.0.0.1:3333"
 		identity := identify(r)
 		if !identity.CanWrite() || identity.Via != "trusted-network" {
 			t.Errorf("%s = %+v, want trusted-network admin", addr, identity)
@@ -230,7 +230,7 @@ func TestOpenModeGrantsWriteToEveryone(t *testing.T) {
 
 	for _, addr := range []string{"127.0.0.1:1", "192.168.5.20:2", "203.0.113.7:3"} {
 		r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
-		r.RemoteAddr = addr
+		r.RemoteAddr, r.Host = addr, "127.0.0.1:3333"
 		identity := identify(r)
 		if !identity.CanWrite() || identity.Via != "open" {
 			t.Errorf("%s = %+v, want an open-mode admin", addr, identity)
@@ -327,7 +327,7 @@ func TestGatedReadsRefuseAnonymousButAllowLoopback(t *testing.T) {
 	served := func(remote string) bool {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodGet, "/api/totalmix/channels", nil)
-		request.RemoteAddr = remote
+		request.RemoteAddr, request.Host = remote, "localhost:3333"
 		return requireRead(recorder, request)
 	}
 

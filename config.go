@@ -568,12 +568,25 @@ func adiHelpText() string {
 }
 
 func saveConfig(path string, cfg Config) error {
+	// A secret that was read from its own file stays there.
+	if cfg.Auth.OIDC.ClientSecretFile != "" {
+		cfg.Auth.OIDC.ClientSecret = ""
+	}
+	if cfg.Auth.OIDC.CookieSecretFile != "" {
+		cfg.Auth.OIDC.CookieSecret = ""
+	}
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("failed to marshal config: %v", err)
 	}
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	// Written whole or not at all: it holds the login, and a half-written one
+	// does not start.
+	temp := path + ".tmp"
+	if err := os.WriteFile(temp, data, 0o600); err != nil {
 		return fmt.Errorf("failed to write config: %v", err)
+	}
+	if err := os.Rename(temp, path); err != nil {
+		return fmt.Errorf("failed to replace config: %v", err)
 	}
 	return nil
 }

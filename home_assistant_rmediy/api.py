@@ -137,7 +137,9 @@ class RmeDiyApiClient:
     async def async_set_meter_color(self, index: int) -> None:
         """Set the ADI-2 meter colour by index."""
         try:
-            async with self._session.get(f"{self._base_url}/metercolor/{index}") as response:
+            async with self._session.get(
+                f"{self._base_url}/metercolor/{index}", headers=self._headers
+            ) as response:
                 response.raise_for_status()
         except (ClientError, TimeoutError) as err:
             raise RmeDiyApiError(f"failed to set meter colour: {err}") from err

@@ -114,7 +114,8 @@ func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 
 	returnTo := r.URL.Query().Get("return")
-	if !strings.HasPrefix(returnTo, "/") {
+	// "//host" and "/\\host" are other websites to a browser.
+	if !strings.HasPrefix(returnTo, "/") || strings.HasPrefix(returnTo, "//") || strings.Contains(returnTo, "\\") {
 		// Only same-origin paths, so a crafted link cannot bounce a user off
 		// to someone else's site after login.
 		returnTo = "/"

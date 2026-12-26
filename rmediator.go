@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/julienschmidt/httprouter"
 	"k8s.io/klog/v2"
@@ -106,8 +108,19 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		if !requireAPIKey(w, r) {
 			return
 		}
+		// Start from what is set now, so leaving something out keeps it. The
+		// copy is a deep one: decoding into shared slices would change the
+		// running configuration.
 		var next Config
-		if err := json.NewDecoder(r.Body).Decode(&next); err != nil {
+		current, err := json.Marshal(cfg)
+		if err == nil {
+			err = json.Unmarshal(current, &next)
+		}
+		if err != nil {
+			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&next); err != nil {
 			// Naming the offending field turns "invalid JSON config" into
 			// something a user can act on; the console shows this verbatim.
 			writeAPIError(w, http.StatusBadRequest, "invalid JSON config: "+err.Error())
@@ -550,7 +563,10 @@ func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		value = meta.Max
 	}
 	raw := meta.Raw(value)
-	SendCommand(req.Address, req.Index, raw)
+	if err := SendCommand(req.Address, req.Index, raw); err != nil {
+		writeAPIError(w, http.StatusBadGateway, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"ok": true, "address": req.Address, "index": req.Index,
 		"value": value, "raw": raw, "unit": meta.Unit,
@@ -591,7 +607,10 @@ func APIADISet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		writeAPIError(w, http.StatusBadRequest, "invalid channel or parameter")
 		return
 	}
-	SendCommand(req.Channel, req.Param, req.Value)
+	if err := SendCommand(req.Channel, req.Param, req.Value); err != nil {
+		writeAPIError(w, http.StatusBadGateway, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "channel": req.Channel, "param": req.Param, "value": req.Value})
 }
 
@@ -887,7 +906,7 @@ func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 
 	// Dispatch command to device
-	go SendCommand(req.Channel, req.Param, req.Value)
+	go func() { _ = SendCommand(req.Channel, req.Param, req.Value) }()
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok"})
@@ -929,6 +948,25 @@ func framePolicy(next http.Handler) http.Handler {
 	})
 }
 
+// fromAnotherSite says whether another website's page made this request.
+// Browsers send Sec-Fetch-Site only to https and loopback addresses, so on a
+// plain LAN address the Origin is all there is to go by.
+func fromAnotherSite(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		return site == "cross-site"
+	}
+	return !sameOrigin(r)
+}
+
+func sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // not a browser, or nothing it would object to
+	}
+	u, err := url.Parse(origin)
+	return err == nil && u.Host != "" && (strings.EqualFold(u.Host, r.Host) || strings.EqualFold(u.Host, r.Header.Get("X-Forwarded-Host")))
+}
+
 // sameSiteWrites refuses a change that another website's page asks for.
 // This machine is usually a trusted address, so without it any page open in
 // its browser could post to RMEdiy. Browsers set Sec-Fetch-Site themselves and
@@ -938,7 +976,7 @@ func sameSiteWrites(next http.Handler) http.Handler {
 		writes := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
 		// The one GET that changes the device, kept for old clients.
 		writes = writes || strings.HasPrefix(r.URL.Path, "/metercolor/")
-		if writes && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		if writes && fromAnotherSite(r) {
 			writeAPIError(w, http.StatusForbidden, "changes requested by another website are refused")
 			return
 		}
@@ -1035,7 +1073,8 @@ func initRmediator() {
 		klog.Infof("console may be framed by: %s", strings.Join(cfg.Auth.FrameAncestors, " "))
 	}
 	go func() {
-		if err := http.ListenAndServe(addr, framePolicy(sameSiteWrites(router))); err != nil {
+		server := &http.Server{Addr: addr, Handler: framePolicy(sameSiteWrites(router)), ReadHeaderTimeout: 10 * time.Second}
+		if err := server.ListenAndServe(); err != nil {
 			klog.ErrorS(err, "RMEdiator HTTP server exited")
 		}
 	}()
@@ -1096,7 +1135,11 @@ func valueAsNumber(raw interface{}, field string) (float64, error) {
 	case float64:
 		return v, nil
 	case string:
-		return strconv.ParseFloat(strings.TrimSpace(v), 64)
+		number, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		if err == nil && !finiteOSC(number) {
+			err = fmt.Errorf("%q is not a number", v)
+		}
+		return number, err
 	case map[string]interface{}:
 		if value, ok := v[field]; ok {
 			return valueAsNumber(value, field)

@@ -520,14 +520,8 @@ func parseMADIParameters(payload []byte) map[int]int {
 func StartMADIDiscovery() {
 	go func() {
 		time.Sleep(3 * time.Second)
-		scan := ScanMADIQuick()
-		if len(scan.Devices) == 0 {
-			klog.V(2).Infof("MADI discovery: %s (press Scan for the full device-id sweep)", scan.Detail)
-			return
-		}
-		// No broadcast needed: the console polls /api/devices on a ticker,
-		// and the scan result is already in the registry and on disk.
-		klog.Infof("MADI discovery: %s", scan.Detail)
+		rescanMADI() // merges, so a port another program holds keeps its device
+		klog.Infof("MADI discovery: %s", LastMADIScan().Detail)
 	}()
 
 	// Level meters are a separate poll from the status scan: the scan is a

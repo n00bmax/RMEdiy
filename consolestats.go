@@ -103,7 +103,9 @@ func APIConsoleStatsReport(w http.ResponseWriter, r *http.Request, _ httprouter.
 	}
 
 	consoleStats.Lock()
-	consoleStats.byClient[in.Client] = in
+	if _, known := consoleStats.byClient[in.Client]; known || len(consoleStats.byClient) < 64 {
+		consoleStats.byClient[in.Client] = in
+	}
 	for id, s := range consoleStats.byClient {
 		if time.Since(s.ReportedAt) > consoleStatsTTL {
 			delete(consoleStats.byClient, id)
