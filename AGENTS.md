@@ -592,6 +592,7 @@ node tools/soak-check.mjs         # 4000 frames, nothing accumulates
 node tools/mixer-check.mjs        # the submix highlight means something
 node tools/mixer-controls-check.mjs  # the faders and buttons do something, both ways
 node tools/eq-import-check.mjs    # imported filters land on bands that can hold them
+node tools/adi-backup-check.mjs   # a backup goes back as it was
 node tools/rig-check.mjs          # every socket mark is backed by a reading
 powershell -File tools/install.ps1  # install or update as a logon app
 ./tools/export-signalrgb.sh         # regenerate the standalone plugin repo
@@ -1861,6 +1862,13 @@ it is off and when everything is fed from MADI 1-8, so a patch is only
 reported once something in it is not 0. The position of Setup 5's flag
 did not survive the PDF's text extraction; the byte holds nothing else,
 so any set bit counts.
+
+**ADI-2 backup and restore** (`adiBackupData`, `adiRestorePlan`) works on the
+parameter model in display units. A backup only goes back to the same model,
+because the lists behind the numbers differ. "EQ Preset Select" is saved but
+never written: selecting a preset loads it over the bands. The server shows a
+written value until the next poll, so a restore is checked against the unit
+twelve seconds later and says which settings it did not take.
 
 **Importing EQ filters** (`parseEQFilters`, `fitEQFilters`) reads REW,
 Equalizer APO and AutoEq text for both EQs. The hardware has nine or five

@@ -3453,3 +3453,6 @@ body[data-embed="1"] main { padding: 8px; }
 .eq-import-preview td, .eq-import-preview th { padding: 3px 6px; border-bottom: 1px solid var(--line); }
 .eq-import-preview .is-flat td { color: var(--text-dim); }
 .eq-import-preview ul { margin: 8px 0 0; padding-left: 18px; font-size: 11px; color: var(--warn); }
+.adi-restore-preview { max-height: 46vh; overflow: auto; }
+.adi-restore-preview th { width: auto; }
+.adi-restore-levels { display: flex; align-items: center; gap: 8px; font-size: 11px; }

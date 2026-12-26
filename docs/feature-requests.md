@@ -37,6 +37,6 @@ what is needed. "Not reachable" means neither OSC nor MIDI offers it.
 | Control from a computer or phone | [28415](https://forum.rme-audio.de/viewtopic.php?id=28415) | Have |
 | Import headphone correction files | [28415](https://forum.rme-audio.de/viewtopic.php?id=28415) | Have: Import filters on the EQ page |
 | See at a glance whether EQ is on | [28415](https://forum.rme-audio.de/viewtopic.php?id=28415) | Have |
-| Save all settings to a file and restore them | [28415](https://forum.rme-audio.de/viewtopic.php?id=28415) | Could add |
+| Save all settings to a file and restore them | [28415](https://forum.rme-audio.de/viewtopic.php?id=28415) | Have: Back up and Restore on the ADI-2 page |
 | An adjustable Dim | [37008](https://forum.rme-audio.de/viewtopic.php?id=37008) | Could add |
 | More EQ bands | [28415](https://forum.rme-audio.de/viewtopic.php?id=28415) | Not reachable: limits of the DSP |

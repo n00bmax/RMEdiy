@@ -373,6 +373,8 @@
           <div class="segmented" id="adi-section" role="tablist"></div>
           <span class="spacer"></span>
           <span class="hint" id="adi-hint"></span>
+          <button id="adi-backup" class="chip" type="button" title="Save every ADI-2 setting to a file">Back up</button>
+          <button id="adi-restore" class="chip" type="button" title="Compare a backup with the ADI-2 and write the differences">Restore</button>
           <button id="refresh-adi" class="chip">Refresh</button>
         </div>
         <div id="adi-groups" class="groups"></div>
@@ -617,6 +619,24 @@
     </main>
 
     <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="adi-restore-sheet" class="sheet" aria-labelledby="adi-restore-title">
+    <form method="dialog" class="sheet-body">
+      <header class="sheet-head">
+        <h2 id="adi-restore-title">Restore ADI-2 settings</h2>
+        <button class="chip" value="close" aria-label="Close">&times;</button>
+      </header>
+      <div class="eq-import">
+        <input type="file" id="adi-restore-file" accept=".json,application/json" aria-label="Open a backup file">
+        <label class="adi-restore-levels"><input type="checkbox" id="adi-restore-levels"> Include volume, mute and dim</label>
+        <div id="adi-restore-preview" class="eq-import-preview adi-restore-preview" aria-live="polite"></div>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" class="chip" id="adi-restore-undo" hidden>Undo</button>
+        <button type="button" class="primary" id="adi-restore-apply" disabled>Restore</button>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog id="eq-import" class="sheet" aria-labelledby="eq-import-title">
     <form method="dialog" class="sheet-body">
       <header class="sheet-head">

@@ -135,6 +135,8 @@ and not -145.
 - **Imports EQ filters.** Paste or open filter settings from REW, Equalizer APO
   or AutoEq and write them to an output's Room EQ or an ADI-2 EQ. It shows what
   fits and what does not before writing, and can undo it.
+- **Backs up an ADI-2.** Save every setting to a file, and later see what differs
+  and write only that back. Volume, mute and dim are left alone unless you ask.
 - **Notices a sleeping host.** When TotalMix stops answering, the console and
   Home Assistant say so instead of showing stale faders.
 - **Runs without an ADI-2.** A machine that only has a Fireface still gets the
