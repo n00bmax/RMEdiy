@@ -45,9 +45,14 @@ function stripFor(key) {
         if (q === ".strip") return root;
         if (q === "button[data-control]" && control) return el;
         if (q === ".strip-pan" && sel.startsWith(".strip-pan")) return el;
-        // The drag handler asks for either control in one selector.
-        if (q === ".fader, .strip-pan input"
-            && (sel === ".fader" || sel.startsWith(".strip-pan"))) return el;
+        /* The drag handler asks for every draggable control in one
+           selector. Matching it as a literal string is why this harness
+           broke the moment a knob was added to the list: the stub knew
+           one exact selector and answered null for the new one, which
+           reads as "the drag handler is not wired" rather than as "the
+           stub is out of date". It is parsed now. */
+        if (q.includes(",") && q.split(",").map((p) => p.trim())
+            .some((p) => sel === p || sel.startsWith(p.replace(/ input$/, "")))) return el;
         return null;
       };
       // A range input has bounds, a size and focus. Without them the

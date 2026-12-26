@@ -2182,6 +2182,11 @@ const REVERB_TYPES = ["Small Room", "Medium Room", "Large Room", "Walls", "Short
   "Attack", "Swagger", "Old School", "Echoistic", "8plus9", "Grand Wide",
   "Thicker", "Space", "Envelope", "Gated", "Space"];
 const ECHO_TYPES = ["Stereo Echo", "Stereo Cross", "Pong Echo"];
+
+/* Echo high cut is an enumeration, not a frequency: this table is the
+   remote-protocol spec's own. Drawn as a number it would print 3 and
+   mean 8 kHz. */
+const ECHO_HIGHCUT = ["Off", "16 kHz", "12 kHz", "8 kHz", "4 kHz", "2 kHz"];
 function ctlEnum(address, label, names) {
   if (!ctlHas(address)) return "";
   const i = Number(ctlValue(address));
@@ -2529,18 +2534,37 @@ function chanBlock(title, rows, extra = "", page = "settings") {
  * different columns - "B1 freq" above "B1 gain" but "B1 Q" one column over -
  * so reading one band means tracking across the panel. A band is a row. */
 function eqRows(bands) {
-  const head = `<div class="eq-row eq-row--head"><span></span>
-    <span>Freq</span><span>Gain</span><span>Q</span><span>Type</span></div>`;
-  const body = bands.map((band, i) => `<div class="eq-row">
-    <span class="eq-band">B${i + 1}</span>
-    ${eqCell(band.addresses.freq, "Hz", 1)}
-    ${eqCell(band.addresses.gain, "dB", 0.1)}
-    ${eqCell(band.addresses.q, "", 0.1)}
-    ${ctlHas(band.addresses.type)
-      ? ctlSelect(band.addresses.type, "", band.names)
-      : "<span></span>"}
-  </div>`).join("");
-  return `<div class="eq-rows">${head}${body}</div>`;
+  /* Knobs, not number fields. A row of three spinners is a form; three
+   * dials with the number inside is a reading you can take at a glance,
+   * which is what the hardware and every good mixer UI do. The knob is
+   * the shared one - same component as the pan, the dynamics and the FX
+   * rack - so there is one thing to fix when a knob is wrong.
+   *
+   * Ranges come from the TotalMix remote-protocol spec where it gives
+   * them (low cut 20-500 Hz, EQ Q 0.7-5, Room EQ Q 0.4-9.9, Room EQ gain
+   * -20..20 dB). The EQ bands' own frequency range is not in the spec,
+   * so 20 Hz-20 kHz is used, which is the audible band and the range the
+   * curve is already drawn over - a wider guess would let a drag write a
+   * frequency the device will clamp, which reads as the knob sticking. */
+  const body = bands.map((band, i) => {
+    const a = band.addresses;
+    const knobs = [
+      ctlHas(a.freq) && knobMarkup(
+        { addr: a.freq, min: 20, max: 20000, step: 1, cap: "freq", unit: "Hz", size: "sm",
+          hue: "--neon" }, ctlValue(a.freq)),
+      ctlHas(a.gain) && knobMarkup(
+        { addr: a.gain, min: -20, max: 20, step: 0.1, zero: 0, cap: "gain", unit: "dB",
+          size: "sm", hue: "--neon-2" }, ctlValue(a.gain)),
+      ctlHas(a.q) && knobMarkup(
+        { addr: a.q, min: 0.4, max: 9.9, step: 0.1, cap: "Q", size: "sm" }, ctlValue(a.q)),
+    ].filter(Boolean).join("");
+    return `<div class="eq-row">
+      <span class="eq-band" data-band="${i + 1}">B${i + 1}</span>
+      <div class="eq-knobs">${knobs}</div>
+      ${ctlHas(a.type) ? ctlSelect(a.type, "", band.names) : "<span></span>"}
+    </div>`;
+  }).join("");
+  return `<div class="eq-rows">${body}</div>`;
 }
 
 function eqCell(address, unit, step) {
@@ -2775,6 +2799,31 @@ function wireControlHost(host, redraw) {
     const v = Number(el.value);
     if (Number.isFinite(v)) sendControl(el.dataset.ctl, v, redraw);
   });
+  /* Knobs write on input, not change: a drag has to be followed, and a
+   * range input fires change only when the pointer goes up. The dial and
+   * the number are moved here too rather than waiting for a redraw, so
+   * the knob tracks the hand - feedback for most of these addresses
+   * comes back, but a control that lags its own drag feels broken even
+   * when the write landed. */
+  host.addEventListener("input", (event) => {
+    const input = event.target.closest(".knob input");
+    if (!input) return;
+    const knob = input.closest(".knob");
+    const address = knob?.dataset.knob;
+    if (!address) return;
+    const v = Number(input.value);
+    if (!Number.isFinite(v)) return;
+    knobSet(knob, v, { step: Number(input.step) || 0.1, unit: knobUnitOf(knob) });
+    sendControl(address, v, false);
+  });
+}
+
+/* The unit a knob prints with, recovered from its caption. Kept out of a
+ * data attribute because the caption already carries it and two copies
+ * of the same string is how they come to disagree. */
+function knobUnitOf(knob) {
+  const cap = knob.querySelector(".knob-cap")?.textContent || "";
+  return cap.endsWith("Hz") ? "Hz" : "";
 }
 
 function wireDeviceControls() {
@@ -3730,6 +3779,10 @@ const MIX_ROWS = [
  * feedback at all, so there is nothing to light up and the buttons are
  * momentary rather than a selected-one-of-eight.
  */
+/* The control-room toolbar is gone from the mixer: the rail carries the
+ * same switches, the same snapshots and more besides, and two copies of
+ * one control is the fault this console has been corrected for on the
+ * Rig page twice. It is still built for any other view that wants it. */
 function renderControlRoom() {
   const host = $("#control-room");
   if (!host) return;
@@ -3805,8 +3858,204 @@ function wireControlRoom() {
   });
 }
 
+/* ---- the FX rack and the control rail -----------------------------
+ *
+ * Everything below is built from addresses the desk actually publishes,
+ * and a block whose addresses are absent is not rendered - the same rule
+ * the channel strip's processing blocks follow. A UFX+ publishes all of
+ * it; a smaller interface will show less, and nothing will claim a
+ * control the device does not have.
+ */
+
+/* The reverb and echo rack. 21 addresses that had no UI at all. */
+const FX_RACK = [
+  {
+    id: "reverb", title: "Reverb", enable: "/reverb/enable",
+    select: { addr: "/reverb/type", names: REVERB_TYPES, cap: "type" },
+    knobs: [
+      { addr: "/reverb/predelay", min: 0, max: 999, step: 1, cap: "pre delay", unit: "ms" },
+      { addr: "/reverb/roomscale", min: 0.5, max: 3, step: 0.01, cap: "room scale" },
+      { addr: "/reverb/lowcut", min: 20, max: 999, step: 1, cap: "low cut", unit: "Hz" },
+      { addr: "/reverb/highcut", min: 2000, max: 20000, step: 100, cap: "high cut", unit: "Hz" },
+      { addr: "/reverb/highdamp", min: 2000, max: 20000, step: 100, cap: "damping", unit: "Hz" },
+      { addr: "/reverb/attack", min: 5, max: 400, step: 1, cap: "attack", unit: "ms" },
+      { addr: "/reverb/hold", min: 5, max: 400, step: 1, cap: "hold", unit: "ms" },
+      { addr: "/reverb/release", min: 5, max: 500, step: 1, cap: "release", unit: "ms" },
+      { addr: "/reverb/time", min: 0.1, max: 4.9, step: 0.1, cap: "time", unit: "s" },
+      { addr: "/reverb/smooth", min: 0, max: 100, step: 1, cap: "smooth" },
+      { addr: "/reverb/width", min: 0, max: 1, step: 0.01, cap: "width" },
+      { addr: "/reverb/volume", min: -65, max: 6, step: 0.1, zero: 0, cap: "volume",
+        unit: "dB", hue: "--neon-2" },
+    ],
+  },
+  {
+    id: "echo", title: "Echo", enable: "/echo/enable",
+    select: { addr: "/echo/type", names: ECHO_TYPES, cap: "type" },
+    knobs: [
+      { addr: "/echo/delay", min: 0, max: 2, step: 0.01, cap: "delay", unit: "s" },
+      { addr: "/echo/feedback", min: 0, max: 100, step: 1, cap: "feedback" },
+      /* High cut is an enumeration, not a frequency: 0 Off, 1 16k, 2 12k,
+       * 3 8k, 4 4k, 5 2k per the remote-protocol spec. Drawn as a knob it
+       * would print "3" and mean 8 kHz, so it is a select. */
+      { addr: "/echo/width", min: 0, max: 1, step: 0.01, cap: "width" },
+      { addr: "/echo/volume", min: -65, max: 6, step: 0.1, zero: 0, cap: "volume",
+        unit: "dB", hue: "--neon-2" },
+    ],
+    selects: [{ addr: "/echo/highcut", cap: "high cut", names: ECHO_HIGHCUT }],
+  },
+];
+
+function renderFXRack() {
+  const host = $("#mix-rack");
+  if (!host) return;
+  const cards = FX_RACK.filter((fx) => ctlHas(fx.enable)).map((fx) => {
+    const knobs = fx.knobs.filter((k) => ctlHas(k.addr))
+      .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
+    const selects = [fx.select, ...(fx.selects || [])]
+      .filter((sel) => sel && ctlHas(sel.addr))
+      .map((sel) => `<label class="fx-sel"><span>${esc(sel.cap)}</span>`
+        + ctlSelect(sel.addr, "", sel.names) + `</label>`).join("");
+    return `<section class="fx-card" data-on="${ctlOn(fx.enable) ? 1 : 0}">
+      <header><button class="fx-power" data-ctl="${esc(fx.enable)}" data-ctl-kind="toggle"
+        title="${esc(fx.title)} on or off">${ctlOn(fx.enable) ? "ON" : "OFF"}</button>
+        <h4>${esc(fx.title)}</h4></header>
+      ${selects}<div class="fx-knobs">${knobs}</div></section>`;
+  }).join("");
+  host.innerHTML = cards;
+  host.hidden = !cards;
+  wireControlHost(host, renderFXRack);
+}
+
+/* The control rail: device, global switches, snapshots, groups and the
+ * control room. All of it is addresses we already mirror and none of it
+ * had a home. */
+function renderMixRail() {
+  const host = $("#mix-rail");
+  if (!host) return;
+  const blocks = [railGlobals(), railSnapshots(), railGroups(), railControlRoom()]
+    .filter(Boolean).join("");
+  host.innerHTML = blocks;
+  host.hidden = !blocks;
+  wireControlHost(host, renderMixRail);
+}
+
+function railBlock(title, body) {
+  return body ? `<section class="rail-block"><h4>${esc(title)}</h4>${body}</section>` : "";
+}
+
+function railGlobals() {
+  const rows = [
+    ctlHas("/globalmute") && railSwitch("/globalmute", "M", "Global mute"),
+    ctlHas("/globalsolo") && railSwitch("/globalsolo", "S", "Global solo"),
+    ctlHas("/controlroom/dim") && railSwitch("/controlroom/dim", "DIM", "Dim the main out"),
+  ].filter(Boolean).join("");
+  const device = state.status?.device
+    ? `<div class="rail-device"><b>${esc(state.status.device)}</b>`
+      + `<span>${state.status.online ? "online" : "offline"}`
+      + (ctlHas("/status/dsp") ? ` &middot; dsp ${esc(String(ctlValue("/status/dsp")))}` : "")
+      + `</span></div>` : "";
+  return device || rows ? `<section class="rail-block">${device}`
+    + (rows ? `<div class="rail-switches">${rows}</div>` : "") + `</section>` : "";
+}
+
+function railSwitch(address, label, title) {
+  return `<button class="rail-sw" data-ctl="${esc(address)}" data-ctl-kind="toggle"`
+    + ` data-on="${ctlOn(address) ? 1 : 0}" title="${esc(title)}">${esc(label)}</button>`;
+}
+
+function railSnapshots() {
+  const slots = [];
+  for (let i = 1; i <= 8; i += 1) {
+    const addr = `/snapshot/load/${i}`;
+    if (!ctlHas(addr)) continue;
+    slots.push(`<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="action"`
+      + ` data-on="${ctlOn(addr) ? 1 : 0}">Mix ${i}</button>`);
+  }
+  return railBlock("Snapshots", slots.length ? `<div class="rail-grid">${slots.join("")}</div>` : "");
+}
+
+/* The groups block, which is the enable switches and nothing more.
+ *
+ * TotalMix publishes /mutegroup/N, /sologroup/N and /fadergroup/N as the
+ * four enables of each kind, and membership only as bits of a channel's
+ * groupflags - bits 12-15 for fader groups, and the spec gives no bit
+ * for the mute and solo ones. So the fader column can say how many
+ * channels are in each group and the other two cannot, and neither can
+ * be edited from here: the spec is explicit that membership is
+ * host-owned and the Remote writes only the enable flags. */
+function railGroups() {
+  const kinds = [["mutegroup", "mute"], ["sologroup", "solo"], ["fadergroup", "fader"]];
+  if (!kinds.some(([k]) => ctlHas(`/${k}/1`))) return "";
+  const head = `<div class="rail-grow rail-grow--head">`
+    + kinds.map(([, label]) => `<span>${label}</span>`).join("") + `</div>`;
+  let body = "";
+  for (let n = 1; n <= 4; n += 1) {
+    body += `<div class="rail-grow">` + kinds.map(([kind, label]) => {
+      const addr = `/${kind}/${n}`;
+      if (!ctlHas(addr)) return `<span></span>`;
+      const members = kind === "fadergroup" ? faderGroupMembers(n) : null;
+      const title = members === null
+        ? `${label} group ${n} - TotalMix does not publish which channels are in it`
+        : `${label} group ${n} - ${members} channel${members === 1 ? "" : "s"}`;
+      return `<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="toggle"`
+        + ` data-on="${ctlOn(addr) ? 1 : 0}" data-kind="${kind}" title="${esc(title)}">`
+        + `${label === "fader" ? n : label[0].toUpperCase() + n}`
+        + (members ? `<i>${members}</i>` : "") + `</button>`;
+    }).join("") + `</div>`;
+  }
+  return railBlock("Groups", head + body);
+}
+
+function faderGroupMembers(n) {
+  return state.channels.filter((c) => faderGroupsOf(c).includes(n)).length;
+}
+
+/* The control room, which is nineteen addresses and had one toolbar of
+ * switches. The assignments - main out, main out B, phones 1 to 4, cue,
+ * talkback and external in - are channel numbers, so they are printed
+ * as the channel's name where we know it and as the number where we do
+ * not; -1 means none and is printed as a dash rather than as "-1". */
+function railControlRoom() {
+  const sw = [
+    ["/controlroom/mainmono", "MONO"], ["/controlroom/speakerb", "SPK B"],
+    ["/controlroom/linkab", "LINK"], ["/controlroom/mutefx", "MUTE FX"],
+    ["/controlroom/talkback", "TALK"], ["/controlroom/externalin", "EXT IN"],
+  ].filter(([a]) => ctlHas(a)).map(([a, l]) => railSwitch(a, l, l)).join("");
+  const knobs = [
+    { addr: "/controlroom/dimreduction", min: -60, max: 0, step: 0.5, zero: 0,
+      cap: "dim", unit: "dB" },
+    { addr: "/controlroom/recallvolume", min: -60, max: 6, step: 0.5, zero: 0,
+      cap: "recall", unit: "dB" },
+    { addr: "/controlroom/extingain", min: -60, max: 6, step: 0.5, zero: 0,
+      cap: "ext in", unit: "dB" },
+  ].filter((k) => ctlHas(k.addr))
+    .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
+  const rows = [
+    ["/controlroom/mainout", "Main"], ["/controlroom/mainoutb", "Main B"],
+    ["/controlroom/phones1", "Phones 1"], ["/controlroom/phones2", "Phones 2"],
+    ["/controlroom/phones3", "Phones 3"], ["/controlroom/phones4", "Phones 4"],
+    ["/controlroom/cuechan", "Cue"], ["/controlroom/talkchannel", "Talk"],
+    ["/controlroom/extinchannel", "Ext in"],
+  ].filter(([a]) => ctlHas(a)).map(([a, label]) => {
+    const n = Number(ctlValue(a));
+    const name = n < 0 ? "—" : (outputNameAt(n) || `Output ${n + 1}`);
+    return `<div class="rail-assign"><span>${esc(label)}</span><b>${esc(name)}</b></div>`;
+  }).join("");
+  const body = (sw ? `<div class="rail-switches">${sw}</div>` : "")
+    + (knobs ? `<div class="rail-knobs">${knobs}</div>` : "") + rows;
+  return railBlock("Control room", body);
+}
+
+function outputNameAt(index) {
+  const ch = state.channels.find((c) => c.type === "output" && c.index === index);
+  return ch?.name || ctlValue(`/output/${index}/name`) || "";
+}
+
 function buildStrips() {
-  renderControlRoom();
+  const bar = $("#control-room");
+  if (bar) bar.hidden = true;
+  renderFXRack();
+  renderMixRail();
   // A rename in progress owns the markup; rebuilding would delete the input
   // the user is typing into, which reads as the field refusing keystrokes.
   if (renamingKey !== null) return;
@@ -4128,7 +4377,7 @@ function applyRowWidths() {
 
 function wireDragOnly(host) {
   host.addEventListener("pointerdown", (event) => {
-    const input = event.target.closest(".fader, .strip-pan input");
+    const input = event.target.closest(".fader, .strip-pan input, .knob input");
     if (!input || event.button !== 0) return;
     // This is the line that stops the jump. Everything else is bookkeeping.
     event.preventDefault();
@@ -4210,6 +4459,64 @@ function faderGroupLabel(ch) {
   return `In ${named.join(" and ")} with ${mates} other channel${mates === 1 ? "" : "s"}`;
 }
 
+/* The one knob markup, used by every knob on the console.
+ *
+ * `spec` is {addr, min, max, step, zero, unit, cap, fmt, size, hue}.
+ * `zero` is where the arc starts in value terms - the centre for a
+ * bipolar control such as pan or a dB gain, the minimum for a unipolar
+ * one such as a frequency - and defaults to min, which is right for
+ * everything unipolar and visibly wrong for anything bipolar, so a
+ * missed `zero` shows up rather than hiding.
+ *
+ * It renders a real <input type="range">, so the keyboard works and
+ * wireDragOnly's click-versus-drag rule applies without a second
+ * implementation. Nothing here reads state: the caller passes the
+ * value, and knobSet() writes it back on a frame. */
+function knobMarkup(spec, value) {
+  const { addr, min, max, step = 0.1, cap = "", unit = "", size = "", hue = "" } = spec;
+  const zero = spec.zero === undefined ? min : spec.zero;
+  const v = Number.isFinite(Number(value)) ? Number(value) : zero;
+  const frac = (x) => (max === min ? 0 : (Math.min(max, Math.max(min, x)) - min) / (max - min));
+  const style = `--knob-turn:${frac(v).toFixed(4)};--knob-zero:${frac(zero).toFixed(4)}`
+    + (hue ? `;--knob-hue:var(${hue})` : "");
+  return `<label class="knob"${size ? ` data-size="${size}"` : ""} style="${style}"`
+    + ` data-knob="${esc(addr)}" data-zero="${zero}" title="${esc(cap)}">`
+    + `<span class="knob-dial"><span class="knob-val">${esc(knobText(v, spec))}</span></span>`
+    + `<input type="range" min="${min}" max="${max}" step="${step}" value="${v}"`
+    + ` aria-label="${esc(cap || addr)}">`
+    + (cap ? `<span class="knob-cap">${esc(cap)}${unit ? ` ${unit}` : ""}</span>` : "")
+    + `</label>`;
+}
+
+/* How a knob prints its value. Frequencies go to k above 1000 because
+ * "12000" does not fit in a 34px dial and "12.0k" does. */
+function knobText(v, spec) {
+  if (spec.fmt) return spec.fmt(v);
+  if (spec.unit === "Hz" && Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)}k`;
+  const step = Number(spec.step ?? 0.1);
+  const places = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  return v.toFixed(places);
+}
+
+/* Move a rendered knob to a value without rebuilding it. Called from the
+ * value pass, so it writes only when something changed - a style write
+ * per knob per frame on a desk with hundreds of them is a style
+ * recalculation per knob per frame. */
+function knobSet(node, value, spec) {
+  const min = Number(node.querySelector("input").min);
+  const max = Number(node.querySelector("input").max);
+  const v = Number.isFinite(Number(value)) ? Number(value) : Number(node.dataset.zero);
+  const turn = (max === min ? 0 : (Math.min(max, Math.max(min, v)) - min) / (max - min)).toFixed(4);
+  if (node.style.getPropertyValue("--knob-turn") !== turn) {
+    node.style.setProperty("--knob-turn", turn);
+  }
+  const text = knobText(v, spec || { step: 0.1 });
+  const label = node.querySelector(".knob-val");
+  if (label && label.textContent !== text) label.textContent = text;
+  const input = node.querySelector("input");
+  if (input && document.activeElement !== input && Number(input.value) !== v) input.value = v;
+}
+
 /* The pan knob, or the word MONO where there is nothing to pan.
  *
  * TotalMix's rule, read off a live desk rather than inferred: a mono
@@ -4247,14 +4554,23 @@ function stripChipsMarkup(ch) {
   const has = (addr) => ctlValue(`/${ch.type}/${ch.index}${addr}`) !== null;
   const on = (addr) => Number(ctlValue(`/${ch.type}/${ch.index}${addr}`)) > 0.5;
   const chips = [
+    /* Loopback is a state, not a page, so it is a lit mark rather than a
+     * chip that opens something. TotalMix marks the output strip itself:
+     * the output is fed back to the hardware input of the same number,
+     * and the thing you need to see at a glance is which outputs are
+     * doing it - not a duplicate meter somewhere else. */
+    ["loopback", "\u21ba", "Loopback to the matching hardware input",
+      has("/loopback"), on("/loopback")],
     ["settings", "\u2699", "Settings", true, false],
     ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), on("/eq")],
     ["dyn", "D", "Dynamics and auto level", has("/dynamics/gain"), on("/dynamics")],
   ];
   return `<div class="strip-chips">` + chips
     .filter(([, , , present]) => present)
-    .map(([page, label, title, , lit]) =>
-      `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`)
+    .map(([page, label, title, , lit]) => page === "loopback"
+      ? `<button data-ctl="/${ch.type}/${ch.index}/loopback" data-ctl-kind="toggle"`
+        + ` class="chip-loop" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`
+      : `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`)
     .join("") + `</div>`;
 }
 

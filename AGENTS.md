@@ -2312,3 +2312,47 @@ wired, the right size and a few pixels outside the box. Nothing throws
 and the strip merely looks tight, which is why it survived a screenshot
 pass. `minmax(0, 1fr)` plus `min-width: 0` on the input fixes it; the
 chips now end 4px inside the strip's right edge.
+
+**The mixer is the rows, an FX rack and a control rail.** Both of the
+references Udit put side by side with this console - TotalControl and
+TuxMix - put reverb, echo, snapshots, groups and the control room beside
+the strips rather than on another page, and they are right: those are
+the things you reach for *while* watching the meters, and a control you
+have to navigate to is a control on another page.
+
+The rack and the rail are built entirely from addresses the mirror
+already carried and that nothing surfaced - 21 reverb and echo
+parameters, 19 control-room ones, the eight snapshots, and the twelve
+group enables. A block whose addresses are absent is not rendered, the
+same rule the channel strip's processing blocks follow, so a smaller
+interface shows less rather than showing dead controls.
+
+Removing the old control-room toolbar was part of it. Once the rail
+carried DIM, MONO, TALK, SPK B, LINK, EXT IN, MUTE FX and the eight
+snapshot slots, the toolbar above the rows was a second copy of all of
+them - the repeated-information fault the Rig page was corrected for
+twice.
+
+**One knob, used everywhere.** `knobMarkup` and `knobSet` are the single
+knob: pan, every EQ band's frequency, gain and Q, the dynamics values,
+all twenty-one FX parameters and the control room's three trims. It
+prints the value inside the dial because the number is the reading and
+the arc is only how far along it is, and it renders a real range input
+so the keyboard works and `wireDragOnly`'s click-versus-drag rule
+applies unchanged.
+
+Two things it keeps in one place. The arc starts at `zero`, which is the
+centre for a bipolar control and the minimum for a unipolar one; an arc
+that always starts at the bottom says nothing about the sign of a value
+that has one. And the caption grid is `repeat(3, 1fr)` rather than a
+wrapping flex row, because a caption may be wider than the 26px dial it
+names and two of them on one flex line ran into each other.
+
+**`.fx-knobs` and `.rail-knobs` are grids for a reason, and the harness
+stub taught the same lesson again.** `wireDragOnly` asks for every
+draggable control in one selector, and `mixer-controls-check` matched
+that selector as a *literal string*. Adding `.knob input` to it broke
+the harness with "dragging up did not raise the fader" - a failure that
+reads as the drag handler being unwired, when the stub simply did not
+recognise the new selector. It parses the selector list now. That is the
+sixth time this file has recorded a stub inventing a failure.

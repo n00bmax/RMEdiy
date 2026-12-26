@@ -201,6 +201,12 @@
         <!-- TotalMix's three rows. Choosing a submix is clicking an output,
              not a separate control: the two rows above then show what they
              are sending into it. -->
+        <!-- The desk is the rows, the FX rack and the rail. TotalMix,
+             TotalControl and TuxMix all put the rack and the rail beside
+             the strips rather than on another page, because snapshots,
+             groups and the control room are things you reach for while
+             looking at the meters. -->
+        <div class="mix-stage">
         <div class="mix-rows" id="mix-rows">
           <section class="mix-row" data-bus="input">
             <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips">&#8942;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span></h3>
@@ -217,6 +223,9 @@
             </h3>
             <div class="strips" id="strips-output"></div>
           </section>
+        </div>
+        <aside class="mix-rack" id="mix-rack" hidden></aside>
+        <aside class="mix-rail" id="mix-rail" hidden></aside>
         </div>
         <p class="empty" id="mixer-empty" hidden>No channels yet.</p>
       </section>
