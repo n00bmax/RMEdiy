@@ -2297,7 +2297,7 @@ function ctlNumber(address, label, unit, step) {
   if (!ctlHas(address)) return "";
   const v = Number(ctlValue(address));
   return `<div class="dev-field dev-field--act"><span>${esc(label)}</span>` +
-    `<span class="ctl-num"><input type="number" data-ctl="${esc(address)}" data-ctl-kind="number"` +
+    `<span class="ctl-num"><input type="number" data-ctl="${esc(address)}" data-ctl-kind="number" aria-label="${esc(label)}"` +
     ` value="${Number.isFinite(v) ? v : 0}" step="${step || 1}"${state.canWrite ? "" : " disabled"}>` +
     `<i>${esc(unit || "")}</i></span></div>`;
 }
@@ -2345,7 +2345,7 @@ function ctlText(address, label) {
   if (!ctlHas(address)) return "";
   const v = ctlValue(address);
   return `<div class="dev-field dev-field--act dev-field--wide"><span>${esc(label)}</span>` +
-    `<input class="ctl-text" type="text" data-ctl="${esc(address)}" data-ctl-kind="text"` +
+    `<input class="ctl-text" type="text" data-ctl="${esc(address)}" data-ctl-kind="text" aria-label="${esc(label)}"` +
     ` value="${esc(v === null ? "" : String(v))}"${state.canWrite ? "" : " disabled"}></div>`;
 }
 
@@ -2376,7 +2376,7 @@ function ctlSelect(address, label, names) {
     options.push(`<option value="${i}" selected>type ${i}</option>`);
   }
   return `<div class="dev-field dev-field--act"><span>${esc(label)}</span>` +
-    `<select class="ctl-sel" data-ctl="${esc(address)}" data-ctl-kind="select"` +
+    `<select class="ctl-sel" data-ctl="${esc(address)}" data-ctl-kind="select" aria-label="${esc(label)}"` +
     `${state.canWrite ? "" : " disabled"}>${options.join("")}</select></div>`;
 }
 
@@ -4245,7 +4245,7 @@ function renderMixRail() {
      hidden now, because the toolbar is always wanted even on a desk that
      publishes no FX, snapshots or groups. */
   const slot = $("#mix-rail-blocks") || host;
-  const blocks = [railGlobals(), fxRackMarkup(), railSnapshots(), railGroups(),
+  const blocks = [railGlobals(), fxRackMarkup(), railSnapshots(), railScenes(), railGroups(),
     railControlRoom()].filter(Boolean).join("");
   slot.innerHTML = blocks;
   slot.hidden = !blocks;
@@ -4265,6 +4265,8 @@ function renderMixRail() {
       saveMeterOpts();
     });
     host.addEventListener("click", (event) => {
+      const scene = event.target.closest("[data-scene-act]");
+      if (scene) { sceneAction(scene.dataset.sceneAct, scene.dataset.scene); return; }
       const fold = event.target.closest("[data-railfold]");
       if (fold) { toggleRailBlock(fold.dataset.railfold); return; }
       /* A mute or solo group slot writes its members, not the group
@@ -4419,6 +4421,63 @@ function railGlobals() {
 function railSwitch(address, label, title) {
   return `<button class="rail-sw" data-ctl="${esc(address)}" data-ctl-kind="toggle"`
     + ` data-on="${ctlOn(address) ? 1 : 0}" title="${esc(title)}">${esc(label)}</button>`;
+}
+
+/* Scenes are kept by RMEdiy, not by TotalMix. Its snapshots leave out Room
+ * EQ and cannot be stored over OSC. */
+let scenes = null;   // null until the first answer
+
+async function loadScenes() {
+  try { scenes = (await request("/api/scenes")).scenes || []; } catch { scenes = scenes || []; }
+  renderMixRail();
+}
+
+function railScenes() {
+  if (scenes === null || !ctlHas("/output/0/volume")) return "";
+  const lock = state.canWrite ? "" : " disabled";
+  const rows = scenes.map((s) => {
+    const mix = s.parts.includes("mix");
+    const saved = new Date(s.saved).toLocaleString();
+    return `<div class="scene-row"${s.id === "undo" ? ` data-undo="1"` : ""}>`
+      + `<button class="rail-slot" data-scene-act="recall" data-scene="${esc(s.id)}"${lock}`
+      + ` title="${esc(`${mix ? "Outputs and mix" : "Outputs"}, saved ${saved}`)}">`
+      + `${esc(s.name)}${mix ? " <i>+mix</i>" : ""}</button>`
+      + `<button class="rail-slot scene-del" data-scene-act="delete" data-scene="${esc(s.id)}"${lock}`
+      + ` aria-label="${esc(`Delete ${s.name}`)}" title="Delete">\u00d7</button></div>`;
+  }).join("");
+  return railBlock("Scenes", rows
+    + `<div class="rail-grid"><button class="rail-slot" data-scene-act="save"${lock}`
+    + ` title="Every output's level, mute, EQ, Room EQ, dynamics and delay">Save outputs</button>`
+    + `<button class="rail-slot" data-scene-act="save-mix"${lock}`
+    + ` title="The outputs and every send in the mix">Save + mix</button></div>`, "scene");
+}
+
+async function sceneAction(act, id) {
+  const scene = (scenes || []).find((s) => s.id === id);
+  try {
+    if (act === "save" || act === "save-mix") {
+      const name = prompt("Name this scene");
+      if (!name || !name.trim()) return;
+      const parts = act === "save-mix" ? ["outputs", "mix"] : ["outputs"];
+      const saved = await request("/api/scenes", {
+        method: "POST", body: JSON.stringify({ name: name.trim(), parts }),
+      });
+      notify(`Saved ${saved.name}: ${saved.values} values`);
+    } else if (act === "recall" && scene) {
+      // Asked fresh, because the desk has moved since the list was drawn.
+      const now = (await request("/api/scenes")).scenes.find((s) => s.id === id);
+      if (!now) { notify("That scene is gone", "error"); await loadScenes(); return; }
+      if (!now.changes) { notify(`The desk already matches ${now.name}`); return; }
+      if (!confirm(`Recall ${now.name}? This changes ${now.changes} values on the desk,`
+        + ` levels included.\n\nThe current state is kept as a scene, so you can go back.`)) return;
+      const done = await request(`/api/scenes/${encodeURIComponent(id)}/recall`, { method: "POST" });
+      notify(`Recalled ${now.name}: ${done.applied} values`);
+    } else if (act === "delete" && scene) {
+      if (!confirm(`Delete the scene ${scene.name}?`)) return;
+      await request(`/api/scenes/${encodeURIComponent(id)}`, { method: "DELETE" });
+    }
+  } catch (err) { notify(`Scene: ${err.message}`, "error"); }
+  await loadScenes();
 }
 
 function railSnapshots() {
@@ -5768,11 +5827,14 @@ function fillSubmixCopy(into) {
   if (select.dataset.signature === signature) return;
   select.dataset.signature = signature;
   const keep = select.value;
-  select.innerHTML = want.map((d) => {
+  // Nothing is preselected: the copy replaces a whole submix, so its source
+  // has to be a choice and not whatever happened to be first.
+  select.innerHTML = `<option value="">choose an output</option>` + want.map((d) => {
     const ch = state.channels.find((c) => c.type === "output" && c.index === d);
     return `<option value="${d}">${esc(ch ? ch.name : `Output ${d + 1}`)}</option>`;
   }).join("");
-  if (want.includes(Number(keep))) select.value = keep;
+  select.value = keep !== "" && want.includes(Number(keep)) ? keep : "";
+  if (button) button.disabled = select.value === "";
 }
 
 /* The values the last copy replaced. In memory only: it undoes a slip,
@@ -12427,7 +12489,7 @@ function switchView(view) {
      cannot be measured while the view is hidden - a hidden section's
      getBoundingClientRect is all zeros, so a fit done before the switch
      would size every strip to the minimum. */
-  if (view === "mixer") fitMixerHeight();
+  if (view === "mixer") { loadScenes(); fitMixerHeight(); }
 }
 
 function wire() {
@@ -12566,6 +12628,10 @@ function wire() {
 
   const submixClear = $("#submix-clear");
   if (submixClear) submixClear.addEventListener("click", () => { state.submix = null; applySubmixHighlight(); });
+  $("#submix-copy-src")?.addEventListener("change", (e) => {
+    const button = $("#submix-copy");
+    if (button) button.disabled = e.target.value === "";
+  });
   const submixCopy = $("#submix-copy");
   if (submixCopy) submixCopy.addEventListener("click", () => { runSubmixCopy(); });
   $("#submix-undo")?.addEventListener("click", () => { undoSubmixCopy(); });

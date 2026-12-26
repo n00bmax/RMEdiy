@@ -1293,11 +1293,40 @@ A snapshot is sent on connect, then updates as they happen. Frames are JSON:
 - `channels` — the full channel list
 - `adi` — ADI-2 parameter values
 - `meters` — level values in dBFS, keyed `bus/index`
+- `sends` — the submix matrix
+- `controls` — every mirrored OSC address and its value
 
 Meter frames are coalesced server side and flushed every `meter_interval`
 milliseconds, so a busy mixer costs roughly 20 messages a second rather than one
 per OSC packet. Clients that cannot keep up drop frames instead of stalling the
 mixer. Writes do not go over the socket; use the REST endpoints.
+
+Connect to `/ws?delta=1` to receive only what changed in the two large topics.
+The first `sends` and `controls` frames are complete; after that they arrive as
+`sends_patch` and `controls_patch`, holding just the changed entries, and are
+merged by `bus/source/destination` and by `address`. A complete frame replaces
+what you hold whenever one arrives. Without the parameter, changes to those two
+topics are sent whole, at most every two seconds.
+
+## Scenes
+
+A scene is a copy of the desk's settings held by RMEdiy, in
+`rmediy-scenes.json` beside its state file. TotalMix's own snapshots are
+separate: RMEdiy can load those but not store them.
+
+```bash
+curl -X POST http://localhost:3333/api/scenes \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
+  -d '{"name":"Evening","parts":["outputs"]}'
+curl http://localhost:3333/api/scenes
+curl -X POST http://localhost:3333/api/scenes/<id>/recall -H "X-RMEdiy-Key: change-me"
+```
+
+`outputs` covers each output's level, balance, mute, phase, delay, crossfeed,
+FX return, EQ, Room EQ, low cut, dynamics and auto level. `mix` adds every send
+in the matrix. Preamp gain, 48 V and the control room are never saved, so a
+recall cannot change them. A recall first stores what it is about to replace as
+"Before ...", which can be recalled in turn.
 
 ## MCP
 

@@ -139,6 +139,9 @@ type TotalMixService struct {
 	// Anything above zero means either a genuinely enormous device or
 	// someone putting junk on the OSC port, and both need to be visible.
 	controlsDropped atomic.Uint64
+	// snapshotLoaded is set once a TotalMix snapshot has been loaded. That
+	// changes the desk with no feedback, so the mirror may be wrong after it.
+	snapshotLoaded atomic.Bool
 
 	// controls mirrors every address TotalMix has reported, with its latest
 	// value. RME have not published a full Global OSC table, so rather than
@@ -902,6 +905,17 @@ func (s *TotalMixService) selectClassicSlot(ch TotalMixChannel) (int, error) {
 	return ch.Index - bankStart + 1, nil
 }
 
+// noteSnapshot is called for messages in both directions, since a snapshot can
+// be loaded from TotalMix or from here.
+func (s *TotalMixService) noteSnapshot(address string, args []interface{}) {
+	if !strings.HasPrefix(address, "/snapshot/load/") {
+		return
+	}
+	if v, ok := firstOSCFloat(args); ok && v > 0.5 {
+		s.snapshotLoaded.Store(true)
+	}
+}
+
 // Send writes one OSC message to TotalMix. Sending an address with no
 // arguments is refused on purpose: TotalMix treats a bare address as "set this
 // to 1.0" rather than as a query, so an accidental poll would slam a fader to
@@ -913,6 +927,7 @@ func (s *TotalMixService) Send(address string, args ...interface{}) error {
 	if s.conn == nil {
 		return fmt.Errorf("totalmix OSC connection is not open")
 	}
+	s.noteSnapshot(address, args)
 	if len(args) == 0 {
 		return fmt.Errorf("refusing to send %q with no arguments: TotalMix reads a bare address as a write of 1.0, not a query", address)
 	}
@@ -1064,6 +1079,7 @@ func (s *TotalMixService) rememberControl(address string, args []interface{}, ma
 		}
 		return
 	}
+	s.noteSnapshot(address, args)
 	s.controls[address] = &TotalMixControl{
 		Address: address, Value: value, Type: kind,
 		Args: args, Updated: time.Now(), Matched: matched,

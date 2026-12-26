@@ -528,6 +528,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `hub.go` | websocket hub: coalescing, fan-out, ping/pong |
 | `broker.go` | the original pub/sub for ADI-2 status; the hub subscribes to it |
 | `rmediator.go` | REST handlers and routing |
+| `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
 | `tui*.go`, `radio_button.go`, `rgb.go` | terminal UI and meter colour sync |
 | `home_assistant_rmediy/` | the Home Assistant custom integration |
@@ -1075,8 +1076,8 @@ drawn; the figure in the note stays the true level and says so.
 
 **Two unrelated things in one colour read as one thing.** The scope's
 peak-hold trace was `--neon-2`, which is also the LFE disc in the middle of
-the same picture. It is now the `--meter-peak` white every other face uses for
-a held peak, and dashed so it cannot be taken for the live edge either.
+the same picture. It is now the `--meter-peak` colour every other face uses for
+a held peak, drawn as a hairline at lower opacity than the live edge.
 
 **TotalMix does say which channels are stereo - in the matrix, not a flag.**
 There is no `/stereo` address and `groupflags` is 0 on every send, so the
@@ -2679,3 +2680,49 @@ literal rather than `makeElement`, so it had no `setAttribute` at all
 and an ordinary aria write crashed the harness while working on the
 page. The shared stub now stores attributes, `makeElement` is
 exported, and `mixer-check` builds its nodes from it.
+
+**The control mirror is 24,000 entries, and moving one fader used to send
+all of it.** Measured during a simulated drag: 68.5 MB/s down the socket
+and 18.5 ms of JSON parsing per frame in the page. A client that connects
+with `/ws?delta=1` now gets `sends` and `controls` whole once and then
+`sends_patch` and `controls_patch` with only the changed entries: 0.01 MB/s
+for the same drag. A client that does not ask still gets whole frames, at
+most every two seconds, so an older Home Assistant integration keeps
+working. Two rules keep it correct. A client whose frame was dropped is
+marked stale and gets a whole frame next, because a patch on top of a
+missed patch is silently wrong. And the page replaces its array when it
+merges rather than editing it, because the lookups key on identity.
+Compression applies only to frames above 16 KB; the meter frame is small
+and sent twenty times a second.
+
+`app.js` and `styles.css` go out gzipped from a cache built once per hash,
+with the encoding in the ETag: a 304 for the wrong encoding hands the
+browser a body it cannot read.
+
+**Scenes exist because TotalMix publishes `/snapshot/load` and no store.**
+`scenes.go` copies addresses out of the control mirror, and the list of
+what it may copy is an allow-list. Preamp gain, 48 V, instrument and the
+control room are left out, since recalling a scene must not put phantom
+power on a socket that has been repatched since. Recall writes only the
+differences, sets levels and mutes last, pauses 5 ms every 16 writes, and
+saves what it is about to replace first. The exception to writing only
+differences is after a snapshot: TotalMix sends no feedback for one, so
+the mirror no longer describes the desk and everything is written.
+`noteSnapshot` watches both directions for that reason. A scenes file that
+will not parse is never overwritten.
+
+**A copy that replaces a submix starts with nothing chosen.** The source
+list restored its previous value through `Number(keep)`, and `Number("")`
+is 0, which is always an output, so the select showed a blank box over 53
+options while the button beside it looked ready. It now offers "choose an
+output" and the button is disabled until something is.
+
+**The strip height is stated, and the fit measures the rows alone.** Three
+earlier versions of `fitMixerHeight` failed for different reasons: the
+rail's overflow was read as the rows', the correction loop oscillated, and
+the strips were 6px taller than the sum the loop was using, so the rows
+grew after they had been fitted. `--strip-total-h` is now the strip's
+actual height, declared on `:root, .mix-row` because a custom property's
+`calc()` is resolved where it is declared and a row's own override never
+reached the one on `:root`. Three rows fit down to a window about 840px
+tall; below that the page scrolls.

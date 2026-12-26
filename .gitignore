@@ -25,6 +25,8 @@ rmediy
 # Cached device state, so the console works while the mixer host is asleep
 rmediy-state.json
 rmediy-state.json.tmp
+rmediy-scenes.json
+rmediy-scenes.json.tmp
 dist/
 
 # Your live config: holds api keys, OIDC URLs and host names.

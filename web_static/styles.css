@@ -732,6 +732,7 @@ input[type="range"]::-moz-range-thumb {
   border-bottom: 1px solid color-mix(in srgb, var(--block-hue, var(--line)) 55%, transparent);
 }
 .rail-block[data-hue="snap"] { --block-hue: var(--warn); }
+.rail-block[data-hue="scene"] { --block-hue: var(--ok); }
 .rail-block[data-hue="group"] { --block-hue: var(--neon); }
 .rail-block[data-hue="cr"] { --block-hue: var(--neon-2); }
 .rail-block[data-hue="fx"] { --block-hue: var(--meter-high); }
@@ -763,7 +764,7 @@ input[type="range"]::-moz-range-thumb {
 }
 /* The member count on a fader group. Only the fader column can carry one:
    TotalMix publishes mute and solo membership nowhere. */
-.rail-slot i { font-style: normal; font-size: 9px; opacity: 0.7; margin-left: 2px; }
+.rail-slot i { font-style: normal; font-size: 9px; margin-left: 2px; }
 /* The four group colour pickers. A native colour input: one click to a
    full picker, keyboard and screen-reader accessible for free, and no
    second colour UI to keep in step with the theme. */
@@ -3406,3 +3407,9 @@ body[data-embed="1"] main { padding: 8px; }
   .device-rail { grid-template-columns: 1fr 1fr; gap: 6px; }
   .device-rail .kind { display: none; }
 }
+
+.scene-row { display: grid; grid-template-columns: minmax(0, 1fr) 22px; gap: 3px; margin-bottom: 3px; }
+.scene-row .rail-slot { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-row .scene-del { text-align: center; }
+.scene-row i { font-style: normal; color: var(--text-faint); }
+.scene-row[data-undo="1"] .rail-slot { color: var(--warn); }

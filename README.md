@@ -128,6 +128,10 @@ and not -145.
   makes meters look frozen;
   [SETUP.md](./SETUP.md#meter-responsiveness-and-what-to-expect) has the
   measurements and the two settings.
+- **Scenes and submix copy.** Save every output's level, mute, EQ, Room EQ,
+  dynamics and delay, with or without the whole send matrix, and recall it
+  later. Recall writes only what differs and saves the state it replaced first.
+  One output's mix can also be copied onto another, with undo.
 - **Notices a sleeping host.** When TotalMix stops answering, the console and
   Home Assistant say so instead of showing stale faders.
 - **Runs without an ADI-2.** A machine that only has a Fireface still gets the
@@ -381,6 +385,10 @@ Running with `auth.mode: open` stays supported, and will not be taken away.
 | GET | `/api/totalmix/meters` | latest level values, keyed `bus/index` |
 | POST | `/api/totalmix/channel/:id/:action` | `level`, `pan`, `mute`, `solo` |
 | POST | `/api/totalmix/control` | any mirrored OSC address, including sends |
+| POST | `/api/totalmix/controls` | several mirrored addresses in one request, `{"writes":[{"address":"...","value":0}]}` |
+| GET/POST | `/api/scenes` | list scenes, or save one: `{"name":"Evening","parts":["outputs","mix"]}` |
+| POST | `/api/scenes/:id/recall` | write a scene back to the desk |
+| DELETE | `/api/scenes/:id` | delete a scene |
 | POST | `/api/totalmix/master/level` | main out level in dB |
 | POST | `/api/totalmix/mix/:bus/:source/:destination` | one submix send |
 | POST | `/api/totalmix/osc` | raw OSC |
