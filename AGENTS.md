@@ -2643,3 +2643,19 @@ colour picker reads the same token rather than its own list, or the
 swatch and the mark on the strip disagree. This is the third time
 this file has recorded two unrelated things sharing one colour, after
 the scope's peak trace and the LFE disc.
+
+**A dash card follows the face it holds.** `--h` spans fixed 42px rows
+and the buttons that set it were removed - after measuring that what
+they did was reserve blank space - but the CSS went on honouring their
+default of 5. So Main Out was a 302px box holding two 34px ladders,
+and a Signal wall with nothing above the floor was a 354px box holding
+one sentence. Neither is anybody's choice; it is a default nobody can
+change.
+
+`paintFaceGrid` records the height the face reads well at - before the
+`fillHeight` stretch - on the canvas, and `fitDashCards` sizes the card
+from it. Recorded rather than recomputed, because two copies of that
+arithmetic are how the two drift. A face with nothing to draw hides its
+canvas and shows a line of text, so that line is the content then. A
+`square` card keeps its span: a scope has no natural height, and a
+bigger one really is a bigger scope.

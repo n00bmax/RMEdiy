@@ -1384,6 +1384,47 @@ function buildDash(items = dashLayout()) {
   if (note) {
     note.textContent = `${dashBoard().name} // ${items.length} element${items.length === 1 ? "" : "s"}`;
   }
+  fitDashCards();
+}
+
+/* A card of DOM content shrinks to that content; a card holding a
+ * canvas keeps the span it was given.
+ *
+ * `--h` spans fixed 42px rows, and the height buttons that set it were
+ * removed after measuring what they did, which was reserve blank
+ * space - but the CSS went on honouring the default of 5. So Main Out
+ * was a 250px box holding 20px of two meter ladders, and a Signal wall
+ * with nothing above the floor was a 250px box holding one sentence.
+ * Neither height is anybody's choice; it is the default nobody can
+ * change any more.
+ *
+ * A canvas is the exception on purpose, and for the reason the CSS
+ * beside it already gives: a canvas is scalable, so its painter fills
+ * whatever card it is handed and a bigger card really is a bigger
+ * meter. Shrinking one to its content is meaningless - it has none. */
+function fitDashCards() {
+  const host = $("#dash-grid");
+  if (!host || state.view !== "dash") return;
+  for (const card of $$("#dash-grid .dash-card")) {
+    if (card.dataset.square === "1") continue;
+    const head = card.querySelector("h2");
+    const body = card.querySelector(".dash-body");
+    const canvas = card.querySelector("canvas[data-dash]");
+    /* A face with nothing to draw hides its canvas and puts a line of
+       text in its place, which is the card's content then - otherwise
+       "Nothing above the floor right now." sat in a 354px box. */
+    const empty = card.querySelector(".dash-empty");
+    const content = empty && !empty.hidden ? empty.getBoundingClientRect().height + 10
+      : body ? body.scrollHeight
+      : canvas && canvas.dataset.natural !== undefined
+      ? Number(canvas.dataset.natural) : 0;
+    if (!content) continue;
+    const need = (head ? head.getBoundingClientRect().height : 0) + content + 14;
+    const rows = Math.max(2, Math.ceil((need + DASH_GAP) / (DASH_ROW + DASH_GAP)));
+    if (card.style.getPropertyValue("--h") !== String(rows)) {
+      card.style.setProperty("--h", String(rows));
+    }
+  }
 }
 
 // The dash's name for the registry. Same object, not a copy.
@@ -1432,6 +1473,9 @@ function paintDash(now) {
     try { spec.paint(now, canvas, item.o); }
     catch (err) { reportError("dash-paint", `${item.t}: ${err.message}`); }
   }
+  /* After painting, because a canvas face only knows its natural height
+     once it has counted its cells - which it does while drawing. */
+  fitDashCards();
 }
 
 /* The link carries the board, not a reference to it: a dashboard id means
@@ -6292,6 +6336,16 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
    * pixel the stretch adds is blank panel between one channel and the
    * next, which is the same "a control that only pads" fault the dash's
    * height buttons were removed for. */
+  /* The height this face reads well at, before any stretch to fill a
+     box. A dash card is sized from it, so the card follows the meters
+     rather than the meters following a row count nobody can set - the
+     height buttons that set `--h` were removed, and the CSS went on
+     honouring their default of 5 rows. Recorded here rather than
+     recomputed in the dash, because two copies of this arithmetic are
+     how the two would drift. */
+  if (canvas.dataset.dash !== undefined) {
+    canvas.dataset.natural = String(Math.round(rows * cellH + (rows - 1) * gap));
+  }
   if (opts.fillHeight > 0 && style !== "adi8qs") {
     const want = (opts.fillHeight - (rows - 1) * gap) / rows;
     cellH = Math.max(cellH, Math.min(want, cellH * (opts.fillMax || 2.6)));
