@@ -29,15 +29,27 @@
   --strip-w: 88px;
   --strip-head-h: 18px;
   --strip-peak-h: 13px;
-  --strip-body-h: 176px;   /* fader travel. 196 was mostly air, 150 too
-                              cramped to place a fader by eye. */
+  --strip-body-h: 248px;   /* fader travel, and the meter's height with
+                              it. This is the number that decides how
+                              finely a level can be set by hand and how
+                              much of a meter there is to read, so it
+                              buys more than any other pixel in the
+                              strip; 150 and 176 were both too short to
+                              place a fader by eye. */
+  --strip-inline-h: 21px;
   --knob-size: 30px;
   /* What a whole strip occupies, for contain-intrinsic-size. Derived from
      the parts rather than copied, since a copied number goes out of true the
      first time a header grows a line: head + knob + switches + peaks +
      pair + body + foot. */
-  --strip-total-h: calc(var(--strip-head-h) + var(--knob-size) + var(--strip-peak-h)
-    + var(--strip-body-h) + 70px);
+  /* The real sum of a strip's rows, not an estimate with slack on the
+     end. It feeds contain-intrinsic-size, which reserves the height of
+     an off-screen strip, and the channel editor's own height - so an
+     estimate that is short makes the scrollbar jump as strips scroll
+     in, and one that is long leaves the editor stretching its row. */
+  --strip-total-h: calc(var(--strip-head-h) + var(--knob-size) + 21px
+    + var(--strip-peak-h) + 8px + var(--strip-inline-h)
+    + var(--strip-body-h) + 26px + 2px);
 }
 
 :root {
@@ -711,9 +723,18 @@ input[type="range"]::-moz-range-thumb {
 /* The strip's own switches - 48 V, instrument, auto set, phase. Only
    the sockets that have them render any, so this row is absent on most
    strips rather than being a line of dead buttons. */
+/* The slot is on every strip, empty where the channel has no switches.
+   Only the four combo inputs carry 48V and INST, so rendering the row
+   conditionally made those four strips taller than the rest - and
+   because a row's strips stretch to its tallest, every other strip grew
+   the same amount as dead space under its fader value. Reserving it
+   costs the same 21px and keeps every strip's rows on one line across
+   the desk, which is how TotalMix reads. */
 .strip-inline {
   display: flex; gap: 2px; padding: 0 3px 3px;
-  justify-content: center; flex-wrap: wrap;
+  justify-content: center; flex-wrap: nowrap; overflow: hidden;
+  height: var(--strip-inline-h);
+  box-sizing: border-box;
 }
 .strip-sw {
   flex: 1 1 0; min-width: 0; font-size: 7px; font-weight: 700;
@@ -1071,11 +1092,21 @@ button.strip-send:hover { border-color: var(--neon-2); }
 
 /* Segmented meter: the mask cuts it into LED-like bars, which reads far
    better at a glance than a continuous fill. */
+/* What a TotalMix meter has that ours did not is darkness.
+   Put the two side by side and the difference is not the bar, the
+   colour or the rate: above TotalMix's bar is plain background, where
+   ours was a bordered slab in --meter-track with a second border round
+   every lane inside it. On a dark theme that is not "off", it is a
+   box - and a row of thirteen boxes is what most of "cluttery" meant.
+   The same lesson the Dorrough's unlit segments were corrected for.
+
+   The container keeps one hairline, because the meter still needs an
+   edge to be read against the scale beside it. The lanes lose theirs. */
 .strip-meter {
   position: relative;
   border-radius: 2px;
-  background: var(--meter-track);
-  box-shadow: 0 0 0 1px var(--line) inset;
+  background: var(--void);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent) inset;
   overflow: hidden;
   display: flex; gap: 2px; padding: 1px;
 }
@@ -1086,7 +1117,6 @@ button.strip-send:hover { border-color: var(--neon-2); }
    the bar happened to be and a channel at -40 dB got a red tip. */
 .meter-bar {
   position: relative; flex: 1; overflow: hidden;
-  border: 1px solid var(--line);
   background: linear-gradient(to top,
     var(--meter-low) 0%, var(--meter-low) 52%,
     var(--meter-mid) 72%, var(--meter-high) 88%, var(--meter-clip) 100%);
@@ -1100,9 +1130,14 @@ button.strip-send:hover { border-color: var(--neon-2); }
    composited transform instead of a layout invalidation. With 196 channels
    the mixer was writing ~800 heights a frame and relaying out the whole
    scroller for each one. */
+/* The mask is what covers the unlit part of the bar, so it is the
+   meter's background and has to be the panel's own darkness rather
+   than a lighter track colour - otherwise the lit part is
+   distinguished only by being brighter, and the eye has to find a
+   brightness edge instead of the end of a shape. */
 .meter-mask {
   position: absolute; left: 0; right: 0; top: 0; height: 100%;
-  background: var(--meter-track);
+  background: var(--void);
   transform-origin: top;
 }
 /* Full height of the track with the visible line on its bottom border, so
@@ -1125,15 +1160,18 @@ button.strip-send:hover { border-color: var(--neon-2); }
    tick either side printed "- 12 -" down the strip, which reads as a
    value with dashes rather than as a ruler. */
 .strip-scale span {
-  position: absolute; left: 3px; right: 0; transform: translateY(50%);
+  position: absolute; left: 0; right: 5px; transform: translateY(50%);
   font-size: 8px; color: var(--text-faint); line-height: 1; text-align: right;
 }
-/* The ticks sit at the column's edges with real space before the digits.
-   Jammed against them they read as minus signs - "-0-" where the scale
-   says 0 - which is worse than no tick, because it makes an unsigned
-   scale look signed and the signed one look doubled. */
+/* Number first, then the tick, with the tick against the fader it
+   measures - the order TotalMix prints, and not for looks. Spacing was
+   the first answer here and it was the wrong variable: a dash to the
+   left of a digit is a minus sign however much air is around it, so
+   the column read "- 0", "- 6", "- 10" and an unsigned scale looked
+   signed all the way down. The same two marks the other way round read
+   as a ruler. */
 .strip-scale i {
-  position: absolute; left: 0; width: 3px; height: 1px;
+  position: absolute; right: 0; width: 3px; height: 1px;
   background: var(--line-hot); opacity: 0.55;
 }
 .strip-scale i[data-major="1"] { opacity: 1; width: 5px; }
@@ -1256,11 +1294,15 @@ input[type="range"].fader::-webkit-slider-thumb {
      is the part that matters - on a 12px cap without one you are
      reading the middle of a blob against a scale, which is why the
      printed numbers never seemed to line up. */
-  width: 26px; height: 15px; margin-left: -10px;
+  /* TotalMix's cap is a dark grey block, not a white one. A near-white
+     cap was the brightest thing on the strip, so a row of them pulled
+     the eye away from the meters, which are what the page is for. Same
+     shape and the same index line, two thirds the brightness. */
+  width: 24px; height: 14px; margin-left: -9px;
   background:
-    linear-gradient(180deg, transparent 0 6px, #0b0f14 6px 9px, transparent 9px),
-    repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.38) 3px 4px),
-    linear-gradient(180deg, #fbfdff, #c3d0dd 44%, #8496a8 52%, #e3eaf1);
+    linear-gradient(180deg, transparent 0 5px, #05080c 5px 8px, transparent 8px),
+    repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
+    linear-gradient(180deg, #9fb0c0, #6d7f91 44%, #44525f 52%, #8496a6);
   border: 1px solid #05080c;
   border-radius: 3px;
   box-shadow:
@@ -1279,10 +1321,10 @@ input[type="range"].fader::-moz-range-track {
   box-shadow: 0 0 0 1px var(--void) inset, 0 1px 3px rgba(0, 0, 0, 0.7) inset;
 }
 input[type="range"].fader::-moz-range-thumb {
-  width: 26px; height: 15px; border-radius: 3px;
+  width: 24px; height: 14px; border-radius: 3px;
   background:
     repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
-    linear-gradient(180deg, #f2f6fa, #aab9c9 48%, #7f90a2 52%, #d2dbe4);
+    linear-gradient(180deg, #9fb0c0, #6d7f91 48%, #44525f 52%, #8496a6);
   border: 1px solid var(--void);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }

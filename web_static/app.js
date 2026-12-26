@@ -4466,14 +4466,38 @@ function buildStrips() {
  * another 30 dB past it - the numbers stop and the meter does not, which
  * reads as a bar that is pinned low rather than a scale that ran out.
  * stripScaleMarkup drops whatever is past the floor in use. */
-const STRIP_SCALE = [0, -6, -12, -20, -30, -40, -60, -75, -90];
+/* The ruler beside a fader is the *fader's* scale, not the meter's.
+ *
+ * It was drawn with meterPercent, which puts 0 dBFS at 100% - the very
+ * top of the column. But the fader's top is +6 dB, so 0 printed at the
+ * top named a position the fader reaches six decibels before it stops,
+ * and a cap sitting at unity landed below a line that said 0. Every
+ * number under it was wrong by the same amount.
+ *
+ * TotalMix prints 0 a little below the top for exactly this reason,
+ * with the headroom above it, and the numbers it chooses are
+ * 0 6 10 20 40 60 - a fader set, not a meter set, which is why there
+ * is no 12 and no 30 in it.
+ *
+ * The meter beside the ruler keeps its own full-range scale with 0 dBFS
+ * at the top of the bar, as every meter does; it needs no numbers to be
+ * read, and sharing the fader's would misplace them by the headroom. */
+const STRIP_SCALE = [6, 0, -6, -10, -20, -40, -60];
 
-function stripScaleMarkup(floor, ticksOnly = false) {
-  return STRIP_SCALE.filter((db) => Math.abs(db) <= floor)
+function faderPercent(db) {
+  const span = MAX_DB - MIN_DB;
+  const at = Math.min(MAX_DB, Math.max(MIN_DB, db));
+  return ((at - MIN_DB) / span) * 100;
+}
+
+function stripScaleMarkup(_floor, ticksOnly = false) {
+  return STRIP_SCALE
     .map((db) => {
-      const bottom = meterPercent(db, floor);
-      const major = db === 0 || db === -20 ? ' data-major="1"' : "";
-      const number = ticksOnly ? "" : `<span style="bottom:${bottom}%">${Math.abs(db)}</span>`;
+      const bottom = faderPercent(db);
+      /* 0 is the one line anyone looks for, so it is the only major. */
+      const major = db === 0 ? ' data-major="1"' : "";
+      const label = db > 0 ? `+${db}` : String(Math.abs(db));
+      const number = ticksOnly ? "" : `<span style="bottom:${bottom}%">${label}</span>`;
       return number + `<i style="bottom:${bottom}%"${major}></i>`;
     }).join("");
 }
@@ -4946,7 +4970,12 @@ function stripInlineMarkup(ch) {
        on the strip itself and only four inputs have: phantom power,
        instrument and auto set. */
   ].filter(([k]) => ctlHas(`${p}/${k}`));
-  if (!items.length) return "";
+  /* The slot is rendered even when it is empty. Only four inputs on this
+     desk have any of these, so returning "" made those four strips a row
+     taller than every other - and a row's strips stretch to its tallest,
+     so the other 192 grew the same 21px as a gap below the fader value.
+     An empty slot costs the same height and keeps the rows aligned. */
+  if (!items.length) return `<div class="strip-inline"></div>`;
   return `<div class="strip-inline">` + items.map(([k, label, title]) =>
     `<button class="strip-sw" data-ctl="${esc(`${p}/${k}`)}" data-ctl-kind="toggle"`
     + ` data-on="${ctlOn(`${p}/${k}`) ? 1 : 0}"`
