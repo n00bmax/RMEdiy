@@ -778,6 +778,14 @@ button.strip-send:hover { border-color: var(--neon-2); }
   background: var(--warn); border-color: var(--warn); color: var(--void);
 }
 
+/* A knob row inside a channel-panel block. Same grid as the FX rack's,
+   because a caption can be wider than the 26px dial it names and two
+   on one flex line run into each other. */
+.chan-knobs {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 4px 2px; padding: 4px 2px 2px;
+}
+
 .gcolours { display: flex; gap: 3px; align-items: center; margin-top: 5px; }
 .gcolour { position: relative; flex: 1 1 0; display: grid; place-items: center; }
 .gcolour input[type="color"] {

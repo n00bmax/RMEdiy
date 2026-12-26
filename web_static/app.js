@@ -2558,6 +2558,20 @@ function tmixBands(prefix, count, group = "eq") {
  * markup rather than in a parallel list because the list would be the
  * second place that has to agree about what a block is, and the one that
  * goes stale is always the one nobody is looking at. */
+/* A row of knobs for a block whose values are continuous.
+ *
+ * The dynamics and auto-level pages were number fields, which is a
+ * reasonable way to type an exact threshold and a bad way to find one
+ * by ear: you cannot sweep a spinner, and four of them stacked say
+ * nothing about which way is more. The knob is the same component the
+ * EQ, the FX rack and the control room use, so there is one dial in
+ * this console rather than one per panel. */
+function ctlKnobRow(specs) {
+  const knobs = specs.filter((k) => ctlHas(k.addr))
+    .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
+  return knobs ? `<div class="chan-knobs">${knobs}</div>` : "";
+}
+
 function chanBlock(title, rows, extra = "", page = "settings") {
   const body = rows.filter(Boolean).join("");
   if (!body && !extra) return "";
@@ -2678,22 +2692,35 @@ function chanBlocks(ch) {
       ctlNumber(`${p}/lowcut/freq`, "Frequency", "Hz", 1),
       ctlSelect(`${p}/lowcut/slope`, "Slope", TMIX_SLOPES),
     ], "", "eq"),
-    chanBlock("Dynamics", [
-      ctlToggle(`${p}/dynamics/enable`, "Enabled"),
-      ctlNumber(`${p}/dynamics/gain`, "Gain", "dB", 0.1),
-      ctlNumber(`${p}/dynamics/compthres`, "Comp threshold", "dB", 0.1),
-      ctlNumber(`${p}/dynamics/compratio`, "Comp ratio", ":1", 0.1),
-      ctlNumber(`${p}/dynamics/expthres`, "Exp threshold", "dB", 0.1),
-      ctlNumber(`${p}/dynamics/expratio`, "Exp ratio", ":1", 0.1),
-      ctlNumber(`${p}/dynamics/attack`, "Attack", "ms", 1),
-      ctlNumber(`${p}/dynamics/release`, "Release", "ms", 1),
-    ], "", "dyn"),
-    chanBlock("Auto level", [
-      ctlToggle(`${p}/autolevel/enable`, "Enabled"),
-      ctlNumber(`${p}/autolevel/maxgain`, "Max gain", "dB", 0.1),
-      ctlNumber(`${p}/autolevel/headroom`, "Headroom", "dB", 0.1),
-      ctlNumber(`${p}/autolevel/risetime`, "Rise time", "s", 0.1),
-    ], "", "dyn"),
+    chanBlock("Dynamics", [ctlToggle(`${p}/dynamics/enable`, "Enabled")],
+      ctlKnobRow([
+        { addr: `${p}/dynamics/gain`, min: -30, max: 30, step: 0.1, zero: 0,
+          cap: "gain", unit: "dB", hue: "--neon-2" },
+        { addr: `${p}/dynamics/compthres`, min: -60, max: 0, step: 0.1,
+          cap: "comp thr", unit: "dB" },
+        { addr: `${p}/dynamics/compratio`, min: 1, max: 10, step: 0.1,
+          cap: "comp", unit: ":1" },
+        { addr: `${p}/dynamics/expthres`, min: -99, max: -20, step: 0.1,
+          cap: "exp thr", unit: "dB" },
+        { addr: `${p}/dynamics/expratio`, min: 1, max: 10, step: 0.1,
+          cap: "exp", unit: ":1" },
+        /* Attack and release are stored as milliseconds plus one, per
+           the remote-protocol spec; the mirror reports the stored
+           value, so the range starts at 1 rather than 0. */
+        { addr: `${p}/dynamics/attack`, min: 1, max: 200, step: 1,
+          cap: "attack", unit: "ms" },
+        { addr: `${p}/dynamics/release`, min: 1, max: 999, step: 1,
+          cap: "release", unit: "ms" },
+      ]), "dyn"),
+    chanBlock("Auto level", [ctlToggle(`${p}/autolevel/enable`, "Enabled")],
+      ctlKnobRow([
+        { addr: `${p}/autolevel/maxgain`, min: 0, max: 18, step: 0.1,
+          cap: "max gain", unit: "dB", hue: "--neon-2" },
+        { addr: `${p}/autolevel/headroom`, min: 0, max: 12, step: 0.1,
+          cap: "headroom", unit: "dB" },
+        { addr: `${p}/autolevel/risetime`, min: 0.1, max: 9.9, step: 0.1,
+          cap: "rise", unit: "s" },
+      ]), "dyn"),
     chanRoomEQBlock(ch, p),
   ].filter(Boolean);
 }
@@ -12153,6 +12180,31 @@ applyRowWidths();
     const root = button.closest(".strip");
     const id = Number(root.dataset.id);
     const control = button.dataset.control;
+    /* Solo on a source strip is a property of the *send*, not of the
+     * channel.
+     *
+     * There is no /input/N/solo or /playback/N/solo anywhere in a live
+     * mirror - the only solo addresses are the 4205
+     * /mix/{in,pb}/{src}/{dst}/solo, one per matrix cell. So soloing a
+     * source means soloing it into the submix you are looking at,
+     * which is the same rule the fader already follows: with a submix
+     * chosen the fader writes that send, and without one it writes the
+     * main destination's. Routing the channel endpoint instead wrote
+     * an address the desk does not have.
+     *
+     * An output keeps the channel path - it has no send to solo, and
+     * its second button is CUE anyway. */
+    if (control === "solo" && ch && ch.type !== "output") {
+      const dest = state.submix ?? state.mainDestination;
+      if (dest !== null && dest !== undefined) {
+        const bus = ch.type === "playback" ? "pb" : "in";
+        const address = `/mix/${bus}/${ch.index}/${dest}/solo`;
+        const next = !ctlOn(address);
+        button.classList.toggle("is-on", next);
+        sendControl(address, next ? 1 : 0, updateStripValues);
+        return;
+      }
+    }
     /* Cue is exclusive: one output at a time, held in a single
      * control-room address rather than a switch per channel. Clicking
      * the cued output clears it, the way clicking the chosen submix
