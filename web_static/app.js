@@ -2510,10 +2510,14 @@ function tmixBands(prefix, count, group = "eq") {
  * a desk with 196 channels is most of them - an ADAT return has no 48 V and
  * no instrument switch. Empty blocks are dropped rather than disabled, so
  * what the editor shows is what the channel actually has. */
-function chanBlock(title, rows, extra = "") {
+/* A block, tagged with the editor page it belongs on. The page is in the
+ * markup rather than in a parallel list because the list would be the
+ * second place that has to agree about what a block is, and the one that
+ * goes stale is always the one nobody is looking at. */
+function chanBlock(title, rows, extra = "", page = "settings") {
   const body = rows.filter(Boolean).join("");
   if (!body && !extra) return "";
-  return `<section class="dev-block"><h4>${esc(title)}</h4>
+  return `<section class="dev-block" data-page="${page}"><h4>${esc(title)}</h4>
     ${body ? `<div class="dev-grid">${body}</div>` : ""}${extra}</section>`;
 }
 
@@ -2546,18 +2550,18 @@ function eqCell(address, unit, step) {
 function chanEQBlock(ch, prefix) {
   const bands = tmixBands(prefix, 3);
   if (!bands.length) return "";
-  return chanBlock("EQ", [ctlToggle(`${prefix}/eq/enable`, "EQ")],
+  return chanBlock("EQ", [ctlToggle(`${prefix}/eq/enable`, "Enabled")],
     `<canvas class="chan-curve" data-eq="eq" data-prefix="${esc(prefix)}"></canvas>`
-    + eqRows(bands));
+    + eqRows(bands), "eq");
 }
 
 function chanRoomEQBlock(ch, prefix) {
   if (ch.type !== "output" || !ctlHas(`${prefix}/roomeq/enable`)) return "";
   const bands = tmixBands(prefix, 9, "roomeq");
   if (!bands.length) return "";
-  return chanBlock("Room EQ", [ctlToggle(`${prefix}/roomeq/enable`, "Room EQ")],
+  return chanBlock("Room EQ", [ctlToggle(`${prefix}/roomeq/enable`, "Enabled")],
     `<canvas class="chan-curve" data-eq="roomeq" data-prefix="${esc(prefix)}"></canvas>`
-    + eqRows(bands));
+    + eqRows(bands), "eq");
 }
 
 /* The editor's three pages, as TotalMix divides them: the gear, EQ and D
@@ -2607,12 +2611,12 @@ function chanBlocks(ch) {
     ]),
     chanEQBlock(ch, p),
     chanBlock("Low cut", [
-      ctlToggle(`${p}/lowcut/enable`, "Low cut"),
+      ctlToggle(`${p}/lowcut/enable`, "Enabled"),
       ctlNumber(`${p}/lowcut/freq`, "Frequency", "Hz", 1),
       ctlSelect(`${p}/lowcut/slope`, "Slope", TMIX_SLOPES),
-    ]),
+    ], "", "eq"),
     chanBlock("Dynamics", [
-      ctlToggle(`${p}/dynamics/enable`, "Dynamics"),
+      ctlToggle(`${p}/dynamics/enable`, "Enabled"),
       ctlNumber(`${p}/dynamics/gain`, "Gain", "dB", 0.1),
       ctlNumber(`${p}/dynamics/compthres`, "Comp threshold", "dB", 0.1),
       ctlNumber(`${p}/dynamics/compratio`, "Comp ratio", ":1", 0.1),
@@ -2620,56 +2624,76 @@ function chanBlocks(ch) {
       ctlNumber(`${p}/dynamics/expratio`, "Exp ratio", ":1", 0.1),
       ctlNumber(`${p}/dynamics/attack`, "Attack", "ms", 1),
       ctlNumber(`${p}/dynamics/release`, "Release", "ms", 1),
-    ]),
+    ], "", "dyn"),
     chanBlock("Auto level", [
-      ctlToggle(`${p}/autolevel/enable`, "Auto level"),
+      ctlToggle(`${p}/autolevel/enable`, "Enabled"),
       ctlNumber(`${p}/autolevel/maxgain`, "Max gain", "dB", 0.1),
       ctlNumber(`${p}/autolevel/headroom`, "Headroom", "dB", 0.1),
       ctlNumber(`${p}/autolevel/risetime`, "Rise time", "s", 0.1),
-    ]),
+    ], "", "dyn"),
     chanRoomEQBlock(ch, p),
   ].filter(Boolean);
 }
 
+/* The panel's own markup, placed in the row beside the strip it belongs
+ * to rather than over the page.
+ *
+ * TotalMix opens the settings, EQ and dynamics pages inline: the strips
+ * to the right slide along and everything else stays visible and keeps
+ * metering. A modal is the opposite of that - it covers the desk to show
+ * one channel, so the fader you are about to compare against is behind
+ * it, and the panel has to be dismissed before anything else can be read.
+ * For a mixer that is the wrong shape, however convenient the dialog
+ * element is.
+ *
+ * It spans whole strip columns because the row is a column grid, which
+ * also means the panel cannot drift out of step with the strip heights. */
+function chanPanelMarkup(ch) {
+  const pages = chanPages(ch);
+  const blocks = pages[editorPage] || [];
+  const title = CHAN_PAGE_TITLES[editorPage] || editorPage;
+  const tabs = ["settings", "eq", "dyn"].map((page) =>
+    `<button data-chanpage="${page}"${page === editorPage ? ' data-on="1"' : ""}
+     >${esc(CHAN_PAGE_TITLES[page])}</button>`).join("");
+  return `<aside class="chan-panel" data-key="${esc(ch.key)}">
+    <header>
+      <span class="chan-panel-title">${esc(ch.name)} &middot; ${esc(title)}</span>
+      <button class="chan-panel-close" data-chanclose="1" aria-label="Close">&times;</button>
+    </header>
+    <nav class="chan-panel-tabs">${tabs}</nav>
+    <div class="chan-panel-body">${blocks.length ? blocks.join("")
+      : `<p class="muted">TotalMix publishes no ${esc(title)} for this channel.
+         It appears as soon as the desk mentions it.</p>`}</div>
+  </aside>`;
+}
+
 function renderChannelEditor() {
-  const sheet = $("#channel-editor");
-  if (!sheet || !editorChannel) return;
-  const ch = state.channelsByKey.get(editorChannel);
-  const body = $("#channel-editor-body");
-  const title = $("#channel-editor-title");
-  if (!ch || !body) return;
-
-  title.textContent = `${ch.name} // ${ch.type} ${ch.index + 1}`;
-  const blocks = chanBlocks(ch);
-  body.innerHTML = blocks.length ? blocks.join("")
-    : `<p class="muted">TotalMix has not published any processing for this
-       channel yet. It appears as soon as the desk mentions it.</p>`;
-
+  const host = $(".chan-panel");
+  if (!host || !editorChannel) return;
   // The curve is painted after the markup exists, because it sizes itself
   // from the parent that the markup just created.
-  for (const canvas of body.querySelectorAll(".chan-curve")) {
+  for (const canvas of host.querySelectorAll(".chan-curve")) {
     const group = canvas.dataset.eq;
     const prefix = canvas.dataset.prefix;
     drawEQCurve(canvas, tmixBands(prefix, group === "roomeq" ? 9 : 3, group), {
-      height: group === "roomeq" ? 150 : 180,
-      width: canvas.parentElement.clientWidth || 520,
+      height: group === "roomeq" ? 120 : 130,
+      width: canvas.parentElement.clientWidth || 330,
       enabled: ctlOn(`${prefix}/${group}/enable`),
     });
   }
 }
 
 function openChannelEditor(key, page) {
-  const sheet = $("#channel-editor");
-  if (!sheet) return;
-  editorChannel = key;
-  if (page) editorPage = page;
-  // Open first, then draw. A closed dialog has no layout, so a canvas sized
-  // from its parent there takes the fallback width and paints a curve half
-  // the width of the panel it sits in.
-  // showModal() throws InvalidStateError on an already-open dialog, which
-  // would kill the control permanently.
-  if (!sheet.open) sheet.showModal();
-  renderChannelEditor();
+  // Clicking the chip that is already open closes the panel, as the same
+  // chip does in TotalMix. Without it the only way out is the cross, and
+  // the gesture that opened it does nothing the second time.
+  if (editorChannel === key && (!page || page === editorPage)) {
+    editorChannel = null;
+  } else {
+    editorChannel = key;
+    if (page) editorPage = page;
+  }
+  buildStrips();
 }
 /* One writer for every mirrored OSC control, wherever it is drawn. The
  * device page and the channel editor both replace their innerHTML, so the
@@ -2960,6 +2984,10 @@ function channelSignature(channels) {
     `${c.key}|${c.id}|${c.type}|${c.index}|${c.name}|${c.color ?? ""}` +
     `|${byKey.get(c.key)?.key ?? ""}|${byKey.get(c.key)?.stereo ? "s" : "m"}`)
     .join("\n");
+  // Which panel is open is part of the signature: it is markup inside the
+  // row, so opening, switching page or closing one is a change to what the
+  // row contains and nothing else would redraw it.
+  sig += `\n${editorChannel ?? ""}|${editorPage}`;
   // Hide silent filters on the fader as well as the meter, so a fader
   // leaving the floor is a change to which strips exist.
   if (state.hideSilent) {
@@ -3793,7 +3821,8 @@ function buildStrips() {
     }
     const folded = meterOpts.foldedRows.includes(row.bus);
     const rows = shown && !folded ? stripLeaders(visibleChannels(row.bus)) : [];
-    host.innerHTML = rows.map(stripMarkup).join("");
+    host.innerHTML = rows.map((ch) =>
+      stripMarkup(ch) + (ch.key === editorChannel ? chanPanelMarkup(ch) : "")).join("");
     const count = $(row.count);
     if (count) {
       count.textContent = folded
@@ -3804,6 +3833,7 @@ function buildStrips() {
   }
   $("#mixer-empty").hidden = state.status === null || channels.length > 0;
 
+  renderChannelEditor();
   stripNodes.clear();
   for (const ch of channels) {
     const root = $(`.strip[data-key="${CSS.escape(ch.key)}"]`);
@@ -3840,7 +3870,12 @@ function buildStrips() {
  *
  * Unsigned, as TotalMix prints it. The scale descends from 0 and a column
  * of minus signs at 8px is noise rather than information. */
-const STRIP_SCALE = [0, -6, -12, -20, -30, -40, -60];
+/* The floors on offer are -40, -60 and -90, so the scale has to reach -90
+ * or a strip at that setting prints nothing below -60 while its bar runs
+ * another 30 dB past it - the numbers stop and the meter does not, which
+ * reads as a bar that is pinned low rather than a scale that ran out.
+ * stripScaleMarkup drops whatever is past the floor in use. */
+const STRIP_SCALE = [0, -6, -12, -20, -30, -40, -60, -75, -90];
 
 function stripScaleMarkup(floor, ticksOnly = false) {
   return STRIP_SCALE.filter((db) => Math.abs(db) <= floor)
@@ -3995,8 +4030,11 @@ function stripLeaders(channels) {
 function stripMarkup(ch) {
   const colour = stripColour(ch);
   const stereo = stripIsStereo(ch);
+  const group = faderGroupOf(ch);
+  const mates = group ? faderGroupMates(ch, group) : [];
   return `
     <article class="strip" data-key="${esc(ch.key)}" data-id="${ch.id}" data-bus="${esc(ch.type)}"
+             ${group ? `data-group="${group}"` : ""}
              ${colour ? `style="--strip-colour:${colour}"` : ""} ${ch.color ? `data-coloured="1"` : ""}>
       <div class="strip-head">
         <span class="strip-name" title="${esc(ch.name)} // ${esc(ch.type)} ${ch.index}">${esc(shortName(ch))}</span>
@@ -4020,7 +4058,8 @@ function stripMarkup(ch) {
             `<div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>`).join("")}
         </div>
         <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(meterFloor(), false)}</div>
-        <div class="fader-rail">
+        <div class="fader-rail"${group ? ` data-group="${group}"
+             title="Grouped with ${esc(mates.join(", ") || "nothing else on screen")} - TotalMix reports the membership but not what kind of group it is"` : ""}>
           <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
                  value="${ch.level}" aria-label="${esc(ch.name)} level">
         </div>
@@ -4090,6 +4129,34 @@ function wireDragOnly(host) {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   });
+}
+
+/* Which group a channel's fader belongs to, or null.
+ *
+ * TotalMix publishes `/output/N/groupflags` and four `/fadergroup/N`
+ * switches. On this desk the flags read 4096 on most outputs and 4098 or
+ * 4100 on a handful, so 0x1000 is set everywhere and is not membership;
+ * what varies is the low bits, and the channels sharing a value are the
+ * ones grouped together. That much is a reading.
+ *
+ * What is NOT read is which *kind* of group it is. RME have published no
+ * encoding for this field, and the same flags word carries mute and solo
+ * groups as well as fader ones - so a panel saying "fader group 2" would
+ * be printing a guess as a fact, which is the one thing this console does
+ * not do. The members are marked and said to be grouped; the number is
+ * the raw value, and the title says so. */
+function faderGroupOf(ch) {
+  const raw = ctlValue(`/${ch.type}/${ch.index}/groupflags`);
+  if (raw === null || raw === undefined) return null;
+  const low = Number(raw) & 0x0fff;
+  return low > 0 ? low : null;
+}
+
+/* Every strip in the same group, by name, for the title. */
+function faderGroupMates(ch, group) {
+  return state.channels
+    .filter((c) => c.type === ch.type && c.key !== ch.key && faderGroupOf(c) === group)
+    .map((c) => c.name);
 }
 
 /* The pan knob, or the word MONO where there is nothing to pan.
@@ -10989,6 +11056,19 @@ function wire() {
     if (edit) {
       event.stopPropagation();
       openChannelEditor(edit.closest(".strip").dataset.key, edit.dataset.edit);
+      return;
+    }
+    const tab = event.target.closest("button[data-chanpage]");
+    if (tab) {
+      event.stopPropagation();
+      editorPage = tab.dataset.chanpage;
+      buildStrips();
+      return;
+    }
+    if (event.target.closest("button[data-chanclose]")) {
+      event.stopPropagation();
+      editorChannel = null;
+      buildStrips();
       return;
     }
     // The ST badge: nothing on the wire says whether a named mono beside an

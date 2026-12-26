@@ -748,6 +748,34 @@ input[type="range"]::-moz-range-thumb {
 .strip-scale i[data-major="1"] { opacity: 1; }
 
 .fader-rail { position: relative; display: grid; place-items: center; }
+/* A grouped fader carries a coloured spine behind its slot, and hovering
+   any member lights every other one. Marking only the strip border would
+   be lost against the submix tint, and the thing being grouped is the
+   fader, so the mark belongs on it.
+
+   Four groups, four hues from the theme. Which kind of group it is -
+   fader, mute or solo - is not published, so nothing here names one. */
+.fader-rail[data-group]::before {
+  content: ""; position: absolute; top: 2px; bottom: 2px; left: 50%;
+  width: 11px; transform: translateX(-50%); border-radius: 6px;
+  background: color-mix(in srgb, var(--group-hue) 16%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--group-hue) 36%, transparent) inset;
+  pointer-events: none;
+}
+.fader-rail[data-group] { --group-hue: var(--neon); }
+.fader-rail[data-group="2"] { --group-hue: var(--neon-2); }
+.fader-rail[data-group="4"] { --group-hue: var(--warn); }
+.fader-rail[data-group="8"] { --group-hue: var(--ok, var(--meter-mid)); }
+/* Hovering one member lights them all, which is what makes the grouping
+   readable across a scroller - the strips that move together are rarely
+   next to each other. */
+.mix-rows:has(.fader-rail[data-group="1"]:hover) .fader-rail[data-group="1"]::before,
+.mix-rows:has(.fader-rail[data-group="2"]:hover) .fader-rail[data-group="2"]::before,
+.mix-rows:has(.fader-rail[data-group="4"]:hover) .fader-rail[data-group="4"]::before,
+.mix-rows:has(.fader-rail[data-group="8"]:hover) .fader-rail[data-group="8"]::before {
+  background: color-mix(in srgb, var(--group-hue) 34%, transparent);
+  box-shadow: 0 0 0 1px var(--group-hue) inset;
+}
 /* A real fader has a slot you can see when the cap is at either end, and a
    cap with grip lines. A 3px flat line rendered as nothing at this size:
    the thumb read as a block floating in an empty column. */
@@ -833,6 +861,81 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   font-size: 8px; text-align: center; color: var(--text-faint);
   font-variant-numeric: tabular-nums; padding-bottom: 2px;
 }
+
+/* The processing panel, in the row beside its strip.
+ *
+ * Four strip columns wide, because the row is a column grid: that keeps
+ * it exactly as tall as the strips next to it without anyone restating a
+ * height, and the strips to its right simply move along, which is what
+ * TotalMix does. A modal is the opposite - it covers the desk to show one
+ * channel, so the fader you want to compare against is behind it. */
+.chan-panel {
+  /* Five strip columns. At four a band's type select ran off the edge and
+     clipped the one word that says what the band is - "Low S", "High S" -
+     and the body carried a horizontal scrollbar to reach it. */
+  grid-column: span 5;
+  /* Exactly a strip tall, and the body scrolls inside it. Left to size
+     itself the panel was taller than the strips beside it, so opening one
+     stretched the whole row and pushed a second scrollbar onto the page -
+     the row is a grid, and a tall item sets the row height for everything
+     in it. */
+  height: var(--strip-total-h);
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--neon-2) 70%, var(--line));
+  border-radius: 3px;
+  display: flex; flex-direction: column;
+  min-width: 0; overflow: hidden;
+}
+.chan-panel > header {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 4px; height: var(--strip-head-h);
+  border-bottom: 1px solid var(--line);
+}
+.chan-panel-title {
+  font-size: 10px; color: var(--neon-2); flex: 1 1 auto;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.chan-panel-close {
+  appearance: none; background: none; border: 0; cursor: pointer;
+  color: var(--text-faint); font: inherit; font-size: 13px; line-height: 1; padding: 0 2px;
+}
+.chan-panel-close:hover { color: var(--bad); }
+.chan-panel-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; }
+.chan-panel-tabs button {
+  appearance: none; background: var(--sunken);
+  border: 1px solid var(--line); border-radius: 3px;
+  color: var(--text-faint); font: inherit; font-size: 9px;
+  letter-spacing: 0.04em; padding: 3px 0; cursor: pointer;
+}
+.chan-panel-tabs button:hover { color: var(--text); }
+/* The chosen tab is marked by its own colour and a filled underline, not
+   by a solid block of --neon-2: at this size a saturated fill is the
+   loudest thing on the page and the eye goes to a tab rather than to the
+   meters, which is the wrong way round on a mixer. */
+.chan-panel-tabs button[data-on="1"] {
+  color: var(--neon-2);
+  background: color-mix(in srgb, var(--neon-2) 14%, var(--sunken));
+  border-color: color-mix(in srgb, var(--neon-2) 55%, var(--line));
+}
+.chan-panel-body { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; padding: 0 5px 5px; }
+.chan-panel-body .dev-block { margin-bottom: 8px; }
+.chan-panel-body .dev-block h4 {
+  font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em;
+  color: var(--text-faint); margin: 6px 0 4px;
+}
+/* One column. At four strips wide there is no room for the two the device
+   page uses, and a two-column grid here put a label above its own field
+   with the next field beside it. */
+.chan-panel-body .dev-grid { grid-template-columns: 1fr; gap: 3px; }
+/* Everything in here has to fit the panel's width rather than its own
+   natural one. A band's type select is the widest thing in the sheet and
+   was running off the edge, which clips the one word that says what the
+   band is. */
+.chan-panel-body select,
+.chan-panel-body input { min-width: 0; max-width: 100%; }
+.chan-panel-body .eq-row { gap: 2px; }
+.chan-panel-body .eq-row select { font-size: 9px; padding: 1px 2px; }
+.chan-panel-body .chan-curve { width: 100%; display: block; margin-bottom: 4px; }
 
 /* --------------------------------------------------------- meter bridge */
 
