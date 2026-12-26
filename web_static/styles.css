@@ -29,7 +29,7 @@
   --strip-w: 88px;
   --strip-head-h: 18px;
   --strip-peak-h: 13px;
-  --strip-body-h: 196px;
+  --strip-body-h: 150px;   /* fader travel; 196 left the strip mostly air */
   --knob-size: 30px;
   /* What a whole strip occupies, for contain-intrinsic-size. Derived from
      the parts rather than copied, since a copied number goes out of true the
@@ -523,7 +523,16 @@ input[type="range"]::-moz-range-thumb {
  * processing - with the fader's value underneath. Our tokens throughout;
  * nothing here is RME's green or their blue. */
 .strip {
-  background: var(--panel-2);
+  /* TotalMix tints the whole strip with the channel's colour, not just
+     a line under the name. It is what makes a row of 39 readable as
+     groups at a glance - the surround bed one colour, the mic pres
+     another - so the tint runs down the strip at a few percent. */
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--strip-colour, transparent) 14%, transparent),
+      color-mix(in srgb, var(--strip-colour, transparent) 4%, transparent) 90px,
+      transparent),
+    var(--panel-2);
   border: 1px solid var(--line);
   border-radius: 3px;
   display: flex;
@@ -737,25 +746,36 @@ button.strip-send:hover { border-color: var(--neon-2); }
   background: var(--neon-2); color: var(--void); border-color: var(--neon-2);
 }
 
-/* The loopback mirror lane.
-   An output with loopback on feeds the matching hardware input, so
-   that input's meter carries the output's level - as a narrow overlay
-   down the right of the bar, never as the bar itself, because the
-   socket's own feed may be live at the same time and the two have to
-   stay tellable apart. */
+/* The loopback mirror: a hairline down the right edge of the meter.
+   An output with loopback on feeds the matching hardware input, so the
+   input's strip shows that output's level - beside its own bar, never
+   instead of it, because the socket's own feed can be live at the same
+   time. It is 3px because it is the secondary reading: at 40% of a
+   lane the mirror was wider than the signal next to it and the strip
+   read as being entirely loopback. */
 .meter-loop {
-  position: absolute; top: 0; bottom: 0; right: 0; width: 40%;
-  background: var(--warn);
-  border-left: 1px solid var(--void);
-  pointer-events: none;
+  display: flex; gap: 1px; align-self: stretch; margin-left: 1px;
 }
-.meter-loop .meter-mask {
+/* One lane per channel: a stereo strip's loopback is two outputs. */
+.loop-lane {
+  position: relative; width: 3px; align-self: stretch;
+  background: var(--warn); overflow: hidden;
+}
+.loop-lane .meter-mask {
   position: absolute; inset: 0; transform-origin: top;
   background: var(--meter-track);
 }
-/* The strip says so once, rather than every lane carrying a legend. */
-.strip-meter[data-loopin="1"] {
-  box-shadow: 0 0 0 1px var(--warn) inset;
+/* No outline on the meter - the loopback chip in the strip already
+   says so once, and a ring round the meter competed with the bars. */
+
+/* A device switch living in the chips column: same size as a chip, so
+   the column stays one stack, but lit like a switch rather than like a
+   panel that is open. */
+.strip-chips .chip-sw {
+  flex: 0 0 auto; width: 100%; font-size: 8px; line-height: 1.5;
+}
+.strip-chips .chip-sw[data-on="1"] {
+  background: var(--warn); border-color: var(--warn); color: var(--void);
 }
 
 .gcolours { display: flex; gap: 3px; align-items: center; margin-top: 5px; }
@@ -1090,21 +1110,23 @@ button.strip-send:hover { border-color: var(--neon-2); }
    prints it. Unsigned, also as TotalMix prints it - the scale descends from
    0 and a column of minus signs at 8px is noise, not information. */
 .strip-scale { position: relative; }
+/* The scale reads outward from the meter: a tick against the meter it
+   measures, then the number next to the fader. A centred number with a
+   tick either side printed "- 12 -" down the strip, which reads as a
+   value with dashes rather than as a ruler. */
 .strip-scale span {
-  position: absolute; left: 0; right: 0; transform: translateY(50%);
-  font-size: 8px; color: var(--text-faint); line-height: 1; text-align: center;
+  position: absolute; left: 3px; right: 0; transform: translateY(50%);
+  font-size: 8px; color: var(--text-faint); line-height: 1; text-align: right;
 }
 /* The ticks sit at the column's edges with real space before the digits.
    Jammed against them they read as minus signs - "-0-" where the scale
    says 0 - which is worse than no tick, because it makes an unsigned
    scale look signed and the signed one look doubled. */
 .strip-scale i {
-  position: absolute; left: 0; right: 0; height: 1px;
-  background: linear-gradient(90deg,
-    var(--line-hot) 0 2px, transparent 2px calc(100% - 2px), var(--line-hot) calc(100% - 2px));
-  opacity: 0.7;
+  position: absolute; left: 0; width: 3px; height: 1px;
+  background: var(--line-hot); opacity: 0.55;
 }
-.strip-scale i[data-major="1"] { opacity: 1; }
+.strip-scale i[data-major="1"] { opacity: 1; width: 5px; }
 
 /* ---- narrow strips -------------------------------------------------
    TotalMix's collapsed strip: the name turned on its side, mute over
@@ -1283,7 +1305,8 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 }
 
 .strip-foot {
-  display: grid; grid-template-rows: auto auto; gap: 1px;
+  display: grid; grid-template-columns: 1fr auto; gap: 2px;
+  align-items: center; padding: 1px 3px;
   border-top: 1px solid var(--line);
 }
 .strip-readout {

@@ -3113,6 +3113,9 @@ function controlMarkupSignature(channels) {
       out += `,${ctlValue(`/output/${c.index}/loopback`) ?? ""}`;
     }
   }
+  for (const c of channels) {
+    out += `${ctlOn(`/${c.type}/${c.index}/phase`) ? "1" : "0"}`;
+  }
   out += `|cue${ctlValue("/controlroom/cuechan") ?? ""}`;
   return out;
 }
@@ -4363,7 +4366,7 @@ function buildStrips() {
       meter: $(".strip-meter", root),
       peakTexts: $$(".strip-peak", root),
       fills: $$(".meter-bar > .meter-mask", root),
-      loops: $$(".meter-loop > .meter-mask", root),
+      loops: $$(".loop-lane > .meter-mask", root),
       peaks: $$(".meter-peak", root),
       mute: $('button[data-control="mute"]', root),
       solo: $('button[data-control="solo"]', root),
@@ -4575,15 +4578,23 @@ function stripMarkup(ch) {
       <div class="strip-body">
         <div class="strip-meter"${loopIn ? ` data-loopin="1"` : ""} aria-hidden="true">
           ${(stereo ? [0, 1] : [0]).map(() =>
-            `<div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div>`
-            /* The loopback lane. When the matching output is looping
-               back, what arrives at this hardware input is that
-               output's signal, so the strip shows it - as a narrow
-               overlay in the loopback colour rather than as the bar,
-               because the socket's own feed may be live at the same
-               time and the two must stay tellable apart. */
-            + (loopIn ? `<div class="meter-loop"><div class="meter-mask"></div></div>` : "")
-            + `</div>`).join("")}
+            `<div class="meter-bar"><div class="meter-mask"></div>`
+            + `<div class="meter-peak"></div></div>`).join("")}
+          ${/* One loopback lane for the strip, a hairline at the right
+                edge - not an overlay on each bar. At 40% of a 7px lane
+                the mirror was wider than the signal it sat beside and
+                the strip read as being all loopback; the socket's own
+                feed is the primary reading and has to stay so, because
+                both can be live at once. */""}
+          ${/* One mirror lane per strip lane. A stereo strip is two
+                channels, so its loopback comes from two outputs and has
+                to be drawn as two - collapsing it to a single lane said
+                the pair was mono, which is the one thing a stereo meter
+                exists to disprove. */""}
+          ${loopIn ? `<div class="meter-loop">`
+            + (stereo ? [0, 1] : [0]).map(() =>
+              `<div class="loop-lane"><div class="meter-mask"></div></div>`).join("")
+            + `</div>` : ""}
         </div>
         <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(mixerFloor(), false)}</div>
         <div class="fader-rail"${group === null ? ""
@@ -4859,7 +4870,13 @@ function stripInlineMarkup(ch) {
     ["48v", "48V", "Phantom power"],
     ["instrument", "INST", "Instrument input"],
     ["autoset", "AS", "Auto set"],
-    ["phase", "\u00d8", "Phase invert"],
+    /* Phase is not here. It exists on 220 of this desk's channels, so
+       a full-width row holding one Ø was on nearly every strip and
+       cost 20px each for a control nobody reaches for mid-mix. It is
+       a chip in the column beside the fader instead, where the other
+       per-channel switches are. What stays here is what TotalMix puts
+       on the strip itself and only four inputs have: phantom power,
+       instrument and auto set. */
   ].filter(([k]) => ctlHas(`${p}/${k}`));
   if (!items.length) return "";
   return `<div class="strip-inline">` + items.map(([k, label, title]) =>
@@ -5067,6 +5084,8 @@ function stripChipsMarkup(ch) {
       `Fed by loopback from ${outputNameAt(ch.index) || "the matching output"}`
       + " - this strip is not carrying its own input socket",
       loopFromOutput !== null && Number(loopFromOutput) > 0.5, true],
+    ["phase", "\u00d8", "Phase invert", ctlHas(`${chanPrefix(ch)}/phase`),
+      ctlOn(`${chanPrefix(ch)}/phase`)],
     ["settings", "\u2699", "Settings", true, false],
     ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), on("/eq")],
     ["dyn", "D", "Dynamics and auto level", has("/dynamics/gain"), on("/dynamics")],
@@ -5084,6 +5103,12 @@ function stripChipsMarkup(ch) {
          * channel's address is a control nobody could predict. */
         return `<span class="chip-loop chip-loop--in" data-on="1"`
           + ` title="${esc(title)}">${label}</span>`;
+      }
+      if (page === "phase") {
+        // A device switch, not a panel: it writes rather than opening.
+        return `<button data-ctl="${esc(`${chanPrefix(ch)}/phase`)}"`
+          + ` data-ctl-kind="toggle" class="strip-sw chip-sw"`
+          + ` title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
       }
       return `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
     })
@@ -5212,24 +5237,6 @@ function paintStripMeters(now) {
     });
     let clipped = false;
     nodes.fills.forEach((fill, i) => {
-      /* The loopback overlay first, because it must survive the early
-       * return below.
-       *
-       * A loopback-fed input usually has nothing of its own - that is
-       * rather the point of loopback - so its own level is undefined,
-       * the lane returned before the mirror was ever drawn, and the
-       * strip showed the amber outline with no bar inside it. Keyed on
-       * the output so it never shares a ballistic with whatever the
-       * socket itself is carrying. */
-      if (nodes.loops && nodes.loops[i]) {
-        const chan = state.channelsByKey?.get(key);
-        const outKey = chan ? `out/${chan.index}` : null;
-        const lv = outKey ? meterValues(outKey, "digital") : [];
-        const lraw = lv.length ? Math.max(...lv) : undefined;
-        if (lraw === undefined) setMask(nodes.loops[i], 1);
-        else setMask(nodes.loops[i],
-          1 - meterPercent(ballistic(`loop:${outKey}`, lraw, now), floor) / 100);
-      }
       const raw = values[i];
       if (raw === undefined) { setMask(fill, 1); setPeak(nodes.peaks[i], null); return; }
       const db = ballistic(`strip:${key}:${i}`, raw, now);
@@ -5259,6 +5266,30 @@ function paintStripMeters(now) {
         nodes.peaks[i].style.borderBottomColor = holdTone || "";
       }
     });
+    /* The loopback mirror, once for the strip and outside the per-lane
+     * loop - a loopback-fed input usually has nothing of its own, that
+     * being the point of loopback, so a lane with no reading returns
+     * early and the mirror would never be drawn at all. Keyed on the
+     * output so it never shares a ballistic with whatever the socket
+     * itself is carrying. */
+    if (nodes.loops && nodes.loops.length) {
+      /* Each mirror lane reads the output that matches its own strip
+       * lane: in/14 mirrors out/14 and in/15 mirrors out/15, because a
+       * stereo pair's loopback is two channels. Keyed on the output so
+       * it never shares a ballistic with whatever the socket itself is
+       * carrying - which may be live at the same time. */
+      (nodes.keys || [key]).forEach((memberKey, i) => {
+        const mask = nodes.loops[i];
+        if (!mask) return;
+        const chan = state.channelsByKey?.get(memberKey);
+        const outKey = chan ? `out/${chan.index}` : null;
+        const lv = outKey ? meterValues(outKey, "digital") : [];
+        const lraw = lv.length ? Math.max(...lv) : undefined;
+        if (lraw === undefined) setMask(mask, 1);
+        else setMask(mask,
+          1 - meterPercent(ballistic(`loop:${outKey}`, lraw, now), floor) / 100);
+      });
+    }
     nodes.meter.classList.toggle("is-clipped", clipped);
 
     // One peak number per lane, as TotalMix prints them. A stereo strip
