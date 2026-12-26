@@ -32,7 +32,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "dashSurroundCfg", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame",
-  "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "delayFor"];
+  "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -101,6 +101,7 @@ const CASES = [
   ["opt-paint-fps", "change", "30", () => app.meterOpts.paintFps === 30],
   ["opt-delay-digital", "change", "30", () => app.meterOpts.delayDigital === 30],
   ["opt-dorrough-gap", "change", "5", () => app.meterOpts.dorroughGap === 5],
+  ["opt-dorrough-crest", "change", "10", () => app.meterOpts.dorroughCrest === 10],
   ["opt-dorrough-mode", "change", "level", () => app.meterOpts.dorroughMode === "level"],
   ["opt-hold-source", "change", "local", () => app.meterOpts.holdSource === "local"],
   ["opt-delay-analogue", "change", "150", () => app.meterOpts.delayAnalogue === 150],
@@ -727,6 +728,28 @@ if (fire("opt-reset", "click")) {
   meterOpts.dorroughMode = "loudness";
   if (read("dm/c", "dorrough").peak === undefined) fail("the average and peak mode lost its peak");
   meterOpts.dorroughMode = kept;
+}
+
+/* The bar stands under the dot by the chosen amount, and the dot has one LED
+ * with an afterglow that fades by the clock. */
+{
+  const { dorroughGlow, dorroughValues, meterOpts } = app;
+  const kept = [meterOpts.dorroughCrest, meterOpts.dorroughMode];
+  meterOpts.dorroughMode = "loudness";
+  meterOpts.dorroughCrest = 8;
+  const v = dorroughValues({ key: "crest", db: -20, peak: -20 }, 1000);
+  if (v.avg !== -28 || v.peak !== -20) fail(`the average is ${v.avg} and the peak ${v.peak}, want -28 and -20`);
+  meterOpts.dorroughMode = "fine";
+  if (dorroughValues({ key: "crest", db: -20, peak: -20 }, 1000).avg !== -20) fail("the fine scale shows an estimate");
+  [meterOpts.dorroughCrest, meterOpts.dorroughMode] = kept;
+  dorroughGlow("glow", -10, 1000);
+  let g = dorroughGlow("glow", -13, 1017);
+  if (g(-13) !== 1 || !(g(-12) > 0.5) || !(g(-14) > 0 && g(-14) < 0.5) || g(-17) !== 0) fail("the dot's afterglow is wrong");
+  const once = g(-12);
+  g = dorroughGlow("glow", -13, 1017);
+  if (g(-12) !== once) fail("drawing a channel twice in a frame fades its afterglow twice");
+  g = dorroughGlow("glow", -13, 2000);
+  if (g(-10) !== 0) fail("the afterglow does not fade");
 }
 
 /* The Dorrough gap is exactly as many LEDs as the setting says, whatever the

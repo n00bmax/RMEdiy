@@ -1023,11 +1023,19 @@ the bar reaches them, and the peak dot does show there. The code had read the
 reference with the wrong sign (`vuReference()` is already negative), so the
 marks had never been drawn on the scale at all.
 
-The gap is always exactly the number of LEDs chosen, taken out of the bar if
-the average is closer than that. The first version took it only where there
-was room, and there rarely was: TotalMix sends a peak about 20 times a
-second, so our average sits much nearer the peak than one made from audio.
-The printed average is not changed by the gap.
+**The average is an estimate, because TotalMix sends only peaks.** An average
+of peaks lands on the dot: 0.0 dB apart in the median, measured on music. A
+26 s recording of a real 380-D, read LED by LED over 633 frames, has the bar a
+median 8 dB under the dot (6 to 11 half the time). So the bar is drawn
+`dorroughCrest` dB down, 8 by default, and its figure carries a "≈". It is
+applied in `dorroughValues` and not in `resolveLevel`, whose result other
+readouts print. The fine scale is for a tone and leaves it out.
+
+The same recording: the dot is one LED, jumps up at once and falls about
+30 dB/s, with an afterglow on the LEDs beside it. `dorroughGlow` fades that by
+the clock, not per call. TotalMix's own peaks fall at about 17 dB/s, so ours
+cannot fall faster. The gap setting is only the least distance: when the two
+come closer, the bar gives way.
 
 A pair has the fine scale between its bars, FS at the top and .1 to 2.0
 either side of R. Those are eleven LEDs each way, the same LEDs as the main
@@ -2827,6 +2835,21 @@ draws the picker on both pages.
 page open in this machine's browser could have posted to RMEdiy.
 `sameSiteWrites` refuses a change whose `Sec-Fetch-Site` is `cross-site`. Only
 browsers send that header, so scripts and SignalRGB are unaffected.
+
+**A trusted address is not enough; the name has to be ours too.** A website can
+point its own domain at 127.0.0.1 and then read and write here as the same
+origin. `ownHostName` applies `trusted_networks` only when the request names an
+address, a private name or one in `auth.trusted_hosts`. Tests need a `Host`:
+httptest's default is `example.com`, which is refused. `sameOrigin` covers the
+plain-http LAN case, where browsers send no `Sec-Fetch-Site`.
+
+**Output 0 is a real destination.** `mixAddress` treated it as "nothing
+reported yet", so on this desk every input and playback level, pan and solo
+from Home Assistant went to an address TotalMix does not have. Solo on an
+output is cue, and that is one address holding the output's number.
+
+**Nothing on the OSC path may wait for a file.** `MarkStateDirty` took the lock
+the state writer holds for the whole write, so each save stalled the meters.
 
 **Strip order is the user's and lives in the browser**, as keys per row in
 `meterOpts.stripOrder`. A channel missing from it goes after the one it

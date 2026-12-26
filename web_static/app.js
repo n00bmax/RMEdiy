@@ -68,6 +68,7 @@ const meterOpts = {
   /* "loudness" is the instrument: an average bar with the peak floating above
    * it. "level" draws the digital meter's reading on the same face. */
   dorroughMode: "loudness",
+  dorroughCrest: 8,          // dB the average sits below TotalMix's peaks, see dorroughValues
   dorroughGap: 5,            // unlit LEDs under the Dorrough's dot and held mark
   // Where a held peak comes from: "device" uses TotalMix's own, from a second
   // remote slot with Peak Hold on, whenever that slot is talking, and holds
@@ -8812,20 +8813,44 @@ function dorroughSides(speaker, now, own) {
   const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
   const lanes = sides ? sides.map((side) => dorroughValues(side, now)) : [own];
   if (!dorroughIsFine()) return lanes;
-  return lanes.map(({ lo, avg, peak, hold }) => ({
-    lo, avg: dorroughFine(avg, lo), peak: dorroughFine(peak, lo),
+  return lanes.map(({ lo, avg, peak, hold, key }) => ({
+    lo, key, avg: dorroughFine(avg, lo), peak: dorroughFine(peak, lo),
     hold: hold === null ? null : dorroughFine(hold, lo),
   }));
 }
 
+const dorroughCrest = () => Math.max(0, Math.min(20, Number(meterOpts.dorroughCrest) || 0));
+
+/* The afterglow round the dot. One LED is the peak; the ones it has just left
+ * fade out behind it, and the ones either side of it catch some of its light.
+ * Kept per channel and faded by the clock, so a channel on two cards does not
+ * fade twice as fast. */
+const DORROUGH_GLOW_MS = 70;
+const DORROUGH_SPILL = [1, 0.4, 0.16];
+const dorroughGlows = new Map();   // key -> { at, dot, led: Map(dB -> 0..1) }
+
+function dorroughGlow(key, dotAt, now) {
+  let g = dorroughGlows.get(key);
+  if (!g) dorroughGlows.set(key, g = { at: now, dot: null, led: new Map() });
+  const fade = Math.exp(-Math.max(0, now - g.at) / DORROUGH_GLOW_MS);
+  for (const [db, v] of g.led) {
+    if (v * fade < 0.04) g.led.delete(db); else g.led.set(db, v * fade);
+  }
+  if (dotAt !== null) {
+    // Falling, it passes through every LED on the way; rising, it jumps.
+    if (g.dot !== null) for (let db = Math.min(g.dot, dotAt + 6); db > dotAt; db -= 1) g.led.set(db, Math.max(g.led.get(db) || 0, 0.7));
+    g.led.set(dotAt, 1);
+  }
+  g.at = now;
+  g.dot = dotAt;
+  return (db) => Math.max(g.led.get(db) || 0, dotAt === null ? 0 : DORROUGH_SPILL[Math.abs(db - dotAt)] || 0);
+}
+
 /* The dark LEDs under the dot and under the held mark.
  *
- * On the hardware the dot stands well clear of the bar, because the bar is
- * the average of the waveform. What TotalMix sends is already a peak, about
- * 20 a second, so our average sits closer to the dot than a real one does.
- * The gap is therefore exactly as many LEDs as the setting says, taken out
- * of the bar when the two are closer than that. The average in figures is
- * not touched. The held mark's gap stops above the dot, or above the bar
+ * The bar normally stands clear of the dot by itself (dorroughValues). When
+ * the two come closer than this many LEDs the bar gives way, so the dot is
+ * always separate. The average in figures is not touched. The held mark's gap stops above the dot, or above the bar
  * when there is no dot. */
 const DORROUGH_GAP_MAX = 12;
 
@@ -8938,7 +8963,14 @@ function dorroughValues(speaker, now) {
   const peak = clamp(
     Math.max(src === undefined || src === null ? lo : src, avg),
     lo, DORROUGH_HI);
-  return { lo, avg, peak, hold: heldOver(peak) };
+  /* TotalMix sends peaks, so an average of what it sends is an average of
+   * peaks and lands on the dot: 0.0 dB apart in the median, measured on
+   * music. A 380-D filmed on music has its bar a median 8 dB under the dot,
+   * 6 to 11 half the time. The waveform is not here to average, so the bar
+   * is an estimate, that far down, and its figure is marked as one. The fine
+   * scale is for lining up a tone, where there is nothing to estimate. */
+  const under = dorroughIsFine() ? 0 : dorroughCrest();
+  return { lo, avg: Math.max(lo, avg - under), peak, hold: heldOver(peak), key: speaker.key };
 }
 
 /* Segments are drawn one fillRect at a time, and that is the fast way.
@@ -8992,12 +9024,13 @@ function drawDorrough(ctx, x, y, w, h, speaker, now) {
 
 /* One bar of LEDs, for either orientation. `at` is where the first LED
  * starts, `step` is signed: up the page is negative. */
-function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick) {
+function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now) {
   const size = Math.abs(step);
   const len = Math.max(1, size - (size > 3 ? 1 : 0));
   const topLit = Math.floor(v.avg);
   const dotAt = v.peak > v.lo ? Math.floor(v.peak) : null;
   const holdAt = v.hold !== null && v.hold > v.lo ? Math.floor(v.hold) : null;
+  const glow = dorroughIsLevel() ? null : dorroughGlow(v.key, dotAt, now);
   for (let db = v.lo; db <= DORROUGH_HI; db += 1) {
     const isDot = dotAt === db;
     const isHold = holdAt === db && !isDot;
@@ -9006,6 +9039,7 @@ function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick) {
     const held = isHold && !lit ? holdColour(t) : null;
     ctx.fillStyle = held || dorroughColour(db);
     ctx.globalAlpha = held ? 0.9 : dorroughAlpha(db, lit, isDot || isHold || (lit && db === topLit));
+    if (glow && !held && !isDot) ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.65 * glow(db));
     const start = at + (db - v.lo) * step + (step < 0 ? step : 0);
     if (upright) ctx.fillRect(across, start, thick, len);
     else ctx.fillRect(start, across, len, thick);
@@ -9069,7 +9103,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   const barX = left + (centre ? scaleW : 0);
   const barW = Math.max(6, room - (centre ? 10 + 2 * scaleW : 14 + scaleW));
   const lane = barLanes(barX, barW, lanes.length, centre || 2);
-  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent));
+  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent, now));
 
   ctx.font = "8px ui-monospace, monospace";
   if (centre) {
@@ -9137,12 +9171,12 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = t["--text-dim"];
   const figure = (v) => (v <= lo ? "--" : printedLevel(v, speaker).toFixed(1));
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
-    : `avg ${figure(avg)}  pk ${figure(peak)} dBFS`, right, y + 12);
+    : `avg ${dorroughCrest() && !dorroughIsFine() && avg > lo ? "≈" : ""}${figure(avg)}  pk ${figure(peak)} dBFS`, right, y + 12);
 
   const barY = y + 22;
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
   const lane = barLanes(barY, barH, lanes.length, centre || 1);
-  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent));
+  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now));
 
   ctx.font = "8px ui-monospace, monospace";
   ctx.textAlign = "center";
@@ -13532,6 +13566,8 @@ function wire() {
     if (hc) hc.value = String(meterOpts.holdColour ?? "peak");
     const dg = $("#opt-dorrough-gap");
     if (dg) dg.value = String(meterOpts.dorroughGap ?? 5);
+    const dc = $("#opt-dorrough-crest");
+    if (dc) dc.value = String(meterOpts.dorroughCrest ?? 8);
     const dm = $("#opt-dorrough-mode");
     if (dm) dm.value = meterOpts.dorroughMode;
     check("#opt-auto-scale", meterOpts.autoScale);
@@ -13648,6 +13684,10 @@ function wire() {
       meterOpts.dorroughGap = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(v) || 0));
       applyMeterOpts({ rebuild: false });
     });
+    bindSelect("#opt-dorrough-crest", (v) => {
+      meterOpts.dorroughCrest = Math.max(0, Math.min(20, Number(v) || 0));
+      applyMeterOpts({ rebuild: false });
+    });
     bindSelect("#opt-paint-fps", (v) => {
       meterOpts.paintFps = Math.max(1, Number(v) || 60);
       applyMeterOpts({ rebuild: false });
@@ -13744,7 +13784,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "loudness", holdSource: "device", holdColour: "peak", reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughCrest: 8, dorroughGap: 5, dorroughMode: "loudness", holdSource: "device", holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,
