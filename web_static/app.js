@@ -1040,7 +1040,7 @@ const METER_SOURCES = {
   main: {
     name: "Main Out",
     opts: ["face"],
-    w: 4, h: 6,
+    w: 4, h: 4,
     stackDorrough: true,
     cells: () => mainOutKeys().map((key, i) => ({
       key, keys: [key], label: ["L", "R"][i] || key,
@@ -1178,7 +1178,12 @@ const ELEMENTS = {
   },
 };
 
-const DASH_DEFAULT = ["main", "scope", "signal"];
+const DASH_DEFAULT = [
+  { t: "scope", x: 0, y: 0, w: 4, h: 9 },
+  { t: "main", x: 4, y: 0, w: 8, h: 3 },
+  { t: "faces", x: 4, y: 3, w: 8, h: 6 },
+  { t: "signal", x: 0, y: 9, w: 12, h: 7 },
+];
 
 /* A channel list is stored as keys, so it survives a reorder of the desk,
  * and resolved in the order the user chose rather than the order the device
@@ -1569,8 +1574,11 @@ function setText(node, text) {
   node.textContent = text;
 }
 
-/* True about ten times a second. Set once per frame by frame(), so that two
+/* True about ten times a second. Set once per paint by frame(), so that two
  * painters in the same frame agree rather than each advancing the clock.
+ * It has to be per paint and not per animation frame: on a display faster
+ * than the paint rate most frames are skipped, and a window opened on a
+ * skipped one is lost, which left the numbers trailing their own bars.
  */
 let textAt = 0;
 let textFrame = true;
@@ -7770,10 +7778,11 @@ function paintSurroundScope(now, levels, target) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = lfe.present ? neon2 : dim;
+    // In the disc it names. Below it, the outline ran through the letters.
+    ctx.fillStyle = lfe.present ? theme()["--text"] : dim;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("LFE", cx, cy + radius * 0.3 + 18);
+    ctx.fillText("LFE", cx, cy);
   }
 
   const note = [];
@@ -8835,11 +8844,29 @@ function meterGradient(ctx, x0, y0, x1, y1, t) {
   return g;
 }
 
+/* A name cut to the room it has. Measured once per name and width: this runs
+ * for every cell of every paint. */
+const fitted = new Map();
+function fitText(ctx, text, room) {
+  const key = `${ctx.font}|${Math.round(room)}|${text}`;
+  let out = fitted.get(key);
+  if (out === undefined) {
+    out = String(text);
+    while (out.length > 1 && ctx.measureText(out).width > room) {
+      out = `${out.replace(/\u2026$/, "").slice(0, -1).trimEnd()}\u2026`;
+      if (out === "\u2026") break;
+    }
+    if (fitted.size > 2000) fitted.clear();
+    fitted.set(key, out);
+  }
+  return out;
+}
+
 function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   const t = theme();
   const floor = meterFloor(now);
   const padX = 8;
-  const nameW = Math.min(64, Math.max(34, w * 0.22));
+  const nameW = Math.min(88, Math.max(34, w * 0.28));
   const readW = meterOpts.readout ? 44 : 0;
   const barX = x + padX + nameW;
   const barW = Math.max(12, w - padX * 2 - nameW - readW);
@@ -8878,7 +8905,7 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
-  ctx.fillText(speaker.label, x + padX, y + h / 2);
+  ctx.fillText(fitText(ctx, speaker.label, nameW - 6), x + padX, y + h / 2);
   if (meterOpts.readout) {
     ctx.font = "9px ui-monospace, monospace";
     ctx.textAlign = "right";
@@ -9670,7 +9697,6 @@ function notePerfFrame(now, paintMS) {
 }
 
 function frame(now) {
-  openTextWindow(now);
   if (state.view === "dash") {
     /* Gated like every other view. The dash had no gate at all, so a
      * board carrying a few hundred meter faces repainted on every
@@ -9680,6 +9706,7 @@ function frame(now) {
     if (now - lastPaintAt >= meterFrameMs()) {
       const t0 = performance.now();
       lastPaintAt = now;
+      openTextWindow(now);
       paintDash(now);
       notePerfFrame(now, performance.now() - t0);
       lastFrameAt = now;
@@ -9708,6 +9735,7 @@ function frame(now) {
     if (now - lastPaintAt >= meterFrameMs()) {
       const t0 = performance.now();
       lastPaintAt = now;
+      openTextWindow(now);
       paintRigScreens(now);
       paintRigMeters(now);
       /* A socket's tone is lock and routing state, which changes on a
@@ -9734,6 +9762,7 @@ function frame(now) {
   if (now - lastPaintAt >= meterFrameMs()) {
     const t0 = performance.now();
     lastPaintAt = now;
+    openTextWindow(now);
     if (state.view === "surround") {
       paintSurround(now);
     } else if (state.view === "mixer") { paintStripMeters(now); state.dirty.strips = false; }
@@ -13471,6 +13500,8 @@ async function boot() {
   state.meterFloor = meterOpts.floor;
   state.peakHold = meterOpts.peakHold;
   wire();
+  // A scrollbar appearing narrows the page without a window resize.
+  watchSize($("main"));
   switchView(viewFromHash() || "overview");
   connect();
   requestAnimationFrame(frame);

@@ -2740,3 +2740,17 @@ every rebuild left the old page's last report behind and counted it as a
 stale page, which failed `serving-check` on a healthy restart. A `pagehide`
 beacon with `closing: true` now removes it. A page that is killed rather
 than closed still ages out.
+
+**Review the meters with levels on them.** The desk was silent for a whole
+design pass, and an empty meter hides nearly every fault a meter can have.
+Injecting frames into one headless page (replace `handleFrame`, drop the
+real `meters` frames, call it with synthetic ones every 50 ms) touches
+neither the server nor the desk, and it found four things at once. Names
+on the dash wall ran over their own bars; `fitText` cuts them to the
+column now. The LFE label sat under the scope's outline. The Signal wall's
+canvas was a direct child of a padded panel, and `clientWidth` counts
+padding, so it was always 26px too wide and lost its last column. And the
+numbers trailed their bars by up to 9% of the scale: the ten-a-second text
+window was opened once per animation frame, but the paint gate skips most
+animation frames on a display faster than 60 Hz, and a window opened on a
+skipped frame was lost. It is opened per paint now.

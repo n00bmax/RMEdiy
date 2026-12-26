@@ -340,7 +340,7 @@ if (fire("opt-reset", "click")) {
 
   state.dashBoards = null;
   state.dashId = null;
-  if (dashLayout().map((i) => i.t).join() !== DASH_DEFAULT.join()) {
+  if (dashLayout().map((i) => i.t).join() !== DASH_DEFAULT.map((i) => i.t).join()) {
     fail(`dash: never chosen should give the defaults, got ${JSON.stringify(dashLayout())}`);
   }
 
