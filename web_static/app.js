@@ -3478,8 +3478,9 @@ function adiStateHTML() {
   };
 
   const input = (name, i) => (i?.lock
-    ? [name, { synced: "sync", unsteady: "drops out" }[i.sync_state] || "no sync", i.rate || "--", adiInputKind(i), i.bits_24 ? "24" : "up to 20"]
-    : [name, "no lock", "--", "--", "--"]);
+    ? [name, { src: "lock", synced: "sync", unsteady: "drops out" }[i.sync_state] || "no sync", i.rate || "--", adiInputKind(i),
+      i.bits_24 ? "24" : "up to 20", i.sync_state === "src" ? "on" : "--"]
+    : [name, "no lock", "--", "--", "--", "--"]);
   const inputs = [input(`SPDIF ${String(io.spdif_source).toLowerCase()}`, io.spdif)];
   if (!dac) inputs.push(input("AES", io.aes));
 
@@ -3504,10 +3505,10 @@ function adiStateHTML() {
   const faults = (io.faults || []).map((f) => `<p class="adi-fault">${esc(f)}</p>`).join("");
   return faults + table("Device", ["Basic mode", "Clock", "Sample rate"],
     [[text("Basic Mode", 12), io.clock, io.rate || "--"]]) +
-    table("Digital inputs", ["Input", "Sync", "Rate", "Format", "Bits"], inputs) +
+    table("Digital inputs", ["Input", "Sync", "Rate", "Format", "Bits", "SRC"], inputs) +
     table("Outputs", ["Output", "State", "Source", "Reference", "Volume", "DSP"], outputs) +
     (io.spdif?.sync_state === "unsteady" || io.aes?.sync_state === "unsteady"
-      ? `<p class="hint adi-state-note">Sync drops out. That usually means the source and the ADI-2 are not on the same clock. Let one of them follow the other, or turn on SRC.</p>` : "");
+      ? `<p class="hint adi-state-note">Sync drops out. That usually means the source and the ADI-2 are not on the same clock. Let one of them follow the other, or turn on SRC for this input.</p>` : "");
 }
 
 function paintADIState() {
@@ -11290,7 +11291,7 @@ function adiInputKind(input) {
 
 function adiInputText(input) {
   if (!input?.lock) return "no lock";
-  const bits = [{ synced: "locked and synced", unsteady: "locked, sync drops out" }[input.sync_state] || "locked, NOT synced"];
+  const bits = [{ src: "locked, SRC on", synced: "locked and synced", unsteady: "locked, sync drops out" }[input.sync_state] || "locked, NOT synced"];
   if (input.rate) bits.push(input.rate);
   bits.push(adiInputKind(input));
   if (input.bits_24) bits.push("24 bit");

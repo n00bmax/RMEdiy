@@ -65,9 +65,12 @@ type ADIStatus struct {
 // is only filled in while the input is locked.
 type ADIDigitalIn struct {
 	Lock bool `json:"lock"`
-	Sync bool `json:"sync"`
+	Sync bool `json:"-"`
 	// SyncState is Sync over the last readings: "synced", "unsteady" or
 	// "none". Two clocks that run apart show up as sync coming and going.
+	// It is "src" while the sample rate converter works on this input: the
+	// converter separates the clocks, and sync then has no meaning (ADI-2
+	// Pro manual, chapters 8.6 and 15.3).
 	SyncState    string `json:"sync_state,omitempty"`
 	ADAT         bool   `json:"adat"`
 	Rate         string `json:"rate,omitempty"`
@@ -211,9 +214,14 @@ func parseADIStatus(msg []byte) (ADIStatus, bool) {
 // adiSyncHistory is the sync flag of one input over its last ten readings.
 type adiSyncHistory []bool
 
-func (h *adiSyncHistory) settle(in *ADIDigitalIn) {
+func (h *adiSyncHistory) settle(in *ADIDigitalIn, src bool) {
 	if !in.Lock {
 		*h = nil
+		return
+	}
+	// The unit switches the converter off by itself for DSD.
+	if src && !in.DSD {
+		*h, in.Sync, in.SyncState = nil, false, "src"
 		return
 	}
 	*h = append(*h, in.Sync)
@@ -235,14 +243,16 @@ func recordADIStatus(msg []byte) {
 	if !ok {
 		return
 	}
+	// SRC Mode: off, AES or SPDIF. The status message does not carry it.
+	src, _ := statusValue(12, 41)
 	adiStatusMu.Lock()
 	defer adiStatusMu.Unlock()
 	if !adiStatusFirst.set {
 		adiStatusFirst.set = true
 		adiStatusFirst.w1, adiStatusFirst.w2 = s.IOStatus1, s.IOStatus2
 	}
-	adiSyncSeen[0].settle(&s.IO.AES)
-	adiSyncSeen[1].settle(&s.IO.SPDIF)
+	adiSyncSeen[0].settle(&s.IO.AES, src == 1)
+	adiSyncSeen[1].settle(&s.IO.SPDIF, src == 2)
 	// Not the raw words: reserved bits in them change all the time.
 	if !reflect.DeepEqual(s.IO, adiStatus.IO) {
 		hub.Invalidate(topicStatus)

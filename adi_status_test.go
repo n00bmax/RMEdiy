@@ -45,7 +45,7 @@ func TestSyncThatComesAndGoesIsUnsteady(t *testing.T) {
 	var h adiSyncHistory
 	read := func(lock, sync bool) string {
 		in := ADIDigitalIn{Lock: lock, Sync: sync}
-		h.settle(&in)
+		h.settle(&in, false)
 		return in.SyncState
 	}
 	if got := read(true, true); got != "synced" {
@@ -63,6 +63,26 @@ func TestSyncThatComesAndGoesIsUnsteady(t *testing.T) {
 	read(false, false)
 	if got := read(true, false); got != "none" {
 		t.Errorf("a new signal without sync: %q", got)
+	}
+}
+
+func TestSRCMakesSyncMeaningless(t *testing.T) {
+	h := adiSyncHistory{true, false}
+	in := ADIDigitalIn{Lock: true}
+	h.settle(&in, true)
+	if in.SyncState != "src" || len(h) != 0 {
+		t.Errorf("state %q, history %v", in.SyncState, h)
+	}
+	// The converter is off for DSD, and an empty input has no state.
+	in = ADIDigitalIn{Lock: true, DSD: true}
+	h.settle(&in, true)
+	if in.SyncState != "none" {
+		t.Errorf("DSD: %q", in.SyncState)
+	}
+	in = ADIDigitalIn{}
+	h.settle(&in, true)
+	if in.SyncState != "" {
+		t.Errorf("empty input: %q", in.SyncState)
 	}
 }
 

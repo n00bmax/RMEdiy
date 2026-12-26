@@ -1916,7 +1916,9 @@ The Rig page used to call an input locked because the clock setting pointed at
 it. With ADAT on the optical input the SPDIF lock, sync, rate and word length
 still hold, as RME's ADI-2 Remote shows them, but the channel status bits flip
 every second and are dropped. Sync is judged over ten readings, because two
-clocks that run apart make it come and go. An "active output" of 1 was matched
+clocks that run apart make it come and go. With SRC on that input sync means
+nothing, so it reads "lock" as in the manual. SRC is a setting (12/41); the status
+message does not carry it. An "active output" of 1 was matched
 to Line Out on a Pro by comparing with RME's window. The other values are not
 known, so the state table does not name them.
 
