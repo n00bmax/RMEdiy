@@ -8996,7 +8996,7 @@ function dorroughAlpha(db, lit, brightest) {
  * crest factor and is the whole reason the meter exists; losing it to a
  * setting is losing the instrument.
  *
- *   avg     the bar, what Dorrough calls persistence
+ *   avg     the bar: received peaks, smoothed. Not an average of the signal
  *   peak    instantaneous, always drawn
  *   hold    the held maximum, only when peak hold is on, null otherwise
  */
@@ -9232,7 +9232,9 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = t["--text-dim"];
   const figure = (v) => (v <= lo ? "--" : printedLevel(v, speaker).toFixed(1));
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
-    : `avg ${figure(avg)}  pk ${figure(peak)} dBFS`, right, y + 12);
+    // The bar is smoothed peaks, so its figure would pass for an average that
+    // nobody measured. These two are what TotalMix sent.
+    : `pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, y + 12);
 
   const barY = y + 22;
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));

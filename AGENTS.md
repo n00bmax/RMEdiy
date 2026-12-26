@@ -1026,7 +1026,8 @@ tried both ways round on the live desk and changed nothing: the same maxima to
 from the driver. So the bar sits near the dot, 0.0 dB apart in the median on
 music, where a recording of a real 380-D has 6 to 11 dB. Drawing it a fixed 8 dB
 lower was tried and taken out, because that distance belongs to the music. A
-true average needs the audio itself.
+true average needs the audio itself. No figure is printed for the bar, because
+"avg" beside it was read, rightly, as a measurement.
 
 That recording, read LED by LED over 633 frames, also shows the dot: one LED,
 jumping up at once and falling about 30 dB/s, with an afterglow on the LEDs

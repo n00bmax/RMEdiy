@@ -583,7 +583,7 @@ window. If that slot is off or goes quiet for three seconds, RMEdiy holds
 peaks itself again; the meter settings say which is in use.
 
 TotalMix sends only peak levels over OSC. The RMS value in its own window is not
-available, so every average here is an average of peaks.
+available, so the Dorrough's bar is a smoothed peak and not a true average.
 
 Prefer Global OSC. It addresses channels absolutely and meters all of them;
 the classic layout has to navigate bus and bank first and only meters the bank
@@ -740,7 +740,7 @@ them.
 | --- | --- |
 | Peak attack | How fast the bar rises. Deliberately not instant: an instant rise makes the bar sit still for five frames and then jump, which reads as lag even though the paint loop is healthy |
 | Peak release | How fast it falls, in dB per second |
-| Dorrough average | Smoothing for the Dorrough's average bar, in the dB domain |
+| Dorrough smoothing | Smoothing of the Dorrough's bar, in the dB domain |
 | VU integration | The true-VU time constant. 300 ms is the standard and it is slow on purpose |
 | Peak fall rate | How fast a held peak slides once its hold expires |
 
@@ -1112,7 +1112,7 @@ are in AGENTS.md if you want the numbers.
   playback strip shows the handful it really has rather than a page of
   disabled boxes.
 - **Meters** — a meter bridge over every channel, with a selectable floor and
-  peak hold. Three faces: digital ladder, true VU, and Dorrough peak-plus-average.
+  peak hold. Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
 - **Surround** — a polar scope and a per-speaker meter grid. Stereo and mono are
   told apart from how TotalMix addresses the channel in the send matrix, not from
   its name; each strip carries an ST badge that overrides the guess. The LFE has

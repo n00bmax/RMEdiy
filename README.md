@@ -56,7 +56,7 @@ of its travel counts as closed.
 
 **Three meter faces**, each with its own ballistics and all of them driven by
 the same settings for floor and peak hold. Digital ladders, a moving-coil
-needle with the authentic 300 ms integration, and a Dorrough showing average
+needle with the authentic 300 ms integration, and a Dorrough showing smoothed level
 and peak together — the gap between the two being the entire point of that
 display. Every face reads in dBFS, so a channel at -12 says -12 on all three;
 nothing is converted to VU behind your back. An ADI-8 QS channel is always

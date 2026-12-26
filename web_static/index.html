@@ -786,11 +786,12 @@
 
       <label class="field"><span>Dorrough shows</span>
         <select id="opt-dorrough-mode">
-          <option value="loudness">Average and peak</option>
+          <option value="loudness">Bar and peak dot</option>
           <option value="level">Level only, like digital</option>
           <option value="fine">Fine, &plusmn;2 dB around the reference</option>
         </select>
-        <small>Level only drops the averaging and the floating dot: one bar,
+        <small>The bar is TotalMix&rsquo;s peak level, smoothed. TotalMix does
+          not send a true average. Level only drops the smoothing and the dot: one bar,
           moving exactly as the digital meter does. Fine uses the scale between
           the two bars, for setting a level to the reference exactly.</small>
       </label>
@@ -809,7 +810,7 @@
           <option value="12">12 LEDs</option>
         </select>
         <small>Dark LEDs under the peak dot and the held mark. It is always this
-          many: when the average is closer than that, the bar gives way.</small>
+          many: when the bar comes closer than that, it gives way.</small>
       </label>
 
       <label class="field field--check">
@@ -924,14 +925,14 @@
         <small>How fast it falls.</small>
       </label>
 
-      <label class="field"><span>Dorrough average</span>
+      <label class="field"><span>Dorrough smoothing</span>
         <select id="opt-avg-tau">
           <option value="40">40 ms</option>
           <option value="120">120 ms</option>
           <option value="300">300 ms</option>
           <option value="600">600 ms</option>
         </select>
-        <small>How fast the Dorrough&rsquo;s main bar follows the average level.</small>
+        <small>How fast the Dorrough&rsquo;s main bar follows the level.</small>
       </label>
 
       <label class="field"><span>VU integration</span>
