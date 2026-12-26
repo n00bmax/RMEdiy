@@ -4335,13 +4335,18 @@ function updateStripValues() {
 
 function paintStripMeters(now) {
   const floor = meterFloor(now);
+  const holdTone = holdColour(null);
   for (const [key, nodes] of stripNodes) {
     /* One value per lane, read from the group's own member keys. Reading
      * the leader's key alone and letting the painter copy it across is
      * what made a stereo pair draw two identical bars, which is exactly
      * the reading a pair exists to disprove. */
+    /* The face is named rather than defaulted. meterValues already falls
+     * back to "digital", so this changes nothing today - it is here so
+     * that giving the mixer its own jitter delay later is one argument
+     * and not a hunt for which call sites were relying on the default. */
     const values = (nodes.keys || [key]).map((k) => {
-      const v = meterValues(k);
+      const v = meterValues(k, "digital");
       return v.length ? Math.max(...v) : undefined;
     });
     let clipped = false;
@@ -4361,6 +4366,14 @@ function paintStripMeters(now) {
           ?? peakFor(`${key}:${i}`, db, now);
         setPeak(nodes.peaks[i], peak > MIN_DB ? meterPercent(peak, floor) : null);
       } else setPeak(nodes.peaks[i], null);
+      /* The held mark takes the one hold colour the faces share. A
+       * setting that moves three faces of four is worse than no setting:
+       * the one it misses reads as a broken face rather than as an
+       * option that did not apply - and the mixer was that fourth. */
+      if (nodes.peaks[i] && nodes.peaks[i]._hc !== holdTone) {
+        nodes.peaks[i]._hc = holdTone;
+        nodes.peaks[i].style.background = holdTone || "";
+      }
     });
     nodes.meter.classList.toggle("is-clipped", clipped);
 

@@ -2301,3 +2301,14 @@ rotates the name, so every handler, meter key and cached node carries
 over. It is per row rather than per strip because that is the choice
 being made - narrow the 41 playback strips to fit them on one screen,
 leave the outputs wide - and it persists in `meterOpts.narrowRows`.
+
+**`1fr` is `minmax(auto, 1fr)`, and a range input's auto floor is huge.**
+The strip body is four columns - meter, scale, fader, chips - and the
+fader's was a bare `1fr`. Its min-content width is the browser's default
+slider width, far wider than a 76px strip, so the grid overflowed to the
+right and carried the chips column off the end of the strip, where it
+was clipped to a few pixels. The EQ button was in the DOM, correctly
+wired, the right size and a few pixels outside the box. Nothing throws
+and the strip merely looks tight, which is why it survived a screenshot
+pass. `minmax(0, 1fr)` plus `min-width: 0` on the input fixes it; the
+chips now end 4px inside the strip's right edge.

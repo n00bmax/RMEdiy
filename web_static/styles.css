@@ -675,7 +675,15 @@ input[type="range"]::-moz-range-thumb {
      the thing you are meant to be reading - and the scale is back on every
      strip, because a ruler thirty columns away is not a reference for the
      cap you are looking at. */
-  grid-template-columns: 12px 19px 1fr 16px;
+  /* minmax(0, 1fr), not 1fr. A bare 1fr is minmax(auto, 1fr), and the
+     auto floor is the column's min-content width - which for a range
+     input is the browser's default slider width, far wider than the
+     strip. The grid therefore overflowed to the right and pushed the
+     chips column off the end of the strip, where it was clipped: the
+     EQ button was rendered, present in the DOM, correctly wired, and a
+     few pixels outside the box. Nothing throws, and the strip looks
+     merely a little tight. */
+  grid-template-columns: 15px 16px minmax(0, 1fr) 17px;
   gap: 2px;
   height: var(--strip-body-h);
   padding: 2px 3px;
@@ -689,8 +697,14 @@ input[type="range"]::-moz-range-thumb {
   background: var(--meter-track);
   box-shadow: 0 0 0 1px var(--line) inset;
   overflow: hidden;
-  display: flex; gap: 1px; padding: 1px;
+  /* TotalMix separates a stereo pair's two lanes with a visible dark
+     gap, not a hairline: at 1px the two bars read as one wide bar and
+     the whole point of metering a pair - seeing the sides differ - is
+     lost at a glance. The gap is track-coloured rather than transparent
+     so it reads as part of the meter. */
+  display: flex; gap: 3px; padding: 1px;
 }
+.strip-meter .meter-bar { flex: 1 1 0; min-width: 0; position: relative; }
 /* The colour ramp belongs to the track, at full height, so a level is drawn
    in the colour that level deserves. It used to be on the lit bar, whose
    height is the level - so the whole ramp was compressed into however tall
@@ -823,6 +837,7 @@ input[type="range"]::-moz-range-thumb {
  * pan handle below it - the same block again - there was no telling the
  * two controls apart. Adding appearance:none did nothing on its own,
  * because losing on specificity is not the same as not being applied. */
+input[type="range"].fader { min-width: 0; width: 100%; }
 input[type="range"].fader {
   -webkit-appearance: none; appearance: none;
   writing-mode: vertical-lr; direction: rtl;
@@ -866,7 +881,11 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
    gets no chip at all. */
 /* Bottom-aligned, as TotalMix stacks them: at the top they sat level with
    the loudest part of the scale, which is where the eye is. */
-.strip-chips { display: flex; flex-direction: column; gap: 2px; align-items: stretch; justify-content: flex-end; }
+.strip-chips {
+  display: flex; flex-direction: column; gap: 2px;
+  align-items: stretch; justify-content: flex-end;
+  min-width: 0; overflow: visible;
+}
 .strip-chips button {
   position: relative;
   appearance: none; background: var(--sunken);
