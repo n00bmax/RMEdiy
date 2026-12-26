@@ -78,6 +78,20 @@
    * between two hues passes through grey. Green to pink did exactly that -
    * saturation fell to 0.12 at half scale, which is the washed-out band in
    * the middle of every bar. Cyan to violet to pink never drops below 0.58. */
+  /* The four group hues sit outside the meter ramp on purpose. They
+     used to be --neon, --neon-2, --warn and --meter-mid, and three of
+     those four are the meter gradient itself: --neon is --meter-low,
+     --neon-2 is --meter-high and --meter-mid is a meter token by name.
+     So an armed group painted its members' fader tracks in the exact
+     cyan the bars beside them use, and a full-height lit spine next to
+     a meter reads as a meter pegged at 0 dB - which is what a desk of
+     grouped outputs looked like. Green, blue, orange and lime are
+     clear of the cyan-violet-pink-red ramp, of the loopback amber and
+     of the white a held peak uses. */
+  --group-def-1: #2ee88a;
+  --group-def-2: #4d9fff;
+  --group-def-3: #ff7a1a;
+  --group-def-4: #c9f23f;
   --meter-low: #00e5ff;
   --meter-mid: #7a5cff;
   --meter-high: #ff2e88;
@@ -133,6 +147,10 @@
   --warn: #9a6100;
   --bad: #c2271d;
 
+  --group-def-1: #117a4d;
+  --group-def-2: #1457b8;
+  --group-def-3: #a85000;
+  --group-def-4: #5f7a00;
   --meter-low: #0077a8;
   --meter-mid: #5236b8;
   --meter-high: #c01d6b;
@@ -814,10 +832,10 @@ button.strip-send:hover { border-color: var(--neon-2); }
   font-size: 8px; font-weight: 700; line-height: 1.7;
   border-radius: 2px; color: var(--void); pointer-events: none;
 }
-.gcolour:nth-child(1) span { background: var(--group-1, var(--neon)); }
-.gcolour:nth-child(2) span { background: var(--group-2, var(--neon-2)); }
-.gcolour:nth-child(3) span { background: var(--group-3, var(--warn)); }
-.gcolour:nth-child(4) span { background: var(--group-4, var(--meter-mid)); }
+.gcolour:nth-child(1) span { background: var(--group-1, var(--group-def-1)); }
+.gcolour:nth-child(2) span { background: var(--group-2, var(--group-def-2)); }
+.gcolour:nth-child(3) span { background: var(--group-3, var(--group-def-3)); }
+.gcolour:nth-child(4) span { background: var(--group-4, var(--group-def-4)); }
 .gcolour-reset { flex: 0 0 auto; font-size: 7px; padding: 2px 4px; }
 
 .rail-knobs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 4px; margin: 5px 0; }
@@ -839,10 +857,10 @@ button.strip-send:hover { border-color: var(--neon-2); }
   /* --group-N is set on :root only when the user has picked a colour,
      so the theme token is the fallback and an unpicked group needs no
      variable at all. */
-  --g1: var(--group-1, var(--neon));
-  --g2: var(--group-2, var(--neon-2));
-  --g3: var(--group-3, var(--warn));
-  --g4: var(--group-4, var(--meter-mid));
+  --g1: var(--group-1, var(--group-def-1));
+  --g2: var(--group-2, var(--group-def-2));
+  --g3: var(--group-3, var(--group-def-3));
+  --g4: var(--group-4, var(--group-def-4));
 }
 .gbadge[data-g="1"], .rail-slot[data-g="1"] { --ghue: var(--g1); }
 .gbadge[data-g="2"], .rail-slot[data-g="2"] { --ghue: var(--g2); }
@@ -856,15 +874,15 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .strip-switches button[data-g] {
   box-shadow: 0 0 0 1.5px var(--ghue, var(--dim)) inset;
 }
-.strip-switches button[data-g="1"] { --ghue: var(--group-1, var(--neon)); }
-.strip-switches button[data-g="2"] { --ghue: var(--group-2, var(--neon-2)); }
-.strip-switches button[data-g="3"] { --ghue: var(--group-3, var(--warn)); }
-.strip-switches button[data-g="4"] { --ghue: var(--group-4, var(--meter-mid)); }
+.strip-switches button[data-g="1"] { --ghue: var(--group-1, var(--group-def-1)); }
+.strip-switches button[data-g="2"] { --ghue: var(--group-2, var(--group-def-2)); }
+.strip-switches button[data-g="3"] { --ghue: var(--group-3, var(--group-def-3)); }
+.strip-switches button[data-g="4"] { --ghue: var(--group-4, var(--group-def-4)); }
 /* The spine behind a grouped fader takes the same hue as its badge. */
-.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--neon)); }
-.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--neon-2)); }
-.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--warn)); }
-.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--meter-mid)); }
+.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--group-def-1)); }
+.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--group-def-2)); }
+.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--group-def-3)); }
+.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--group-def-4)); }
 
 /* A rail slot that has members carries its group's colour even when the
    group is switched off - TotalMix draws exactly this distinction, an
@@ -1225,10 +1243,10 @@ button.strip-send:hover { border-color: var(--neon-2); }
   background: color-mix(in srgb, var(--group-hue) 60%, transparent);
   pointer-events: none;
 }
-.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--neon)); }
-.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--neon-2)); }
-.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--warn)); }
-.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--meter-mid)); }
+.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--group-def-1)); }
+.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--group-def-2)); }
+.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--group-def-3)); }
+.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--group-def-4)); }
 /* Armed: the line is lit and a touch wider. With the group armed this
    fader drags every other member with it; unarmed it moves its own
    channel only, and that is the whole difference between the two

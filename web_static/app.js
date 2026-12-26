@@ -4245,8 +4245,10 @@ function railGroupColours() {
  * theme rather than hard-coded, so the light theme's groups are the
  * light theme's colours. */
 function groupFallbackHex(n) {
-  const token = ["--neon", "--neon-2", "--warn", "--meter-mid"][n - 1];
-  const v = cssVar(token, "#8888ff");
+  /* The same token the stylesheet falls back to, so the picker's
+     swatch and the mark on the strip cannot disagree. These were the
+     meter ramp's own colours and are now the group hues. */
+  const v = cssVar(`--group-def-${n}`, "#8888ff");
   return /^#[0-9a-f]{6}$/i.test(v) ? v : "#8888ff";
 }
 

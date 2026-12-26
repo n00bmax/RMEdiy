@@ -2625,3 +2625,21 @@ the rail itself, or its first run would delete the toolbar.
 about 56px each - wide enough for the 26px dial and far too narrow for
 the caption under it, which is the part that says what the dial does.
 "pre delay ms" and "room scale" ran into their neighbours.
+
+**The group hues were the meter ramp, which is why an armed group
+looked like a clipping meter.** The four defaults were `--neon`,
+`--neon-2`, `--warn` and `--meter-mid`, and three of those are the
+meter gradient itself - `--neon` *is* `--meter-low`, `--neon-2` *is*
+`--meter-high`, and the fourth is a meter token by name. So an armed
+fader group painted its members' tracks in the exact cyan of the bars
+beside them, and a full-height lit spine next to a meter reads as a
+meter pegged at 0 dB. On a desk where fourteen outputs are grouped,
+that is most of the row apparently clipping in silence.
+
+`--group-def-1..4` are green, blue, orange and lime, clear of the
+cyan-violet-pink-red ramp, of the loopback amber and of the white a
+held peak uses, with darker values for the light theme. The rail's
+colour picker reads the same token rather than its own list, or the
+swatch and the mark on the strip disagree. This is the third time
+this file has recorded two unrelated things sharing one colour, after
+the scope's peak trace and the LFE disc.
