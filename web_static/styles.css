@@ -782,13 +782,13 @@ input[type="range"]::-moz-range-thumb {
 .mix-narrow[data-on="1"] { color: var(--neon); }
 
 .fader-rail { position: relative; display: grid; place-items: center; }
-/* A grouped fader carries a coloured spine behind its slot, and hovering
-   any member lights every other one. Marking only the strip border would
-   be lost against the submix tint, and the thing being grouped is the
-   fader, so the mark belongs on it.
+/* A fader group member carries a coloured spine behind its slot, and
+   hovering any member lights every other one - the strips that move
+   together are rarely next to each other in a scroller, so a mark that
+   only says "this one" is half a mark.
 
-   Four groups, four hues from the theme. Which kind of group it is -
-   fader, mute or solo - is not published, so nothing here names one. */
+   data-group is TotalMix's own group number, 1 to 4, with 0 for the free
+   shift-click group. Four groups, four hues. */
 .fader-rail[data-group]::before {
   content: ""; position: absolute; top: 2px; bottom: 2px; left: 50%;
   width: 11px; transform: translateX(-50%); border-radius: 6px;
@@ -796,17 +796,16 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--group-hue) 36%, transparent) inset;
   pointer-events: none;
 }
-.fader-rail[data-group] { --group-hue: var(--neon); }
+.fader-rail[data-group="1"] { --group-hue: var(--neon); }
 .fader-rail[data-group="2"] { --group-hue: var(--neon-2); }
-.fader-rail[data-group="4"] { --group-hue: var(--warn); }
-.fader-rail[data-group="8"] { --group-hue: var(--ok, var(--meter-mid)); }
-/* Hovering one member lights them all, which is what makes the grouping
-   readable across a scroller - the strips that move together are rarely
-   next to each other. */
+.fader-rail[data-group="3"] { --group-hue: var(--warn); }
+.fader-rail[data-group="4"] { --group-hue: var(--meter-mid); }
+.fader-rail[data-group="0"] { --group-hue: var(--dim); }
 .mix-rows:has(.fader-rail[data-group="1"]:hover) .fader-rail[data-group="1"]::before,
 .mix-rows:has(.fader-rail[data-group="2"]:hover) .fader-rail[data-group="2"]::before,
+.mix-rows:has(.fader-rail[data-group="3"]:hover) .fader-rail[data-group="3"]::before,
 .mix-rows:has(.fader-rail[data-group="4"]:hover) .fader-rail[data-group="4"]::before,
-.mix-rows:has(.fader-rail[data-group="8"]:hover) .fader-rail[data-group="8"]::before {
+.mix-rows:has(.fader-rail[data-group="0"]:hover) .fader-rail[data-group="0"]::before {
   background: color-mix(in srgb, var(--group-hue) 34%, transparent);
   box-shadow: 0 0 0 1px var(--group-hue) inset;
 }

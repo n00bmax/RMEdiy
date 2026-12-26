@@ -2253,19 +2253,42 @@ the row and put a second scrollbar on the page. And it spans five strip
 columns, not four; at four a band's type select ran past the edge and
 clipped the one word that says what the band is ("Low S", "High S").
 
-**Fader groups are marked from `groupflags`, and the group's kind is
-not named.** TotalMix publishes `/fadergroup/1..4` and a per-channel
-`groupflags`. On this desk `0x1000` is set on nearly every output and
-the low bits are what vary - 4098 on four outputs, 4100 on two - so the
-channels sharing a low value are the ones grouped together, and that is
-the reading. Members get a coloured spine behind the fader and hovering
-one lights the others, because the strips that move together are rarely
-adjacent in a scroller. What is deliberately absent is a label saying
-"fader group 2": the same word carries mute and solo groups as well,
-RME have published no encoding for it, and the number that would be
-printed is the raw flags value rather than TotalMix's group number.
-Same rule as the UFX+'s STATE lamps - the membership is reported, the
-kind is not, so only the membership is drawn.
+**Fader groups are bits 12-15 of `groupflags`, and the first attempt
+read the wrong bits.** A version shipped here that called channels
+sharing the *low* bits grouped. It turned Udit's one fader group into
+two, and he said so in one sentence - which is the cheapest test there
+is for a claim about somebody's own configuration.
+
+The real layout, from the TotalMix remote-protocol spec and confirmed
+by its own verification note (the member channels moved from 0 to 4096
+when Fader Group 1 was edited): **bits 12-15 are fader groups 1-4, bit
+16 is the free shift-click group**, and the low bits are the cell's
+other flags and are not membership at all. Decoded that way this desk
+gives exactly one group with fourteen members, which is what is set.
+
+Two things to know about the field. It is published on outputs only -
+a 24,168-address mirror has no `/input/N/groupflags` and no
+`/playback/N/groupflags` - so a group on a source channel cannot be
+seen from here. And `/fadergroup/1..4`, `/mutegroup/1..4` and
+`/sologroup/1..4` are the *enable* switches, not membership; on this
+desk `/fadergroup/1` is 1 and the other eleven are 0.
+
+**TotalMix does publish a stereo flag, and two earlier notes in this
+file said it does not.** `/input/N/stereo`, `/playback/N/stereo` and
+`/output/N/stereo` are in the mirror on every channel of every bus -
+39, 41 and 54 of them on this desk - and they agree with every pairing
+Udit confirmed: Front(TV) L and R, Center and Subwoofer read 0; Main,
+Phones 1, Phones 2, Spotify and the slash-named ADAT pairs read 1.
+
+Everything written here about inferring the pairing - from the names,
+then from which indices the matrix addresses - was work done to replace
+an address that was there the whole time. Both are still in the code,
+below the flag, because they cover the seconds between the channel list
+arriving and the enable dump landing, and the ST badge still overrides
+everything. But the flag is the answer, and the lesson is that "this
+address does not exist" was asserted from a search of the mirror rather
+than from an enumeration of it. Enumerate: 183 distinct address shapes
+come off a live UFX+, and listing them took one command.
 
 **Narrow is a width class on the row, not a second strip renderer.** The
 collapsed strip in TotalMix drops the pan knob, the peak numbers, the

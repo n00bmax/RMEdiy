@@ -4035,10 +4035,8 @@ function stripMarkup(ch) {
   const colour = stripColour(ch);
   const stereo = stripIsStereo(ch);
   const group = faderGroupOf(ch);
-  const mates = group ? faderGroupMates(ch, group) : [];
   return `
     <article class="strip" data-key="${esc(ch.key)}" data-id="${ch.id}" data-bus="${esc(ch.type)}"
-             ${group ? `data-group="${group}"` : ""}
              ${colour ? `style="--strip-colour:${colour}"` : ""} ${ch.color ? `data-coloured="1"` : ""}>
       <div class="strip-head">
         <span class="strip-name" title="${esc(ch.name)} // ${esc(ch.type)} ${ch.index}">${esc(shortName(ch))}</span>
@@ -4062,8 +4060,7 @@ function stripMarkup(ch) {
             `<div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>`).join("")}
         </div>
         <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(meterFloor(), false)}</div>
-        <div class="fader-rail"${group ? ` data-group="${group}"
-             title="Grouped with ${esc(mates.join(", ") || "nothing else on screen")} - TotalMix reports the membership but not what kind of group it is"` : ""}>
+        <div class="fader-rail"${group === null ? "" : ` data-group="${group}" title="${esc(faderGroupLabel(ch))}"`}>
           <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
                  value="${ch.level}" aria-label="${esc(ch.name)} level">
         </div>
@@ -4166,32 +4163,51 @@ function wireDragOnly(host) {
   });
 }
 
-/* Which group a channel's fader belongs to, or null.
+/* Which fader groups a channel belongs to: an array of 1..4, plus 0 for
+ * the free (shift-click) group.
  *
- * TotalMix publishes `/output/N/groupflags` and four `/fadergroup/N`
- * switches. On this desk the flags read 4096 on most outputs and 4098 or
- * 4100 on a handful, so 0x1000 is set everywhere and is not membership;
- * what varies is the low bits, and the channels sharing a value are the
- * ones grouped together. That much is a reading.
+ * The encoding is bits 12..15 of the channel's groupflags word for fader
+ * groups 1..4, and bit 16 for the free group. That is not a guess read
+ * off this desk's bit pattern - an earlier version of this function was
+ * exactly that and got it wrong, calling one group two. It is the layout
+ * in the TotalMix remote-protocol spec, whose own verification records
+ * the member channels moving from 0 to 4096 (0x1000) when Fader Group 1
+ * was edited, and it agrees with this rig: 0x1000 on fourteen outputs,
+ * and Udit has fader group 1 and nothing else set.
  *
- * What is NOT read is which *kind* of group it is. RME have published no
- * encoding for this field, and the same flags word carries mute and solo
- * groups as well as fader ones - so a panel saying "fader group 2" would
- * be printing a guess as a fact, which is the one thing this console does
- * not do. The members are marked and said to be grouped; the number is
- * the raw value, and the title says so. */
-function faderGroupOf(ch) {
+ * The low bits of the same word are the cell's other flags and are NOT
+ * group membership. Reading them as such is what produced the wrong
+ * answer; they are deliberately masked off here.
+ *
+ * Note it is published on outputs only - a 24,168-address mirror off a
+ * live UFX+ has no /input/N/groupflags and no /playback/N/groupflags -
+ * so a group on a source channel cannot be seen from here. */
+function faderGroupsOf(ch) {
   const raw = ctlValue(`/${ch.type}/${ch.index}/groupflags`);
-  if (raw === null || raw === undefined) return null;
-  const low = Number(raw) & 0x0fff;
-  return low > 0 ? low : null;
+  if (raw === null || raw === undefined) return [];
+  const bits = Number(raw);
+  const out = [];
+  for (let g = 0; g < 4; g++) if (bits & (1 << (12 + g))) out.push(g + 1);
+  if (bits & (1 << 16)) out.push(0);
+  return out;
 }
 
-/* Every strip in the same group, by name, for the title. */
-function faderGroupMates(ch, group) {
-  return state.channels
-    .filter((c) => c.type === ch.type && c.key !== ch.key && faderGroupOf(c) === group)
-    .map((c) => c.name);
+/* The first group a channel is in, which is what gets drawn. A channel
+ * can be in more than one, but a single spine can only say one thing and
+ * the title carries the rest. */
+function faderGroupOf(ch) {
+  const groups = faderGroupsOf(ch);
+  return groups.length ? groups[0] : null;
+}
+
+function faderGroupLabel(ch) {
+  const groups = faderGroupsOf(ch);
+  if (!groups.length) return "";
+  const named = groups.map((g) => (g === 0 ? "the free group" : `fader group ${g}`));
+  const mates = state.channels.filter(
+    (c) => c.type === ch.type && c.key !== ch.key && faderGroupsOf(c).includes(groups[0]),
+  ).length;
+  return `In ${named.join(" and ")} with ${mates} other channel${mates === 1 ? "" : "s"}`;
 }
 
 /* The pan knob, or the word MONO where there is nothing to pan.
@@ -6480,6 +6496,10 @@ function channelGroups() {
     (state.sends || []).length,
     meterOpts.stereo,
     JSON.stringify(meterOpts.pairOverrides),
+    /* The device's stereo flags. They arrive with the enable dump, after
+       the channels do, so a cache keyed only on the channel list would
+       keep serving the inferred pairing for the life of the page. */
+    state.channels.map((c) => ctlValue(`/${c.type}/${c.index}/stereo`) ?? "").join(""),
     state.channels[0]?.key, state.channels[state.channels.length - 1]?.key,
   ].join("|");
   if (pairCache.signature === signature) return pairCache;
@@ -6522,10 +6542,23 @@ function channelGroups() {
          * 3. The naming convention, for the seconds before the dump lands:
          *    one real name with the right half left on its default.
          */
+        /* 0. The device's own answer, which outranks all three below.
+         *
+         * `/{bus}/{n}/stereo` is published on every channel of every bus -
+         * 39 inputs, 41 playback, 54 outputs on this desk - and it agrees
+         * with every pairing Udit has confirmed: Front(TV) L and R, Center
+         * and Subwoofer read 0, Main, Phones 1, Phones 2 and Spotify read
+         * 1. A note in AGENTS.md said this address does not exist over
+         * Global OSC and that the pairing therefore had to be inferred;
+         * that was wrong, and the three signals below are what the guess
+         * cost. They stay only for the seconds before the dump lands. */
+        const flag = ctlValue(`/${left.type}/${left.index}/stereo`);
         const slash = slashPairNames(left, right);
         const leftAddressed = pool.has(left.index);
         const rightAddressed = pool.has(right.index);
-        if (slash !== null) {
+        if (flag !== null && flag !== undefined) {
+          stereo = Number(flag) === 1;
+        } else if (slash !== null) {
           stereo = slash;
         } else if (leftAddressed || rightAddressed) {
           stereo = leftAddressed && !rightAddressed;
