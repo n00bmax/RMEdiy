@@ -304,7 +304,6 @@ totalmix:
   hold_listen_port: 0   # optional, see "TotalMix's own held peaks"
   channel_base: 0
   meters: true
-  meter_source: "peak"
   meter_interval: 50
   offline_after: 15
   input_count: 0
@@ -581,9 +580,10 @@ limitation at **None**. Set `hold_listen_port` to that port and restart.
 
 The held marks on every meter then come from TotalMix and match its own
 window. If that slot is off or goes quiet for three seconds, RMEdiy holds
-peaks itself again; the meter settings say which is in use. Peak versus RMS,
-unlike Peak Hold, applies to every slot at once, so a further slot cannot add
-RMS alongside the peaks.
+peaks itself again; the meter settings say which is in use.
+
+TotalMix sends only peak levels over OSC. The RMS value in its own window is not
+available, so every average here is an average of peaks.
 
 Prefer Global OSC. It addresses channels absolutely and meters all of them;
 the classic layout has to navigate bus and bank first and only meters the bank
@@ -607,7 +607,6 @@ Global OSC:
 | Submix send | `/mix/{in\|pb}/{source}/{destination}/fader` | dB |
 | Main out | `/controlroom/mainout` | number of the output, from 0. Its level is `/output/{n}/volume` |
 | Meters | `/level/{in\|pb\|out}/{n}` | dBFS, inbound only |
-| Meter source | `/set/level/{peak\|rms}` | 1 |
 | Group switch | `/{mute\|solo\|fader}group/{1..4}` | 0 or 1 |
 | Device name | `/status/device` | string, inbound |
 

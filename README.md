@@ -293,7 +293,6 @@ totalmix:
   hold_listen_port: 0 # a second remote with Peak Hold on sends here; 0 = off
   channel_base: 0
   meters: true
-  meter_source: "peak" # peak | rms
   meter_interval: 50   # ms between meter frames sent to clients
   offline_after: 15    # seconds of silence before the mixer reads offline
   faders_per_bank: 8   # classic mode only

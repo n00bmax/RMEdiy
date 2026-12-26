@@ -890,15 +890,11 @@ slot 1's within 0.2 dB, and the hold sat about 2.4 s and then fell at
 13-17 dB/s. That contradicts the note further down that several slots cost
 rate; that measurement had every slot identical and is not this case.
 
-**The level source is not per slot, so RMS cannot ride alongside peak.**
-Peak versus RMS has no checkbox; it is set over OSC with `/set/level/peak`,
-`/set/level/rms` or `/set/level/fx` sent to a slot's incoming port. Tested by
-setting slot 1 to RMS and slot 3 to peak at the same moment and matching
-their streams sample by sample: 813 of 819 pairs identical, median difference
-0.00 dB. The last command wins for every slot. Peak Hold is the only
-per-slot level setting found. Comparing two windows in time does not work
-for this - programme level moves more between windows than RMS and peak
-differ - so compare two streams at the same instant.
+**There is no RMS over OSC.** `/set/level/rms` is not in RME's table and does
+nothing: slots set to RMS and to peak at the same moment sent the same stream
+(813 of 819 pairs identical), and switching one slot back and forth leaves the
+maxima the same to 0.1 dB. The console had an option for it, now removed;
+`meter_source` is still read from old configs.
 
 `hold_listen_port` takes slot 2's outgoing port. `totalmix_hold.go` keeps only
 its levels - everything else it sends duplicates slot 1 - and serves them as
@@ -1023,18 +1019,19 @@ the bar reaches them, and the peak dot does show there. The code had read the
 reference with the wrong sign (`vuReference()` is already negative), so the
 marks had never been drawn on the scale at all.
 
-**The average is an estimate, because TotalMix sends only peaks.** An average
-of peaks lands on the dot: 0.0 dB apart in the median, measured on music. A
-26 s recording of a real 380-D, read LED by LED over 633 frames, has the bar a
-median 8 dB under the dot (6 to 11 half the time). So the bar is drawn
-`dorroughCrest` dB down, 8 by default, and its figure carries a "≈". It is
-applied in `dorroughValues` and not in `resolveLevel`, whose result other
-readouts print. The fine scale is for a tone and leaves it out.
+**The bar is an average of peaks, and OSC offers nothing better.** RME's table
+gives `/level` as "Peak level" and has no RMS command. `/set/level/rms` was
+tried both ways round on the live desk and changed nothing: the same maxima to
+0.1 dB. TotalMix computes RMS only for its own window, and DIGICheck gets it
+from the driver. So the bar sits near the dot, 0.0 dB apart in the median on
+music, where a recording of a real 380-D has 6 to 11 dB. Drawing it a fixed 8 dB
+lower was tried and taken out, because that distance belongs to the music. A
+true average needs the audio itself.
 
-The same recording: the dot is one LED, jumps up at once and falls about
-30 dB/s, with an afterglow on the LEDs beside it. `dorroughGlow` fades that by
-the clock, not per call. TotalMix's own peaks fall at about 17 dB/s, so ours
-cannot fall faster. The gap setting is only the least distance: when the two
+That recording, read LED by LED over 633 frames, also shows the dot: one LED,
+jumping up at once and falling about 30 dB/s, with an afterglow on the LEDs
+beside it. `dorroughGlow` fades that by the clock, not per call. TotalMix's own
+peaks fall at about 17 dB/s, so ours cannot fall faster. The gap setting is only the least distance: when the two
 come closer, the bar gives way.
 
 A pair has the fine scale between its bars, FS at the top and .1 to 2.0

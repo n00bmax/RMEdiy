@@ -75,7 +75,6 @@ totalmix:
   listen_port: 9001
   channel_base: 0
   meters: true
-  meter_source: peak
   meter_interval: 20
   offline_after: 15
   main_destination: 0

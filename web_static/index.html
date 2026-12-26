@@ -733,16 +733,6 @@
         <small>Off: all three faces share one floor. On: each face keeps its
           own, for example a higher one for the VU.</small>
       </label>
-          <label class="field">
-            <span>Level source
-              <span class="hint">what TotalMix sends, not how it is drawn</span>
-            </span>
-            <select id="opt-meter-source">
-              <option value="peak">Peak</option>
-              <option value="rms">RMS</option>
-              <option value="fx">FX</option>
-            </select>
-          </label>
 
       <label class="field"><span>Reference level</span>
         <select id="opt-reference">
@@ -803,20 +793,6 @@
         <small>Level only drops the averaging and the floating dot: one bar,
           moving exactly as the digital meter does. Fine uses the scale between
           the two bars, for setting a level to the reference exactly.</small>
-      </label>
-
-      <label class="field"><span>Dorrough average</span>
-        <select id="opt-dorrough-crest">
-          <option value="0">As sent</option>
-          <option value="3">3 dB under the peaks</option>
-          <option value="5">5 dB under the peaks</option>
-          <option value="8">8 dB under the peaks</option>
-          <option value="10">10 dB under the peaks</option>
-          <option value="12">12 dB under the peaks</option>
-        </select>
-        <small>TotalMix sends only peaks, so the average bar is an estimate and
-          its figure is marked ≈. 8 dB is what a Dorrough 380-D shows on
-          music.</small>
       </label>
 
       <label class="field"><span>Dorrough gap</span>

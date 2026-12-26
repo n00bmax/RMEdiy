@@ -101,7 +101,6 @@ const CASES = [
   ["opt-paint-fps", "change", "30", () => app.meterOpts.paintFps === 30],
   ["opt-delay-digital", "change", "30", () => app.meterOpts.delayDigital === 30],
   ["opt-dorrough-gap", "change", "5", () => app.meterOpts.dorroughGap === 5],
-  ["opt-dorrough-crest", "change", "10", () => app.meterOpts.dorroughCrest === 10],
   ["opt-dorrough-mode", "change", "level", () => app.meterOpts.dorroughMode === "level"],
   ["opt-hold-source", "change", "local", () => app.meterOpts.holdSource === "local"],
   ["opt-delay-analogue", "change", "150", () => app.meterOpts.delayAnalogue === 150],
@@ -730,18 +729,11 @@ if (fire("opt-reset", "click")) {
   meterOpts.dorroughMode = kept;
 }
 
-/* The bar stands under the dot by the chosen amount, and the dot has one LED
- * with an afterglow that fades by the clock. */
+/* The dot is one LED with an afterglow that fades by the clock. */
 {
-  const { dorroughGlow, dorroughValues, meterOpts } = app;
-  const kept = [meterOpts.dorroughCrest, meterOpts.dorroughMode];
-  meterOpts.dorroughMode = "loudness";
-  meterOpts.dorroughCrest = 8;
-  const v = dorroughValues({ key: "crest", db: -20, peak: -20 }, 1000);
-  if (v.avg !== -28 || v.peak !== -20) fail(`the average is ${v.avg} and the peak ${v.peak}, want -28 and -20`);
-  meterOpts.dorroughMode = "fine";
-  if (dorroughValues({ key: "crest", db: -20, peak: -20 }, 1000).avg !== -20) fail("the fine scale shows an estimate");
-  [meterOpts.dorroughCrest, meterOpts.dorroughMode] = kept;
+  const { dorroughGlow, dorroughValues } = app;
+  const v = dorroughValues({ key: "raw", db: -20, peak: -18 }, 1000);
+  if (v.avg !== -20 || v.peak !== -18) fail(`the Dorrough shows ${v.avg} and ${v.peak} for -20 and -18`);
   dorroughGlow("glow", -10, 1000);
   let g = dorroughGlow("glow", -13, 1017);
   if (g(-13) !== 1 || !(g(-12) > 0.5) || !(g(-14) > 0 && g(-14) < 0.5) || g(-17) !== 0) fail("the dot's afterglow is wrong");

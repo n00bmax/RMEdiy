@@ -68,7 +68,6 @@ const meterOpts = {
   /* "loudness" is the instrument: an average bar with the peak floating above
    * it. "level" draws the digital meter's reading on the same face. */
   dorroughMode: "loudness",
-  dorroughCrest: 8,          // dB the average sits below TotalMix's peaks, see dorroughValues
   dorroughGap: 5,            // unlit LEDs under the Dorrough's dot and held mark
   // Where a held peak comes from: "device" uses TotalMix's own, from a second
   // remote slot with Peak Hold on, whenever that slot is talking, and holds
@@ -3089,7 +3088,7 @@ function wireControlHost(host, redraw) {
  * of the same string is how they come to disagree. */
 function knobUnitOf(knob) {
   const cap = knob.querySelector(".knob-cap")?.textContent || "";
-  return cap.endsWith("Hz") ? "Hz" : "";
+  return /(Hz|dB)$/.exec(cap)?.[0] || "";
 }
 
 function wireDeviceControls() {
@@ -4563,6 +4562,8 @@ function stripCount(bus, shown) {
 }
 
 function buildStrips() {
+  if (draggingControl) { stripsStale = true; return; }
+  stripsStale = false;
   renderMixRail();
   // A rename in progress owns the markup; rebuilding would delete the input
   // the user is typing into, which reads as the field refusing keystrokes.
@@ -4749,16 +4750,6 @@ function startRename(label, ch) {
   label.replaceWith(input);
   input.focus();
   input.select();
-}
-
-/* The select reflects the server, not the browser. A device setting that
- * reads one thing here and another on the wire is how the peak-versus-RMS
- * confusion started in the first place. */
-function syncMeterSource() {
-  const el = $("#opt-meter-source");
-  if (!el) return;
-  const source = state.status?.totalmix?.meter_source || state.status?.meter_source;
-  if (source) el.value = String(source);
 }
 
 function stripColour(ch) {
@@ -5202,6 +5193,7 @@ function applyRowWidths() {
 }
 
 let draggingControl = false;
+let stripsStale = false;
 function wireDragOnly(host) {
   /* Double-click centres anything with a centre: pan, balance, width, a band's
    * gain. A level has none, so a fader stays where it is. */
@@ -5222,8 +5214,8 @@ function wireDragOnly(host) {
 
     const min = Number(input.min), max = Number(input.max);
     const step = Number(input.step) || 1;
-    const start = Number(input.value);
-    const startY = event.clientY;
+    let at = knobFrac(Number(input.value), min, max);
+    let lastY = event.clientY;
     /* A drag of the control's own height covers its whole range, which is
      * what a fader does on a desk. The knob is small, so it is given a
      * longer throw than its own 30px or the pan would be unusable - a
@@ -5233,14 +5225,20 @@ function wireDragOnly(host) {
 
     draggingControl = true;
     const move = (e) => {
-      const delta = (startY - e.clientY) / throwPx * (max - min);
-      const next = Math.min(max, Math.max(min, Math.round((start + delta) / step) * step));
+      // Shift is for the last bit of an adjustment. Not clamped, so a pointer
+      // that ran past the end has to come back to where it left.
+      at += (lastY - e.clientY) / throwPx * (e.shiftKey ? 0.15 : 1);
+      lastY = e.clientY;
+      const next = clamp(Math.round(knobAt(at, min, max) / step) * step, min, max);
       if (Number(input.value) === next) return;
       input.value = next;
       input.dispatchEvent(new Event("input", { bubbles: true }));
     };
     const up = () => {
       draggingControl = false;
+      // What changed on the desk meanwhile waited, so as not to replace the
+      // control under the pointer.
+      if (stripsStale) buildStrips();
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
@@ -5262,10 +5260,10 @@ function wireDragOnly(host) {
  * wireDragOnly's click-versus-drag rule applies without a second
  * implementation. */
 function knobMarkup(spec, value) {
+  const frac = (x) => knobFrac(x, spec.min, spec.max);
   const { addr, min, max, step = 0.1, cap = "", unit = "", size = "", hue = "" } = spec;
   const zero = spec.zero === undefined ? min : spec.zero;
   const v = Number.isFinite(Number(value)) ? Number(value) : zero;
-  const frac = (x) => (max === min ? 0 : (Math.min(max, Math.max(min, x)) - min) / (max - min));
   const style = `--knob-turn:${frac(v).toFixed(4)};--knob-zero:${frac(zero).toFixed(4)}`
     + (hue ? `;--knob-hue:var(${hue})` : "");
   return `<label class="knob"${size ? ` data-size="${size}"` : ""} style="${style}"`
@@ -5275,6 +5273,20 @@ function knobMarkup(spec, value) {
     + ` aria-label="${esc(cap || addr)}">`
     + (cap ? `<span class="knob-cap">${esc(cap)}${unit ? ` ${unit}` : ""}</span>` : "")
     + `</label>`;
+}
+
+/* Where a value sits on a knob's travel, 0 to 1, and back. A wide range that
+ * starts above zero - a frequency, a time - turns by ratio: straight, 20 Hz to
+ * 20 kHz spent nine tenths of the knob above 2 kHz. */
+const knobIsLog = (min, max) => min > 0 && max / min >= 25;
+function knobFrac(v, min, max) {
+  if (max === min) return 0;
+  const x = clamp(v, min, max);
+  return knobIsLog(min, max) ? Math.log(x / min) / Math.log(max / min) : (x - min) / (max - min);
+}
+function knobAt(frac, min, max) {
+  const f = clamp(frac, 0, 1);
+  return knobIsLog(min, max) ? min * Math.pow(max / min, f) : min + f * (max - min);
 }
 
 /* How a knob prints its value. Frequencies go to k above 1000 because
@@ -5287,7 +5299,7 @@ function knobText(v, spec) {
      down - and six characters wide inside a 26px dial, where it ran
      over both edges. The strip's own readout has always printed the
      same value this way. */
-  if (spec.unit === "dB" && v <= Number(spec.min)) return "-\u221e";
+  if (spec.unit === "dB" && (v < Number(spec.min) - 1 || v <= MIN_DB) && Number(spec.min) > -99) return "-\u221e";
   if (spec.unit === "Hz" && Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)}k`;
   const step = Number(spec.step ?? 0.1);
   const places = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
@@ -5303,7 +5315,7 @@ function knobSet(node, value, spec) {
   const min = Number(input.min);
   const max = Number(input.max);
   const v = Number.isFinite(Number(value)) ? Number(value) : Number(node.dataset.zero);
-  const turn = (max === min ? 0 : (Math.min(max, Math.max(min, v)) - min) / (max - min)).toFixed(4);
+  const turn = knobFrac(v, min, max).toFixed(4);
   if (node.style.getPropertyValue("--knob-turn") !== turn) {
     node.style.setProperty("--knob-turn", turn);
   }
@@ -6487,7 +6499,6 @@ function buildSubmixOptions() {
   }
   applySubmixHighlight();
 }
-
 
 /* Selecting a submix means clicking an output.
  *
@@ -8875,8 +8886,6 @@ function dorroughSides(speaker, now, own) {
   }));
 }
 
-const dorroughCrest = () => Math.max(0, Math.min(20, Number(meterOpts.dorroughCrest) || 0));
-
 /* The afterglow round the dot. One LED is the peak; the ones it has just left
  * fade out behind it, and the ones either side of it catch some of its light.
  * Kept per channel and faded by the clock, so a channel on two cards does not
@@ -8904,8 +8913,7 @@ function dorroughGlow(key, dotAt, now) {
 
 /* The dark LEDs under the dot and under the held mark.
  *
- * The bar normally stands clear of the dot by itself (dorroughValues). When
- * the two come closer than this many LEDs the bar gives way, so the dot is
+ * When the bar and the dot come closer than this many LEDs the bar gives way, so the dot is
  * always separate. The average in figures is not touched. The held mark's gap stops above the dot, or above the bar
  * when there is no dot. */
 const DORROUGH_GAP_MAX = 12;
@@ -9019,14 +9027,11 @@ function dorroughValues(speaker, now) {
   const peak = clamp(
     Math.max(src === undefined || src === null ? lo : src, avg),
     lo, DORROUGH_HI);
-  /* TotalMix sends peaks, so an average of what it sends is an average of
-   * peaks and lands on the dot: 0.0 dB apart in the median, measured on
-   * music. A 380-D filmed on music has its bar a median 8 dB under the dot,
-   * 6 to 11 half the time. The waveform is not here to average, so the bar
-   * is an estimate, that far down, and its figure is marked as one. The fine
-   * scale is for lining up a tone, where there is nothing to estimate. */
-  const under = dorroughIsFine() ? 0 : dorroughCrest();
-  return { lo, avg: Math.max(lo, avg - under), peak, hold: heldOver(peak), key: speaker.key };
+  /* The bar is the average of TotalMix's readings and nothing more. Those are
+   * peaks - OSC has no RMS - so it sits closer to the dot than on a meter fed
+   * with audio. An offset copied from one was tried and taken out: it is a
+   * property of the music, not a constant, so the bar would be made up. */
+  return { lo, avg, peak, hold: heldOver(peak), key: speaker.key };
 }
 
 /* Segments are drawn one fillRect at a time, and that is the fast way.
@@ -9227,7 +9232,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = t["--text-dim"];
   const figure = (v) => (v <= lo ? "--" : printedLevel(v, speaker).toFixed(1));
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
-    : `avg ${dorroughCrest() && !dorroughIsFine() && avg > lo ? "≈" : ""}${figure(avg)}  pk ${figure(peak)} dBFS`, right, y + 12);
+    : `avg ${figure(avg)}  pk ${figure(peak)} dBFS`, right, y + 12);
 
   const barY = y + 22;
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
@@ -11352,7 +11357,7 @@ function rigFacts(device, madi) {
         ? `${t.observed_mode} on the wire, ${t.mode} configured`
         : t.observed_mode || t.mode],
       ["channels", `${chans} known // ${metered} metered`],
-      ["meter source", t.meter_source || "--"],
+
       ["controls mirrored", t.controls_dropped
         ? `${t.controls} (${t.controls_dropped} refused)`
         : String(t.controls ?? "--")],
@@ -12857,7 +12862,6 @@ function rigDeviceCard(device, madi) {
   // A device that is not a MADI converter used to get two pills and nothing
   // else, which is most of why this page looked empty.
 
-
   // The ADI-6432 reports its whole front panel, so draw it.
   if (device.kind === "madi" && madi?.state) {
     const s = madi.state;
@@ -13489,18 +13493,6 @@ function wire() {
    * puts on the wire for every client, and it needs the API key. It was a
    * config value only, which meant editing config.yaml and restarting to
    * switch between peak and RMS. */
-  const meterSource = $("#opt-meter-source");
-  meterSource?.addEventListener("change", async () => {
-    const source = meterSource.value;
-    try {
-      await post("/api/totalmix/metersource", { source }, "Level source");
-      notify(`Level source: ${source}`, "good");
-    } catch {
-      // post() has notified; put the control back to what the server has.
-      syncMeterSource();
-    }
-  });
-
   /* Double-click a strip name to rename it, the way TotalMix and oscmix both
    * do. The input replaces the name rather than sitting beside it, because a
    * 62px strip has no room for both.
@@ -13622,8 +13614,6 @@ function wire() {
     if (hc) hc.value = String(meterOpts.holdColour ?? "peak");
     const dg = $("#opt-dorrough-gap");
     if (dg) dg.value = String(meterOpts.dorroughGap ?? 5);
-    const dc = $("#opt-dorrough-crest");
-    if (dc) dc.value = String(meterOpts.dorroughCrest ?? 8);
     const dm = $("#opt-dorrough-mode");
     if (dm) dm.value = meterOpts.dorroughMode;
     check("#opt-auto-scale", meterOpts.autoScale);
@@ -13740,10 +13730,6 @@ function wire() {
       meterOpts.dorroughGap = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(v) || 0));
       applyMeterOpts({ rebuild: false });
     });
-    bindSelect("#opt-dorrough-crest", (v) => {
-      meterOpts.dorroughCrest = Math.max(0, Math.min(20, Number(v) || 0));
-      applyMeterOpts({ rebuild: false });
-    });
     bindSelect("#opt-paint-fps", (v) => {
       meterOpts.paintFps = Math.max(1, Number(v) || 60);
       applyMeterOpts({ rebuild: false });
@@ -13840,7 +13826,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughCrest: 8, dorroughGap: 5, dorroughMode: "loudness", holdSource: "device", holdColour: "peak", reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "loudness", holdSource: "device", holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,
