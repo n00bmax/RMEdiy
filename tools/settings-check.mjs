@@ -32,7 +32,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "dashSurroundCfg", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame",
-  "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "delayFor"];
+  "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -784,6 +784,24 @@ if (fire("opt-reset", "click")) {
   meterOpts.reference = ref;
   if (app.printedLevel(-4, { lfe: true }) !== -4 - meterOpts.lfeTrim) fail("the LFE figure includes the display trim");
   meterOpts.dorroughGap = saved;
+}
+
+/* Writes to one control go out one at a time and end on the newest value. */
+{
+  const sent = [];
+  let busy = 0;
+  let overlap = false;
+  const write = (v) => async () => {
+    if (busy) overlap = true;
+    busy += 1;
+    await new Promise((ok) => setTimeout(ok, 5));
+    busy -= 1;
+    sent.push(v);
+  };
+  let done;
+  for (const v of [1, 2, 3, 4]) done = app.latestWrite("w", write(v));
+  await done;
+  if (overlap || sent.join() !== "1,4") fail(`writes went out as ${sent.join()}${overlap ? ", overlapping" : ""}, want 1,4`);
 }
 
 if (failures.length) {

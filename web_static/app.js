@@ -346,15 +346,39 @@ async function post(path, payload, label) {
 
 /* Coalesce rapid writes from a dragged control: one request per window, last
  * value wins, so a fader drag does not become a hundred HTTP calls. */
-const writeTimers = new Map();
+const writeQueue = new Map();   // key -> { next, done }
+
+/* One write at a time per control, and always the newest value.
+ *
+ * Requests sent side by side can arrive in any order, and an old value landing
+ * last leaves the device somewhere the control is not. So while one is on its
+ * way, only the latest value waits. This keeps a drag live as well: waiting
+ * for the pointer to pause sent nothing until it did. */
+function latestWrite(key, send, delay = 0) {
+  const running = writeQueue.get(key);
+  if (running) { running.next = send; return running.done; }
+  const entry = { next: send };
+  writeQueue.set(key, entry);
+  entry.done = (async () => {
+    try {
+      while (entry.next) {
+        const go = entry.next;
+        entry.next = null;
+        await go();
+        if (delay) await new Promise((ok) => setTimeout(ok, delay));
+      }
+    } finally {
+      writeQueue.delete(key);
+    }
+  })();
+  return entry.done;
+}
+
 function queueWrite(key, path, payload, label, delay = 40) {
   state.pending.set(key, typeof payload?.value === "number" ? payload.value : undefined);
-  clearTimeout(writeTimers.get(key));
-  writeTimers.set(key, setTimeout(async () => {
-    writeTimers.delete(key);
+  latestWrite(key, async () => {
     try { await post(path, payload, label); } catch { /* reported */ }
-    state.pending.delete(key);
-  }, delay));
+  }, delay).then(() => { if (!writeQueue.has(key)) state.pending.delete(key); });
 }
 
 /* ---------------------------------------------------------- meter maths */
@@ -1190,7 +1214,7 @@ const ELEMENTS = {
   },
   note: {
     name: "Note", w: 4, h: 3, opts: ["text"],
-    html: (o) => `<p class="dash-note-body">${esc(o.text || "Double-click Options to write something here.")}</p>`,
+    html: (o) => `<p class="dash-note-body">${esc(o.text || "Open Options to write something here.")}</p>`,
   },
 };
 
@@ -1833,7 +1857,7 @@ function dashOptField(kind, item) {
     return `<label class="field"><span>Channel</span><select data-dopt="chan">` +
       `<option value="">-</option>` +
       list.map((c) => `<option value="${esc(c.key)}"${o.chan === c.key ? " selected" : ""}>` +
-        `${esc(c.name || c.key)} <!-- ${esc(c.key)} --></option>`).join("") +
+        `${esc(c.name || c.key)}</option>`).join("") +
       `</select></label>`;
   }
   if (kind === "chans") {
@@ -1875,6 +1899,13 @@ function dashOptField(kind, item) {
   return "";
 }
 
+function filterChanRows(text) {
+  const want = text.trim().toLowerCase();
+  for (const row of $$("#dash-card-body .dash-chan")) {
+    row.hidden = Boolean(want) && !row.textContent.toLowerCase().includes(want);
+  }
+}
+
 function openCardOptions(i) {
   const sheet = $("#dash-card-settings");
   const items = dashLayout();
@@ -1884,8 +1915,16 @@ function openCardOptions(i) {
   optsIndex = i;
   pickTarget = null;
   const spec = DASH_ELEMENTS[item.t];
+  // Each tick redraws the list, which must not lose the search or the place.
+  const search = sheet.open ? $("#dash-chan-filter")?.value || "" : "";
+  const scrolled = sheet.open ? $("#dash-card-body .dash-chans")?.scrollTop || 0 : 0;
   $("#dash-card-title").textContent = spec.name;
   $("#dash-card-body").innerHTML = spec.opts.map((k) => dashOptField(k, item)).join("");
+  if (search) {
+    $("#dash-chan-filter").value = search;
+    filterChanRows(search);
+  }
+  if (scrolled) $("#dash-card-body .dash-chans").scrollTop = scrolled;
   // showModal() throws InvalidStateError on an already-open dialog, which
   // would kill the button for the rest of the session.
   if (!sheet.open) sheet.showModal();
@@ -2124,11 +2163,7 @@ function wireDash() {
     if (event.target.dataset.dopt === "lay") openCardOptions(optsIndex);
   });
   cardSheet?.addEventListener("input", (event) => {
-    const filter = event.target.id === "dash-chan-filter" ? event.target.value.toLowerCase() : null;
-    if (filter === null) return;
-    for (const row of $$("#dash-card-body .dash-chan")) {
-      row.hidden = Boolean(filter) && !row.textContent.toLowerCase().includes(filter);
-    }
+    if (event.target.id === "dash-chan-filter") filterChanRows(event.target.value);
   });
   cardSheet?.addEventListener("close", () => { optsIndex = -1; chanOrder = []; });
 
@@ -2215,11 +2250,27 @@ function renderDeviceRail(adi, tm, server) {
     detail: `${server.clients ?? 0} client(s) connected // meters ${sync?.enabled ? "syncing" : tmFps()}`,
   }));
 
-  $("#device-rail").innerHTML = cards.join("");
-  for (const card of $$("#device-rail .device-card")) {
-    if (!card.dataset.device) continue;
-    card.addEventListener("click", () => openDevice(card.dataset.device));
-  }
+  // Wired once on the rail: the cards are replaced as their text changes, and
+  // a click that straddled a replacement was lost.
+  const rail = $("#device-rail");
+  const html = cards.join("");
+  if (rail._html === html) return;
+  rail._html = html;
+  const focused = document.activeElement?.closest?.("#device-rail .device-card")?.dataset.device;
+  rail.innerHTML = html;
+  if (focused) $$(".device-card", rail).find((c) => c.dataset.device === focused)?.focus();
+  if (rail.dataset.wired === "1") return;
+  rail.dataset.wired = "1";
+  const open = (event) => {
+    const card = event.target.closest(".device-card");
+    if (!card?.dataset.device) return;
+    event.preventDefault();
+    openDevice(card.dataset.device);
+  };
+  rail.addEventListener("click", open);
+  rail.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") open(event);
+  });
 }
 
 /* Device detail, laid out after RME's MIDI Remote front-panel view: labelled
@@ -2958,7 +3009,11 @@ function restoreFocus(at) {
  * write lands, the mirror updates, and then the handler dies before the
  * control is repainted, so the button springs back and the page looks
  * like it ignored the click. */
-async function sendControl(address, value, redraw) {
+function sendControl(address, value, redraw) {
+  return latestWrite(`ctl ${address}`, () => sendControlNow(address, value, redraw));
+}
+
+async function sendControlNow(address, value, redraw) {
   const focused = captureFocus();
   try {
     await post("/api/totalmix/control", { address, value }, "Control");
@@ -3159,7 +3214,7 @@ function tmFps() {
 
 function deviceCard({ id, kind, name, state: label, level, detail }) {
   return `
-    <article class="device-card" data-state="${esc(level || "")}" data-device="${esc(id || "")}">
+    <article class="device-card" data-state="${esc(level || "")}" data-device="${esc(id || "")}"${id ? ' role="button" tabindex="0"' : ""}>
       <span class="kind">${esc(kind)}</span>
       <span class="name">${esc(name)}</span>
       <span class="state">${esc(label)}</span>
