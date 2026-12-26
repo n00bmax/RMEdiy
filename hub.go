@@ -143,6 +143,9 @@ const (
 	topicControls = "controls"
 	topicADI      = "adi"
 	topicStatus   = "status"
+	// TotalMix's own held peaks, from a second remote slot with Peak Hold
+	// on. Empty when that slot is not configured or has gone quiet.
+	topicHolds = "holds"
 )
 
 func NewHub(interval time.Duration) *Hub {
@@ -264,6 +267,11 @@ func (h *Hub) snapshot(topic string) (interface{}, bool) {
 		// the whole reason the walls take a list of keys rather than a list
 		// of TotalMix channels.
 		return meterSnapshot(totalMix), true
+	case topicHolds:
+		if totalMix == nil || totalMix.cfg.HoldListenPort <= 0 {
+			return nil, false
+		}
+		return totalMix.Holds(), true
 	case topicChannels:
 		if totalMix == nil {
 			return nil, false
@@ -356,7 +364,7 @@ func ServeWS(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	 * It is 19,446 addresses on this rig, about 2 MB, which is why leaving
 	 * it out looked reasonable. But it is sent once per connection, and
 	 * the alternative is every feature that depends on it being dead. */
-	for _, topic := range []string{topicStatus, topicChannels, topicSends, topicControls, topicADI, topicMeters} {
+	for _, topic := range []string{topicStatus, topicChannels, topicSends, topicControls, topicADI, topicMeters, topicHolds} {
 		if payload, ok := hub.snapshot(topic); ok {
 			if data, err := json.Marshal(hubMessage{Type: topic, Data: payload, TS: time.Now().UnixMilli(), AV: AssetVersion()}); err == nil {
 				select {

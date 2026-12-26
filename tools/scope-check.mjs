@@ -12,6 +12,7 @@
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { makeStyle } from "./lib/sandbox.mjs";
 
 const src = readFileSync("web_static/app.js", "utf8");
 
@@ -99,12 +100,12 @@ const rec = pathRecorder();
 // Without dataset, hostHeight()'s test for a dash canvas threw here and
 // nowhere in a browser - a harness-only failure, which is the trap this
 // file's own comment warns about.
-const canvas = { width: 420, height: 420, style: {}, dataset: {},
+const canvas = { width: 420, height: 420, style: makeStyle(), dataset: {},
   parentElement: { clientWidth: 380, clientHeight: 380 },
   getContext: () => rec.ctx };
 
 const stubNode = () => ({
-  textContent: "", innerHTML: "", value: "", dataset: {}, style: {},
+  textContent: "", innerHTML: "", value: "", dataset: {}, style: makeStyle(),
   classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   addEventListener() {}, hidden: false, querySelector: () => stubNode(),
   querySelectorAll: () => [], appendChild() {}, getContext: () => null,
@@ -131,7 +132,7 @@ const sandbox = {
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 sandbox.document = {
-  documentElement: { dataset: {}, style: {} },
+  documentElement: { dataset: {}, style: makeStyle() },
   querySelector: (sel) => (sel === "#surround-scope" ? canvas : stubNode()),
   querySelectorAll: () => [],
   addEventListener: () => {},

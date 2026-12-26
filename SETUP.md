@@ -301,6 +301,7 @@ totalmix:
   host: "127.0.0.1"
   port: 7002
   listen_port: 9002
+  hold_listen_port: 0   # optional, see "TotalMix's own held peaks"
   channel_base: 0
   meters: true
   meter_source: "peak"
@@ -555,6 +556,22 @@ Then, for both:
 - **Remote Controller Address**: the machine running RMEdiy.
 - Tick **Send changes**, **Send status** and **Send Level Messages**.
 - Tick **Enable OSC Control** in the Options menu.
+
+### TotalMix's own held peaks (optional, Global OSC)
+
+Peak Hold is set per Remote Controller slot, so a second slot can send
+TotalMix's held peaks while the first stays fast. Leave Peak Hold **off** on
+the slot above - with it on, levels drop to 2-3 updates a second. Then pick a
+second slot, tick **In Use** and **Peak Hold**, give it a free Port outgoing
+(for example 9003), set its Remote Controller Address to the machine running
+RMEdiy, and in Details keep **Send status cyclic** ticked and Bandwidth
+limitation at **None**. Set `hold_listen_port` to that port and restart.
+
+The held marks on every meter then come from TotalMix and match its own
+window. If that slot is off or goes quiet for three seconds, RMEdiy holds
+peaks itself again; the meter settings say which is in use. Peak versus RMS,
+unlike Peak Hold, applies to every slot at once, so a further slot cannot add
+RMS alongside the peaks.
 
 Prefer Global OSC. It addresses channels absolutely and meters all of them;
 the classic layout has to navigate bus and bank first and only meters the bank

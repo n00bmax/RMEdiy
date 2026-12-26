@@ -14,12 +14,17 @@
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { makeStyle } from "./lib/sandbox.mjs";
 
 const src = readFileSync("web_static/app.js", "utf8");
 
 const channels = [];
 let id = 1;
-for (const [type, bus, n] of [["input", "in", 4], ["playback", "pb", 4], ["output", "out", 4]]) {
+/* Six outputs, not four. The matrix names 0, 1 and 2 as destinations, and
+ * by the pairing rule that makes out/2 the leader of a pair with out/3 -
+ * which leaves no output that both has a strip of its own and is not a
+ * destination, the case the unselectable mark exists for. out/4 is it. */
+for (const [type, bus, n] of [["input", "in", 4], ["playback", "pb", 4], ["output", "out", 6]]) {
   for (let i = 0; i < n; i += 1) {
     channels.push({ id: id++, key: `${bus}/${i}`, name: `${type} ${i + 1}`,
       type, bus, index: i, level: -10, pan: 0, mute: false, solo: false, color: 0 });
@@ -49,7 +54,7 @@ const nodes = new Map();
 function nodeFor(sel) {
   if (nodes.has(sel)) return nodes.get(sel);
   const node = {
-    dataset: {}, style: {}, textContent: "", innerHTML: "", value: "", hidden: false,
+    dataset: {}, style: makeStyle(), textContent: "", innerHTML: "", value: "", hidden: false,
     checked: false, disabled: false,
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     addEventListener() {}, appendChild() {}, closest: () => null,
@@ -64,7 +69,7 @@ function nodeFor(sel) {
   }
   // A real element always has a dataset and a classList; a stub that does
   // not turns ordinary DOM writes into harness-only crashes.
-  node.parentElement = { clientWidth: 900, hidden: false, dataset: {}, style: {},
+  node.parentElement = { clientWidth: 900, hidden: false, dataset: {}, style: makeStyle(),
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false } };
   nodes.set(sel, node);
   return node;
@@ -88,7 +93,7 @@ const sandbox = {
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 sandbox.document = {
-  documentElement: { dataset: {}, style: {} },
+  documentElement: { dataset: {}, style: makeStyle() },
   querySelector: (sel) => nodeFor(sel), querySelectorAll: () => [],
   addEventListener() {}, createElement: () => nodeFor("new"), body: nodeFor("body"),
 };
@@ -149,8 +154,26 @@ api.selectSubmix(1);
 if (api.state.submix !== null) fail.push("clicking the chosen output again did not clear the submix");
 
 // --- an output the matrix never names is not selectable ------------------
-if (strip("out/3")?.root.dataset.submixable !== "0") {
-  fail.push("out/3 is not a submix destination and should be marked unselectable");
+/* out/4, not out/3. The matrix names 0, 1 and 2 as destinations, so by the
+ * pairing rule out/2 is addressed and out/3 is not: they are one stereo
+ * strip and out/3 has none of its own. out/4 is a mono strip that the
+ * matrix never names, which is the case this is about. */
+if (strip("out/4")?.root.dataset.submixable !== "0") {
+  fail.push("out/4 is not a submix destination and should be marked unselectable");
+}
+
+// --- a pair is one strip, as it is in TotalMix ---------------------------
+/* The right half of a pair has no address in the matrix, so a strip for it
+ * would carry a fader that writes nothing and a meter copied from the left
+ * half - indistinguishable from a working strip. */
+if (strip("out/3")) {
+  fail.push("out/3 is the right half of a stereo pair and must not have a strip of its own");
+}
+if (!strip("out/2")) {
+  fail.push("out/2 leads a stereo pair and should have the strip");
+}
+if (strip("out/2")?.keys?.join(",") !== "out/2,out/3") {
+  fail.push(`out/2's strip should meter both halves, got ${strip("out/2")?.keys}`);
 }
 if (strip("out/1")?.root.dataset.submixable !== "1") {
   fail.push("out/1 is a submix destination and should be selectable");

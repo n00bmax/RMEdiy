@@ -12,7 +12,7 @@
  * arc, and the left and right header texts running into each other.
  */
 import { readFileSync } from "node:fs";
-import { tokenColour } from "./lib/sandbox.mjs";
+import { tokenColour, makeStyle } from "./lib/sandbox.mjs";
 import vm from "node:vm";
 
 const src = readFileSync("web_static/app.js", "utf8");
@@ -107,7 +107,7 @@ function recorder() {
 const stubNode = () => ({
   addEventListener: () => {}, removeEventListener: () => {},
   classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
-  dataset: {}, style: {}, value: "", checked: false, textContent: "", innerHTML: "",
+  dataset: {}, style: makeStyle(), value: "", checked: false, textContent: "", innerHTML: "",
   hidden: false, querySelector: () => stubNode(), querySelectorAll: () => [],
   appendChild: () => {}, getContext: () => null,
   getBoundingClientRect: () => ({ width: 0, height: 0, left: 0, top: 0 }),
@@ -141,7 +141,7 @@ const sandbox = {
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
 sandbox.document = {
-  documentElement: { dataset: {}, style: {} },
+  documentElement: { dataset: {}, style: makeStyle() },
   querySelector: () => stubNode(),
   querySelectorAll: () => [],
   addEventListener: () => {},
@@ -150,7 +150,7 @@ sandbox.document = {
 };
 vm.createContext(sandbox);
 vm.runInContext(
-  src + "\n;globalThis.__api = { drawFace, surroundState, resolveLevel, meterGrid, meterOpts, state, holdColour };",
+  src + "\n;globalThis.__api = { drawFace, surroundState, resolveLevel, meterGrid, meterOpts, state, holdColour, UPRIGHT_MIN_H };",
   sandbox,
   { filename: "app.js" },
 );
@@ -174,7 +174,7 @@ const speaker = (key, label) => ({
  * channel counts, and tests those. A new face or a new orientation is covered
  * without touching this file.
  */
-const PANELS = [320, 480, 640, 900, 1280];
+const PANELS = [320, 480, 640, 900, 1280, 2560];
 const COUNTS = [1, 2, 4, 6, 8, 12];
 /* The ADI-8 QS's ladder is in here even though no user can choose it.
  * It is a face, it paints into a shared bitmap like every other one, and
@@ -197,9 +197,39 @@ function cellsFor(style) {
       const h = Math.round(g.cellH);
       const key = `${w}x${h}`;
       if (!seen.has(key)) seen.set(key, { label: `${g.cols}-up @${width}`, w, h });
+      // A short dash card squeezes an upright cell to UPRIGHT_MIN_H, so
+      // that shape is reachable and has to be drawn cleanly too.
+      if (api.meterOpts.orientation === "vertical" && (style === "digital" || style === "dorrough")) {
+        const short = `${w}x${api.UPRIGHT_MIN_H}`;
+        if (!seen.has(short)) seen.set(short, { label: `${g.cols}-up @${width} squeezed`, w, h: api.UPRIGHT_MIN_H });
+      }
     }
   }
   return [...seen.values()];
+}
+
+/* An upright meter stops widening. One Main Out across a 2,560px dash
+ * came out as a single upright Dorrough 2,500px wide - a slab, not a
+ * meter - because nothing capped the cell when there were fewer cells
+ * than room. A horizontal strip is meant to run the width, so only the
+ * upright faces are held to it. */
+api.meterOpts.orientation = "vertical";
+for (const style of ["digital", "dorrough"]) {
+  for (const count of [1, 2]) {
+    const g = api.meterGrid(2560, count, style);
+    // The horizontal cell's height is the upright cell's width.
+    api.meterOpts.orientation = "horizontal";
+    const lying = api.meterGrid(2560, count, style);
+    api.meterOpts.orientation = "vertical";
+    // Transposed: no wider than the strip is tall (the digital bar needs
+    // its 46), and as tall as the strip's natural length.
+    const limit = style === "digital" ? 46 : lying.cellH;
+    const long = style === "digital" ? 240 : 260;
+    if (g.cellW > limit + 0.5 || Math.abs(g.cellH - long) > 0.5) {
+      failures.push(`upright ${style}: ${count} cell(s) on a 2560px panel are ` +
+        `${Math.round(g.cellW)}x${Math.round(g.cellH)}, want at most ${limit}x${long}`);
+    }
+  }
 }
 
 for (const orientation of ORIENTATIONS) {

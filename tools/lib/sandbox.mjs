@@ -1,3 +1,27 @@
+/* A CSSStyleDeclaration, as much of one as a harness needs.
+ *
+ * It is exported because every harness needs the same one and the bare
+ * `style: {}` they each carried is not it: `style.getPropertyValue(...)`
+ * is `undefined` there, so a perfectly ordinary DOM read throws in the
+ * harness and works in the browser. That has now invented a failure three
+ * times - a parentElement with no dataset, a style with no setProperty,
+ * and this - each time in a different copy of the same stub. There is one
+ * copy.
+ *
+ * Custom properties are kept rather than discarded, because a harness that
+ * reads one back should see what was written. */
+export function makeStyle() {
+  const props = new Map();
+  return new Proxy({
+    setProperty(name, value) { props.set(name, String(value)); },
+    getPropertyValue(name) { return props.get(name) ?? ""; },
+    removeProperty(name) { props.delete(name); },
+  }, {
+    get: (t, k) => (k in t ? t[k] : (props.get(k) ?? "")),
+    set: (t, k, v) => { props.set(k, String(v)); return true; },
+  });
+}
+
 export function tokenColour(name) {
   let h = 0;
   for (const ch of String(name)) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
@@ -49,17 +73,7 @@ function makeElement(id = "") {
      * not have, and is the same trap as the parentElement that had no
      * dataset. Custom properties are kept, because a harness that
      * reads one back should see what was written. */
-    style: (() => {
-      const props = new Map();
-      return new Proxy({
-        setProperty(name, value) { props.set(name, String(value)); },
-        getPropertyValue(name) { return props.get(name) ?? ""; },
-        removeProperty(name) { props.delete(name); },
-      }, {
-        get: (t, k) => (k in t ? t[k] : (props.get(k) ?? "")),
-        set: (t, k, v) => { props.set(k, String(v)); return true; },
-      });
-    })(),
+    style: makeStyle(),
     classList: {
       _set: new Set(),
       add(...c) { c.forEach((x) => this._set.add(x)); },
@@ -169,7 +183,33 @@ const documentStub = {
 const ctlNodes = new Map();   // data-ctl -> stub element, for the focus test
 const sandbox = {
   document: documentStub,
-  window: { addEventListener() {}, devicePixelRatio: 1, innerHeight: 900, innerWidth: 1440, matchMedia: () => ({ matches: false, addEventListener() {} }), location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" } },
+  /* The window records its listeners rather than swallowing them.
+   *
+   * A no-op addEventListener means any behaviour built on window-level
+   * events is untestable by construction, and the harness cannot tell
+   * that from behaviour that works. The drag handling on the faders is
+   * exactly that shape: the pointerdown is on the strip, but the move
+   * and the release are on the window, so with a no-op stub a drag can
+   * be started in a test and never finished. */
+  window: {
+    _listeners: new Map(),
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, []);
+      this._listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = this._listeners.get(type) || [];
+      const at = list.indexOf(fn);
+      if (at >= 0) list.splice(at, 1);
+    },
+    dispatchEvent(ev) {
+      for (const fn of [...(this._listeners.get(ev.type) || [])]) fn(ev);
+      return true;
+    },
+    devicePixelRatio: 1, innerHeight: 900, innerWidth: 1440,
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    location: { protocol: "http:", host: "127.0.0.1:3333", pathname: "/" },
+  },
   /* A real location: href and search have to move together, because saveDash
    * rewrites the address bar through history.replaceState and loadDash reads
    * it back. A stub where the two drift apart would pass a test the browser
@@ -215,6 +255,12 @@ const sandbox = {
   clearTimeout() {}, setInterval: () => 0, clearInterval() {},
   fetch: async () => ({ ok: true, status: 200, text: async () => "{}" }),
   WebSocket: class { constructor() { this.readyState = 0; } addEventListener() {} close() {} send() {} },
+  /* Enough of an Event for code that constructs one to re-dispatch, which
+     is what the drag handling does: it writes the value and then fires the
+     same input event a real drag would, so everything downstream of it is
+     unchanged. Without the constructor that line throws and the whole
+     gesture is untestable. */
+  Event: class { constructor(type, init = {}) { this.type = type; this.bubbles = !!init.bubbles; } },
   /* A distinct colour per token, not one colour for all of them.
    *
    * This returned "#00e5ff" for every custom property, which made every

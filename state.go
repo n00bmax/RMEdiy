@@ -273,6 +273,24 @@ func (s *TotalMixService) Restore() {
 		}
 		s.controls[control.Address] = &control
 	}
+	// An output's level and pan come from the mirror, not the cached
+	// channel. /output/N/volume and /output/N/balpan were not mapped onto
+	// channels until recently, so a file written before that carries every
+	// output at its default -65 while the mirror beside it holds what the
+	// device said - and TotalMix only re-sends them on a change or its
+	// enable dump, so the default would otherwise stand until then.
+	for _, ch := range s.channels {
+		if ch.Bus != busOutput {
+			continue
+		}
+		prefix := fmt.Sprintf("/output/%d/", s.addressIndex(ch.Index))
+		if v, ok := mirroredNumber(s.controls[prefix+"volume"]); ok {
+			ch.Level = clampDB(v)
+		}
+		if v, ok := mirroredNumber(s.controls[prefix+"balpan"]); ok {
+			ch.Pan = clampUnit(v)
+		}
+	}
 	if len(s.sends) == 0 && len(cached.Sends) > 0 {
 		s.sends = make(map[string]*TotalMixSend, len(cached.Sends))
 		for i := range cached.Sends {
@@ -315,6 +333,25 @@ func (s *TotalMixService) Restore() {
 
 	klog.Infof("TotalMix %q: restored %d channels and %d sends from %s (stale until the device replies)",
 		s.cfg.Name, count, sendCount, statePath)
+}
+
+// mirroredNumber reads a mirrored value as a number. A restored value has
+// been through JSON, so it is a float64, which firstOSCFloat does not take.
+func mirroredNumber(c *TotalMixControl) (float32, bool) {
+	if c == nil {
+		return 0, false
+	}
+	switch v := c.Value.(type) {
+	case float64:
+		return float32(v), true
+	case float32:
+		return v, true
+	case int32:
+		return float32(v), true
+	case int:
+		return float32(v), true
+	}
+	return 0, false
 }
 
 // snapshot builds this device's persistable state.

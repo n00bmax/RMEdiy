@@ -9,14 +9,15 @@
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { makeStyle } from "./lib/sandbox.mjs";
 
 const src = readFileSync("web_static/app.js", "utf8");
 
 let rafCount = 0;
-const sharedParent = { clientWidth: 900, hidden: false, dataset: {}, style: {},
+const sharedParent = { clientWidth: 900, hidden: false, dataset: {}, style: makeStyle(),
   classList: { add() {}, remove() {}, toggle() {}, contains: () => false } };
 const stub = () => ({
-  textContent: "", innerHTML: "", value: "", dataset: {}, style: {},
+  textContent: "", innerHTML: "", value: "", dataset: {}, style: makeStyle(),
   classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   addEventListener() {}, removeEventListener() {}, hidden: false, checked: false,
   disabled: false, width: 600, height: 300,
@@ -69,7 +70,7 @@ const nodeFor = (sel) => {
   return nodes.get(sel);
 };
 sandbox.document = {
-  documentElement: { dataset: {}, style: {} },
+  documentElement: { dataset: {}, style: makeStyle() },
   querySelector: (sel) => nodeFor(sel), querySelectorAll: () => [],
   addEventListener() {}, createElement: () => stub(), body: nodeFor("body"),
   hidden: false,

@@ -11,6 +11,7 @@
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { makeStyle } from "./lib/sandbox.mjs";
 
 const TARGET_MS = 453;   // measured from TotalMix's own meters
 const MAX_MS = 900;      // twice the target is already visibly behind
@@ -39,13 +40,13 @@ ctx.globalThis = ctx;
 const stubNode = () => ({
   addEventListener: () => {}, removeEventListener: () => {},
   classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
-  dataset: {}, style: {}, value: "", checked: false, textContent: "", innerHTML: "",
+  dataset: {}, style: makeStyle(), value: "", checked: false, textContent: "", innerHTML: "",
   hidden: false, querySelector: () => stubNode(), querySelectorAll: () => [],
   appendChild: () => {}, getContext: () => null, getBoundingClientRect: () => ({ width: 0, height: 0, left: 0, top: 0 }),
   parentElement: null, previousElementSibling: null, nextElementSibling: null,
 });
 ctx.document = {
-  documentElement: { dataset: {}, style: {} },
+  documentElement: { dataset: {}, style: makeStyle() },
   querySelector: () => stubNode(),
   querySelectorAll: () => [],
   addEventListener: () => {},

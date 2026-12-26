@@ -519,6 +519,7 @@
             <label>Host <input name="totalmix.host"></label>
             <label>Port incoming <input name="totalmix.port" type="number"></label>
             <label>Port outgoing <input name="totalmix.listen_port" type="number"></label>
+            <label title="Where a second OSC remote with Peak Hold ticked sends, so the meters can show TotalMix's own held peaks. 0 is off.">Peak hold port <input name="totalmix.hold_listen_port" type="number"></label>
             <label>Main destination <input name="totalmix.main_destination" type="number"></label>
             <label>Meters
               <select name="totalmix.meters"><option value="true">Yes</option><option value="false">No</option></select>
@@ -678,7 +679,18 @@
           <option value="3000">3 s</option>
           <option value="10000">10 s</option>
         </select>
-        <small>How long a peak sits before it starts falling.</small>
+        <small>How long a peak sits before it starts falling, when peaks are
+          held here.</small>
+      </label>
+
+      <label class="field"><span>Peak hold source</span>
+        <select id="opt-hold-source">
+          <option value="device">TotalMix when available</option>
+          <option value="local">RMEdiy</option>
+        </select>
+        <small id="opt-hold-source-note">TotalMix can send its own held peaks
+          on a second OSC remote with Peak Hold ticked. When that remote is
+          not talking, peaks are held here.</small>
       </label>
 
       <label class="field"><span>Peak hold colour</span>
@@ -692,6 +704,19 @@
         </select>
         <small>The colour of the held peak mark, on every face that has one.
           Match the scale draws it in the scale&rsquo;s own colour instead.</small>
+      </label>
+
+      <label class="field"><span>Dorrough gap</span>
+        <select id="opt-dorrough-gap">
+          <option value="0">Off</option>
+          <option value="1">1 segment</option>
+          <option value="2">2 segments</option>
+          <option value="3">3 segments</option>
+          <option value="4">4 segments</option>
+          <option value="5">5 segments</option>
+        </select>
+        <small>Unlit segments kept under the Dorrough&rsquo;s peak dot and held
+          mark, so they stand clear of the bar.</small>
       </label>
 
       <label class="field field--check">
@@ -832,7 +857,8 @@
           <option value="22">22 dB/s</option>
           <option value="40">40 dB/s</option>
         </select>
-        <small>How fast a held peak drops once its hold time is up.</small>
+        <small>How fast a held peak drops once its hold time is up, when peaks
+          are held here.</small>
       </label>
     </div>
 

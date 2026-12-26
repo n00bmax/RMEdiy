@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import vm from "node:vm";
+import { makeStyle } from "./lib/sandbox.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "web_static");
@@ -36,7 +37,7 @@ function makeElement(id = "") {
     id,
     tagName: "DIV",
     dataset: {},
-    style: new Proxy({}, { get: () => "", set: () => true }),
+    style: makeStyle(),
     classList: {
       _set: new Set(),
       add(...c) { c.forEach((x) => this._set.add(x)); },

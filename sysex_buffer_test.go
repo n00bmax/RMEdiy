@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -29,6 +30,11 @@ func TestMIDIListenersHaveRoomForADump(t *testing.T) {
 	fset := token.NewFileSet()
 	listeners := 0
 	for _, name := range files {
+		// A test sizes its own reader on purpose - the overflow test needs
+		// a small one - and is not a listener the server opens.
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
 		f, err := parser.ParseFile(fset, name, nil, 0)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)

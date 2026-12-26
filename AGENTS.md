@@ -559,6 +559,7 @@ node tools/layout-check.mjs       # no face paints outside its cell
 node tools/scope-check.mjs        # the surround outline does not knot
 node tools/soak-check.mjs         # 4000 frames, nothing accumulates
 node tools/mixer-check.mjs        # the submix highlight means something
+node tools/mixer-controls-check.mjs  # the faders and buttons do something, both ways
 node tools/rig-check.mjs          # every socket mark is backed by a reading
 powershell -File tools/install.ps1  # install or update as a logon app
 ./tools/export-signalrgb.sh         # regenerate the standalone plugin repo
@@ -825,11 +826,55 @@ unstated 1024 default. `TestMIDIListenersHaveRoomForADump` parses the package
 and fails on any SysEx listener not sized with it, including one that leaves
 the size out.
 
+**That was not the fix, and the server died again** with `index out of range
+[8192] with length 8192`. The buffer is only a deadline: the Windows driver
+hands a long dump over in 1 KiB chunks and gomidi appends until it sees F7,
+so a dump longer than the buffer, or one whose F7 is lost, overruns any size
+eventually. The fault is gomidi's missing bounds check, so the fix is in
+gomidi: `third_party/gomidi-midi-v2` is the release in use with one patch
+that drops an oversized message and counts it, wired in by a `replace` in
+`go.mod`. `TestAnOversizedSysExDoesNotKillTheReader` feeds the reader a
+chunked oversized dump and an unterminated one; against the unpatched copy
+it panics with exactly the message the live server died of. A bigger buffer
+is still worth having, so a real dump is not dropped. See
+`third_party/README.md` before upgrading gomidi.
+
 **`madi/<model>/<dev>/gr/<n>` is not a channel.** It is an A/D channel's
 limiter gain reduction, published beside the levels with the same five-part
 shape. `madiChannelsFromMeters` accepted any five-part key, so each one
 became a second "ADI-8 QS Out N" carrying a gain-reduction figure as a level.
 Anything that walks meter keys has to check the side is `ad` or `da`.
+
+**Peak Hold is a property of each OSC remote slot, so a second slot can
+carry TotalMix's own held peaks.** TotalMix's workspace
+(`%LOCALAPPDATA%\TotalMixFX\last.<device>.xml`) stores `OSCLevelHold` and
+`GlobalOSCSettings` inside each `<OscRemoteN>` block, not once. Measured with
+slot 1 at Peak Hold off and slot 2 at Peak Hold on: slot 1 kept 22 Hz with
+the same gaps as before, slot 2 sent about 40 level messages a second across
+the desk (a held value only changes when the hold moves), its maxima matched
+slot 1's within 0.2 dB, and the hold sat about 2.4 s and then fell at
+13-17 dB/s. That contradicts the note further down that several slots cost
+rate; that measurement had every slot identical and is not this case.
+
+**The level source is not per slot, so RMS cannot ride alongside peak.**
+Peak versus RMS has no checkbox; it is set over OSC with `/set/level/peak`,
+`/set/level/rms` or `/set/level/fx` sent to a slot's incoming port. Tested by
+setting slot 1 to RMS and slot 3 to peak at the same moment and matching
+their streams sample by sample: 813 of 819 pairs identical, median difference
+0.00 dB. The last command wins for every slot. Peak Hold is the only
+per-slot level setting found. Comparing two windows in time does not work
+for this - programme level moves more between windows than RMS and peak
+differ - so compare two streams at the same instant.
+
+`hold_listen_port` takes slot 2's outgoing port. `totalmix_hold.go` keeps only
+its levels - everything else it sends duplicates slot 1 - and serves them as
+the `holds` topic while the slot has spoken within 3 s. "Send status cyclic"
+on that slot is what keeps it talking when no hold moves, so leave it ticked.
+The console's `deviceHold` uses those holds wherever a held peak is drawn and
+falls back to holding locally the moment the frame goes stale, empty or
+lacks the key. It never draws a hold below the bar, because the bar is a
+smoothing delay late and the hold is not. The gain over holding locally is
+the transient slot 1 drops in a missed update, which the held stream keeps.
 
 **A dash surround card has its own speakers.** `lay` and `spk`
 (`"L:in/0,R:in/1"`) on the item; whatever is unset follows the Surround page,
@@ -908,6 +953,26 @@ that moves three faces of four is worse than no setting: the one it
 misses reads as a broken face rather than as an option that did not
 apply.
 
+**What a TotalMix meter has that ours did not is darkness.** Put the two
+side by side - a screen recording of the UFX+'s own output strips against
+the Dorrough wall - and the difference is not the bar, the colour or the
+rate. It is that everything above TotalMix's bar is plain background,
+where ours was the whole scale painted in full colour at 0.26 alpha. On a
+dark theme that is not "off", it is "dimmer": the lit part was
+distinguished only by being brighter, so the eye had to find a brightness
+edge instead of the end of a shape, and two channels could not be
+compared at a glance.
+
+It is also what swallowed the floating dot. The gap between the bar and
+the peak is dark on the hardware whatever its width, and punching one
+segment out of a scale lit end to end cannot produce that - a dot in a
+run of 0.26 neighbours is not floating, it is the brightest of a row. At
+0.10 the span between them goes to near-background by itself and the dot
+separates the way it does on the real face, which leaves the one-segment
+punch-out covering only the case where the dot lands on the bar's own top
+segment. The reference marks keep 0.75, because those two really are
+always lit rather than being unlit segments.
+
 **The floating dot needs a dark segment under it or it is not floating.**
 A Dorrough's peak element is one LED and the one below it is held off, so
 the dot always reads as separate from the bar. Without that gap the two
@@ -927,8 +992,12 @@ tried again. Run-to-run variance on that benchmark is about 30%, so compare
 medians across several runs before believing a difference that size.
 
 **The UFX+'s HOST and MADI lamps can be lit; the rest of STATE cannot.**
-HOST means a host is attached over USB, which is exactly what "TotalMix is
-answering" proves. MADI lock is provable from the other end: a converter
+HOST means a host is attached over USB. "TotalMix is answering" proves
+that and nothing else can produce the feed, but it is a false negative
+the moment TotalMix is closed: the cable has not moved, the panel's lamp
+is still lit, and ours went dark. The direct read is the driver
+enumerating the unit's four MIDI ports, which Windows only does over a
+live USB link, so the lamp is that with the TotalMix feed as fallback. MADI lock is provable from the other end: a converter
 answering MIDI embedded in MADI channel 56 on UFX+ Port 3 or 4 can only be
 heard over a locked input. WC, AES and the two ADAT lamps, and the four MIDI
 ones, stay knocked back and labelled - there is no clock or sync address
@@ -1120,6 +1189,93 @@ no output ever marked routed, and a source lit if and only if it has a send
 above the floor into the chosen output. A send sitting at -650 dB is routed
 but closed and must stay dark.
 
+**The strip is TotalMix's strip now, and the differences were read off a
+screen recording rather than remembered.** Their order, because it is the
+order the desk teaches: name band, pan knob, mute and solo, the peak
+numbers, then the body - meters hard left, the printed scale, the fader,
+the chips that open the processing - and the fader's value underneath.
+Four things came out of putting the two side by side at full resolution.
+
+**A mono output prints "MONO" where the knob goes.** A mono input keeps
+its knob, because a mono source is panned into whichever stereo submix it
+feeds; an output is one socket with no second side to sit between.
+Checked on the hardware outputs row, where Front(TV) L, Center, Subwoofer
+and ADAT 1-4 all read MONO while Back Center and ADAT 5/6 carry a knob,
+and on the inputs row, where the mono Mic 11 and Mic 12 carry one. The
+mirror cannot settle it - `/output/N/balpan` is present on both - so this
+is TotalMix's rule, not a reading. Drawing a knob anyway is not cosmetic:
+balance on a single speaker feed is a control that cannot do anything.
+
+**A pair is one strip.** The right half has no address in the matrix, so
+a strip of its own carried a fader that wrote nothing and a meter copied
+from the left half - indistinguishable from a working strip. It also
+meant a mono channel drew two identical bars, because the painter fills
+both lanes from one value when it only has one. Lane count, peak-number
+count and the strip list all come from `channelGroups()` now, and the
+pairing is part of `channelSignature` or an ST override redraws nothing.
+
+**A slash name is TotalMix naming the pair, and outranks the matrix.**
+"ADAT 5/6", "MA 33/34", "PH 9/10". The first version checked the numbers
+against the channel index and that cost the obvious case: software
+playback 15/16 is named "ADAT 1/2", because the number is the port within
+its own block. The check is consecutive-and-odd-first instead. With it,
+playback reads AN 1-8 mono, PH 9/10, PH 11/12, AES, ADAT 1/2, ADAT 3/4,
+ADAT 5/6 - which is what TotalMix shows, and is not what the matrix alone
+produced.
+
+**The scale is printed on every strip again.** One sticky ruler per row
+was the right call while the strips carried no numbers, and the wrong one
+here: TotalMix prints 0 6 10 20 40 60 on every strip because the scale is
+what makes the cap and the bar readable against each other, and a ruler
+thirty columns back along the scroller is not a reference for either.
+Unsigned, as TotalMix prints it. The ticks sit at the column's edges with
+real space before the digits - jammed against them they read as minus
+signs, which makes an unsigned scale look signed.
+
+**The fader cap described in this file had never once been on screen.**
+`.fader::-webkit-slider-thumb` is (0,1,0) and the generic
+`input[type="range"]::-webkit-slider-thumb` further up the sheet is
+(0,1,1), so every rule in the fader block lost on specificity: the track
+stayed 2px and the cap stayed the generic neon block with a glow. Adding
+`appearance: none` did nothing on its own, because losing a cascade is not
+the same as not being applied. The selectors are `input[type="range"].fader`
+now. Worth knowing generally: a themed control in this sheet has to beat
+the element+attribute rules near the top, and nothing warns when it does
+not - the control still works, it just looks like every other slider.
+
+**A fader and a knob move on a drag, never on a click.** A range input
+jumps to wherever you press, so a stray click on a 30px knob threw the pan
+hard over and a stray click on a fader slammed the level - a write to the
+desk from a gesture nobody meant as one, found out about by ear. TotalMix
+moves neither on a click. `wireDragOnly` swallows the pointerdown, which
+is what performs the jump, and drives the value from the movement instead,
+dispatching the same input event so everything downstream is unchanged.
+The wheel is deliberately not an alternative: the rows scroll, and a
+control that eats the wheel inside a scroller stops the page scrolling
+wherever the pointer rests. The keyboard still works because the control
+is still an input, which is why it was not replaced with a bare div.
+
+**With a submix chosen, nothing dims.** Fading the two source rows to 0.3
+was the first version and it is wrong for the reason TotalMix does not do
+it: an unrouted strip is still a live channel with a meter worth watching,
+so marking a handful of strips turned most of the desk off. Checked
+against TotalMix with ADAT 13/14 selected - every strip in the window
+keeps its brightness, its meters and its numbers, and the ones feeding the
+submix are picked out by a background tint and a coloured name. A mark
+that adds signal beats a mark that removes it everywhere else.
+
+**Three more harness stubs invented failures, all the same shape.**
+`style: {}` in six harnesses, so `style.getPropertyValue(...)` was
+`undefined` and an ordinary DOM read threw in the test and worked in the
+browser; a `window.addEventListener` that swallowed its argument, so
+anything built on window-level events was untestable by construction and
+the harness could not tell that from working; and no `Event` constructor,
+so code that re-dispatches one could not run at all. That is now five
+times this file has recorded the same fault in a different copy of the
+same stub. `makeStyle()` is exported from `tools/lib/sandbox.mjs` and used
+by all six, the window records its listeners, and `Event` exists. When
+adding a harness, take the stub from that module - do not write a literal.
+
 **The same ruler thirteen times is most of what "cluttery" meant.** Every
 strip printed its own `-6 -12 -20 -30 -40 -60` scale, so a row of thirteen
 strips carried thirteen identical rulers, each eating 20px of a 104px strip.
@@ -1140,6 +1296,43 @@ went from 11px wide to 18px, taking the width the scale had been using. It is
 the thing you are meant to be reading. Rows fold from their header, and a
 folded row builds no strips at all, so folding one is cheaper as well as
 shorter.
+
+**The mixer's controls went one way, and its faders were destroyed
+mid-drag.** Four faults, each invisible on its own, which together read as
+"the faders don't work, the buttons don't toggle, and the page flashes".
+
+A channels frame arrives whenever anything on the desk moves - including
+the fader being dragged, because the server publishes its own optimistic
+update - and `setChannels` rebuilt every strip on every one. The fader
+under the pointer was replaced, which ends a drag, and every strip blinked.
+It now rebuilds only when `channelSignature` changes (key, id, type, index,
+name, colour, and the silent set when Hide silent is on); a value is
+written into the strip that exists.
+
+Mute and solo flipped the button's class and left the channel alone, so
+the next frame wrote the old state back and the click after that sent the
+same value again. The click now reads and writes the channel, and a pending
+mark stops a frame built before the server took it from undoing it. The
+same shape was on the server: `SetControl` sent the OSC and never touched
+the mirror, so every switch on the page sprang back on the next controls
+frame. `Send` now reflects a write through `applyOSC`, the path real
+feedback takes, for any address TotalMix has reported plus any `/mix/`
+send; a command such as `/set/level/peak` is not state and is not
+mirrored.
+
+An output's fader is `/output/N/volume` and its pan `/output/N/balpan` -
+there is no `/output/N/fader` in a live UFX+ mirror - so output faders were
+writing an address TotalMix does not have, and their feedback was never
+mapped, which left every output strip at its default level.
+
+With a submix chosen, an input or playback fader is now that send, as in
+TotalMix; it had been writing the main destination's (the lowest output,
+Front L on this desk) whatever was chosen.
+
+`tools/mixer-controls-check.mjs` drives the real handlers: it fails on the
+committed build with all of these and passes now. Note that app.js boots
+itself and `boot()` calls `wire()`, so a harness that calls `wire()` again
+registers every listener twice and each click toggles straight back.
 
 **A stub without a `dataset` turns an ordinary DOM write into a harness-only
 crash.** Both the mixer and soak harnesses had a `parentElement` that was a

@@ -79,7 +79,7 @@ jobs:
         run: |
           for harness in console-smoke settings-check rig-check layout-check \
                          scope-check ballistics-check soak-check mixer-check \
-                         signalrgb-smoke config-path-smoke; do
+                         mixer-controls-check signalrgb-smoke config-path-smoke; do
             echo "== $harness"
             node "tools/$harness.mjs"
           done

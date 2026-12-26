@@ -31,7 +31,8 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "dashSurroundCfg", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
-  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame"];
+  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame",
+  "deviceHold", "handleFrame", "dorroughGap"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -99,6 +100,8 @@ const CASES = [
   ["opt-active-hold", "change", "20", () => app.meterOpts.activeHold === 20],
   ["opt-paint-fps", "change", "30", () => app.meterOpts.paintFps === 30],
   ["opt-delay-digital", "change", "30", () => app.meterOpts.delayDigital === 30],
+  ["opt-dorrough-gap", "change", "5", () => app.meterOpts.dorroughGap === 5],
+  ["opt-hold-source", "change", "local", () => app.meterOpts.holdSource === "local"],
   ["opt-delay-analogue", "change", "150", () => app.meterOpts.delayAnalogue === 150],
   ["opt-delay-dorrough", "change", "0", () => app.meterOpts.delayDorrough === 0],
   ["opt-hold-colour", "change", "clip", () => app.meterOpts.holdColour === "clip"],
@@ -678,6 +681,56 @@ if (fire("opt-reset", "click")) {
   }
   if (app.isADI8QSKey("madi/65/4/gr/0")) fail("isADI8QSKey: a gain-reduction key was taken for a channel");
   app.state.meters = saved;
+}
+
+/* TotalMix's own held peaks, from a second remote with Peak Hold on, are
+ * used while that feed is talking and dropped the moment it is not - the
+ * fallback is the local hold, which must take over without anyone touching
+ * a setting. */
+{
+  const { deviceHold, handleFrame, meterOpts } = app;
+  let clock = 50000;
+  const realNow = sandbox.performance.now;
+  sandbox.performance.now = () => clock;
+  const savedSource = meterOpts.holdSource, savedTrim = meterOpts.lfeTrim;
+  meterOpts.holdSource = "device"; meterOpts.lfeTrim = 10;
+  handleFrame({ type: "holds", data: { "out/0": -6.6, "out/3": -40 } });
+  if (deviceHold("out/0", -20) !== -6.6) fail(`deviceHold: live feed gave ${deviceHold("out/0", -20)}, want -6.6`);
+  if (deviceHold("out/0", -3) !== -3) fail("deviceHold: a hold below the bar must be drawn at the bar");
+  if (deviceHold("out/3", -60, true) !== -30) fail(`deviceHold: the LFE hold was not trimmed like its bar (${deviceHold("out/3", -60, true)})`);
+  if (deviceHold("out/9", -20) !== undefined) fail("deviceHold: a key the feed never sent must fall back");
+  clock += 3500;
+  if (deviceHold("out/0", -20) !== undefined) fail("deviceHold: a feed silent for 3.5 s must fall back to the local hold");
+  handleFrame({ type: "holds", data: { "out/0": -6.6 } });
+  meterOpts.holdSource = "local";
+  if (deviceHold("out/0", -20) !== undefined) fail("deviceHold: holdSource local must ignore the feed");
+  handleFrame({ type: "holds", data: {} });
+  meterOpts.holdSource = "device";
+  if (deviceHold("out/0", -20) !== undefined) fail("deviceHold: an empty holds frame (slot off) must fall back");
+  meterOpts.holdSource = savedSource; meterOpts.lfeTrim = savedTrim;
+  sandbox.performance.now = realNow;
+}
+
+/* The Dorrough gap: unlit segments under the dot and the held mark. Wider
+ * gaps must never switch off a lit bar segment beyond the top one, and the
+ * held mark's gap must stop above the dot. */
+{
+  const { dorroughGap, meterOpts } = app;
+  const saved = meterOpts.dorroughGap;
+  const gapped = (top, dot, hold) => {
+    const out = [];
+    for (let db = -30; db <= -10; db += 1) if (db !== dot && db !== hold && dorroughGap(db, top, dot, hold)) out.push(db);
+    return out.join(",");
+  };
+  meterOpts.dorroughGap = 1;
+  if (gapped(-20, -18, -15) !== "-19,-16") fail(`dorroughGap 1: got [${gapped(-20, -18, -15)}], want the old single segment under each mark`);
+  meterOpts.dorroughGap = 5;
+  const wide = gapped(-20, -18, -16);
+  if (wide !== "-20,-19,-17") fail(`dorroughGap 5 with the hold just above the dot: got [${wide}], want -20,-19,-17`);
+  if (gapped(-20, null, -14) !== "-19,-18,-17,-16,-15") fail(`dorroughGap 5, no dot: got [${gapped(-20, null, -14)}]`);
+  meterOpts.dorroughGap = 0;
+  if (gapped(-20, -15, -12) !== "") fail("dorroughGap off still punched a gap");
+  meterOpts.dorroughGap = saved;
 }
 
 if (failures.length) {

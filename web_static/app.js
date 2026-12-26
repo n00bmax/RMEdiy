@@ -47,6 +47,11 @@ const meterOpts = {
   delayDigital: 60,
   delayAnalogue: 100,
   delayDorrough: 100,
+  dorroughGap: 2,            // unlit segments under the Dorrough's dot and held mark
+  // Where a held peak comes from: "device" uses TotalMix's own, from a second
+  // remote slot with Peak Hold on, whenever that slot is talking, and holds
+  // locally otherwise; "local" always holds here.
+  holdSource: "device",
   /* What colour a held peak is drawn in. It is its own setting because
    * the default sits close to the top of the Dorrough's own band ramp,
    * and on a face whose live peak is already near the top the held mark
@@ -550,6 +555,31 @@ function meterValues(key, face = "digital") {
   return mono === undefined ? [] : [mono];
 }
 
+/* TotalMix's own held peak for a meter key, when there is one to use.
+ *
+ * A second remote slot with Peak Hold on sends TotalMix's held peaks, and
+ * the server forwards them as the holds frame while that slot is talking.
+ * Undefined means "hold it yourself": the setting says local, the slot is
+ * not set up, it has gone quiet, or it has nothing for this key. Never
+ * below what is on screen, because the bar is drawn a smoothing delay late
+ * and a hold the bar has not reached yet would otherwise sit under it. */
+const HOLD_FEED_STALE_MS = 3000;
+
+function deviceHold(meterKey, shownDb, isLfe = false) {
+  if (meterOpts.holdSource === "local" || !meterKey || !state.holds) return undefined;
+  if (!(performance.now() - (state.holdsAt || 0) < HOLD_FEED_STALE_MS)) return undefined;
+  const held = state.holds[meterKey];
+  if (typeof held !== "number") return undefined;
+  const shown = lfeTrimmed(held, isLfe);
+  return shownDb > shown ? shownDb : shown;
+}
+
+function holdFeedLive() {
+  return meterOpts.holdSource !== "local" && !!state.holds &&
+    Object.keys(state.holds).length > 0 &&
+    performance.now() - (state.holdsAt || 0) < HOLD_FEED_STALE_MS;
+}
+
 function peakFor(key, db, now) {
   let entry = state.peaks.get(key);
   if (!entry || db >= entry.db) {
@@ -748,6 +778,10 @@ function handleFrame(frame) {
       state.adiStatus = frame.data || {};
       state.dirty.adi = true;
       state.dirty.eq = true;
+      break;
+    case "holds":
+      state.holds = frame.data || {};
+      state.holdsAt = performance.now();
       break;
     case "meters":
       state.meters = frame.data || {};
@@ -1251,7 +1285,8 @@ function buildDash(items = dashLayout()) {
     return `<section class="panel dash-card" draggable="false" data-i="${i}" data-t="${esc(item.t)}"` +
       `${spec.square ? ' data-square="1"' : ""}` +
       ` style="--x:${item.x + 1};--y:${item.y + 1};--w:${item.w};--h:${item.h}">` +
-      `<h2 data-dash-grab="1">${esc(title)}${dashSub(item)}</h2>` +
+      `<h2 data-dash-grab="1">${esc(title)} <span class="hint" data-dash-sub="${i}">` +
+        `${esc(dashSubText(item))}</span></h2>` +
       `<div class="dash-tools">` +
         (spec.opts.length ? `<button class="chip" data-dash-act="opts">Options</button>` : "") +
         `<button class="chip danger" data-dash-act="remove" title="Remove">&times;</button>` +
@@ -1276,24 +1311,39 @@ const DASH_ELEMENTS = ELEMENTS;
 
 /* What a card is actually showing, in its heading. Two meter walls with the
  * same name and different channels are otherwise indistinguishable. */
-function dashSub(item) {
+/* The heading is built once, but what it counts is not fixed then: a
+ * converter's channels come from its meter stream, which arrives after
+ * the dash is built, so a wall of sixteen ADI-8 QS meters read "0
+ * channels" for good. paintDash refreshes the text twice a second. */
+function dashSubText(item) {
   const bits = [];
   if (item.o.chans) {
     const n = dashChannels(item.o.chans).length;
     bits.push(`${n} channel${n === 1 ? "" : "s"}`);
   }
   if (item.o.chan) {
-    const ch = (state.channels || []).find((c) => c.key === item.o.chan);
+    const ch = allChannels().find((c) => c.key === item.o.chan);
     if (ch) bits.push(ch.name || ch.key);
   }
   if (item.o.bus && item.o.bus !== "active") bits.push(item.o.bus);
   if (item.o.face) bits.push(item.o.face);
-  return bits.length ? ` <span class="hint">${esc(bits.join(" // "))}</span>` : "";
+  return bits.join(" // ");
+}
+
+let dashSubAt = 0;
+function refreshDashSubs(items, now) {
+  if (now - dashSubAt < 500) return;
+  dashSubAt = now;
+  items.forEach((item, i) => {
+    const node = $(`#dash-grid [data-dash-sub="${i}"]`);
+    if (node) setText(node, dashSubText(item));
+  });
 }
 
 function paintDash(now) {
   const items = dashLayout();
   buildDash(items);
+  refreshDashSubs(items, now);
   for (const [i, canvas] of dashCanvases) {
     const item = items[i];
     if (!item) continue;
@@ -2332,6 +2382,10 @@ const TMIX_REFLEVEL = ["Lo Gain", "+4 dBu", "-10 dBV"];
 
 let builtControlCount = -1;
 let editorChannel = null;   // the key of the channel being edited
+/* Which page the editor is showing: settings, eq or dyn. The strip's chips
+ * each open their own, the way TotalMix's gear, EQ and D do, so a click
+ * lands on the thing it names rather than on a scroll of every block. */
+let editorPage = "settings";
 
 /* The bus names here are the channel list's - input, playback, output - and
  * not the "in"/"out" of a meter key. Reading them as meter keys is how the
@@ -2506,6 +2560,22 @@ function chanRoomEQBlock(ch, prefix) {
     + eqRows(bands));
 }
 
+/* The editor's three pages, as TotalMix divides them: the gear, EQ and D
+ * chips on the strip each open their own. One scroll holding every block
+ * answers "show me everything about this channel", which is not a question
+ * anybody asks while mixing - what they want is the EQ, now, beside the
+ * strip they are listening to. */
+function chanPages(ch) {
+  const all = chanBlocks(ch);
+  return {
+    settings: all.filter((b) => /data-page="settings"/.test(b)),
+    eq: all.filter((b) => /data-page="eq"/.test(b)),
+    dyn: all.filter((b) => /data-page="dyn"/.test(b)),
+  };
+}
+
+const CHAN_PAGE_TITLES = { settings: "settings", eq: "EQ", dyn: "dynamics" };
+
 function chanBlocks(ch) {
   const p = chanPrefix(ch);
   const out = ch.type === "output";
@@ -2588,10 +2658,11 @@ function renderChannelEditor() {
   }
 }
 
-function openChannelEditor(key) {
+function openChannelEditor(key, page) {
   const sheet = $("#channel-editor");
   if (!sheet) return;
   editorChannel = key;
+  if (page) editorPage = page;
   // Open first, then draw. A closed dialog has no layout, so a canvas sized
   // from its parent there takes the fallback width and paints a curve half
   // the width of the panel it sits in.
@@ -2703,6 +2774,11 @@ function totalmixBlocks(device) {
     devField("Parse errors", String(extra.parse_errors ?? 0),
       extra.parse_errors ? "bad" : "idle"),
     devField("Cached", extra.restored ? "yes" : "no", extra.restored ? "idle" : "good"),
+    devField("Peak hold",
+      !extra.hold_feed?.port ? "held here"
+        : extra.hold_feed.live ? `TotalMix, from :${extra.hold_feed.port}`
+        : `held here (nothing on :${extra.hold_feed.port})`,
+      extra.hold_feed?.live ? "good" : "idle"),
   ].join(""))];
 
   blocks.push(devBlock("Signal", [
@@ -2865,10 +2941,43 @@ function allChannels() {
   return madi.length ? (state.channels || []).concat(madi) : (state.channels || []);
 }
 
+/* What a strip's markup is built from. A channels frame arrives whenever
+ * any fader, pan or mute on the desk moves - including the one being
+ * dragged here, because the server publishes its own optimistic update -
+ * and setChannels used to rebuild every strip on every one of them. So the
+ * fader under the pointer was destroyed mid-drag, which ended the drag,
+ * and every strip on the page blinked each time anything changed. A value
+ * is written into the strip that already exists; only a change to what the
+ * markup prints rebuilds it. */
+let builtChannelSig = null;
+function channelSignature(channels) {
+  /* The pairing is part of the signature, because it changes how many
+   * strips there are and how many lanes each has. Leaving it out meant an
+   * ST override redrew nothing: the strip kept its old lane count and the
+   * second half stayed on screen as a strip of its own. */
+  const { byKey } = channelGroups();
+  let sig = channels.map((c) =>
+    `${c.key}|${c.id}|${c.type}|${c.index}|${c.name}|${c.color ?? ""}` +
+    `|${byKey.get(c.key)?.key ?? ""}|${byKey.get(c.key)?.stereo ? "s" : "m"}`)
+    .join("\n");
+  // Hide silent filters on the fader as well as the meter, so a fader
+  // leaving the floor is a change to which strips exist.
+  if (state.hideSilent) {
+    sig += `\n${channels.filter((c) => c.level <= MIN_DB).map((c) => c.key).join(",")}`;
+  }
+  return sig;
+}
+
 function setChannels(channels) {
   state.channels = channels;
   state.channelsByKey = new Map(channels.map((c) => [c.key, c]));
-  buildStrips();
+  const sig = channelSignature(channels);
+  if (sig !== builtChannelSig) {
+    builtChannelSig = sig;
+    buildStrips();
+  } else {
+    updateStripValues();
+  }
   state.dirty.bridge = true;
   state.dirty.overview = true;
 }
@@ -3683,8 +3792,8 @@ function buildStrips() {
       section.dataset.folded = meterOpts.foldedRows.includes(row.bus) ? "1" : "0";
     }
     const folded = meterOpts.foldedRows.includes(row.bus);
-    const rows = shown && !folded ? visibleChannels(row.bus) : [];
-    host.innerHTML = (rows.length ? stripRulerMarkup() : "") + rows.map(stripMarkup).join("");
+    const rows = shown && !folded ? stripLeaders(visibleChannels(row.bus)) : [];
+    host.innerHTML = rows.map(stripMarkup).join("");
     const count = $(row.count);
     if (count) {
       count.textContent = folded
@@ -3704,52 +3813,41 @@ function buildStrips() {
       fader: $(".fader", root),
       readout: $(".strip-readout", root),
       meter: $(".strip-meter", root),
-      peakText: $(".strip-peak", root),
+      peakTexts: $$(".strip-peak", root),
       fills: $$(".meter-mask", root),
       peaks: $$(".meter-peak", root),
-      toggles: $$("[data-toggle]", root),
       mute: $('button[data-control="mute"]', root),
       solo: $('button[data-control="solo"]', root),
       pan: $(".strip-pan input", root),
+      panKnob: $(".strip-pan", root),
       panLabel: $(".strip-pan span", root),
+      chips: $$(".strip-chips button", root),
       send: $(".strip-send", root),
+      keys: stripKeys(ch),
     });
   }
   updateStripValues();
 }
 
-/* One dB ruler per row, not one per strip.
+/* The dB scale down a strip, with a tick either side of each number.
  *
- * Thirteen visible strips meant thirteen copies of "-6 -12 -20 -30 -40 -60"
- * side by side, which is most of what made the mixer look like noise: the
- * scale is identical on every strip, so repeating it carries no information
- * and costs 20px of width each time. It is now a single sticky column at the
- * left of the row, which also keeps it on screen while the strips scroll.
+ * It is on every strip again. One sticky ruler per row was the right call
+ * while the strips carried no numbers of their own - thirteen copies of
+ * the same six numbers is most of what made the mixer look like noise -
+ * but TotalMix prints the scale on every strip for a reason: it is what
+ * makes the cap and the bar readable against each other, and a ruler
+ * thirty columns back along the scroller is not a reference for either.
  *
- * It lives inside the scroller as a grid item so it lines up with the strip
- * bodies automatically; matching the offset by hand would break the moment
- * the header grew a line. */
-function stripRulerMarkup() {
-  return `<div class="strip-ruler" aria-hidden="true">
-    <div class="strip-ruler-pad"></div>
-    <div class="strip-scale">${stripScaleMarkup(meterFloor())}</div>
-  </div>`;
-}
-
-/* The dB scale printed beside the fader. Positions use the same taper as the
- * meter, so a number lines up with the level it marks. */
+ * Unsigned, as TotalMix prints it. The scale descends from 0 and a column
+ * of minus signs at 8px is noise rather than information. */
 const STRIP_SCALE = [0, -6, -12, -20, -30, -40, -60];
 
-/* ticksOnly is the per-strip copy: the marks repeat on every rail so the cap
- * can be read against something, and the numbers stay on the row's one sticky
- * ruler. Thirteen identical numeric rulers is the clutter this page already
- * had once; thirteen rails with no marks at all was the overcorrection. */
 function stripScaleMarkup(floor, ticksOnly = false) {
   return STRIP_SCALE.filter((db) => Math.abs(db) <= floor)
     .map((db) => {
       const bottom = meterPercent(db, floor);
       const major = db === 0 || db === -20 ? ' data-major="1"' : "";
-      const number = ticksOnly ? "" : `<span style="bottom:${bottom}%">${db === 0 ? "0" : db}</span>`;
+      const number = ticksOnly ? "" : `<span style="bottom:${bottom}%">${Math.abs(db)}</span>`;
       return number + `<i style="bottom:${bottom}%"${major}></i>`;
     }).join("");
 }
@@ -3830,41 +3928,216 @@ function nameCarriesIndex(ch) {
   return new RegExp(`\\b${ch.index + 1}$`).test(ch.name || "");
 }
 
+/* The strip, laid out the way TotalMix lays one out.
+ *
+ * The order is theirs, because it is the order the desk teaches: the name
+ * band, the pan knob, mute and solo, the two peak numbers, then the body -
+ * meters hard left, the printed scale, the fader, and the chips that open
+ * the processing - and the fader's own value underneath. Before this it
+ * was name, one peak, meter and fader, then a stack of rows at the bottom
+ * holding the buttons, a horizontal pan slider and the switches, which
+ * spent most of a strip's height on controls that are not what anybody is
+ * looking at and left the meter a sliver.
+ *
+ * The scale is printed on every strip again. One sticky ruler per row was
+ * the right call when the strips carried no numbers of their own, and it
+ * is the wrong one here: TotalMix prints 0 6 10 20 40 60 on every strip,
+ * the scale is what makes the fader cap and the meter readable against
+ * each other, and a ruler thirty columns away is not a reference.
+ *
+ * The switches are gone from the strip and live in the editor's settings
+ * page, which is where TotalMix keeps them. They were a wrapping row of
+ * four buttons on every strip, read as the busiest thing on it, and are
+ * the controls you touch least.
+ */
+/* Is this strip a stereo pair?
+ *
+ * TotalMix shows a pair as one strip with two lanes and two peak numbers,
+ * addressed at its even index - which is also why the fader write needs no
+ * special case here: the right half has no address in the matrix, so the
+ * leader's is the pair's.
+ *
+ * The grouping is channelGroups(), the same resolver the meter walls use,
+ * including the user's own ST overrides. Two deciders would drift, and the
+ * one that drifts is always the one nobody is looking at. */
+function stripIsStereo(ch) {
+  return channelGroups().byKey.get(ch.key)?.stereo === true;
+}
+
+/* The meter keys a strip draws: both halves of a pair, or its own. */
+function stripKeys(ch) {
+  const group = channelGroups().byKey.get(ch.key);
+  return group ? group.members.map((m) => m.key) : [ch.key];
+}
+
+/* One strip per group, not per channel.
+ *
+ * Before this the right half of a stereo pair got a strip of its own, and
+ * because it has no address in the matrix its fader wrote nothing and its
+ * meter was the left half's level copied across - a strip that looked
+ * exactly like a working one and was neither. It also meant a mono channel
+ * drew two identical bars, since the painter fills both lanes from one
+ * value when it only has one. */
+function stripLeaders(channels) {
+  const { byKey } = channelGroups();
+  const seen = new Set();
+  const out = [];
+  for (const ch of channels) {
+    const group = byKey.get(ch.key);
+    if (!group) { out.push(ch); continue; }
+    if (seen.has(group.key)) continue;
+    seen.add(group.key);
+    out.push(group.members[0]);
+  }
+  return out;
+}
+
 function stripMarkup(ch) {
   const colour = stripColour(ch);
+  const stereo = stripIsStereo(ch);
   return `
     <article class="strip" data-key="${esc(ch.key)}" data-id="${ch.id}" data-bus="${esc(ch.type)}"
              ${colour ? `style="--strip-colour:${colour}"` : ""} ${ch.color ? `data-coloured="1"` : ""}>
       <div class="strip-head">
         <span class="strip-name" title="${esc(ch.name)} // ${esc(ch.type)} ${ch.index}">${esc(shortName(ch))}</span>
         ${nameCarriesIndex(ch) ? "" : `<span class="strip-sub">${ch.index + 1}</span>`}
-        <button class="strip-edit" data-edit="1" title="EQ, dynamics and the rest of ${esc(ch.name)}" aria-label="Edit ${esc(ch.name)}">&hellip;</button>
       </div>
-      <div class="strip-peak">--</div>
+      ${stripPanMarkup(ch, stereo)}
+      <div class="strip-switches">
+        <button data-control="mute" title="Mute ${esc(ch.name)}">M</button
+        ><button data-control="solo" title="Solo ${esc(ch.name)}">S</button>
+      </div>
+      <div class="strip-peaks" aria-hidden="true">
+        <span class="strip-peak">--</span>${stereo ? `<span class="strip-peak">--</span>` : ""}
+      </div>
+      <button class="strip-pair" data-pair="1" data-stereo="${stereo ? "1" : "0"}"
+              title="${stereo ? "Stereo pair" : "Mono"} - click to override">
+        <i></i><i></i>
+      </button>
       <div class="strip-body">
         <div class="strip-meter" aria-hidden="true">
-          <div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>
-          <div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>
+          ${(stereo ? [0, 1] : [0]).map(() =>
+            `<div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>`).join("")}
         </div>
+        <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(meterFloor(), false)}</div>
         <div class="fader-rail">
-          <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(meterFloor(), true)}</div>
           <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
                  value="${ch.level}" aria-label="${esc(ch.name)} level">
         </div>
+        ${stripChipsMarkup(ch)}
       </div>
       <div class="strip-foot">
-        <div class="strip-buttons">
-          <button data-control="mute">M</button><button data-control="solo">S</button>
-        </div>
         <div class="strip-readout">${formatDB(ch.level)}</div>
+        <div class="strip-send">--</div>
       </div>
-      <label class="strip-pan">
+    </article>`;
+}
+
+/* Faders and pan knobs move on a drag, never on a click.
+ *
+ * A range input jumps to wherever you press. On a 30px knob that means a
+ * stray click anywhere on it throws the pan hard one way, and on a fader
+ * it slams the level to wherever the pointer happened to land - both of
+ * them a write to the desk from a gesture nobody meant as one. It is the
+ * kind of accident that is only noticed later, by ear.
+ *
+ * TotalMix does not work that way: a fader and a knob move when you grab
+ * and drag them, and a click on either does nothing. This is that, done by
+ * swallowing the pointerdown - which is what performs the jump - and
+ * driving the value from the movement instead, relative to where the drag
+ * started. Everything downstream is unchanged: the same input event goes
+ * out, so the same handler writes it.
+ *
+ * The wheel is deliberately not wired as an alternative. The rows scroll,
+ * and a control that eats the wheel inside a scroller is a page that stops
+ * scrolling wherever the pointer happens to rest.
+ *
+ * The keyboard still works, because the input is still an input: tab to it
+ * and the arrow keys step it, which is also the only way to set an exact
+ * value now and is why the control was never replaced with a bare div. */
+function wireDragOnly(host) {
+  host.addEventListener("pointerdown", (event) => {
+    const input = event.target.closest(".fader, .strip-pan input");
+    if (!input || event.button !== 0) return;
+    // This is the line that stops the jump. Everything else is bookkeeping.
+    event.preventDefault();
+    input.focus({ preventScroll: true });
+
+    const min = Number(input.min), max = Number(input.max);
+    const step = Number(input.step) || 1;
+    const start = Number(input.value);
+    const startY = event.clientY;
+    /* A drag of the control's own height covers its whole range, which is
+     * what a fader does on a desk. The knob is small, so it is given a
+     * longer throw than its own 30px or the pan would be unusable - a
+     * pixel would be a twentieth of the sweep. */
+    const box = input.getBoundingClientRect();
+    const throwPx = Math.max(box.height, input.classList.contains("fader") ? 60 : 110);
+
+    const move = (e) => {
+      const delta = (startY - e.clientY) / throwPx * (max - min);
+      const next = Math.min(max, Math.max(min, Math.round((start + delta) / step) * step));
+      if (Number(input.value) === next) return;
+      input.value = next;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  });
+}
+
+/* The pan knob, or the word MONO where there is nothing to pan.
+ *
+ * TotalMix's rule, read off a live desk rather than inferred: a mono
+ * OUTPUT prints a greyed "MONO" where the knob would be, and a mono input
+ * or playback keeps its knob. That is the physical distinction - an output
+ * is one socket and has no second side to sit between, while a mono source
+ * is panned into whichever stereo submix it feeds, which is exactly what
+ * its send's balpan is for. Checked against the hardware outputs row,
+ * where Front(TV) L, Center, Subwoofer and ADAT 1-4 all read MONO while
+ * Back Center and ADAT 5/6 carry a knob, and against the inputs row, where
+ * the mono Mic 11 and Mic 12 carry one.
+ *
+ * Drawing a knob there anyway is not a cosmetic slip: balance on a single
+ * speaker feed is a control that cannot do anything, which is the one
+ * thing this console is not supposed to put on screen. */
+function stripPanMarkup(ch, stereo) {
+  if (ch.type === "output" && !stereo) {
+    return `<div class="strip-mono" title="${esc(ch.name)} is a single output - there is nothing to pan">MONO</div>`;
+  }
+  return `
+      <label class="strip-pan" title="${esc(ch.name)} pan">
         <input type="range" min="-1" max="1" step="0.02" value="${ch.pan}" aria-label="${esc(ch.name)} pan">
         <span>${panLabel(ch.pan)}</span>
-      </label>
-      ${stripToggleMarkup(ch)}
-      <div class="strip-send">--</div>
-    </article>`;
+      </label>`;
+}
+
+/* The chips down the right of the body: settings, EQ, dynamics.
+ *
+ * A chip is offered only where the channel has the block behind it, the
+ * same rule the editor's own panels follow - a playback strip has no EQ at
+ * all, and a chip that opens an empty panel is worse than no chip. The
+ * dot beside EQ or D is TotalMix's: it says the block is switched on, not
+ * that it exists. */
+function stripChipsMarkup(ch) {
+  const has = (addr) => ctlValue(`/${ch.type}/${ch.index}${addr}`) !== null;
+  const on = (addr) => Number(ctlValue(`/${ch.type}/${ch.index}${addr}`)) > 0.5;
+  const chips = [
+    ["settings", "\u2699", "Settings", true, false],
+    ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), on("/eq")],
+    ["dyn", "D", "Dynamics and auto level", has("/dynamics/gain"), on("/dynamics")],
+  ];
+  return `<div class="strip-chips">` + chips
+    .filter(([, , , present]) => present)
+    .map(([page, label, title, , lit]) =>
+      `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`)
+    .join("") + `</div>`;
 }
 
 /* The switches a channel actually has: 48 V, pad, instrument, phase, M/S and
@@ -3884,6 +4157,20 @@ function stripToggleMarkup(ch) {
     ` title="${esc(t.title)}">${t.label}</button>`).join("") + `</div>`;
 }
 
+/* The knob's pointer and arc, as a turn fraction on the element.
+ *
+ * TotalMix's pan knob sweeps about 270 degrees with centre at the top, so
+ * -1 is 225 degrees round the dial and +1 is 135 - written here as a
+ * fraction of a turn because that is what conic-gradient and rotate() both
+ * take. */
+function setPanAngle(knob, pan) {
+  if (!knob) return;
+  const turn = (0.375 + (Number(pan) + 1) / 2 * 0.75).toFixed(4);
+  if (knob.style.getPropertyValue("--pan-turn") !== turn) {
+    knob.style.setProperty("--pan-turn", turn);
+  }
+}
+
 const panLabel = (pan) =>
   Math.abs(pan) < 0.02 ? "C" : `${pan < 0 ? "L" : "R"}${Math.round(Math.abs(pan) * 100)}`;
 
@@ -3891,36 +4178,57 @@ function updateStripValues() {
   for (const [key, nodes] of stripNodes) {
     const ch = state.channelsByKey.get(key);
     if (!ch) continue;
-    // A switch is read back from the mirror rather than left on whatever the
-    // last click set, so a change made in TotalMix itself shows here. The
-    // write is still applied optimistically, because TotalMix does not echo
-    // a write back to the client that made it.
-    for (const button of nodes.toggles || []) {
-      const value = ctlValue(button.dataset.toggle);
+    // The chips' dots are read back from the mirror rather than left on
+    // whatever the last click set, so a block switched on in TotalMix
+    // itself lights here too.
+    for (const chip of nodes.chips || []) {
+      const page = chip.dataset.edit;
+      if (page !== "eq" && page !== "dyn") continue;
+      const value = ctlValue(`/${ch.type}/${ch.index}/${page === "eq" ? "eq" : "dynamics"}`);
       if (value === null || value === undefined) continue;
       const on = Number(value) > 0.5 ? "1" : "";
-      if (button.dataset.on !== on) button.dataset.on = on;
+      if (chip.dataset.on !== on) chip.dataset.on = on;
     }
     const busy = state.pending.has(key);
-    if (document.activeElement !== nodes.fader && !busy) nodes.fader.value = ch.level;
-    setText(nodes.readout, formatDB(ch.level));
-    nodes.mute.classList.toggle("is-on", ch.mute);
-    nodes.solo.classList.toggle("is-on", ch.solo);
-    nodes.root.classList.toggle("is-muted", ch.mute);
-    if (document.activeElement !== nodes.pan && !busy) {
-      nodes.pan.value = ch.pan;
-      setText(nodes.panLabel, panLabel(ch.pan));
+    // With a submix chosen an input or playback fader is that send, as it
+    // is in TotalMix; with none it is the main destination's.
+    const send = submixSendFor(ch);
+    const level = send ? send.level : ch.level;
+    const pan = send ? send.pan : ch.pan;
+    if (document.activeElement !== nodes.fader && !busy) nodes.fader.value = level;
+    if (!busy) setText(nodes.readout, formatDB(level));
+    // A click is in flight: the frame that carries it back may not have
+    // been built yet, and an older one must not undo it.
+    if (!state.pending.has(`${key}:mute`)) {
+      nodes.mute.classList.toggle("is-on", ch.mute);
+      nodes.root.classList.toggle("is-muted", ch.mute);
     }
+    if (!state.pending.has(`${key}:solo`)) nodes.solo.classList.toggle("is-on", ch.solo);
+    // A mono output has no knob at all, so every read of it is guarded.
+    if (nodes.pan && document.activeElement !== nodes.pan && !busy) {
+      nodes.pan.value = pan;
+      setText(nodes.panLabel, panLabel(pan));
+    }
+    // The knob's arc is CSS, driven from the value: a conic gradient needs
+    // a turn fraction, and the pointer angle is the same number.
+    setPanAngle(nodes.panKnob, pan);
   }
 }
 
 function paintStripMeters(now) {
   const floor = meterFloor(now);
   for (const [key, nodes] of stripNodes) {
-    const values = meterValues(key);
+    /* One value per lane, read from the group's own member keys. Reading
+     * the leader's key alone and letting the painter copy it across is
+     * what made a stereo pair draw two identical bars, which is exactly
+     * the reading a pair exists to disprove. */
+    const values = (nodes.keys || [key]).map((k) => {
+      const v = meterValues(k);
+      return v.length ? Math.max(...v) : undefined;
+    });
     let clipped = false;
     nodes.fills.forEach((fill, i) => {
-      const raw = values.length === 1 ? values[0] : values[i];
+      const raw = values[i];
       if (raw === undefined) { setMask(fill, 1); setPeak(nodes.peaks[i], null); return; }
       const db = ballistic(`strip:${key}:${i}`, raw, now);
       /* The mask covers the unlit part from the top down. The colour ramp
@@ -3931,21 +4239,23 @@ function paintStripMeters(now) {
       setMask(fill, 1 - meterPercent(db, floor) / 100);
       if (db >= -0.2) clipped = true;
       if (state.peakHold) {
-        const peak = peakFor(`${key}:${i}`, db, now);
+        const peak = deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
+          ?? peakFor(`${key}:${i}`, db, now);
         setPeak(nodes.peaks[i], peak > MIN_DB ? meterPercent(peak, floor) : null);
       } else setPeak(nodes.peaks[i], null);
     });
     nodes.meter.classList.toggle("is-clipped", clipped);
 
-    // The numeric peak above the strip, as TotalMix shows it.
-    if (nodes.peakText) {
-      const loudest = values.length ? Math.max(...values) : null;
+    // One peak number per lane, as TotalMix prints them. A stereo strip
+    // shows its two sides separately: the whole point of a pair on one
+    // strip is being able to see the two halves differ.
+    (nodes.peakTexts || []).forEach((node, i) => {
+      const db = values[i];
       if (textFrame) {
-        setText(nodes.peakText, loudest === null ? "--"
-          : loudest <= -99 ? "-inf" : loudest.toFixed(1));
+        setText(node, db === undefined ? "--" : db <= -99 ? "-inf" : db.toFixed(1));
       }
-      nodes.peakText.dataset.over = loudest !== null && loudest >= -0.2 ? "1" : "0";
-    }
+      node.dataset.over = db !== undefined && db >= -0.2 ? "1" : "0";
+    });
   }
 }
 
@@ -3967,6 +4277,22 @@ function paintStripMeters(now) {
  * only a fader somewhere above its own bottom is carrying signal. */
 function sendIsOpen(send) {
   return Boolean(send) && send.level > MIN_DB;
+}
+
+/* The send a strip's fader stands for while a submix is chosen, or null
+ * when the fader is the channel's own. Cached per sends frame and choice,
+ * because updateStripValues asks once per strip and the matrix on a UFX+
+ * is thousands of cells. */
+let submixSendCache = { sends: null, destination: null, map: null };
+function submixSendFor(ch) {
+  if (!ch || ch.type === "output") return null;
+  const destination = state.submix;
+  if (destination === null || destination === undefined) return null;
+  if (submixSendCache.sends !== state.sends || submixSendCache.destination !== destination) {
+    submixSendCache = { sends: state.sends, destination, map: sendLookup(destination) };
+  }
+  return submixSendCache.map.get(ch.key)
+    ?? { bus: ch.bus, source: ch.index, destination, level: MIN_DB, pan: 0, missing: true };
 }
 
 function sendLookup(destination) {
@@ -4026,8 +4352,8 @@ function applySubmixHighlight() {
   if (hint) {
     const name = chosenKey ? state.channelsByKey.get(chosenKey)?.name : null;
     hint.textContent = active
-      ? `showing sends into ${name || `output ${chosen}`}`
-      : "click an output to see what feeds it";
+      ? `faders show and set the sends into ${name || `output ${chosen}`}`
+      : "click an output to show and set what feeds it";
   }
 
   for (const [key, nodes] of stripNodes) {
@@ -4047,6 +4373,7 @@ function applySubmixHighlight() {
     nodes.root.dataset.routed = routed ? "1" : "0";
     if (nodes.send) nodes.send.textContent = routed ? `${send.level.toFixed(1)} dB` : "--";
   }
+  updateStripValues();
 }
 
 /* Clicking an output selects it; clicking the selected one clears it. */
@@ -4126,7 +4453,8 @@ function paintBridge(now) {
       ctx.fillRect(x + side * (half + 1), bottom - barHeight, half, barHeight);
 
       if (state.peakHold) {
-        const peak = peakFor(`bridge:${ch.key}:${side}`, db, now);
+        const peak = deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
+          ?? peakFor(`bridge:${ch.key}:${side}`, db, now);
         if (peak > -200) {
           ctx.fillStyle = peak >= -0.2 ? colour("--meter-clip") : colour("--meter-peak");
           const peakY = bottom - (meterPercent(peak, floor) / 100) * height;
@@ -4480,20 +4808,50 @@ function meterGrid(width, count, style) {
    * them, so its natural size is its own - and it has no vertical form,
    * because its legend is eight thresholds wide and would be unreadable
    * turned on its side. It ignores the orientation for that reason. */
+  /* An upright face is the horizontal one turned on its side: the cell
+   * is the horizontal cell transposed, so a bar is as thick and as long
+   * whichever way up it is drawn. The Dorrough's 260x62 strip stands as
+   * 62x260. The digital ladder's 240x34 stands as 46x240 rather than 34,
+   * because its upright bar takes four pads out of the width and needs 46
+   * to reach the 14px the horizontal bar is. */
   const perCell = style === "adi8qs" ? 260
     : style === "dorrough"
-    ? (vertical ? 86 : 260)
+    ? (vertical ? 62 : 260)
     : style === "analogue" ? 150
-    : (vertical ? 76 : 240);
+    : (vertical ? 46 : 240);
   const fit = Math.max(1, Math.floor((width + gap) / (perCell + gap)));
   const cols = Math.max(1, Math.min(count || 1, meterOpts.columns || fit));
-  const cellW = (width - gap * (cols - 1)) / cols;
-  let cellH;
-  if (style === "adi8qs") cellH = 48;
-  else if (style === "analogue") cellH = Math.max(104, cellW * 0.72);
-  else if (style === "dorrough") cellH = vertical ? Math.max(130, cellW * 1.9) : 62;
-  else cellH = vertical ? Math.max(96, cellW * 1.3) : 34;
-  return { cols, cellW, cellH, gap };
+  /* An upright meter does not widen at all. Stretching it to the room
+   * available made a wall with fewer cells than room - one Main Out
+   * across a dash, or fewer columns than fit - into slabs: a stereo
+   * Dorrough 2,500px wide, and after a cap of twice its width, still a
+   * bar several times thicker than the same meter lying down. The space
+   * is left beside the meters instead. A horizontal strip has no such
+   * limit; it is meant to run the width. */
+  const maxW = uprightFace(style, vertical) ? perCell : Infinity;
+  const cellW = Math.min(maxW, (width - gap * (cols - 1)) / cols);
+  return { cols, cellW, cellH: cellHeightFor(style, cellW, vertical), gap, maxW };
+}
+
+/* The shortest an upright cell is squeezed to when a box is too short
+ * for its natural height. layout-check tests every upright face at it. */
+const UPRIGHT_MIN_H = 110;
+
+/* Whether a face is drawn upright, which is what caps its cell width. */
+function uprightFace(style, vertical = isVertical()) {
+  return vertical && (style === "dorrough" || style === "digital");
+}
+
+/* A face's natural height for a cell width. One function, because
+ * paintFaceGrid recomputes the width when a card pins its columns, and a
+ * second copy of these numbers there is how the two would drift. */
+function cellHeightFor(style, cellW, vertical = isVertical()) {
+  if (style === "adi8qs") return 48;
+  if (style === "analogue") return Math.max(104, cellW * 0.72);
+  // Upright: the horizontal cell's width, as the cell is that one
+  // transposed - not a multiple of its own width, which grew with it.
+  if (style === "dorrough") return vertical ? 260 : 62;
+  return vertical ? 240 : 34;
 }
 
 /* Collapse the visible channel list into cells, pairing stereo halves exactly
@@ -4570,13 +4928,17 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   let cellH = grid.cellH;
   let cols = grid.cols;
   if (opts.forceCols > 0) cols = Math.min(opts.forceCols, Math.max(1, levels.length));
-  // A Dorrough is a wide strip, so a narrow wall stacks it rather than
-  // sitting two side by side.
-  if (opts.stackDorrough && style === "dorrough") cols = 1;
+  // A horizontal Dorrough is a wide strip, so a narrow wall stacks it
+  // rather than sitting two side by side. An upright one is a narrow bar,
+  // and stacking it gave the one bar the whole width of the card.
+  const stack = opts.stackDorrough && style === "dorrough" && !uprightFace(style);
+  if (stack) cols = 1;
   cols = Math.max(1, Math.min(cols, Math.max(1, levels.length)));
-  const cellW = cols === grid.cols && !opts.forceCols && !(opts.stackDorrough && style === "dorrough")
-    ? grid.cellW
-    : (width - (cols - 1) * gap) / cols;
+  let cellW = grid.cellW;
+  if (cols !== grid.cols || opts.forceCols || stack) {
+    cellW = Math.min(grid.maxW, (width - (cols - 1) * gap) / cols);
+    cellH = cellHeightFor(style, cellW);
+  }
   const rows = Math.ceil(levels.length / cols) || 1;
   /* fillHeight: take the box's height rather than the cell's natural one.
    *
@@ -4594,6 +4956,17 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   if (opts.fillHeight > 0 && style !== "adi8qs") {
     const want = (opts.fillHeight - (rows - 1) * gap) / rows;
     cellH = Math.max(cellH, Math.min(want, cellH * (opts.fillMax || 2.6)));
+  }
+  /* Fit a short box. A dash card has a fixed height, and upright cells
+   * are now as tall as a horizontal strip is long, so a card shorter than
+   * that cut the bottom of every meter off - the scale, the readout and
+   * the quiet end of the bar. An upright face shrinks to the room, down
+   * to the shortest it still reads at; horizontal and needle faces keep
+   * their height, because what is in them is text with no slack. */
+  const box = canvas.dataset.dash === undefined ? 0 : hostHeight(canvas, 0);
+  if (box > 0 && uprightFace(style)) {
+    const fit = (box - (rows - 1) * gap) / rows;
+    if (fit < cellH) cellH = Math.max(UPRIGHT_MIN_H, fit);
   }
   const height = rows * cellH + (rows - 1) * gap;
   const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
@@ -4661,7 +5034,7 @@ function paintMainOut(now) {
     if (db >= -0.2) clipped = true;
     setMask(fill, 1 - meterPercent(db, floor) / 100);
     if (state.peakHold) {
-      const peak = peakFor(`main:${i}`, db, now);
+      const peak = deviceHold(keys[i], db) ?? peakFor(`main:${i}`, db, now);
       setPeak(peaks[i], peak > -200 ? meterPercent(peak, floor) : null);
     } else setPeak(peaks[i], null);
   });
@@ -4849,7 +5222,7 @@ function renderOverviewMeters(now = performance.now()) {
       if (bar) bar.style.width = `${meterPercent(peak, floor)}%`;
       if (pip) {
         if (state.peakHold) {
-          const held = peakFor(`signal:${key}`, peak, now);
+          const held = deviceHold(key, peak) ?? peakFor(`signal:${key}`, peak, now);
           pip.style.opacity = held > -200 ? "0.9" : "0";
           pip.style.left = `calc(${meterPercent(held, floor)}% - 2px)`;
         } else pip.style.opacity = "0";
@@ -5256,7 +5629,7 @@ function resolveLevel(speaker, now, style) {
       } else {
         sdb = ballistic(`pk:${key}`, input, now) ?? MIN_DB;
       }
-      return { key, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
+      return { key, lfe: isLfe, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
         peak: speak === undefined ? undefined : lfeTrimmed(speak, isLfe),
         present: sraw !== undefined, side: i ? "R" : "L" };
     });
@@ -5375,6 +5748,8 @@ function vuBallistic(key, db, now) {
  * parent alive for the life of the page. */
 let widthCache = new WeakMap();
 let heightCache = new WeakMap();
+// The rig screens' own sizes; see screenSize().
+let screenSizes = new WeakMap();
 
 /* A dash card has a height of its own, so a painter inside one fills it
  * rather than computing one. Everywhere else the parent has no height and
@@ -5405,7 +5780,11 @@ function hostWidth(canvas, fallback) {
   return w;
 }
 
-function invalidateWidths() { widthCache = new WeakMap(); heightCache = new WeakMap(); }
+function invalidateWidths() {
+  widthCache = new WeakMap();
+  heightCache = new WeakMap();
+  screenSizes = new WeakMap();
+}
 
 /* Every cached size is a measurement of a box, so the box changing is the
  * one signal that matters - and relying on each call site to remember is
@@ -5636,7 +6015,9 @@ function paintSurroundScope(now, levels, target) {
   for (const speaker of spokes) {
     const rad = ((speaker.angle - 90) * Math.PI) / 180;
     const fraction = meterPercent(speaker.db, floor) / 100;
-    const peakDb = state.peakHold ? peakFor(`scope:${speaker.key || speaker.id}`, speaker.db, now) : speaker.db;
+    const peakDb = state.peakHold
+      ? deviceHold(speaker.key, speaker.db, speaker.lfe) ?? peakFor(`scope:${speaker.key || speaker.id}`, speaker.db, now)
+      : speaker.db;
     points.push({ rad, r: radius * fraction, angle: speaker.angle });
     peaks.push({ rad, r: radius * (meterPercent(peakDb, floor) / 100), angle: speaker.angle });
 
@@ -5904,6 +6285,46 @@ const isVertical = () => meterOpts.orientation === "vertical";
 const GENERATED_NAME = /^(Input|Output|Playback|AN|PH|ADAT|AES|SPDIF)\s+\d+$/i;
 const SLASH_PAIR = /\d+\s*\/\s*\d+\s*$/;
 
+/* What the pair's own names say, or null where they say nothing.
+ *
+ * A left-hand name ending "N/M" is TotalMix's label for a stereo pair, and
+ * a left-hand name ending in a single number that is this channel's own is
+ * its label for a mono one. Both are read back against the indices, so a
+ * name only speaks for the channels it actually describes:
+ *
+ *   index 4,5  "ADAT 5/6"  + anything        -> stereo
+ *   index 0,1  "ADAT 1"    + "ADAT 2"        -> mono, two real names
+ *   index 4,5  "Mix 1/2"                     -> null, the numbers are not 5/6
+ *
+ * Returning null rather than false where the names are silent matters: the
+ * matrix is the next signal and it is better than a guess. */
+function slashPairNames(left, right) {
+  const ln = (left.name || "").trim();
+  const slash = ln.match(/(\d+)\s*\/\s*(\d+)\s*$/);
+  if (slash) {
+    const a = Number(slash[1]), b = Number(slash[2]);
+    /* Consecutive, odd first - TotalMix's own pair naming. The numbers are
+     * NOT checked against the channel index, which is what the first
+     * version did and it cost the obvious case: software playback 15/16 is
+     * named "ADAT 1/2", because the number is the port within its own
+     * block and not the position in the bus. That check rejected the name,
+     * fell through to the matrix, and split the pair into "ADAT 1/2" and
+     * "Playback 16" - two strips where TotalMix shows one. */
+    if (b === a + 1 && a % 2 === 1) return true;
+    return null;
+  }
+  // Two real names, each ending in its own number, is two channels. This is
+  // the "ADAT 1" beside "ADAT 2" case, where the matrix can be silent
+  // because neither is routed anywhere yet.
+  const lone = (ch) => {
+    const n = (ch.name || "").trim();
+    const m = n.match(/(\d+)\s*$/);
+    return Boolean(m) && Number(m[1]) === ch.index + 1 && !/\//.test(n);
+  };
+  if (lone(left) && lone(right) && !isDefaultName(left) && !isDefaultName(right)) return false;
+  return null;
+}
+
 /* A name TotalMix or RMEdiy made up, rather than one someone typed. */
 function isDefaultName(ch) {
   const n = (ch.name || "").trim();
@@ -5981,14 +6402,32 @@ function channelGroups() {
       let name = left.name;
 
       if (meterOpts.stereo && adjacentPair) {
+        /* Three signals, in order of how directly they say it.
+         *
+         * 1. A slash name on the left - "ADAT 5/6", "MA 33/34", "PH 9/10".
+         *    That is TotalMix naming the pair itself, and it is checked
+         *    against the indices rather than taken on sight, so a channel
+         *    someone called "Mix 1/2" sitting at 7 and 8 does not claim a
+         *    pairing it is not. It is not a heuristic and it outranks the
+         *    matrix: the recording of a live desk has "ADAT 1" through
+         *    "ADAT 4" as four monos beside "ADAT 5/6" and "ADAT 7/8" as
+         *    two pairs, which is the distinction the names carry and the
+         *    send pool does not always reach.
+         *
+         * 2. The matrix. A stereo pair is one strip, so TotalMix addresses
+         *    it only at its even index; two monos are each addressed.
+         *
+         * 3. The naming convention, for the seconds before the dump lands:
+         *    one real name with the right half left on its default.
+         */
+        const slash = slashPairNames(left, right);
         const leftAddressed = pool.has(left.index);
         const rightAddressed = pool.has(right.index);
-        if (leftAddressed || rightAddressed) {
-          // The matrix has spoken: one strip means stereo, two mean mono.
+        if (slash !== null) {
+          stereo = slash;
+        } else if (leftAddressed || rightAddressed) {
           stereo = leftAddressed && !rightAddressed;
         } else {
-          // No matrix data yet. Fall back to the naming convention: one name
-          // across the pair, with the right half left on its default.
           stereo = !isDefaultName(left) && isDefaultName(right);
         }
         if (stereo && isDefaultName(right)) name = left.name;
@@ -6188,10 +6627,20 @@ function dorroughSides(speaker, now, own) {
  * which is how it says peak and persistence are equal, and punching a
  * hole there would delete the top of the bar rather than separate
  * anything. */
+const DORROUGH_GAP_MAX = 5;
+
 function dorroughGap(db, topLit, dotAt, holdAt) {
-  if (dotAt !== null && dotAt > topLit && db === dotAt - 1) return true;
-  if (holdAt !== null && holdAt - 1 > (dotAt === null ? topLit : dotAt)
-      && db === holdAt - 1) return true;
+  const width = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(meterOpts.dorroughGap) || 0));
+  if (!width) return false;
+  // Never more than the bar's top segment: a wider gap right above the bar
+  // would shorten the bar rather than separate the dot from it.
+  if (dotAt !== null && dotAt > topLit && db < dotAt && db >= Math.max(dotAt - width, topLit)) return true;
+  // The held mark's gap stops above the dot, or above the bar when there is
+  // no dot. At five segments it otherwise reached down through the dot and
+  // switched off lit bar segments under it.
+  const below = dotAt === null ? topLit : dotAt;
+  if (holdAt !== null && holdAt - 1 > below
+      && db < holdAt && db >= Math.max(holdAt - width, below + 1)) return true;
   return false;
 }
 
@@ -6223,10 +6672,33 @@ function dorroughColour(db) {
  * The reference marks are the exception and are always lit. They are the
  * one fixed landmark on the scale; a meter that only shows you where the
  * reference is once you have reached it is no help in getting there. */
+/* How bright a segment is. The unlit figure is the one that decides
+ * whether the face reads as a meter at all.
+ *
+ * It was 0.26, and against a dark theme that is not "off" - it is
+ * "dimmer". So the whole scale sat there in full colour at a third
+ * strength, the lit part was distinguished only by being brighter, and
+ * the eye had to find a brightness edge instead of the end of a shape.
+ * Put beside TotalMix's own meters, where everything above the bar is
+ * plain background, the difference is the entire reason theirs reads
+ * better: a bar against nothing, not a bar against a dim copy of
+ * itself.
+ *
+ * It is also what swallowed the floating dot. The gap between the bar
+ * and the peak is already dark on the hardware, whatever its width -
+ * punching one segment out of a scale that is lit end to end cannot
+ * produce that, and a dot sitting in a run of 0.26 neighbours is not
+ * floating. At 0.10 the span between them goes to near-background by
+ * itself and the dot separates the way it does on the real face; the
+ * one-segment punch-out then only has to cover the case where the dot
+ * lands directly on top of the bar.
+ *
+ * The reference marks keep their 0.75, because those two really are
+ * always lit on a Dorrough rather than being unlit segments. */
 function dorroughAlpha(db, lit, brightest) {
   if (brightest) return 1;
-  if (lit) return 0.8;
-  return dorroughZone(db) === "ref" ? 0.75 : 0.26;
+  if (lit) return 0.92;
+  return dorroughZone(db) === "ref" ? 0.75 : 0.1;
 }
 
 /* What the Dorrough is showing, independent of which way it is pointing.
@@ -6272,7 +6744,7 @@ function dorroughValues(speaker, now) {
     Math.max(src === undefined || src === null ? lo : src, avg),
     lo, DORROUGH_HI);
   const hold = state.peakHold
-    ? dorroughPeak(`dor:${speaker.key}`, peak, now)
+    ? deviceHold(speaker.key, peak, speaker.lfe) ?? dorroughPeak(`dor:${speaker.key}`, peak, now)
     : null;
   return { lo, avg, peak, hold };
 }
@@ -6418,7 +6890,9 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
     ctx.textBaseline = "middle";
     ctx.fillStyle = t["--text-dim"];
     const peakText = peak <= lo ? "--" : peak.toFixed(1);
-    ctx.fillText(peakText, x + w / 2, y + h - 7);
+    // Under the bar, not the cell: at the 62px an upright cell is, the
+    // cell's centre puts the number under the scale's bottom label.
+    ctx.fillText(peakText, barX + barW / 2, y + h - 7);
   }
   ctx.restore();
 }
@@ -6702,7 +7176,7 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
       ctx.fillRect(barX + 1, ly + 1, Math.max(1, run - 2), Math.max(1, lh - 2));
     }
     if (state.peakHold) {
-      const peak = peakFor(`sur:${side.key}`, side.db, now);
+      const peak = deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
       if (peak > MIN_DB) {
         const px = barX + (meterPercent(peak, floor) / 100) * barW;
         ctx.fillStyle = holdColour(t) || t["--meter-high"];
@@ -6751,7 +7225,7 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
       ctx.fillRect(lx + 1, by + bh - run + 1, Math.max(1, lw - 2), Math.max(1, run - 2));
     }
     if (state.peakHold) {
-      const peak = peakFor(`sur:${side.key}`, side.db, now);
+      const peak = deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
       if (peak > MIN_DB) {
         const py = by + bh - (meterPercent(peak, floor) / 100) * bh;
         ctx.fillStyle = holdColour(null) || cssVar("--meter-high", "#ffffff");
@@ -7534,9 +8008,13 @@ function frame(now) {
     if (now - lastPaintAt >= meterFrameMs()) {
       const t0 = performance.now();
       lastPaintAt = now;
-      paintRigScreens();
+      paintRigScreens(now);
       paintRigMeters(now);
-      refreshRigTones();
+      /* A socket's tone is lock and routing state, which changes on a
+       * scale of seconds. It was recomputed on every paint - every socket
+       * of every unit, plus a DOM query - which is work in the same frame
+       * as the meters for nothing that moves. */
+      if (now - rigTonesAt >= 500) { rigTonesAt = now; refreshRigTones(); }
       notePerfFrame(now, performance.now() - t0);
     }
     lastFrameAt = now;
@@ -8875,8 +9353,11 @@ function ufxFrontLeds() {
    * there is no clock or lock address anywhere in the mirror. They are
    * read from the fact that a path is carrying:
    *
-   *   HOST - TotalMix is talking to us, so a host is attached over USB
-   *          and running the driver. Nothing else can produce that feed.
+   *   HOST - the driver is enumerating the unit's four MIDI ports, which
+   *          Windows only does over a live USB link. TotalMix answering
+   *          proves the same thing and is the fallback, but it is a false
+   *          negative with TotalMix closed, where the panel's lamp stays
+   *          lit and the cable has not moved.
    *   MADI - a converter answered over MIDI embedded in MADI channel 56
    *          on one of the UFX+'s MADI ports. That user bit only arrives
    *          if the UFX+'s MADI input is locked, so a reply is the lock.
@@ -8884,32 +9365,39 @@ function ufxFrontLeds() {
    * Both say so in the tooltip, because they are inferred from traffic
    * rather than reported by the unit, and somebody comparing the screen
    * with the panel should know which kind of claim each one is. */
-  const hostUp = !!state.status?.online;
+  const usbUp = midiPortsPresent(/ufx\+?\s*midi\s*port/i);
+  const hostUp = usbUp || !!state.status?.online;
   const madiPorts = (state.madi?.devices || [])
     .map((d) => d.port_name || "")
     .filter((n) => /port\s*[34]/i.test(n));
   const madiUp = madiPorts.length > 0;
+  /* HOST is blue on the unit, the four MIDI lamps beside it amber. The
+   * press photograph does not settle that - every lamp in it is lit and
+   * they all sample around #fffea4, a generic glow - so the colour comes
+   * from Udit's own unit rather than from the picture. */
   const rows = [
-    [0.2500, "WC", null, "HOST",
-      hostUp, hostUp
-        ? "a host is attached: TotalMix is connected over USB and feeding RMEdiy"
-        : "no host: TotalMix is not connected, so RMEdiy cannot tell whether USB is plugged in"],
-    [0.3579, "AES", null, "MIDI IN 1", null, null],
-    [0.4640, "ADAT 1", null, "MIDI OUT 1", null, null],
-    [0.5701, "ADAT 2", null, "MIDI IN 2", null, null],
+    [0.2500, "WC", null, "HOST", "blue",
+      hostUp, usbUp
+        ? "a host is attached: the driver is enumerating this unit's MIDI ports, which it only does over a live USB link"
+        : hostUp
+          ? "a host is attached: TotalMix is connected over USB and feeding RMEdiy"
+          : "no host: the driver is not enumerating this unit's MIDI ports and TotalMix is not connected, so the USB link is down"],
+    [0.3579, "AES", null, "MIDI IN 1", "amber", null, null],
+    [0.4640, "ADAT 1", null, "MIDI OUT 1", "amber", null, null],
+    [0.5701, "ADAT 2", null, "MIDI IN 2", "amber", null, null],
     [0.6763, "MADI",
       madiUp
         ? `MADI locked: a converter is answering over MIDI in MADI channel 56 on ${madiPorts[0]}, which only carries on a locked input`
         : null,
-      "MIDI OUT 2", null, null],
+      "MIDI OUT 2", "amber", null, null],
   ];
-  for (const [y, sync, syncWhy, midi, midiLit, midiWhy] of rows) {
+  for (const [y, sync, syncWhy, midi, midiTone, midiLit, midiWhy] of rows) {
     out.push({
       x: 0.6011, y, tone: "green", lit: !!syncWhy,
       why: syncWhy || `${sync} lock: not reported`,
     });
     out.push({
-      x: 0.6114, y, tone: "amber", lit: !!midiLit,
+      x: 0.6114, y, tone: midiTone, lit: !!midiLit,
       why: midiWhy || `${midi}: not reported`,
     });
   }
@@ -9212,27 +9700,41 @@ function paintRigMeters(now) {
   }
 }
 
-function paintRigScreens() {
+let rigTonesAt = 0;
+
+/* A screen's size is measured once per layout, not per paint. Reading
+ * clientWidth straight after hidpi() has written the canvas's style forces
+ * a synchronous layout, and that ran every frame for each screen. The cache
+ * is the one invalidateWidths() drops on resize, theme and view changes. */
+function screenSize(canvas) {
+  let size = screenSizes.get(canvas);
+  if (!size) {
+    size = { w: canvas.clientWidth, h: canvas.clientHeight };
+    screenSizes.set(canvas, size);
+  }
+  return size;
+}
+
+function paintRigScreens(now = performance.now()) {
   for (const { canvas, draw } of rigScreens) {
     if (!canvas.isConnected) continue;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    const { w, h } = screenSize(canvas);
     if (w < 4 || h < 4) continue;
     const ctx = hidpi(canvas, w, h);
-    draw(ctx, w, h);
+    draw(ctx, w, h, now);
   }
 }
 
 // The UFX+'s screen is two meter blocks - inputs above outputs - over a
 // status strip. Ours is the same, fed from the OSC level stream.
-function drawUFXScreen(ctx, w, h) {
+function drawUFXScreen(ctx, w, h, now = performance.now()) {
   ctx.fillStyle = "#07090b";
   ctx.fillRect(0, 0, w, h);
 
   const strip = Math.max(8, h * 0.12);
   const blockH = (h - strip) / 2;
-  drawScreenMeters(ctx, 0, 0, w, blockH, screenLevels("in"), "IN");
-  drawScreenMeters(ctx, 0, blockH, w, blockH, screenLevels("out"), "OUT");
+  drawScreenMeters(ctx, 0, 0, w, blockH, screenLevels("in", now), "IN");
+  drawScreenMeters(ctx, 0, blockH, w, blockH, screenLevels("out", now), "OUT");
 
   const t = state.status?.totalmix;
   ctx.fillStyle = "#c9ced6";
@@ -9249,12 +9751,19 @@ function drawUFXScreen(ctx, w, h) {
 
 // The first 32 of a bus, in index order, stopping at the first gap. The
 // hardware screen shows a fixed set of blocks; this shows what is there.
-function screenLevels(bus) {
+/* The UFX+ screen's bars, read the way every other meter is: through the
+ * jitter buffer and a ballistic. They read state.meters raw, so they moved
+ * in TotalMix's uneven steps - a bar standing still for a missed update and
+ * then jumping - while the meters beside them on the same page were
+ * smoothed. That was the stutter on the Rig page. */
+function screenLevels(bus, now = performance.now()) {
   const out = [];
   for (let i = 0; i < 32; i++) {
-    const v = state.meters?.[`${bus}/${i}`];
-    if (v === undefined) break;
-    out.push(v);
+    const key = `${bus}/${i}`;
+    if (state.meters?.[key] === undefined) break;
+    const values = meterValues(key, "digital");
+    const raw = values.length ? Math.max(...values) : MIN_DB;
+    out.push(ballistic(`screen:${key}`, raw, now));
   }
   return out;
 }
@@ -10444,19 +10953,33 @@ function wire() {
    * filter change, so a listener on a row host would survive but one on a
    * strip would not. */
   const strips = $("#mix-rows");
+  wireDragOnly(strips);
   strips.addEventListener("input", (event) => {
     const root = event.target.closest(".strip");
     if (!root) return;
     const id = Number(root.dataset.id);
     const key = root.dataset.key;
+    const send = submixSendFor(state.channelsByKey.get(key));
     if (event.target.classList.contains("fader")) {
       const db = Number(event.target.value);
       $(".strip-readout", root).textContent = formatDB(db);
-      queueWrite(key, `/api/totalmix/channel/${id}/level`, { value: db }, "Level");
+      if (send) {
+        if (!send.missing) send.level = db;
+        queueWrite(key, `/api/totalmix/mix/${send.bus}/${send.source}/${send.destination}`,
+          { value: db }, "Send");
+      } else {
+        queueWrite(key, `/api/totalmix/channel/${id}/level`, { value: db }, "Level");
+      }
     } else if (event.target.closest(".strip-pan")) {
       const pan = Number(event.target.value);
       $(".strip-pan span", root).textContent = panLabel(pan);
-      queueWrite(key, `/api/totalmix/channel/${id}/pan`, { value: pan }, "Pan");
+      if (send) {
+        if (!send.missing) send.pan = pan;
+        queueWrite(key, "/api/totalmix/control",
+          { address: `/mix/${send.bus}/${send.source}/${send.destination}/balpan`, value: pan }, "Pan");
+      } else {
+        queueWrite(key, `/api/totalmix/channel/${id}/pan`, { value: pan }, "Pan");
+      }
     }
   });
   strips.addEventListener("click", (event) => {
@@ -10465,7 +10988,16 @@ function wire() {
     const edit = event.target.closest("button[data-edit]");
     if (edit) {
       event.stopPropagation();
-      openChannelEditor(edit.closest(".strip").dataset.key);
+      openChannelEditor(edit.closest(".strip").dataset.key, edit.dataset.edit);
+      return;
+    }
+    // The ST badge: nothing on the wire says whether a named mono beside an
+    // unused channel is a pair, so the user's own answer wins and is kept.
+    const pair = event.target.closest("button[data-pair]");
+    if (pair) {
+      event.stopPropagation();
+      const ch = state.channelsByKey.get(pair.closest(".strip").dataset.key);
+      if (ch) { togglePair(pairKey(ch)); buildStrips(); }
       return;
     }
     // A switch goes out as a raw OSC write, not through the channel REST
@@ -10477,7 +11009,10 @@ function wire() {
       event.stopPropagation();
       const next = toggle.dataset.on === "1" ? 0 : 1;
       toggle.dataset.on = next ? "1" : "";
-      sendControl(toggle.dataset.toggle, next, false);
+      // The redraw is the strips' own value writer. This passed `false`,
+      // and sendControl calls it: every switch threw "redraw is not a
+      // function" after the write had gone out.
+      sendControl(toggle.dataset.toggle, next, updateStripValues);
       return;
     }
     const button = event.target.closest("button[data-control]");
@@ -10494,10 +11029,23 @@ function wire() {
     const root = button.closest(".strip");
     const id = Number(root.dataset.id);
     const control = button.dataset.control;
-    const next = !button.classList.contains("is-on");
+    /* The state is read from the channel, not from the button's class.
+     * The class was toggled here and the channel left alone, so the next
+     * frame wrote the old value back onto the button and the click after
+     * that sent the same value again - a mute that only ever went one way.
+     * The channel takes the write optimistically, as the server's does,
+     * and the pending mark stops a frame built before it from undoing it. */
+    const ch = state.channelsByKey.get(root.dataset.key);
+    const current = ch ? Boolean(ch[control]) : button.classList.contains("is-on");
+    const next = !current;
+    if (ch) ch[control] = next;
     button.classList.toggle("is-on", next);
     if (control === "mute") root.classList.toggle("is-muted", next);
-    post(`/api/totalmix/channel/${id}/${control}`, { value: next }, control).catch(() => {});
+    const mark = `${root.dataset.key}:${control}`;
+    state.pending.set(mark, undefined);
+    post(`/api/totalmix/channel/${id}/${control}`, { value: next }, control)
+      .catch(() => { if (ch) ch[control] = current; })
+      .finally(() => { state.pending.delete(mark); updateStripValues(); });
   });
 
   /* The level source is a device setting, not a display one, so it does not
@@ -10590,6 +11138,17 @@ function wire() {
   };
 
   const syncOptForm = () => {
+    const hs = $("#opt-hold-source");
+    if (hs) hs.value = meterOpts.holdSource === "local" ? "local" : "device";
+    const hsNote = $("#opt-hold-source-note");
+    if (hsNote) {
+      hsNote.textContent = meterOpts.holdSource === "local"
+        ? "Peaks are held here, using Hold time below."
+        : holdFeedLive()
+          ? "Using TotalMix's held peaks now. TotalMix sets how long they hold and how fast they fall."
+          : "No peak hold feed from TotalMix, so peaks are held here. To use TotalMix's, " +
+            "turn on a second OSC remote with Peak Hold ticked and point it at RMEdiy.";
+    }
     const set = (id, value) => { const n = $(id); if (n) n.value = String(value); };
     const check = (id, on) => { const n = $(id); if (n) n.checked = !!on; };
     set("#opt-orientation", meterOpts.orientation);
@@ -10625,6 +11184,8 @@ function wire() {
     }
     const hc = $("#opt-hold-colour");
     if (hc) hc.value = String(meterOpts.holdColour ?? "peak");
+    const dg = $("#opt-dorrough-gap");
+    if (dg) dg.value = String(meterOpts.dorroughGap ?? 2);
     check("#opt-auto-scale", meterOpts.autoScale);
     check("#opt-peak-hold", state.peakHold);
     check("#opt-readout", meterOpts.readout);
@@ -10726,6 +11287,15 @@ function wire() {
         applyMeterOpts({ rebuild: false });
       });
     }
+    bindSelect("#opt-hold-source", (v) => {
+      meterOpts.holdSource = v === "local" ? "local" : "device";
+      applyMeterOpts({ rebuild: false });
+      syncOptForm();
+    });
+    bindSelect("#opt-dorrough-gap", (v) => {
+      meterOpts.dorroughGap = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(v) || 0));
+      applyMeterOpts({ rebuild: false });
+    });
     bindSelect("#opt-paint-fps", (v) => {
       meterOpts.paintFps = Math.max(1, Number(v) || 60);
       applyMeterOpts({ rebuild: false });
@@ -10814,7 +11384,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, holdColour: "peak", reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 2, holdSource: "device", holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,
@@ -11023,6 +11593,31 @@ async function loadMADI() {
   } catch { /* optional */ }
 }
 
+/* The MIDI port list, for the UFX+'s HOST lamp.
+ *
+ * HOST means a host is attached over USB. Lighting it from "TotalMix is
+ * answering" is never a false positive - nothing else can produce that
+ * feed - but it is a false negative the moment TotalMix is closed: the
+ * cable is still in, the panel's lamp is still lit, and ours goes dark.
+ *
+ * The driver enumerating the unit's four MIDI ports is the direct read.
+ * Windows only lists them while the interface is attached and the driver
+ * has claimed it, which is exactly what the lamp is about, and it stays
+ * true with TotalMix shut. */
+async function loadMIDIPortList() {
+  try {
+    const ports = await request("/api/midi/ports");
+    state.midiPorts = []
+      .concat(ports.inputs || [], ports.outputs || [])
+      .map((p) => String(p.name || ""));
+  } catch { /* optional: the lamp falls back to the TotalMix feed */ }
+}
+
+/* Whether the driver is enumerating this model's own MIDI ports. */
+function midiPortsPresent(match) {
+  return (state.midiPorts || []).some((n) => match.test(n));
+}
+
 async function loadADI() {
   try {
     const [model, status] = await Promise.all([
@@ -11078,6 +11673,7 @@ async function boot() {
   await loadIdentity();
   await loadADI();
   await loadMADI();
+  await loadMIDIPortList();
   await loadDevices();
   try { state.controls = await request("/api/totalmix/controls"); } catch { /* optional */ }
   try {

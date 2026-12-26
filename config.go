@@ -287,6 +287,11 @@ type TotalMixConfig struct {
 	// 7002/9002, classic to 7001/9001.
 	Port       int `yaml:"port" json:"port"`
 	ListenPort int `yaml:"listen_port" json:"listen_port"`
+	// HoldListenPort is where a second remote slot sends, one set up with
+	// Peak Hold on, so the console can draw TotalMix's own held peaks. 0 is
+	// off, and so is a slot that stops talking: the console then holds
+	// peaks itself. See totalmix_hold.go.
+	HoldListenPort int `yaml:"hold_listen_port" json:"hold_listen_port"`
 	// ChannelBase is the index of the first channel in Global OSC addresses.
 	// RME's own examples are zero based (/input/0/mute); set to 1 if your
 	// build numbers from one.

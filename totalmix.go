@@ -94,6 +94,7 @@ type TotalMixService struct {
 	cfg      TotalMixConfig
 	conn     *net.UDPConn
 	listener *net.UDPConn
+	hold     holdFeed
 
 	mu       sync.RWMutex
 	channels map[int]*TotalMixChannel
@@ -416,6 +417,7 @@ func (s *TotalMixService) Start() error {
 		s.listener = listener
 		go s.listen()
 	}
+	s.startHoldFeed()
 	go s.watchdog()
 	go persistLoop(s.stopCh)
 	if s.cfg.MetersEnabled() {
@@ -433,6 +435,7 @@ func (s *TotalMixService) Stop() {
 	if s.listener != nil {
 		_ = s.listener.Close()
 	}
+	s.stopHoldFeed()
 	if s.conn != nil {
 		_ = s.conn.Close()
 	}
@@ -572,6 +575,7 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		// select would show its markup default while the wire carried
 		// something else, which is the peak-versus-RMS confusion all over.
 		"meter_source": source,
+		"hold_feed":    s.holdStatus(),
 		"online":       online,
 		"device":       device,
 		"master":       master,
@@ -791,7 +795,7 @@ func (s *TotalMixService) sendChannel(ch TotalMixChannel, control string, global
 		if address, ok := s.mixAddress(ch, control); ok {
 			return s.Send(address, globalValue)
 		}
-		return s.Send(fmt.Sprintf("/%s/%d/%s", busSegment(ch.Bus), s.addressIndex(ch.Index), control), globalValue)
+		return s.Send(fmt.Sprintf("/%s/%d/%s", busSegment(ch.Bus), s.addressIndex(ch.Index), stripControl(ch, control)), globalValue)
 	}
 	slot, err := s.selectClassicSlot(ch)
 	if err != nil {
@@ -816,6 +820,25 @@ func (s *TotalMixService) sendChannelSwitch(ch TotalMixChannel, control string, 
 		return err
 	}
 	return s.Send(fmt.Sprintf("/1/%s/1/%d", control, slot), float32(boolToOSCInt(enabled)))
+}
+
+// stripControl names a control the way Global OSC spells it on a channel
+// strip. An output's fader is /output/N/volume and its pan is
+// /output/N/balpan - read off a live UFX+ mirror, which has neither
+// /output/N/fader nor /output/N/pan. Sending those was a write to an
+// address TotalMix does not have: no error, and an output fader that moved
+// on screen and nowhere else.
+func stripControl(ch TotalMixChannel, control string) string {
+	if ch.Bus != busOutput {
+		return control
+	}
+	switch control {
+	case "fader":
+		return "volume"
+	case "pan":
+		return "balpan"
+	}
+	return control
 }
 
 // mixAddress maps a channel control onto the routing matrix address Global
@@ -897,8 +920,43 @@ func (s *TotalMixService) Send(address string, args ...interface{}) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.conn.Write(packet)
-	return err
+	if _, err = s.conn.Write(packet); err != nil {
+		return err
+	}
+	s.reflectWrite(address, args)
+	return nil
+}
+
+// reflectWrite applies a write to the mirror as though TotalMix had echoed
+// it, because TotalMix does not echo a write back to the client that made
+// it.
+//
+// Without this every switch in the console worked once. The click went out,
+// the mirror kept the old value, and the next controls frame - which carries
+// the whole mirror and arrives whenever anything on the desk changes - put
+// the button back. The next click then read the stale value and sent the
+// same state again, so a toggle only ever went one way.
+//
+// It goes through applyOSC, the path real feedback takes, so the channel
+// list, the send matrix and the mirror cannot disagree about one write.
+// Only addresses TotalMix has already reported are reflected, plus any
+// matrix send: a command such as /set/level/peak is not state, and
+// mirroring it would invent an address the device never published, but a
+// send is a cell of the matrix whether or not it had been reported yet -
+// opening a source into a submix it never fed is exactly such a write. Classic mode is left alone, because
+// its /1/volume3 means whichever channel the bank happens to show.
+func (s *TotalMixService) reflectWrite(address string, args []interface{}) {
+	if s.cfg.Mode != TotalMixModeGlobal {
+		return
+	}
+	s.mu.RLock()
+	_, known := s.controls[address]
+	s.mu.RUnlock()
+	if !known && !strings.HasPrefix(address, "/mix/") {
+		return
+	}
+	matched := s.applyOSC(address, args)
+	s.rememberControl(address, args, matched)
 }
 
 func (s *TotalMixService) updateChannel(id int, apply func(*TotalMixChannel)) {
@@ -1612,6 +1670,17 @@ func (s *TotalMixService) globalFeedbackTarget(address string) (int, string, boo
 		return 0, "", false
 	}
 	control := parts[2]
+	// An output strip's fader and pan are spelled volume and balpan; see
+	// stripControl. They were not mapped, so every output's level stayed at
+	// its default whatever TotalMix reported.
+	if kind == "output" {
+		switch control {
+		case "volume":
+			control = "fader"
+		case "balpan":
+			control = "pan"
+		}
+	}
 	// Linear fader feedback is ignored: we ask for and store dB, and mixing
 	// the two scales would make the console jump.
 	switch control {

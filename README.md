@@ -281,6 +281,7 @@ totalmix:
   host: "127.0.0.1"
   port: 7002        # TotalMix "Port incoming"
   listen_port: 9002 # TotalMix "Port outgoing"
+  hold_listen_port: 0 # a second remote with Peak Hold on sends here; 0 = off
   channel_base: 0
   meters: true
   meter_source: "peak" # peak | rms

@@ -124,6 +124,39 @@ func TestRestoreReplacesAGeneratedName(t *testing.T) {
 	}
 }
 
+// A file written before output volume was mapped carries every output at
+// -65, beside a mirror holding the real level. The mirror wins, or the
+// output strips sit at the bottom until TotalMix happens to resend.
+func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
+	defer withStateFile(t)()
+	first := testService(TotalMixModeGlobal)
+	first.cfg.ID = "ufx"
+	first.recordOSC("/output/2/volume", []interface{}{float32(-25.5)})
+	first.recordOSC("/output/2/balpan", []interface{}{float32(0.25)})
+	id, _ := channelIDFor("output", 2)
+	first.updateChannel(id, func(c *TotalMixChannel) { c.Level = -65; c.Pan = 0 })
+	totalMixesMu.Lock()
+	totalMixes = []*TotalMixService{first}
+	totalMixesMu.Unlock()
+	defer func() {
+		totalMixesMu.Lock()
+		totalMixes = nil
+		totalMixesMu.Unlock()
+	}()
+	PersistNow()
+
+	second := testService(TotalMixModeGlobal)
+	second.cfg.ID = "ufx"
+	second.Restore()
+	ch, err := second.channel(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ch.Level != -25.5 || ch.Pan != 0.25 {
+		t.Errorf("output 2 restored at level %v pan %v, want -25.5 and 0.25", ch.Level, ch.Pan)
+	}
+}
+
 // The control mirror holds mutes, solos, group flags, snapshots and the
 // control-room extras. All of them arrive only in TotalMix's "send all data
 // on start" dump, which fires when the remote is enabled rather than when
