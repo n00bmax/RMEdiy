@@ -154,10 +154,10 @@
   --warn: #7d4e00;
   --bad: #a81f16;
 
-  --group-def-1: #117a4d;
+  --group-def-1: #0e6d43;
   --group-def-2: #1457b8;
   --group-def-3: #a85000;
-  --group-def-4: #5f7a00;
+  --group-def-4: #526a00;
   --meter-low: #0077a8;
   --meter-mid: #5236b8;
   --meter-high: #c01d6b;
@@ -1733,15 +1733,15 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
     transparent 0 calc(10% - 1px), color-mix(in srgb, var(--line-hot) 70%, transparent) calc(10% - 1px) 10%);
 }
 .lvl-bar {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 0%; z-index: 1;
+  position: absolute; inset: 0; z-index: 1; clip-path: inset(0 100% 0 0);
   background: linear-gradient(90deg,
     var(--meter-low) 0%, var(--meter-low) 55%,
     var(--meter-mid) 74%, var(--meter-high) 90%, var(--meter-clip) 100%);
-  background-size: calc(100% * var(--full, 1)) 100%;
 }
 .lvl-peak {
-  position: absolute; top: 0; bottom: 0; width: 2px;
-  background: var(--meter-peak); opacity: 0;
+  /* As wide as the track, so a percentage translate is a scale position. */
+  position: absolute; inset: 0; z-index: 2;
+  border-left: 2px solid var(--meter-peak); opacity: 0;
 }
 .lvl-db {
   text-align: right; color: var(--neon);
@@ -3194,7 +3194,7 @@ body[data-embed="1"] main { padding: 8px; }
 }
 
 /* The liveness chip rides in the header, which had empty space to spare. */
-.rig-node header .rig-pill { margin-left: auto; }
+.rig-node header > .rig-pill { margin-left: auto; }
 
 /* Two columns only when there is a readings panel to put in the first. */
 .rig-pair[data-side="1"] {
@@ -3413,3 +3413,17 @@ body[data-embed="1"] main { padding: 8px; }
 .scene-row .scene-del { text-align: center; }
 .scene-row i { font-style: normal; color: var(--text-faint); }
 .scene-row[data-undo="1"] .rail-slot { color: var(--warn); }
+
+/* The buttons under the form span every column, which stops auto-fit from
+   collapsing the empty fifth one. There are four groups. */
+@media (min-width: 1240px) {
+  .setup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* The mirror is a list of 24,000 rows, so it takes the window. */
+#osc .scroll { max-height: max(320px, calc(100vh - 262px)); }
+
+@media (max-width: 760px) {
+  /* Two bars need two bars' height; the saved span is for a wide card. */
+  .dash-card[data-t="main"] { grid-row: auto / span 3 !important; }
+}

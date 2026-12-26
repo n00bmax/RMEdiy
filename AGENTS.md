@@ -2726,3 +2726,17 @@ actual height, declared on `:root, .mix-row` because a custom property's
 `calc()` is resolved where it is declared and a row's own override never
 reached the one on `:root`. Three rows fit down to a window about 840px
 tall; below that the page scrolls.
+
+**A Signal bar is clipped, not resized.** The bars were given a width, and
+the colour ramp is a background of the bar, so the whole ramp was squeezed
+into whatever length the bar had: a channel at -50 dB ended in clip red.
+The rule meant to prevent it used a `--full` variable nothing ever set. The
+bar is now always full width with a `clip-path` over it, so a colour means
+the same level on every row, and painting no longer costs a layout per
+frame.
+
+**A page says when it closes.** Reports are kept for thirty seconds, so
+every rebuild left the old page's last report behind and counted it as a
+stale page, which failed `serving-check` on a healthy restart. A `pagehide`
+beacon with `closing: true` now removes it. A page that is killed rather
+than closed still ages out.

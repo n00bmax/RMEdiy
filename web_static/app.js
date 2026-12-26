@@ -1552,6 +1552,18 @@ function setMask(node, fraction) {
  * times a second is not readable anyway. The containment in styles.css is the
  * third part: it keeps a change that does happen inside its own box.
  */
+/* These three are called from paint loops, where most frames change nothing.
+ * Writing a value a node already has still restyles it, and for text it lays
+ * the page out again. */
+function setHidden(node, hidden) {
+  if (node && node.hidden !== hidden) node.hidden = hidden;
+}
+
+function setPressed(node, on) {
+  const value = on ? "true" : "false";
+  if (node && node.getAttribute("aria-pressed") !== value) node.setAttribute("aria-pressed", value);
+}
+
 function setText(node, text) {
   if (!node || node.textContent === text) return;
   node.textContent = text;
@@ -3875,6 +3887,7 @@ function drawEQCurve(canvas, bands, opts = {}) {
   ctx.shadowBlur = 0;
 
   // Draggable handles. A compact curve is a readout, not a control.
+  const labelled = [];
   if (!compact) bands.forEach((band, i) => {
     const x = hzToX(band.freq, cssW);
     const y = dbToY(band.gain, cssH);
@@ -3884,7 +3897,13 @@ function drawEQCurve(canvas, bands, opts = {}) {
     ctx.fill();
     ctx.fillStyle = colour("--text");
     ctx.textAlign = "center";
-    ctx.fillText(band.label, x, y - 9);
+    // Two bands close in frequency would print over each other, so the
+    // second one goes under its handle.
+    const half = ctx.measureText(band.label).width / 2 + 2;
+    const hits = (ly) => labelled.some((l) => Math.abs(l.x - x) < l.half + half && Math.abs(l.y - ly) < 11);
+    const ly = hits(y - 9) && !hits(y + 17) ? y + 17 : y - 9;
+    labelled.push({ x, y: ly, half });
+    ctx.fillText(band.label, x, ly);
   });
 
   canvas._bands = bands;
@@ -4350,7 +4369,7 @@ function updateRackAndRail() {
       if (el.dataset.on !== on) el.dataset.on = on;
       /* in step with the class, or a screen reader reads the state the
          page had when it was built rather than the one on screen */
-      el.setAttribute("aria-pressed", on === "1" ? "true" : "false");
+      setPressed(el, on === "1");
     });
     host.querySelectorAll("[data-knob]").forEach((knob) => {
       const input = knob.querySelector("input");
@@ -5588,7 +5607,7 @@ function updateStripValues() {
       if (value === null || value === undefined) continue;
       const on = Number(value) > 0.5 ? "1" : "";
       if (chip.dataset.on !== on) chip.dataset.on = on;
-      chip.setAttribute("aria-pressed", on === "1" ? "true" : "false");
+      setPressed(chip, on === "1");
     }
     const busy = state.pending.has(key);
     // With a submix chosen an input or playback fader is that send, as it
@@ -5622,7 +5641,7 @@ function updateStripValues() {
          is one of the longest-standing complaints about it, so every
          switch here carries aria-pressed and every live writer keeps
          it in step with the class beside it. */
-      nodes.mute.setAttribute("aria-pressed", String(!!ch.mute));
+      setPressed(nodes.mute, !!ch.mute);
       nodes.root.classList.toggle("is-muted", ch.mute);
     }
     /* An output has no solo button - it has CUE, which is exclusive and
@@ -5634,7 +5653,7 @@ function updateStripValues() {
      * having stopped working. */
     if (nodes.solo && !state.pending.has(`${key}:solo`)) {
       nodes.solo.classList.toggle("is-on", ch.solo);
-      nodes.solo.setAttribute("aria-pressed", String(!!ch.solo));
+      setPressed(nodes.solo, !!ch.solo);
     }
     if (nodes.cue) {
       nodes.cue.classList.toggle("is-on",
@@ -6645,8 +6664,8 @@ function paintMainOut(now) {
   const ladder = $("#main-meter");
   const vu = $("#main-vu");
   if (vu) {
-    vu.hidden = !drawn;
-    if (ladder) ladder.hidden = drawn;
+    setHidden(vu, !drawn);
+    if (ladder) setHidden(ladder, drawn);
     if (drawn) { paintMainVU(now, vu, style); return; }
   }
   const meter = $("#main-meter");
@@ -6728,11 +6747,11 @@ function renderOverviewMeters(now = performance.now()) {
   const channels = chosen && chosen.length ? chosen : signalChannels(now);
   const floor = meterFloor(now);
 
-  $("#signal-count").textContent = channels.length
+  setText($("#signal-count"), channels.length
     ? `${channels.length} shown${chosen && chosen.length ? " // chosen" : ""}`
     : (meterOpts.signalChans
       ? "none of the chosen channels exist"
-      : "nothing above the floor");
+      : "nothing above the floor"));
 
   /* Analogue is a wall of needles, not a softer bar.
    *
@@ -6745,8 +6764,8 @@ function renderOverviewMeters(now = performance.now()) {
   const drawn = style !== "digital" || isVertical();
   const vu = $("#overview-vu");
   if (vu) {
-    vu.hidden = !drawn;
-    host.hidden = drawn;
+    setHidden(vu, !drawn);
+    setHidden(host, drawn);
     if (drawn) {
       if (channels.length) paintSignalVU(now, vu, channels, style);
       else vu.getContext("2d").clearRect(0, 0, vu.width, vu.height);
@@ -6846,17 +6865,19 @@ function renderOverviewMeters(now = performance.now()) {
       const raw = values.length ? Math.max(...values) : null;
       const bar = row.bars[i];
       const pip = row.peaks[i];
-      if (raw === null) { if (bar) bar.style.width = "0%"; if (pip) pip.style.opacity = "0"; return; }
+      if (raw === null) { if (bar) bar.style.clipPath = "inset(0 100% 0 0)"; if (pip) pip.style.opacity = "0"; return; }
       // Only the digital face reaches here - the other two paint a canvas and
       // return above - so this is always peak ballistics.
       const peak = ballistic(`signal:${key}`, raw, now);
       loudest = loudest === null ? peak : Math.max(loudest, peak);
-      if (bar) bar.style.width = `${meterPercent(peak, floor)}%`;
+      // Clipped, not resized: a width is a layout per bar per frame, and it
+      // squeezed the whole colour ramp into however long the bar was.
+      if (bar) bar.style.clipPath = `inset(0 ${(100 - meterPercent(peak, floor)).toFixed(2)}% 0 0)`;
       if (pip) {
         if (state.peakHold) {
           const held = deviceHold(key, peak) ?? peakFor(`signal:${key}`, peak, now);
           pip.style.opacity = held > -200 ? "0.9" : "0";
-          pip.style.left = `calc(${meterPercent(held, floor)}% - 2px)`;
+          pip.style.transform = `translateX(calc(${meterPercent(held, floor).toFixed(2)}% - 2px))`;
         } else pip.style.opacity = "0";
       }
     });
@@ -6868,11 +6889,12 @@ function renderOverviewMeters(now = performance.now()) {
     if (peak >= OVER_DB) overCounts.set(row.key, (overCounts.get(row.key) || 0) + 1);
     const over = overCounts.get(row.key) || 0;
     const flag = over ? "1" : "0";
-    row.db.dataset.over = flag;
-    row.over.dataset.over = flag;
-    row.over.textContent = over ? String(Math.min(over, 99)) : "OVR";
-    row.db.dataset.silent = peak <= -99 ? "1" : "0";
-    row.name.dataset.silent = peak <= -99 ? "1" : "0";
+    // Written on change only: setting an attribute restyles the row even
+    // when the value is the one it already had.
+    if (row.db.dataset.over !== flag) { row.db.dataset.over = flag; row.over.dataset.over = flag; }
+    setText(row.over, over ? String(Math.min(over, 99)) : "OVR");
+    const silent = peak <= -99 ? "1" : "0";
+    if (row.db.dataset.silent !== silent) { row.db.dataset.silent = silent; row.name.dataset.silent = silent; }
   }
 }
 
@@ -9624,6 +9646,16 @@ function reportPerf(now) {
   perf.lastReportAt = now;
 }
 
+/* A page that has closed is not a stale page, but its last report used to
+ * count as one for thirty seconds after every rebuild. */
+window.addEventListener("pagehide", () => {
+  try {
+    navigator.sendBeacon?.("/api/console/stats",
+      JSON.stringify({ client: perf.client, closing: true }));
+  } catch { /* diagnostics must never break the page */ }
+});
+window.addEventListener("pageshow", (e) => { if (e.persisted) perf.lastReportAt = 0; });
+
 function notePerfFrame(now, paintMS) {
   if (!perf.windowStart) { perf.windowStart = now; perf.lastReportAt = now; }
   if (lastFrameAt) {
@@ -11798,6 +11830,7 @@ function rigPill(label, value, tone) {
   // The value on its own, so a caller can ask whether a row already says
   // it without having to strip the label back off the text.
   el.dataset.value = String(value);
+  el.dataset.key = label;
   el.innerHTML = `<b>${esc(label)}</b>${esc(String(value))}`;
   return el;
 }
@@ -12209,14 +12242,25 @@ function rigDeviceCard(device, madi) {
    * every device kind, goes there and the rest go. */
   const pills = document.createElement("div");
   pills.className = "rig-pills";
+  const words = (v) => String(v ?? "").toLowerCase().match(/[a-z0-9]+/g) || [];
   const said = new Set(all.map(([, v]) => norm(v)));
+  const saidWords = all.map(([, v]) => new Set(words(v)));
+  let locked = false;
   for (const pill of rigStatePills(device, madi)) {
     // A state pill that only restates a reading goes. What is kept is
     // liveness, which no reading carries.
     if (said.has(norm(pill.dataset.value))) continue;
+    // "64ch 48k" is already in "64ch // 48k frame".
+    const mine = words(pill.dataset.value);
+    if (mine.length && saidWords.some((set) => mine.every((w) => set.has(w)))) continue;
+    if (norm(pill.dataset.key) === "lock") locked = true;
     pills.append(pill);
   }
-  for (const [k, v] of chips) pills.append(rigPill(k, v));
+  for (const [k, v] of chips) {
+    // The lock and sync chips above say this, and carry the colour.
+    if (locked && norm(k) === "lock") continue;
+    pills.append(rigPill(k, v));
+  }
   if (pills.children.length) head.append(pills);
 
   // A device that is not a MADI converter used to get two pills and nothing

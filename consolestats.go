@@ -61,6 +61,9 @@ type ConsoleStats struct {
 	Channels   int       `json:"channels"`
 	MeterKeys  int       `json:"meter_keys"`
 	ReportedAt time.Time `json:"reported_at"`
+
+	// Closing is sent as the page unloads, and removes it from the list.
+	Closing bool `json:"closing,omitempty"`
 }
 
 var consoleStats = struct {
@@ -85,6 +88,13 @@ func APIConsoleStatsReport(w http.ResponseWriter, r *http.Request, _ httprouter.
 	}
 	if in.Client == "" {
 		http.Error(w, "stats body needs a client id", http.StatusBadRequest)
+		return
+	}
+	if in.Closing {
+		consoleStats.Lock()
+		delete(consoleStats.byClient, in.Client)
+		consoleStats.Unlock()
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	in.ReportedAt = time.Now()
