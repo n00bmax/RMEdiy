@@ -29,7 +29,8 @@
   --strip-w: 88px;
   --strip-head-h: 18px;
   --strip-peak-h: 13px;
-  --strip-body-h: 150px;   /* fader travel; 196 left the strip mostly air */
+  --strip-body-h: 176px;   /* fader travel. 196 was mostly air, 150 too
+                              cramped to place a fader by eye. */
   --knob-size: 30px;
   /* What a whole strip occupies, for contain-intrinsic-size. Derived from
      the parts rather than copied, since a copied number goes out of true the

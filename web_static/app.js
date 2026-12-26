@@ -12180,6 +12180,23 @@ applyRowWidths();
     const root = button.closest(".strip");
     const id = Number(root.dataset.id);
     const control = button.dataset.control;
+    /* Cue is exclusive: one output at a time, held in a single
+     * control-room address rather than a switch per channel. Clicking
+     * the cued output clears it, the way clicking the chosen submix
+     * clears that. */
+    if (control === "cue") {
+      const here = Number(button.dataset.cue);
+      const next = ctlValue("/controlroom/cuechan") === here ? -1 : here;
+      sendControl("/controlroom/cuechan", next, buildStrips);
+      return;
+    }
+    /* The state is read from the channel, not from the button's class.
+     * The class was toggled here and the channel left alone, so the next
+     * frame wrote the old value back onto the button and the click after
+     * that sent the same value again - a mute that only ever went one way.
+     * The channel takes the write optimistically, as the server's does,
+     * and the pending mark stops a frame built before it from undoing it. */
+    const ch = state.channelsByKey.get(root.dataset.key);
     /* Solo on a source strip is a property of the *send*, not of the
      * channel.
      *
@@ -12205,23 +12222,6 @@ applyRowWidths();
         return;
       }
     }
-    /* Cue is exclusive: one output at a time, held in a single
-     * control-room address rather than a switch per channel. Clicking
-     * the cued output clears it, the way clicking the chosen submix
-     * clears that. */
-    if (control === "cue") {
-      const here = Number(button.dataset.cue);
-      const next = ctlValue("/controlroom/cuechan") === here ? -1 : here;
-      sendControl("/controlroom/cuechan", next, buildStrips);
-      return;
-    }
-    /* The state is read from the channel, not from the button's class.
-     * The class was toggled here and the channel left alone, so the next
-     * frame wrote the old value back onto the button and the click after
-     * that sent the same value again - a mute that only ever went one way.
-     * The channel takes the write optimistically, as the server's does,
-     * and the pending mark stops a frame built before it from undoing it. */
-    const ch = state.channelsByKey.get(root.dataset.key);
     const current = ch ? Boolean(ch[control]) : button.classList.contains("is-on");
     const next = !current;
     if (ch) ch[control] = next;
