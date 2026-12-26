@@ -2356,3 +2356,33 @@ the harness with "dragging up did not raise the fader" - a failure that
 reads as the drag handler being unwired, when the stub simply did not
 recognise the new selector. It parses the selector list now. That is the
 sixth time this file has recorded a stub inventing a failure.
+
+**The mixer page is pure, and that is a decision, not an omission.** A
+strip shows the level the device reported, drawn to a floor chosen on
+that page, and nothing else. None of the meter-face settings reach it:
+not auto scale, not the per-face floors, not the LFE display trim, not
+the hold colour, not the ballistics presets. Those exist to make the
+Signal, Surround and dash faces readable as *displays*. A mixer strip
+is an instrument, and an instrument that quietly rescales itself, or
+trims one channel by 10 dB, is lying about the desk.
+
+`mixerFloor()` reads `meterOpts.mixerFloor` and nothing else, and the
+select that writes it is in the mixer's own toolbar.
+
+Getting here took far longer than it should have, and the reason is
+worth recording. Udit said "the mixer page does not follow any of those
+settings, its pure" and said it several times; it was read as a bug
+report about propagation rather than as a requirement, so three
+sessions went into tracing a floor through `applyFloor`, `buildStrips`
+and the control mirror - all of which worked - instead of giving the
+page its own setting. The actual propagation fault, when it existed,
+was a `ReferenceError` from a bad splice, and even that was only ever a
+symptom. When someone states the same thing more than twice, it is a
+specification.
+
+One real trap did sit underneath it: `meterFloor()` returns
+`autoFloor()` whenever `autoScale` is set, so while auto scale was on
+the floor select was inert on *every* page. Every copy of the control
+agreed it said -90, the saved setting really was -90, and every face
+went on drawing to whatever the auto scale had picked. A setting that
+reads as applied and is not is the worst shape a setting can have.

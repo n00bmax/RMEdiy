@@ -38,6 +38,15 @@ const meterOpts = {
      width choice per row, not per strip - you narrow the playback row to
      fit 40 of them and leave the outputs wide - so this is keyed by bus. */
   narrowRows: [],
+  /* The four group colours, as hex. Empty means "use the theme token",
+     which is what the defaults below resolve to at boot - so a user who
+     never opens the picker gets the theme, and one who does gets their
+     own and keeps it across themes. Groups are a personal mapping (which
+     colour means the surround bed) so this belongs with the other
+     display settings in localStorage, not in config.yaml. */
+  groupColours: ["", "", "", ""],
+  /* The mixer's floor, which is the mixer's alone. */
+  mixerFloor: 60,
   activeHold: 8,             // seconds a channel stays "active" after it goes quiet
   /* How often the meter faces repaint. The source is about 20 Hz, so the
    * frames between samples are showing the ballistics interpolating -
@@ -367,7 +376,7 @@ function autoFloor(now) {
 
 /* The floor every face reads. One place, so auto scale reaches all of them. */
 function showFloor(value) {
-  for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale", "#mixer-floor"]) {
+  for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale"]) {
     const node = document.querySelector(id);
     if (node && node.value !== String(value)) node.value = String(value);
   }
@@ -396,6 +405,24 @@ function activeFloor() {
     if (own) return Math.abs(own);
   }
   return Math.abs(state.meterFloor || 60);
+}
+
+/* The mixer page's floor, and the only meter setting it reads.
+ *
+ * The mixer is deliberately *pure*: a desk strip shows the level the
+ * device reported, drawn to a scale you choose on that page, and
+ * nothing else. None of the meter-face settings reach it - not auto
+ * scale, not the per-face floors, not the LFE display trim, not the
+ * hold colour, not the ballistics presets. Those exist to make the
+ * Signal, Surround and dash faces readable as *displays*; a mixer
+ * strip is an instrument, and an instrument that quietly rescales
+ * itself, or trims one channel by 10 dB, is lying about the desk.
+ *
+ * This is also why the floor select lives in the mixer toolbar rather
+ * than in the Meters settings sheet. It governs this page only, and
+ * changing it changes nothing anywhere else. */
+function mixerFloor() {
+  return Math.abs(Number(meterOpts.mixerFloor) || 60);
 }
 
 function meterPercent(db, floor) {
@@ -2754,6 +2781,12 @@ function restoreFocus(at) {
   try { el.setSelectionRange(at.start, at.end); } catch { /* no caret */ }
 }
 
+/* `redraw` is optional. It used to be called unconditionally, and two
+ * call sites passed `false` to mean "do not redraw" - which threw
+ * "redraw is not a function" after the write had already gone out. The
+ * write lands, the mirror updates, and then the handler dies before the
+ * control is repainted, so the button springs back and the page looks
+ * like it ignored the click. */
 async function sendControl(address, value, redraw) {
   const focused = captureFocus();
   try {
@@ -2762,7 +2795,7 @@ async function sendControl(address, value, redraw) {
     // the mirror is updated here or the control springs back.
     const hit = state.controls.find((c) => c.address === address);
     if (hit) { hit.value = value; controlIndex.clear(); controlIndexAt = -1; }
-    redraw();
+    if (typeof redraw === "function") redraw();
     restoreFocus(focused);
   } catch (err) {
     // post() has already shown the user the failure; this is for the
@@ -3937,6 +3970,67 @@ function renderMixRail() {
   host.innerHTML = blocks;
   host.hidden = !blocks;
   wireControlHost(host, renderMixRail);
+  if (host.dataset.gWired !== "1") {
+    host.dataset.gWired = "1";
+    /* On input, not change: a colour picker streams while you drag
+       through it, and watching the strips follow is the whole point. */
+    host.addEventListener("input", (event) => {
+      const el = event.target.closest("[data-gcolour]");
+      if (!el) return;
+      const i = Number(el.dataset.gcolour) - 1;
+      const next = [...(meterOpts.groupColours || ["", "", "", ""])];
+      next[i] = el.value;
+      meterOpts.groupColours = next;
+      applyGroupColours();
+      saveMeterOpts();
+    });
+    host.addEventListener("click", (event) => {
+      if (!event.target.closest("[data-gcolour-reset]")) return;
+      meterOpts.groupColours = ["", "", "", ""];
+      applyGroupColours();
+      saveMeterOpts();
+      renderMixRail();
+    });
+  }
+}
+
+/* Push the chosen group colours onto :root, so every mark that uses a
+ * group hue - the M and S rings, the fader spine, the rail slots -
+ * follows from one place. The CSS keeps the theme token as the
+ * fallback, so an unset group needs no variable at all. */
+function applyGroupColours() {
+  const root = document.documentElement;
+  (meterOpts.groupColours || []).forEach((hex, i) => {
+    const name = `--group-${i + 1}`;
+    if (hex) root.style.setProperty(name, hex);
+    else root.style.removeProperty(name);
+  });
+}
+
+/* The four pickers, under the groups grid. A native colour input is the
+ * right control here: it is one click to a full picker, it is keyboard
+ * and screen-reader accessible for free, and a hand-rolled swatch grid
+ * would be a second colour UI to keep in step with the theme. */
+function railGroupColours() {
+  const row = [1, 2, 3, 4].map((n) => {
+    const hex = (meterOpts.groupColours || [])[n - 1]
+      || cssVar(`--group-${n}`, "") || groupFallbackHex(n);
+    return `<label class="gcolour" title="Colour for group ${n}">`
+      + `<input type="color" data-gcolour="${n}" value="${esc(hex)}">`
+      + `<span>${n}</span></label>`;
+  }).join("");
+  return `<div class="gcolours">${row}`
+    + `<button class="rail-slot gcolour-reset" data-gcolour-reset="1"`
+    + ` title="Back to the theme's colours">reset</button></div>`;
+}
+
+/* What a group's colour is before anyone picks one. Read from the live
+ * theme rather than hard-coded, so the light theme's groups are the
+ * light theme's colours. */
+function groupFallbackHex(n) {
+  const token = ["--neon", "--neon-2", "--warn", "--meter-mid"][n - 1];
+  const v = cssVar(token, "#8888ff");
+  return /^#[0-9a-f]{6}$/i.test(v) ? v : "#8888ff";
 }
 
 function railBlock(title, body) {
@@ -4009,7 +4103,7 @@ function railGroups() {
         + (members ? `<i>${members}</i>` : "") + `</button>`;
     }).join("") + `</div>`;
   }
-  return railBlock("Groups", head + body);
+  return railBlock("Groups", head + body + railGroupColours());
 }
 
 /* The control room, which is nineteen addresses and had one toolbar of
@@ -4307,7 +4401,7 @@ function stripMarkup(ch) {
           ${(stereo ? [0, 1] : [0]).map(() =>
             `<div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>`).join("")}
         </div>
-        <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(meterFloor(), false)}</div>
+        <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(mixerFloor(), false)}</div>
         <div class="fader-rail"${group === null ? "" : ` data-group="${group}" title="${esc(faderGroupLabel(ch))}"`}>
           <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
                  value="${ch.level}" aria-label="${esc(ch.name)} level">
@@ -4737,8 +4831,10 @@ function updateStripValues() {
 }
 
 function paintStripMeters(now) {
-  const floor = meterFloor(now);
-  const holdTone = holdColour(null);
+  const floor = mixerFloor();
+  // Pure: the shared hold colour is a display choice and does not reach
+  // the mixer. The mark is the theme's own peak white.
+  const holdTone = "";
   for (const [key, nodes] of stripNodes) {
     /* One value per lane, read from the group's own member keys. Reading
      * the leader's key alone and letting the painter copy it across is
@@ -11516,7 +11612,8 @@ function wire() {
       setRowNarrow(bus, !(meterOpts.narrowRows || []).includes(bus));
     });
   });
-  applyRowWidths();
+applyRowWidths();
+  applyGroupColours();
   strips.addEventListener("input", (event) => {
     const root = event.target.closest(".strip");
     if (!root) return;
@@ -11767,7 +11864,7 @@ function wire() {
     check("#opt-readout", meterOpts.readout);
     // Auto scale owns the floor while it is on, so the manual control says so
     // rather than sitting there looking live and doing nothing.
-    for (const id of ["#opt-floor", "#overview-scale", "#meter-scale", "#surround-scale", "#mixer-floor"]) {
+    for (const id of ["#opt-floor", "#overview-scale", "#meter-scale", "#surround-scale"]) {
       const n = $(id);
       if (!n) continue;
       n.disabled = meterOpts.autoScale;
@@ -11877,7 +11974,14 @@ function wire() {
       applyMeterOpts({ rebuild: false });
     });
     bindSelect("#opt-floor", (v) => applyFloor(v));
-    bindSelect("#mixer-floor", (v) => applyFloor(v));
+    /* Its own applier, not applyFloor: this control governs the mixer
+       and must not move the faces, and nothing that moves the faces
+       must move it. */
+    bindSelect("#mixer-floor", (v) => {
+      meterOpts.mixerFloor = Number(v);
+      saveMeterOpts();
+      buildStrips();
+    });
     bindCheck("#opt-floor-per-face", (on) => {
       meterOpts.floorPerFace = on;
       // Turning it on seeds each face from the shared value, so nothing jumps

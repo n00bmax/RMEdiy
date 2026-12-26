@@ -26,7 +26,7 @@
    scale's percentages are measured against the body, so a header that
    grew with its content would slide every strip's numbers out of true. */
 :root {
-  --strip-w: 76px;
+  --strip-w: 88px;
   --strip-head-h: 18px;
   --strip-peak-h: 13px;
   --strip-body-h: 196px;
@@ -673,6 +673,26 @@ input[type="range"]::-moz-range-thumb {
 /* The member count on a fader group. Only the fader column can carry one:
    TotalMix publishes mute and solo membership nowhere. */
 .rail-slot i { font-style: normal; font-size: 7px; opacity: 0.7; margin-left: 2px; }
+/* The four group colour pickers. A native colour input: one click to a
+   full picker, keyboard and screen-reader accessible for free, and no
+   second colour UI to keep in step with the theme. */
+.gcolours { display: flex; gap: 3px; align-items: center; margin-top: 5px; }
+.gcolour { position: relative; flex: 1 1 0; display: grid; place-items: center; }
+.gcolour input[type="color"] {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; cursor: pointer; border: 0; padding: 0;
+}
+.gcolour span {
+  display: block; width: 100%; text-align: center;
+  font-size: 8px; font-weight: 700; line-height: 1.7;
+  border-radius: 2px; color: var(--void); pointer-events: none;
+}
+.gcolour:nth-child(1) span { background: var(--group-1, var(--neon)); }
+.gcolour:nth-child(2) span { background: var(--group-2, var(--neon-2)); }
+.gcolour:nth-child(3) span { background: var(--group-3, var(--warn)); }
+.gcolour:nth-child(4) span { background: var(--group-4, var(--meter-mid)); }
+.gcolour-reset { flex: 0 0 auto; font-size: 7px; padding: 2px 4px; }
+
 .rail-knobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 5px 0; }
 .rail-knobs .knob-cap { font-size: 7px; }
 .rail-assign {
@@ -689,10 +709,13 @@ input[type="range"]::-moz-range-thumb {
    separate palette per kind would need twelve hues that stay apart from
    each other and from the meters, which no dark theme has. */
 .gbadge, .rail-slot {
-  --g1: var(--neon);
-  --g2: var(--neon-2);
-  --g3: var(--warn);
-  --g4: var(--meter-mid);
+  /* --group-N is set on :root only when the user has picked a colour,
+     so the theme token is the fallback and an unpicked group needs no
+     variable at all. */
+  --g1: var(--group-1, var(--neon));
+  --g2: var(--group-2, var(--neon-2));
+  --g3: var(--group-3, var(--warn));
+  --g4: var(--group-4, var(--meter-mid));
 }
 .gbadge[data-g="1"], .rail-slot[data-g="1"] { --ghue: var(--g1); }
 .gbadge[data-g="2"], .rail-slot[data-g="2"] { --ghue: var(--g2); }
@@ -706,15 +729,15 @@ input[type="range"]::-moz-range-thumb {
 .strip-switches button[data-g] {
   box-shadow: 0 0 0 1.5px var(--ghue, var(--dim)) inset;
 }
-.strip-switches button[data-g="1"] { --ghue: var(--neon); }
-.strip-switches button[data-g="2"] { --ghue: var(--neon-2); }
-.strip-switches button[data-g="3"] { --ghue: var(--warn); }
-.strip-switches button[data-g="4"] { --ghue: var(--meter-mid); }
+.strip-switches button[data-g="1"] { --ghue: var(--group-1, var(--neon)); }
+.strip-switches button[data-g="2"] { --ghue: var(--group-2, var(--neon-2)); }
+.strip-switches button[data-g="3"] { --ghue: var(--group-3, var(--warn)); }
+.strip-switches button[data-g="4"] { --ghue: var(--group-4, var(--meter-mid)); }
 /* The spine behind a grouped fader takes the same hue as its badge. */
-.fader-rail[data-group="1"] { --group-hue: var(--neon); }
-.fader-rail[data-group="2"] { --group-hue: var(--neon-2); }
-.fader-rail[data-group="3"] { --group-hue: var(--warn); }
-.fader-rail[data-group="4"] { --group-hue: var(--meter-mid); }
+.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--neon)); }
+.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--neon-2)); }
+.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--warn)); }
+.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--meter-mid)); }
 
 /* A rail slot that has members carries its group's colour even when the
    group is switched off - TotalMix draws exactly this distinction, an
@@ -724,9 +747,14 @@ input[type="range"]::-moz-range-thumb {
   border-bottom-color: var(--ghue, var(--line));
   border-bottom-width: 2px;
 }
-.rail-slot[data-members="1"][data-on="1"] {
+/* Engaged: filled, so "this group is doing something" is readable from
+   across the room and cannot be confused with "this group has members",
+   which is the underline. Both states at once is the common case. */
+.rail-slot[data-members="1"][data-on="1"],
+.rail-slot[data-on="1"] {
   color: var(--void); background: var(--ghue, var(--neon));
   border-color: var(--ghue, var(--neon));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ghue, var(--neon)) 45%, transparent);
 }
 
 /* Loopback is a lit mark, not a page. */
@@ -919,7 +947,11 @@ input[type="range"]::-moz-range-thumb {
      EQ button was rendered, present in the DOM, correctly wired, and a
      few pixels outside the box. Nothing throws, and the strip looks
      merely a little tight. */
-  grid-template-columns: 12px 19px minmax(0, 1fr) 17px;
+  /* The meter is the thing you are meant to be reading, so it gets the
+     width. A stereo pair splits this column into two lanes, so 12px was
+     about five pixels a side - thin enough that the two sides could not
+     be compared, which is the only reason to meter a pair. */
+  grid-template-columns: 22px 16px minmax(0, 1fr) 17px;
   gap: 2px;
   height: var(--strip-body-h);
   padding: 2px 3px;
@@ -933,8 +965,9 @@ input[type="range"]::-moz-range-thumb {
   background: var(--meter-track);
   box-shadow: 0 0 0 1px var(--line) inset;
   overflow: hidden;
-  display: flex; gap: 1px; padding: 1px;
+  display: flex; gap: 2px; padding: 1px;
 }
+.strip-meter .meter-bar { flex: 1 1 0; min-width: 0; }
 /* The colour ramp belongs to the track, at full height, so a level is drawn
    in the colour that level deserves. It used to be on the lit bar, whose
    height is the level - so the whole ramp was compressed into however tall
@@ -1033,25 +1066,29 @@ input[type="range"]::-moz-range-thumb {
 
    data-group is TotalMix's own group number, 1 to 4, with 0 for the free
    shift-click group. Four groups, four hues. */
+/* An outline, not a filled spine - the same mark the M and S buttons
+   carry, so all three kinds of group read the same way. A fill behind
+   the slot competed with the slot's own recess and with the cap; an
+   outline round the column says "this fader is ganged" and leaves the
+   control looking like itself. */
 .fader-rail[data-group]::before {
-  content: ""; position: absolute; top: 2px; bottom: 2px; left: 50%;
-  width: 11px; transform: translateX(-50%); border-radius: 6px;
-  background: color-mix(in srgb, var(--group-hue) 16%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--group-hue) 36%, transparent) inset;
+  content: ""; position: absolute; top: 0; bottom: 0; left: 50%;
+  width: 17px; transform: translateX(-50%); border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--group-hue) 70%, transparent);
   pointer-events: none;
 }
-.fader-rail[data-group="1"] { --group-hue: var(--neon); }
-.fader-rail[data-group="2"] { --group-hue: var(--neon-2); }
-.fader-rail[data-group="3"] { --group-hue: var(--warn); }
-.fader-rail[data-group="4"] { --group-hue: var(--meter-mid); }
+.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--neon)); }
+.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--neon-2)); }
+.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--warn)); }
+.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--meter-mid)); }
 .fader-rail[data-group="0"] { --group-hue: var(--dim); }
 .mix-rows:has(.fader-rail[data-group="1"]:hover) .fader-rail[data-group="1"]::before,
 .mix-rows:has(.fader-rail[data-group="2"]:hover) .fader-rail[data-group="2"]::before,
 .mix-rows:has(.fader-rail[data-group="3"]:hover) .fader-rail[data-group="3"]::before,
 .mix-rows:has(.fader-rail[data-group="4"]:hover) .fader-rail[data-group="4"]::before,
 .mix-rows:has(.fader-rail[data-group="0"]:hover) .fader-rail[data-group="0"]::before {
-  background: color-mix(in srgb, var(--group-hue) 34%, transparent);
-  box-shadow: 0 0 0 1px var(--group-hue) inset;
+  border-color: var(--group-hue);
+  background: color-mix(in srgb, var(--group-hue) 12%, transparent);
 }
 /* A real fader has a slot you can see when the cap is at either end, and a
    cap with grip lines. A 3px flat line rendered as nothing at this size:
@@ -1074,28 +1111,49 @@ input[type="range"].fader {
   width: 24px; height: 100%; cursor: ns-resize; background: transparent;
 }
 input[type="range"].fader::-webkit-slider-runnable-track {
-  width: 5px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--void), #11202f 55%, var(--panel-2));
-  box-shadow: 0 0 0 1px var(--line) inset;
+  /* A real slot: a recess you can see when the cap is at either end,
+     lit down one side so it reads as cut into the panel rather than
+     printed on it. 5px was a line, and a line with a block on it does
+     not read as a fader. */
+  width: 7px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #05080c, #0d1824 50%, #1a2838);
+  box-shadow:
+    0 0 0 1px var(--void) inset,
+    1px 0 0 rgba(255, 255, 255, 0.05) inset,
+    0 1px 3px rgba(0, 0, 0, 0.7) inset;
 }
 input[type="range"].fader::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
-  width: 20px; height: 12px; margin-left: -8px;
+  /* The cap: grip lines, a dark index line across the middle at the
+     exact value, and a shadow so it sits above the slot. The index line
+     is the part that matters - on a 12px cap without one you are
+     reading the middle of a blob against a scale, which is why the
+     printed numbers never seemed to line up. */
+  width: 26px; height: 15px; margin-left: -10px;
   background:
-    repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
-    linear-gradient(180deg, #f2f6fa, #aab9c9 48%, #7f90a2 52%, #d2dbe4);
-  border: 1px solid var(--void);
-  border-radius: 2px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+    linear-gradient(180deg, transparent 0 6px, #0b0f14 6px 9px, transparent 9px),
+    repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.38) 3px 4px),
+    linear-gradient(180deg, #fbfdff, #c3d0dd 44%, #8496a8 52%, #e3eaf1);
+  border: 1px solid #05080c;
+  border-radius: 3px;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.75),
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+}
+input[type="range"].fader:hover::-webkit-slider-thumb {
+  background:
+    linear-gradient(180deg, transparent 0 6px, #0b0f14 6px 9px, transparent 9px),
+    repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.38) 3px 4px),
+    linear-gradient(180deg, #ffffff, #d6e2ee 44%, #94a7ba 52%, #f0f5fa);
 }
 input[type="range"].fader::-moz-range-track {
-  width: 5px; border-radius: 3px;
-  background: linear-gradient(90deg, var(--void), #11202f 55%, var(--panel-2));
-  box-shadow: 0 0 0 1px var(--line) inset;
+  width: 7px; border-radius: 4px;
+  background: linear-gradient(90deg, #05080c, #0d1824 50%, #1a2838);
+  box-shadow: 0 0 0 1px var(--void) inset, 0 1px 3px rgba(0, 0, 0, 0.7) inset;
 }
 input[type="range"].fader::-moz-range-thumb {
-  width: 20px; height: 12px; border-radius: 2px;
+  width: 26px; height: 15px; border-radius: 3px;
   background:
     repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
     linear-gradient(180deg, #f2f6fa, #aab9c9 48%, #7f90a2 52%, #d2dbe4);
