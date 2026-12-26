@@ -2241,3 +2241,28 @@ Either way the websocket needs attention: it is read-only and unauthenticated
 today. Under forward auth the proxy covers it; under native OIDC it would check
 the session cookie on upgrade. And machine access should stay on bearer tokens
 rather than being forced through an interactive flow.
+
+**A channel's processing opens beside its strip, not over the desk.** A
+sheet covering the mixer hides the one thing you are editing against -
+the neighbouring channels' meters - so the panel is a grid item in the
+row, three tabbed pages built from the same blocks as the old sheet.
+Two numbers in it are load-bearing. It is `height: var(--strip-total-h)`
+with the body scrolling, because the row is a grid and a tall item sets
+the row height for every strip in it: sized by its content it stretched
+the row and put a second scrollbar on the page. And it spans five strip
+columns, not four; at four a band's type select ran past the edge and
+clipped the one word that says what the band is ("Low S", "High S").
+
+**Fader groups are marked from `groupflags`, and the group's kind is
+not named.** TotalMix publishes `/fadergroup/1..4` and a per-channel
+`groupflags`. On this desk `0x1000` is set on nearly every output and
+the low bits are what vary - 4098 on four outputs, 4100 on two - so the
+channels sharing a low value are the ones grouped together, and that is
+the reading. Members get a coloured spine behind the fader and hovering
+one lights the others, because the strips that move together are rarely
+adjacent in a scroller. What is deliberately absent is a label saying
+"fader group 2": the same word carries mute and solo groups as well,
+RME have published no encoding for it, and the number that would be
+printed is the raw flags value rather than TotalMix's group number.
+Same rule as the UFX+'s STATE lamps - the membership is reported, the
+kind is not, so only the membership is drawn.
