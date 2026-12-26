@@ -683,7 +683,7 @@ let liveSocket = null;
 
 function connect() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(`${proto}//${location.host}/ws`);
+  const socket = new WebSocket(`${proto}//${location.host}/ws?delta=1`);
   liveSocket = socket;
   setLink("connecting", "link");
 
@@ -797,6 +797,77 @@ function checkBuild(serverVersion) {
   setTimeout(() => location.reload(), 150);
 }
 
+/* Merge the changed entries into the mirror the page already holds. The array
+ * is replaced rather than edited, because the lookups below key on identity. */
+function patchSends(changed) {
+  const key = (s) => `${s.bus}/${s.source}/${s.destination}`;
+  const next = new Map(changed.map((s) => [key(s), s]));
+  const out = (state.sends || []).map((s) => {
+    const hit = next.get(key(s));
+    if (!hit) return s;
+    next.delete(key(s));
+    return hit;
+  });
+  state.sends = out.concat([...next.values()]);
+}
+
+function patchControls(changed) {
+  const next = new Map(changed.map((c) => [c.address, c]));
+  const out = state.controls.map((c) => {
+    const hit = next.get(c.address);
+    if (!hit) return c;
+    next.delete(c.address);
+    return hit;
+  });
+  if (next.size) {
+    out.push(...next.values());
+    out.sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0));
+  }
+  // Carry the index across instead of rebuilding 24,000 entries for one value.
+  if (controlIndex.get("#src") === state.controls) {
+    for (const c of changed) controlIndex.set(c.address, c.value);
+    controlIndex.set("#src", out);
+    controlIndexAt = out.length;
+  }
+  state.controls = out;
+}
+
+function sendsChanged() {
+  buildSubmixOptions();
+  applySubmixHighlight();
+  if (state.view === "device") renderDevice();
+}
+
+function controlsChanged() {
+  if (state.view === "osc") renderControls();
+  /* Rebuild only when the address space itself changed, never on a
+   * value.
+   *
+   * The first version rebuilt on every controls frame, and a controls
+   * frame is also how a single fader move arrives - so touching
+   * anything on the desk tore down 220 strips and built them again,
+   * several times a second. The meters are canvases inside those
+   * strips, so each rebuild blanked every meter for a frame and they
+   * read as flashing. What the rebuild is actually for is the opening
+   * snapshot, where 19,446 addresses appear at once and strips built
+   * a moment earlier have no switches on them. A count is enough to
+   * tell those apart: values change constantly, the set of addresses
+   * essentially never does. */
+  /* Two reasons to rebuild: the address space grew (the opening
+     snapshot), or something that decides markup moved. Everything
+     else is a value, and writes into the strips that exist. */
+  const markupSig = controlMarkupSignature(state.channels);
+  if (state.controls.length !== builtControlCount || markupSig !== builtControlSig) {
+    builtControlCount = state.controls.length;
+    builtControlSig = markupSig;
+    buildStrips();
+    if (state.view === "device") renderDevice();
+  } else {
+    updateStripValues();
+    updateRackAndRail();
+  }
+}
+
 function handleFrame(frame) {
   switch (frame.type) {
     case "status":
@@ -808,9 +879,15 @@ function handleFrame(frame) {
       break;
     case "sends":
       state.sends = frame.data || [];
-      buildSubmixOptions();
-      applySubmixHighlight();
-      if (state.view === "device") renderDevice();
+      sendsChanged();
+      break;
+    case "sends_patch":
+      patchSends(frame.data || []);
+      sendsChanged();
+      break;
+    case "controls_patch":
+      patchControls(frame.data || []);
+      controlsChanged();
       break;
     case "controls":
       /* The strips and the control room are built from this mirror, and
@@ -826,33 +903,7 @@ function handleFrame(frame) {
        * bar were missing for that reason alone, which reads exactly like
        * a feature that was never written. */
       state.controls = frame.data || [];
-      if (state.view === "osc") renderControls();
-      /* Rebuild only when the address space itself changed, never on a
-       * value.
-       *
-       * The first version rebuilt on every controls frame, and a controls
-       * frame is also how a single fader move arrives - so touching
-       * anything on the desk tore down 220 strips and built them again,
-       * several times a second. The meters are canvases inside those
-       * strips, so each rebuild blanked every meter for a frame and they
-       * read as flashing. What the rebuild is actually for is the opening
-       * snapshot, where 19,446 addresses appear at once and strips built
-       * a moment earlier have no switches on them. A count is enough to
-       * tell those apart: values change constantly, the set of addresses
-       * essentially never does. */
-      /* Two reasons to rebuild: the address space grew (the opening
-         snapshot), or something that decides markup moved. Everything
-         else is a value, and writes into the strips that exist. */
-      const markupSig = controlMarkupSignature(state.channels);
-      if (state.controls.length !== builtControlCount || markupSig !== builtControlSig) {
-        builtControlCount = state.controls.length;
-        builtControlSig = markupSig;
-        buildStrips();
-        if (state.view === "device") renderDevice();
-      } else {
-        updateStripValues();
-        updateRackAndRail();
-      }
+      controlsChanged();
       break;
     case "adi":
       state.adiStatus = frame.data || {};
@@ -5639,6 +5690,125 @@ function submixSendFor(ch) {
     ?? { bus: ch.bus, source: ch.index, destination, level: MIN_DB, pan: 0, missing: true };
 }
 
+/* Copy one output's whole mix into another.
+ *
+ * RME agreed on their forum in 2013 that a "main out clone" was useful
+ * and said they wanted to add it; TotalMix still has no way to do it,
+ * and the usual answer is to drag 80 faders by hand. Nothing about it
+ * is hard from here: a submix is 80 sources times fader and balpan in
+ * the mirror, all of them writable, so the copy is 160 writes.
+ *
+ * Only fader and balpan are copied. solo is a monitoring state rather
+ * than part of a mix, and groupflags is membership of a gang that
+ * belongs to the channel, not to this submix - copying either would
+ * carry something the person did not mean by "the same mix".
+ *
+ * It is one request, not 160. A round trip each is slow enough to
+ * watch, and a half-copied submix nobody knows about is worse than a
+ * refused one, so the server stops at the first failure and says how
+ * many it had applied. */
+function submixCopyWrites(from, into) {
+  const writes = [];
+  for (const bus of ["in", "pb"]) {
+    for (let src = 0; src < 256; src += 1) {
+      const head = `/mix/${bus}/${src}/`;
+      for (const what of ["fader", "balpan"]) {
+        const source = `${head}${from}/${what}`;
+        if (!ctlHas(source)) continue;
+        const target = `${head}${into}/${what}`;
+        if (!ctlHas(target)) continue;
+        writes.push({ address: target, value: ctlValue(source) });
+      }
+    }
+  }
+  return writes;
+}
+
+/* The pickable sources: every other output the matrix names as a
+ * destination. An output that is not a destination has no mix to copy,
+ * so offering it would be a click that does nothing - the same rule the
+ * submix selection itself follows. */
+function fillSubmixCopy(into) {
+  const field = $("#submix-copy-field");
+  const button = $("#submix-copy");
+  const select = $("#submix-copy-src");
+  const show = into !== null && into !== undefined && state.canWrite;
+  if (field) field.hidden = !show;
+  if (button) button.hidden = !show;
+  if (!show || !select) return;
+  const want = [...new Set((state.sends || []).map((x) => x.destination))]
+    .filter((d) => d !== into).sort((a, b) => a - b);
+  const signature = `${into}|${want.join(",")}`;
+  if (select.dataset.signature === signature) return;
+  select.dataset.signature = signature;
+  const keep = select.value;
+  select.innerHTML = want.map((d) => {
+    const ch = state.channels.find((c) => c.type === "output" && c.index === d);
+    return `<option value="${d}">${esc(ch ? ch.name : `Output ${d + 1}`)}</option>`;
+  }).join("");
+  if (want.includes(Number(keep))) select.value = keep;
+}
+
+/* The values the last copy replaced. In memory only: it undoes a slip,
+ * and after a reload the desk may have moved on. */
+let submixUndo = null;
+
+function submixUndoFor(writes) {
+  return writes.map(({ address }) => ({ address, value: ctlValue(address) }));
+}
+
+function showSubmixUndo() {
+  const button = $("#submix-undo");
+  if (!button) return;
+  button.hidden = !submixUndo;
+  if (submixUndo) button.title = `Put back the sends into ${submixUndo.name}`;
+}
+
+async function undoSubmixCopy() {
+  if (!submixUndo) return;
+  const { writes, name } = submixUndo;
+  try {
+    await request("/api/totalmix/controls", { method: "POST", body: JSON.stringify({ writes }) });
+    submixUndo = null;
+    notify(`Put back the sends into ${name}`);
+  } catch (err) {
+    notify(`Undo failed: ${err.message}`, "error");
+  }
+  showSubmixUndo();
+}
+
+async function runSubmixCopy() {
+  const into = state.submix;
+  const select = $("#submix-copy-src");
+  if (into === null || into === undefined || !select || select.value === "") return;
+  const from = Number(select.value);
+  const writes = submixCopyWrites(from, into);
+  const nameOf = (d) => state.channels.find((c) => c.type === "output" && c.index === d)?.name
+    || `output ${d + 1}`;
+  if (!writes.length) {
+    notify(`${nameOf(from)} has no sends to copy`, "error");
+    return;
+  }
+  if (!confirm(`Replace every send into ${nameOf(into)} with ${nameOf(from)}'s?`
+    + `\n\n${writes.length} values. Undo is available until this page reloads.`)) return;
+  // Taken before the request, and kept if it fails: a copy that stopped
+  // part way is the one that most needs putting back.
+  submixUndo = { writes: submixUndoFor(writes), name: nameOf(into) };
+  const button = $("#submix-copy");
+  if (button) { button.disabled = true; button.textContent = "Copying..."; }
+  try {
+    const reply = await request("/api/totalmix/controls", {
+      method: "POST", body: JSON.stringify({ writes }),
+    });
+    notify(`Copied ${reply.applied ?? writes.length} values from ${nameOf(from)}`);
+  } catch (err) {
+    notify(`Copy failed: ${err.message}`, "error");
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "Copy into this submix"; }
+  }
+  showSubmixUndo();
+}
+
 function sendLookup(destination) {
   const map = new Map();
   for (const send of state.sends || []) {
@@ -5686,6 +5856,7 @@ function applySubmixHighlight() {
 
   const clear = $("#submix-clear");
   if (clear) clear.hidden = !active;
+  fillSubmixCopy(active ? chosen : null);
 
   const sends = active ? sendLookup(chosen) : new Map();
   const chosenKey = active
@@ -12352,6 +12523,9 @@ function wire() {
 
   const submixClear = $("#submix-clear");
   if (submixClear) submixClear.addEventListener("click", () => { state.submix = null; applySubmixHighlight(); });
+  const submixCopy = $("#submix-copy");
+  if (submixCopy) submixCopy.addEventListener("click", () => { runSubmixCopy(); });
+  $("#submix-undo")?.addEventListener("click", () => { undoSubmixCopy(); });
   $("#hide-silent").addEventListener("change", (e) => { state.hideSilent = e.target.checked; buildStrips(); });
 
   /* One delegated listener for all three rows. The rows are rebuilt on every

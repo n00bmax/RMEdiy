@@ -254,6 +254,16 @@
           <span class="spacer"></span>
           <span class="hint" id="mixer-hint"></span>
           <button class="chip" id="submix-clear" hidden>Clear submix</button>
+          <!-- Copy one output's whole mix into another. RME agreed a
+               "main out clone" was useful on their forum in 2013 and
+               TotalMix still has no way to do it; every send is an
+               address in the mirror, so from here it is 160 writes. -->
+          <label class="field" id="submix-copy-field" hidden>
+            <span>Copy mix from</span>
+            <select id="submix-copy-src"></select>
+          </label>
+          <button class="chip" id="submix-copy" hidden>Copy into this submix</button>
+          <button class="chip" id="submix-undo" hidden>Undo copy</button>
         </div>
           <div id="mix-rail-blocks" hidden></div>
         </aside>

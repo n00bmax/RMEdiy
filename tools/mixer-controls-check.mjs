@@ -22,7 +22,8 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["state", "handleFrame", "stripNodes", "selectSubmix", "updateStripValues"]);
+  ["state", "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
+    "submixCopyWrites", "submixUndoFor"]);
 
 /* Stable strip elements. The shared stub hands back a fresh element for
  * every selector it does not know, which is right for most of the page
@@ -291,8 +292,26 @@ if (Number(dragNode.value) !== afterUp) fail("the fader kept following the point
   }
 }
 
+// --- a submix copy takes the mix and nothing else, and can be undone -------
+{
+  const at = (address, value) => ({ address, value });
+  app.handleFrame({ type: "controls", data: [
+    at("/mix/in/0/0/fader", -6), at("/mix/in/0/0/balpan", 0.5), at("/mix/in/0/0/solo", 1),
+    at("/mix/in/0/1/fader", -20), at("/mix/in/0/1/balpan", 0), at("/mix/in/0/1/solo", 0),
+    at("/mix/pb/1/0/fader", -300), at("/mix/pb/1/1/fader", -3),
+  ] });
+  const copy = app.submixCopyWrites(0, 1);
+  const flat = (w) => w.map((x) => `${x.address}=${x.value}`).join(" ");
+  const want = "/mix/in/0/1/fader=-6 /mix/in/0/1/balpan=0.5 /mix/pb/1/1/fader=-300";
+  if (flat(copy) !== want) fail(`a submix copy would write [${flat(copy)}], want [${want}]`);
+  const undo = "/mix/in/0/1/fader=-20 /mix/in/0/1/balpan=0 /mix/pb/1/1/fader=-3";
+  if (flat(app.submixUndoFor(copy)) !== undo) {
+    fail(`undoing it would write [${flat(app.submixUndoFor(copy))}], want [${undo}]`);
+  }
+}
+
 if (failures.length) {
   failures.forEach((f) => console.error("  FAIL " + f));
   process.exit(1);
 }
-console.log("mixer controls check passed: no rebuild on a value, mute and solo both ways, switches, submix faders, drag-only knobs, a wired channel panel, aria-pressed on the switches");
+console.log("mixer controls check passed: no rebuild on a value, mute and solo both ways, switches, submix faders, drag-only knobs, a wired channel panel, aria-pressed on the switches, submix copy and undo");

@@ -32,6 +32,15 @@ METER_NOTIFY_INTERVAL = 1.0
 RECONNECT_BACKOFF = (1, 2, 5, 10, 20, 30)
 
 
+def _merge(
+    current: list[dict[str, Any]], changed: list[dict[str, Any]], fields: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    """Apply a websocket patch: replace entries with the same key, add new ones."""
+    merged = {tuple(item.get(f) for f in fields): item for item in current}
+    merged.update({tuple(item.get(f) for f in fields): item for item in changed})
+    return list(merged.values())
+
+
 class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
     """Holds ADI-2 parameters in ``data`` plus everything else alongside it."""
 
@@ -146,6 +155,11 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
             # The mirrored OSC address space backs the services rather than
             # entities; keeping it current costs nothing.
             self.controls = payload
+        elif kind == "sends_patch" and isinstance(payload, list):
+            self.sends = _merge(self.sends, payload, ("bus", "source", "destination"))
+            self.async_update_listeners()
+        elif kind == "controls_patch" and isinstance(payload, list):
+            self.controls = _merge(self.controls, payload, ("address",))
         elif kind == "adi" and isinstance(payload, dict):
             self.async_set_updated_data({
                 int(address): {int(index): int(value) for index, value in values.items()}

@@ -35,7 +35,7 @@ class RmeDiyApiClient:
 
     @property
     def ws_url(self) -> str:
-        return f"ws://{self._host}:{self._port}/ws"
+        return f"ws://{self._host}:{self._port}/ws?delta=1"
 
     async def _get(self, path: str, what: str) -> Any:
         # The key goes on reads too. It used not to, because RMEdiy served

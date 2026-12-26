@@ -22,7 +22,10 @@ type Hub struct {
 	mu      sync.Mutex
 	clients map[*hubClient]struct{}
 
-	dirty    map[string]struct{}
+	dirty map[string]struct{}
+	// Which entries of a keyed topic changed since the last tick. See
+	// InvalidateKey.
+	changed  map[string]map[string]struct{}
 	interval time.Duration
 	stopCh   chan struct{}
 	once     sync.Once
@@ -105,6 +108,15 @@ type hubClient struct {
 	// Guarded by hub.mu, like the hub-wide counters beside them.
 	sent    uint64
 	dropped uint64
+
+	// Asked for ?delta=1, so keyed topics arrive as patches.
+	delta bool
+	// Topics this client needs in full: all of them when it connects, and
+	// any whose frame it was too slow to take. Without the second half a
+	// dropped patch would leave a page wrong until something moved again.
+	stale map[string]struct{}
+	// When a keyed topic last went out whole, for clients without delta.
+	wholeAt map[string]time.Time
 }
 
 type hubMessage struct {
@@ -129,6 +141,8 @@ var hub = NewHub(50 * time.Millisecond)
 var hubUpgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 8192,
+	// Only used for large frames; see writeLoop.
+	EnableCompression: true,
 	// The console is served from the same origin as the API, but Home
 	// Assistant and other local clients connect cross-origin. This server is
 	// meant for a trusted LAN and write operations are gated on the API key,
@@ -148,6 +162,21 @@ const (
 	topicHolds = "holds"
 )
 
+// topicOrder is the order topics go out in. Meters lead because they are the
+// only ones where a few milliseconds show.
+var topicOrder = []string{
+	topicMeters, topicHolds, topicStatus, topicChannels, topicSends, topicControls, topicADI,
+}
+
+// Keyed topics are too big to send whole on every change. On a UFX+ the
+// control mirror is 3.5 MB of JSON, and sending it for each step of a fader
+// drag cost 68 MB/s and 18 ms of parsing a frame, with meters queued behind.
+var keyedTopics = map[string]bool{topicControls: true, topicSends: true}
+
+// wholeInterval is how often a client that did not ask for patches is sent a
+// keyed topic. It gets everything, just not twenty times a second.
+const wholeInterval = 2 * time.Second
+
 func NewHub(interval time.Duration) *Hub {
 	if interval <= 0 {
 		interval = 50 * time.Millisecond
@@ -155,6 +184,7 @@ func NewHub(interval time.Duration) *Hub {
 	return &Hub{
 		clients:  map[*hubClient]struct{}{},
 		dirty:    map[string]struct{}{},
+		changed:  map[string]map[string]struct{}{},
 		interval: interval,
 		stopCh:   make(chan struct{}),
 	}
@@ -192,6 +222,18 @@ func (h *Hub) Invalidate(topic string) {
 	h.mu.Unlock()
 }
 
+// InvalidateKey marks one entry of a keyed topic as changed.
+func (h *Hub) InvalidateKey(topic, key string) {
+	h.mu.Lock()
+	if len(h.clients) > 0 {
+		if h.changed[topic] == nil {
+			h.changed[topic] = map[string]struct{}{}
+		}
+		h.changed[topic][key] = struct{}{}
+	}
+	h.mu.Unlock()
+}
+
 func (h *Hub) Clients() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -215,26 +257,62 @@ func (h *Hub) flushLoop() {
 		case <-h.stopCh:
 			return
 		case <-ticker.C:
-			h.mu.Lock()
-			if len(h.clients) == 0 || len(h.dirty) == 0 {
-				// Nothing to do; drop any state queued while idle.
-				if len(h.clients) == 0 {
-					h.dirty = map[string]struct{}{}
+			h.flush(time.Now())
+		}
+	}
+}
+
+// flush sends every client what it is owed. Only this goroutine enqueues, so
+// a patch can never overtake the full snapshot it applies to.
+func (h *Hub) flush(now time.Time) {
+	h.mu.Lock()
+	dirty, changed := h.dirty, h.changed
+	h.dirty = map[string]struct{}{}
+	h.changed = map[string]map[string]struct{}{}
+	clients := make([]*hubClient, 0, len(h.clients))
+	for c := range h.clients {
+		clients = append(clients, c)
+	}
+	h.mu.Unlock()
+
+	for _, topic := range topicOrder {
+		_, all := dirty[topic]
+		keys := changed[topic]
+		var whole, patch []*hubClient
+
+		h.mu.Lock()
+		for _, c := range clients {
+			_, stale := c.stale[topic]
+			switch {
+			case stale && keyedTopics[topic] && !c.delta && now.Sub(c.wholeAt[topic]) < wholeInterval:
+				// Still owed, and stays marked until its turn.
+			case stale || all:
+				whole = append(whole, c)
+			case len(keys) == 0:
+			case c.delta:
+				patch = append(patch, c)
+			case now.Sub(c.wholeAt[topic]) >= wholeInterval:
+				whole = append(whole, c)
+			default:
+				c.stale[topic] = struct{}{}
+			}
+		}
+		h.mu.Unlock()
+
+		if len(whole) > 0 {
+			if payload, ok := h.snapshot(topic); ok {
+				h.send(whole, topic, topic, payload, now)
+			} else {
+				h.mu.Lock()
+				for _, c := range whole {
+					delete(c.stale, topic)
 				}
 				h.mu.Unlock()
-				continue
 			}
-			topics := make([]string, 0, len(h.dirty))
-			for topic := range h.dirty {
-				topics = append(topics, topic)
-			}
-			h.dirty = map[string]struct{}{}
-			h.mu.Unlock()
-
-			for _, topic := range topics {
-				if payload, ok := h.snapshot(topic); ok {
-					h.broadcast(topic, payload)
-				}
+		}
+		if len(patch) > 0 {
+			if payload, ok := h.patch(topic, keys); ok {
+				h.send(patch, topic, topic+"_patch", payload, now)
 			}
 		}
 	}
@@ -296,25 +374,49 @@ func (h *Hub) snapshot(topic string) (interface{}, bool) {
 	}
 }
 
-func (h *Hub) broadcast(topic string, payload interface{}) {
-	data, err := json.Marshal(hubMessage{Type: topic, Data: payload, TS: time.Now().UnixMilli(), AV: AssetVersion()})
+// patch is the changed entries of a keyed topic, in the same shape as the
+// whole topic.
+func (h *Hub) patch(topic string, keys map[string]struct{}) (interface{}, bool) {
+	if totalMix == nil {
+		return nil, false
+	}
+	switch topic {
+	case topicControls:
+		return totalMix.controlsFor(keys), true
+	case topicSends:
+		return totalMix.sendsFor(keys), true
+	default:
+		return nil, false
+	}
+}
+
+func (h *Hub) send(clients []*hubClient, topic, kind string, payload interface{}, now time.Time) {
+	data, err := json.Marshal(hubMessage{Type: kind, Data: payload, TS: now.UnixMilli(), AV: AssetVersion()})
 	if err != nil {
-		klog.ErrorS(err, "failed to encode websocket payload", "topic", topic)
+		klog.ErrorS(err, "failed to encode websocket payload", "topic", kind)
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for client := range h.clients {
+	for _, client := range clients {
+		if _, open := h.clients[client]; !open {
+			continue // left since the list was taken, and its channel is closed
+		}
 		select {
 		case client.sendCh <- data:
 			h.sent++
 			client.sent++
+			if kind == topic {
+				delete(client.stale, topic)
+				client.wholeAt[topic] = now
+			}
 		default:
 			// A client that cannot keep up loses this frame rather than
-			// stalling the mixer; meters are sent again on the next tick.
+			// stalling the mixer, and is owed the whole topic instead.
 			h.dropped++
 			client.dropped++
-			klog.V(4).Infof("dropping %s frame for a slow websocket client", topic)
+			client.stale[topic] = struct{}{}
+			klog.V(4).Infof("dropping %s frame for a slow websocket client", kind)
 		}
 	}
 }
@@ -334,46 +436,37 @@ func (h *Hub) remove(client *hubClient) {
 	h.mu.Unlock()
 }
 
-// ServeWS upgrades the connection and immediately sends a full snapshot so a
-// freshly loaded page renders without waiting for the next device change.
+// newHubClient owes its client every topic, so the next tick sends a freshly
+// loaded page the full state without waiting for a device to change.
+//
+// Controls has to be among them. It was once left out for its size, and every
+// panel built on the mirror stayed blank on a desk nobody was touching, which
+// reads exactly like "this desk has no such control".
+func newHubClient(h *Hub, conn *websocket.Conn) *hubClient {
+	c := &hubClient{
+		conn: conn, sendCh: make(chan []byte, 16), hub: h, since: time.Now(),
+		stale: map[string]struct{}{}, wholeAt: map[string]time.Time{},
+	}
+	for _, topic := range topicOrder {
+		c.stale[topic] = struct{}{}
+	}
+	return c
+}
+
+// ServeWS upgrades the connection and hands it to the hub.
 func ServeWS(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	conn, err := hubUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		klog.V(2).ErrorS(err, "websocket upgrade failed")
 		return
 	}
-	client := &hubClient{
-		conn: conn, sendCh: make(chan []byte, 16), hub: hub,
-		agent: r.UserAgent(), addr: r.RemoteAddr, since: time.Now(),
-	}
+	client := newHubClient(hub, conn)
+	client.delta = r.URL.Query().Get("delta") == "1"
+	client.agent, client.addr = r.UserAgent(), r.RemoteAddr
 	hub.add(client)
 	klog.V(2).Infof("websocket client connected (%d total)", hub.Clients())
 
 	go client.writeLoop()
-	/* Controls belongs in the opening snapshot.
-	 *
-	 * It was left out, and the only thing that sends it is an inbound
-	 * control message - so a page that connected after the enable dump saw
-	 * an empty mirror until something on the desk moved. On a desk nobody
-	 * is touching that is forever. Everything built on the mirror was
-	 * therefore blank through no fault of its own: the per-channel EQ and
-	 * dynamics panels, the 48V and phase switches, the control room bar.
-	 * They were all looking up addresses in a map the page had never been
-	 * given, which reads exactly like "this desk has no such control".
-	 *
-	 * It is 19,446 addresses on this rig, about 2 MB, which is why leaving
-	 * it out looked reasonable. But it is sent once per connection, and
-	 * the alternative is every feature that depends on it being dead. */
-	for _, topic := range []string{topicStatus, topicChannels, topicSends, topicControls, topicADI, topicMeters, topicHolds} {
-		if payload, ok := hub.snapshot(topic); ok {
-			if data, err := json.Marshal(hubMessage{Type: topic, Data: payload, TS: time.Now().UnixMilli(), AV: AssetVersion()}); err == nil {
-				select {
-				case client.sendCh <- data:
-				default:
-				}
-			}
-		}
-	}
 	client.readLoop()
 }
 
@@ -415,6 +508,9 @@ func (c *hubClient) writeLoop() {
 				_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
+			// The opening mirror shrinks a great deal. A meter frame is a few
+			// hundred bytes and would only gain latency.
+			c.conn.EnableWriteCompression(len(data) > 16<<10)
 			if err := c.conn.WriteMessage(websocket.TextMessage, data); err != nil {
 				return
 			}

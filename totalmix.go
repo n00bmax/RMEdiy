@@ -1069,7 +1069,7 @@ func (s *TotalMixService) rememberControl(address string, args []interface{}, ma
 		Args: args, Updated: time.Now(), Matched: matched,
 	}
 	s.mu.Unlock()
-	hub.Invalidate(topicControls)
+	hub.InvalidateKey(topicControls, address)
 }
 
 // Controls returns the mirrored address space, optionally filtered by prefix.
@@ -1087,6 +1087,31 @@ func (s *TotalMixService) Controls(prefix string) []TotalMixControl {
 		out = append(out, *control)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Address < out[j].Address })
+	return out
+}
+
+// controlsFor and sendsFor return just the named entries, for websocket patches.
+func (s *TotalMixService) controlsFor(addresses map[string]struct{}) []TotalMixControl {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]TotalMixControl, 0, len(addresses))
+	for address := range addresses {
+		if control, ok := s.controls[address]; ok {
+			out = append(out, *control)
+		}
+	}
+	return out
+}
+
+func (s *TotalMixService) sendsFor(keys map[string]struct{}) []TotalMixSend {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]TotalMixSend, 0, len(keys))
+	for key := range keys {
+		if send, ok := s.sends[key]; ok {
+			out = append(out, *send)
+		}
+	}
 	return out
 }
 
@@ -1441,7 +1466,7 @@ func (s *TotalMixService) applyMixSend(address string, value float32) (string, b
 			})
 		}
 	}
-	hub.Invalidate(topicSends)
+	hub.InvalidateKey(topicSends, key)
 	MarkStateDirty()
 	return fmt.Sprintf("send %s %s", key, control), true
 }

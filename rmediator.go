@@ -449,6 +449,63 @@ func APITotalMixSetControl(w http.ResponseWriter, r *http.Request, _ httprouter.
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "address": req.Address, "value": req.Value})
 }
 
+// APITotalMixSetControls writes many mirrored addresses in one request.
+//
+// A submix copy is 160 writes and a stored scene is thousands, and one HTTP
+// round trip each makes both slow enough to watch. The writes go out in the
+// order given, because order matters where one address gates another, and the
+// first failure stops the run and is reported with how many had already been
+// applied - a half-copied submix the caller does not know about is worse than
+// a refused one.
+//
+// Bounded twice: maxBulkBody before decoding, because a count checked after
+// the decode has already paid for the allocation, and maxBulkWrites after it.
+const (
+	maxBulkWrites = 8192
+	maxBulkBody   = 2 << 20
+)
+
+func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := totalMixFor(r)
+	if !requireAPIKey(w, r) {
+		return
+	}
+	if device == nil || !device.Enabled() {
+		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		return
+	}
+	var req struct {
+		Writes []struct {
+			Address string      `json:"address"`
+			Value   interface{} `json:"value"`
+		} `json:"writes"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBulkBody)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	if len(req.Writes) == 0 {
+		writeAPIError(w, http.StatusBadRequest, "no writes given")
+		return
+	}
+	if len(req.Writes) > maxBulkWrites {
+		writeAPIError(w, http.StatusBadRequest,
+			fmt.Sprintf("too many writes: %d, the limit is %d", len(req.Writes), maxBulkWrites))
+		return
+	}
+	for i, one := range req.Writes {
+		if err := device.SetControl(one.Address, one.Value); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]interface{}{
+				"ok": false, "applied": i, "address": one.Address,
+				"error": fmt.Sprintf("stopped after %d of %d, at %s: %v", i, len(req.Writes), one.Address, err),
+			})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": len(req.Writes)})
+}
+
 // APIADIModel serves the parameter metadata the console needs to render real
 // controls: display scale, units, steps, option lists and EQ band grouping.
 func APIADIModel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
@@ -913,6 +970,7 @@ func initRmediator() {
 	router.GET("/api/totalmix/sends", readGate(APITotalMixSends))
 	router.GET("/api/totalmix/controls", readGate(APITotalMixControls))
 	router.POST("/api/totalmix/control", APITotalMixSetControl)
+	router.POST("/api/totalmix/controls", APITotalMixSetControls)
 	router.POST("/api/totalmix/metersource", APITotalMixSetMeterSource)
 	router.GET("/api/adi/model", readGate(APIADIModel))
 	router.GET("/api/adi/metercolor", readGate(APIMeterColor))

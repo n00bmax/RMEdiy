@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -152,7 +153,16 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request, name string) {
 	// A hashed request can be cached hard, because the URL changes with the
 	// content. Everything else must revalidate; the ETag keeps that to a 304.
 	sum := sha256.Sum256(data)
-	etag := `"` + hex.EncodeToString(sum[:])[:16] + `"`
+	tag := hex.EncodeToString(sum[:])[:16]
+	if !strings.HasSuffix(name, ".png") {
+		w.Header().Set("Vary", "Accept-Encoding")
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			data = gzipped(tag, data)
+			tag += "-gz"
+			w.Header().Set("Content-Encoding", "gzip")
+		}
+	}
+	etag := `"` + tag + `"`
 	w.Header().Set("ETag", etag)
 	if !isHTML && r.URL.Query().Get("v") != "" {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -165,4 +175,20 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request, name string) {
 		return
 	}
 	_, _ = w.Write(data)
+}
+
+// gzipped compresses an asset once per build and keeps the result. The console
+// is about 800 KB of text, which matters on a phone and not at all on loopback.
+var gzipCache sync.Map
+
+func gzipped(key string, data []byte) []byte {
+	if hit, ok := gzipCache.Load(key); ok {
+		return hit.([]byte)
+	}
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	_, _ = zw.Write(data)
+	_ = zw.Close()
+	gzipCache.Store(key, buf.Bytes())
+	return buf.Bytes()
 }

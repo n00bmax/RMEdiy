@@ -197,6 +197,7 @@ func TestMutatingHandlersRefuseAnonymousRequests(t *testing.T) {
 		{"meter colour sync", http.MethodPost, "/api/adi/metercolor/sync", nil, APIMeterColorSync},
 		{"totalmix osc", http.MethodPost, "/api/totalmix/osc", nil, APITotalMixOSC},
 		{"totalmix control", http.MethodPost, "/api/totalmix/control", nil, APITotalMixSetControl},
+		{"totalmix controls", http.MethodPost, "/api/totalmix/controls", nil, APITotalMixSetControls},
 		{"totalmix master", http.MethodPost, "/api/totalmix/master/level", nil, APITotalMixMasterLevel},
 		{"madi scan", http.MethodPost, "/api/midi/madi/scan", nil, APIMADIScan},
 		{"config save", http.MethodPut, "/api/config", nil, APIConfig},
