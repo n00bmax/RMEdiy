@@ -94,16 +94,16 @@ const SHOTS = [
   { file: "console-channel.png", view: "mixer", opts: {}, w: 1600, h: 1100,
     action: `(() => {
       const s = [...document.querySelectorAll('.strip[data-bus="output"]')]
-        .find((x) => x.querySelector(".strip-edit"));
-      if (!s) return "no output strip";
-      s.querySelector(".strip-edit").click();
+        .find((x) => x.querySelector('[data-edit="eq"]'));
+      if (!s) throw new Error("no output strip with an EQ chip");
+      s.querySelector('[data-edit="eq"]').click();
       return s.querySelector(".strip-name")?.textContent ?? "opened";
     })()` },
   { file: "console-device.png", view: "device", opts: {}, w: 1600, h: 1100,
     action: `(() => {
       const d = [...document.querySelectorAll("#device-rail [data-device]")]
         .find((x) => /ufx|fireface|totalmix/i.test(x.textContent));
-      if (!d) return "no totalmix device in the rail";
+      if (!d) throw new Error("no totalmix device in the rail");
       d.click();
       return d.textContent.trim().slice(0, 40);
     })()` },
