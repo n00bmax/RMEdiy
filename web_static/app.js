@@ -2696,7 +2696,7 @@ function chanEQBlock(ch, prefix) {
   if (!bands.length) return "";
   return chanBlock("EQ", [],
     `<canvas class="chan-curve" data-eq="eq" data-prefix="${esc(prefix)}"></canvas>`
-    + eqRows(bands), "eq");
+    + eqRows(bands), "eq", `${prefix}/eq/enable`);
 }
 
 function chanRoomEQBlock(ch, prefix) {
@@ -2705,7 +2705,7 @@ function chanRoomEQBlock(ch, prefix) {
   if (!bands.length) return "";
   return chanBlock("Room EQ", [],
     `<canvas class="chan-curve" data-eq="roomeq" data-prefix="${esc(prefix)}"></canvas>`
-    + eqRows(bands), "eq");
+    + eqRows(bands), "eq", `${prefix}/roomeq/enable`);
 }
 
 /* The editor's three pages, as TotalMix divides them: the gear, EQ and D
@@ -2777,7 +2777,7 @@ function chanBlocks(ch) {
           cap: "attack", unit: "ms" },
         { addr: `${p}/dynamics/release`, min: 1, max: 999, step: 1,
           cap: "release", unit: "ms" },
-      ]), "dyn"),
+      ]), "dyn", `${p}/dynamics/enable`),
     chanBlock("Auto level", [],
       ctlKnobRow([
         { addr: `${p}/autolevel/maxgain`, min: 0, max: 18, step: 0.1,
@@ -2786,7 +2786,7 @@ function chanBlocks(ch) {
           cap: "headroom", unit: "dB" },
         { addr: `${p}/autolevel/risetime`, min: 0.1, max: 9.9, step: 0.1,
           cap: "rise", unit: "s" },
-      ]), "dyn"),
+      ]), "dyn", `${p}/autolevel/enable`),
     chanRoomEQBlock(ch, p),
   ].filter(Boolean);
 }
