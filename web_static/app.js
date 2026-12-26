@@ -4001,9 +4001,14 @@ const FX_RACK = [
   },
 ];
 
-function renderFXRack() {
-  const host = $("#mix-rack");
-  if (!host) return;
+/* The FX rack lives in the rail, not in a pane of its own.
+ *
+ * Two asides side by side put the desk's controls in two columns with
+ * a tall empty gutter under both, and nothing said which column held
+ * what. TotalMix has one right-hand pane and a hide/show for the FX
+ * section inside it, which is the same answer: one column, and the
+ * part you are not using folds away. */
+function fxRackMarkup() {
   const cards = FX_RACK.filter((fx) => ctlHas(fx.enable)).map((fx) => {
     const knobs = fx.knobs.filter((k) => ctlHas(k.addr))
       .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
@@ -4017,10 +4022,12 @@ function renderFXRack() {
         <h4>${esc(fx.title)}</h4></header>
       ${selects}<div class="fx-knobs">${knobs}</div></section>`;
   }).join("");
-  host.innerHTML = cards;
-  host.hidden = !cards;
-  wireControlHost(host, renderFXRack);
+  return cards ? railBlock("FX", cards, "fx") : "";
 }
+
+/* Kept as a name because buildStrips and the controls frame both ask
+ * for it; the rail is what actually renders now. */
+function renderFXRack() { renderMixRail(); }
 
 /* The control rail: device, global switches, snapshots, groups and the
  * control room. All of it is addresses we already mirror and none of it
@@ -4028,8 +4035,8 @@ function renderFXRack() {
 function renderMixRail() {
   const host = $("#mix-rail");
   if (!host) return;
-  const blocks = [railGlobals(), railSnapshots(), railGroups(), railControlRoom()]
-    .filter(Boolean).join("");
+  const blocks = [railGlobals(), fxRackMarkup(), railSnapshots(), railGroups(),
+    railControlRoom()].filter(Boolean).join("");
   host.innerHTML = blocks;
   host.hidden = !blocks;
   wireControlHost(host, renderMixRail);
@@ -4112,8 +4119,7 @@ function groupFallbackHex(n) {
  * the drag - the same fault the strips were fixed for. A control the
  * user is holding is skipped for the same reason. */
 function updateRackAndRail() {
-  for (const host of [document.getElementById("mix-rack"),
-    document.getElementById("mix-rail")]) {
+  for (const host of [document.getElementById("mix-rail")]) {
     if (!host || host.hidden) continue;
     host.querySelectorAll("[data-ctl][data-ctl-kind='toggle']").forEach((el) => {
       /* A group slot's lit state is not its address - see railGroups -
@@ -4361,6 +4367,7 @@ function buildStrips() {
       peaks: $$(".meter-peak", root),
       mute: $('button[data-control="mute"]', root),
       solo: $('button[data-control="solo"]', root),
+      cue: $('button[data-control="cue"]', root),
       pan: $(".strip-pan input", root),
       panKnob: $(".strip-pan", root),
       panLabel: $(".strip-pan span", root),
@@ -5160,7 +5167,20 @@ function updateStripValues() {
       nodes.mute.classList.toggle("is-on", ch.mute);
       nodes.root.classList.toggle("is-muted", ch.mute);
     }
-    if (!state.pending.has(`${key}:solo`)) nodes.solo.classList.toggle("is-on", ch.solo);
+    /* An output has no solo button - it has CUE, which is exclusive and
+     * lives in one control-room address rather than per channel. The
+     * node is therefore null on every output strip, and the
+     * unguarded read threw "Cannot read properties of null (reading
+     * 'classList')" out of updateStripValues - which runs from the
+     * group-mute path, so the symptom was the rail's mute buttons
+     * having stopped working. */
+    if (nodes.solo && !state.pending.has(`${key}:solo`)) {
+      nodes.solo.classList.toggle("is-on", ch.solo);
+    }
+    if (nodes.cue) {
+      nodes.cue.classList.toggle("is-on",
+        ctlValue("/controlroom/cuechan") === ch.index);
+    }
     // A mono output has no knob at all, so every read of it is guarded.
     if (nodes.pan && document.activeElement !== nodes.pan && !busy) {
       nodes.pan.value = pan;
@@ -5192,6 +5212,24 @@ function paintStripMeters(now) {
     });
     let clipped = false;
     nodes.fills.forEach((fill, i) => {
+      /* The loopback overlay first, because it must survive the early
+       * return below.
+       *
+       * A loopback-fed input usually has nothing of its own - that is
+       * rather the point of loopback - so its own level is undefined,
+       * the lane returned before the mirror was ever drawn, and the
+       * strip showed the amber outline with no bar inside it. Keyed on
+       * the output so it never shares a ballistic with whatever the
+       * socket itself is carrying. */
+      if (nodes.loops && nodes.loops[i]) {
+        const chan = state.channelsByKey?.get(key);
+        const outKey = chan ? `out/${chan.index}` : null;
+        const lv = outKey ? meterValues(outKey, "digital") : [];
+        const lraw = lv.length ? Math.max(...lv) : undefined;
+        if (lraw === undefined) setMask(nodes.loops[i], 1);
+        else setMask(nodes.loops[i],
+          1 - meterPercent(ballistic(`loop:${outKey}`, lraw, now), floor) / 100);
+      }
       const raw = values[i];
       if (raw === undefined) { setMask(fill, 1); setPeak(nodes.peaks[i], null); return; }
       const db = ballistic(`strip:${key}:${i}`, raw, now);
@@ -5216,18 +5254,6 @@ function paintStripMeters(now) {
        * violet column from the top of the lane down to the peak. On
        * screen that reads as the bar being drawn upside down, which is
        * nothing like the actual fault. */
-      /* The loopback overlay: the matching output's level drawn in this
-         input's lane. Keyed on the output, so it never shares a
-         ballistic with the input's own signal. */
-      if (nodes.loops && nodes.loops[i]) {
-        const chan = state.channelsByKey?.get(key);
-        const outKey = chan ? `out/${chan.index}` : null;
-        const lv = outKey ? meterValues(outKey, "digital") : [];
-        const lraw = lv.length ? Math.max(...lv) : undefined;
-        if (lraw === undefined) setMask(nodes.loops[i], 1);
-        else setMask(nodes.loops[i],
-          1 - meterPercent(ballistic(`loop:${outKey}`, lraw, now), floor) / 100);
-      }
       if (nodes.peaks[i] && nodes.peaks[i]._hc !== holdTone) {
         nodes.peaks[i]._hc = holdTone;
         nodes.peaks[i].style.borderBottomColor = holdTone || "";

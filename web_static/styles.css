@@ -664,6 +664,7 @@ input[type="range"]::-moz-range-thumb {
 .rail-block[data-hue="snap"] { --block-hue: var(--warn); }
 .rail-block[data-hue="group"] { --block-hue: var(--neon); }
 .rail-block[data-hue="cr"] { --block-hue: var(--neon-2); }
+.rail-block[data-hue="fx"] { --block-hue: var(--meter-high); }
 .rail-fold {
   border: 0; background: none; color: var(--dim);
   cursor: pointer; font-size: 11px; line-height: 1; padding: 0 2px;
@@ -734,6 +735,27 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .strip-switches button[data-control="cue"] { font-size: 7px; letter-spacing: 0; }
 .strip-switches button[data-control="cue"].is-on {
   background: var(--neon-2); color: var(--void); border-color: var(--neon-2);
+}
+
+/* The loopback mirror lane.
+   An output with loopback on feeds the matching hardware input, so
+   that input's meter carries the output's level - as a narrow overlay
+   down the right of the bar, never as the bar itself, because the
+   socket's own feed may be live at the same time and the two have to
+   stay tellable apart. */
+.meter-loop {
+  position: absolute; top: 0; bottom: 0; right: 0; width: 40%;
+  background: var(--warn);
+  border-left: 1px solid var(--void);
+  pointer-events: none;
+}
+.meter-loop .meter-mask {
+  position: absolute; inset: 0; transform-origin: top;
+  background: var(--meter-track);
+}
+/* The strip says so once, rather than every lane carrying a legend. */
+.strip-meter[data-loopin="1"] {
+  box-shadow: 0 0 0 1px var(--warn) inset;
 }
 
 .gcolours { display: flex; gap: 3px; align-items: center; margin-top: 5px; }
