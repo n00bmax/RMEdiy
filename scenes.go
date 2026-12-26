@@ -268,16 +268,25 @@ func APISceneRecall(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 	if device == nil {
 		return
 	}
-	recallMu.Lock()
-	defer recallMu.Unlock()
-	scene, ok, err := findScene(device.cfg.ID, p.ByName("id"))
+	applied, code, err := device.recallScene(p.ByName("id"))
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		writeJSON(w, code, map[string]interface{}{"applied": applied, "error": err.Error()})
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": applied})
+}
+
+// recallScene writes a scene to the desk and says how many values it changed.
+// On an error the code is the HTTP status that fits it.
+func (device *TotalMixService) recallScene(id string) (int, int, error) {
+	recallMu.Lock()
+	defer recallMu.Unlock()
+	scene, ok, err := findScene(device.cfg.ID, id)
+	if err != nil {
+		return 0, http.StatusInternalServerError, err
+	}
 	if !ok {
-		writeAPIError(w, http.StatusNotFound, "no such scene")
-		return
+		return 0, http.StatusNotFound, fmt.Errorf("no such scene")
 	}
 	writes := device.sceneWrites(scene)
 	if len(writes) > 0 {
@@ -286,24 +295,19 @@ func APISceneRecall(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 			Parts: scene.Parts, Saved: time.Now(), Values: device.captureScene(scene.Parts),
 		}
 		if err := putScene(undo); err != nil {
-			writeAPIError(w, http.StatusInternalServerError, "nothing was changed, the undo could not be saved: "+err.Error())
-			return
+			return 0, http.StatusInternalServerError, fmt.Errorf("nothing was changed, the undo could not be saved: %w", err)
 		}
 	}
 	for i, one := range writes {
 		if err := device.SetControl(one.Address, one.Value); err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]interface{}{
-				"applied": i,
-				"error":   fmt.Sprintf("stopped after %d of %d, at %s: %v", i, len(writes), one.Address, err),
-			})
-			return
+			return i, http.StatusBadGateway, fmt.Errorf("stopped after %d of %d, at %s: %w", i, len(writes), one.Address, err)
 		}
 		// OSC over UDP has no flow control, so do not send it all at once.
 		if i%16 == 15 {
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": len(writes)})
+	return len(writes), http.StatusOK, nil
 }
 
 // APISceneDelete forgets a scene. It changes nothing on the desk.

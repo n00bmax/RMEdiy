@@ -398,8 +398,8 @@ Running with `auth.mode: open` stays supported, and will not be taken away.
 | POST | `/api/totalmix/master/level` | main out level in dB |
 | POST | `/api/totalmix/mix/:bus/:source/:destination` | one submix send |
 | POST | `/api/totalmix/osc` | raw OSC |
-| GET | `/mcp/status`, `/mcp/unified/status` | MCP-compatible status |
-| POST | `/mcp/command`, `/mcp/totalmix/command` | MCP-compatible control |
+| POST | `/mcp` | [MCP server](./SETUP.md#mcp) for assistants such as Claude |
+| GET, POST | `/mcp/status`, `/mcp/command` and others | Older plain JSON endpoints, not MCP |
 
 Channel ids are stable: inputs from `0`, software playback from `500`, hardware
 outputs from `1000`, classic-mode submixes from `2000`.
@@ -419,8 +419,6 @@ See [SETUP.md](./SETUP.md) for worked examples.
   meter LEDs follow your lighting. Install it from the console in one click, or
   from its [standalone repo](https://github.com/n00bmax/rmediy-signalrgb),
   which `tools/export-signalrgb.sh` generates from this one.
-- [`mcp/`](./mcp/) — a small MCP-style proxy. The Go server already serves the
-  same endpoints, so this is an example rather than a requirement.
 
 [SETUP.md](./SETUP.md) is the full setup guide: TotalMix's OSC tab, the ADI-2,
 authentication, Home Assistant, and a troubleshooting section organised by

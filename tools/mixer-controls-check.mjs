@@ -22,7 +22,8 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["state", "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
+  ["rowStrips", "moveStrip", "nudgeStrip", "saveStripOrder", "buildStrips",
+    "state", "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
     "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
@@ -133,6 +134,32 @@ const send = (type, target) => rows.dispatchEvent({ type, target, stopPropagatio
 app.handleFrame({ type: "channels", data: frameOf() });
 const strip = (key) => app.stripNodes.get(key);
 if (!strip("in/0")) { console.error("  FAIL the strips were not built"); process.exit(1); }
+
+// --- 0. the user's order -------------------------------------------------
+{
+  const order = () => app.rowStrips("input").map((c) => c.key).join(" ");
+  const list = (n) => Array.from({ length: n }, (_, i) =>
+    ({ key: `in/${i}`, name: `x${i}`, type: "input", bus: "in", index: i }));
+  const fail = (what, got) => { console.error(`  FAIL ${what}: ${got}`); process.exit(1); };
+  const keep = app.state.channels;
+  app.state.bus = "none"; // the order alone, no strips
+  app.state.channels = list(4);
+  app.moveStrip("input", "in/3", "in/0", false);
+  if (order() !== "in/3 in/0 in/1 in/2") fail("moving the last strip first", order());
+  app.moveStrip("input", "in/3", "in/1", true);
+  if (order() !== "in/0 in/1 in/3 in/2") fail("moving it after another", order());
+  app.nudgeStrip(app.state.channels[3], 1);
+  if (order() !== "in/0 in/1 in/2 in/3") fail("one place right", order());
+  app.moveStrip("input", "in/3", "in/0", false);
+  app.state.channels = list(5);
+  if (order() !== "in/3 in/4 in/0 in/1 in/2") fail("a new channel follows its neighbour", order());
+  app.state.channels = list(3);
+  if (order() !== "in/0 in/1 in/2") fail("a channel that is gone", order());
+  app.saveStripOrder("input", []);
+  app.state.channels = keep;
+  app.state.bus = "all";
+  app.buildStrips();
+}
 
 // --- 1. a value is not a rebuild -----------------------------------------
 let before = rebuilds;

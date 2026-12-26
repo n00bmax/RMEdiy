@@ -929,6 +929,23 @@ func framePolicy(next http.Handler) http.Handler {
 	})
 }
 
+// sameSiteWrites refuses a change that another website's page asks for.
+// This machine is usually a trusted address, so without it any page open in
+// its browser could post to RMEdiy. Browsers set Sec-Fetch-Site themselves and
+// a page cannot alter it; other programs do not send it and are not affected.
+func sameSiteWrites(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writes := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
+		// The one GET that changes the device, kept for old clients.
+		writes = writes || strings.HasPrefix(r.URL.Path, "/metercolor/")
+		if writes && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			writeAPIError(w, http.StatusForbidden, "changes requested by another website are refused")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func initRmediator() {
 	cfg := currentConfig()
 	router := httprouter.New()
@@ -996,7 +1013,9 @@ func initRmediator() {
 	router.GET("/auth/login", AuthLogin)
 	router.GET("/auth/callback", AuthCallback)
 	router.POST("/auth/logout", AuthLogout)
-	// MCP endpoints
+	// MCP. The paths below it are older plain JSON endpoints, kept for clients
+	// that use them.
+	router.POST("/mcp", APIMCP)
 	router.GET("/mcp/status", readGate(MCPStatus))
 	router.POST("/mcp/command", MCPCommand)
 	router.GET("/mcp/unified/status", readGate(MCPUnifiedStatus))
@@ -1016,7 +1035,7 @@ func initRmediator() {
 		klog.Infof("console may be framed by: %s", strings.Join(cfg.Auth.FrameAncestors, " "))
 	}
 	go func() {
-		if err := http.ListenAndServe(addr, framePolicy(router)); err != nil {
+		if err := http.ListenAndServe(addr, framePolicy(sameSiteWrites(router))); err != nil {
 			klog.ErrorS(err, "RMEdiator HTTP server exited")
 		}
 	}()

@@ -35,7 +35,17 @@ func initHeadlessLogging() {
 	_ = flags.Set("stderrthreshold", "0")
 }
 
+// mcpBridge is "rmediy mcp [url]": no hardware, just a pipe to a running one.
+func mcpBridge() bool { return len(os.Args) > 1 && os.Args[1] == "mcp" }
+
 func main() {
+	if mcpBridge() {
+		if err := runMCPBridge(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	flag.Parse()
 	if *headless {
 		initHeadlessLogging()
@@ -116,6 +126,9 @@ func restoreLogging() {
 }
 
 func init() {
+	if mcpBridge() {
+		return // a second RMEdiy must not open the ports of the first
+	}
 	if err := getConfig(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

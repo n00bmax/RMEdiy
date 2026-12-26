@@ -2,7 +2,7 @@
 
 RMEdiy controls RME ADI-2 devices over MIDI SysEx and any TotalMix FX device over
 OSC. One RMEdiator HTTP server serves the web console, the REST API, the live
-websocket and the MCP-compatible endpoints.
+websocket and the MCP server.
 
 ## Install it (the short way)
 
@@ -593,7 +593,7 @@ Global OSC:
 | Loopback | `/output/{n}/loopback` | 0 or 1 |
 | Cue | `/controlroom/cuechan` | output index, −1 for none |
 | Submix send | `/mix/{in\|pb}/{source}/{destination}/fader` | dB |
-| Main out | `/controlroom/mainout/fader` | dB |
+| Main out | `/controlroom/mainout` | number of the output, from 0. Its level is `/output/{n}/volume` |
 | Meters | `/level/{in\|pb\|out}/{n}` | dBFS, inbound only |
 | Meter source | `/set/level/{peak\|rms}` | 1 |
 | Group switch | `/{mute\|solo\|fader}group/{1..4}` | 0 or 1 |
@@ -1247,7 +1247,7 @@ curl -X POST http://localhost:3333/api/totalmix/mix/in/0/2 \
 
 curl -X POST http://localhost:3333/api/totalmix/osc \
   -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
-  -d '{"address":"/controlroom/mainout/fader","args":[-3.0]}'
+  -d '{"address":"/controlroom/dim","args":[1.0]}'
 ```
 
 Raw OSC JSON numbers are sent as floats. For integers, use a typed argument:
@@ -1324,18 +1324,55 @@ recall cannot change them. A recall first stores what it is about to replace as
 
 ## MCP
 
+RMEdiy is an MCP server, so an assistant such as Claude can be told "mute group
+1", "turn the phones down 3 dB" or "what is muted?".
+
+Claude Code connects to it directly:
+
 ```bash
-curl http://localhost:3333/mcp/status
-curl http://localhost:3333/mcp/unified/status
-
-curl -X POST http://localhost:3333/mcp/command \
-  -H "Content-Type: application/json" \
-  -d '{"channel":9,"param":12,"value":-100}'
-
-curl -X POST http://localhost:3333/mcp/totalmix/command \
-  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" \
-  -d '{"address":"/controlroom/mainout/fader","args":[-3.0]}'
+claude mcp add --transport http rmediy http://127.0.0.1:3333/mcp
 ```
+
+From another machine, use this one's address and add
+`--header "X-RMEdiy-Key: change-me"`. A program that can only start a command,
+such as Claude Desktop, runs RMEdiy itself as the connection. That does not
+open any device; it passes messages to the RMEdiy that is already running:
+
+```json
+{
+  "mcpServers": {
+    "rmediy": {
+      "command": "C:\\path\\to\\rmediy.exe",
+      "args": ["mcp", "http://127.0.0.1:3333/mcp"],
+      "env": { "RMEDIY_KEY": "change-me" }
+    }
+  }
+}
+```
+
+The key can be left out on a machine in `auth.trusted_networks`. Do not use an
+address behind a login page: an MCP client cannot sign in to one.
+
+The tools depend on what is connected and what it reports:
+
+| Tool | Does | Offered when |
+| --- | --- | --- |
+| `get_status` | what is connected, main volume, what is muted or on | always |
+| `list_channels`, `list_sends` | names, levels, groups, signal, routing | TotalMix |
+| `set_level`, `set_pan`, `set_mute`, `set_solo` | one channel by name; an input or playback per output | TotalMix |
+| `set_group` | mute, solo and fader groups 1 to 4 | the groups TotalMix reports |
+| `set_switch` | dim, mono, speaker B, talkback, external in, mute FX, reverb, echo | the switches TotalMix reports |
+| `load_snapshot`, `scenes` | TotalMix's snapshots, RMEdiy's scenes | snapshots if reported |
+| `find_controls`, `set_control` | any other mixer setting, such as EQ, delay or gain | TotalMix |
+| `adi_settings`, `set_adi` | every setting of the connected ADI-2 model, with its own choices and ranges | ADI-2 |
+
+It asks before raising a level by more than 6 dB or above 0 dB, raising a
+preamp, switching 48 V on, or loading a snapshot or scene. The first call only
+says what would happen, and the assistant has to repeat it with `confirm`. That
+is a guard against mistakes, not a lock: an assistant could confirm by itself,
+so leave your client's own approval of tool calls on.
+
+It cannot put channels into groups or store a snapshot.
 
 ## Home Assistant
 

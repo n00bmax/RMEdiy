@@ -566,6 +566,11 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		source = "peak"
 	}
 	s.mu.RUnlock()
+	if id, ok := s.mainOutID(); ok {
+		if ch, err := s.channel(id); err == nil {
+			master = ch.Level
+		}
+	}
 	status := map[string]interface{}{
 		"enabled":          s.cfg.Enabled,
 		"name":             s.cfg.Name,
@@ -706,19 +711,47 @@ func (s *TotalMixService) SetMasterLevel(db float32) error {
 		return fmt.Errorf("totalmix is disabled")
 	}
 	db = clampDB(db)
-	var err error
 	if s.cfg.Mode == TotalMixModeGlobal {
-		err = s.Send("/controlroom/mainout/fader", db)
-	} else {
-		err = s.Send("/1/mastervolume", totalMixDBToOSC(db))
+		id, ok := s.mainOutID()
+		if !ok {
+			return fmt.Errorf("no output is assigned as Main Out in TotalMix's control room")
+		}
+		return s.SetChannelLevel(id, db)
 	}
-	if err != nil {
+	if err := s.Send("/1/mastervolume", totalMixDBToOSC(db)); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	s.master = db
 	s.mu.Unlock()
 	return nil
+}
+
+// mainOutID is the channel assigned as Main Out. In Global OSC the control
+// room has no fader of its own: /controlroom/mainout is the number of an
+// output, and the level is that output's volume.
+func (s *TotalMixService) mainOutID() (int, bool) {
+	index, ok := s.controlValue("/controlroom/mainout")
+	if !ok || index < 0 {
+		return 0, false
+	}
+	for _, ch := range s.Channels() {
+		if ch.Type == "output" && ch.Index == int(index) {
+			return ch.ID, true
+		}
+	}
+	return 0, false
+}
+
+// controlValue is one mirrored value as a number.
+func (s *TotalMixService) controlValue(address string) (float32, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	control, ok := s.controls[address]
+	if !ok {
+		return 0, false
+	}
+	return firstOSCFloat([]interface{}{control.Value})
 }
 
 // SetMixSend sets one submix send: how much of a source channel is routed to
@@ -1050,6 +1083,9 @@ func (s *TotalMixService) updateChannel(id int, apply func(*TotalMixChannel)) {
 	s.mu.Unlock()
 	if changed {
 		hub.Invalidate(topicChannels)
+		if before.Type == "output" {
+			hub.Invalidate(topicStatus) // it may be the main out
+		}
 		MarkStateDirty()
 	}
 }

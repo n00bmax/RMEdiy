@@ -17,7 +17,7 @@ what is needed. "Not reachable" means neither OSC nor MIDI offers it.
 | Channel numbers beside names | [39576](https://forum.rme-audio.de/viewtopic.php?id=39576) | Have |
 | A window that scales, and works remotely | [22319](https://forum.rme-audio.de/viewtopic.php?id=22319), [32553](https://forum.rme-audio.de/viewtopic.php?id=32553) | Have: the web console |
 | Screen reader access | [25205](https://forum.rme-audio.de/viewtopic.php?id=25205) | Have: controls are labelled and report their state |
-| Reorder channels | [37575](https://forum.rme-audio.de/viewtopic.php?id=37575), [43485](https://forum.rme-audio.de/viewtopic.php?id=43485) | Could add here. RME say it is planned |
+| Reorder channels | [37575](https://forum.rme-audio.de/viewtopic.php?id=37575), [43485](https://forum.rme-audio.de/viewtopic.php?id=43485) | Have: drag a strip by its name |
 | MIDI learn for any control | [16242](https://forum.rme-audio.de/viewtopic.php?id=16242), [19091](https://forum.rme-audio.de/viewtopic.php?id=19091), [22319](https://forum.rme-audio.de/viewtopic.php?id=22319), [38686](https://forum.rme-audio.de/viewtopic.php?id=38686) | Could add |
 | More than four groups | [22319](https://forum.rme-audio.de/viewtopic.php?id=22319), [35609](https://forum.rme-audio.de/viewtopic.php?id=35609) | Could add, as groups kept by RMEdiy |
 | More channel colours | [39576](https://forum.rme-audio.de/viewtopic.php?id=39576), [43485](https://forum.rme-audio.de/viewtopic.php?id=43485) | Could add in the console only |

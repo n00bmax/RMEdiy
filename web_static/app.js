@@ -38,6 +38,8 @@ const meterOpts = {
      from their row: "out/6" -> "wide" | "narrow". */
   narrowRows: [],
   stripWidths: {},
+  /* The user's own order per row, as channel keys. Empty is TotalMix's. */
+  stripOrder: { input: [], playback: [], output: [] },
   /* The four group colours, as hex. Empty means "use the theme token",
      which is what the defaults below resolve to at boot - so a user who
      never opens the picker gets the theme, and one who does gets their
@@ -978,6 +980,7 @@ function renderStatus() {
       + "survive the next restart."
     : "";
   hint.dataset.partial = partial ? "1" : "";
+  hint.hidden = tm.enabled && !partial; // the rows already show their counts
 }
 
 /* The device rail is the multi-device view, built from /api/devices so it
@@ -2305,17 +2308,28 @@ function ctlValue(address) {
 const ctlHas = (address) => ctlValue(address) !== null;
 const ctlOn = (address) => Number(ctlValue(address)) > 0;
 
-/* A channel index, named. TotalMix reports the control room's assignments as
- * bare numbers - mainout 6, phones1 8 - and -1 for unassigned. The numbers
- * are output indices, so the channel list already knows what they are
- * called, and "Main" reads better than "6". */
-function ctlChannelName(address) {
-  const raw = ctlValue(address);
-  if (raw === null) return "--";
-  const index = Number(raw);
-  if (!Number.isFinite(index) || index < 0) return "unassigned";
-  const channel = state.channelsByKey.get(`out/${index}`);
-  return channel ? channel.name : `Output ${index + 1}`;
+/* The control room's assignments. Each is a channel number, -1 for none.
+ * Talkback and external in take an input, the rest an output. */
+const ROOM_ASSIGN = [
+  ["/controlroom/mainout", "Main", "output"], ["/controlroom/mainoutb", "Main B", "output"],
+  ["/controlroom/phones1", "Phones 1", "output"], ["/controlroom/phones2", "Phones 2", "output"],
+  ["/controlroom/phones3", "Phones 3", "output"], ["/controlroom/phones4", "Phones 4", "output"],
+  ["/controlroom/cuechan", "Cue", "output"], ["/controlroom/talkchannel", "Talkback", "input"],
+  ["/controlroom/extinchannel", "Ext. in", "input"],
+];
+
+function ctlChannel([address, label, type]) {
+  if (!ctlHas(address)) return "";
+  const now = Math.round(Number(ctlValue(address)));
+  const list = stripLeaders(state.channels.filter((c) => c.type === type));
+  const options = [[-1, "None"], ...list.map((c) => [c.index, c.name])];
+  if (!options.some(([i]) => i === now)) options.push([now, `${type} ${now + 1}`]);
+  return `<label class="ctl-assign"><span>${esc(label)}</span>` +
+    `<select class="ctl-sel" data-ctl="${esc(address)}" data-ctl-kind="select"` +
+    `${state.canWrite ? "" : " disabled"}>` +
+    options.map(([i, name]) =>
+      `<option value="${i}"${i === now ? " selected" : ""}>${esc(name)}</option>`).join("") +
+    `</select></label>`;
 }
 
 function ctlToggle(address, label) {
@@ -2406,20 +2420,7 @@ function controlRoomBlocks() {
     ctlNumber("/controlroom/extingain", "External in gain", "dB", 1),
   ].join("")));
 
-  // Routing is shown but not editable. Sending the wrong index here moves
-  // somebody's monitoring to an output they cannot hear, from a web page,
-  // with no undo - worth a picker of its own rather than a bare number box.
-  blocks.push(devBlock("Monitoring routing", [
-    devField("Main out", ctlChannelName("/controlroom/mainout")),
-    devField("Main out B", ctlChannelName("/controlroom/mainoutb")),
-    devField("Phones 1", ctlChannelName("/controlroom/phones1")),
-    devField("Phones 2", ctlChannelName("/controlroom/phones2")),
-    devField("Phones 3", ctlChannelName("/controlroom/phones3")),
-    devField("Phones 4", ctlChannelName("/controlroom/phones4")),
-    devField("Cue", ctlChannelName("/controlroom/cuechan")),
-    devField("Talkback source", ctlChannelName("/controlroom/talkchannel")),
-    devField("External in", ctlChannelName("/controlroom/extinchannel")),
-  ].join("")));
+  blocks.push(devBlock("Monitoring routing", ROOM_ASSIGN.map(ctlChannel).join("")));
 
   const global = [
     ctlToggle("/globalmute", "Global mute"),
@@ -2857,6 +2858,8 @@ function chanPanelMarkup(ch) {
   return `<aside class="chan-panel" data-page="${editorPage}" data-key="${esc(ch.key)}">
     <header>
       <span class="chan-panel-title">${esc(ch.name)} &middot; ${esc(title)}</span>
+      <button class="chan-panel-close" data-chanmove="-1" title="Move left" aria-label="Move this strip left">&#9666;</button>
+      <button class="chan-panel-close" data-chanmove="1" title="Move right" aria-label="Move this strip right">&#9656;</button>
       <button class="chan-panel-close" data-chanclose="1" aria-label="Close">&times;</button>
     </header>
     <nav class="chan-panel-tabs">${tabs}</nav>
@@ -4173,8 +4176,9 @@ function renderMixRail() {
      hidden now, because the toolbar is always wanted even on a desk that
      publishes no FX, snapshots or groups. */
   const slot = $("#mix-rail-blocks") || host;
-  const blocks = [railGlobals(), fxRackMarkup(), railSnapshots(), railScenes(), railGroups(),
-    railControlRoom()].filter(Boolean).join("");
+  // What is reached for while mixing comes first; FX is the longest and last.
+  const blocks = [railGlobals(), railGroups(), railControlRoom(), railSnapshots(), railScenes(),
+    fxRackMarkup()].filter(Boolean).join("");
   slot.innerHTML = blocks;
   slot.hidden = !blocks;
   // The strips too: a group pressed here lights the M of its members.
@@ -4320,7 +4324,7 @@ function railBlock(title, body, hue) {
     + `<h4><button class="rail-fold" data-railfold="${id}"`
     + ` aria-expanded="${shut ? "false" : "true"}"`
     + ` title="${esc(shut ? `Show ${title}` : `Hide ${title}`)}">`
-    + `${shut ? "\u203a" : "\u2039"}</button>${esc(title)}</h4>`
+    + `<i aria-hidden="true">\u25be</i>${esc(title)}</button></h4>`
     + `<div class="rail-body">${body}</div></section>`;
 }
 
@@ -4334,8 +4338,8 @@ function toggleRailBlock(id) {
 
 function railGlobals() {
   const rows = [
-    ctlHas("/globalmute") && railSwitch("/globalmute", "M", "Global mute"),
-    ctlHas("/globalsolo") && railSwitch("/globalsolo", "S", "Global solo"),
+    ctlHas("/globalmute") && railSwitch("/globalmute", "MUTE", "Global mute"),
+    ctlHas("/globalsolo") && railSwitch("/globalsolo", "SOLO", "Global solo"),
     ctlHas("/controlroom/dim") && railSwitch("/controlroom/dim", "DIM", "Dim the main out"),
   ].filter(Boolean).join("");
   /* These three came with TotalMix FX 2.1, so they wait until this one has
@@ -4464,11 +4468,7 @@ function railGroups() {
   return railBlock("Groups", head + body + railGroupColours(), "group");
 }
 
-/* The control room, which is nineteen addresses and had one toolbar of
- * switches. The assignments - main out, main out B, phones 1 to 4, cue,
- * talkback and external in - are channel numbers, so they are printed
- * as the channel's name where we know it and as the number where we do
- * not; -1 means none and is printed as a dash rather than as "-1". */
+/* The control room: its switches, trims and assignments. */
 function railControlRoom() {
   const sw = [
     ["/controlroom/mainmono", "MONO"], ["/controlroom/speakerb", "SPK B"],
@@ -4486,17 +4486,7 @@ function railControlRoom() {
       cap: "ext in", unit: "dB" },
   ].filter((k) => ctlHas(k.addr))
     .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
-  const rows = [
-    ["/controlroom/mainout", "Main"], ["/controlroom/mainoutb", "Main B"],
-    ["/controlroom/phones1", "Phones 1"], ["/controlroom/phones2", "Phones 2"],
-    ["/controlroom/phones3", "Phones 3"], ["/controlroom/phones4", "Phones 4"],
-    ["/controlroom/cuechan", "Cue"], ["/controlroom/talkchannel", "Talk"],
-    ["/controlroom/extinchannel", "Ext in"],
-  ].filter(([a]) => ctlHas(a)).map(([a, label]) => {
-    const n = Number(ctlValue(a));
-    const name = n < 0 ? "—" : (outputNameAt(n) || `Output ${n + 1}`);
-    return `<div class="rail-assign"><span>${esc(label)}</span><b>${esc(name)}</b></div>`;
-  }).join("");
+  const rows = ROOM_ASSIGN.map(ctlChannel).join("");
   const body = (sw ? `<div class="rail-switches">${sw}</div>` : "")
     + (knobs ? `<div class="rail-knobs">${knobs}</div>` : "") + rows;
   return railBlockCR(body);
@@ -4519,7 +4509,7 @@ function buildStrips() {
   renderMixRail();
   // A rename in progress owns the markup; rebuilding would delete the input
   // the user is typing into, which reads as the field refusing keystrokes.
-  if (renamingKey !== null) return;
+  if (renamingKey !== null || movingStrip) return;
   const channels = [];
   for (const row of MIX_ROWS) {
     const host = $(row.host);
@@ -4534,9 +4524,11 @@ function buildStrips() {
       section.dataset.folded = meterOpts.foldedRows.includes(row.bus) ? "1" : "0";
     }
     const folded = meterOpts.foldedRows.includes(row.bus);
-    const rows = shown && !folded ? stripLeaders(visibleChannels(row.bus)) : [];
+    const rows = shown && !folded ? orderStrips(row.bus, stripLeaders(visibleChannels(row.bus))) : [];
     host.innerHTML = rows.map((ch) =>
       stripMarkup(ch) + (ch.key === editorChannel ? chanPanelMarkup(ch) : "")).join("");
+    const reset = $(`[data-order-reset="${row.bus}"]`);
+    if (reset) reset.hidden = !meterOpts.stripOrder?.[row.bus]?.length;
     const count = $(row.count);
     if (count) {
       count.textContent = folded
@@ -4803,18 +4795,19 @@ function stripMarkup(ch) {
              data-narrow="${stripIsNarrow(ch) ? "1" : "0"}"
              ${colour ? `style="--strip-colour:${colour}"` : ""} ${colour ? `data-coloured="1"` : ""}>
       <div class="strip-head">
-        <span class="strip-name" title="${esc(ch.name)} // ${esc(ch.type)} ${ch.index}">${esc(shortName(ch))}</span>
-        ${nameCarriesIndex(ch) ? "" : `<span class="strip-sub">${ch.index + 1}</span>`}
+        <span class="strip-name" title="${esc(ch.name)} - ${esc(ch.type)} ${ch.index + 1}. Drag to move, double-click to rename">${esc(shortName(ch))}</span>
       </div>
-      ${stripPanMarkup(ch, stereo)}
+      <div class="strip-top">
+        <span class="strip-sub">${nameCarriesIndex(ch) ? "" : ch.index + 1}</span>
+        ${stripPanMarkup(ch, stereo)}
+        <button class="strip-pair" data-pair="1" data-stereo="${stereo ? "1" : "0"}"
+                aria-label="Stereo pair" aria-pressed="${stereo}"
+                title="${stereo ? "Stereo pair" : "Mono"} - click to override">ST</button>
+      </div>
       ${stripSwitchesMarkup(ch)}
       <div class="strip-peaks" aria-hidden="true">
         <span class="strip-peak">--</span>${stereo ? `<span class="strip-peak">--</span>` : ""}
       </div>
-      <button class="strip-pair" data-pair="1" data-stereo="${stereo ? "1" : "0"}"
-              title="${stereo ? "Stereo pair" : "Mono"} - click to override">
-        <i></i><i></i>
-      </button>
       <div class="strip-body">
         <div class="strip-meter"${loopIn ? ` data-loopin="1"` : ""} aria-hidden="true">
           ${(stereo ? [0, 1] : [0]).map(() =>
@@ -4854,6 +4847,111 @@ function stripMarkup(ch) {
                 aria-label="${esc(stripWidthLabel(ch, stripIsNarrow(ch)))}">${stripIsNarrow(ch) ? "+" : "\u2212"}</button>
       </div>
     </article>`;
+}
+
+/* Strips in the user's order. A channel that is not in it, because it was
+ * added since, goes after the one it follows in TotalMix. */
+function orderStrips(bus, leaders) {
+  const saved = meterOpts.stripOrder?.[bus] || [];
+  if (!saved.length) return leaders;
+  const byKey = new Map(leaders.map((c) => [c.key, c]));
+  const out = saved.filter((key) => byKey.has(key));
+  const placed = new Set(out);
+  leaders.forEach((ch, i) => {
+    if (placed.has(ch.key)) return;
+    out.splice(i ? out.indexOf(leaders[i - 1].key) + 1 : 0, 0, ch.key);
+    placed.add(ch.key);
+  });
+  return out.map((key) => byKey.get(key));
+}
+
+const rowStrips = (bus) =>
+  orderStrips(bus, stripLeaders(state.channels.filter((c) => c.type === bus)));
+
+function saveStripOrder(bus, keys) {
+  meterOpts.stripOrder = { ...meterOpts.stripOrder, [bus]: keys };
+  saveMeterOpts();
+  buildStrips();
+}
+
+/* Put one strip beside another of its row. The whole row's order is worked
+ * on, so moving one while a search hides others leaves those in place. */
+function moveStrip(bus, key, target, after) {
+  if (key === target) return;
+  const keys = rowStrips(bus).map((c) => c.key).filter((k) => k !== key);
+  const at = keys.indexOf(target);
+  if (at < 0) return;
+  keys.splice(at + (after ? 1 : 0), 0, key);
+  saveStripOrder(bus, keys);
+}
+
+/* One place left or right among the strips on screen. */
+function nudgeStrip(ch, by) {
+  const seen = orderStrips(ch.type, stripLeaders(visibleChannels(ch.type)));
+  const target = seen[seen.findIndex((c) => c.key === ch.key) + by];
+  if (target) moveStrip(ch.type, ch.key, target.key, by > 0);
+}
+
+/* Drag a strip by its name. A short movement is still a click, so choosing a
+ * submix and double-clicking to rename work as before. Touch is left to
+ * scroll the row; the channel panel has buttons that do the same. */
+let movingStrip = false;
+function wireStripMove(host) {
+  host.addEventListener("pointerdown", (event) => {
+    const head = event.target.closest(".strip-head");
+    if (!head || event.button !== 0 || event.pointerType === "touch") return;
+    if (event.target.closest("input, button")) return;
+    const root = head.closest(".strip");
+    const scroller = root.closest(".strips");
+    const { key, bus } = root.dataset;
+    const startX = event.clientX;
+    let mark = null, after = false;
+    const clear = () => { if (mark) delete mark.dataset.drop; mark = null; };
+    const move = (e) => {
+      if (!movingStrip) {
+        if (Math.abs(e.clientX - startX) < 6) return;
+        movingStrip = true;
+        root.dataset.moving = "1";
+      }
+      e.preventDefault();
+      const box = scroller.getBoundingClientRect();
+      if (e.clientX < box.left + 40) scroller.scrollLeft -= 24;
+      if (e.clientX > box.right - 40) scroller.scrollLeft += 24;
+      clear();
+      const over = [...scroller.querySelectorAll(".strip")].find((el) => {
+        const r = el.getBoundingClientRect();
+        return e.clientX >= r.left && e.clientX <= r.right;
+      });
+      if (!over || over === root) return;
+      const r = over.getBoundingClientRect();
+      after = e.clientX > r.left + r.width / 2;
+      mark = over;
+      mark.dataset.drop = after ? "after" : "before";
+    };
+    const end = (e) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("keydown", escape);
+      if (!movingStrip) return;
+      const target = e.type === "pointerup" ? mark?.dataset.key : null;
+      clear();
+      movingStrip = false;
+      delete root.dataset.moving;
+      if (e.type === "pointerup") {
+        // The click that ends a drag must not also choose a submix.
+        const swallow = (c) => { c.stopPropagation(); c.preventDefault(); };
+        window.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+      }
+      if (target) moveStrip(bus, key, target, after); else buildStrips();
+    };
+    const escape = (e) => { if (e.key === "Escape") end(e); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("keydown", escape);
+  });
 }
 
 /* Faders and pan knobs move on a drag, never on a click.
@@ -5710,7 +5808,7 @@ function paintStripMeters(now) {
     (nodes.peakTexts || []).forEach((node, i) => {
       const db = values[i];
       if (textFrame) {
-        setText(node, db === undefined ? "--" : db <= -99 ? "-inf" : db.toFixed(1));
+        setText(node, db === undefined ? "--" : db <= -99 ? "-∞" : db.toFixed(1));
       }
       node.dataset.over = db !== undefined && db >= -0.2 ? "1" : "0";
     });
@@ -7271,7 +7369,7 @@ function renderOverviewMeters(now = performance.now()) {
     });
     if (loudest === null) continue;
     const peak = loudest;
-    if (textFrame) setText(row.db, peak <= -99 ? "-inf" : peak.toFixed(1));
+    if (textFrame) setText(row.db, peak <= -99 ? "-∞" : peak.toFixed(1));
 
     // OVER latches until reset, the way a real meter bridge behaves.
     if (peak >= OVER_DB) overCounts.set(row.key, (overCounts.get(row.key) || 0) + 1);
@@ -13155,7 +13253,11 @@ function wire() {
       setRowNarrow(bus, !(meterOpts.narrowRows || []).includes(bus));
     });
   });
-applyRowWidths();
+  document.querySelectorAll("[data-order-reset]").forEach((button) => {
+    button.addEventListener("click", () => saveStripOrder(button.dataset.orderReset, []));
+  });
+  wireStripMove(strips);
+  applyRowWidths();
   applyGroupColours();
   strips.addEventListener("input", (event) => {
     const root = event.target.closest(".strip");
@@ -13200,6 +13302,16 @@ applyRowWidths();
       event.stopPropagation();
       editorPage = tab.dataset.chanpage;
       buildStrips();
+      return;
+    }
+    const nudge = event.target.closest("button[data-chanmove]");
+    if (nudge) {
+      event.stopPropagation();
+      const by = nudge.dataset.chanmove;
+      const ch = state.channelsByKey.get(editorChannel);
+      if (ch) nudgeStrip(ch, Number(by));
+      // The panel was rebuilt under the button; keep the focus for the next press.
+      $(`button[data-chanmove="${by}"]`)?.focus();
       return;
     }
     if (event.target.closest("button[data-chanclose]")) {

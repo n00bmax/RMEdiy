@@ -563,7 +563,8 @@ accepts any origin; it is meant for a trusted LAN.
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
 | `tui*.go`, `radio_button.go`, `rgb.go` | terminal UI and meter colour sync |
 | `home_assistant_rmediy/` | the Home Assistant custom integration |
-| `mcp/`, `tools/` | MCP example server, ODS parsing helpers |
+| `mcp.go` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
+| `tools/` | checks, deployment and ODS parsing helpers |
 
 ### Console structure
 
@@ -2786,3 +2787,31 @@ numbers trailed their bars by up to 9% of the scale: the ten-a-second text
 window was opened once per animation frame, but the paint gate skips most
 animation frames on a display faster than 60 Hz, and a window opened on a
 skipped frame was lost. It is opened per paint now.
+
+**The MCP server is a list, not a second controller.** `mcp.go` maps a tool to
+a call RMEdiy already had. The list is built for every request from what is
+connected: a group kind, a control room switch or a snapshot is offered only
+if TotalMix has sent its address, and the ADI-2 tools take their names,
+choices and ranges from the connected model. `set_control` refuses an address
+the device has not reported, so an assistant cannot invent one. A risky change
+answers "needs confirmation" and does nothing until it is repeated with
+`confirm`. `rmediy mcp` must return from `init()` before any port is opened.
+
+**Main Out has no fader address.** `/controlroom/mainout` is the number of an
+output and the level is that output's volume. `SetMasterLevel` wrote to
+`/controlroom/mainout/fader`, which does not exist, so the Main Out slider in
+Home Assistant and on the console did nothing and read 0 dB.
+
+**The control room's assignments point at two different lists.** Main, Main B,
+phones and cue are outputs. Talkback and external in are inputs, by the UFX+
+manual's settings chapter. `ROOM_ASSIGN` carries which, and one `ctlChannel`
+draws the picker on both pages.
+
+**Another website cannot make changes.** Loopback is a trusted address, so any
+page open in this machine's browser could have posted to RMEdiy.
+`sameSiteWrites` refuses a change whose `Sec-Fetch-Site` is `cross-site`. Only
+browsers send that header, so scripts and SignalRGB are unaffected.
+
+**Strip order is the user's and lives in the browser**, as keys per row in
+`meterOpts.stripOrder`. A channel missing from it goes after the one it
+follows in TotalMix, so a new device block does not land at the end.

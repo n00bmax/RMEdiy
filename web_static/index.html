@@ -196,16 +196,16 @@
         <div class="mix-stage">
         <div class="mix-rows" id="mix-rows">
           <section class="mix-row" data-bus="input">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips">&#8942;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips">&#8596;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button></h3>
             <div class="strips" id="strips-input"></div>
           </section>
           <section class="mix-row" data-bus="playback">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips">&#8942;</button>Software Playback <span class="hint" id="mix-count-playback"></span></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips">&#8596;</button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button></h3>
             <div class="strips" id="strips-playback"></div>
           </section>
           <section class="mix-row mix-row--out" data-bus="output">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips">&#8942;</button>Hardware Outputs
-              <span class="hint" id="mix-count-output"></span>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips">&#8596;</button>Hardware Outputs
+              <span class="hint" id="mix-count-output"></span><button class="mix-reset" data-order-reset="output" title="Put this row back in TotalMix's order" hidden>Reset order</button>
               <span class="hint mix-submix-hint" id="submix-hint">click an output to see what feeds it</span>
             </h3>
             <div class="strips" id="strips-output"></div>
@@ -226,19 +226,19 @@
         <aside class="mix-rail" id="mix-rail">
         <div class="toolbar toolbar--rail">
           <div class="segmented" id="bus-filter" role="tablist" title="Which rows to show">
-            <button class="is-active" data-bus="all">All rows</button>
+            <button class="is-active" data-bus="all">All</button>
             <button data-bus="input">In</button>
-            <button data-bus="playback">Playback</button>
+            <button data-bus="playback">Play</button>
             <button data-bus="output">Out</button>
           </div>
-          <label class="field"><span>Find</span><input id="channel-search" placeholder="name or index"></label>
+          <input id="channel-search" type="search" placeholder="Find a channel" aria-label="Find a channel by name or number">
           <label class="field field--check"><input id="hide-silent" type="checkbox"><span>Hide silent</span></label>
           <!-- The floor, on the page whose meters it governs. It was
                reachable only from the Meters settings sheet, which is a
                different view - and a setting you have to leave the page
                to change is a setting nobody finds. It writes through the
                same applier as every other copy. -->
-          <label class="field"><span>Floor</span>
+          <label class="field field--row"><span>Meter floor</span>
             <select id="mixer-floor">
               <option value="40">-40 dB</option>
               <option value="60" selected>-60 dB</option>
