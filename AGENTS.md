@@ -2266,3 +2266,15 @@ RME have published no encoding for it, and the number that would be
 printed is the raw flags value rather than TotalMix's group number.
 Same rule as the UFX+'s STATE lamps - the membership is reported, the
 kind is not, so only the membership is drawn.
+
+**Narrow is a width class on the row, not a second strip renderer.** The
+collapsed strip in TotalMix drops the pan knob, the peak numbers, the
+printed scale, the chips and the fader value, turns the name on its side
+and stacks mute over solo - which is tempting to build as its own
+markup, and that is exactly how two strip implementations come to
+disagree about what a mute button does. There is one `stripMarkup`;
+`.mix-row[data-narrow="1"]` hides what cannot be read at 30px and
+rotates the name, so every handler, meter key and cached node carries
+over. It is per row rather than per strip because that is the choice
+being made - narrow the 41 playback strips to fit them on one screen,
+leave the outputs wide - and it persists in `meterOpts.narrowRows`.

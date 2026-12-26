@@ -34,6 +34,10 @@ const METER_OPTS_KEY = "rmediy.meterOpts";
 const meterOpts = {
   orientation: "horizontal", // horizontal | vertical, for digital + dorrough
   autoScale: false,          // pick the floor from the signal
+  /* Which mixer rows are drawn narrow. TotalMix's own narrow strip is a
+     width choice per row, not per strip - you narrow the playback row to
+     fit 40 of them and leave the outputs wide - so this is keyed by bus. */
+  narrowRows: [],
   activeHold: 8,             // seconds a channel stays "active" after it goes quiet
   /* How often the meter faces repaint. The source is about 20 Hz, so the
    * frames between samples are showing the ballistics interpolating -
@@ -4094,6 +4098,37 @@ function stripMarkup(ch) {
  * The keyboard still works, because the input is still an input: tab to it
  * and the arrow keys step it, which is also the only way to set an exact
  * value now and is why the control was never replaced with a bare div. */
+/* Narrow is a class on the section, not a second strip renderer.
+ *
+ * The temptation is to build a stripped-down markup for it, which is how
+ * two strip implementations come to disagree about what a mute button
+ * does. There is one stripMarkup; narrow hides what does not fit and
+ * rotates the name, and every handler, every meter key and every node
+ * cache carries over untouched. */
+function setRowNarrow(bus, narrow) {
+  const rows = new Set(meterOpts.narrowRows || []);
+  if (narrow) rows.add(bus); else rows.delete(bus);
+  meterOpts.narrowRows = [...rows];
+  saveMeterOpts();
+  applyRowWidths();
+  invalidateWidths();
+}
+
+function applyRowWidths() {
+  const rows = new Set(meterOpts.narrowRows || []);
+  MIX_ROWS.forEach((row) => {
+    const section = document.querySelector(`.mix-row[data-bus="${row.bus}"]`);
+    if (!section) return;
+    const narrow = rows.has(row.bus);
+    section.dataset.narrow = narrow ? "1" : "0";
+    const button = section.querySelector("[data-narrow-row]");
+    if (button) {
+      button.dataset.on = narrow ? "1" : "0";
+      button.title = narrow ? "Wide strips" : "Narrow strips";
+    }
+  });
+}
+
 function wireDragOnly(host) {
   host.addEventListener("pointerdown", (event) => {
     const input = event.target.closest(".fader, .strip-pan input");
@@ -11021,6 +11056,13 @@ function wire() {
    * strip would not. */
   const strips = $("#mix-rows");
   wireDragOnly(strips);
+  document.querySelectorAll("[data-narrow-row]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const bus = button.dataset.narrowRow;
+      setRowNarrow(bus, !(meterOpts.narrowRows || []).includes(bus));
+    });
+  });
+  applyRowWidths();
   strips.addEventListener("input", (event) => {
     const root = event.target.closest(".strip");
     if (!root) return;

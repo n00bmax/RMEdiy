@@ -747,6 +747,40 @@ input[type="range"]::-moz-range-thumb {
 }
 .strip-scale i[data-major="1"] { opacity: 1; }
 
+/* ---- narrow strips -------------------------------------------------
+   TotalMix's collapsed strip: the name turned on its side, mute over
+   solo, the meter, and the fader. Everything that needs horizontal room
+   to mean anything - the pan knob, the peak numbers, the printed scale,
+   the processing chips, the fader's value - is dropped rather than
+   squeezed, because a 10px-wide scale is not a scale. One renderer: this
+   is a width class on the row, not a second strip. */
+.mix-row[data-narrow="1"] .strips { grid-auto-columns: 30px; }
+.mix-row[data-narrow="1"] .strip-pan,
+.mix-row[data-narrow="1"] .strip-mono,
+.mix-row[data-narrow="1"] .strip-peaks,
+.mix-row[data-narrow="1"] .strip-scale,
+.mix-row[data-narrow="1"] .strip-chips,
+.mix-row[data-narrow="1"] .strip-pair,
+.mix-row[data-narrow="1"] .strip-foot { display: none; }
+.mix-row[data-narrow="1"] .strip-name {
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  height: 62px; width: 100%; text-align: right;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.mix-row[data-narrow="1"] .strip-head { height: auto; padding: 2px 0 3px; }
+.mix-row[data-narrow="1"] .strip-index { display: none; }
+.mix-row[data-narrow="1"] .strip-switches {
+  grid-template-columns: 1fr; gap: 1px;
+}
+.mix-row[data-narrow="1"] .strip-body { grid-template-columns: 12px 1fr; }
+.mix-row[data-narrow="1"] .chan-panel { grid-column: span 11; }
+/* The button that does it, beside the fold caret. */
+.mix-narrow {
+  background: none; border: 0; color: var(--dim); cursor: pointer;
+  font-size: 13px; line-height: 1; padding: 0 4px; margin-right: 2px;
+}
+.mix-narrow[data-on="1"] { color: var(--neon); }
+
 .fader-rail { position: relative; display: grid; place-items: center; }
 /* A grouped fader carries a coloured spine behind its slot, and hovering
    any member lights every other one. Marking only the strip border would
