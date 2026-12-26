@@ -2425,6 +2425,41 @@ body[data-embed="1"] main { padding: 8px; }
    gives a type only to the outermost bands, so the middle one is always
    peaking and an empty cell there reads as a control that failed to
    render. */
+/* The channel panel's settings page is two columns of compact rows.
+   .dev-grid is a CSS multi-column sized at 230px, which is right on the
+   device page where it has the window to work with and wrong here: the
+   panel is about 420px of content, so it resolved to one column and a
+   channel's twenty fields became twenty full-width rows of 55px. Most
+   of each row was the void between a four-letter label and its switch,
+   and the page needed 1100px of scrolling to show what fits in 300.
+
+   Name and Colour keep the full width - a name field cut to half a
+   panel shows about eight characters, and the eleven swatches do not
+   fit in a column. */
+.chan-panel .dev-grid {
+  columns: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: 0 12px;
+  align-items: center;
+}
+.chan-panel .dev-grid > .dev-field--wide { grid-column: 1 / -1; }
+.chan-panel .dev-field {
+  font-size: 10px; padding: 2px 0; gap: 6px; min-height: 24px;
+  align-items: center;
+}
+.chan-panel .dev-field > span:first-child {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* One width for every control in the column, so the right-hand edge is a
+   line rather than a ragged margin. */
+.chan-panel .dev-field .ctl-toggle,
+.chan-panel .dev-field .ctl-sel,
+.chan-panel .dev-field .ctl-num { flex: 0 0 76px; width: 76px; }
+.chan-panel .dev-field .ctl-num input { width: 100%; min-width: 0; }
+.chan-panel .dev-field .ctl-toggle { padding: 1px 0; text-align: center; }
+.chan-panel .dev-field--wide .ctl-text { flex: 1 1 auto; width: auto; }
+
 /* The block's enable, in its heading. */
 .dev-block > h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .blk-sw { font-size: 9px; padding: 1px 7px; line-height: 15px; }

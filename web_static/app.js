@@ -2281,7 +2281,7 @@ function ctlEnum(address, label, names) {
 function ctlText(address, label) {
   if (!ctlHas(address)) return "";
   const v = ctlValue(address);
-  return `<div class="dev-field dev-field--act"><span>${esc(label)}</span>` +
+  return `<div class="dev-field dev-field--act dev-field--wide"><span>${esc(label)}</span>` +
     `<input class="ctl-text" type="text" data-ctl="${esc(address)}" data-ctl-kind="text"` +
     ` value="${esc(v === null ? "" : String(v))}"${state.canWrite ? "" : " disabled"}></div>`;
 }
