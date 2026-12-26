@@ -676,16 +676,35 @@ input[type="range"]::-moz-range-thumb {
 /* The four group colour pickers. A native colour input: one click to a
    full picker, keyboard and screen-reader accessible for free, and no
    second colour UI to keep in step with the theme. */
-/* Muted (or soloed) by a group rather than by its own switch: lit,
-   because the channel really is muted, but hatched in the group's own
-   colour so the reason is on screen. A flat red would say "somebody
-   muted this strip", which is a different fact and sends you looking
-   in the wrong place. */
-.strip-switches button.is-by-group {
-  background: repeating-linear-gradient(135deg,
-    var(--clip) 0 3px, var(--ghue, var(--clip)) 3px 6px);
-  box-shadow: 0 0 0 1.5px var(--ghue, var(--clip)) inset,
-              0 0 5px color-mix(in srgb, var(--ghue, var(--clip)) 40%, transparent);
+/* The strip's own switches - 48 V, instrument, auto set, phase. Only
+   the sockets that have them render any, so this row is absent on most
+   strips rather than being a line of dead buttons. */
+.strip-inline {
+  display: flex; gap: 2px; padding: 0 3px 3px;
+  justify-content: center; flex-wrap: wrap;
+}
+.strip-sw {
+  flex: 1 1 0; min-width: 0; font-size: 7px; font-weight: 700;
+  line-height: 1.6; padding: 0 1px; border-radius: 2px;
+  border: 1px solid var(--line); background: var(--panel-2);
+  color: var(--dim); cursor: pointer;
+}
+.strip-sw:hover { border-color: var(--neon); color: var(--ink); }
+.strip-sw[data-on="1"] {
+  background: var(--warn); border-color: var(--warn); color: var(--void);
+}
+
+/* The foot names the submix this fader is writing. A plain div when
+   there is nothing to go to, a button when there is. */
+button.strip-send {
+  border: 1px solid var(--line); background: var(--panel-2);
+  color: var(--neon-2); cursor: pointer; border-radius: 2px;
+  font-size: 8px; padding: 0 2px; width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+button.strip-send:hover { border-color: var(--neon-2); }
+.strip-send[data-none="1"], .strip-send[data-self="1"] {
+  color: var(--dim); font-size: 8px;
 }
 
 .gcolours { display: flex; gap: 3px; align-items: center; margin-top: 5px; }
@@ -1093,6 +1112,16 @@ input[type="range"]::-moz-range-thumb {
 .fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--neon-2)); }
 .fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--warn)); }
 .fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--meter-mid)); }
+/* Armed: the outline fills. With the group armed this fader drags
+   every other member with it; unarmed it moves its own channel only,
+   and that is the whole difference between the two marks. Mute groups
+   get no equivalent - see faderGroupArmed. */
+.fader-rail[data-group][data-glive="1"]::before {
+  border-color: var(--group-hue);
+  background: color-mix(in srgb, var(--group-hue) 14%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--group-hue) 30%, transparent);
+}
+
 .fader-rail[data-group="0"] { --group-hue: var(--dim); }
 .mix-rows:has(.fader-rail[data-group="1"]:hover) .fader-rail[data-group="1"]::before,
 .mix-rows:has(.fader-rail[data-group="2"]:hover) .fader-rail[data-group="2"]::before,

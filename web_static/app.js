@@ -3073,7 +3073,7 @@ function allChannels() {
 function groupEnableSignature() {
   let out = "";
   for (const kind of ["mute", "solo", "fader"]) {
-    for (let n = 1; n <= 4; n += 1) out += ctlOn(`/${kind}group/${n}`) ? "1" : "0";
+    for (let n = 1; n <= 4; n += 1) out += groupDefined(kind, n) ? "1" : "0";
   }
   return out;
 }
@@ -3098,7 +3098,7 @@ let builtControlSig = null;
 function controlMarkupSignature(channels) {
   let out = "";
   for (const kind of ["mute", "solo", "fader"]) {
-    for (let n = 1; n <= 4; n += 1) out += ctlOn(`/${kind}group/${n}`) ? "1" : "0";
+    for (let n = 1; n <= 4; n += 1) out += groupDefined(kind, n) ? "1" : "0";
   }
   for (const c of channels) {
     out += `|${ctlValue(`/${c.type}/${c.index}/groupflags`) ?? ""}`
@@ -4182,9 +4182,11 @@ function railGroups() {
        * switched off. TotalMix draws it as an underline for "has
        * members" and a fill for "engaged"; so does this. */
       const members = groupMemberCount(key, n);
+      /* Lit means the group exists. The address reports exactly that -
+         not whether it is doing anything - so the slot says how many
+         channels are in it and nothing it cannot back up. */
       const title = `${label} group ${n} - `
-        + (members ? `${members} channel${members === 1 ? "" : "s"}` : "no members")
-        + `, ${ctlOn(addr) ? "engaged" : "not engaged"}`;
+        + (members ? `${members} channel${members === 1 ? "" : "s"}` : "no members");
       return `<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="toggle"`
         + ` data-on="${ctlOn(addr) ? 1 : 0}" data-g="${n}"`
         + ` data-members="${members ? 1 : 0}" title="${esc(title)}">`
@@ -4505,17 +4507,19 @@ function stripMarkup(ch) {
             + `</div>`).join("")}
         </div>
         <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(mixerFloor(), false)}</div>
-        <div class="fader-rail"${group === null ? "" : ` data-group="${group}"`
-          + `${groupEngaged("fader", group) ? ` data-glive="1"` : ""}`
-          + ` title="${esc(faderGroupLabel(ch))}"`}>
+        <div class="fader-rail"${group === null ? ""
+          : ` data-group="${group}"`
+            + `${faderGroupArmed(group) ? ` data-glive="1"` : ""}`
+            + ` title="${esc(faderGroupLabel(ch))}"`}>
           <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
                  value="${ch.level}" aria-label="${esc(ch.name)} level">
         </div>
         ${stripChipsMarkup(ch)}
       </div>
+      ${stripInlineMarkup(ch)}
       <div class="strip-foot">
         <div class="strip-readout">${formatDB(ch.level)}</div>
-        <div class="strip-send">--</div>
+        ${stripDestMarkup(ch)}
       </div>
     </article>`;
 }
@@ -4728,19 +4732,72 @@ function faderGroupOf(ch) {
  *
  * A channel can be in only one group of each kind (the spec: stored
  * membership is exclusive), so one ring per button is enough. */
+/* The switches TotalMix puts on the strip itself rather than behind
+ * the settings page: phantom power, instrument, auto set and phase.
+ * They are per-socket facts you check while listening, not things you
+ * open a panel for - and on this desk only four inputs have 48 V at
+ * all, so most strips render nothing here and the row collapses.
+ *
+ * A control the mirror does not carry is left out rather than drawn
+ * disabled, which is the rule the processing blocks follow: an ADAT
+ * return has no phantom power, and a dead switch on it is a worse
+ * answer than no switch. */
+/* The foot of a source strip names the submix its fader is writing,
+ * the way TotalMix does. It had been a literal "--" on every strip.
+ *
+ * It matters because the fader's meaning changes with the submix: the
+ * same strip at the same position is a different send depending on
+ * which output is selected, and nothing else on the strip says which.
+ * Clicking it brings that output into view, since that is the control
+ * that changes what this button reports. An output strip has no
+ * destination - it is one - so it prints its own bus instead. */
+function stripDestMarkup(ch) {
+  if (ch.type === "output") {
+    return `<div class="strip-send" data-self="1">out</div>`;
+  }
+  const dest = state.submix;
+  if (dest === null || dest === undefined) {
+    return `<div class="strip-send" data-none="1" title="No submix is selected`
+      + ` - the fader is writing the main destination">main</div>`;
+  }
+  const name = outputNameAt(dest) || `Out ${dest + 1}`;
+  return `<button class="strip-send" data-dest="${dest}"`
+    + ` title="${esc(`This fader is the send into ${name} - click to show it`)}">`
+    + `${esc(shortDest(name))}</button>`;
+}
+
+/* Trim a destination name to what fits the foot of a 88px strip. The
+ * tail is what distinguishes "ADAT 5/6" from "ADAT 7/8", so a long
+ * name loses its middle rather than its end. */
+function shortDest(name) {
+  if (name.length <= 9) return name;
+  return `${name.slice(0, 5)}\u2026${name.slice(-3)}`;
+}
+
+function stripInlineMarkup(ch) {
+  const p = chanPrefix(ch);
+  const items = [
+    ["48v", "48V", "Phantom power"],
+    ["instrument", "INST", "Instrument input"],
+    ["autoset", "AS", "Auto set"],
+    ["phase", "\u00d8", "Phase invert"],
+  ].filter(([k]) => ctlHas(`${p}/${k}`));
+  if (!items.length) return "";
+  return `<div class="strip-inline">` + items.map(([k, label, title]) =>
+    `<button class="strip-sw" data-ctl="${esc(`${p}/${k}`)}" data-ctl-kind="toggle"`
+    + ` data-on="${ctlOn(`${p}/${k}`) ? 1 : 0}"`
+    + ` title="${esc(`${title} - ${ch.name}`)}">${label}</button>`).join("") + `</div>`;
+}
+
 function stripSwitchesMarkup(ch) {
   const m = channelGroups_mask(ch);
   const muteG = m && m.mute.length ? m.mute[0] : null;
   const soloG = m && m.solo.length ? m.solo[0] : null;
-  const title = (base, kind, n) => {
-    if (n === null) return base;
-    return `${base} - in ${kind} group ${n}, which is `
-      + (groupEngaged(kind, n) ? "engaged" : "switched off");
-  };
-  /* data-g draws the outline, data-glive fills it. Member and engaged
-     are two states and the button shows both. */
-  const mark = (kind, n) => n === null ? ""
-    : ` data-g="${n}"${groupEngaged(kind, n) ? ` data-glive="1"` : ""}`;
+  const title = (base, kind, n) => n === null ? base
+    : `${base} - in ${kind} group ${n} with `
+      + `${Math.max(0, groupMemberCount(kind, n) - 1)} other channels`;
+  // The ring is membership. There is no second state: see groupDefined.
+  const mark = (kind, n) => n === null ? "" : ` data-g="${n}"`;
   return `<div class="strip-switches">
         <button data-control="mute"${mark("mute", muteG)}
           title="${esc(title(`Mute ${ch.name}`, "mute", muteG))}">M</button
@@ -4778,17 +4835,39 @@ function groupMemberCount(kind, n) {
   }).length;
 }
 
-/* Is this group engaged? The enable switch, not membership.
+/* Does group N exist on this desk?
  *
- * The two are different states and a strip has to show both, which is
- * the whole of the mark: an outline means "this control is ganged to
- * others", a fill means "the gang is live". A strip showing only
- * membership goes dead the moment a group is switched off, and one
- * showing only engagement cannot be told from an ungrouped channel
- * while the group is idle. */
-function groupEngaged(kind, n) {
-  if (!n) return false;        // the free shift-click group has no switch
+ * `/mutegroup/N`, `/sologroup/N` and `/fadergroup/N` are NOT enables,
+ * which is what two versions here assumed. They read 1 exactly when
+ * the group has members. Derived by matching all twelve against the
+ * membership in `groupflags`: mute groups 1 and 2 hold channels and
+ * read 1, mute 3 and 4 are empty and read 0; fader group 1 holds
+ * fourteen and reads 1, fader 2 to 4 are empty and read 0; the four
+ * solo groups are empty and all read 0. Twelve for twelve.
+ *
+ * So there is no third state to draw. A channel is in a group or it is
+ * not, and it is muted or it is not - and the second of those comes
+ * from its own mute address, never from the group. */
+function groupDefined(kind, n) {
+  if (!n) return false;        // the free shift-click group has no address
   return ctlOn(`/${kind}group/${n}`);
+}
+
+/* Is this fader group armed?
+ *
+ * The three kinds do not behave alike, which is what two wrong
+ * versions here came from. `/fadergroup/N` is an arm: with it on,
+ * moving any member's fader moves the whole group, and with it off the
+ * same fader moves only its own channel. So a member strip has two
+ * states worth drawing and the fill is one of them.
+ *
+ * `/mutegroup/N` is not an arm. Pressing it mutes the group's members;
+ * pressing M on one output mutes only that output. Nothing is drawn
+ * from it on a strip, because a strip's mute comes from the strip's
+ * own mute address and inferring it from the group put two channels on
+ * screen as muted while TotalMix had them playing. */
+function faderGroupArmed(n) {
+  return !!n && ctlOn(`/fadergroup/${n}`);
 }
 
 function faderGroupLabel(ch) {
@@ -4797,6 +4876,8 @@ function faderGroupLabel(ch) {
   const n = m.fader[0];
   const mates = groupMemberCount("fader", n) - 1;
   return `Fader group ${n}, with ${mates} other channel${mates === 1 ? "" : "s"}`;
+/* Said in the tooltip because the two states look similar at 17px and
+   mean opposite things: armed, this fader drags the others with it. */
 }
 
 /* The pan knob, or the word MONO where there is nothing to pan.
@@ -4935,25 +5016,25 @@ function updateStripValues() {
     if (!busy) setText(nodes.readout, formatDB(level));
     // A click is in flight: the frame that carries it back may not have
     // been built yet, and an older one must not undo it.
-    /* A channel in an engaged mute group is muted, whether or not its
-     * own mute address says so. TotalMix mutes it at the group, and
-     * the strip has to show that: a muted channel whose M button is
-     * dark is the display telling you the opposite of what the desk is
-     * doing. The group mark on the button still says *why*, so this is
-     * not a mute you cannot account for - and the same for solo. */
-    const gm = channelGroups_mask(ch);
-    const byMuteGroup = !!gm && gm.mute.some((n) => groupEngaged("mute", n));
-    const bySoloGroup = !!gm && gm.solo.some((n) => groupEngaged("solo", n));
-    const muted = ch.mute || byMuteGroup;
+    /* A channel is muted when its own mute address says so, and never
+     * by inference.
+     *
+     * A version here read an *enabled* mute group as muting its
+     * members, on the theory that TotalMix mutes at the group. It does
+     * not: the enable arms the group, so that muting any one member
+     * mutes them all - and when that happens every member's own mute
+     * address goes to 1, which this already follows. Checked against
+     * the desk with both screens up: /mutegroup/2 was enabled, no
+     * output had its own mute on, and the console was drawing
+     * Subwoofer and MADI 4 - group 2's members - as muted while
+     * TotalMix showed them playing. A meter page saying a channel is
+     * muted when it is not is worse than saying nothing, because it is
+     * the one state you act on without listening first. */
     if (!state.pending.has(`${key}:mute`)) {
-      nodes.mute.classList.toggle("is-on", muted);
-      nodes.mute.classList.toggle("is-by-group", !ch.mute && byMuteGroup);
-      nodes.root.classList.toggle("is-muted", muted);
+      nodes.mute.classList.toggle("is-on", ch.mute);
+      nodes.root.classList.toggle("is-muted", ch.mute);
     }
-    if (!state.pending.has(`${key}:solo`)) {
-      nodes.solo.classList.toggle("is-on", ch.solo || bySoloGroup);
-      nodes.solo.classList.toggle("is-by-group", !ch.solo && bySoloGroup);
-    }
+    if (!state.pending.has(`${key}:solo`)) nodes.solo.classList.toggle("is-on", ch.solo);
     // A mono output has no knob at all, so every read of it is guarded.
     if (nodes.pan && document.activeElement !== nodes.pan && !busy) {
       nodes.pan.value = pan;
@@ -5145,7 +5226,9 @@ function applySubmixHighlight() {
       // it is one of the others.
       nodes.root.dataset.routed = "0";
       nodes.root.dataset.selected = key === chosenKey ? "1" : "0";
-      if (nodes.send) nodes.send.textContent = key === chosenKey ? "submix" : "--";
+      /* An output is the destination, so it says so rather than
+         printing a dash that reads as "nothing here". */
+      if (nodes.send) nodes.send.textContent = key === chosenKey ? "submix" : "out";
       continue;
     }
     nodes.root.dataset.selected = "0";
@@ -5153,7 +5236,27 @@ function applySubmixHighlight() {
     // A send at the floor is routed but closed; treat it as not feeding.
     const routed = sendIsOpen(send);
     nodes.root.dataset.routed = routed ? "1" : "0";
-    if (nodes.send) nodes.send.textContent = routed ? `${send.level.toFixed(1)} dB` : "--";
+    /* The foot names the destination this fader is writing, which is
+     * the fact that changes underneath you: the same strip at the same
+     * position is a different send depending on which output is
+     * selected, and nothing else on the strip said which. It had
+     * printed the send's level, which the readout above it already
+     * carries once a submix is chosen - and "--" otherwise, on every
+     * strip, which is no information at all. */
+    if (nodes.send) {
+      const dest = state.submix;
+      if (dest === null || dest === undefined) {
+        nodes.send.textContent = "main";
+        nodes.send.title = "No submix is selected - the fader writes the"
+          + " main destination";
+      } else {
+        const name = outputNameAt(dest) || `Out ${dest + 1}`;
+        nodes.send.textContent = shortDest(name);
+        nodes.send.title = routed
+          ? `Sending ${send.level.toFixed(1)} dB into ${name}`
+          : `Not feeding ${name} - this send is closed`;
+      }
+    }
   }
   updateStripValues();
 }
@@ -11762,9 +11865,14 @@ function wire() {
    * already wired: a second handler over the same subtree would toggle
    * twice and land back where it started. */
   strips.addEventListener("click", (event) => {
-    const chip = event.target.closest("button.chip-loop[data-ctl]");
-    if (!chip || chip.disabled) return;
-    sendControl(chip.dataset.ctl, ctlOn(chip.dataset.ctl) ? 0 : 1, buildStrips);
+    const el = event.target.closest("button.chip-loop[data-ctl], button.strip-sw[data-ctl]");
+    if (!el || el.disabled) return;
+    /* Optimistic, like every other switch here: TotalMix does not echo
+     * a write back to the client that made it, and waiting for
+     * confirmation that never comes is how a button springs back. */
+    const next = ctlOn(el.dataset.ctl) ? 0 : 1;
+    el.dataset.on = next ? "1" : "0";
+    sendControl(el.dataset.ctl, next, buildStrips);
   });
   document.querySelectorAll("[data-narrow-row]").forEach((button) => {
     button.addEventListener("click", () => {
