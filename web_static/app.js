@@ -4099,6 +4099,11 @@ function updateRackAndRail() {
     document.getElementById("mix-rail")]) {
     if (!host || host.hidden) continue;
     host.querySelectorAll("[data-ctl][data-ctl-kind='toggle']").forEach((el) => {
+      /* A group slot's lit state is not its address - see railGroups -
+         so it is left to the next rebuild rather than being written
+         back from the raw value here, which would undo the
+         distinction a frame later. */
+      if (/^\/(mute|solo)group\//.test(el.dataset.ctl)) return;
       const on = ctlOn(el.dataset.ctl) ? "1" : "0";
       if (el.dataset.on !== on) el.dataset.on = on;
     });
@@ -4182,13 +4187,23 @@ function railGroups() {
        * switched off. TotalMix draws it as an underline for "has
        * members" and a fill for "engaged"; so does this. */
       const members = groupMemberCount(key, n);
-      /* Lit means the group exists. The address reports exactly that -
-         not whether it is doing anything - so the slot says how many
-         channels are in it and nothing it cannot back up. */
+      /* Only a fader group's address is a state worth filling.
+       *
+       * /fadergroup/N is an arm and reads back correctly, so the slot
+       * is lit when the group is armed. /mutegroup/N and /sologroup/N
+       * are not: pressing one mutes or solos the members, and what
+       * comes back is whether the group *has* members - /mutegroup/2
+       * reads 1 on a desk where the button is plainly off, and mute
+       * groups 1 and 2 read 1 while the empty 3 and 4 read 0, which
+       * is membership exactly. So those two slots show the member
+       * count and the group's colour, and never a pressed look they
+       * cannot prove. */
+      const armed = kind === "fadergroup" && ctlOn(addr);
       const title = `${label} group ${n} - `
-        + (members ? `${members} channel${members === 1 ? "" : "s"}` : "no members");
+        + (members ? `${members} channel${members === 1 ? "" : "s"}` : "no members")
+        + (kind === "fadergroup" ? (armed ? ", armed" : ", not armed") : "");
       return `<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="toggle"`
-        + ` data-on="${ctlOn(addr) ? 1 : 0}" data-g="${n}"`
+        + ` data-on="${armed ? 1 : 0}" data-g="${n}"`
         + ` data-members="${members ? 1 : 0}" title="${esc(title)}">`
         + `${label === "fader" ? n : label[0].toUpperCase() + n}`
         + (members ? `<i>${members}</i>` : "") + `</button>`;

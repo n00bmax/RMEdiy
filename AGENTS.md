@@ -2446,3 +2446,44 @@ where it started.
 and two call sites passed `false`, so the write went out, the mirror
 updated, and the handler died before repainting - the control sprang
 back and the page looked like it had ignored the click.
+
+**The three group kinds do not behave alike, and two wrong versions
+here came from treating them as one.** Checked against the desk with
+both screens up:
+
+`/fadergroup/N` is an **arm**, and it reads back. With it on, moving
+any member's fader moves the whole group; with it off the same fader
+moves its own channel only. That is a real second state, so a member's
+fader *line* carries the group colour and the line lights when the
+group is armed.
+
+`/mutegroup/N` and `/sologroup/N` are **not** arms. Pressing one mutes
+or solos the group's members, and pressing M on one output mutes only
+that output - but what reads back is whether the group *has members*.
+`/mutegroup/2` reads 1 on a desk where the button is plainly off, and
+mute groups 1 and 2 read 1 while the empty 3 and 4 read 0, which is
+membership exactly, twelve addresses for twelve. So those slots show a
+member count and the group's colour and never a pressed look, and
+`updateRackAndRail` skips them rather than writing the raw value back
+a frame later.
+
+Nothing on a strip is drawn from a mute group. A strip's mute is its
+own mute address. A version here inferred it from the group and put
+Subwoofer and MADI 4 - mute group 2's members - on screen as muted
+while no output's mute address was set and TotalMix showed them
+playing. A page claiming a channel is muted when it is not is worse
+than one that says nothing, because it is the state you act on without
+listening first.
+
+**The group mark is the fader's own line, not a box round it.** A box
+is a second rectangle beside the strip's existing recess, cap and
+meter, and at 88px that is one outline too many - it reads as a
+selection marquee round the control rather than as a property of it.
+The track is the thing being ganged, so the track is what is coloured,
+tinted for a member and lit for an armed one.
+
+**Mixer layouts and snapshot store are not reachable.** Enumerating the
+mirror finds no layout address of any kind - no `/layout`, no
+`/workspace`, no `/preset` - and `/snapshot/load/1..8` with no matching
+store. Both are in TotalMix's own right-hand pane and neither can be
+driven from here, so neither is built.

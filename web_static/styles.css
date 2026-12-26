@@ -1097,29 +1097,39 @@ button.strip-send:hover { border-color: var(--neon-2); }
 
    data-group is TotalMix's own group number, 1 to 4, with 0 for the free
    shift-click group. Four groups, four hues. */
-/* An outline, not a filled spine - the same mark the M and S buttons
-   carry, so all three kinds of group read the same way. A fill behind
-   the slot competed with the slot's own recess and with the cap; an
-   outline round the column says "this fader is ganged" and leaves the
-   control looking like itself. */
-.fader-rail[data-group]::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 50%;
-  width: 17px; transform: translateX(-50%); border-radius: 4px;
-  border: 1.5px solid color-mix(in srgb, var(--group-hue) 70%, transparent);
-  pointer-events: none;
+/* The fader's own line carries the group's colour, rather than a box
+   round it. A box is a second rectangle beside the strip's existing
+   recess, cap and meter, and at 88px that is one outline too many -
+   it read as a selection marquee round the control instead of as a
+   property of it. The track is the thing being ganged, so the track
+   is what is marked. */
+.fader-rail[data-group] input[type="range"].fader::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--group-hue) 45%, #05080c),
+    var(--group-hue) 50%,
+    color-mix(in srgb, var(--group-hue) 45%, #1a2838));
+}
+.fader-rail[data-group] input[type="range"].fader::-moz-range-track {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--group-hue) 45%, #05080c),
+    var(--group-hue) 50%,
+    color-mix(in srgb, var(--group-hue) 45%, #1a2838));
 }
 .fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--neon)); }
 .fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--neon-2)); }
 .fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--warn)); }
 .fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--meter-mid)); }
-/* Armed: the outline fills. With the group armed this fader drags
-   every other member with it; unarmed it moves its own channel only,
-   and that is the whole difference between the two marks. Mute groups
-   get no equivalent - see faderGroupArmed. */
-.fader-rail[data-group][data-glive="1"]::before {
-  border-color: var(--group-hue);
-  background: color-mix(in srgb, var(--group-hue) 14%, transparent);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--group-hue) 30%, transparent);
+/* Armed: the line is lit rather than tinted. With the group armed this
+   fader drags every other member with it; unarmed it moves its own
+   channel only, and that is the whole difference between the two
+   marks. Mute groups get no equivalent - see faderGroupArmed. */
+.fader-rail[data-group][data-glive="1"] input.fader::-webkit-slider-runnable-track {
+  background: var(--group-hue);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--group-hue) 55%, transparent);
+}
+.fader-rail[data-group][data-glive="1"] input.fader::-moz-range-track {
+  background: var(--group-hue);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--group-hue) 55%, transparent);
 }
 
 .fader-rail[data-group="0"] { --group-hue: var(--dim); }
