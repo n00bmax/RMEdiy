@@ -229,34 +229,56 @@ func APISceneSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
-	req.Name = strings.TrimSpace(req.Name)
-	if req.Name == "" || len(req.Name) > 80 {
-		writeAPIError(w, http.StatusBadRequest, "a scene needs a name of up to 80 characters")
-		return
-	}
-	if len(req.Parts) == 0 {
-		req.Parts = []string{sceneOutputs}
-	}
-	for _, part := range req.Parts {
-		if scenePatterns[part] == nil {
-			writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("unknown part %q: use outputs or mix", part))
-			return
-		}
-	}
-	scene := Scene{
-		ID: fmt.Sprintf("s%d", time.Now().UnixNano()), Name: req.Name, Device: device.cfg.ID,
-		Parts: req.Parts, Saved: time.Now(), Values: device.captureScene(req.Parts),
-	}
-	if len(scene.Values) == 0 {
-		writeAPIError(w, http.StatusConflict,
-			"TotalMix has not sent its settings yet; toggle In Use in its OSC settings")
-		return
-	}
-	if err := putScene(scene); err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+	scene, status, err := device.saveScene(req.Name, req.Parts)
+	if err != nil {
+		writeAPIError(w, status, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, sceneSummary(device, scene))
+}
+
+// saveScene keeps the desk as it is now under a name.
+func (device *TotalMixService) saveScene(name string, parts []string) (Scene, int, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 80 {
+		return Scene{}, http.StatusBadRequest, fmt.Errorf("a scene needs a name of up to 80 characters")
+	}
+	if len(parts) == 0 {
+		parts = []string{sceneOutputs}
+	}
+	for _, part := range parts {
+		if scenePatterns[part] == nil {
+			return Scene{}, http.StatusBadRequest, fmt.Errorf("unknown part %q: use outputs or mix", part)
+		}
+	}
+	scene := Scene{
+		ID: fmt.Sprintf("s%d", time.Now().UnixNano()), Name: name, Device: device.cfg.ID,
+		Parts: parts, Saved: time.Now(), Values: device.captureScene(parts),
+	}
+	if len(scene.Values) == 0 {
+		return Scene{}, http.StatusConflict,
+			fmt.Errorf("TotalMix has not sent its settings yet; toggle In Use in its OSC settings")
+	}
+	if err := putScene(scene); err != nil {
+		return Scene{}, http.StatusInternalServerError, err
+	}
+	return scene, http.StatusOK, nil
+}
+
+// deleteScene reports whether there was one to delete.
+func deleteScene(device, id string) (bool, error) {
+	sceneMu.Lock()
+	defer sceneMu.Unlock()
+	scenes, err := loadScenes()
+	if err != nil {
+		return false, err
+	}
+	for i, scene := range scenes {
+		if scene.ID == id && scene.Device == device {
+			return true, saveScenes(append(scenes[:i], scenes[i+1:]...))
+		}
+	}
+	return false, nil
 }
 
 // APISceneRecall writes a scene back, keeping the state it replaces.
@@ -319,22 +341,14 @@ func APISceneDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 	if device == nil {
 		return
 	}
-	sceneMu.Lock()
-	defer sceneMu.Unlock()
-	scenes, err := loadScenes()
+	found, err := deleteScene(device.cfg.ID, p.ByName("id"))
 	if err != nil {
 		writeAPIError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	for i, scene := range scenes {
-		if scene.ID == p.ByName("id") && scene.Device == device.cfg.ID {
-			if err := saveScenes(append(scenes[:i], scenes[i+1:]...)); err != nil {
-				writeAPIError(w, http.StatusInternalServerError, err.Error())
-				return
-			}
-			writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
-			return
-		}
+	if found {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+		return
 	}
 	writeAPIError(w, http.StatusNotFound, "no such scene")
 }

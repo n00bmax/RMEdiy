@@ -196,15 +196,15 @@
         <div class="mix-stage">
         <div class="mix-rows" id="mix-rows">
           <section class="mix-row" data-bus="input">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips">&#8596;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button></h3>
             <div class="strips" id="strips-input"></div>
           </section>
           <section class="mix-row" data-bus="playback">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips">&#8596;</button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button></h3>
             <div class="strips" id="strips-playback"></div>
           </section>
           <section class="mix-row mix-row--out" data-bus="output">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips">&#8596;</button>Hardware Outputs
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button>Hardware Outputs
               <span class="hint" id="mix-count-output"></span><button class="mix-reset" data-order-reset="output" title="Put this row back in TotalMix's order" hidden>Reset order</button>
               <span class="hint mix-submix-hint" id="submix-hint">click an output to see what feeds it</span>
             </h3>
@@ -233,19 +233,6 @@
           </div>
           <input id="channel-search" type="search" placeholder="Find a channel" aria-label="Find a channel by name or number">
           <label class="field field--check"><input id="hide-silent" type="checkbox"><span>Hide silent</span></label>
-          <!-- The floor, on the page whose meters it governs. It was
-               reachable only from the Meters settings sheet, which is a
-               different view - and a setting you have to leave the page
-               to change is a setting nobody finds. It writes through the
-               same applier as every other copy. -->
-          <label class="field field--row"><span>Meter floor</span>
-            <select id="mixer-floor">
-              <option value="40">-40 dB</option>
-              <option value="60" selected>-60 dB</option>
-              <option value="75">-75 dB</option>
-              <option value="90">-90 dB</option>
-            </select>
-          </label>
           <span class="spacer"></span>
           <span class="hint" id="mixer-hint"></span>
           <button class="chip" id="submix-clear" hidden>Clear submix</button>
@@ -786,14 +773,14 @@
 
       <label class="field"><span>Dorrough shows</span>
         <select id="opt-dorrough-mode">
+          <option value="level">Bar, like digital</option>
           <option value="loudness">Bar and peak dot</option>
-          <option value="level">Level only, like digital</option>
           <option value="fine">Fine, &plusmn;2 dB around the reference</option>
         </select>
-        <small>The bar is TotalMix&rsquo;s peak level, smoothed. TotalMix does
-          not send a true average. Level only drops the smoothing and the dot: one bar,
-          moving exactly as the digital meter does. Fine uses the scale between
-          the two bars, for setting a level to the reference exactly.</small>
+        <small>Bar moves exactly as the digital meter does. Bar and peak dot is
+          laid out as on the hardware, but TotalMix sends no true average, so its bar is
+          the peak, smoothed, and stays close to the dot. Fine uses the scale between the
+          two bars, for setting a level to the reference exactly.</small>
       </label>
 
       <label class="field"><span>Dorrough gap</span>

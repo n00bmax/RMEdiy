@@ -133,6 +133,11 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
+      # For the release notes. First, because a checkout empties the folder.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
       - uses: actions/download-artifact@v8
         with:
           path: staging
@@ -167,5 +172,6 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          body_path: docs/releases/${{ github.event.inputs.tag || github.ref_name }}.md
           files: staging/*
           fail_on_unmatched_files: true

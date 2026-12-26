@@ -732,7 +732,10 @@ if (fire("opt-reset", "click")) {
 /* The dot is one LED with an afterglow that fades by the clock. */
 {
   const { dorroughGlow, dorroughValues } = app;
+  const mode = app.meterOpts.dorroughMode;
+  app.meterOpts.dorroughMode = "loudness";
   const v = dorroughValues({ key: "raw", db: -20, peak: -18 }, 1000);
+  app.meterOpts.dorroughMode = mode;
   if (v.avg !== -20 || v.peak !== -18) fail(`the Dorrough shows ${v.avg} and ${v.peak} for -20 and -18`);
   dorroughGlow("glow", -10, 1000);
   let g = dorroughGlow("glow", -13, 1017);

@@ -59,11 +59,16 @@ func mcpRig(t *testing.T) (*TotalMixService, func() string) {
 	return s, func() string {
 		buf := make([]byte, 2048)
 		sink.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
-		n, _, err := sink.ReadFromUDP(buf)
-		if err != nil {
-			return ""
+		for {
+			n, _, err := sink.ReadFromUDP(buf)
+			if err != nil {
+				return ""
+			}
+			// The refresh that follows a command arrives when it likes.
+			if address := string(buf[:bytes.IndexByte(buf[:n], 0)]); address != "/sendall" {
+				return address
+			}
 		}
-		return string(buf[:bytes.IndexByte(buf[:n], 0)])
 	}
 }
 
@@ -151,7 +156,7 @@ func TestMCPToolsFollowTheDevices(t *testing.T) {
 		t.Errorf("get_status claims to know what is muted: %s", text)
 	}
 	s.cfg.Enabled, adiAvailable = false, false
-	if names := toolNames(); names != " get_status " {
+	if names := toolNames(); names != " get_status detect_devices " {
 		t.Errorf("with nothing connected the tools are%s", names)
 	}
 }

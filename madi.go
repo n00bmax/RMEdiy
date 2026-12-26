@@ -189,6 +189,9 @@ func parseMADIStatusReply(msg []byte) (model, device int, params map[int]int, ok
 		parseMADIParameters(msg[start+6:]), true
 }
 
+// madiScanRun keeps the timer's scan and a requested one off the same port.
+var madiScanRun sync.Mutex
+
 func LastMADIScan() MADIScan {
 	lastMADIScanMu.RLock()
 	defer lastMADIScanMu.RUnlock()
@@ -280,6 +283,8 @@ func ListenMADI(seconds int) MADIScan {
 // a MIDI port admits one owner and a scan that cannot open a port reports
 // the device as gone rather than as unexamined.
 func ScanMADI() MADIScan {
+	madiScanRun.Lock()
+	defer madiScanRun.Unlock()
 	defer madiHoldPortsForScan()()
 	return scanMADI(true)
 }
@@ -289,6 +294,8 @@ func ScanMADI() MADIScan {
 // invisible until somebody pressed a button, so the device rail was empty on
 // a machine that had one plugged in and working.
 func ScanMADIQuick() MADIScan {
+	madiScanRun.Lock()
+	defer madiScanRun.Unlock()
 	defer madiHoldPortsForScan()()
 	return scanMADI(false)
 }

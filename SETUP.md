@@ -1372,18 +1372,30 @@ The tools depend on what is connected and what it reports:
 | `list_channels`, `list_sends` | names, levels, groups, signal, routing | TotalMix |
 | `set_level`, `set_pan`, `set_mute`, `set_solo` | one channel by name; an input or playback per output | TotalMix |
 | `set_group` | mute, solo and fader groups 1 to 4 | the groups TotalMix reports |
-| `set_switch` | dim, mono, speaker B, talkback, external in, mute FX, reverb, echo | the switches TotalMix reports |
-| `load_snapshot`, `scenes` | TotalMix's snapshots, RMEdiy's scenes | snapshots if reported |
-| `find_controls`, `set_control` | any other mixer setting, such as EQ, delay or gain | TotalMix |
-| `adi_settings`, `set_adi` | every setting of the connected ADI-2 model, with its own choices and ranges | ADI-2 |
+| `set_switch` | dim, mono, speaker B, link A/B, talkback, external in, mute FX, global mute and solo, reverb, echo | the switches TotalMix reports |
+| `assign_output` | which channel is main, main B, phones, cue, talkback or external in | the assignments TotalMix reports |
+| `rename_channel` | a channel's name in TotalMix | TotalMix |
+| `copy_submix` | give one output the same mix as another; the old mix is kept as a scene | TotalMix |
+| `load_snapshot` | TotalMix's snapshots | snapshots if reported |
+| `scenes`, `save_scene`, `delete_scene` | RMEdiy's own scenes | TotalMix |
+| `load_preset`, `load_layout` | TotalMix's EQ, dynamics, Room EQ, reverb, echo and layout presets, by number | TotalMix |
+| `desk_action` | undo, redo, recall volume, save the active snapshot, refresh, show or hide TotalMix | TotalMix |
+| `find_controls`, `set_control`, `set_controls` | any other mixer setting, such as EQ, delay or gain, one or many at once | TotalMix |
+| `adi_settings`, `set_adi`, `set_adi_many` | every setting of the connected ADI-2 model, with its own choices and ranges | ADI-2 |
+| `meter_colour` | the ADI-2's meter colour and what drives it | ADI-2 |
+| `converters` | settings, lock state and levels of converters on MADI, read only | a converter answered |
+| `detect_devices` | look for an ADI-2 and converters again | always |
 
 It asks before raising a level by more than 6 dB or above 0 dB, raising a
-preamp, switching 48 V on, or loading a snapshot or scene. The first call only
+preamp, switching 48 V on, changing the main output, and anything that replaces
+settings: snapshots, scenes, presets, undo or copying a mix. The first call only
 says what would happen, and the assistant has to repeat it with `confirm`. That
 is a guard against mistakes, not a lock: an assistant could confirm by itself,
 so leave your client's own approval of tool calls on.
 
-It cannot put channels into groups or store a snapshot.
+It cannot put channels into groups, because TotalMix does not accept that over
+OSC here, and it does not control DURec, change converter settings, or touch
+RMEdiy's own configuration and login.
 
 ## Home Assistant
 

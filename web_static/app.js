@@ -48,7 +48,6 @@ const meterOpts = {
      display settings in localStorage, not in config.yaml. */
   groupColours: ["", "", "", ""],
   /* The mixer's floor, which is the mixer's alone. */
-  mixerFloor: 60,
   mixerHideSilent: false,
   /* Which rail blocks are folded shut, by id. */
   railShut: [],
@@ -67,7 +66,7 @@ const meterOpts = {
   delayDorrough: 100,
   /* "loudness" is the instrument: an average bar with the peak floating above
    * it. "level" draws the digital meter's reading on the same face. */
-  dorroughMode: "loudness",
+  dorroughMode: "level",
   dorroughGap: 5,            // unlit LEDs under the Dorrough's dot and held mark
   // Where a held peak comes from: "device" uses TotalMix's own, from a second
   // remote slot with Peak Hold on, whenever that slot is talking, and holds
@@ -493,10 +492,6 @@ function activeFloor() {
  * This is also why the floor select lives in the mixer toolbar rather
  * than in the Meters settings sheet. It governs this page only, and
  * changing it changes nothing anywhere else. */
-function mixerFloor() {
-  return Math.abs(Number(meterOpts.mixerFloor) || 60);
-}
-
 function meterPercent(db, floor) {
   if (db === undefined || db === null) return 0;
   const base = meterCurve(-Math.abs(floor));
@@ -2916,6 +2911,9 @@ function openChannelEditor(key, page) {
     if (page) editorPage = page;
   }
   buildStrips();
+  // Opened near the right edge, most of the panel would be out of sight.
+  const panel = editorChannel === null ? null : $(".chan-panel");
+  if (panel) panel.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 /* One writer for every mirrored OSC control, wherever it is drawn. The
  * device page and the channel editor both replace their innerHTML, so the
@@ -3780,7 +3778,7 @@ function drawEQCurve(canvas, bands, opts = {}) {
   ctx.clearRect(0, 0, cssW, cssH);
 
   // Grid: decade lines on a log axis, dB lines every 3 dB.
-  ctx.font = "9px ui-monospace, monospace";
+  ctx.font = `9px ${CANVAS_FONT}`;
   ctx.strokeStyle = colour("--line");
   ctx.fillStyle = colour("--text-faint");
   ctx.lineWidth = 1;
@@ -4057,9 +4055,8 @@ function isAudible(ch) {
 
 function noteAudible() {
   const now = performance.now();
-  const floor = -mixerFloor();
   for (const ch of state.channels) {
-    if (meterValues(ch.key).some((db) => db > floor)) heardAt.set(ch.key, now);
+    if (meterValues(ch.key).some((db) => db > -60)) heardAt.set(ch.key, now);
   }
 }
 
@@ -4335,9 +4332,9 @@ function toggleRailBlock(id) {
 
 function railGlobals() {
   const rows = [
-    ctlHas("/globalmute") && railSwitch("/globalmute", "MUTE", "Global mute"),
-    ctlHas("/globalsolo") && railSwitch("/globalsolo", "SOLO", "Global solo"),
-    ctlHas("/controlroom/dim") && railSwitch("/controlroom/dim", "DIM", "Dim the main out"),
+    ctlHas("/globalmute") && railSwitch("/globalmute", "Mute", "Switch every mute that is set off, and on again"),
+    ctlHas("/globalsolo") && railSwitch("/globalsolo", "Solo", "Switch every solo that is set off, and on again"),
+    ctlHas("/controlroom/dim") && railSwitch("/controlroom/dim", "Dim", "Dim the main out"),
   ].filter(Boolean).join("");
   /* These three came with TotalMix FX 2.1, so they wait until this one has
      answered a refresh. */
@@ -4469,12 +4466,12 @@ function railGroups() {
 /* The control room: its switches, trims and assignments. */
 function railControlRoom() {
   const sw = [
-    ["/controlroom/mainmono", "MONO"], ["/controlroom/speakerb", "SPK B"],
-    ["/controlroom/linkab", "LINK"], ["/controlroom/mutefx", "MUTE FX"],
-    ["/controlroom/talkback", "TALK"], ["/controlroom/externalin", "EXT IN"],
+    ["/controlroom/mainmono", "Mono"], ["/controlroom/speakerb", "Spk B"],
+    ["/controlroom/linkab", "Link A/B"], ["/controlroom/mutefx", "Mute FX"],
+    ["/controlroom/talkback", "Talk"], ["/controlroom/externalin", "Ext in"],
   ].filter(([a]) => ctlHas(a)).map(([a, l]) => railSwitch(a, l, l)).join("")
     + (ctlHas("/controlroom/recallvolume") && tmStatus().full_refresh
-      ? railAction("/controlroom/recall", "RECALL", "Set the main out to the recall volume") : "");
+      ? railAction("/controlroom/recall", "Recall", "Set the main out to the recall volume") : "");
   const knobs = [
     { addr: "/controlroom/dimreduction", min: -60, max: 0, step: 0.5, zero: 0,
       cap: "dim", unit: "dB" },
@@ -4602,9 +4599,12 @@ function buildStrips() {
  * 0 6 10 20 40 60 - a fader set, not a meter set, which is why there
  * is no 12 and no 30 in it.
  *
- * The meter beside the ruler keeps its own full-range scale with 0 dBFS
- * at the top of the bar, as every meter does; it needs no numbers to be
- * read, and sharing the fader's would misplace them by the headroom. */
+ * The meter beside the ruler is read off the same ruler, so it uses the
+ * same curve. It once ran straight from -60 to 0 over the full height, and
+ * a channel at -9 stood level with the line that says 0. */
+/* Canvases do not inherit the page's font. The same list as --ui. */
+const CANVAS_FONT = '"Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif';
+
 const STRIP_SCALE = [6, 0, -6, -10, -20, -40, -60];
 
 /* TotalMix's fader curve, from the "Fader curve" sheet of RME's Global OSC
@@ -4629,19 +4629,23 @@ function faderDb(pos) {
  * the value, so the scale is inset by half a cap at each end. */
 const faderPlace = (db) => `calc(7px + (100% - 14px) * ${(faderPos(db) / FADER_TOP).toFixed(4)})`;
 
+/* The same place as a share of a meter lane, whose ends the stylesheet insets
+ * by that half cap. */
+const rulerPercent = (db) => (faderPos(db) / FADER_TOP) * 100;
+
 function setFader(input, db) {
   input.value = faderPos(db);
   input.setAttribute("aria-valuetext", `${formatDB(db)} dB`);
 }
 
-function stripScaleMarkup(_floor, ticksOnly = false) {
+function stripScaleMarkup() {
   return STRIP_SCALE
     .map((db) => {
       const bottom = faderPlace(db);
       /* 0 is the one line anyone looks for, so it is the only major. */
       const major = db === 0 ? ' data-major="1"' : "";
       const label = db > 0 ? `+${db}` : String(Math.abs(db));
-      const number = ticksOnly ? "" : `<span style="bottom:${bottom}"${Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${label}</span>`;
+      const number = `<span style="bottom:${bottom}"${Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${label}</span>`;
       return number + `<i style="bottom:${bottom}"${major}></i>`;
     }).join("");
 }
@@ -4818,7 +4822,7 @@ function stripMarkup(ch) {
               `<div class="loop-lane"><div class="meter-mask"></div></div>`).join("")
             + `</div>` : ""}
         </div>
-        <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(mixerFloor(), false)}</div>
+        <div class="strip-scale" aria-hidden="true">${stripScaleMarkup()}</div>
         <div class="fader-rail"${group === null ? ""
           : ` data-group="${group}"`
             + `${faderGroupArmed(group) ? ` data-glive="1"` : ""}`
@@ -5028,7 +5032,7 @@ function stripWidthLabel(ch, narrow) {
  * hand and the printed scale collides with itself; above 420 the strip
  * is mostly empty slot, and the meter stops being readable as a shape
  * because the eye has to travel too far to compare two of them. */
-const STRIP_BODY_MIN = 92;
+const STRIP_BODY_MIN = 80;
 const STRIP_BODY_MAX = 420;
 
 function fitMixerHeight() {
@@ -5546,6 +5550,16 @@ function stripPanMarkup(ch, stereo) {
  * all, and a chip that opens an empty panel is worse than no chip. The
  * dot beside EQ or D is TotalMix's: it says the block is switched on, not
  * that it exists. */
+/* Drawn, not typed. The gear, loop and phase characters came from whatever
+ * font had them, so each was a different size and weight. */
+const STRIP_ICONS = {
+  loop: '<path d="M3 7a4 4 0 0 1 4-3h5M10 2l2.4 2L10 6M13 9a4 4 0 0 1-4 3H4M6 14l-2.4-2L6 10"/>',
+  phase: '<circle cx="8" cy="8" r="4.2"/><path d="M12.6 3.4 3.4 12.6"/>',
+  gear: '<path d="M2 5h6M12 5h2M2 11h2M8 11h6"/><circle cx="10" cy="5" r="1.9"/><circle cx="6" cy="11" r="1.9"/>',
+};
+const stripIcon = (name) =>
+  `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${STRIP_ICONS[name]}</svg>`;
+
 function stripChipsMarkup(ch) {
   const has = (addr) => ctlValue(`/${ch.type}/${ch.index}${addr}`) !== null;
   const on = (addr) => Number(ctlValue(`/${ch.type}/${ch.index}${addr}`)) > 0.5;
@@ -5561,24 +5575,24 @@ function stripChipsMarkup(ch) {
   const loopFromOutput = ch.type === "input"
     ? ctlValue(`/output/${ch.index}/loopback`) : null;
   const chips = [
-    ["loopback", "\u21ba", "Loopback to the matching hardware input",
+    ["loopback", stripIcon("loop"), "Loopback to the matching hardware input",
       has("/loopback"), on("/loopback")],
-    ["loopin", "\u21ba",
+    ["loopin", stripIcon("loop"),
       `Fed by loopback from ${outputNameAt(ch.index) || "the matching output"}`
       + " - this strip is not carrying its own input socket",
       loopFromOutput !== null && Number(loopFromOutput) > 0.5, true],
-    ["phase", "\u00d8", "Phase invert", ctlHas(`${chanPrefix(ch)}/phase`),
+    ["phase", stripIcon("phase"), "Phase invert", ctlHas(`${chanPrefix(ch)}/phase`),
       ctlOn(`${chanPrefix(ch)}/phase`)],
-    ["settings", "\u2699", "Settings", true, false],
+    ["settings", stripIcon("gear"), "Settings", true, false],
     ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), chipBlockOn(ch, "eq")],
-    ["dyn", "D", "Dynamics and auto level", has("/dynamics/gain"), chipBlockOn(ch, "dyn")],
+    ["dyn", "DYN", "Dynamics and auto level", has("/dynamics/gain"), chipBlockOn(ch, "dyn")],
   ];
   return `<div class="strip-chips">` + chips
     .filter(([, , , present]) => present)
     .map(([page, label, title, , lit]) => {
       if (page === "loopback") {
         return `<button data-ctl="/${ch.type}/${ch.index}/loopback" data-ctl-kind="toggle"`
-          + ` class="chip-loop" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
+          + ` class="chip-loop" aria-pressed="${!!lit}" aria-label="${esc(title)}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
       }
       if (page === "loopin") {
         /* A reading, not a switch. The input has no loopback address of
@@ -5591,10 +5605,10 @@ function stripChipsMarkup(ch) {
         // A device switch, not a panel: it writes rather than opening.
         return `<button data-ctl="${esc(`${chanPrefix(ch)}/phase`)}"`
           + ` data-ctl-kind="toggle" class="strip-sw chip-sw"`
-          + ` aria-pressed="${!!lit}"`
+          + ` aria-pressed="${!!lit}" aria-label="${esc(title)}"`
           + ` title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
       }
-      return `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
+      return `<button data-edit="${page}" aria-label="${esc(title)}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
     })
     .join("") + `</div>`;
 }
@@ -5701,7 +5715,6 @@ function updateStripValues() {
 }
 
 function paintStripMeters(now) {
-  const floor = mixerFloor();
   // Pure: the shared hold colour is a display choice and does not reach
   // the mixer. The mark is the theme's own peak white.
   const holdTone = "";
@@ -5728,12 +5741,12 @@ function paintStripMeters(now) {
        * the colour that dB deserves - where a gradient on the lit bar itself
        * squeezed the whole green-to-red ramp into whatever height the bar
        * happened to be, and painted a red tip on a signal at -40. */
-      setMask(fill, 1 - meterPercent(db, floor) / 100);
+      setMask(fill, 1 - rulerPercent(db) / 100);
       if (db >= -0.2) clipped = true;
       if (state.peakHold) {
         const peak = deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
           ?? peakFor(`${key}:${i}`, db, now);
-        setPeak(nodes.peaks[i], peak > MIN_DB ? meterPercent(peak, floor) : null);
+        setPeak(nodes.peaks[i], peak > MIN_DB ? rulerPercent(peak) : null);
       } else setPeak(nodes.peaks[i], null);
       /* The held mark takes the one hold colour the faces share.
        *
@@ -5770,7 +5783,7 @@ function paintStripMeters(now) {
         const lraw = lv.length ? Math.max(...lv) : undefined;
         if (lraw === undefined) setMask(mask, 1);
         else setMask(mask,
-          1 - meterPercent(ballistic(`loop:${outKey}`, lraw, now), floor) / 100);
+          1 - rulerPercent(ballistic(`loop:${outKey}`, lraw, now)) / 100);
       });
     }
     nodes.meter.classList.toggle("is-clipped", clipped);
@@ -6516,7 +6529,7 @@ function paintBridge(now) {
   const height = bottom - top;
   const floor = meterFloor(now);
 
-  ctx.font = "9px ui-monospace, monospace";
+  ctx.font = `9px ${CANVAS_FONT}`;
   ctx.strokeStyle = colour("--line");
   ctx.fillStyle = colour("--text-faint");
   const marks = floor >= 90 ? [0, -12, -24, -36, -48, -60, -72, -84]
@@ -8125,7 +8138,7 @@ function paintSurroundScope(now, levels, target) {
   // Rings every 10 dB down from the top of the scale, the outermost solid so
   // the edge of the field is unambiguous.
   ctx.lineWidth = 1;
-  ctx.font = "9px ui-monospace, monospace";
+  ctx.font = `9px ${CANVAS_FONT}`;
   for (let i = 1; i <= 4; i++) {
     const r = (radius * i) / 4;
     ctx.strokeStyle = line;
@@ -8324,7 +8337,7 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
   const grValues = grKey ? meterValues(grKey) : [];
   const gr = grValues.length ? Math.max(...grValues) : null;
 
-  ctx.font = "600 10px ui-monospace, monospace";
+  ctx.font = `600 10px ${CANVAS_FONT}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
@@ -8332,7 +8345,7 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
 
   ctx.textAlign = "right";
   ctx.fillStyle = t["--text-dim"];
-  ctx.font = "10px ui-monospace, monospace";
+  ctx.font = `10px ${CANVAS_FONT}`;
   const note = gr ? `${adi8qsBand(step)}  lim -${gr.toFixed(0)}` : adi8qsBand(step);
   ctx.fillText(note, x + w - 8, y + 6);
 
@@ -8375,7 +8388,7 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
    * numbers that name them, which reads as two unrelated rows rather than
    * as one meter with a scale. */
   if (h >= 44 && segW >= 18) {
-    ctx.font = "9px ui-monospace, monospace";
+    ctx.font = `9px ${CANVAS_FONT}`;
     ctx.textAlign = "center";
     ctx.fillStyle = t["--text-faint"];
     const ty = Math.min(below + 4, y + h - 12);
@@ -9042,7 +9055,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
 
   ctx.save();
   dorroughPanel(ctx, t, x, y, w, h);
-  ctx.font = "10px ui-monospace, monospace";
+  ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
@@ -9062,7 +9075,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   const lane = barLanes(barX, barW, lanes.length, centre || 2);
   lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent, now));
 
-  ctx.font = "8px ui-monospace, monospace";
+  ctx.font = `8px ${CANVAS_FONT}`;
   if (centre) {
     ctx.textAlign = "center";
     ctx.fillStyle = dorroughIsFine() ? t["--text"] : t["--text-faint"];
@@ -9087,7 +9100,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   }
 
   if (meterOpts.readout) {
-    ctx.font = "9px ui-monospace, monospace";
+    ctx.font = `9px ${CANVAS_FONT}`;
     ctx.textAlign = "center";
     ctx.fillStyle = t["--text-dim"];
     const shown = dorroughIsLevel() ? avg : peak;
@@ -9114,7 +9127,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   const segW = Math.max(1, right - left) / (DORROUGH_HI - lo + 1);
   const posFor = (db) => left + (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segW;
 
-  ctx.font = "10px ui-monospace, monospace";
+  ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   /* No PHASE lamp. The hardware carries one in the upper left of a stereo
@@ -9124,7 +9137,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
   ctx.fillText(speaker.label, left, y + 12);
   ctx.textAlign = "right";
-  ctx.font = "9px ui-monospace, monospace";
+  ctx.font = `9px ${CANVAS_FONT}`;
   ctx.fillStyle = t["--text-dim"];
   const figure = (v) => (v <= lo ? "--" : printedLevel(v, speaker).toFixed(1));
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
@@ -9137,7 +9150,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   const lane = barLanes(barY, barH, lanes.length, centre || 1);
   lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now));
 
-  ctx.font = "8px ui-monospace, monospace";
+  ctx.font = `8px ${CANVAS_FONT}`;
   ctx.textAlign = "center";
   const half = (label) => textWidth(ctx, label) / 2 + 2;
   if (centre) {
@@ -9224,7 +9237,7 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   const priority = [0, bottom, -20, -10, -40, -6, -30, -60, -3, -50, -70, -80, -90]
     .filter((t, i, all) => ticks.includes(t) && all.indexOf(t) === i);
   const labelR = Math.max(1, r - 13);
-  ctx.font = "8px ui-monospace, monospace";
+  ctx.font = `8px ${CANVAS_FONT}`;
   // Measure the numbers rather than assuming a width: "-20" is half again as
   // wide as "0", so a single fixed gap either lets the long ones touch or
   // throws away room the short ones did not need.
@@ -9263,7 +9276,7 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   ctx.stroke();
 
   ctx.fillStyle = cssVar("--text", "#d8e6f2");
-  ctx.font = "10px ui-monospace, monospace";
+  ctx.font = `10px ${CANVAS_FONT}`;
   ctx.fillText(speaker.label, cx, y + labelBand / 2);
   ctx.restore();
 }
@@ -9353,13 +9366,13 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
     }
   });
 
-  ctx.font = "10px ui-monospace, monospace";
+  ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
   ctx.fillText(fitText(ctx, speaker.label, nameW - 6), x + padX, y + h / 2);
   if (meterOpts.readout) {
-    ctx.font = "9px ui-monospace, monospace";
+    ctx.font = `9px ${CANVAS_FONT}`;
     ctx.textAlign = "right";
     ctx.fillStyle = t["--text-dim"];
     ctx.fillText(speaker.db <= MIN_DB ? "--" : printedLevel(speaker.db, speaker).toFixed(1), x + w - padX, y + h / 2);
@@ -9403,12 +9416,12 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   });
 
   ctx.fillStyle = cssVar("--text", "#d8e6f2");
-  ctx.font = "10px ui-monospace, monospace";
+  ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(speaker.label, x + w / 2, y + 11);
   ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
-  ctx.font = "9px ui-monospace, monospace";
+  ctx.font = `9px ${CANVAS_FONT}`;
   ctx.fillText(speaker.db <= MIN_DB ? "--" : printedLevel(speaker.db, speaker).toFixed(1), x + w / 2, y + h - 10);
   ctx.restore();
 }
@@ -9445,7 +9458,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
 
   if (!pairs.length) {
     ctx.fillStyle = t["--text-faint"];
-    ctx.font = "11px ui-monospace, monospace";
+    ctx.font = `11px ${CANVAS_FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("No pairs in this layout.", width / 2, height / 2);
@@ -9464,7 +9477,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     const left = byId.get(a);
     const right = byId.get(b);
 
-    ctx.font = "10px ui-monospace, monospace";
+    ctx.font = `10px ${CANVAS_FONT}`;
     ctx.textAlign = "left";
     ctx.fillStyle = t["--text-dim"];
     ctx.fillText(`${a} / ${b}`, 0, y);
@@ -9493,7 +9506,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     ctx.fill();
 
     ctx.textAlign = "right";
-    ctx.font = "10px ui-monospace, monospace";
+    ctx.font = `10px ${CANVAS_FONT}`;
     ctx.fillStyle = quiet ? t["--text-faint"] : t["--text"];
     ctx.fillText(quiet ? "silent" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} dB`,
       width, y);
@@ -13554,14 +13567,6 @@ function wire() {
       applyMeterOpts({ rebuild: false });
     });
     bindSelect("#opt-floor", (v) => applyFloor(v));
-    /* Its own applier, not applyFloor: this control governs the mixer
-       and must not move the faces, and nothing that moves the faces
-       must move it. */
-    bindSelect("#mixer-floor", (v) => {
-      meterOpts.mixerFloor = Number(v);
-      saveMeterOpts();
-      buildStrips();
-    });
     bindCheck("#opt-floor-per-face", (on) => {
       meterOpts.floorPerFace = on;
       // Turning it on seeds each face from the shared value, so nothing jumps
@@ -13645,7 +13650,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "loudness", holdSource: "device", holdColour: "peak", reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "level", holdSource: "device", holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,

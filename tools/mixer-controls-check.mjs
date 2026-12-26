@@ -23,8 +23,8 @@ const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
   ["rowStrips", "moveStrip", "nudgeStrip", "saveStripOrder", "buildStrips",
-    "state", "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
-    "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb",
+    "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
+    "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
     "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
@@ -467,6 +467,27 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (flat(app.submixUndoFor(copy)) !== undo) {
     fail(`undoing it would write [${flat(app.submixUndoFor(copy))}], want [${undo}]`);
   }
+}
+
+// --- the bar stands at its own number on the printed ruler ----------------
+{
+  const mask = makeElement();
+  const kept = new Map(app.stripNodes);
+  app.stripNodes.clear();
+  const meters = app.state.meters;
+  for (const db of [0, -6, -10, -20, -40]) {
+    app.state.meters = { [`out/9${-db}`]: db };
+    app.stripNodes.clear();
+    app.stripNodes.set(`out/9${-db}`, { keys: [`out/9${-db}`], fills: [mask], peaks: [makeElement()], peakTexts: [], loops: [], meter: makeElement() });
+    app.paintStripMeters(1);
+    const lit = 1 - Number(/scaleY\(([\d.]+)\)/.exec(mask.style.transform)[1]);
+    const line = new RegExp(`\\* ([\\d.]+)\\)"[^>]*>${Math.abs(db)}<`).exec(app.stripScaleMarkup());
+    if (!line) fail(`the ruler prints no ${db}`);
+    else if (Math.abs(lit - Number(line[1])) > 0.002) fail(`${db} dB lights ${lit.toFixed(3)} of the bar, the ruler has it at ${line[1]}`);
+  }
+  app.state.meters = meters;
+  app.stripNodes.clear();
+  for (const [k, v] of kept) app.stripNodes.set(k, v);
 }
 
 if (failures.length) {

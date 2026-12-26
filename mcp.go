@@ -126,7 +126,7 @@ func mcpTools() []mcpTool {
 	if adiAvailable {
 		tools = append(tools, adiTools()...)
 	}
-	return tools
+	return append(tools, deviceTools()...)
 }
 
 func mcpStatusSummary() map[string]interface{} {
@@ -184,6 +184,7 @@ func mcpStatusSummary() map[string]interface{} {
 var controlRoomSwitches = map[string]string{
 	"dim": "/controlroom/dim", "mono": "/controlroom/mainmono", "speaker_b": "/controlroom/speakerb",
 	"talkback": "/controlroom/talkback", "external_input": "/controlroom/externalin",
+	"link_ab": "/controlroom/linkab", "global_mute": "/globalmute", "global_solo": "/globalsolo",
 	"mute_fx": "/controlroom/mutefx", "reverb": "/reverb/enable", "echo": "/echo/enable",
 }
 
@@ -643,8 +644,8 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 	if len(switches) > 0 {
 		add(mcpTool{
 			Name:        "set_switch",
-			Description: "Switch a control room function or an effect.",
-			Properties:  map[string]interface{}{"switch": mcpString("", switches...), "on": mcpBool("true or false.")},
+			Description: "Switch a control room function or an effect. global_mute and global_solo do not mute or solo everything: they switch all the mutes or solos that are set off and on again.",
+			Properties:  map[string]interface{}{"switch": mcpString("", switches...), "on": mcpBool("true or false."), "confirm": mcpConfirm},
 			Required:    []string{"switch", "on"},
 			Run: func(a mcpArgs) (interface{}, error) {
 				s, err := pick(a)
@@ -658,6 +659,11 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				address, ok := controlRoomSwitches[a.text("switch")]
 				if _, reported := s.controlValue(address); !ok || !reported {
 					return nil, fmt.Errorf("no switch called %q", a.text("switch"))
+				}
+				if a.text("switch") == "global_mute" && !on {
+					if err := confirmed(a, "Every channel that is muted will be heard again."); err != nil {
+						return nil, err
+					}
 				}
 				return fmt.Sprintf("%s %s.", a.text("switch"), onOff(on)), s.SetControl(address, on)
 			},
@@ -697,6 +703,17 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if err != nil {
 				return nil, err
 			}
+			if want := a.text("recall"); want != "" {
+				scene, err := s.findSceneNamed(want)
+				if err != nil {
+					return nil, err
+				}
+				if err := confirmed(a, fmt.Sprintf("Recalling %q changes %d values.", scene.Name, len(s.sceneWrites(scene)))); err != nil {
+					return nil, err
+				}
+				applied, _, err := s.recallScene(scene.ID)
+				return fmt.Sprintf("Recalled %s, %d values changed.", scene.Name, applied), err
+			}
 			sceneMu.Lock()
 			scenes, err := loadScenes()
 			sceneMu.Unlock()
@@ -705,20 +722,9 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			}
 			names := []string{}
 			for _, scene := range scenes {
-				if scene.Device != s.cfg.ID {
-					continue
+				if scene.Device == s.cfg.ID {
+					names = append(names, scene.Name)
 				}
-				if want := a.text("recall"); want != "" && strings.EqualFold(scene.Name, want) {
-					if err := confirmed(a, fmt.Sprintf("Recalling %q changes %d values.", scene.Name, len(s.sceneWrites(scene)))); err != nil {
-						return nil, err
-					}
-					applied, _, err := s.recallScene(scene.ID)
-					return fmt.Sprintf("Recalled %s, %d values changed.", scene.Name, applied), err
-				}
-				names = append(names, scene.Name)
-			}
-			if want := a.text("recall"); want != "" {
-				return nil, fmt.Errorf("no scene called %q. There are: %s", want, strings.Join(names, ", "))
 			}
 			return names, nil
 		},
@@ -767,32 +773,16 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if err != nil {
 				return nil, err
 			}
-			address := a.text("address")
-			value, ok := a.number("value")
-			if !ok {
-				return nil, fmt.Errorf("value must be a number")
-			}
-			before, known := s.controlValue(address)
-			if !known {
-				return nil, fmt.Errorf("this device has no %s. Use find_controls", address)
-			}
-			last := address[strings.LastIndex(address, "/")+1:]
-			switch {
-			case last == "volume" || last == "volumelin" || last == "faderlin" || strings.HasPrefix(address, "/mix/") || strings.HasPrefix(address, "/snapshot/") || changesDesk(address):
-				return nil, fmt.Errorf("set_control does not write %s: use set_level, set_pan, set_solo or load_snapshot", address)
-			case last == "48v" && value > 0.5:
-				err = confirmed(a, "This puts 48 V phantom power on a microphone input. It can damage equipment that is not made for it.")
-			case last == "reflevel" && value != float64(before):
-				err = confirmed(a, fmt.Sprintf("Changing %s can make this channel much louder.", address))
-			case last == "gain" && value > float64(before), strings.HasSuffix(last, "gain") && value > float64(before)+6:
-				err = confirmed(a, fmt.Sprintf("This raises %s from %v to %v dB.", address, before, value))
-			}
+			w, err := s.planControl(a, a)
 			if err != nil {
 				return nil, err
 			}
-			return fmt.Sprintf("%s: %v, was %v.", address, value, before), s.SetControl(address, value)
+			return fmt.Sprintf("%s: %v, was %v.", w.Address, w.Value, w.Before), s.SetControl(w.Address, w.Value)
 		},
 	})
+	for _, t := range deskTools(pick, has, channel, kind) {
+		add(t)
+	}
 	return tools
 }
 
@@ -829,6 +819,20 @@ func onOff(on bool) string {
 
 /* ---- the ADI-2 ----------------------------------------------------------- */
 
+// adiChange is one checked write.
+type adiChange struct {
+	Param       ParamMeta
+	What        string
+	Before, Raw int
+}
+
+func (c adiChange) String() string {
+	return fmt.Sprintf("%s: %s, was %s", c.What, adiReads(c.Param, c.Raw), adiReads(c.Param, c.Before))
+}
+
+var adiValueSchema = map[string]interface{}{"type": []string{"string", "number", "boolean"},
+	"description": "A number, one of the options, or on/off."}
+
 func adiTools() []mcpTool {
 	name := currentConfig().ADI.Name
 	sections := []string{}
@@ -851,7 +855,40 @@ func adiTools() []mcpTool {
 		}
 		return out, names
 	}
-	return []mcpTool{{
+	// plan checks a change. It is usable when the error only asks for
+	// confirmation.
+	plan := func(a, one mcpArgs) (adiChange, error) {
+		if one.text("section") == "" {
+			return adiChange{}, fmt.Errorf("which section?")
+		}
+		params, names := find(one)
+		for _, p := range params {
+			if !strings.EqualFold(p.Name, one.text("setting")) {
+				continue
+			}
+			value, err := adiParse(p, one["value"])
+			if err != nil {
+				return adiChange{}, err
+			}
+			raw, ok := statusValue(p.Address, p.Index)
+			if !ok {
+				return adiChange{}, fmt.Errorf("the %s does not report %s now, so it was left alone", name, p.Name)
+			}
+			c := adiChange{Param: p, What: names[p.Address] + " " + p.Name, Before: raw, Raw: p.Raw(value)}
+			switch p.Name {
+			case "Volume":
+				err = louder(a, c.What, p.Display(raw), value)
+			case "Ref Level", "EQ Preset Select", "Basic Mode", "Clock Source", "Sample Rate":
+				if value != p.Display(raw) {
+					err = confirmed(a, fmt.Sprintf("This changes %s from %s to %s, which can change loudness or interrupt the sound.",
+						c.What, adiReads(p, raw), adiReads(p, c.Raw)))
+				}
+			}
+			return c, err
+		}
+		return adiChange{}, fmt.Errorf("%s has no setting called %q. adi_settings has the names", one.text("section"), one.text("setting"))
+	}
+	return append([]mcpTool{{
 		Name: "adi_settings", ReadOnly: true,
 		Description: "Settings of the " + name + ", with their value and what each accepts. Volume, sources, filters, EQ, loudness, display.",
 		Properties:  map[string]interface{}{"section": section, "search": mcpString("Only settings whose name contains this.")},
@@ -886,46 +923,16 @@ func adiTools() []mcpTool {
 		Name:        "set_adi",
 		Description: "Change a setting of the " + name + ". Names and accepted values come from adi_settings.",
 		Properties: map[string]interface{}{"section": section, "setting": mcpString("As adi_settings names it."),
-			"value": map[string]interface{}{"type": []string{"string", "number", "boolean"}, "description": "A number, one of the options, or on/off."}, "confirm": mcpConfirm},
+			"value": adiValueSchema, "confirm": mcpConfirm},
 		Required: []string{"section", "setting", "value"},
 		Run: func(a mcpArgs) (interface{}, error) {
-			if a.text("section") == "" {
-				return nil, fmt.Errorf("which section?")
+			c, err := plan(a, a)
+			if err != nil {
+				return nil, err
 			}
-			params, names := find(a)
-			for _, p := range params {
-				if !strings.EqualFold(p.Name, a.text("setting")) {
-					continue
-				}
-				value, err := adiParse(p, a["value"])
-				if err != nil {
-					return nil, err
-				}
-				raw, ok := statusValue(p.Address, p.Index)
-				if !ok {
-					return nil, fmt.Errorf("the %s does not report %s now, so it was left alone", name, p.Name)
-				}
-				before, what := p.Display(raw), names[p.Address]+" "+p.Name
-				switch p.Name {
-				case "Volume":
-					err = louder(a, what, before, value)
-				case "Ref Level", "EQ Preset Select", "Basic Mode", "Clock Source", "Sample Rate":
-					if value != before {
-						err = confirmed(a, fmt.Sprintf("This changes %s from %s to %s, which can change loudness or interrupt the sound.",
-							what, adiReads(p, raw), adiReads(p, p.Raw(value))))
-					}
-				}
-				if err != nil {
-					return nil, err
-				}
-				if err := SendCommand(p.Address, p.Index, p.Raw(value)); err != nil {
-					return nil, err
-				}
-				return fmt.Sprintf("%s: %s, was %s.", what, adiReads(p, p.Raw(value)), adiReads(p, raw)), nil
-			}
-			return nil, fmt.Errorf("%s has no setting called %q. adi_settings has the names", a.text("section"), a.text("setting"))
+			return c.String() + ".", SendCommand(c.Param.Address, c.Param.Index, c.Raw)
 		},
-	}}
+	}}, adiMoreTools(plan)...)
 }
 
 func adiReads(p ParamMeta, raw int) string {

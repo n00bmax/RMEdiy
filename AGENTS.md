@@ -2454,16 +2454,18 @@ recognise the new selector. It parses the selector list now. That is the
 sixth time this file has recorded a stub inventing a failure.
 
 **The mixer page is pure, and that is a decision, not an omission.** A
-strip shows the level the device reported, drawn to a floor chosen on
-that page, and nothing else. None of the meter-face settings reach it:
+strip shows the level the device reported, on the ruler printed beside it,
+and nothing else. None of the meter-face settings reach it:
 not auto scale, not the per-face floors, not the LFE display trim, not
 the hold colour, not the ballistics presets. Those exist to make the
 Signal, Surround and dash faces readable as *displays*. A mixer strip
 is an instrument, and an instrument that quietly rescales itself, or
 trims one channel by 10 dB, is lying about the desk.
 
-`mixerFloor()` reads `meterOpts.mixerFloor` and nothing else, and the
-select that writes it is in the mixer's own toolbar.
+The ruler is RME's fader curve and the bar, the held peak and the fader all use
+it (`rulerPercent`). The bar used to run straight from a chosen floor to 0 over
+the full height, so -9 stood level with the line that says 0. With one ruler
+there is nothing left for a floor setting to do.
 
 Getting here took far longer than it should have, and the reason is
 worth recording. Udit said "the mixer page does not follow any of those
@@ -2832,6 +2834,21 @@ choices and ranges from the connected model. `set_control` refuses an address
 the device has not reported, so an assistant cannot invent one. A risky change
 answers "needs confirmation" and does nothing until it is repeated with
 `confirm`. `rmediy mcp` must return from `init()` before any port is opened.
+
+**A batch is checked whole before any of it is written.** `mcp_desk.go` holds the
+tools beyond levels and mutes. `planControl` and the ADI-2's `plan` return the
+change together with "needs confirmation", so `set_controls` and `set_adi_many`
+can refuse one bad entry or ask once for all of them. A change inside a batch
+cannot carry its own `confirm`. A copied submix keeps only the values it
+replaced, so putting it back leaves other mixes alone.
+
+**Global Mute does not mute everything.** By the UFX+ manual (chapter 25) it
+switches the mutes that are set off and on again. Turning it off brings back
+every muted channel, so MCP asks first.
+
+**One font for text, the code font for wire data.** `--ui` is the page's font;
+`code`, `pre` and the OSC table use `--mono`. Canvases do not inherit it and name
+`CANVAS_FONT`.
 
 **Main Out has no fader address.** `/controlroom/mainout` is the number of an
 output and the level is that output's volume. `SetMasterLevel` wrote to
