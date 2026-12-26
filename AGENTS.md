@@ -2508,3 +2508,24 @@ and it lights the group button, which is drawn from the members rather
 than from the group address. Verified against the hardware - pressing
 mute group 1 put `/output/{2,4,32,34}/mute` to 1 on the wire and
 pressing again cleared all four.
+
+**The surround scope holds its own peaks, and does not take the
+device's.** Everywhere else `deviceHold` is right: TotalMix's second
+OSC slot sends a held value only when the hold *moves*, so a ladder
+draws exact readings and a missed frame costs nothing. The scope is
+different in kind - it is one closed outline through every speaker at
+once, so vertices that update at different moments trace a shape the
+desk never had. One spoke jumps while its neighbours sit and the whole
+outline flexes, which reads as the mix moving. The local ballistic
+advances every spoke on the same frame clock, so the held trace stays
+coherent, and its fall rate is the one in the settings sheet.
+
+**The meter settings follow across tabs.** They live in
+`localStorage` because they are display choices - two people watching
+the same RMEdiy should be able to disagree about whether their meters
+are upright - but two *windows* on one machine are one person sharing
+one store, so a change in one and not the other meant the next write
+from either clobbered it. Last tab to touch a setting won, and which
+tab that was is not something anyone tracks. `wireSettingsSync`
+listens for `storage`, which fires only in the tabs that did not
+write, with a timestamp guard for browsers that have fired it locally.

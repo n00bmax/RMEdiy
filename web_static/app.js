@@ -167,7 +167,48 @@ function saveMeterOpts() {
   // so the sheet and the header cannot persist different answers.
   meterOpts.floor = Math.abs(state.meterFloor || 60);
   meterOpts.peakHold = !!state.peakHold;
-  try { localStorage.setItem(METER_OPTS_KEY, JSON.stringify(meterOpts)); } catch { /* private mode */ }
+  try {
+    /* The writer marks itself, so the storage event below can tell its
+       own write from another tab's. A tab that reloaded its own
+       settings on every save would fight the control under the
+       pointer. */
+    meterOptsWroteAt = Date.now();
+    localStorage.setItem(METER_OPTS_KEY, JSON.stringify(meterOpts));
+  } catch { /* private mode */ }
+}
+
+let meterOptsWroteAt = 0;
+
+/* Follow another tab's settings.
+ *
+ * These live in localStorage rather than in config.yaml because they
+ * are display choices - two people watching the same RMEdiy should be
+ * able to disagree about whether their meters are upright. But two
+ * *windows* on one machine are one person, and they share the store,
+ * so a change made in one and not the other meant the next write from
+ * either clobbered the other's - last tab to touch a setting won, and
+ * which tab that was is not something anyone tracks.
+ *
+ * `storage` only fires in the *other* tabs, never the one that wrote,
+ * so this cannot loop; the timestamp guard is belt and braces for
+ * browsers that have been known to fire it locally. */
+function wireSettingsSync() {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== METER_OPTS_KEY || !event.newValue) return;
+    if (Date.now() - meterOptsWroteAt < 150) return;
+    let next;
+    try { next = JSON.parse(event.newValue); } catch { return; }
+    if (!next || typeof next !== "object") return;
+    Object.assign(meterOpts, next);
+    // The two with a header control are mirrored into state, as on load.
+    if (next.floor !== undefined) state.meterFloor = Math.abs(next.floor);
+    if (next.peakHold !== undefined) state.peakHold = !!next.peakHold;
+    if (typeof syncOptForm === "function") syncOptForm();
+    if (typeof applyGroupColours === "function") applyGroupColours();
+    if (typeof applyRowWidths === "function") applyRowWidths();
+    invalidateWidths();
+    buildStrips();
+  });
 }
 const SAMPLE_RATE = 48000;
 
@@ -7110,8 +7151,20 @@ function paintSurroundScope(now, levels, target) {
   for (const speaker of spokes) {
     const rad = ((speaker.angle - 90) * Math.PI) / 180;
     const fraction = meterPercent(speaker.db, floor) / 100;
+    /* The scope holds its own peaks rather than taking TotalMix's.
+     *
+     * The device holds come off a second OSC slot that only sends when
+     * a hold *moves*, which is right for a ladder - every reading is
+     * still exact and a missed frame costs nothing. The scope is one
+     * closed outline through every speaker at once, so a trace whose
+     * vertices update at different moments is not a shape the desk
+     * ever had: one spoke jumps while its neighbours sit, and the
+     * outline flexes in a way that reads as the mix moving. The local
+     * ballistic advances every spoke on the same frame clock, so the
+     * held trace stays a coherent outline, and the fall rate is the
+     * one in the settings sheet rather than the device's own. */
     const peakDb = state.peakHold
-      ? deviceHold(speaker.key, speaker.db, speaker.lfe) ?? peakFor(`scope:${speaker.key || speaker.id}`, speaker.db, now)
+      ? peakFor(`scope:${speaker.key || speaker.id}`, speaker.db, now)
       : speaker.db;
     points.push({ rad, r: radius * fraction, angle: speaker.angle });
     peaks.push({ rad, r: radius * (meterPercent(peakDb, floor) / 100), angle: speaker.angle });
@@ -12064,6 +12117,7 @@ function wire() {
   /* One delegated listener for all three rows. The rows are rebuilt on every
    * filter change, so a listener on a row host would survive but one on a
    * strip would not. */
+  wireSettingsSync();
   const strips = $("#mix-rows");
   wireDragOnly(strips);
   /* The loopback chip writes a device address, and the strips host is
