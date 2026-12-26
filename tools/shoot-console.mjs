@@ -20,6 +20,7 @@ const arg = (name, dflt) => {
 const BASE = arg("base", "http://127.0.0.1:3333");
 const OUT = arg("out", "docs/img");
 const SCALE = Number(arg("scale", "2"));   // 2 for a crisp capture, 1 to keep a repo small
+const ONLY = arg("only", "");              // part of a file name, for one picture
 const PORT = 9333;
 
 const CHROME_CANDIDATES = [
@@ -171,7 +172,8 @@ async function main() {
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
 
-  for (const shot of SHOTS) {
+  const shots = SHOTS.filter((s) => !ONLY || s.file.includes(ONLY));
+  for (const shot of shots) {
     await cdp.send("Emulation.setDeviceMetricsOverride",
       { width: shot.w, height: shot.h, deviceScaleFactor: SCALE, mobile: false });
 
@@ -232,7 +234,7 @@ async function main() {
     try { rmSync(profile, { recursive: true, force: true }); } catch { /* try again */ }
   }
   if (existsSync(profile)) console.warn(`left a Chrome profile at ${profile}`);
-  console.log(`\nwrote ${SHOTS.length} images to ${OUT}`);
+  console.log(`\nwrote ${shots.length} images to ${OUT}`);
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

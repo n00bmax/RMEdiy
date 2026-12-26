@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 )
@@ -33,8 +34,9 @@ import (
  * setting of the unit (optical, 48 kHz, 24 bit), and the other way it
  * reports an over-current on both headphone outputs.
  *
- * The values of "active output" and "active line output" are still not in
- * the table, so nothing names them.
+ * The values of "active output" and "active line output" are not in the
+ * table. An active output of 1 was seen on a Pro while RME's ADI-2 Remote
+ * showed the line output on and Phones 1/2 off. The others are not named.
  */
 
 type ADIStatus struct {
@@ -62,8 +64,12 @@ type ADIStatus struct {
 // ADIDigitalIn is one digital input as the unit sees it. Everything but Lock
 // is only filled in while the input is locked.
 type ADIDigitalIn struct {
-	Lock         bool   `json:"lock"`
-	Sync         bool   `json:"sync"`
+	Lock bool `json:"lock"`
+	Sync bool `json:"sync"`
+	// SyncState is Sync over the last readings: "synced", "unsteady" or
+	// "none". Two clocks that run apart show up as sync coming and going.
+	SyncState    string `json:"sync_state,omitempty"`
+	ADAT         bool   `json:"adat"`
 	Rate         string `json:"rate,omitempty"`
 	Bits24       bool   `json:"bits_24"`
 	Professional bool   `json:"professional"`
@@ -120,11 +126,11 @@ func decodeADIIO(w1, w2 uint32, msg []byte) ADIIO {
 	}
 	if one(4) {
 		io.SPDIFSource = "Optical"
-		// ADAT comes in on the same socket. The unit still fills in the SPDIF
-		// fields then, and they are noise: sync, professional, emphasis and
-		// non-audio flip every second.
-		if io.ADAT {
-			io.SPDIF = ADIDigitalIn{}
+		// ADAT comes in on the same socket. RME's own ADI-2 Remote then shows
+		// the SPDIF lock, sync, rate and word length with ADAT as the format.
+		// The channel status bits mean nothing and flip every second.
+		if in := &io.SPDIF; io.ADAT && in.Lock {
+			in.ADAT, in.Professional, in.Emphasis, in.NonAudio, in.DSD = true, false, false, false, false
 		}
 	}
 	for _, f := range []struct {
@@ -159,6 +165,7 @@ func adiIsEX(id DeviceID) bool {
 var (
 	adiStatusMu    sync.RWMutex
 	adiStatus      ADIStatus
+	adiSyncSeen    [2]adiSyncHistory
 	adiStatusFirst struct {
 		set    bool
 		w1, w2 uint32
@@ -201,6 +208,28 @@ func parseADIStatus(msg []byte) (ADIStatus, bool) {
 	return s, true
 }
 
+// adiSyncHistory is the sync flag of one input over its last ten readings.
+type adiSyncHistory []bool
+
+func (h *adiSyncHistory) settle(in *ADIDigitalIn) {
+	if !in.Lock {
+		*h = nil
+		return
+	}
+	*h = append(*h, in.Sync)
+	if len(*h) > 10 {
+		*h = (*h)[1:]
+	}
+	in.SyncState = "none"
+	if slices.Contains(*h, true) {
+		in.SyncState = "synced"
+		if slices.Contains(*h, false) {
+			in.SyncState = "unsteady"
+		}
+	}
+	in.Sync = in.SyncState == "synced"
+}
+
 func recordADIStatus(msg []byte) {
 	s, ok := parseADIStatus(msg)
 	if !ok {
@@ -212,6 +241,8 @@ func recordADIStatus(msg []byte) {
 		adiStatusFirst.set = true
 		adiStatusFirst.w1, adiStatusFirst.w2 = s.IOStatus1, s.IOStatus2
 	}
+	adiSyncSeen[0].settle(&s.IO.AES)
+	adiSyncSeen[1].settle(&s.IO.SPDIF)
 	// Not the raw words: reserved bits in them change all the time.
 	if !reflect.DeepEqual(s.IO, adiStatus.IO) {
 		hub.Invalidate(topicStatus)

@@ -905,6 +905,7 @@ function handleFrame(frame) {
     case "status": {
       const could = tmStatus().full_refresh;
       state.status = frame.data;
+      state.dirty.adi = true;
       renderStatus();
       if (tmStatus().full_refresh !== could) renderMixRail();
       break;
@@ -3454,6 +3455,68 @@ function buildADISections() {
       buildADIGroups();
     });
   }
+}
+
+/* What the unit is doing, as RME's ADI-2 Remote lays it out. Only what the
+ * unit sends is here: it does not say what an "Auto" source resolved to, or
+ * anything about its USB connection. */
+function adiStateHTML() {
+  const model = state.adiModel;
+  const a = state.status?.adi;
+  const st = a?.device_status;
+  if (!model || !st?.seen) return "";
+  const io = st.io;
+  const dac = a.id === 0x71;
+  const table = (title, columns, rows) => `<div><h3>${title}</h3>${madiReportHTML({ table: { columns, rows } })}</div>`;
+  const text = (name, address) => {
+    const got = adiNamed(name, address);
+    return got ? `${got.value}${got.unit ? ` ${got.unit}` : ""}` : "--";
+  };
+  const isOn = (name, address) => {
+    const v = adiNamed(name, address)?.value;
+    return v !== undefined && v !== 0 && v !== "OFF";
+  };
+
+  const input = (name, i) => (i?.lock
+    ? [name, { synced: "sync", unsteady: "drops out" }[i.sync_state] || "no sync", i.rate || "--", adiInputKind(i), i.bits_24 ? "24" : "up to 20"]
+    : [name, "no lock", "--", "--", "--"]);
+  const inputs = [input(`SPDIF ${String(io.spdif_source).toLowerCase()}`, io.spdif)];
+  if (!dac) inputs.push(input("AES", io.aes));
+
+  const plug = { 6: io.phones_1_plug, 9: dac ? undefined : io.phones_2_plug };
+  const outputs = model.sections.filter((s) => s.kind === "channel" && s.address !== 0).map((s) => {
+    const at = s.address;
+    const says = [];
+    // The one value of "active output" whose meaning is known.
+    if (st.active_output === 1 && a.id === 0x72 && (at === 3 || at === 6)) says.push(at === 3 ? "on" : "off");
+    if (isOn("Mute", at)) says.push("muted");
+    if (isOn("Dim", at)) says.push("dimmed");
+    if (plug[at] !== undefined) says.push(plug[at] ? "plugged in" : "not plugged in");
+    // On the Pro, Phones 1/2 play what the line output plays.
+    const source = text("Source", at);
+    const volume = adiNamed("Volume", at)?.value;
+    const dsp = [["EQ", "EQ Enable", at + 1], ["B/T", "Bass/Treble Enable", at + 1], ["Loudness", "Loudness Enable", at],
+      ["Crossfeed", "Crossfeed", at], ["Mono", "Mono", at]].filter(([, name, where]) => isOn(name, where)).map(([label]) => label);
+    return [s.name, says.join(", ") || "--", source === "--" && at === 6 ? text("Source", 3) : source,
+      text("Ref Level", at), Number.isFinite(volume) ? `${volume.toFixed(1)} dB` : "--", dsp.join(" + ") || "none"];
+  });
+
+  const faults = (io.faults || []).map((f) => `<p class="adi-fault">${esc(f)}</p>`).join("");
+  return faults + table("Device", ["Basic mode", "Clock", "Sample rate"],
+    [[text("Basic Mode", 12), io.clock, io.rate || "--"]]) +
+    table("Digital inputs", ["Input", "Sync", "Rate", "Format", "Bits"], inputs) +
+    table("Outputs", ["Output", "State", "Source", "Reference", "Volume", "DSP"], outputs) +
+    (io.spdif?.sync_state === "unsteady" || io.aes?.sync_state === "unsteady"
+      ? `<p class="hint adi-state-note">Sync drops out. That usually means the source and the ADI-2 are not on the same clock. Let one of them follow the other, or turn on SRC.</p>` : "");
+}
+
+function paintADIState() {
+  const host = $("#adi-state");
+  const html = adiStateHTML();
+  if (!host || host.adiHTML === html) return;
+  host.adiHTML = html;
+  host.innerHTML = html;
+  host.hidden = !html;
 }
 
 function buildADIGroups() {
@@ -10150,6 +10213,10 @@ window.addEventListener("pagehide", () => {
     navigator.sendBeacon?.("/api/console/stats",
       JSON.stringify({ client: perf.client, closing: true }));
   } catch { /* diagnostics must never break the page */ }
+  /* The browser may keep this page frozen for the back button, with its
+   * socket open and nobody reading it. If the page comes back, the socket's
+   * own close handler reconnects. */
+  liveSocket?.close();
 });
 window.addEventListener("pageshow", (e) => { if (e.persisted) perf.lastReportAt = 0; });
 
@@ -10190,6 +10257,7 @@ function frame(now) {
     // the page only moved when something called updateADIValues() by hand.
     const t0 = performance.now();
     if (state.dirty.adi) {
+      paintADIState();
       updateADIValues();
       paintADICurves();
       state.dirty.adi = false;
@@ -11216,11 +11284,16 @@ function rigDuration(secs) {
 }
 
 /* One digital input of the ADI-2, as the unit reports it. */
+function adiInputKind(input) {
+  return input.adat ? "ADAT" : input.dsd ? "DSD" : input.non_audio ? "bitstream" : "PCM";
+}
+
 function adiInputText(input) {
   if (!input?.lock) return "no lock";
-  const bits = [input.sync ? "locked and synced" : "locked, NOT synced"];
+  const bits = [{ synced: "locked and synced", unsteady: "locked, sync drops out" }[input.sync_state] || "locked, NOT synced"];
   if (input.rate) bits.push(input.rate);
-  bits.push(input.dsd ? "DSD" : input.non_audio ? "bitstream, not PCM" : input.bits_24 ? "24 bit" : "PCM");
+  bits.push(adiInputKind(input));
+  if (input.bits_24) bits.push("24 bit");
   if (input.emphasis) bits.push("emphasis");
   return bits.join(", ");
 }
@@ -11231,13 +11304,11 @@ function adiIOFacts(status, dac) {
   return [
     ["clock", [io.clock, io.rate].filter(Boolean).join(" // ")],
     ...(dac ? [] : [["AES in", adiInputText(io.aes)]]),
-    // ADAT and optical SPDIF share a socket, so it is one or the other.
-    ...(io.adat ? [["optical in", "ADAT detected"]] : []),
-    ...(io.adat && io.spdif_source === "Optical" ? []
-      : [[`SPDIF in, ${String(io.spdif_source).toLowerCase()}`, adiInputText(io.spdif)]]),
-    ["phones 1 socket", io.phones_1_plug ? "plugged in" : "empty"],
+    [`SPDIF in, ${String(io.spdif_source).toLowerCase()}`, adiInputText(io.spdif)],
+    ...(io.adat && !io.spdif?.adat ? [["optical in", "ADAT detected"]] : []),
+    [dac ? "phones socket" : "phones 1/2 socket", io.phones_1_plug ? "plugged in" : "empty"],
     // The DAC has one headphone amp to report and no AES input.
-    ...(dac ? [] : [["phones 2 socket", io.phones_2_plug ? "plugged in" : "empty"]]),
+    ...(dac ? [] : [["phones 3/4 socket", io.phones_2_plug ? "plugged in" : "empty"]]),
     ...(io.faults || []).map((f) => ["fault", f]),
   ];
 }
@@ -12061,7 +12132,7 @@ function adi2Blocks() {
       ? Number(m.value).toFixed(1) : "0.0");
     out.push({
       name,
-      vol: `${vol.value}`,
+      vol: Number(vol.value).toFixed(1),
       ref: ref && ref.value !== undefined && ref.value !== null ? String(ref.value) : "",
       tone: bass || treble ? `B ${num(bass)}  T ${num(treble)}` : "",
     });

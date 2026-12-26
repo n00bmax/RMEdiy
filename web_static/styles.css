@@ -2693,6 +2693,16 @@ body[data-embed="1"] main { padding: 8px; }
   margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 5px;
 }
+/* The ADI-2's state, above its settings. */
+.adi-state {
+  display: grid; grid-template-columns: minmax(230px, 1fr) minmax(330px, 1.4fr) minmax(480px, 2.4fr); gap: 6px 28px;
+  padding: 12px 14px; margin-bottom: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+}
+.adi-state h3 { margin: 0 0 4px; font-size: 12px; }
+.adi-state-note, .adi-fault { grid-column: 1 / -1; margin: 4px 0 0; }
+.adi-fault { color: var(--bad); font-weight: 600; }
+@media (max-width: 1200px) { .adi-state { grid-template-columns: minmax(0, 1fr); } }
+
 /* A converter's channel table and routing list. */
 .report-scroll { overflow-x: auto; }
 .report-table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }

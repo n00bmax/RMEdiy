@@ -22,8 +22,9 @@ func TestTheStatusWordsAgreeWithTheUnitsOwnSettings(t *testing.T) {
 	if io.Clock != "Internal" || io.Rate != "48 kHz" || io.SPDIFSource != "Optical" {
 		t.Errorf("clock %q, rate %q, SPDIF from %q", io.Clock, io.Rate, io.SPDIFSource)
 	}
-	if !io.ADAT || io.SPDIF != (ADIDigitalIn{}) {
-		t.Errorf("ADAT is on the optical input and SPDIF reads %+v", io.SPDIF)
+	want := ADIDigitalIn{Lock: true, Sync: true, ADAT: true, Rate: "48 kHz", Bits24: true}
+	if io.SPDIF != want {
+		t.Errorf("ADAT is on the optical input and it reads %+v", io.SPDIF)
 	}
 	msg := liveADIStatus()
 	msg[6] &^= 1 << 5 // the same words without ADAT
@@ -37,6 +38,31 @@ func TestTheStatusWordsAgreeWithTheUnitsOwnSettings(t *testing.T) {
 	}
 	if len(io.Faults) != 0 {
 		t.Errorf("a healthy unit reports %v", io.Faults)
+	}
+}
+
+func TestSyncThatComesAndGoesIsUnsteady(t *testing.T) {
+	var h adiSyncHistory
+	read := func(lock, sync bool) string {
+		in := ADIDigitalIn{Lock: lock, Sync: sync}
+		h.settle(&in)
+		return in.SyncState
+	}
+	if got := read(true, true); got != "synced" {
+		t.Errorf("first reading: %q", got)
+	}
+	if got := read(true, false); got != "unsteady" {
+		t.Errorf("one dropout: %q", got)
+	}
+	for i := 0; i < 9; i++ {
+		read(true, true)
+	}
+	if got := read(true, true); got != "synced" {
+		t.Errorf("ten good readings later: %q", got)
+	}
+	read(false, false)
+	if got := read(true, false); got != "none" {
+		t.Errorf("a new signal without sync: %q", got)
 	}
 }
 

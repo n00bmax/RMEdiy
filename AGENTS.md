@@ -1913,7 +1913,12 @@ note saying so.
 **The ADI-2 reports lock and sync on its own inputs** (`decodeADIIO`), in two
 28 bit words sent low byte first. High byte first gives plausible nonsense.
 The Rig page used to call an input locked because the clock setting pointed at
-it.
+it. With ADAT on the optical input the SPDIF lock, sync, rate and word length
+still hold, as RME's ADI-2 Remote shows them, but the channel status bits flip
+every second and are dropped. Sync is judged over ten readings, because two
+clocks that run apart make it come and go. An "active output" of 1 was matched
+to Line Out on a Pro by comparing with RME's window. The other values are not
+known, so the state table does not name them.
 
 **ADI-2 backup and restore** (`adiBackupData`, `adiRestorePlan`) works on the
 parameter model in display units. A backup only goes back to the same model,
@@ -2835,7 +2840,9 @@ frame.
 every rebuild left the old page's last report behind and counted it as a
 stale page, which failed `serving-check` on a healthy restart. A `pagehide`
 beacon with `closing: true` now removes it. A page that is killed rather
-than closed still ages out.
+than closed still ages out. The page also closes its socket then: Chrome keeps
+a page it left frozen for the back button, and the server was sending frames to
+six of those during a screenshot run and dropping half of them.
 
 **Review the meters with levels on them.** The desk was silent for a whole
 design pass, and an empty meter hides nearly every fault a meter can have.

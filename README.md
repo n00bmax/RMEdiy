@@ -360,7 +360,8 @@ through banks and only meters the visible one.
 - **Meters** — a full meter bridge with peak hold, a selectable floor and
   configurable ballistics.
 - **Surround** — a polar scope and a per-speaker grid, with layout detection.
-- **ADI-2** — every generated parameter, searchable, with live values.
+- **ADI-2** — what the unit is doing (clock, digital inputs, each output), then
+  every generated parameter with live values.
 - **EQ** — the ADI-2's bands, with the real frequency and gain scaling, and
   filter import.
 - **OSC** — send arbitrary OSC or SysEx and watch the feed, with a diagnostics

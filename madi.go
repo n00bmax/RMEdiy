@@ -1,8 +1,10 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -634,6 +636,10 @@ func mergeMADIScan(before, scan MADIScan) (MADIScan, int) {
 	if carried > 0 {
 		scan.Detail = fmt.Sprintf("%s; %d kept from an earlier scan on a port that was busy", scan.Detail, carried)
 	}
+	// Units answer in any order, and the Rig page draws them in this one.
+	slices.SortFunc(scan.Devices, func(a, b MADIDevice) int {
+		return cmp.Or(cmp.Compare(a.PortName, b.PortName), cmp.Compare(a.ModelID, b.ModelID), cmp.Compare(a.DeviceID, b.DeviceID))
+	})
 	return scan, carried
 }
 
