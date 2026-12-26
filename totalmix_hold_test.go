@@ -33,8 +33,10 @@ func TestHoldFeedKeepsHeldPeaksApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	for _, msg := range [][]interface{}{{"/level/out/0", float32(-6.6)}, {"/level/pb/3", float32(-12.5)},
-		{"/input/0/mute", float32(1)}} {
+	// The mute goes first: once both levels are in, no packet is still on its
+	// way that could make the feed look live again below.
+	for _, msg := range [][]interface{}{{"/input/0/mute", float32(1)},
+		{"/level/out/0", float32(-6.6)}, {"/level/pb/3", float32(-12.5)}} {
 		data, err := marshalOSC(msg[0].(string), msg[1:]...)
 		if err != nil {
 			t.Fatal(err)
