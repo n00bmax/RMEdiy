@@ -4142,10 +4142,16 @@ function renderFXRack() { renderMixRail(); }
 function renderMixRail() {
   const host = $("#mix-rail");
   if (!host) return;
+  /* The generated blocks have their own container. The rail also holds
+     the mixer's toolbar, which is written in index.html and must not be
+     destroyed by an innerHTML write here - and the rail itself is never
+     hidden now, because the toolbar is always wanted even on a desk that
+     publishes no FX, snapshots or groups. */
+  const slot = $("#mix-rail-blocks") || host;
   const blocks = [railGlobals(), fxRackMarkup(), railSnapshots(), railGroups(),
     railControlRoom()].filter(Boolean).join("");
-  host.innerHTML = blocks;
-  host.hidden = !blocks;
+  slot.innerHTML = blocks;
+  slot.hidden = !blocks;
   wireControlHost(host, renderMixRail);
   if (host.dataset.gWired !== "1") {
     host.dataset.gWired = "1";
@@ -4179,6 +4185,11 @@ function renderMixRail() {
       renderMixRail();
     });
   }
+  /* The rail's blocks land after buildStrips has sized the strips, so
+     the fit has to run again against the finished page. Without this
+     the last measurement is of a layout the rail had not been added to,
+     and the page kept a few pixels of scroll that nothing corrected. */
+  fitMixerHeight();
 }
 
 /* Push the chosen group colours onto :root, so every mark that uses a
@@ -4483,6 +4494,12 @@ function buildStrips() {
       keys: stripKeys(ch),
     });
   }
+  /* Size the strips to the window now that they exist. Doing it before
+     this point measures three empty rows - about a hundred pixels of
+     headers - decides there is room for the maximum, and never looks
+     again, which is how the first version came out pinned at 420px
+     with the rows running 841px off the bottom of the screen. */
+  fitMixerHeight();
   updateStripValues();
 }
 
@@ -4777,6 +4794,94 @@ function setRowNarrow(bus, narrow) {
   meterOpts.narrowRows = [...rows];
   saveMeterOpts();
   applyRowWidths();
+  fitMixerHeight();
+  invalidateWidths();
+}
+
+/* The strips fill the page rather than being a fixed height.
+ *
+ * --strip-body-h was a constant, so the mixer was whatever tall it
+ * happened to be: on a short window the three rows ran off the bottom
+ * and the page scrolled, and on a tall one most of the screen was
+ * empty below them. Both are wrong for the same reason - the fader
+ * travel and the meter height are the two things worth spending
+ * vertical space on, and how much there is to spend is a property of
+ * the window, not of the stylesheet.
+ *
+ * So the body is measured: take what is left under the rows' own
+ * chrome, divide it between the rows that are open, and subtract the
+ * fixed parts of a strip. A folded row builds no strips and takes only
+ * its header, so folding one gives its height to the others.
+ *
+ * Clamped at both ends. Below about 110px a fader cannot be placed by
+ * hand and the printed scale collides with itself; above 420 the strip
+ * is mostly empty slot, and the meter stops being readable as a shape
+ * because the eye has to travel too far to compare two of them. */
+const STRIP_FIXED_H = 139;   /* head, knob, switches, peaks, pair, inline, foot, borders */
+const STRIP_BODY_MIN = 110;
+const STRIP_BODY_MAX = 420;
+
+function fitMixerHeight() {
+  const host = $("#mix-rows");
+  if (!host || state.view !== "mixer") return;
+  const open = MIX_ROWS
+    .map((row) => document.querySelector(`.mix-row[data-bus="${row.bus}"]`))
+    .filter((el) => el && !el.hidden);
+  const live = open.filter((el) => el.dataset.folded !== "1").length;
+  if (!live) return;
+  /* Nothing to measure against until the strips are actually in the
+     rows. Three empty rows are about a hundred pixels of headers, which
+     is tall enough to pass a bare height check and short enough to
+     conclude that every strip can have the maximum. */
+  if (!host.querySelector(".strip")) return;
+  if (host.getBoundingClientRect().height < 20) return;
+
+  /* Converge on the height rather than compute it.
+   *
+   * Two earlier versions tried to work out what is *not* strip body -
+   * row padding and borders, headers, the horizontal scrollbars, the
+   * gaps - and add it up. The first came out 21px short across three
+   * rows; the second subtracted it from a block that had not finished
+   * laying out and slammed into the clamp. Both are the same mistake:
+   * modelling a layout the browser has already measured.
+   *
+   * So: set a height, ask where the bottom landed, and correct by the
+   * miss divided between the live rows. Three passes is more than
+   * enough - the relationship is linear, so pass two is usually exact
+   * and pass three only confirms it. Each pass forces a synchronous
+   * reflow, which is why this runs on resize, rebuild and view switch
+   * and never from the paint loop. */
+  /* Aim a little above the bottom edge rather than at it. Landing
+     within the loop's own tolerance of exactly the viewport height
+     still leaves a two or three pixel overflow, and a page that
+     scrolls by three pixels is a page that scrolls. */
+  const want = window.innerHeight - 18;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const now = parseFloat(getComputedStyle(document.documentElement)
+      .getPropertyValue("--strip-body-h")) || 248;
+    /* Measure the miss as the page's own overflow where there is any,
+       and as the gap under the rows where there is not. Aiming only at
+       the rows' bottom edge left seven pixels of page padding below
+       them unaccounted for, and a page that scrolls by seven pixels is
+       a page that scrolls. */
+    const excess = document.documentElement.scrollHeight - window.innerHeight;
+    const miss = excess > 0 ? excess : host.getBoundingClientRect().bottom - want;
+    if (Math.abs(miss) < 2) break;
+    const next = Math.round(Math.max(STRIP_BODY_MIN,
+      Math.min(STRIP_BODY_MAX, now - miss / live)));
+    if (next === now) break;
+    document.documentElement.style.setProperty("--strip-body-h", `${next}px`);
+  }
+
+  /* The rail is capped at the rows' height and scrolls inside itself.
+     It holds the toolbar, the FX rack, the snapshots, the groups and
+     the control room, which together are taller than the window on any
+     desk that publishes all of them - so without this the rail, not
+     the strips, is what makes the page scroll, and shrinking the
+     strips to fit would never have helped. */
+  const rail = $("#mix-rail");
+  if (rail) rail.style.maxHeight = `${Math.round(host.getBoundingClientRect().height)}px`;
+
   invalidateWidths();
 }
 
@@ -7005,6 +7110,11 @@ function watchSize(el) {
 window.addEventListener("resize", () => {
   invalidateWidths();
   invalidateTheme();
+  /* The strips are sized from the window, so a resize re-measures.
+     It runs before the repaint below rather than after, or the canvases
+     size themselves against the height the strips are about to stop
+     having. */
+  fitMixerHeight();
   // A canvas keeps its last frame forever, so a section curve left unpainted
   // after a resize shows the old width's drawing stretched.
   state.dirty.adi = true;
@@ -12039,6 +12149,11 @@ function switchView(view) {
   if (view === "dash") { invalidateWidths(); buildDash(); }
   if (view === "osc") renderControls();
   if (view === "rig") loadRig();
+  /* The strips are sized from where they sit in the window, which
+     cannot be measured while the view is hidden - a hidden section's
+     getBoundingClientRect is all zeros, so a fit done before the switch
+     would size every strip to the minimum. */
+  if (view === "mixer") fitMixerHeight();
 }
 
 function wire() {

@@ -2581,3 +2581,47 @@ Found alongside it: four `.eq-band` rules and two `.eq-row` rules, the
 second of the latter silently undoing the first's grid. Nothing warns
 when a sheet contradicts itself - the later rule wins and the earlier
 one reads as code that does something.
+
+**The strips fill the page, and the height is converged on rather than
+computed.** `--strip-body-h` was a constant, so the mixer was whatever
+tall it happened to be: on a short window the three rows ran off the
+bottom and on a tall one most of the screen was empty below them. Both
+are wrong for the same reason - fader travel and meter height are the
+two things worth spending vertical space on, and how much there is to
+spend is a property of the window, not of the stylesheet.
+
+Two attempts to *calculate* it failed the same way, by modelling a
+layout the browser has already measured. Adding up row padding,
+borders, headers, scrollbars and gaps came out 21px short across three
+rows; deriving the overhead by subtraction ran before layout settled
+and slammed into the clamp at 420px with the rows 841px off the
+bottom. `fitMixerHeight` sets a height, asks whether the *page*
+overflows, and corrects by the miss divided between the live rows,
+up to four passes. Aiming at the rows' own bottom edge is not enough -
+that left seven pixels of page padding below them, and a page that
+scrolls by seven pixels is a page that scrolls.
+
+Three traps in it. It must run after the strips exist: three empty
+rows are about 100px of headers, which passes a bare height check and
+leads straight to "there is room for the maximum". It must run again
+after `renderMixRail`, because the rail's blocks land after
+`buildStrips` has already sized the strips. And the rail itself is
+capped to the rows' height and scrolls internally - its blocks
+together are taller than the window on a desk that publishes all of
+them, so left to grow it is the rail rather than the strips that makes
+the page scroll, and shrinking the strips would never have fixed it.
+
+**The mixer's toolbar is in the rail, not across the top.** A
+full-width band spent about 60px of height on four small controls, and
+height is the one thing the strips want - every pixel it took came off
+the faders and the meters. Moving it gave 23px back to each row's
+body. It is real markup in the rail, *not* a `<template>`: a
+template's contents are inert, so every id in it would resolve to null
+at boot and each control would be wired to nothing without raising
+anything. `renderMixRail` writes into `#mix-rail-blocks` rather than
+the rail itself, or its first run would delete the toolbar.
+
+**Two knobs a row in the rail, not three.** At 188px three knobs get
+about 56px each - wide enough for the 26px dial and far too narrow for
+the caption under it, which is the part that says what the dial does.
+"pre delay ms" and "room scale" ran into their neighbours.

@@ -624,6 +624,12 @@ input[type="range"]::-moz-range-thumb {
   /* The FX rack folded into this rail, so it carries three knobs per
      row now rather than the two the 158px it had was sized for. */
   width: 188px;
+  /* Capped to the rows' height by fitMixerHeight and scrolled inside
+     itself: its blocks together are taller than the window, so left to
+     grow it is the rail rather than the strips that makes the page
+     scroll, and shrinking the strips would never have fixed it. */
+  overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin;
 }
 
 .rail-block {
@@ -650,7 +656,12 @@ input[type="range"]::-moz-range-thumb {
    "pre delay ms" beside "room scale" - because the caption is allowed to
    be wider than the 26px dial it names. Fixed columns give each caption
    its own width to ellipsise into. */
-.fx-knobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px 2px; }
+/* Two knobs a row, not three. The rail is 188px, so three knobs get
+   about 56px each - wide enough for the 26px dial and far too narrow
+   for the captions under it, which are the part that says what the
+   dial does: "pre delay ms" and "room scale" both ran into their
+   neighbours. Two at 82px fit the words. */
+.fx-knobs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px 4px; }
 .fx-knobs .knob { min-width: 0; }
 .fx-knobs .knob-cap { font-size: 7px; }
 .fx-sel { display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 4px; margin-bottom: 4px; }
@@ -809,7 +820,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .gcolour:nth-child(4) span { background: var(--group-4, var(--meter-mid)); }
 .gcolour-reset { flex: 0 0 auto; font-size: 7px; padding: 2px 4px; }
 
-.rail-knobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 5px 0; }
+.rail-knobs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 4px; margin: 5px 0; }
 .rail-knobs .knob-cap { font-size: 7px; }
 .rail-assign {
   display: grid; grid-template-columns: 44px 1fr; gap: 4px;
@@ -2425,6 +2436,24 @@ body[data-embed="1"] main { padding: 8px; }
    gives a type only to the outermost bands, so the middle one is always
    peaking and an empty cell there reads as a control that failed to
    render. */
+/* The mixer's toolbar, stacked down the rail rather than laid across
+   the page. Each control gets its own line with the label above it,
+   which is what fits in 188px, and the segmented bus filter wraps to
+   two rows of two rather than being cut off. */
+.toolbar--rail {
+  display: flex; flex-direction: column; align-items: stretch;
+  gap: 6px; padding: 7px 8px; margin: 0;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.toolbar--rail .segmented { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.toolbar--rail .segmented button { padding: 3px 0; font-size: 9px; }
+.toolbar--rail .field { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.toolbar--rail .field--check { flex-direction: row; align-items: center; gap: 6px; }
+.toolbar--rail .field > span { font-size: 8px; letter-spacing: 0.09em; }
+.toolbar--rail input, .toolbar--rail select { width: 100%; min-width: 0; }
+.toolbar--rail .spacer { display: none; }
+.toolbar--rail .hint { font-size: 9px; line-height: 1.3; }
+
 /* The channel panel's settings page is two columns of compact rows.
    .dev-grid is a CSS multi-column sized at 230px, which is right on the
    device page where it has the window to work with and wrong here: the
