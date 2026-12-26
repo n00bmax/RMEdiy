@@ -72,6 +72,15 @@ class TotalMixMeterSensor(TotalMixEntity, SensorEntity):
     def __init__(self, coordinator: RmeDiyCoordinator, channel: dict) -> None:
         super().__init__(coordinator, channel, "meter", "Level Meter")
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self.coordinator.async_add_meter_listener(self._handle_coordinator_update)
+        )
+
+    def _shown(self) -> tuple:
+        return (self.native_value,)
+
     @property
     def native_value(self) -> float | None:
         return self.coordinator.meter(self.channel_key)
@@ -145,7 +154,7 @@ class TotalMixModeSensor(CoordinatorEntity[RmeDiyCoordinator], SensorEntity):
             "listen_port": int(totalmix.get("listen_port", 0) or 0),
             "channels": len(self.coordinator.channels),
             "sends": len(self.coordinator.sends),
-            "main_destination": self.coordinator.main_destination or 0,
+            "main_destination": self.coordinator.main_destination,
             "mirrored_addresses": len(self.coordinator.controls),
             "dsp": str(reported.get("dsp", "")),
             "live_stream": self.coordinator.connected,

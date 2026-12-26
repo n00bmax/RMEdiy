@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from homeassistant.core import callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -10,7 +11,33 @@ from .coordinator import RmeDiyCoordinator
 from .parameters import RmeParameter
 
 
-class RmeParameterEntity(CoordinatorEntity[RmeDiyCoordinator]):
+class QuietEntity(CoordinatorEntity[RmeDiyCoordinator]):
+    """An entity that is only written when something it shows has changed.
+
+    There are several hundred of these and one frame can carry any of them, so
+    writing them all on every frame held up Home Assistant's event loop.
+    """
+
+    _written: tuple | None = None
+
+    def _shown(self) -> tuple:
+        """What the state is made of."""
+        raise NotImplementedError
+
+    @callback
+    def async_write_ha_state(self) -> None:
+        # Noted here and not in the update, so that a value shown ahead of the
+        # server's answer is corrected if the answer is different.
+        self._written = (self.available, self._shown())
+        super().async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self._written != (self.available, self._shown()):
+            self.async_write_ha_state()
+
+
+class RmeParameterEntity(QuietEntity):
     """Common behaviour for entities backed by one ADI-2 parameter.
 
     Values are read and written in display units - dB, Hz, option index - and
@@ -27,6 +54,9 @@ class RmeParameterEntity(CoordinatorEntity[RmeDiyCoordinator]):
         self._attr_name = parameter.title
         self._attr_entity_registry_enabled_default = parameter.enabled_default
         self._attr_device_info = adi_device_info(coordinator)
+
+    def _shown(self) -> tuple:
+        return (self.raw_value,)
 
     @property
     def available(self) -> bool:
@@ -65,7 +95,7 @@ class RmeParameterEntity(CoordinatorEntity[RmeDiyCoordinator]):
         )
 
 
-class TotalMixEntity(CoordinatorEntity[RmeDiyCoordinator]):
+class TotalMixEntity(QuietEntity):
     """Common behavior for entities backed by one TotalMix channel.
 
     Channel state is always read back through the coordinator rather than
@@ -83,6 +113,10 @@ class TotalMixEntity(CoordinatorEntity[RmeDiyCoordinator]):
         self._attr_unique_id = f"{DOMAIN}_totalmix_channel_{self.channel_id}_{suffix}"
         self._attr_name = f"{self._fallback_name} {label}"
         self._attr_device_info = totalmix_device_info(coordinator)
+
+    def _shown(self) -> tuple:
+        channel = self.channel
+        return tuple(channel.get(key) for key in ("type", "level", "pan", "mute", "solo"))
 
     @property
     def channel(self) -> dict:
@@ -102,9 +136,9 @@ class TotalMixEntity(CoordinatorEntity[RmeDiyCoordinator]):
             "channel_key": self.channel_key,
             "bus": str(channel.get("type", "")),
         }
-        level = self.coordinator.meter(self.channel_key)
-        if level is not None:
-            attrs["peak_dbfs"] = round(level, 1)
+        # No level here. As an attribute it changed the state of every fader,
+        # mute, solo and pan once a second, and the recorder kept each one. The
+        # Level Meter sensor carries it, and is off by default for that reason.
         return attrs
 
 

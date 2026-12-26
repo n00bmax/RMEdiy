@@ -6,10 +6,15 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from aiohttp import ClientError, ClientSession, WSMsgType
+from homeassistant.exceptions import HomeAssistantError
 
 
-class RmeDiyApiError(Exception):
-    """Raised when the RMEdiY API cannot complete a request."""
+class RmeDiyApiError(HomeAssistantError):
+    """Raised when the RMEdiY API cannot complete a request.
+
+    A HomeAssistantError, so a refused write is shown to the person who made it
+    and not logged as a crash.
+    """
 
 
 class RmeDiyApiClient:
@@ -67,6 +72,11 @@ class RmeDiyApiClient:
     async def async_status(self) -> dict[str, Any]:
         """Return the combined ADI-2, TotalMix and server status."""
         data = await self._get("/api/status", "status")
+        return data if isinstance(data, dict) else {}
+
+    async def async_identity(self) -> dict[str, Any]:
+        """Return who this client is to the server, and whether it may write."""
+        data = await self._get("/api/auth/me", "identity")
         return data if isinstance(data, dict) else {}
 
     async def async_adi_model(self) -> dict[str, Any]:

@@ -7,17 +7,15 @@ addressed by name at call time, which is what services are for.
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
 from .api import RmeDiyApiError
 from .const import DOMAIN
-
-_LOGGER = logging.getLogger(__name__)
 
 SERVICE_SEND_OSC = "send_osc"
 SERVICE_SET_CONTROL = "set_control"
@@ -59,12 +57,20 @@ async def async_register_services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, SERVICE_SEND_OSC):
         return
 
-    async def _for_each(handler, call: ServiceCall) -> None:
-        for coordinator in _coordinators(hass):
-            try:
-                await handler(coordinator, call)
-            except RmeDiyApiError as err:
-                _LOGGER.error("RMEdiY service %s failed: %s", call.service, err)
+    def _for_each(handler):
+        # Home Assistant only awaits a real coroutine function. A lambda that
+        # returns a coroutine is run and its result dropped, so nothing happens.
+        async def run(call: ServiceCall) -> None:
+            failed = []
+            for coordinator in _coordinators(hass):
+                try:
+                    await handler(coordinator, call)
+                except RmeDiyApiError as err:
+                    failed.append(str(err))
+            if failed:
+                raise HomeAssistantError("; ".join(failed))
+
+        return run
 
     async def send_osc(coordinator, call: ServiceCall) -> None:
         await coordinator.api.async_send_osc(call.data["address"], call.data.get("args") or [])
@@ -101,12 +107,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
         (SERVICE_SAMPLE_METER_COLOR, sample_meter_color, None),
     )
     for name, handler, schema in registrations:
-        hass.services.async_register(
-            DOMAIN,
-            name,
-            lambda call, handler=handler: _for_each(handler, call),
-            schema=schema,
-        )
+        hass.services.async_register(DOMAIN, name, _for_each(handler), schema=schema)
 
 
 async def async_unregister_services(hass: HomeAssistant) -> None:

@@ -20,6 +20,10 @@
         }
       }
     },
+    "error": {
+      "cannot_connect": "RMEdiy did not answer at that address.",
+      "invalid_auth": "RMEdiy answered, but this API key may not make changes."
+    },
     "abort": {
       "already_configured": "This RMEdiy instance is already configured.",
       "reconfigure_successful": "RMEdiy was reconfigured.",

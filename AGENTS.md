@@ -600,6 +600,7 @@ powershell -File tools/install.ps1  # install or update as a logon app
 node tools/shoot-console.mjs --scale 1 --out docs/img   # README screenshots
 go build -o .tmp/rmediy.exe .
 python -m compileall home_assistant_rmediy
+python tools/ha-check.py          # the integration runs, not just parses
 ```
 
 **Channel names were lost to a start-up race, not to TotalMix.** `Restore()`
@@ -2167,6 +2168,16 @@ are available from the entity registry or through `rmediy.set_parameter`.
 Services cover what would be absurd as entities: `set_parameter`, `set_send`
 (a submix matrix on a UFX+ is tens of thousands of cells), `set_control` for
 any mirrored OSC address, `send_osc`, `scan_madi` and `sample_meter_color`.
+
+**None of those services had ever run.** They were registered as a `lambda`
+returning a coroutine. Home Assistant awaits only a real coroutine function, so
+it called the lambda and dropped the result, without an error.
+
+**An entity is written only when what it shows has changed.** Every frame used
+to rewrite all 600, which Home Assistant logged as updates taking 0.6 s, and
+each fader, mute, solo and pan carried the live peak as an attribute, so the
+recorder kept them all every second. `QuietEntity` compares first, and levels
+go only to the meter sensors. `tools/ha-check.py` covers this and the services.
 
 **The OSC listener is unauthenticated by necessity, and two maps grew without
 limit behind it.** TotalMix does not authenticate, so neither can RMEdiy's

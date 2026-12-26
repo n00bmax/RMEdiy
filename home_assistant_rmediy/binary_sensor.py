@@ -32,6 +32,7 @@ class TotalMixOnlineBinarySensor(CoordinatorEntity[RmeDiyCoordinator], BinarySen
     _attr_has_entity_name = True
     _attr_name = "Online"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _unrecorded_attributes = frozenset({"last_feedback"})
 
     def __init__(self, coordinator: RmeDiyCoordinator) -> None:
         super().__init__(coordinator)

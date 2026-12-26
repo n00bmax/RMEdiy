@@ -16,9 +16,10 @@ import asyncio
 from datetime import timedelta
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import RmeDiyApiClient, RmeDiyApiError
@@ -56,6 +57,7 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
         self.connected = False
         self._socket_task: asyncio.Task | None = None
         self._last_meter_notify = 0.0
+        self._meter_listeners: set[Callable[[], None]] = set()
 
     # Setup ------------------------------------------------------------
 
@@ -128,7 +130,10 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
             except Exception:  # noqa: BLE001 - the task must never die silently
                 _LOGGER.exception("Unexpected error on the RMEdiY websocket")
 
-            self.connected = False
+            if self.connected:
+                self.connected = False
+                # Say so now and not at the next poll, up to a minute later.
+                await self.async_request_refresh()
             delay = RECONNECT_BACKOFF[min(attempt, len(RECONNECT_BACKOFF) - 1)]
             attempt += 1
             await asyncio.sleep(delay)
@@ -165,7 +170,14 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
             now = time.monotonic()
             if now - self._last_meter_notify >= METER_NOTIFY_INTERVAL:
                 self._last_meter_notify = now
-                self.async_update_listeners()
+                for update in list(self._meter_listeners):
+                    update()
+
+    @callback
+    def async_add_meter_listener(self, update: Callable[[], None]) -> Callable[[], None]:
+        """Call ``update`` as levels arrive. Only the meter sensors want that."""
+        self._meter_listeners.add(update)
+        return lambda: self._meter_listeners.discard(update)
 
     # Accessors --------------------------------------------------------
 

@@ -92,3 +92,4 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m compileall -q home_assistant_rmediy
+      - run: python tools/ha-check.py

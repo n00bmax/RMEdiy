@@ -128,6 +128,9 @@ class TotalMixMasterEntity(TotalMixEntity, NumberEntity):
         self._attr_name = "Main Out Level"
         self._attr_device_info = totalmix_device_info(coordinator)
 
+    def _shown(self) -> tuple:
+        return (self.coordinator.totalmix.get("master"),)
+
     @property
     def native_value(self) -> float | None:
         master = self.coordinator.totalmix.get("master")
