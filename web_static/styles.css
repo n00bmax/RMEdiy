@@ -330,7 +330,6 @@ main { padding: 12px; max-width: none; margin: 0; }
 }
 
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 12px; }
 
 .tile {
   background: var(--panel);
@@ -755,9 +754,6 @@ input[type="range"]::-moz-range-thumb {
 .rail-block[data-shut="1"] .rail-fold i { transform: rotate(-90deg); }
 .rail-block[data-shut="1"] .rail-body { display: none; }
 
-.rail-device { margin-bottom: 4px; }
-.rail-device b { display: block; font-size: 10px; color: var(--text); }
-.rail-device span { font-size: 9px; color: var(--text-faint); }
 .rail-switches { display: flex; flex-wrap: wrap; gap: 3px; }
 .rail-sw, .rail-slot {
   appearance: none; border: 1px solid var(--line); background: var(--sunken);
@@ -904,7 +900,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
    colour anywhere on the page; two different groups never are. Using a
    separate palette per kind would need twelve hues that stay apart from
    each other and from the meters, which no dark theme has. */
-.gbadge, .rail-slot {
+.rail-slot {
   /* --group-N is set on :root only when the user has picked a colour,
      so the theme token is the fallback and an unpicked group needs no
      variable at all. */
@@ -913,11 +909,10 @@ button.strip-send:hover { border-color: var(--neon-2); }
   --g3: var(--group-3, var(--group-def-3));
   --g4: var(--group-4, var(--group-def-4));
 }
-.gbadge[data-g="1"], .rail-slot[data-g="1"] { --ghue: var(--g1); }
-.gbadge[data-g="2"], .rail-slot[data-g="2"] { --ghue: var(--g2); }
-.gbadge[data-g="3"], .rail-slot[data-g="3"] { --ghue: var(--g3); }
-.gbadge[data-g="4"], .rail-slot[data-g="4"] { --ghue: var(--g4); }
-.gbadge[data-g="0"] { --ghue: var(--text-faint); }
+.rail-slot[data-g="1"] { --ghue: var(--g1); }
+.rail-slot[data-g="2"] { --ghue: var(--g2); }
+.rail-slot[data-g="3"] { --ghue: var(--g3); }
+.rail-slot[data-g="4"] { --ghue: var(--g4); }
 
 /* A ring round the button the group governs. No extra row on the strip:
    mute group membership belongs on M, solo on S, and the fader group is
@@ -1908,19 +1903,6 @@ body[data-readonly="1"] .sync-row button {
 
 /* The channel state grid, as the MIDI Remote draws it: one lit block per
    channel. */
-.dev-channels { display: flex; flex-wrap: wrap; gap: 2px; }
-.dev-chan {
-  width: 17px; height: 15px;
-  display: grid; place-items: center;
-  font-size: 9px; line-height: 1;
-  background: var(--meter-track);
-  border: 1px solid var(--line);
-  color: var(--text-faint);
-}
-.dev-chan[data-on="1"] {
-  background: color-mix(in srgb, var(--ok) 55%, var(--sunken));
-  border-color: var(--ok); color: #04120a;
-}
 
 /* Raw parameters: shown as index and value because RME have not published
    what each index means for this model. Guessing labels would be worse than
@@ -1938,7 +1920,6 @@ body[data-readonly="1"] .sync-row button {
 /* ---- Capture region picker -------------------------------------------
  * Choosing a screen region by typing four numbers is guesswork, so the
  * rectangle sits over a live thumbnail of the actual display. */
-.setup-wide { grid-column: 1 / -1; }
 
 .region-controls {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end;
@@ -2000,24 +1981,6 @@ body[data-readonly="1"] .sync-row button {
 /* Now a canvas, drawn by paintBalance, so it needs a box rather than a grid
    of rows. The .balance-row rules below are dead and kept out of the way. */
 .balance-list { display: block; width: 100%; min-height: 60px; }
-.balance-row {
-  display: grid; grid-template-columns: 70px 1fr 74px;
-  align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px;
-}
-.balance-row .track {
-  position: relative; height: 8px; background: var(--meter-track);
-  border: 1px solid var(--line);
-}
-.balance-row .track::before {
-  content: ""; position: absolute; left: 50%; top: 0; bottom: 0;
-  width: 1px; background: var(--line-hot);
-}
-.balance-row .pip {
-  position: absolute; top: -2px; width: 3px; height: 12px;
-  background: var(--neon); box-shadow: var(--glow);
-  transform: translateX(-50%);
-}
-.balance-row .val { text-align: right; color: var(--text-dim); }
 
 /* The analogue face of the Main Out meter, shown in place of the ladder. */
 .main-vu { display: block; margin: 0 auto; }
@@ -2302,7 +2265,6 @@ body[data-readonly="1"] .sync-row button {
 .adi-panel .ctl { padding: 4px 0; }
 .adi-panel .ctl:last-child { border-bottom: 0; }
 
-
 /* The UFX+'s own controls, on the device detail. A dev-field is a label and
    a value; these rows carry a control instead, so the right-hand side needs
    to be interactive without the row changing shape. */
@@ -2443,7 +2405,6 @@ body[data-dash-edit="1"] .dash-card {
    read the card's height through hostHeight(). */
 .dash-canvas { min-height: 0; }
 .dash-canvas canvas { display: block; width: 100%; }
-.dash-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
 
 /* Embedded: no header, no tabs, no padding. This is what a Home Assistant
    webpage card points at, where the surrounding chrome is the card's job. */
@@ -2492,17 +2453,6 @@ body[data-embed="1"] main { padding: 8px; }
   padding: 2px 4px;
   max-width: 120px;
 }
-.strip-edit {
-  margin-left: auto;
-  padding: 0 4px;
-  line-height: 1;
-  font-size: 12px;
-  background: none;
-  border: 1px solid transparent;
-  color: var(--text-faint);
-  cursor: pointer;
-}
-.strip-edit:hover { color: var(--neon); border-color: var(--line-hot); }
 
 /* A band is a row: frequency, gain, Q and type side by side, with one
  * header above them all. The shared .dev-grid flows items down each column
@@ -2513,12 +2463,6 @@ body[data-embed="1"] main { padding: 8px; }
   gap: 4px 10px;
   align-items: center;
   margin-top: 6px;
-}
-.eq-row--head span {
-  font-size: 9px;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-faint);
 }
 .eq-rows .ctl-num { width: 100%; }
 .eq-rows .ctl-num input { width: 100%; min-width: 0; }
@@ -2943,56 +2887,13 @@ body[data-embed="1"] main { padding: 8px; }
    and each one reads label-above-value so the value is the thing the eye
    lands on. One component: the host card, the converters and the interfaces
    all use it, so none of them can drift into a layout of its own. */
-.rig-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  gap: 6px;
-  margin: 0 0 2px;
-}
-.rig-fact {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 10px 7px 12px;
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  overflow: hidden;
-}
 /* A hairline of accent down the left edge, the same marker the panel
    headings use, so a tile reads as part of this console rather than as a
    generic table cell. */
-.rig-fact::before {
-  content: "";
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 2px;
-  background: color-mix(in srgb, var(--neon) 55%, transparent);
-}
-.rig-facts dt {
-  color: var(--text-faint);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-size: 9px;
-  font-family: var(--mono);
-}
-.rig-facts dd {
-  margin: 0;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.35;
-  word-break: break-word;
-}
 
 /* The host card is RMEdiy talking about itself, so its tiles take the second
    accent rather than the first - the same way the console marks a chosen
    submix apart from the sources feeding it. */
-.rig-node--host .rig-fact::before {
-  background: color-mix(in srgb, var(--neon-2) 55%, transparent);
-}
-.rig-node--host .rig-facts { margin-top: 10px; }
 
 /* A partial channel list is not an error, so it is not red - but it must not
  * read as a complete one either. */
@@ -3019,35 +2920,6 @@ body[data-embed="1"] main { padding: 8px; }
  * height whether it has two switches or seven, at the cost of a little
  * blank space on the plainest channels. The alternative was hiding the
  * switches a channel does have, which is worse. */
-.strip-toggles {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: 14px;
-  gap: 2px;
-  padding: 0 4px 3px;
-  /* Three rows reserved: a mic input has 48V, INST and AUTO on top of the
-     four every channel has, and a strip that is one row shorter than its
-     neighbour breaks the line the whole row is read along. */
-  min-height: 46px;
-  align-content: start;
-}
-.strip-toggles button {
-  min-width: 0; overflow: hidden;
-  padding: 1px 3px;
-  font-size: 9px; letter-spacing: 0.04em;
-  line-height: 1.5;
-  color: var(--text-faint);
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  cursor: pointer;
-}
-.strip-toggles button:hover { color: var(--text-dim); border-color: var(--line-hot); }
-.strip-toggles button[data-on="1"] {
-  color: var(--neon-ink);
-  background: var(--neon);
-  border-color: var(--neon);
-}
 
 /* An unlit lamp on a press photograph.
    RME's product shots have every lamp on the unit lit, so a lamp RMEdiy
@@ -3142,14 +3014,6 @@ body[data-embed="1"] main { padding: 8px; }
      height squares the pair off instead of stranding one of them. */
   align-items: stretch;
 }
-.rig-node--info {
-  order: -1;
-  width: auto;
-  display: flex; flex-direction: column; gap: 8px; min-width: 0;
-  background: var(--panel-2);
-}
-.rig-node--info header { margin-bottom: 0; }
-.rig-node--info .rig-facts { margin: 0; }
 /* One column of tiles in the side, not the auto-fill grid the full width
    wants - two 196px tiles will not fit 230px and the grid would overflow
    rather than wrap. */
@@ -3161,15 +3025,9 @@ body[data-embed="1"] main { padding: 8px; }
    values aligned down one edge where they can be compared. Two columns
    also had the left column's value butting against the right column's
    label - "ADI-2 PRO MIDI PORTS" read as one row saying nothing. */
-.rig-node--info .rig-facts { grid-template-columns: 1fr; }
-.rig-node--info .rig-pills { margin: 0; }
 
 @media (max-width: 1100px) {
   .rig-pair { grid-template-columns: minmax(0, 1fr); }
-  .rig-node--info .rig-facts {
-    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-  }
-  .rig-node--info .rig-fact { padding-right: 10px; }
 }
 
 /* The card is the photograph's width plus the side column and the gap.
@@ -3206,29 +3064,6 @@ body[data-embed="1"] main { padding: 8px; }
  * label and the value fit on one line at this width, and the border goes
  * with them: the panel is already a box, and a box per row inside a box is
  * the thing that made it read as a list of cards rather than a readout. */
-.rig-node--info .rig-fact {
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 3px 0 3px 8px;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-}
-.rig-node--info .rig-facts { gap: 0; }
-.rig-node--info .rig-fact:last-child { border-bottom: 0; }
-.rig-node--info .rig-fact dt { flex: 0 0 auto; }
-.rig-node--info .rig-fact dd {
-  text-align: right;
-  min-width: 0;
-  /* Wrap rather than clip. "127.0.0.1:7001 <- :90..." and "93 known //
-     103 m..." are the two readings on the panel somebody would actually
-     go looking for, and both were the ones being cut off. A reading that
-     takes two lines is better than one you cannot read. */
-  overflow-wrap: anywhere;
-}
 
 /* The liveness chip rides in the header, which had empty space to spare. */
 .rig-node header > .rig-pill { margin-left: auto; }
@@ -3364,32 +3199,6 @@ body[data-embed="1"] main { padding: 8px; }
   display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
 }
 .rig-panel--port header h4 { margin: 0; flex: 1 1 auto; }
-.rig-portchans { display: grid; gap: 4px; margin-bottom: 10px; }
-.rig-portchan {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px 56px;
-  grid-template-areas: "name bar db" "fdr fdr fdr";
-  align-items: center; gap: 2px 8px;
-  padding: 4px 6px;
-  background: var(--sunken);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-}
-.rig-portchan[data-muted="1"] { opacity: 0.55; }
-.rig-portchan-name {
-  grid-area: name; font-size: 11px; color: var(--text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.rig-portchan-bar {
-  grid-area: bar; height: 6px; border-radius: 1px;
-  background: var(--line); overflow: hidden;
-}
-.rig-portchan-bar i { display: block; height: 100%; background: var(--neon); }
-.rig-portchan-db {
-  grid-area: db; font-size: 10px; text-align: right;
-  color: var(--text-dim); font-variant-numeric: tabular-nums;
-}
-.rig-portchan-fdr { grid-area: fdr; font-size: 10px; color: var(--text-faint); }
 .rig-portsrc { margin-top: 8px; }
 .rig-portsrc h5 {
   margin: 0 0 4px; font-size: 10px; letter-spacing: 0.08em;

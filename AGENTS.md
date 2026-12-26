@@ -893,7 +893,10 @@ rate; that measurement had every slot identical and is not this case.
 **There is no RMS over OSC.** `/set/level/rms` is not in RME's table and does
 nothing: slots set to RMS and to peak at the same moment sent the same stream
 (813 of 819 pairs identical), and switching one slot back and forth leaves the
-maxima the same to 0.1 dB. The console had an option for it, now removed;
+maxima the same to 0.1 dB. The RMS switch in TotalMix's own window does not
+reach OSC either: with it being toggled, the playback level was compared for
+five minutes with Windows' peak meter for the same device
+(`IAudioMeterInformation`), and it stayed on the true peak throughout. The console had an option for it, now removed;
 `meter_source` is still read from old configs.
 
 `hold_listen_port` takes slot 2's outgoing port. `totalmix_hold.go` keeps only

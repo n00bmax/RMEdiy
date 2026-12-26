@@ -274,7 +274,6 @@ const state = {
   pending: new Map(),
   identity: null,
   canWrite: true,
-  madi: null,
 };
 
 /* ---------------------------------------------------------------- helpers */
@@ -731,6 +730,9 @@ function connect() {
   });
   socket.addEventListener("close", () => {
     setLink("down", "offline");
+    // Nothing is arriving, so nothing is shown: a level left standing looks live.
+    state.meters = {};
+    state.dirty.strips = state.dirty.bridge = state.dirty.overview = true;
     perf.reconnects += 1;
     state.retry = Math.min(state.retry + 1, 6);
     setTimeout(connect, 400 * state.retry);
@@ -1694,9 +1696,6 @@ function surroundResolved(now, style = surroundState.style, cfg = null) {
   return levels;
 }
 
-// The name the dash element registry has always used.
-const dashSurround = surroundResolved;
-
 /* "Active" holds for a few seconds after the signal stops.
  *
  * The test used to be the instantaneous level against the floor,
@@ -2228,6 +2227,11 @@ function wireDash() {
   }
 }
 
+function tmFps() {
+  const stale = performance.now() - state.lastMeterAt > 2000;
+  return stale ? "idle" : `${state.fps} fps`;
+}
+
 function renderDeviceRail(adi, tm, server) {
   const cards = (state.devices || []).map((device) => deviceCard({
     id: device.id,
@@ -2585,64 +2589,6 @@ let editorChannel = null;   // the key of the channel being edited
  * each open their own, the way TotalMix's gear, EQ and D do, so a click
  * lands on the thing it names rather than on a scroll of every block. */
 let editorPage = "settings";
-
-/* The bus names here are the channel list's - input, playback, output - and
- * not the "in"/"out" of a meter key. Reading them as meter keys is how the
- * first version of this came to open a hardware input's EQ while the title
- * said output: every test fell through to the input branch. */
-/* ---- the controls a strip and the control room carry ------------------
- *
- * Both are tables rather than markup, for the same reason the meter walls
- * are: TotalMix publishes a different set of these per channel - an ADAT
- * return has no 48 V switch and a playback strip has no gain - so what is
- * on screen has to be what the channel actually has. A control whose
- * address is absent is not rendered at all, and a group with nothing left
- * in it disappears with it; drawing a dead switch is worse than drawing
- * nothing, because it looks like a switch that does not work.
- *
- * ctlValue reports a missing address as null, not undefined. Anything
- * reading the mirror has to test for null, which is the trap that put three
- * EQ bands at 0 Hz on every playback channel.
- */
-/* The per-channel switches, with the addresses TotalMix actually uses.
- *
- * This table was written from the names the feature has in the TotalMix
- * window - phantom, inst, pad, phase right - and not one of those is an
- * OSC address. The real ones are 48v, instrument, reflevel and so on, so
- * every toggle on every strip was looking up an address that does not
- * exist, finding null, and being dropped as "this channel does not have
- * it". The whole row was therefore invisible and looked like a channel
- * set with no switches rather than like a wrong table.
- *
- * They are taken from the mirror now - 19,446 addresses after the enable
- * dump - rather than from what the feature is called on screen. Each is
- * annotated with how many channels carry it on this desk, because that
- * is the quickest way to see a name has gone stale again: 48v is on the
- * four mic inputs, reflevel on eight, msproc and stereo on all of them.
- */
-const STRIP_TOGGLES = [
-  { addr: "48v", label: "48V", title: "Phantom power" },
-  { addr: "instrument", label: "INST", title: "Instrument input" },
-  { addr: "autoset", label: "AUTO", title: "Auto set input gain" },
-  { addr: "phase", label: "\u00D8", title: "Invert phase" },
-  { addr: "msproc", label: "MS", title: "M/S processing" },
-  { addr: "stereo", label: "ST", title: "Stereo pair" },
-  { addr: "record", label: "REC", title: "Record enable (DURec)" },
-  { addr: "loopback", label: "LOOP", title: "Loopback" },
-  { addr: "crossfeed", label: "XFEED", title: "Crossfeed" },
-];
-
-function stripToggles(ch) {
-  const prefix = chanPrefix(ch);
-  const out = [];
-  for (const t of STRIP_TOGGLES) {
-    const address = `${prefix}/${t.addr}`;
-    const value = ctlValue(address);
-    if (value === null || value === undefined) continue;
-    out.push({ ...t, address, on: Number(value) > 0.5 });
-  }
-  return out;
-}
 
 function chanPrefix(ch) {
   if (ch.type === "output") return `/output/${ch.index}`;
@@ -3204,11 +3150,6 @@ function madiBlocks(device) {
     </div>`);
   }
   return blocks;
-}
-
-function tmFps() {
-  const stale = performance.now() - state.lastMeterAt > 2000;
-  return stale ? "idle" : `${state.fps} fps`;
 }
 
 function deviceCard({ id, kind, name, state: label, level, detail }) {
@@ -5087,7 +5028,6 @@ function stripWidthLabel(ch, narrow) {
  * hand and the printed scale collides with itself; above 420 the strip
  * is mostly empty slot, and the meter stops being readable as a shape
  * because the eye has to travel too far to compare two of them. */
-const STRIP_FIXED_H = 139;   /* head, knob, switches, peaks, pair, inline, foot, borders */
 const STRIP_BODY_MIN = 92;
 const STRIP_BODY_MAX = 420;
 
@@ -5493,25 +5433,6 @@ function stripSwitchesMarkup(ch) {
       </div>`;
 }
 
-/* The badges under a strip's name: one per group the channel is in.
- * M for mute, S for solo, F for fader, each in its group's own colour,
- * so two channels in the same group are the same colour on screen and
- * two different groups never are. */
-function groupBadges(ch) {
-  const m = channelGroups_mask(ch);
-  if (!m) return "";
-  const out = [];
-  const add = (kind, letter, n) => out.push(
-    `<i class="gbadge" data-kind="${kind}" data-g="${n}"`
-    + ` title="${letter === "M" ? "Mute" : letter === "S" ? "Solo" : "Fader"} group ${n}">`
-    + `${letter}${n}</i>`);
-  m.mute.forEach((n) => add("mute", "M", n));
-  m.solo.forEach((n) => add("solo", "S", n));
-  m.fader.forEach((n) => add("fader", "F", n));
-  if (m.free) out.push(`<i class="gbadge" data-kind="fader" data-g="0" title="Free fader group">F</i>`);
-  return out.length ? `<div class="strip-groups">${out.join("")}</div>` : "";
-}
-
 /* How many outputs and sends are in a group, for the rail's counts. The
  * sends are every submix's, so the count does not change with the one in
  * view. Counted once per mirror: there are thousands of cells. */
@@ -5676,23 +5597,6 @@ function stripChipsMarkup(ch) {
       return `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
     })
     .join("") + `</div>`;
-}
-
-/* The switches a channel actually has: 48 V, pad, instrument, phase, M/S and
- * the rest, from STRIP_TOGGLES, filtered against the mirror.
- *
- * A row of dead switches would be worse than none. TotalMix publishes a
- * different set per channel - an ADAT return has no phantom power and a
- * playback strip has no gain - and a write to an address the desk does not
- * have is answered with nothing at all, so a button for one would look like
- * a button that fails silently. A channel with no switches gets no row.
- */
-function stripToggleMarkup(ch) {
-  const toggles = stripToggles(ch);
-  if (!toggles.length) return "";
-  return `<div class="strip-toggles">` + toggles.map((t) =>
-    `<button data-toggle="${esc(t.address)}"${t.on ? ' data-on="1"' : ""}` +
-    ` title="${esc(t.title)}">${t.label}</button>`).join("") + `</div>`;
 }
 
 /* A mono source going into a mono output has no second side to pan to.
@@ -8703,14 +8607,6 @@ function channelGroups() {
   return pairCache;
 }
 
-/* The level of one side of a group, or of a mono channel. */
-function groupLevels(group) {
-  return group.members.map((ch) => {
-    const values = meterValues(ch.key);
-    return values.length ? Math.max(...values) : undefined;
-  });
-}
-
 /* The real 40-A's scale, from its manual.
  *
  * -25 dB at the first LED to +14 dB at the last, over 40 LEDs, so almost
@@ -10383,34 +10279,6 @@ const RIG_PHOTOS = [
  * idle: it reports none. unknown: we cannot tell which of two sockets it is,
  * which is the honest answer for an I64 card - it auto-selects between its
  * optical and coaxial inputs and does not say which it chose. */
-/* Panel photographs, and what is on them.
- *
- * Every coordinate below is a fraction of its own photograph, measured off
- * the image rather than guessed, so a marker lands in the same place however
- * the picture is scaled. The sizes are recorded with them because a fraction
- * means nothing without the aspect it was measured against - a port read off
- * a 1400x143 strip and applied to a 900x215 one lands somewhere else
- * entirely, and the two really are that different here.
- *
- *   adi2      900 x 215 back,  900 x 213 front
- *   adi6432  1400 x 269 back, 1400 x 263 front
- *   adi8qs   1400 x 132 back, 1400 x 129 front
- *   ufx      1400 x 143 back, 1400 x 139 front
- *
- * Labels are what the panel itself prints, not what the port is for. The
- * UFX+ rear prints its line inputs 1-8 while TotalMix numbers the same
- * sockets differently once the front combos are counted, and writing the
- * TotalMix number on a socket the panel calls something else would be a
- * guess dressed as a label. Where a port maps to a channel RMEdiy can
- * actually name, that goes in `channel`; where it does not, there is no
- * channel field rather than a plausible one.
- */
-const RIG_PHOTO_SIZE = {
-  adi2: { back: [900, 215], front: [900, 213] },
-  adi6432: { back: [1400, 269], front: [1400, 263] },
-  adi8qs: { back: [1400, 132], front: [1400, 129] },
-  ufx: { back: [1400, 143], front: [1400, 139] },
-};
 
 /* Which TotalMix channels come out of which socket.
  *
@@ -11287,40 +11155,6 @@ function rigHostCard() {
   return card;
 }
 
-function rigHostFacts() {
-  const st = state.serverStats;
-  if (!st) return [["console", "fetching\u2026"]];
-  const hub = st.hub || {};
-  const src = st.source || {};
-  const rows = [
-    ["address", `${location.host}`],
-    ["uptime", st.uptime_seconds === undefined ? "--" : rigDuration(st.uptime_seconds)],
-    ["build", st.asset_version || "--"],
-    ["websocket clients", `${hub.clients ?? "--"} (${hub.browser ?? 0} browser)`],
-    ["open consoles", String(st.count ?? 0)],
-  ];
-  if (hub.frames_sent !== undefined) {
-    const sent = hub.frames_sent || 0;
-    const drop = hub.frames_dropped || 0;
-    // A dropped frame is not an error - the hub sheds rather than stalling
-    // the mixer - but a high rate is worth seeing next to "the meters feel
-    // stuck", because it is one of the few things that would cause it.
-    rows.push(["frames", `${sent} sent // ${drop} dropped`
-      + (sent ? ` (${(100 * drop / sent).toFixed(1)}%)` : "")]);
-  }
-  if (src.meter_keys !== undefined) {
-    rows.push(["meters tracked", String(src.meter_keys)]);
-  }
-  if (src.level_messages !== undefined) {
-    rows.push(["level messages", String(src.level_messages)]);
-  }
-  // These two are the console's own health check, and 0/0 is what "believe
-  // the rest of this" looks like.
-  rows.push(["stale pages", String(st.stale_pages ?? "--")]);
-  rows.push(["cached pages", String(st.cached_pages ?? "--")]);
-  return rows;
-}
-
 function rigDuration(secs) {
   const s = Math.max(0, Math.round(secs));
   if (s < 90) return `${s}s`;
@@ -11371,22 +11205,6 @@ function rigFacts(device, madi) {
   }
 
   return [];
-}
-
-function madiFactList(rows) {
-  const dl = document.createElement("dl");
-  dl.className = "rig-facts";
-  for (const [k, v] of rows) {
-    // dt and dd are wrapped as a pair so the list can flow into as many
-    // columns as the card is wide. Two bare columns left most of a 1678px
-    // card empty with the values crammed against the left edge.
-    const cell = document.createElement("div");
-    cell.className = "rig-fact";
-    cell.append(Object.assign(document.createElement("dt"), { textContent: k }));
-    cell.append(Object.assign(document.createElement("dd"), { textContent: v ?? "?" }));
-    dl.append(cell);
-  }
-  return dl;
 }
 
 /* Front-panel LEDs, as fractions of the front photograph, measured off it.
@@ -13656,7 +13474,6 @@ function wire() {
       // Proof the click arrived. Without this a dead button is ambiguous:
       // an unbound listener, a covered element and a throw inside the
       // handler all look identical from the server.
-      reportError("gear-click", `clicked, view=${state.view}, dialog.open=${sheet.open}`);
       syncOptForm();
       // showModal() throws InvalidStateError if the dialog is already open,
       // which would otherwise leave the button permanently dead.
