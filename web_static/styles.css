@@ -38,6 +38,11 @@
                               place a fader by eye. */
   --strip-inline-h: 21px;
   --knob-size: 30px;
+}
+
+/* On the row as well as the root: a row changes the parts, and a sum is worked
+   out where it is declared. */
+:root, .mix-row {
   /* What a whole strip occupies, for contain-intrinsic-size. Derived from
      the parts rather than copied, since a copied number goes out of true the
      first time a header grows a line: head + knob + switches + peaks +
@@ -49,7 +54,7 @@
      in, and one that is long leaves the editor stretching its row. */
   --strip-total-h: calc(var(--strip-head-h) + var(--knob-size) + 21px
     + var(--strip-peak-h) + 8px + var(--strip-inline-h)
-    + var(--strip-body-h) + 26px + 2px);
+    + var(--strip-body-h) + 26px + 8px);
 }
 
 :root {
@@ -64,8 +69,9 @@
   --line-hot: #22384f;
 
   --text: #d8e6f2;
-  --text-dim: #7d93aa;
-  --text-faint: #4d6076;
+  --text-dim: #9bb0c4;
+  /* 4.9:1 on a panel. It was 2.9:1, and it carries every caption. */
+  --text-faint: #7489a0;
 
   --neon: #00e5ff;
   --neon-ink: #00252b;
@@ -116,6 +122,7 @@
    * drawDigital still switches to it above -0.2 dB, so a real overload is
    * the only red thing on the face. */
   --meter-peak: #b388ff;
+  --slot: linear-gradient(90deg, #05080c, #0d1824 50%, #1a2838);
 
   --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas,
     "Liberation Mono", monospace;
@@ -138,14 +145,14 @@
 
   --text: #0b1420;
   --text-dim: #44586d;
-  --text-faint: #71859a;
+  --text-faint: #4d5f73;
 
-  --neon: #0077a8;
+  --neon: #005f88;
   --neon-ink: #ffffff;
   --neon-2: #b3005f;
-  --ok: #0b8a46;
-  --warn: #9a6100;
-  --bad: #c2271d;
+  --ok: #076a35;
+  --warn: #7d4e00;
+  --bad: #a81f16;
 
   --group-def-1: #117a4d;
   --group-def-2: #1457b8;
@@ -159,6 +166,7 @@
   /* Deeper for the light theme, where #b388ff on a pale track has almost
      no contrast. */
   --meter-peak: #5a2ec4;
+  --slot: linear-gradient(90deg, #8fa2b6, #b7c5d3 50%, #cdd8e4);
   --glow: none;
   --glow-2: none;
 }
@@ -429,6 +437,12 @@ button.primary:hover { box-shadow: var(--glow); }
   font-size: 12px; color: var(--neon); text-align: right;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+/* A switch is small enough to share the line with its label, and a list
+   already shows its own value. */
+.ctl[data-kind="toggle"] { grid-template-columns: 1fr auto auto; }
+.ctl[data-kind="toggle"] .ctl-input { grid-column: 3; }
+.ctl[data-kind="enum"] .ctl-value { display: none; }
+.ctl[data-unknown="1"] .ctl-input { opacity: 0.55; }
 .ctl-input { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
 .ctl-input input[type="range"] { flex: 1; }
 .ctl-input select { flex: 1; min-width: 0; }
@@ -472,20 +486,26 @@ input[type="range"]::-moz-range-thumb {
 
 /* ------------------------------------------------------------ EQ section */
 
-.eq-wrap { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
+.eq-wrap { display: grid; gap: 12px; }
 .eq-canvas-box {
   background: var(--sunken); border: 1px solid var(--line); padding: 8px;
   position: relative;
 }
-#eq-curve, .eq-curve { display: block; width: 100%; height: 320px; }
+.eq-curve { display: block; width: 100%; height: 320px; }
+#eq-curve { display: block; width: 100%; height: 400px; }
 
-.eq-bands { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.eq-band h3 {
+/* Under the curve in one row, so a band sits near its point on the graph. */
+.eq-bands { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.band-card {
+  padding: 8px 10px; background: var(--sunken);
+  border: 1px solid var(--line); border-top: 2px solid var(--band, var(--neon));
+}
+.band-card h3 {
   margin: 0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em;
   color: var(--band, var(--neon));
   display: flex; justify-content: space-between; align-items: center;
 }
-.eq-band .ctl { padding: 3px 0; }
+.band-card .ctl { padding: 3px 0; }
 
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 10px; color: var(--text-faint); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; text-transform: uppercase; letter-spacing: 0.1em; }
@@ -526,6 +546,12 @@ input[type="range"]::-moz-range-thumb {
   min-width: 0;
 }
 .mix-row[hidden] { display: none !important; }
+/* Only the inputs have 48V and INST switches, so only they give up height. */
+.mix-row:not([data-bus="input"]) { --strip-inline-h: 0px; }
+.mix-row:not([data-bus="input"]) .strip-inline { display: none; }
+/* A short window drops the numbers the meter already shows. */
+.mix-rows[data-compact="1"] { --knob-size: 24px; --strip-peak-h: 0px; }
+.mix-rows[data-compact="1"] .strip-peaks { display: none; }
 .mix-row-head {
   margin: 0 0 5px;
   display: flex; align-items: baseline; gap: 9px;
@@ -576,6 +602,11 @@ input[type="range"]::-moz-range-thumb {
      scrollbar does not jump as strips come in and out. */
   content-visibility: auto;
   contain-intrinsic-size: var(--strip-w) var(--strip-total-h);
+  /* Set, not left to the content. An off-screen strip takes the size above
+     and a visible one takes its own, so a sum a few pixels out made every
+     row change height after it had been fitted to the window. */
+  box-sizing: border-box;
+  height: var(--strip-total-h);
 }
 
 /* The name band is TotalMix's: coloured text over the strip's own
@@ -600,6 +631,10 @@ input[type="range"]::-moz-range-thumb {
    overrides the bus tint because the user's grouping is the more specific
    signal. */
 .strip[data-coloured="1"] .strip-head { --band: var(--strip-colour); }
+/* The channel colours are picked for a dark strip; ink on paper has to be darker. */
+:root[data-theme="light"] .strip[data-coloured="1"] .strip-head {
+  --band: color-mix(in srgb, var(--strip-colour) 48%, #0b1420);
+}
 .strip.is-muted .strip-head { --band: var(--bad); }
 .strip.is-muted { background: color-mix(in srgb, var(--bad) 9%, var(--panel-2)); }
 
@@ -656,19 +691,19 @@ input[type="range"]::-moz-range-thumb {
 }
 .fx-card header { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
 .fx-card h4, .rail-block h4 {
-  margin: 0; font-size: 9px; font-weight: 700; letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--text-faint);
+  margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text);
 }
 .rail-block h4 { margin-bottom: 4px; }
 .fx-power {
   appearance: none; border: 1px solid var(--line); background: var(--sunken);
-  color: var(--text-faint); border-radius: 2px; font: inherit; font-size: 8px;
+  color: var(--text-faint); border-radius: 2px; font: inherit; font-size: 9px;
   font-weight: 700; padding: 1px 4px; cursor: pointer;
 }
 .fx-card[data-on="1"] .fx-power {
   color: var(--void); background: var(--neon); border-color: var(--neon);
 }
-.fx-card[data-on="0"] .fx-knobs { opacity: 0.45; }
+.fx-card[data-on="0"] .fx-knobs .knob-dial { opacity: 0.6; }
 /* A grid, not a wrapping flex row. Flexed, the captions of two knobs on
    one line ran into each other whenever one was wider than its dial -
    "pre delay ms" beside "room scale" - because the caption is allowed to
@@ -681,9 +716,9 @@ input[type="range"]::-moz-range-thumb {
    neighbours. Two at 82px fit the words. */
 .fx-knobs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px 4px; }
 .fx-knobs .knob { min-width: 0; }
-.fx-knobs .knob-cap { font-size: 7px; }
+.fx-knobs .knob-cap { font-size: 9px; }
 .fx-sel { display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 4px; margin-bottom: 4px; }
-.fx-sel span { font-size: 8px; color: var(--text-faint); }
+.fx-sel span { font-size: 9px; color: var(--text-faint); }
 .fx-sel select { font-size: 9px; padding: 1px 2px; min-width: 0; width: 100%; }
 
 /* A rail block folds from its header, and each kind has its own hue,
@@ -701,19 +736,19 @@ input[type="range"]::-moz-range-thumb {
 .rail-block[data-hue="cr"] { --block-hue: var(--neon-2); }
 .rail-block[data-hue="fx"] { --block-hue: var(--meter-high); }
 .rail-fold {
-  border: 0; background: none; color: var(--dim);
+  border: 0; background: none; color: var(--text-faint);
   cursor: pointer; font-size: 11px; line-height: 1; padding: 0 2px;
 }
-.rail-fold:hover { color: var(--ink); }
+.rail-fold:hover { color: var(--text); }
 .rail-block[data-shut="1"] .rail-body { display: none; }
 
 .rail-device { margin-bottom: 4px; }
 .rail-device b { display: block; font-size: 10px; color: var(--text); }
-.rail-device span { font-size: 8px; color: var(--text-faint); }
+.rail-device span { font-size: 9px; color: var(--text-faint); }
 .rail-switches { display: flex; flex-wrap: wrap; gap: 3px; }
 .rail-sw, .rail-slot {
   appearance: none; border: 1px solid var(--line); background: var(--sunken);
-  color: var(--text-faint); border-radius: 2px; font: inherit; font-size: 8px;
+  color: var(--text-faint); border-radius: 2px; font: inherit; font-size: 9px;
   font-weight: 700; padding: 3px 5px; cursor: pointer; flex: 1 1 auto;
   min-width: 0; text-align: center;
 }
@@ -723,12 +758,12 @@ input[type="range"]::-moz-range-thumb {
 .rail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
 .rail-grow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px; margin-bottom: 3px; }
 .rail-grow--head span {
-  font-size: 7px; color: var(--text-faint); text-align: center;
+  font-size: 9px; color: var(--text-faint); text-align: center;
   letter-spacing: 0.06em; text-transform: uppercase;
 }
 /* The member count on a fader group. Only the fader column can carry one:
    TotalMix publishes mute and solo membership nowhere. */
-.rail-slot i { font-style: normal; font-size: 7px; opacity: 0.7; margin-left: 2px; }
+.rail-slot i { font-style: normal; font-size: 9px; opacity: 0.7; margin-left: 2px; }
 /* The four group colour pickers. A native colour input: one click to a
    full picker, keyboard and screen-reader accessible for free, and no
    second colour UI to keep in step with the theme. */
@@ -749,12 +784,12 @@ input[type="range"]::-moz-range-thumb {
   box-sizing: border-box;
 }
 .strip-sw {
-  flex: 1 1 0; min-width: 0; font-size: 7px; font-weight: 700;
+  flex: 1 1 0; min-width: 0; font-size: 9px; font-weight: 700;
   line-height: 1.6; padding: 0 1px; border-radius: 2px;
   border: 1px solid var(--line); background: var(--panel-2);
-  color: var(--dim); cursor: pointer;
+  color: var(--text-faint); cursor: pointer;
 }
-.strip-sw:hover { border-color: var(--neon); color: var(--ink); }
+.strip-sw:hover { border-color: var(--neon); color: var(--text); }
 .strip-sw[data-on="1"] {
   background: var(--warn); border-color: var(--warn); color: var(--void);
 }
@@ -764,19 +799,19 @@ input[type="range"]::-moz-range-thumb {
 button.strip-send {
   border: 1px solid var(--line); background: var(--panel-2);
   color: var(--neon-2); cursor: pointer; border-radius: 2px;
-  font-size: 8px; padding: 0 2px; width: 100%;
+  font-size: 9px; padding: 0 2px; width: 100%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 button.strip-send:hover { border-color: var(--neon-2); }
 .strip-send[data-none="1"], .strip-send[data-self="1"] {
-  color: var(--dim); font-size: 8px;
+  color: var(--text-faint); font-size: 9px;
 }
 
 /* CUE is a destination, not a per-channel switch, so it is lit in the
    submix colour rather than the solo yellow - clicking it sends that
    output to the control room, which is the same kind of act as
    choosing a submix. */
-.strip-switches button[data-control="cue"] { font-size: 7px; letter-spacing: 0; }
+.strip-switches button[data-control="cue"] { font-size: 9px; letter-spacing: 0; }
 .strip-switches button[data-control="cue"].is-on {
   background: var(--neon-2); color: var(--void); border-color: var(--neon-2);
 }
@@ -807,7 +842,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
    the column stays one stack, but lit like a switch rather than like a
    panel that is open. */
 .strip-chips .chip-sw {
-  flex: 0 0 auto; width: 100%; font-size: 8px; line-height: 1.5;
+  flex: 0 0 auto; width: 100%; font-size: 9px; line-height: 1.5;
 }
 .strip-chips .chip-sw[data-on="1"] {
   background: var(--warn); border-color: var(--warn); color: var(--void);
@@ -829,20 +864,20 @@ button.strip-send:hover { border-color: var(--neon-2); }
 }
 .gcolour span {
   display: block; width: 100%; text-align: center;
-  font-size: 8px; font-weight: 700; line-height: 1.7;
+  font-size: 9px; font-weight: 700; line-height: 1.7;
   border-radius: 2px; color: var(--void); pointer-events: none;
 }
 .gcolour:nth-child(1) span { background: var(--group-1, var(--group-def-1)); }
 .gcolour:nth-child(2) span { background: var(--group-2, var(--group-def-2)); }
 .gcolour:nth-child(3) span { background: var(--group-3, var(--group-def-3)); }
 .gcolour:nth-child(4) span { background: var(--group-4, var(--group-def-4)); }
-.gcolour-reset { flex: 0 0 auto; font-size: 7px; padding: 2px 4px; }
+.gcolour-reset { flex: 0 0 auto; font-size: 9px; padding: 2px 4px; }
 
 .rail-knobs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 4px; margin: 5px 0; }
-.rail-knobs .knob-cap { font-size: 7px; }
+.rail-knobs .knob-cap { font-size: 9px; }
 .rail-assign {
   display: grid; grid-template-columns: 44px 1fr; gap: 4px;
-  font-size: 8px; padding: 1px 0;
+  font-size: 9px; padding: 1px 0;
 }
 .rail-assign span { color: var(--text-faint); }
 .rail-assign b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -866,13 +901,13 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .gbadge[data-g="2"], .rail-slot[data-g="2"] { --ghue: var(--g2); }
 .gbadge[data-g="3"], .rail-slot[data-g="3"] { --ghue: var(--g3); }
 .gbadge[data-g="4"], .rail-slot[data-g="4"] { --ghue: var(--g4); }
-.gbadge[data-g="0"] { --ghue: var(--dim); }
+.gbadge[data-g="0"] { --ghue: var(--text-faint); }
 
 /* A ring round the button the group governs. No extra row on the strip:
    mute group membership belongs on M, solo on S, and the fader group is
    already the spine behind the fader. */
 .strip-switches button[data-g] {
-  box-shadow: 0 0 0 1.5px var(--ghue, var(--dim)) inset;
+  box-shadow: 0 0 0 1.5px var(--ghue, var(--text-faint)) inset;
 }
 .strip-switches button[data-g="1"] { --ghue: var(--group-1, var(--group-def-1)); }
 .strip-switches button[data-g="2"] { --ghue: var(--group-2, var(--group-def-2)); }
@@ -978,7 +1013,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
   font-variant-numeric: tabular-nums;
 }
 .knob-cap {
-  font-size: 8px; color: var(--text-faint); line-height: 1.1;
+  font-size: 9px; color: var(--text-faint); line-height: 1.1;
   text-align: center; max-width: 100%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1036,7 +1071,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .strip-mono {
   height: var(--knob-size); margin: 4px auto 3px;
   display: grid; place-items: center;
-  font-size: 8px; letter-spacing: 0.12em; color: var(--text-faint);
+  font-size: 9px; letter-spacing: 0.12em; color: var(--text-faint);
 }
 
 /* Mute and solo, side by side, as TotalMix puts M and CUE. */
@@ -1098,6 +1133,9 @@ button.strip-send:hover { border-color: var(--neon-2); }
      be compared, which is the only reason to meter a pair. */
   grid-template-columns: 17px 16px minmax(0, 1fr) 17px;
   gap: 2px;
+  /* One row, held to the height. Left to size itself the chips column set
+     it, and on a short window the fader ran down over the 48V row. */
+  grid-template-rows: minmax(0, 1fr);
   height: var(--strip-body-h);
   padding: 2px 3px;
 }
@@ -1173,7 +1211,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
    value with dashes rather than as a ruler. */
 .strip-scale span {
   position: absolute; left: 0; right: 5px; transform: translateY(50%);
-  font-size: 8px; color: var(--text-faint); line-height: 1; text-align: right;
+  font-size: 9px; color: var(--text-faint); line-height: 1; text-align: right;
 }
 /* Number first, then the tick, with the tick against the fader it
    measures - the order TotalMix prints, and not for looks. Spacing was
@@ -1217,7 +1255,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .mix-row[data-narrow="1"] .chan-panel { grid-column: span 11; }
 /* The button that does it, beside the fold caret. */
 .mix-narrow {
-  background: none; border: 0; color: var(--dim); cursor: pointer;
+  background: none; border: 0; color: var(--text-faint); cursor: pointer;
   font-size: 13px; line-height: 1; padding: 0 4px; margin-right: 2px;
 }
 .mix-narrow[data-on="1"] { color: var(--neon); }
@@ -1257,7 +1295,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
   box-shadow: 0 0 5px color-mix(in srgb, var(--group-hue) 55%, transparent);
 }
 
-.fader-rail[data-group="0"] { --group-hue: var(--dim); }
+.fader-rail[data-group="0"] { --group-hue: var(--text-faint); }
 .mix-rows:has(.fader-rail[data-group="1"]:hover) .fader-rail[data-group="1"]::before,
 .mix-rows:has(.fader-rail[data-group="2"]:hover) .fader-rail[data-group="2"]::before,
 .mix-rows:has(.fader-rail[data-group="3"]:hover) .fader-rail[data-group="3"]::before,
@@ -1293,7 +1331,7 @@ input[type="range"].fader::-webkit-slider-runnable-track {
      not read as a fader. */
   width: 7px;
   border-radius: 4px;
-  background: linear-gradient(90deg, #05080c, #0d1824 50%, #1a2838);
+  background: var(--slot);
   box-shadow:
     0 0 0 1px var(--void) inset,
     1px 0 0 rgba(255, 255, 255, 0.05) inset,
@@ -1329,7 +1367,7 @@ input[type="range"].fader:hover::-webkit-slider-thumb {
 }
 input[type="range"].fader::-moz-range-track {
   width: 7px; border-radius: 4px;
-  background: linear-gradient(90deg, #05080c, #0d1824 50%, #1a2838);
+  background: var(--slot);
   box-shadow: 0 0 0 1px var(--void) inset, 0 1px 3px rgba(0, 0, 0, 0.7) inset;
 }
 input[type="range"].fader::-moz-range-thumb {
@@ -1358,7 +1396,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   position: relative;
   appearance: none; background: var(--sunken);
   border: 1px solid var(--line); border-radius: 2px;
-  color: var(--text-faint); font: inherit; font-size: 8px; font-weight: 700;
+  color: var(--text-faint); font: inherit; font-size: 9px; font-weight: 700;
   letter-spacing: 0.02em; padding: 2px 0; cursor: pointer; line-height: 1.2;
 }
 .strip-chips button:hover { color: var(--neon); border-color: var(--line-hot); }
@@ -1373,13 +1411,17 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   align-items: center; padding: 1px 3px;
   border-top: 1px solid var(--line);
 }
+/* Only a chosen submix is worth naming; otherwise the value has the width. */
+.strip-foot:has(.strip-send[data-none="1"], .strip-send[data-self="1"]) { grid-template-columns: 1fr; }
+.strip-foot .strip-send[data-none="1"], .strip-foot .strip-send[data-self="1"] { display: none; }
+.mix-rows[data-short="1"] .strip-scale [data-minor="1"] { display: none; }
 .strip-readout {
   font-size: 11px; text-align: center; color: var(--text);
   background: var(--sunken); padding: 3px 0;
   font-variant-numeric: tabular-nums;
 }
 .strip-send {
-  font-size: 8px; text-align: center; color: var(--text-faint);
+  font-size: 9px; text-align: center; color: var(--text-faint);
   font-variant-numeric: tabular-nums; padding-bottom: 2px;
 }
 
@@ -1821,7 +1863,7 @@ body[data-readonly="1"] .sync-row button {
 .dev-chan {
   width: 17px; height: 15px;
   display: grid; place-items: center;
-  font-size: 8px; line-height: 1;
+  font-size: 9px; line-height: 1;
   background: var(--meter-track);
   border: 1px solid var(--line);
   color: var(--text-faint);
@@ -2007,7 +2049,7 @@ body[data-readonly="1"] .sync-row button {
    clickable and has to read as off when the strip is mono. */
 .lvl-st {
   margin-left: 5px; padding: 0 3px;
-  font-style: normal; font-size: 8px; letter-spacing: 0.08em;
+  font-style: normal; font-size: 9px; letter-spacing: 0.08em;
   color: var(--text-faint); border: 1px solid var(--line-hot);
   cursor: pointer; opacity: 0.45;
 }
@@ -2093,18 +2135,18 @@ body[data-readonly="1"] .sync-row button {
   height: 8px;
   border-radius: 50%;
   flex: 0 0 auto;
-  background: var(--muted);
+  background: var(--text-faint);
 }
 .src-status[data-state="live"]    { color: var(--ok, #35d07f); }
 .src-status[data-state="stale"]   { color: var(--warn); }
-.src-status[data-state="waiting"] { color: var(--muted); }
+.src-status[data-state="waiting"] { color: var(--text-faint); }
 .src-status[data-state="live"] .dot {
   background: var(--ok, #35d07f);
   box-shadow: 0 0 6px var(--ok, #35d07f);
   animation: src-pulse 2s ease-in-out infinite;
 }
 .src-status[data-state="stale"] .dot   { background: var(--warn); }
-.src-status[data-state="waiting"] .dot { background: var(--muted); }
+.src-status[data-state="waiting"] .dot { background: var(--text-faint); }
 @keyframes src-pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   .src-status[data-state="live"] .dot { animation: none; }
@@ -2220,7 +2262,7 @@ body[data-readonly="1"] .sync-row button {
   min-width: 52px; padding: 3px 10px;
   font: 600 10px/1.6 var(--mono); letter-spacing: 0.08em;
   color: var(--text-faint);
-  background: var(--surface-2); border: 1px solid var(--line);
+  background: var(--panel-2); border: 1px solid var(--line);
   border-radius: 4px; cursor: pointer;
 }
 .ctl-toggle[aria-pressed="true"] {
@@ -2231,7 +2273,7 @@ body[data-readonly="1"] .sync-row button {
 .ctl-num input {
   width: 72px; padding: 2px 6px; text-align: right;
   font: 600 11px/1.5 var(--mono);
-  color: var(--text); background: var(--surface-2);
+  color: var(--text); background: var(--panel-2);
   border: 1px solid var(--line); border-radius: 4px;
 }
 .ctl-num input:disabled { opacity: 0.4; }
@@ -2343,7 +2385,7 @@ body[data-dash-edit="1"] .dash-card {
   margin-top: 6px;
 }
 .dash-chan.is-on { background: color-mix(in srgb, var(--neon) 12%, transparent); border-radius: 6px; }
-.dash-note-body { margin: 0; color: var(--ink); }
+.dash-note-body { margin: 0; color: var(--text); }
 #dash-boards .chip[data-selected="1"] { border-color: var(--neon-2); color: var(--neon-2); }
 /* No min-height on a dash canvas. The card's row span is the height now,
    and a floor here fought it: a 320px square rule and a 60px general one
@@ -2467,8 +2509,8 @@ body[data-embed="1"] main { padding: 8px; }
 .toolbar--rail .segmented button { padding: 3px 0; font-size: 9px; }
 .toolbar--rail .field { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .toolbar--rail .field--check { flex-direction: row; align-items: center; gap: 6px; }
-.toolbar--rail .field > span { font-size: 8px; letter-spacing: 0.09em; }
-.toolbar--rail input, .toolbar--rail select { width: 100%; min-width: 0; }
+.toolbar--rail .field > span { font-size: 9px; letter-spacing: 0.09em; }
+.toolbar--rail input:not([type="checkbox"]), .toolbar--rail select { width: 100%; min-width: 0; }
 .toolbar--rail .spacer { display: none; }
 .toolbar--rail .hint { font-size: 9px; line-height: 1.3; }
 
@@ -2516,7 +2558,7 @@ body[data-embed="1"] main { padding: 8px; }
 .blk-sw { font-size: 9px; padding: 1px 7px; line-height: 15px; }
 
 .eq-notype {
-  font-size: 8px; color: var(--text-faint); text-align: center;
+  font-size: 9px; color: var(--text-faint); text-align: center;
   letter-spacing: 0.08em; text-transform: uppercase;
 }
 
@@ -2525,7 +2567,7 @@ body[data-embed="1"] main { padding: 8px; }
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 6px;
-  color: var(--ink);
+  color: var(--text);
   font: inherit;
   padding: 3px 6px;
   min-width: 0;
@@ -2540,7 +2582,7 @@ body[data-embed="1"] main { padding: 8px; }
   border: 1px solid var(--line);
   cursor: pointer;
   padding: 0;
-  color: var(--ink-dim);
+  color: var(--text-dim);
   font-size: 12px;
   line-height: 1;
   background: transparent;
@@ -2554,7 +2596,7 @@ body[data-embed="1"] main { padding: 8px; }
   background: var(--bg);
   border: 1px solid var(--neon-2);
   border-radius: 4px;
-  color: var(--ink);
+  color: var(--text);
   font: inherit;
   font-size: 11px;
   min-width: 0;
@@ -2799,7 +2841,7 @@ body[data-embed="1"] main { padding: 8px; }
   transform: translateX(-50%);
   white-space: nowrap;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 9px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--neon);
@@ -2954,7 +2996,7 @@ body[data-embed="1"] main { padding: 8px; }
 .strip-toggles button {
   min-width: 0; overflow: hidden;
   padding: 1px 3px;
-  font-size: 8px; letter-spacing: 0.04em;
+  font-size: 9px; letter-spacing: 0.04em;
   line-height: 1.5;
   color: var(--text-faint);
   background: var(--sunken);
@@ -3330,4 +3372,37 @@ body[data-embed="1"] main { padding: 8px; }
 .rig-port[data-shape="rect"] { border-radius: 3px; aspect-ratio: auto; }
 .rig-port[data-open="1"] {
   box-shadow: 0 0 0 2px var(--neon-2), 0 0 10px var(--neon-2);
+}
+
+/* Switching views sets the hash, and the browser then scrolls to the section
+   of that name. This much margin keeps the page at its top. */
+.view { scroll-margin-top: 50vh; }
+
+.surround-side { display: grid; gap: 12px; align-content: start; }
+#eq-enable { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 320px)); gap: 0 28px; margin-bottom: 10px; }
+.rail-fold { color: var(--text); }
+
+/* The second overview column. Placed here and not inline, so one column can
+   undo it. */
+.over-colour { grid-column: 2; grid-row: 1 / span 2; }
+@media (max-width: 1000px) { .over-colour { grid-column: auto; grid-row: auto; } }
+
+/* Phone. The mixer gives its width to the strips and the rail follows them;
+   the tabs become one line that scrolls. */
+@media (max-width: 760px) {
+  .topbar { gap: 8px 12px; padding: 7px 10px; }
+  .topbar-right { margin-left: auto; }
+  .topbar .brand p { display: none; }
+  .tabs {
+    order: 3; flex: 1 0 100%; flex-wrap: nowrap;
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; min-height: 40px; }
+  .mix-stage { grid-template-columns: minmax(0, 1fr); }
+  .mix-rail { width: auto; max-height: none !important; }
+  .mix-submix-hint { display: none; }
+  .strip-switches button, .rail-slot, .rail-sw { min-height: 28px; }
+  .device-rail { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .device-rail .kind { display: none; }
 }

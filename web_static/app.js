@@ -3346,6 +3346,7 @@ function buildControl(meta, opts = {}) {
   const row = document.createElement("div");
   row.className = "ctl";
   row.dataset.param = id;
+  row.dataset.kind = meta.kind;
 
   const label = document.createElement("span");
   label.className = "ctl-label";
@@ -3385,6 +3386,15 @@ function buildControl(meta, opts = {}) {
 
   if (meta.kind === "enum") {
     const select = document.createElement("select");
+    select.setAttribute("aria-label", String(opts.label ?? meta.name));
+    // Shown until the device reports a value. Without it the list sits on
+    // its first option, which reads as a setting the device never sent.
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "not reported";
+    none.disabled = true;
+    none.selected = true;
+    select.append(none);
     (meta.options || []).forEach((option, i) => {
       const el = document.createElement("option");
       el.value = String(i);
@@ -3402,6 +3412,7 @@ function buildControl(meta, opts = {}) {
 
   const slider = document.createElement("input");
   slider.type = "range";
+  slider.setAttribute("aria-label", String(opts.label ?? meta.name));
   slider.min = String(meta.min);
   slider.max = String(meta.max);
   slider.step = String(meta.step || 1);
@@ -3600,7 +3611,12 @@ function updateADIValues() {
   for (const [, control] of adiControls) {
     if (state.pending.has(`${control.meta.address}.${control.meta.index}`)) continue;
     const value = displayValue(control.meta);
-    if (value === undefined) { control.readout.textContent = "--"; continue; }
+    control.row.dataset.unknown = value === undefined ? "1" : "0";
+    if (value === undefined) {
+      control.readout.textContent = "--";
+      if (control.kind === "enum") control.input.value = "";
+      continue;
+    }
     control.readout.textContent = formatValue(control.meta, value);
     if (document.activeElement === control.input) continue;
     if (control.kind === "toggle") {
@@ -3749,7 +3765,7 @@ function eqAddress() {
 
 function paintEQ() {
   drawEQCurve($("#eq-curve"), eqBands(eqAddress()), {
-    height: 320, enabled: adiEQEnabled(eqAddress()),
+    height: 400, enabled: adiEQEnabled(eqAddress()),
   });
 }
 
@@ -3909,7 +3925,7 @@ function buildEQControls() {
   let index = 0;
   for (const [band, metas] of [...byBand].sort((a, b) => a[0] - b[0])) {
     const card = document.createElement("div");
-    card.className = "eq-band";
+    card.className = "band-card";
     card.style.setProperty("--band", bandColour(index, colour));
     const title = document.createElement("h3");
     title.textContent = band === 6 ? "Bass" : band === 7 ? "Treble" : `Band ${band}`;
@@ -4636,7 +4652,7 @@ function stripScaleMarkup(_floor, ticksOnly = false) {
       /* 0 is the one line anyone looks for, so it is the only major. */
       const major = db === 0 ? ' data-major="1"' : "";
       const label = db > 0 ? `+${db}` : String(Math.abs(db));
-      const number = ticksOnly ? "" : `<span style="bottom:${bottom}%">${label}</span>`;
+      const number = ticksOnly ? "" : `<span style="bottom:${bottom}%"${Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${label}</span>`;
       return number + `<i style="bottom:${bottom}%"${major}></i>`;
     }).join("");
 }
@@ -4904,12 +4920,20 @@ function setRowNarrow(bus, narrow) {
  * is mostly empty slot, and the meter stops being readable as a shape
  * because the eye has to travel too far to compare two of them. */
 const STRIP_FIXED_H = 139;   /* head, knob, switches, peaks, pair, inline, foot, borders */
-const STRIP_BODY_MIN = 110;
+const STRIP_BODY_MIN = 92;
 const STRIP_BODY_MAX = 420;
 
 function fitMixerHeight() {
   const host = $("#mix-rows");
   if (!host || state.view !== "mixer") return;
+  if (window.innerWidth <= 760) {
+    // The rail is under the rows here and the page scrolls anyway.
+    document.documentElement.style.setProperty("--strip-body-h", "190px");
+    host.dataset.short = "0";
+    host.dataset.compact = "0";
+    invalidateWidths();
+    return;
+  }
   const open = MIX_ROWS
     .map((row) => document.querySelector(`.mix-row[data-bus="${row.bus}"]`))
     .filter((el) => el && !el.hidden);
@@ -4937,25 +4961,25 @@ function fitMixerHeight() {
    * and pass three only confirms it. Each pass forces a synchronous
    * reflow, which is why this runs on resize, rebuild and view switch
    * and never from the paint loop. */
-  /* Aim a little above the bottom edge rather than at it. Landing
-     within the loop's own tolerance of exactly the viewport height
-     still leaves a two or three pixel overflow, and a page that
-     scrolls by three pixels is a page that scrolls. */
-  const want = window.innerHeight - 18;
-  for (let pass = 0; pass < 4; pass += 1) {
+  /* The one thing measured is where the rows end against where the window
+     does, less the page's own padding under them. Page overflow was used
+     before and is not the same question: the rail adds to it too, and every
+     call then settled on a different height. */
+  const rail = $("#mix-rail");
+  if (rail) rail.style.maxHeight = "0px";
+  const below = parseFloat(getComputedStyle(host.closest("main") || host).paddingBottom) || 0;
+  host.dataset.compact = "0";
+  for (let pass = 0; pass < 8; pass += 1) {
     const now = parseFloat(getComputedStyle(document.documentElement)
       .getPropertyValue("--strip-body-h")) || 248;
-    /* Measure the miss as the page's own overflow where there is any,
-       and as the gap under the rows where there is not. Aiming only at
-       the rows' bottom edge left seven pixels of page padding below
-       them unaccounted for, and a page that scrolls by seven pixels is
-       a page that scrolls. */
-    const excess = document.documentElement.scrollHeight - window.innerHeight;
-    const miss = excess > 0 ? excess : host.getBoundingClientRect().bottom - want;
-    if (Math.abs(miss) < 2) break;
-    const next = Math.round(Math.max(STRIP_BODY_MIN,
-      Math.min(STRIP_BODY_MAX, now - miss / live)));
-    if (next === now) break;
+    const bottom = host.getBoundingClientRect().bottom + (window.scrollY || 0);
+    const spare = Math.floor((window.innerHeight - below - 1 - bottom) / live);
+    const next = Math.max(STRIP_BODY_MIN, Math.min(STRIP_BODY_MAX, Math.round(now) + spare));
+    if (next === now) {
+      // At the shortest fader and still too tall: give up the peak numbers.
+      if (spare < 0 && host.dataset.compact !== "1") { host.dataset.compact = "1"; continue; }
+      break;
+    }
     document.documentElement.style.setProperty("--strip-body-h", `${next}px`);
   }
 
@@ -4965,7 +4989,9 @@ function fitMixerHeight() {
      desk that publishes all of them - so without this the rail, not
      the strips, is what makes the page scroll, and shrinking the
      strips to fit would never have helped. */
-  const rail = $("#mix-rail");
+  const travel = parseFloat(getComputedStyle(document.documentElement)
+    .getPropertyValue("--strip-body-h"));
+  host.dataset.short = travel < 150 ? "1" : "0";
   if (rail) rail.style.maxHeight = `${Math.round(host.getBoundingClientRect().height)}px`;
 
   invalidateWidths();
@@ -5929,19 +5955,25 @@ function bridgeChannels() {
   });
 }
 
+let bridgeHeight = 0;   // measured once per layout, see invalidateWidths
 function paintBridge(now) {
   const canvas = $("#bridge");
   const channels = bridgeChannels();
-  const slot = 22;
-  const cssW = Math.max(canvas.parentElement.clientWidth - 20, channels.length * slot + 34);
-  const cssH = 360;
+  const wide = hostWidth(canvas, 800) - 20;
+  const slot = Math.max(22, Math.min(60, (wide - 34) / Math.max(1, channels.length)));
+  const cssW = Math.max(wide, channels.length * slot + 34);
+  if (!bridgeHeight) {
+    const above = canvas.getBoundingClientRect().top + (window.scrollY || 0);
+    bridgeHeight = clamp(window.innerHeight - above - 36, 320, 900) || 360;
+  }
+  const cssH = bridgeHeight;
   const ctx = hidpi(canvas, cssW, cssH);
   const t = theme();
   const colour = (n) => t[n] || "#888";
   ctx.clearRect(0, 0, cssW, cssH);
 
   const top = 12;
-  const bottom = cssH - 46;
+  const bottom = cssH - 92;   // room for a rotated name
   const height = bottom - top;
   const floor = meterFloor(now);
 
@@ -5968,7 +6000,7 @@ function paintBridge(now) {
     return;
   }
 
-  const barWidth = Math.min(15, slot - 7);
+  const barWidth = Math.min(34, slot - 7);
   channels.forEach((ch, i) => {
     const x = 32 + i * slot;
     const values = meterValues(ch.key);
@@ -5992,7 +6024,7 @@ function paintBridge(now) {
       if (state.peakHold) {
         const peak = deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
           ?? peakFor(`bridge:${ch.key}:${side}`, db, now);
-        if (peak > -200) {
+        if (peak > -floor) {
           ctx.fillStyle = peak >= -0.2 ? colour("--meter-clip") : colour("--meter-peak");
           const peakY = bottom - (meterPercent(peak, floor) / 100) * height;
           ctx.fillRect(x + side * (half + 1), peakY - 1, half, 2);
@@ -6005,7 +6037,8 @@ function paintBridge(now) {
     ctx.rotate(-Math.PI / 2.5);
     ctx.textAlign = "right";
     ctx.fillStyle = ch.mute ? colour("--bad") : colour("--text-faint");
-    ctx.fillText(ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]), 0, 0);
+    const label = ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
+    ctx.fillText(label.length > 15 ? `${label.slice(0, 14)}…` : label, 0, 0);
     ctx.restore();
   });
 }
@@ -7318,6 +7351,7 @@ function hostWidth(canvas, fallback) {
 }
 
 function invalidateWidths() {
+  bridgeHeight = 0;
   widthCache = new WeakMap();
   heightCache = new WeakMap();
   screenSizes = new WeakMap();
@@ -9072,21 +9106,22 @@ async function setColourSource(source) {
   } catch (err) { notify(`Colour source: ${err.message}`, "error"); }
 }
 
-// Reflect whether this binary can capture a screen at all. Disabled rather
-// than hidden: someone looking for the setting should find it and be told
+// Reflect whether this binary can capture a screen at all. The form goes, but
+// the source button and a line of explanation stay: someone looking for the setting should find it and be told
 // why it is unavailable, not conclude the console has lost a feature.
 function applyCaptureAvailability(available, note) {
   state.captureAvailable = available;
 
   const controls = $("#region-controls");
   if (controls) {
-    controls.dataset.disabled = available ? "0" : "1";
+    // Nothing here can work without capture, so it is not shown at all.
+    controls.hidden = !available;
     controls.querySelectorAll("input, select, button").forEach((el) => {
       el.disabled = !available;
     });
   }
   const stage = $("#region-stage");
-  if (stage) stage.dataset.disabled = available ? "0" : "1";
+  if (stage) stage.hidden = !available;
 
   const screenButton = document.querySelector('[data-source="screen"]');
   if (screenButton) {
@@ -9099,8 +9134,7 @@ function applyCaptureAvailability(available, note) {
   if (banner) {
     banner.hidden = available;
     banner.textContent = available ? "" :
-      (note || "This build has no screen capture.") +
-      " The SignalRGB and Manual sources work normally.";
+      "Screen needs the rmediy-screencapture download; the other sources work in this build.";
   }
 }
 
@@ -9126,6 +9160,7 @@ async function loadDisplays() {
       `<option value="${d.index}">${d.index}: ${d.width}\u00d7${d.height}` +
       `${d.primary ? " (primary)" : ` at ${d.x},${d.y}`}</option>`).join("");
     select.value = String(regionState.display);
+    $("#region-note").hidden = state.captureAvailable === false;
     if (info.error) $("#region-note").textContent = info.error;
     // Asking for a preview this build cannot produce just renders a broken
     // image over the "no preview" label. Mark the stage empty and stop.
@@ -12366,11 +12401,19 @@ function viewFromHash() {
 }
 
 function switchView(view) {
+  // A new page starts at its top, not wherever the last one was scrolled to.
+  if (state.view !== view) window.scrollTo?.(0, 0);
   state.view = view;
   // Guarded, because assigning the hash fires hashchange, which calls back
   // into here.
   if (viewFromHash() !== view) location.hash = view;
-  for (const tab of $$(".tab")) tab.classList.toggle("is-active", tab.dataset.view === view);
+  for (const tab of $$(".tab")) {
+    const on = tab.dataset.view === view;
+    tab.classList.toggle("is-active", on);
+    tab.setAttribute("aria-selected", String(on));
+    // On a phone the tabs are one scrolling line, and the active one can be off it.
+    if (on && window.innerWidth <= 760) tab.scrollIntoView?.({ inline: "center", block: "nearest" });
+  }
   for (const section of $$(".view")) section.classList.toggle("is-active", section.id === view);
   // A hidden panel measures 0, so every cached width is stale after a switch.
   invalidateWidths();
@@ -13205,6 +13248,10 @@ async function loadIdentity() {
     const box = $("#identity");
     box.hidden = false;
     box.dataset.role = me.identity?.role || "anonymous";
+    // "Required for writes" is wrong for someone who can already write
+    // without one. Kept where a key is stored, so it can still be changed.
+    const keyField = $(".field--key");
+    if (keyField) keyField.hidden = me.identity?.role === "admin" && !$("#api-key").value;
     $("#identity-role").textContent = me.identity?.role || "anon";
     // Prefer a human name over the account id. An OIDC "sub" is an opaque
     // UUID, and a chip reading 7611c454-5892-4cf1-9094-a2a2167a75dd tells

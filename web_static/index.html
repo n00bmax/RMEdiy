@@ -88,7 +88,7 @@
             <div id="device-quick"></div>
           </section>
 
-          <section class="panel" style="grid-column: 2; grid-row: 1 / span 2">
+          <section class="panel over-colour">
             <h2>ADI-2 Meter Colour</h2>
             <div class="sync-row">
               <button type="button" class="toggle" id="rgb-sync-toggle" title="Follow the screen colour"></button>
@@ -353,22 +353,24 @@
             <p class="hint" id="surround-note"></p>
           </section>
 
+          <div class="surround-side">
           <section class="panel">
             <h2>Channels</h2>
             <div class="scope-wrap"><canvas id="surround-meters"></canvas></div>
           </section>
+          <section class="panel">
+            <h2>Level balance <span class="hint">between pairs</span></h2>
+            <div><canvas id="surround-balance" class="balance-list"></canvas></div>
+            <p class="hint">
+              These are level differences, not phase correlation. TotalMix sends
+              peak levels over OSC, not audio, so a goniometer, a correlation
+              meter and a spectrum cannot be computed here &mdash; only what the
+              level stream actually carries.
+            </p>
+          </section>
+          </div>
         </div>
 
-        <section class="panel" style="margin-top:12px">
-          <h2>Level balance <span class="hint">between pairs</span></h2>
-          <canvas id="surround-balance" class="balance-list"></canvas>
-          <p class="hint">
-            These are level differences, not phase correlation. TotalMix sends
-            peak levels over OSC, not audio, so a goniometer, a correlation
-            meter and a spectrum cannot be computed here &mdash; only what the
-            level stream actually carries.
-          </p>
-        </section>
       </section>
 
       <section id="adi" class="view">
