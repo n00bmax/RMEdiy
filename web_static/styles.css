@@ -623,14 +623,15 @@ input[type="range"]::-moz-range-thumb {
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px; align-items: start;
 }
-.mix-rack, .mix-rail {
+.mix-rail {
   display: flex; flex-direction: column; gap: 6px;
   align-self: stretch;
+  /* The FX rack folded into this rail, so it carries three knobs per
+     row now rather than the two the 158px it had was sized for. */
+  width: 188px;
 }
-.mix-rack { width: 182px; }
-.mix-rail { width: 158px; }
 
-.fx-card, .rail-block {
+.rail-block {
   background: var(--panel); border: 1px solid var(--line);
   border-radius: 3px; padding: 5px 6px;
 }
