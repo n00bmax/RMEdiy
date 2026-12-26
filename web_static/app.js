@@ -797,12 +797,18 @@ function handleFrame(frame) {
        * a moment earlier have no switches on them. A count is enough to
        * tell those apart: values change constantly, the set of addresses
        * essentially never does. */
-      if (state.controls.length !== builtControlCount) {
+      /* Two reasons to rebuild: the address space grew (the opening
+         snapshot), or something that decides markup moved. Everything
+         else is a value, and writes into the strips that exist. */
+      const markupSig = controlMarkupSignature(state.channels);
+      if (state.controls.length !== builtControlCount || markupSig !== builtControlSig) {
         builtControlCount = state.controls.length;
+        builtControlSig = markupSig;
         buildStrips();
         if (state.view === "device") renderDevice();
       } else {
         updateStripValues();
+        updateRackAndRail();
       }
       break;
     case "adi":
@@ -3059,6 +3065,51 @@ function allChannels() {
  * and every strip on the page blinked each time anything changed. A value
  * is written into the strip that already exists; only a change to what the
  * markup prints rebuilds it. */
+/* The twelve group enables, folded into the strip signature below. A
+ * strip's group marks are drawn from them, so flipping one has to
+ * rebuild the strips - without this the rail's own slot lit and every
+ * strip the group governs stayed exactly as it was, which reads as the
+ * switch having done nothing. */
+function groupEnableSignature() {
+  let out = "";
+  for (const kind of ["mute", "solo", "fader"]) {
+    for (let n = 1; n <= 4; n += 1) out += ctlOn(`/${kind}group/${n}`) ? "1" : "0";
+  }
+  return out;
+}
+
+/* The mirrored addresses that decide *markup* rather than a value.
+ *
+ * A controls frame arrives whenever anything on the desk moves, and
+ * rebuilding on each one tore down 220 strips several times a second -
+ * the meters are canvases inside them, so they read as flashing. The
+ * guard was therefore the address *count*, which only catches the
+ * opening snapshot. Everything that is markup rather than a number was
+ * frozen from then on: group rings, loopback chips and lanes, the
+ * stereo pairing, the rack and rail switches. Change a group in
+ * TotalMix and the console showed the old one until the page was
+ * reloaded.
+ *
+ * These addresses are switches and masks. They do not stream - nobody
+ * toggles loopback twenty times a second - so hashing them is cheap and
+ * a change in one really is a change to what should be on screen. The
+ * continuous values stay out, and keep taking the no-rebuild path. */
+let builtControlSig = null;
+function controlMarkupSignature(channels) {
+  let out = "";
+  for (const kind of ["mute", "solo", "fader"]) {
+    for (let n = 1; n <= 4; n += 1) out += ctlOn(`/${kind}group/${n}`) ? "1" : "0";
+  }
+  for (const c of channels) {
+    out += `|${ctlValue(`/${c.type}/${c.index}/groupflags`) ?? ""}`
+      + `,${ctlValue(`/${c.type}/${c.index}/stereo`) ?? ""}`;
+    if (c.type === "input" || c.type === "output") {
+      out += `,${ctlValue(`/output/${c.index}/loopback`) ?? ""}`;
+    }
+  }
+  return out;
+}
+
 let builtChannelSig = null;
 function channelSignature(channels) {
   /* The pairing is part of the signature, because it changes how many
@@ -3073,7 +3124,12 @@ function channelSignature(channels) {
   // Which panel is open is part of the signature: it is markup inside the
   // row, so opening, switching page or closing one is a change to what the
   // row contains and nothing else would redraw it.
-  sig += `\n${editorChannel ?? ""}|${editorPage}`;
+  sig += `\n${editorChannel ?? ""}|${editorPage}|${groupEnableSignature()}`;
+  /* Which inputs are fed by loopback. The lane is markup, so switching
+     loopback on has to rebuild the strip or the mirror never appears. */
+  sig += `\n${channels.filter((c) => c.type === "input"
+    && Number(ctlValue(`/output/${c.index}/loopback`) ?? 0) > 0.5)
+    .map((c) => c.key).join(",")}`;
   // Hide silent filters on the fader as well as the meter, so a fader
   // leaving the floor is a change to which strips exist.
   if (state.hideSilent) {
@@ -4033,6 +4089,39 @@ function groupFallbackHex(n) {
   return /^#[0-9a-f]{6}$/i.test(v) ? v : "#8888ff";
 }
 
+/* Write the rack's and rail's values into the nodes that are already
+ * there. Rebuilding them on a controls frame would be correct and
+ * unusable: innerHTML replaces the knob under the pointer, which ends
+ * the drag - the same fault the strips were fixed for. A control the
+ * user is holding is skipped for the same reason. */
+function updateRackAndRail() {
+  for (const host of [document.getElementById("mix-rack"),
+    document.getElementById("mix-rail")]) {
+    if (!host || host.hidden) continue;
+    host.querySelectorAll("[data-ctl][data-ctl-kind='toggle']").forEach((el) => {
+      const on = ctlOn(el.dataset.ctl) ? "1" : "0";
+      if (el.dataset.on !== on) el.dataset.on = on;
+    });
+    host.querySelectorAll("[data-knob]").forEach((knob) => {
+      const input = knob.querySelector("input");
+      if (!input || document.activeElement === input) return;
+      const v = ctlValue(knob.dataset.knob);
+      if (v === null || v === undefined) return;
+      if (Number(input.value) === Number(v)) return;
+      input.value = String(v);
+      knobSet(knob, Number(v), { step: Number(input.step) || 0.1 });
+    });
+    host.querySelectorAll("select[data-ctl]").forEach((sel) => {
+      if (document.activeElement === sel) return;
+      const v = ctlValue(sel.dataset.ctl);
+      if (v === null || v === undefined) return;
+      if (String(sel.value) !== String(Math.round(Number(v)))) {
+        sel.value = String(Math.round(Number(v)));
+      }
+    });
+  }
+}
+
 function railBlock(title, body) {
   return body ? `<section class="rail-block"><h4>${esc(title)}</h4>${body}</section>` : "";
 }
@@ -4193,7 +4282,8 @@ function buildStrips() {
       readout: $(".strip-readout", root),
       meter: $(".strip-meter", root),
       peakTexts: $$(".strip-peak", root),
-      fills: $$(".meter-mask", root),
+      fills: $$(".meter-bar > .meter-mask", root),
+      loops: $$(".meter-loop > .meter-mask", root),
       peaks: $$(".meter-peak", root),
       mute: $('button[data-control="mute"]', root),
       solo: $('button[data-control="solo"]', root),
@@ -4377,6 +4467,11 @@ function stripLeaders(channels) {
 }
 
 function stripMarkup(ch) {
+  /* Is this input fed by its matching output's loopback? The address
+     is published on the output, so an input looks across at its own
+     index. */
+  const loopIn = ch.type === "input"
+    && Number(ctlValue(`/output/${ch.index}/loopback`) ?? 0) > 0.5;
   const colour = stripColour(ch);
   const stereo = stripIsStereo(ch);
   const group = faderGroupOf(ch);
@@ -4397,12 +4492,22 @@ function stripMarkup(ch) {
         <i></i><i></i>
       </button>
       <div class="strip-body">
-        <div class="strip-meter" aria-hidden="true">
+        <div class="strip-meter"${loopIn ? ` data-loopin="1"` : ""} aria-hidden="true">
           ${(stereo ? [0, 1] : [0]).map(() =>
-            `<div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>`).join("")}
+            `<div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div>`
+            /* The loopback lane. When the matching output is looping
+               back, what arrives at this hardware input is that
+               output's signal, so the strip shows it - as a narrow
+               overlay in the loopback colour rather than as the bar,
+               because the socket's own feed may be live at the same
+               time and the two must stay tellable apart. */
+            + (loopIn ? `<div class="meter-loop"><div class="meter-mask"></div></div>` : "")
+            + `</div>`).join("")}
         </div>
         <div class="strip-scale" aria-hidden="true">${stripScaleMarkup(mixerFloor(), false)}</div>
-        <div class="fader-rail"${group === null ? "" : ` data-group="${group}" title="${esc(faderGroupLabel(ch))}"`}>
+        <div class="fader-rail"${group === null ? "" : ` data-group="${group}"`
+          + `${groupEngaged("fader", group) ? ` data-glive="1"` : ""}`
+          + ` title="${esc(faderGroupLabel(ch))}"`}>
           <input class="fader" type="range" min="${MIN_DB}" max="${MAX_DB}" step="0.5"
                  value="${ch.level}" aria-label="${esc(ch.name)} level">
         </div>
@@ -4625,18 +4730,21 @@ function faderGroupOf(ch) {
  * membership is exclusive), so one ring per button is enough. */
 function stripSwitchesMarkup(ch) {
   const m = channelGroups_mask(ch);
-  const ring = (list, kind) => {
-    const n = list && list.length ? list[0] : null;
-    return n === null ? "" : ` data-g="${n}" title-group="${kind} group ${n}"`;
-  };
   const muteG = m && m.mute.length ? m.mute[0] : null;
   const soloG = m && m.solo.length ? m.solo[0] : null;
-  const title = (base, kind, n) => n === null
-    ? base : `${base} - in ${kind} group ${n}`;
+  const title = (base, kind, n) => {
+    if (n === null) return base;
+    return `${base} - in ${kind} group ${n}, which is `
+      + (groupEngaged(kind, n) ? "engaged" : "switched off");
+  };
+  /* data-g draws the outline, data-glive fills it. Member and engaged
+     are two states and the button shows both. */
+  const mark = (kind, n) => n === null ? ""
+    : ` data-g="${n}"${groupEngaged(kind, n) ? ` data-glive="1"` : ""}`;
   return `<div class="strip-switches">
-        <button data-control="mute"${muteG === null ? "" : ` data-g="${muteG}"`}
+        <button data-control="mute"${mark("mute", muteG)}
           title="${esc(title(`Mute ${ch.name}`, "mute", muteG))}">M</button
-        ><button data-control="solo"${soloG === null ? "" : ` data-g="${soloG}"`}
+        ><button data-control="solo"${mark("solo", soloG)}
           title="${esc(title(`Solo ${ch.name}`, "solo", soloG))}">S</button>
       </div>`;
 }
@@ -4668,6 +4776,19 @@ function groupMemberCount(kind, n) {
     const m = channelGroups_mask(c);
     return m ? m[kind].includes(n) : false;
   }).length;
+}
+
+/* Is this group engaged? The enable switch, not membership.
+ *
+ * The two are different states and a strip has to show both, which is
+ * the whole of the mark: an outline means "this control is ganged to
+ * others", a fill means "the gang is live". A strip showing only
+ * membership goes dead the moment a group is switched off, and one
+ * showing only engagement cannot be told from an ungrouped channel
+ * while the group is idle. */
+function groupEngaged(kind, n) {
+  if (!n) return false;        // the free shift-click group has no switch
+  return ctlOn(`/${kind}group/${n}`);
 }
 
 function faderGroupLabel(ch) {
@@ -4814,11 +4935,25 @@ function updateStripValues() {
     if (!busy) setText(nodes.readout, formatDB(level));
     // A click is in flight: the frame that carries it back may not have
     // been built yet, and an older one must not undo it.
+    /* A channel in an engaged mute group is muted, whether or not its
+     * own mute address says so. TotalMix mutes it at the group, and
+     * the strip has to show that: a muted channel whose M button is
+     * dark is the display telling you the opposite of what the desk is
+     * doing. The group mark on the button still says *why*, so this is
+     * not a mute you cannot account for - and the same for solo. */
+    const gm = channelGroups_mask(ch);
+    const byMuteGroup = !!gm && gm.mute.some((n) => groupEngaged("mute", n));
+    const bySoloGroup = !!gm && gm.solo.some((n) => groupEngaged("solo", n));
+    const muted = ch.mute || byMuteGroup;
     if (!state.pending.has(`${key}:mute`)) {
-      nodes.mute.classList.toggle("is-on", ch.mute);
-      nodes.root.classList.toggle("is-muted", ch.mute);
+      nodes.mute.classList.toggle("is-on", muted);
+      nodes.mute.classList.toggle("is-by-group", !ch.mute && byMuteGroup);
+      nodes.root.classList.toggle("is-muted", muted);
     }
-    if (!state.pending.has(`${key}:solo`)) nodes.solo.classList.toggle("is-on", ch.solo);
+    if (!state.pending.has(`${key}:solo`)) {
+      nodes.solo.classList.toggle("is-on", ch.solo || bySoloGroup);
+      nodes.solo.classList.toggle("is-by-group", !ch.solo && bySoloGroup);
+    }
     // A mono output has no knob at all, so every read of it is guarded.
     if (nodes.pan && document.activeElement !== nodes.pan && !busy) {
       nodes.pan.value = pan;
@@ -4874,6 +5009,18 @@ function paintStripMeters(now) {
        * violet column from the top of the lane down to the peak. On
        * screen that reads as the bar being drawn upside down, which is
        * nothing like the actual fault. */
+      /* The loopback overlay: the matching output's level drawn in this
+         input's lane. Keyed on the output, so it never shares a
+         ballistic with the input's own signal. */
+      if (nodes.loops && nodes.loops[i]) {
+        const chan = state.channelsByKey?.get(key);
+        const outKey = chan ? `out/${chan.index}` : null;
+        const lv = outKey ? meterValues(outKey, "digital") : [];
+        const lraw = lv.length ? Math.max(...lv) : undefined;
+        if (lraw === undefined) setMask(nodes.loops[i], 1);
+        else setMask(nodes.loops[i],
+          1 - meterPercent(ballistic(`loop:${outKey}`, lraw, now), floor) / 100);
+      }
       if (nodes.peaks[i] && nodes.peaks[i]._hc !== holdTone) {
         nodes.peaks[i]._hc = holdTone;
         nodes.peaks[i].style.borderBottomColor = holdTone || "";
@@ -11606,6 +11753,19 @@ function wire() {
    * strip would not. */
   const strips = $("#mix-rows");
   wireDragOnly(strips);
+  /* The loopback chip writes a device address, and the strips host is
+   * not a wireControlHost host - the FX rack, the rail, the device
+   * detail and the channel editor are. So every click on it went
+   * nowhere, which is indistinguishable from a switch TotalMix
+   * refused. Scoped to the chip rather than wiring the whole strips
+   * container, because the channel editor sits inside a row and is
+   * already wired: a second handler over the same subtree would toggle
+   * twice and land back where it started. */
+  strips.addEventListener("click", (event) => {
+    const chip = event.target.closest("button.chip-loop[data-ctl]");
+    if (!chip || chip.disabled) return;
+    sendControl(chip.dataset.ctl, ctlOn(chip.dataset.ctl) ? 0 : 1, buildStrips);
+  });
   document.querySelectorAll("[data-narrow-row]").forEach((button) => {
     button.addEventListener("click", () => {
       const bus = button.dataset.narrowRow;

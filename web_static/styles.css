@@ -676,6 +676,18 @@ input[type="range"]::-moz-range-thumb {
 /* The four group colour pickers. A native colour input: one click to a
    full picker, keyboard and screen-reader accessible for free, and no
    second colour UI to keep in step with the theme. */
+/* Muted (or soloed) by a group rather than by its own switch: lit,
+   because the channel really is muted, but hatched in the group's own
+   colour so the reason is on screen. A flat red would say "somebody
+   muted this strip", which is a different fact and sends you looking
+   in the wrong place. */
+.strip-switches button.is-by-group {
+  background: repeating-linear-gradient(135deg,
+    var(--clip) 0 3px, var(--ghue, var(--clip)) 3px 6px);
+  box-shadow: 0 0 0 1.5px var(--ghue, var(--clip)) inset,
+              0 0 5px color-mix(in srgb, var(--ghue, var(--clip)) 40%, transparent);
+}
+
 .gcolours { display: flex; gap: 3px; align-items: center; margin-top: 5px; }
 .gcolour { position: relative; flex: 1 1 0; display: grid; place-items: center; }
 .gcolour input[type="color"] {

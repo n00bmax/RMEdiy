@@ -2386,3 +2386,63 @@ the floor select was inert on *every* page. Every copy of the control
 agreed it said -90, the saved setting really was -90, and every face
 went on drawing to whatever the auto scale had picked. A setting that
 reads as applied and is not is the worst shape a setting can have.
+
+**A change made in TotalMix did not reach the page until it was
+reloaded, and the guard that caused it was put there on purpose.** A
+controls frame arrives whenever anything on the desk moves, and an
+early build rebuilt every strip on each one - 220 strips several times
+a second, with the meters as canvases inside them, which reads as
+flashing. The guard became the address *count*, which only ever catches
+the opening snapshot. Everything that is *markup* rather than a number
+was therefore frozen from boot: the group rings, the loopback chips and
+lanes, the stereo pairing, and the rack and rail switches. Change a
+fader group in TotalMix and the console showed the old one until F5.
+
+`controlMarkupSignature` is the second guard. It hashes only the
+addresses that decide markup - the twelve group enables, each channel's
+`groupflags`, `stereo` and `loopback` - and those are switches and
+masks that do not stream, so hashing them every frame is cheap and a
+change in one really is a change to what should be on screen. Values
+keep the no-rebuild path, and the rack and rail get `updateRackAndRail`,
+which writes into the nodes that exist and skips whatever has focus,
+because `innerHTML` would replace the knob under the pointer and end
+the drag.
+
+**Three marks about groups, because there are three facts.** A channel
+can be *in* a group, the group can be *engaged*, and the channel can be
+muted *by* it. Showing only membership leaves a strip looking the same
+whether the gang is live or switched off; showing only engagement makes
+a member indistinguishable from an ungrouped channel while the group is
+idle. So `data-g` draws an outline in the group's colour, `data-glive`
+fills it, and a channel muted by an engaged group gets `is-by-group` -
+lit, because it really is muted, and hatched in the group's colour,
+because a flat red says "somebody muted this strip", which is a
+different fact and sends you looking in the wrong place.
+
+The four group colours are editable and persist in `meterOpts`. They
+default to theme tokens through `var(--group-N, var(--neon))`, so an
+unpicked group needs no override at all and a theme switch moves it.
+
+**The loopback mirror is a lane in the input's own meter.** An output
+with `loopback` on feeds the matching hardware input, so that input's
+strip shows the output's level - as a narrow overlay in the loopback
+amber down the right of the bar, never as the bar itself, because the
+socket's own feed may be live at the same time and the two have to stay
+tellable apart. It is keyed on the output so it cannot share a ballistic
+with the input's real signal, and it is part of the strip signature:
+the lane is markup, so switching loopback on has to rebuild the strip
+or the mirror never appears.
+
+The chip that toggles it had never worked. The strips container is not
+a `wireControlHost` host - the FX rack, the rail, the device detail and
+the channel editor are - so every click on the loopback chip went
+nowhere, which is indistinguishable from a switch TotalMix refused. The
+handler is scoped to the chip rather than wiring the whole container,
+because the channel editor sits inside a row and is already wired, and
+a second handler over the same subtree would toggle twice and land back
+where it started.
+
+`sendControl`'s `redraw` is optional now. It was called unconditionally
+and two call sites passed `false`, so the write went out, the mirror
+updated, and the handler died before repainting - the control sprang
+back and the page looked like it had ignored the click.
