@@ -16,6 +16,7 @@
  * And with a submix chosen, an input or playback fader is that send, as in
  * TotalMix - it used to write the main destination's whatever was chosen.
  */
+import { readFileSync } from "node:fs";
 import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 
 const failures = sandboxFailures;
@@ -240,8 +241,44 @@ const afterUp = Number(dragNode.value);
 sandbox.window.dispatchEvent({ type: "pointermove", clientY: 100 });
 if (Number(dragNode.value) !== afterUp) fail("the fader kept following the pointer after the release");
 
+// --- the channel panel's own controls are wired -------------------------
+/* The panel became a grid item in the mixer row rather than a dialog, and
+ * the wiring stayed behind on #channel-editor, the dialog it replaced. So
+ * every switch, select and knob in it was rendered, correctly addressed,
+ * and connected to nothing: a click wrote no value and raised no error,
+ * and the control sprang back on the next frame - which looks exactly
+ * like a write the device refused.
+ *
+ * This is a source check, not a drive, and the reason is worth knowing
+ * before anyone tries to "improve" it into one. The panel is written
+ * with innerHTML and the sandbox cannot query inside that, so every
+ * node inside it comes back as a stub: the strips are testable above
+ * only because app.js caches its own nodes in stripNodes, and the
+ * panel's are not cached anywhere. A drive written here would find a
+ * stub, assert against it, and pass whatever the code did - which is
+ * the failure mode this file has recorded six times already.
+ *
+ * So what is asserted is that the function which renders the panel
+ * hands it to wireControlHost. That is false on the committed bug and
+ * true on the fix. The behaviour itself was checked against a browser
+ * and the live desk: /input/0/mute moved 0 to 1 from the panel. */
+{
+  const src = readFileSync(new URL("../web_static/app.js", import.meta.url), "utf8");
+  const at = src.indexOf("function renderChannelEditor(");
+  if (at < 0) {
+    fail("renderChannelEditor is gone; the channel panel test needs updating");
+  } else {
+    const next = src.indexOf("\nfunction ", at + 1);
+    const body = src.slice(at, next < 0 ? src.length : next);
+    if (!/wireControlHost\s*\(/.test(body)) {
+      fail("renderChannelEditor does not call wireControlHost, so the channel "
+        + "panel's switches, selects and knobs write nothing");
+    }
+  }
+}
+
 if (failures.length) {
   failures.forEach((f) => console.error("  FAIL " + f));
   process.exit(1);
 }
-console.log("mixer controls check passed: no rebuild on a value, mute and solo both ways, switches, submix faders, drag-only knobs");
+console.log("mixer controls check passed: no rebuild on a value, mute and solo both ways, switches, submix faders, drag-only knobs, a wired channel panel");

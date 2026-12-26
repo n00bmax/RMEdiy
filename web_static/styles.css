@@ -462,11 +462,6 @@ input[type="range"]::-moz-range-thumb {
 #eq-curve, .eq-curve { display: block; width: 100%; height: 320px; }
 
 .eq-bands { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.eq-band {
-  background: var(--panel); border: 1px solid var(--line);
-  border-top: 2px solid var(--band, var(--neon));
-  padding: 8px 10px; display: flex; flex-direction: column; gap: 4px;
-}
 .eq-band h3 {
   margin: 0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em;
   color: var(--band, var(--neon));
@@ -607,19 +602,7 @@ input[type="range"]::-moz-range-thumb {
    control keeps its keyboard, its value and the write path it always had.
    A knob built as a bare div would have had to reinvent all three. */
 /* An EQ band is a row: its number, its three knobs, its type. */
-.eq-row {
-  display: grid; grid-template-columns: 16px 1fr auto;
-  align-items: center; gap: 4px; padding: 3px 0;
-  border-bottom: 1px solid var(--line);
-}
 .eq-row:last-child { border-bottom: 0; }
-.eq-knobs { display: flex; gap: 6px; justify-content: flex-start; min-width: 0; }
-/* The band number takes the colour its curve is drawn in, so the row and
-   the point on the graph are the same band without a legend. */
-.eq-band {
-  font-size: 9px; font-weight: 700; text-align: center;
-  border-radius: 2px; padding: 2px 0; background: var(--sunken);
-}
 .eq-band[data-band="1"] { color: var(--neon); }
 .eq-band[data-band="2"] { color: var(--ok, var(--meter-mid)); }
 .eq-band[data-band="3"] { color: var(--warn); }
@@ -1442,8 +1425,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
    band is. */
 .chan-panel-body select,
 .chan-panel-body input { min-width: 0; max-width: 100%; }
-.chan-panel-body .eq-row { gap: 2px; }
-.chan-panel-body .eq-row select { font-size: 9px; padding: 1px 2px; }
+.chan-panel-body .chan-panel-body .eq-row select { font-size: 9px; padding: 1px 2px; }
 .chan-panel-body .chan-curve { width: 100%; display: block; margin-bottom: 4px; }
 
 /* --------------------------------------------------------- meter bridge */
@@ -2412,23 +2394,45 @@ body[data-embed="1"] main { padding: 8px; }
   align-items: center;
   margin-top: 6px;
 }
-.eq-row { display: contents; }
 .eq-row--head span {
   font-size: 9px;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--text-faint);
 }
-.eq-band {
-  font-size: 10px;
-  color: var(--neon);
-  letter-spacing: 0.06em;
-}
 .eq-rows .ctl-num { width: 100%; }
 .eq-rows .ctl-num input { width: 100%; min-width: 0; }
 .eq-rows .dev-field { display: contents; }
 .eq-rows .dev-field > span:first-child { display: none; }
 .eq-rows .ctl-sel { max-width: 100%; width: 100%; }
+
+/* One rule each, not four.
+   .eq-band had accumulated four declarations and .eq-row two, the
+   second of which (display: contents) silently undid the first's grid.
+   Nothing warns when a sheet contradicts itself - the later rule just
+   wins, so the earlier one reads as code that does something and does
+   not. The band tag takes the colour its curve is drawn in, so a row
+   and its point on the graph are the same band without a legend. */
+.eq-band {
+  font-size: 9px; font-weight: 700; text-align: center;
+  letter-spacing: 0.06em; line-height: 18px;
+  border-radius: 2px;
+  color: var(--band, var(--neon));
+  background: color-mix(in srgb, var(--band, var(--neon)) 12%, var(--sunken));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--band, var(--neon)) 40%, transparent) inset;
+}
+/* A band with no type select says so rather than leaving a hole: RME
+   gives a type only to the outermost bands, so the middle one is always
+   peaking and an empty cell there reads as a control that failed to
+   render. */
+/* The block's enable, in its heading. */
+.dev-block > h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.blk-sw { font-size: 9px; padding: 1px 7px; line-height: 15px; }
+
+.eq-notype {
+  font-size: 8px; color: var(--text-faint); text-align: center;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
 
 /* ---- name, colour and the rest of a channel's identity ----------------- */
 .ctl-text {

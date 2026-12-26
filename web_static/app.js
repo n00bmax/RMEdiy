@@ -2613,10 +2613,22 @@ function ctlKnobRow(specs) {
   return knobs ? `<div class="chan-knobs">${knobs}</div>` : "";
 }
 
-function chanBlock(title, rows, extra = "", page = "settings") {
+/* A processing block's enable belongs in its heading, not in a row of
+ * its own. Every one of these blocks is a thing that is on or off, so
+ * "EQ" followed by a full row reading "Enabled   OFF" spent two lines
+ * and about 50px saying the title twice - and the panel sits beside the
+ * strip, where vertical space is the whole budget. In the heading the
+ * switch is also where the eye already is when it reads the title. */
+function chanBlock(title, rows, extra = "", page = "settings", enable = null) {
   const body = rows.filter(Boolean).join("");
   if (!body && !extra) return "";
-  return `<section class="dev-block" data-page="${page}"><h4>${esc(title)}</h4>
+  const sw = enable && ctlHas(enable)
+    ? `<button class="ctl-toggle blk-sw" data-ctl="${esc(enable)}" data-ctl-kind="toggle"`
+      + ` aria-pressed="${ctlOn(enable)}"`
+      + ` title="${esc(`${title} on or off`)}"${state.canWrite ? "" : " disabled"}`
+      + `>${ctlOn(enable) ? "ON" : "OFF"}</button>`
+    : "";
+  return `<section class="dev-block" data-page="${page}"><h4>${esc(title)}${sw}</h4>
     ${body ? `<div class="dev-grid">${body}</div>` : ""}${extra}</section>`;
 }
 
@@ -2638,7 +2650,7 @@ function eqRows(bands) {
    * frequency the device will clamp, which reads as the knob sticking. */
   const body = bands.map((band, i) => {
     const a = band.addresses;
-    const knobs = [
+    let knobs = [
       ctlHas(a.freq) && knobMarkup(
         { addr: a.freq, min: 20, max: 20000, step: 1, cap: "freq", unit: "Hz", size: "sm",
           hue: "--neon" }, ctlValue(a.freq)),
@@ -2647,12 +2659,26 @@ function eqRows(bands) {
           size: "sm", hue: "--neon-2" }, ctlValue(a.gain)),
       ctlHas(a.q) && knobMarkup(
         { addr: a.q, min: 0.4, max: 9.9, step: 0.1, cap: "Q", size: "sm" }, ctlValue(a.q)),
-    ].filter(Boolean).join("");
-    return `<div class="eq-row">
-      <span class="eq-band" data-band="${i + 1}">B${i + 1}</span>
-      <div class="eq-knobs">${knobs}</div>
-      ${ctlHas(a.type) ? ctlSelect(a.type, "", band.names) : "<span></span>"}
-    </div>`;
+    ].filter(Boolean);
+    /* A band with no knob for a slot still needs that column filled. */
+    while (knobs.length < 3) knobs.push("<span></span>");
+    knobs = knobs.join("");
+    /* Five cells a band, one per grid column: tag, freq, gain, Q, type.
+     *
+     * The knobs used to go in a flex wrapper, so a band contributed
+     * three items to a five column grid - and grid items fill in order,
+     * so band 2 started in column 4 of band 1's row and band 3 wrapped
+     * onto a line of its own with its knobs under the gap. It read as a
+     * layout that had given up, and it is why nothing lined up down the
+     * panel. A missing cell is an empty span rather than nothing, for
+     * the same reason: the count per band has to be constant. */
+    const type = ctlHas(a.type)
+      ? ctlSelect(a.type, "", band.names)
+      : `<span class="eq-notype" title="${esc(
+          `Band ${i + 1} is a peaking band - RME gives a type only to the `
+          + `outermost bands, which can also be shelves`)}">peak</span>`;
+    return `<span class="eq-band" data-band="${i + 1}">B${i + 1}</span>`
+      + knobs + type;
   }).join("");
   return `<div class="eq-rows">${body}</div>`;
 }
@@ -2668,7 +2694,7 @@ function eqCell(address, unit, step) {
 function chanEQBlock(ch, prefix) {
   const bands = tmixBands(prefix, 3);
   if (!bands.length) return "";
-  return chanBlock("EQ", [ctlToggle(`${prefix}/eq/enable`, "Enabled")],
+  return chanBlock("EQ", [],
     `<canvas class="chan-curve" data-eq="eq" data-prefix="${esc(prefix)}"></canvas>`
     + eqRows(bands), "eq");
 }
@@ -2677,7 +2703,7 @@ function chanRoomEQBlock(ch, prefix) {
   if (ch.type !== "output" || !ctlHas(`${prefix}/roomeq/enable`)) return "";
   const bands = tmixBands(prefix, 9, "roomeq");
   if (!bands.length) return "";
-  return chanBlock("Room EQ", [ctlToggle(`${prefix}/roomeq/enable`, "Enabled")],
+  return chanBlock("Room EQ", [],
     `<canvas class="chan-curve" data-eq="roomeq" data-prefix="${esc(prefix)}"></canvas>`
     + eqRows(bands), "eq");
 }
@@ -2729,11 +2755,10 @@ function chanBlocks(ch) {
     ]),
     chanEQBlock(ch, p),
     chanBlock("Low cut", [
-      ctlToggle(`${p}/lowcut/enable`, "Enabled"),
       ctlNumber(`${p}/lowcut/freq`, "Frequency", "Hz", 1),
       ctlSelect(`${p}/lowcut/slope`, "Slope", TMIX_SLOPES),
-    ], "", "eq"),
-    chanBlock("Dynamics", [ctlToggle(`${p}/dynamics/enable`, "Enabled")],
+    ], "", "eq", `${p}/lowcut/enable`),
+    chanBlock("Dynamics", [],
       ctlKnobRow([
         { addr: `${p}/dynamics/gain`, min: -30, max: 30, step: 0.1, zero: 0,
           cap: "gain", unit: "dB", hue: "--neon-2" },
@@ -2753,7 +2778,7 @@ function chanBlocks(ch) {
         { addr: `${p}/dynamics/release`, min: 1, max: 999, step: 1,
           cap: "release", unit: "ms" },
       ]), "dyn"),
-    chanBlock("Auto level", [ctlToggle(`${p}/autolevel/enable`, "Enabled")],
+    chanBlock("Auto level", [],
       ctlKnobRow([
         { addr: `${p}/autolevel/maxgain`, min: 0, max: 18, step: 0.1,
           cap: "max gain", unit: "dB", hue: "--neon-2" },
@@ -2801,6 +2826,17 @@ function chanPanelMarkup(ch) {
 function renderChannelEditor() {
   const host = $(".chan-panel");
   if (!host || !editorChannel) return;
+  /* The panel's own controls have to be wired here, because the panel
+     is not a child of anything that is.
+     It became a grid item in the mixer row rather than a dialog, and
+     the wiring stayed on #channel-editor, the dialog it replaced - so
+     every switch, select and knob in it was rendered, correctly
+     addressed, and connected to nothing. A click set no value and
+     raised no error; the control simply sprang back on the next frame,
+     which is indistinguishable from a write TotalMix refused.
+     buildStrips makes a fresh element each time, and wireControlHost
+     marks what it has wired, so this wires each new panel once. */
+  wireControlHost(host, renderChannelEditor);
   // The curve is painted after the markup exists, because it sizes itself
   // from the parent that the markup just created.
   for (const canvas of host.querySelectorAll(".chan-curve")) {

@@ -2529,3 +2529,55 @@ from either clobbered it. Last tab to touch a setting won, and which
 tab that was is not something anyone tracks. `wireSettingsSync`
 listens for `storage`, which fires only in the tabs that did not
 write, with a timestamp guard for browsers that have fired it locally.
+
+**The channel panel's controls were wired to nothing, and the stub
+could not see it.** The panel became a grid item in the mixer row
+rather than a dialog, and `wireControlHost` stayed on
+`#channel-editor`, the dialog it replaced. Every switch, select and
+knob in it rendered, carried the right address, and was connected to
+nothing: a click wrote no value, raised no error, and sprang back on
+the next frame - which is indistinguishable from a write TotalMix
+refused. Measured on the live desk: clicking mute in the panel left
+`/input/0/mute` at 0; wired, it goes to 1. The panel is rebuilt with
+the strips, so it is wired in `renderChannelEditor` rather than once at
+boot, and `wireControlHost`'s own mark stops it doubling up.
+
+No drive could catch it. The panel is written with `innerHTML` and the
+sandbox cannot query inside that, so every node in it comes back as a
+stub - the strips are testable only because app.js caches its own
+nodes in `stripNodes`, and the panel's are cached nowhere. A drive
+written against those stubs would assert nothing and pass whatever the
+code did, which is the vacuous-check fault this file has now recorded
+seven times. `mixer-controls-check` lints the source instead: the
+function that renders the panel must hand it to `wireControlHost`.
+Verified against the restored bug.
+
+The stub had a second fault behind it. `lookup` ended in
+`return makeElement()`, minting a *fresh* object for every unmatched
+selector, where a real document returns the same node each time. So
+code under test set a property on one object and the check read
+another: the property was always absent, which makes a test for
+presence always fail and a test for absence always pass. Selector
+lookups are cached now.
+
+**A processing block's enable belongs in its heading.** Every one of
+these blocks is a thing that is on or off, so "EQ" followed by a row
+reading "Enabled  OFF" spent two lines and about 50px saying the title
+twice - and the panel sits beside the strip, where vertical space is
+the entire budget.
+
+**An EQ band is five grid cells, and was three.** `.eq-rows` is a five
+column grid and `.eq-row` is `display: contents`, but a band emitted a
+tag, one flex wrapper holding all three knobs, and a type - so band 2
+began in column 4 of band 1's row and band 3 wrapped onto a line of
+its own with its knobs under the gap. Each knob is its own cell now,
+and a missing one is an empty span, because the count per band has to
+be constant for any of them to line up. The middle band prints PEAK
+where the others have a type select: RME gives a type only to the
+outermost bands, and an empty cell there reads as a control that
+failed to render rather than as one that does not exist.
+
+Found alongside it: four `.eq-band` rules and two `.eq-row` rules, the
+second of the latter silently undoing the first's grid. Nothing warns
+when a sheet contradicts itself - the later rule wins and the earlier
+one reads as code that does something.

@@ -147,6 +147,8 @@ const $ = (id) => byId.get(id);
 
 const HARNESS_BUILD = "aaaabbbbcccc";
 
+const selectorNodes = new Map();
+
 function lookup(selector) {
   if (typeof selector !== "string") return null;
   const ctl = selector.match(/^\[data-ctl="(.+)"\]$/);
@@ -164,7 +166,21 @@ function lookup(selector) {
     el.src = `http://127.0.0.1:3333/app.js?v=${HARNESS_BUILD}`;
     return el;
   }
-  return makeElement();
+  /* The same selector returns the same element, as a real document does.
+     It used to mint a fresh stub on every call, which quietly made any
+     assertion about an element found this way impossible: code under
+     test would set a property on one object and the check would read a
+     different one, so the property was always absent and the check
+     always "failed" - or, worse, always passed where the test was for
+     absence. That is how an unwired channel panel got through; app.js
+     marked the stub it was handed and the harness inspected another.
+
+     Keyed on the selector text, which is the best a stub can do without
+     parsing CSS, and is enough: the harnesses look an element up by one
+     spelling. */
+  let el = selectorNodes.get(selector);
+  if (!el) { el = makeElement(); selectorNodes.set(selector, el); }
+  return el;
 }
 
 const store = new Map();
