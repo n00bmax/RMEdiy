@@ -9,6 +9,7 @@ Download RME's product pictures from their press archive and unpack them.
 -Only   words to look for in the page or file name
 -Out    where to put the pictures, one folder per product page
 -KeepZips   keep each archive next to its pictures
+-Parallel   how many downloads run at once, 4 unless told otherwise
 
 Run it again to carry on after a stop: finished archives are skipped and a
 partial download continues. The pictures are RME's; see their press page for
@@ -18,7 +19,8 @@ param(
   [string]$Out = (Join-Path ([Environment]::GetFolderPath('MyPictures')) 'RME press images'),
   [string[]]$Only = @(),
   [switch]$List,
-  [switch]$KeepZips
+  [switch]$KeepZips,
+  [int]$Parallel = 4
 )
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +28,7 @@ $Site = 'https://www.archiv.rme-audio.de'
 $Index = "$Site/en/press/images.php"
 $SpareBytes = 1GB      # always leave this much of the disk free
 # "-Only a,b" arrives as one word when the script is started with -File.
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
@@ -143,44 +146,73 @@ $jobs | Format-Table Product, File, @{ n = 'MB'; e = { '{0:n1}' -f ($_.Size / 1M
 Write-Host ('{0} archives, {1:n1} GB. {2:n1} GB free on this disk.' -f $jobs.Count, ($total / 1GB), ((Get-FreeBytes $Out) / 1GB))
 if ($List) { exit 0 }
 
-$failed = @()
-$n = 0
-foreach ($job in $jobs) {
-  $n++
-  $folder = Join-Path $Out $job.Product
-  $zip = Join-Path $folder $job.File
-  $done = "$zip.done"
-  $label = "[$n/$($jobs.Count)] $($job.Product) / $($job.File)"
-  if (Test-Path -LiteralPath $done) { Write-Host "$label  already done"; continue }
+# The server gives each connection about 0.7 MB/s, so a few run side by side.
+$failed = New-Object Collections.Generic.List[string]
+$queue = New-Object Collections.Generic.Queue[object]
+$jobs | ForEach-Object { $queue.Enqueue($_) }
+$running = New-Object Collections.Generic.List[object]
+$finished = 0
+$skipped = 0
 
-  # The archive and its unpacked pictures are on the disk together for a while.
-  if ((Get-FreeBytes $Out) -lt 2.2 * $job.Size + $SpareBytes) {
-    Write-Warning "$label  needs more free disk space, skipped"
-    $failed += $job.File
-    continue
-  }
+function Start-Download($Job) {
+  $folder = Join-Path $Out $Job.Product
+  $zip = Join-Path $folder $Job.File
+  $run = [pscustomobject]@{ Job = $Job; Folder = $folder; Zip = $zip; Process = $null }
   [void](New-Item -ItemType Directory -Force -Path $folder)
-  Write-Host $label
   $have = if (Test-Path -LiteralPath $zip) { (Get-Item -LiteralPath $zip).Length } else { 0 }
-  if (-not $job.Size -or $have -ne $job.Size) {
-    & curl.exe -L --fail --retry 3 -C - --progress-bar -o $zip $job.Url
-    if ($LASTEXITCODE -ne 0) {
-      if ($LASTEXITCODE -eq 22) { Write-Warning "the server does not have $($job.Url)" }
-      else { Write-Warning "download stopped (curl $LASTEXITCODE). Run the script again to continue it." }
-      $failed += $job.File
-      continue
-    }
-  }
-  try {
-    $count = Expand-Pictures $zip (Join-Path $folder ($job.File -replace '(\.zip)+$', ''))
-    Write-Host "  $count files"
-    [void](New-Item -ItemType File -Force -Path $done)
-    if (-not $KeepZips) { Remove-Item -LiteralPath $zip }
-  } catch {
-    Write-Warning "could not unpack $($job.File): $_"
-    $failed += $job.File
-  }
+  if ($Job.Size -and $have -eq $Job.Size) { return $run }
+  $curl = '-s -L --fail --retry 5 --retry-all-errors -C - -o "{0}" "{1}"' -f $zip, $Job.Url
+  $run.Process = Start-Process curl.exe -ArgumentList $curl -NoNewWindow -PassThru
+  [void]$run.Process.Handle      # without this, ExitCode stays empty
+  return $run
 }
 
+function Complete-Download($Run) {
+  $job = $Run.Job
+  $code = if ($Run.Process) { $Run.Process.ExitCode } else { 0 }
+  if ($code -eq 22) { throw "the server does not have $($job.Url)" }
+  if ($code -ne 0) { throw "download stopped (curl $code). Run the script again to continue it" }
+  $count = Expand-Pictures $Run.Zip (Join-Path $Run.Folder ($job.File -replace '(\.zip)+$', ''))
+  [void](New-Item -ItemType File -Force -Path "$($Run.Zip).done")
+  if (-not $KeepZips) { Remove-Item -LiteralPath $Run.Zip }
+  return $count
+}
+
+try {
+  while ($queue.Count -or $running.Count) {
+    while ($queue.Count -and $running.Count -lt $Parallel) {
+      $job = $queue.Dequeue()
+      if (Test-Path -LiteralPath (Join-Path (Join-Path $Out $job.Product) "$($job.File).done")) {
+        $skipped++; $finished++
+        continue
+      }
+      # An archive and its unpacked pictures are on the disk together for a while.
+      $claimed = ($running | ForEach-Object { $_.Job.Size } | Measure-Object -Sum).Sum
+      if ((Get-FreeBytes $Out) -lt 2.2 * ($job.Size + $claimed) + $SpareBytes) {
+        Write-Warning "$($job.File) needs more free disk space, skipped"
+        $failed.Add($job.File); $finished++
+        continue
+      }
+      $running.Add((Start-Download $job))
+    }
+    foreach ($run in @($running | Where-Object { -not $_.Process -or $_.Process.HasExited })) {
+      [void]$running.Remove($run)
+      $finished++
+      $label = "[$finished/$($jobs.Count)] $($run.Job.Product) / $($run.Job.File)"
+      try { Write-Host "$label  $(Complete-Download $run) files" }
+      catch { Write-Warning "$label  $_"; $failed.Add($run.Job.File) }
+    }
+    $now = @($running | ForEach-Object {
+      $have = if (Test-Path -LiteralPath $_.Zip) { (Get-Item -LiteralPath $_.Zip).Length } else { 0 }
+      if ($_.Job.Size) { '{0} {1:p0}' -f $_.Job.Product, ($have / $_.Job.Size) } else { $_.Job.Product }
+    })
+    if ($now) { Write-Progress -Activity "Downloading, $finished of $($jobs.Count) done" -Status ($now -join '   ') }
+    Start-Sleep -Milliseconds 400
+  }
+} finally {
+  # Only the downloads this script started; what they fetched so far is kept.
+  $running | Where-Object { $_.Process -and -not $_.Process.HasExited } | ForEach-Object { $_.Process.Kill() }
+}
+if ($skipped) { Write-Host "$skipped were already done." }
 Write-Host "Pictures are in $Out"
-if ($failed) { Write-Warning "$($failed.Count) not finished: $($failed -join ', ')"; exit 1 }
+if ($failed.Count) { Write-Warning "$($failed.Count) not finished: $($failed -join ', ')"; exit 1 }
