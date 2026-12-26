@@ -2488,6 +2488,10 @@ body[data-embed="1"] main { padding: 8px; }
 .chan-panel .dev-field .ctl-num input { width: 100%; min-width: 0; }
 .chan-panel .dev-field .ctl-toggle { padding: 1px 0; text-align: center; }
 .chan-panel .dev-field--wide .ctl-text { flex: 1 1 auto; width: auto; }
+/* A knob in a settings row sits in the same 76px the switches and
+   selects use, so the column's right edge stays a line. */
+.chan-panel .dev-field--knob .knob { flex: 0 0 76px; width: 76px; }
+.chan-panel .dev-field--knob .knob-cap { display: none; }
 
 /* The block's enable, in its heading. */
 .dev-block > h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

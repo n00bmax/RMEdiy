@@ -2278,6 +2278,18 @@ function ctlEnum(address, label, names) {
  * desk of 196 channels navigable at all. The name is a string control, so it
  * is the one place coerceOSCValue is handed something that is not a number.
  */
+/* A labelled row whose control is the shared knob rather than a number
+ * field. The settings page is a two column grid of label-and-control
+ * rows, so the knob goes where the field would have been and keeps the
+ * same width as every select and switch in that column. */
+function ctlKnobField(address, label, min, max, step, unit, zero) {
+  if (!ctlHas(address)) return "";
+  return `<div class="dev-field dev-field--act dev-field--knob"><span>${esc(label)}</span>`
+    + knobMarkup({ addr: address, min, max, step, unit, size: "sm",
+        zero: zero === undefined ? min : zero, hue: "--neon-2" }, ctlValue(address))
+    + `</div>`;
+}
+
 function ctlText(address, label) {
   if (!ctlHas(address)) return "";
   const v = ctlValue(address);
@@ -2747,8 +2759,15 @@ function chanBlocks(ch) {
       ctlNumber(`${p}/msproc`, "M/S processing", "", 1),
       out ? ctlNumber(`${p}/delay`, "Delay", "ms", 0.1) : "",
       out ? ctlNumber(`${p}/crossfeed`, "Crossfeed", "", 1) : "",
-      out ? ctlNumber(`${p}/fxreturn`, "FX return", "dB", 0.5)
-          : ctlNumber(`${p}/fxsend`, "FX send", "dB", 0.5),
+      /* FX send and return are knobs, as they are in TotalMix's own
+         channel settings panel, and over the fader's range because
+         that is what they are - a send level in dB. Gain beside them
+         stays a number field: the UFX+'s mic pres and its line inputs
+         do not share a range, RME publish neither, and a knob with a
+         guessed range writes values the device clamps, which reads as
+         the knob sticking rather than as a bad range. */
+      out ? ctlKnobField(`${p}/fxreturn`, "FX return", MIN_DB, MAX_DB, 0.5, "dB")
+          : ctlKnobField(`${p}/fxsend`, "FX send", MIN_DB, MAX_DB, 0.5, "dB"),
       // playchan is which playback channel this hardware channel plays back,
       // and 132 of them were mirrored with nothing reading a single one.
       ctlNumber(`${p}/playchan`, "Playback channel", "", 1),
@@ -4967,6 +4986,13 @@ function knobMarkup(spec, value) {
  * "12000" does not fit in a 26px dial and "12.0k" does. */
 function knobText(v, spec) {
   if (spec.fmt) return spec.fmt(v);
+  /* A dB control at or below the bottom of its travel is off, and
+     TotalMix prints it as -inf. The number it actually reports there
+     is -300, which is both wrong as a reading - nothing is 300 dB
+     down - and six characters wide inside a 26px dial, where it ran
+     over both edges. The strip's own readout has always printed the
+     same value this way. */
+  if (spec.unit === "dB" && v <= Number(spec.min)) return "-\u221e";
   if (spec.unit === "Hz" && Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)}k`;
   const step = Number(spec.step ?? 0.1);
   const places = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
@@ -4986,7 +5012,12 @@ function knobSet(node, value, spec) {
   if (node.style.getPropertyValue("--knob-turn") !== turn) {
     node.style.setProperty("--knob-turn", turn);
   }
-  const text = knobText(v, spec || { step: 0.1 });
+  /* The knob's own min goes into the spec, because callers do not pass
+     one - wireControlHost builds it from the step and the caption - and
+     knobText needs it to know a dB control is at the bottom of its
+     travel and should print -inf. Without this a knob rendered as -inf
+     printed -300.0 the first time anything updated it. */
+  const text = knobText(v, { step: 0.1, ...(spec || {}), min });
   const label = node.querySelector(".knob-val");
   if (label && label.textContent !== text) label.textContent = text;
   if (document.activeElement !== input && Number(input.value) !== v) input.value = v;
