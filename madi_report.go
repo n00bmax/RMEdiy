@@ -152,11 +152,11 @@ func decodeMSeries(p map[int]int) MADIReport {
 	}
 	r.fact("MADI input", activeMADI(bit(s1, 6), bit(i1, 6)))
 	r.lock("MADI", bit(i1, 5), bit(i1, 4))
-	r.fact("MADI in", either(bit(i1, 2), "64ch", "56ch")+" // "+either(bit(i1, 3), "96k", "48k")+" frame")
-	r.fact("MADI out", either(bit(s1, 4), "64ch", "56ch")+" // "+either(bit(s1, 5), "96k", "48k")+" frame")
+	r.fact("MADI in", either(bit(i1, 2), "64ch", "56ch")+", "+either(bit(i1, 3), "96k", "48k")+" frame")
+	r.fact("MADI out", either(bit(s1, 4), "64ch", "56ch")+", "+either(bit(s1, 5), "96k", "48k")+" frame")
 	r.fact("MADI channels from", pick([]string{"1", "16", "32", "48"}, s1>>2&3)) // as the table prints it
 	r.fact("clock", pick([]string{"Internal 44.1 kHz", "Internal 48 kHz", "Word clock", "MADI", "ADAT"}, s2>>4&7)+
-		" // "+pick(speedNames, s2&3))
+		", "+pick(speedNames, s2&3))
 	r.add("word clock", either(bit(i2, 6), "locked", "no lock"), either(bit(i2, 6), "good", ""))
 	r.fact("word clock out", either(bit(s2, 3), "always single speed", "follows Fs"))
 	r.fact("follow clock", onOff(bit(s2, 2)))
@@ -179,7 +179,7 @@ func decodeMSeries(p map[int]int) MADIReport {
 		if fan&7 != 0 {
 			speed = fmt.Sprintf("speed %d of 5", fan&7)
 		}
-		r.fact("fan", pick([]string{"", "silent", "cool", "normal"}, fan>>5&3)+" // "+speed)
+		r.fact("fan", pick([]string{"", "silent", "cool", "normal"}, fan>>5&3)+", "+speed)
 	}
 	if t := p[40]; t != 0 {
 		r.fact("temperature", fmt.Sprintf("%d °C", t))
@@ -193,7 +193,7 @@ func setupClock(v int) string {
 	if source == "" {
 		source = either(bit(v, 0), "Internal 48 kHz", "Internal 44.1 kHz")
 	}
-	return source + " // " + pick(speedNames, v>>1&3)
+	return source + ", " + pick(speedNames, v>>1&3)
 }
 
 func hostLocks(r *MADIReport, v int) {
@@ -244,7 +244,7 @@ func decodeDMC842(p map[int]int) MADIReport {
 	r.fact("clock", setupClock(s1))
 	hostLocks(&r, p[22])
 	r.fact("word clock out", either(bit(s2, 3), "follows Fs", "always single speed"))
-	r.fact("analog out", pick(outputLevels, s1>>5&3)+" // "+either(bit(s3, 0), "from the mics", "from the option card"))
+	r.fact("analog out", pick(outputLevels, s1>>5&3)+", "+either(bit(s3, 0), "from the mics", "from the option card"))
 	r.fact("digital out", either(bit(s2, 4), "from the mics", "from the option card"))
 	r.fact("gain sets", pick([]string{"auto", "the microphone (AES42)", "the DMC"}, s3>>1&3))
 	r.fact("auto device", onOff(bit(s2, 6)))
@@ -277,9 +277,9 @@ func decodeADI642(p map[int]int) MADIReport {
 	r := MADIReport{}
 	r.fact("MADI input", activeMADI(bit(s1, 6), bit(i1, 6)))
 	r.lock("MADI", bit(i1, 4), bit(i2, 4))
-	r.fact("MADI in", either(bit(i2, 5), "64ch", "56ch")+" // "+either(bit(i2, 6), "96k", "48k")+" frame")
-	r.fact("MADI out", either(bit(s1, 3), "64ch", "56ch")+" // "+either(bit(s1, 4), "96k", "48k")+" frame")
-	r.fact("clock", pick(adi6432Clock[:], s1&7)+" // "+pick(speedNames, s2>>4&3))
+	r.fact("MADI in", either(bit(i2, 5), "64ch", "56ch")+", "+either(bit(i2, 6), "96k", "48k")+" frame")
+	r.fact("MADI out", either(bit(s1, 3), "64ch", "56ch")+", "+either(bit(s1, 4), "96k", "48k")+" frame")
+	r.fact("clock", pick(adi6432Clock[:], s1&7)+", "+pick(speedNames, s2>>4&3))
 	r.add("word clock", either(bit(i1, 5), "locked", "no lock"), either(bit(i1, 5), "good", ""))
 	r.fact("AES in", either(bit(i3, 1), "192k", either(bit(i3, 0), "96k", "single speed")))
 	r.fact("MIDI remote", pick(remoteNames, i3>>2&3))
@@ -360,7 +360,7 @@ func decodeADI648(p map[int]int) MADIReport {
 	r := MADIReport{}
 	r.fact("MADI input", activeMADI(p[0] == 1, p[1] == 1))
 	r.lock("MADI", p[2] >= 1, p[2] == 2)
-	r.fact("MADI in", either(bit(p[5], 0), "64ch", "56ch")+" // "+either(bit(p[5], 1), "96k", "48k")+" frame")
+	r.fact("MADI in", either(bit(p[5], 0), "64ch", "56ch")+", "+either(bit(p[5], 1), "96k", "48k")+" frame")
 	r.fact("96k frame", "MADI "+onOff(bit(p[0x16], 0))+", word clock "+onOff(bit(p[0x16], 1)))
 	r.fact("clock", pick([]string{"unknown", "Internal 44.1 kHz", "Internal 48 kHz", "Word clock", "MADI", "ADAT"}, p[0x20]))
 	r.add("word clock", either(p[6] == 1, "locked", "no lock"), either(p[6] == 1, "good", ""))
@@ -432,14 +432,14 @@ func decodeOctaMic(p map[int]int) MADIReport {
 		DANames: []string{"Phones 1 L", "Phones 1 R", "Phones 2 L", "Phones 2 R"},
 	}
 	r.fact("clock", pick([]string{"Internal", "Word clock", "AES 1", "AES 2", "AES 3", "AES 4", "ADAT", "MADI"}, clock&15)+
-		" // "+pick([]string{"32 kHz", "44.1 kHz", "48 kHz", "64 kHz", "88.2 kHz", "96 kHz", "128 kHz", "176.4 kHz", "192 kHz"}, highByte(clock)&15))
+		", "+pick([]string{"32 kHz", "44.1 kHz", "48 kHz", "64 kHz", "88.2 kHz", "96 kHz", "128 kHz", "176.4 kHz", "192 kHz"}, highByte(clock)&15))
 	r.fact("word clock out", either(bit(clock, 4), "always single speed", "follows Fs"))
 	r.fact("word clock termination", onOff(bit(clock, 5)))
 	lock, sync := lowByte(p[25]), highByte(p[25])
 	r.lock("word clock", bit(lock, 0), bit(sync, 0))
 	r.lock("MADI", bit(lock, 5), bit(sync, 5))
 	r.lock("ADAT", bit(lock, 6), bit(sync, 6))
-	r.fact("MADI format", either(bit(madi, 2), "64ch", "56ch")+" // "+either(bit(madi, 3), "48k", "96k")+" frame")
+	r.fact("MADI format", either(bit(madi, 2), "64ch", "56ch")+", "+either(bit(madi, 3), "48k", "96k")+" frame")
 	delay := pick([]string{"off", "manual", "Auto-ID", "Auto CA"}, madi&3)
 	if madi&3 != 0 {
 		delay += fmt.Sprintf(", ID %d", highByte(madi)&7+1)
@@ -459,7 +459,7 @@ func decodeOctaMic(p map[int]int) MADIReport {
 		if inv := set >> 9 & 3; inv != 0 {
 			parts = append(parts, "phase inverted "+pick([]string{"", "both", "left", "right"}, inv))
 		}
-		r.fact(fmt.Sprintf("phones %d", i+1), strings.Join(parts, " // "))
+		r.fact(fmt.Sprintf("phones %d", i+1), strings.Join(parts, ", "))
 	}
 	r.lamps("AES lock", "lock", bitsOf(lock, 1, 4)...)
 	r.lamps("AES sync", "lock", bitsOf(sync, 1, 4)...)

@@ -1912,7 +1912,7 @@ note saying so.
 
 **The ADI-2 reports lock and sync on its own inputs** (`decodeADIIO`), in two
 28 bit words sent low byte first. High byte first gives plausible nonsense.
-The Rig page used to call an input locked because the clock setting pointed at
+The Hardware page used to call an input locked because the clock setting pointed at
 it. With ADAT on the optical input the SPDIF lock, sync, rate and word length
 still hold, as RME's ADI-2 Remote shows them, but the channel status bits flip
 every second and are dropped. Sync is judged over ten readings, because two
@@ -1938,7 +1938,7 @@ uses the system locale, so a comma is a decimal point unless it groups
 thousands, which only a frequency can reach.
 
 **A socket's outline is read out of the photograph, never measured by
-eye.** The Rig page marks each connector on a picture of the real panel,
+eye.** The Hardware page marks each connector on a picture of the real panel,
 and a mark that is a few pixels out sits visibly beside the thing it is
 marking. The first set was read off a fraction grid laid over the image:
 it put the 8 QS's two TRS rows a third of a socket too wide and about
@@ -1967,7 +1967,7 @@ bottom, its corners are rounded, and it rakes about a third as much as
 the `polygon(0% 0%, 100% 0%, 95.5% 100%, 4.5% 100%)` that used to stand
 in for all three of them. A C14 inlet's chamfer is the same story.
 
-`tools/portfind/attach.py` carries a trace into `RIG_PORTS`, and three
+`tools/portfind/attach.py` carries a trace into `panels.json`, and three
 rules in it were each written after a failure:
 
 - It takes the nearest **usable** candidate, not the nearest. Several
@@ -2113,7 +2113,7 @@ follow. The exception is a lamp, because the photograph shows it lit -
 knocking it back and labelling it is correcting the picture, not
 reporting an absence.
 
-**`tools/rig-check.mjs` exists because no other harness renders the Rig
+**`tools/rig-check.mjs` exists because no other harness renders the Hardware
 page.** `console-smoke` paints eight views and the rig is not one of
 them, so an edit that dropped a variable the marker loop still read
 shipped a `ReferenceError` that rendered no device cards at all - and
@@ -2136,7 +2136,7 @@ in the one place now.
 **Nothing in this design dashes a line.** A dashed stroke reads as a
 selection marquee or as a drag in progress, not as a reading, and four
 places had drifted into using one: the scope's peak-hold trace, the dash
-editor's card outline, the Rig page's candidate port markers and the mixer's
+editor's card outline, the Hardware page's candidate port markers and the mixer's
 partial-list underline. A weaker claim is drawn at lower opacity and lighter
 weight instead - the scope's peak trace is a hairline at 0.55 alpha against
 a 2px solid live edge, which separates them by the same means every meter
@@ -2458,7 +2458,7 @@ interface shows less rather than showing dead controls.
 Removing the old control-room toolbar was part of it. Once the rail
 carried DIM, MONO, TALK, SPK B, LINK, EXT IN, MUTE FX and the eight
 snapshot slots, the toolbar above the rows was a second copy of all of
-them - the repeated-information fault the Rig page was corrected for
+them - the repeated-information fault the Hardware page was corrected for
 twice.
 
 **One knob, used everywhere.** `knobMarkup` and `knobSet` are the single
@@ -2917,3 +2917,27 @@ the state writer holds for the whole write, so each save stalled the meters.
 **Strip order is the user's and lives in the browser**, as keys per row in
 `meterOpts.stripOrder`. A channel missing from it goes after the one it
 follows in TotalMix, so a new device block does not land at the end.
+
+**The Hardware page was called Rig, and the code still says so.** `#rig` in an
+address opens it; functions and CSS classes keep the `rig` prefix.
+
+**Every pictured device's sockets and lamps are in `web_static/img/panels.json`**,
+one entry per line, fetched when the page opens. A converter's decoder fills
+`Panel` (lamp id to on, off or flash), `Sockets` and `Displays` in its report, and
+`madi_panel_test.go` fails if an id is not on the picture, or if a lamp on the
+picture is neither decoded nor on the list of those the unit does not report.
+`tools/portfind/verify.mjs` draws the file over a picture.
+
+**How the console is laid out**, so new parts match:
+
+- Text is sentence case with no tracking, 11px or more outside the strips.
+  Separators are a middle dot. `::first-letter` capitalises parameter names.
+- Panels, fieldsets and cards have a 6px radius, controls 4px.
+- A toolbar is one line: a label sits beside its control.
+- A strip's columns are fixed (meter, scale, fader, buttons), so the cap cannot
+  reach the buttons and the ticks run behind the slot. `fitMixerHeight` also sets
+  `--strip-w`, so whole strips fill the row.
+- 48V, INST and AS head the button column. As a row of their own they left a gap
+  on every other strip. A short window drops AS and phase unless they are on.
+- `.toolbar--rail` must not wrap: as a column with a minimum height it wrapped
+  the search box into a second column, outside the rail, with no error.

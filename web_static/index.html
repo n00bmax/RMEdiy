@@ -13,7 +13,7 @@
         <span class="mark" aria-hidden="true"></span>
         <div>
           <h1>diy</h1>
-          <p id="brand-sub">SYS // INIT</p>
+          <p id="brand-sub">Starting</p>
         </div>
       </div>
 
@@ -84,12 +84,12 @@
                is short and the colour panel is long, so this is what keeps the
                two columns near the same height. -->
           <section class="panel">
-            <h2>Clock &amp; Device</h2>
+            <h2>Clock and device</h2>
             <div id="device-quick"></div>
           </section>
 
           <section class="panel over-colour">
-            <h2>ADI-2 Meter Colour</h2>
+            <h2>ADI-2 meter colour</h2>
             <div class="sync-row">
               <button type="button" class="toggle" id="rgb-sync-toggle" title="Follow the screen colour"></button>
               <span class="sync-label">Screen sync</span>
@@ -196,18 +196,17 @@
         <div class="mix-stage">
         <div class="mix-rows" id="mix-rows">
           <section class="mix-row" data-bus="input">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips" id="strips-input"></div>
           </section>
           <section class="mix-row" data-bus="playback">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips" id="strips-playback"></div>
           </section>
           <section class="mix-row mix-row--out" data-bus="output">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button>Hardware Outputs
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button>Hardware Outputs
               <span class="hint" id="mix-count-output"></span><button class="mix-reset" data-order-reset="output" title="Put this row back in TotalMix's order" hidden>Reset order</button>
-              <span class="hint mix-submix-hint" id="submix-hint">click an output to see what feeds it</span>
-            </h3>
+              <span class="hint mix-submix-hint" id="submix-hint">click an output to see what feeds it</span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips" id="strips-output"></div>
           </section>
         </div>
@@ -383,7 +382,6 @@
         <div class="eq-wrap">
           <div>
             <div class="eq-canvas-box"><canvas id="eq-curve" class="eq-curve"></canvas></div>
-            <div class="legend" style="margin-top:8px" id="eq-legend"></div>
           </div>
           <div class="panel">
             <h2>Band Controls</h2>
@@ -397,20 +395,20 @@
       <section id="osc" class="view">
         <div class="toolbar">
           <label class="field"><span>Filter</span><input id="osc-filter" placeholder="/mix/ or /status/"></label>
-          <label class="field field--check"><input id="osc-unmatched" type="checkbox"><span>Unmatched only</span></label>
+          <label class="field field--check"><input id="osc-unmatched" type="checkbox"><span>Not used by RMEdiy</span></label>
           <span class="spacer"></span>
           <span class="hint" id="osc-count"></span>
         </div>
         <div class="split">
           <section class="panel">
-            <h2>Control Mirror</h2>
+            <h2>Control mirror</h2>
             <p class="hint">
               Every OSC address TotalMix has reported, with its current value. Click a row to
-              load it below &mdash; anything here can be written back over the network.
+              load it into Send OSC &mdash; anything here can be written back over the network.
             </p>
             <div class="scroll">
               <table class="rows">
-                <thead><tr><th>Address</th><th>Value</th><th>Type</th><th>Mapped to</th></tr></thead>
+                <thead><tr><th>Address</th><th>Value</th><th>Type</th><th>Used for</th></tr></thead>
                 <tbody id="osc-rows"></tbody>
               </table>
             </div>
@@ -533,7 +531,7 @@
           </fieldset>
 
           <fieldset>
-            <legend>RMEdiator</legend>
+            <legend>RMEdiy server</legend>
             <label>Bind IP <input name="device.server.ip"></label>
             <label>HTTP Port <input name="device.server.port"></label>
             <label>API Key <input name="device.server.api_key" type="password" placeholder="leave as configured to keep"></label>
@@ -578,8 +576,8 @@
 
 
           <div class="actions">
-            <button type="button" id="reload-config" class="chip">Reload</button>
             <button type="submit" class="primary">Save config</button>
+            <button type="button" id="reload-config" class="chip">Reload</button>
             <span id="save-note" class="hint"></span>
           </div>
         </form>

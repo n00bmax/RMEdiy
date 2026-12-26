@@ -977,7 +977,7 @@ function renderStatus() {
   renderDeviceQuick();
   if (s.meter_sync?.source) markSource(s.meter_sync.source);
 
-  $("#brand-sub").textContent = `${adi.name || "NO ADI"} // ${tm.enabled ? (tm.device || tm.name) : "TM OFF"}`;
+  $("#brand-sub").textContent = `${adi.name || "No ADI-2"} · ${tm.enabled ? (tm.device || tm.name) : "TotalMix off"}`;
   $("#status-json").textContent = JSON.stringify(s, null, 2);
   /* How many channels there are is not a fact about the desk - it is a
    * count of what TotalMix has mentioned since RMEdiy connected. The only
@@ -991,7 +991,7 @@ function renderStatus() {
   const partial = tm.enabled && (tm.controls ?? 0) < 100;
   const hint = $("#mixer-hint");
   hint.textContent = tm.enabled
-    ? `${state.channels.length} ch // ${tm.mode} osc${partial ? " // partial" : ""}`
+    ? `${state.channels.length} ch · ${tm.mode} osc${partial ? " · partial" : ""}`
     : "totalmix disabled";
   hint.title = partial
     ? "TotalMix only lists every channel in the dump it sends when its remote "
@@ -1475,7 +1475,7 @@ function buildDash(items = dashLayout()) {
     watchSize(canvas.parentElement);
   }
   if (note) {
-    note.textContent = `${dashBoard().name} // ${items.length} element${items.length === 1 ? "" : "s"}`;
+    note.textContent = `${dashBoard().name} · ${items.length} element${items.length === 1 ? "" : "s"}`;
   }
 }
 
@@ -1500,7 +1500,7 @@ function dashSubText(item) {
   }
   if (item.o.bus && item.o.bus !== "active") bits.push(item.o.bus);
   if (item.o.face) bits.push(item.o.face);
-  return bits.join(" // ");
+  return bits.join(" · ");
 }
 
 let dashSubAt = 0;
@@ -1886,7 +1886,7 @@ function dashOptField(kind, item) {
         ` <span class="hint">${esc(c.key)}</span></span></label>`;
     }).join("");
     return `<div class="field"><span>Meters on this card` +
-      `<span class="hint"> // ${chosen.length} chosen, in order</span></span>` +
+      `<span class="hint"> · ${chosen.length} chosen, in order</span></span>` +
       `<input type="search" id="dash-chan-filter" placeholder="filter by name or key">` +
       `<div class="dash-chans">${rows || '<p class="empty">No channels yet.</p>'}</div></div>`;
   }
@@ -2231,7 +2231,7 @@ function tmFps() {
 function renderDeviceRail(adi, tm, server) {
   const cards = (state.devices || []).map((device) => deviceCard({
     id: device.id,
-    kind: `${device.kind} // ${device.transport}`,
+    kind: `${KIND_NAMES[device.kind] || device.kind} · ${device.transport}`,
     name: device.name,
     state: device.status,
     level: device.status === "dialect!" ? "warn"
@@ -2242,11 +2242,11 @@ function renderDeviceRail(adi, tm, server) {
 
   const sync = state.status?.meter_sync;
   cards.push(deviceCard({
-    kind: "RMEdiator // server",
+    kind: "RMEdiy · server",
     name: `:${server.port ?? ""}`,
     state: state.identity?.role || (server.auth ? "keyed" : "open"),
     level: state.canWrite ? "good" : "warn",
-    detail: `${server.clients ?? 0} client(s) connected // meters ${sync?.enabled ? "syncing" : tmFps()}`,
+    detail: `${server.clients ?? 0} client${server.clients === 1 ? "" : "s"} · meters ${sync?.enabled ? "syncing" : tmFps()}`,
   }));
 
   // Wired once on the rail: the cards are replaced as their text changes, and
@@ -2312,7 +2312,7 @@ function renderDevice() {
     $("#device-title").textContent = "";
     return;
   }
-  $("#device-title").textContent = `${device.name} // ${device.kind}`;
+  $("#device-title").textContent = `${device.name} · ${device.transport}`;
 
   const blocks = [devBlock("Identity", [
     devField("Model", device.model || "--"),
@@ -3361,7 +3361,7 @@ function buildControl(meta, opts = {}) {
       const next = !button.classList.contains("is-on");
       button.classList.toggle("is-on", next);
       button.setAttribute("aria-pressed", String(next));
-      readout.textContent = next ? "ON" : "OFF";
+      readout.textContent = next ? "On" : "Off";
       queueWrite(id, "/api/adi/value", { address: meta.address, index: meta.index, value: next ? 1 : 0 }, meta.name, 0);
     });
     holder.append(button);
@@ -3542,11 +3542,11 @@ function buildADIGroups() {
   }
 
   $("#adi-hint").textContent = showAll
-    ? `${sections.length} sections // ${shown} parameters`
+    ? `${sections.length} sections · ${shown} parameters`
     : (() => {
         const s = sections[0];
         return s
-          ? `address ${s.address} // ${shown} parameters${s.eq_left ? ` // eq ${s.eq_left}/${s.eq_right}` : ""}`
+          ? `address ${s.address} · ${shown} parameters${s.eq_left ? ` · eq ${s.eq_left}/${s.eq_right}` : ""}`
           : "";
       })();
 
@@ -3814,7 +3814,7 @@ function eqAddress() {
 
 function paintEQ() {
   drawEQCurve($("#eq-curve"), eqBands(eqAddress()), {
-    height: 400, enabled: adiEQEnabled(eqAddress()),
+    height: clamp(window.innerHeight - 548, 240, 560), enabled: adiEQEnabled(eqAddress()),
   });
 }
 
@@ -3986,7 +3986,9 @@ function buildEQControls() {
     const title = document.createElement("h3");
     title.textContent = band === 6 ? "Bass" : band === 7 ? "Treble" : `Band ${band}`;
     card.append(title);
-    for (const meta of metas) {
+    // The type goes last: only the outer bands have one, and first it pushed
+    // their sliders out of line with the rest.
+    for (const meta of [...metas].sort((x, y) => (x.role === "type") - (y.role === "type"))) {
       const control = buildControl(meta, { label: meta.role });
       adiControls.set(`${meta.address}.${meta.index}`, control);
       card.append(control.row);
@@ -3995,12 +3997,8 @@ function buildEQControls() {
     index += 1;
   }
 
-  $("#eq-legend").innerHTML = [...byBand.keys()].sort((a, b) => a - b)
-    .map((band, i) => `<span style="color:${bandColour(i, colour)}"><i></i>${band === 6 ? "Bass" : band === 7 ? "Treble" : `Band ${band}`}</span>`)
-    .join("");
-
   const section = state.adiModel.sections.find((s) => s.address === address);
-  $("#eq-hint").textContent = section ? `${section.name} // address ${address}` : "";
+  $("#eq-hint").textContent = section ? `${section.name}` : "";
   updateADIValues();
   state.dirty.eq = true;
 }
@@ -4715,7 +4713,7 @@ function stripScaleMarkup() {
       const major = db === 0 ? ' data-major="1"' : "";
       const label = db > 0 ? `+${db}` : String(Math.abs(db));
       const number = `<span style="bottom:${bottom}"${Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${label}</span>`;
-      return number + `<i style="bottom:${bottom}"${major}></i>`;
+      return number + `<i style="bottom:${bottom}"${major}${Math.abs(db) === 6 ? ' data-minor="1"' : ""}></i>`;
     }).join("");
 }
 
@@ -4868,7 +4866,7 @@ function stripMarkup(ch) {
       </div>
       ${stripSwitchesMarkup(ch)}
       <div class="strip-peaks" aria-hidden="true">
-        <span class="strip-peak">--</span>${stereo ? `<span class="strip-peak">--</span>` : ""}
+        <span class="strip-peak"></span>${stereo ? `<span class="strip-peak"></span>` : ""}
       </div>
       <div class="strip-body">
         <div class="strip-meter"${loopIn ? ` data-loopin="1"` : ""} aria-hidden="true">
@@ -4901,7 +4899,6 @@ function stripMarkup(ch) {
         </div>
         ${stripChipsMarkup(ch)}
       </div>
-      ${stripInlineMarkup(ch)}
       <div class="strip-foot">
         <div class="strip-readout">${formatDB(ch.level)}</div>
         ${stripDestMarkup(ch)}
@@ -5101,6 +5098,7 @@ function stripWidthLabel(ch, narrow) {
  * hand and the printed scale collides with itself; above 420 the strip
  * is mostly empty slot, and the meter stops being readable as a shape
  * because the eye has to travel too far to compare two of them. */
+const STRIP_W = 112;
 const STRIP_BODY_MIN = 80;
 const STRIP_BODY_MAX = 420;
 
@@ -5125,6 +5123,12 @@ function fitMixerHeight() {
      is tall enough to pass a bare height check and short enough to
      conclude that every strip can have the maximum. */
   if (!host.querySelector(".strip")) return;
+  /* As many whole strips as the row holds, so the last one is not cut. */
+  const wide = host.querySelector(".strips")?.clientWidth || 0;
+  const count = Math.floor((wide + 3) / (STRIP_W + 3));
+  if (count > 0) {
+    document.documentElement.style.setProperty("--strip-w", `${((wide + 3) / count - 3).toFixed(3)}px`);
+  }
   if (host.getBoundingClientRect().height < 20) return;
 
   /* Converge on the height rather than compute it.
@@ -5458,30 +5462,17 @@ function shortDest(name) {
   return `${name.slice(0, 5)}\u2026${name.slice(-3)}`;
 }
 
-function stripInlineMarkup(ch) {
+/* 48 V, instrument and auto set, which only the combo inputs have. They head
+ * the button column; a row of their own left a gap on every other strip. */
+function stripInputSwitches(ch) {
   const p = chanPrefix(ch);
-  const items = [
-    ["48v", "48V", "Phantom power"],
-    ["instrument", "INST", "Instrument input"],
-    ["autoset", "AS", "Auto set"],
-    /* Phase is not here. It exists on 220 of this desk's channels, so
-       a full-width row holding one Ø was on nearly every strip and
-       cost 20px each for a control nobody reaches for mid-mix. It is
-       a chip in the column beside the fader instead, where the other
-       per-channel switches are. What stays here is what TotalMix puts
-       on the strip itself and only four inputs have: phantom power,
-       instrument and auto set. */
-  ].filter(([k]) => ctlHas(`${p}/${k}`));
-  /* The slot is rendered even when it is empty. Only four inputs on this
-     desk have any of these, so returning "" made those four strips a row
-     taller than every other - and a row's strips stretch to its tallest,
-     so the other 192 grew the same 21px as a gap below the fader value.
-     An empty slot costs the same height and keeps the rows aligned. */
-  if (!items.length) return `<div class="strip-inline"></div>`;
-  return `<div class="strip-inline">` + items.map(([k, label, title]) =>
-    `<button class="strip-sw" data-ctl="${esc(`${p}/${k}`)}" data-ctl-kind="toggle"`
-    + ` data-on="${ctlOn(`${p}/${k}`) ? 1 : 0}" aria-pressed="${ctlOn(`${p}/${k}`)}"`
-    + ` title="${esc(`${title} - ${ch.name}`)}">${label}</button>`).join("") + `</div>`;
+  return [["48v", "48V", "Phantom power"], ["instrument", "INST", "Instrument input"],
+    ["autoset", "AS", "Auto set"]]
+    .filter(([k]) => ctlHas(`${p}/${k}`))
+    .map(([k, label, title]) =>
+      `<button class="strip-sw" data-ctl="${esc(`${p}/${k}`)}" data-ctl-kind="toggle"`
+      + ` data-on="${ctlOn(`${p}/${k}`) ? 1 : 0}" aria-pressed="${ctlOn(`${p}/${k}`)}"`
+      + ` title="${esc(`${title} - ${ch.name}`)}">${label}</button>`).join("");
 }
 
 function stripSwitchesMarkup(ch) {
@@ -5656,7 +5647,7 @@ function stripChipsMarkup(ch) {
     ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), chipBlockOn(ch, "eq")],
     ["dyn", "DYN", "Dynamics and auto level", has("/dynamics/gain"), chipBlockOn(ch, "dyn")],
   ];
-  return `<div class="strip-chips">` + chips
+  return `<div class="strip-chips">` + stripInputSwitches(ch) + chips
     .filter(([, , , present]) => present)
     .map(([page, label, title, , lit]) => {
       if (page === "loopback") {
@@ -5863,7 +5854,7 @@ function paintStripMeters(now) {
     (nodes.peakTexts || []).forEach((node, i) => {
       const db = values[i];
       if (textFrame) {
-        setText(node, db === undefined ? "--" : db <= -99 ? "-∞" : db.toFixed(1));
+        setText(node, db === undefined ? "" : db <= -99 ? "-∞" : db.toFixed(1));
       }
       node.dataset.over = db !== undefined && db >= -0.2 ? "1" : "0";
     });
@@ -6598,7 +6589,7 @@ function paintBridge(now) {
   const height = bottom - top;
   const floor = meterFloor(now);
 
-  ctx.font = `9px ${CANVAS_FONT}`;
+  ctx.font = `11px ${CANVAS_FONT}`;
   ctx.strokeStyle = colour("--line");
   ctx.fillStyle = colour("--text-faint");
   const marks = floor >= 90 ? [0, -12, -24, -36, -48, -60, -72, -84]
@@ -6611,7 +6602,7 @@ function paintBridge(now) {
     ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(cssW, y); ctx.stroke();
     ctx.globalAlpha = 1;
     ctx.textAlign = "left";
-    ctx.fillText(String(db), 2, y + 3);
+    ctx.fillText(String(db), 2, y + 4);
   }
 
   if (!channels.length) {
@@ -6622,6 +6613,7 @@ function paintBridge(now) {
   }
 
   const barWidth = Math.min(34, slot - 7);
+  const groups = channelGroups().byKey;
   channels.forEach((ch, i) => {
     const x = 32 + i * slot;
     const values = meterValues(ch.key);
@@ -6658,7 +6650,9 @@ function paintBridge(now) {
     ctx.rotate(-Math.PI / 2.5);
     ctx.textAlign = "right";
     ctx.fillStyle = ch.mute ? colour("--bad") : colour("--text-faint");
-    const label = ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
+    const pair = groups.get(ch.key);
+    const label = pair && pair.members[0].key !== ch.key ? ""
+      : ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
     ctx.fillText(label.length > 15 ? `${label.slice(0, 14)}…` : label, 0, 0);
     ctx.restore();
   });
@@ -6706,7 +6700,7 @@ function buildMeterColours() {
     button.addEventListener("click", async () => {
       try {
         await request(`/metercolor/${index}`);
-        notify(`Meter colour // ${name.toLowerCase()}`);
+        notify(`Meter colour · ${name.toLowerCase()}`);
       } catch (err) { notify(`Meter colour: ${err.message}`, "error"); }
     });
     host.append(button);
@@ -6760,7 +6754,7 @@ function renderMeterSync(sync) {
   if (sync.refused) parts.push(`${sync.refused} refused`);
   if (sync.last_refusal) parts.push(sync.last_refusal);
   if (sync.error) parts.push(sync.error);
-  $("#rgb-sync-note").textContent = parts.join(" // ");
+  $("#rgb-sync-note").textContent = parts.join(" · ");
 
   renderPushLiveness(sync);
 }
@@ -6790,12 +6784,12 @@ function renderPushLiveness(sync) {
     text = `${label}: never pushed. Is the "RMEdiy ADI-2" device enabled in SignalRGB?`;
   } else if (sync.source_live) {
     stateName = "live";
-    text = `${label} connected // ${sync.pushes} pushed`;
+    text = `${label} connected · ${sync.pushes} pushed`;
   } else {
     stateName = "stale";
     const silent = sync.silent_for_s || 0;
     const ago = silent < 120 ? `${silent}s` : `${Math.round(silent / 60)} min`;
-    text = `${label} silent for ${ago} // last colour still showing`;
+    text = `${label} silent for ${ago} · last colour still showing`;
   }
 
   row.dataset.state = stateName;
@@ -7290,7 +7284,7 @@ function renderOverviewMeters(now = performance.now()) {
   const floor = meterFloor(now);
 
   setText($("#signal-count"), channels.length
-    ? `${channels.length} shown${chosen && chosen.length ? " // chosen" : ""}`
+    ? `${channels.length} shown${chosen && chosen.length ? " · chosen" : ""}`
     : (meterOpts.signalChans
       ? "none of the chosen channels exist"
       : "nothing above the floor"));
@@ -7460,9 +7454,9 @@ function renderControls() {
   $("#osc-rows").innerHTML = rows.slice(0, 400).map((c) => `
     <tr data-address="${esc(c.address)}">
       <td class="addr">${esc(c.address)}</td>
-      <td>${esc(typeof c.value === "number" ? Number(c.value).toFixed(2) : c.value)}</td>
+      <td>${esc(typeof c.value === "number" ? String(Number(c.value.toFixed(3))) : c.value)}</td>
       <td class="muted">${esc(c.type)}</td>
-      <td class="muted">${esc(c.matched)}</td>
+      <td class="muted">${c.matched === "unmatched" ? "" : esc(c.matched)}</td>
     </tr>`).join("");
   for (const row of $$("#osc-rows tr")) {
     row.addEventListener("click", () => {
@@ -8336,7 +8330,7 @@ function paintSurroundScope(now, levels, target) {
   }
   note.push(`${surroundState.bus}/${surroundState.base}\u2026`);
   const noteEl = $("#surround-note");
-  if (noteEl) noteEl.textContent = note.join(" // ");
+  if (noteEl) noteEl.textContent = note.join(" · ");
 }
 
 /* The channel strip beside the scope, in whichever style is selected. */
@@ -9747,7 +9741,7 @@ async function setColourSource(source) {
     });
     markSource(result.sync?.source || source);
     renderMeterSync(result.sync);
-    notify(`Colour source // ${source}`);
+    notify(`Colour source · ${source}`);
   } catch (err) { notify(`Colour source: ${err.message}`, "error"); }
 }
 
@@ -10019,7 +10013,7 @@ async function applyRegion() {
       method: "PUT", body: JSON.stringify(current),
     });
     $("#config-editor").value = JSON.stringify(saved.config, null, 2);
-    notify(`Capture region // display ${regionState.display}`);
+    notify(`Capture region · display ${regionState.display}`);
     $("#region-note").textContent = regionState.rect.width
       ? `Saved: ${regionState.rect.width}\u00d7${regionState.rect.height} at ` +
         `${regionState.rect.x},${regionState.rect.y} on display ${regionState.display}.`
@@ -11087,17 +11081,17 @@ function madiFacts(madi) {
     // number on the wire, so printing the wire value alone sends somebody
     // looking at the wrong setting.
     const block = madi.madi_first
-      ? [["madi block", `ch ${madi.madi_first}-${madi.madi_last} (panel ID ${madi.panel_id})`]]
+      ? [["MADI block", `ch ${madi.madi_first}-${madi.madi_last} (panel ID ${madi.panel_id})`]]
       : [];
     return [
       ...block,
-      ["clock", `${s8.clock_source} // ${s8.clock_range}`],
+      ["clock", `${s8.clock_source} · ${s8.clock_range}`],
       ["digital in", s8.digital_input],
       ["analog in", s8.analog_input],
       ["analog out", s8.analog_output],
-      ["limiter", s8.limiter === "Off" ? "Off" : `${s8.limiter} // drive ${s8.limiter_drive}`],
+      ["limiter", s8.limiter === "Off" ? "Off" : `${s8.limiter} · drive ${s8.limiter_drive}`],
       ["level", s8.level_enabled
-        ? `out ${s8.output_level}${s8.output_dim ? ", dimmed" : ""} // stored ${s8.reference_level}`
+        ? `out ${s8.output_level}${s8.output_dim ? ", dimmed" : ""} · stored ${s8.reference_level}`
         : "global level off, fixed at 0 dB"],
       ["trim", s8.trim_enabled ? "on" : "off"],
       ["digital to digital", s8.digital_to_digital],
@@ -11117,8 +11111,8 @@ function madiFacts(madi) {
     return [
       ["MADI input", s6.madi_input],
       ["active input", s6.active_input],
-      ["format", `${s6.madi_format} // ${s6.madi_frame} frame`],
-      ["clock", `${s6.clock_source} // ${s6.clock_range}`],
+      ["format", `${s6.madi_format} · ${s6.madi_frame} frame`],
+      ["clock", `${s6.clock_source} · ${s6.clock_range}`],
       ["MIDI remote", s6.midi_remote],
       ["redundancy", s6.redundancy ? "on" : "off"],
       ["lock", s6.madi_lock
@@ -11128,7 +11122,7 @@ function madiFacts(madi) {
   }
   // Every other model describes itself; see madi_report.go.
   const block = madi?.madi_first
-    ? [["madi block", `ch ${madi.madi_first}-${madi.madi_last} (panel ID ${madi.panel_id})`]]
+    ? [["MADI block", `ch ${madi.madi_first}-${madi.madi_last} (panel ID ${madi.panel_id})`]]
     : [];
   return madi?.report ? [...block, ...madi.report.facts.map((f) => [f.name, f.value, f.state])] : [];
 }
@@ -11149,85 +11143,31 @@ function madiReportHTML(report) {
   return html;
 }
 
-/* The same fact table for a device that is not a MADI converter. Every panel
- * on this page is built from one of these lists, so a device cannot end up
- * with a hand-rolled layout of its own that then drifts. Values are read off
- * the status the server already publishes - nothing here is inferred. */
-/* RMEdiy's own state, for the host card. Everything here comes from
- * /api/console/stats, which the page already posts to and now also reads -
- * the server's half of "is this slow", which a page cannot see from inside
- * itself. frames_dropped especially: a hub shedding frames to a slow client
- * and a renderer that cannot keep up look identical in the browser.
- */
-/* The host card.
- *
- * It was ten key/value tiles of equal weight, which is a list rather than
- * a display: "uptime 4h 12m" and "cached pages 0" sat side by side at the
- * same size, though one is context and the other decides whether to
- * believe anything else on the page.
- *
- * A first rewrite invented a layout for it - big figures in their own
- * markup - and shipped the markup without the CSS, so it rendered as
- * "1suptime" and "0of 2browser clients". That was the wrong move twice
- * over: the overview already has this exact component in devBlock and
- * devField, a titled block of label-and-value rows with a state colour on
- * the value, and it looks right because it has been through several
- * passes. Grouping is the thing the host card was missing, not a new
- * visual language. So it is three of those blocks - what this is, who is
- * connected, what is moving - and no new CSS at all.
- */
+/* The server itself. Its readings are chips, like every device's under it; a
+ * stale or cached page is one running code older than the server's. */
 function rigHostCard() {
   const st = state.serverStats;
   const card = document.createElement("article");
   card.className = "rig-node rig-node--host";
-  const head = document.createElement("header");
-  head.innerHTML = `<h3>Host</h3><span class="hint">${esc(location.host)}</span>`;
-  card.append(head);
-
-  if (!st) {
-    card.insertAdjacentHTML("beforeend", `<p class="hint">fetching\u2026</p>`);
-    return card;
-  }
-
-  const hub = st.hub || {};
-  const src = st.source || {};
+  const hub = st?.hub || {};
+  const src = st?.source || {};
   const sent = hub.frames_sent || 0;
   const drop = hub.frames_dropped || 0;
   const dropPct = sent ? (100 * drop) / sent : 0;
-
-  const server = [
-    devField("Build", st.asset_version || "--"),
-    devField("Uptime", st.uptime_seconds === undefined
-      ? "--" : rigDuration(st.uptime_seconds), "good"),
-    // 0 and 0 is what "believe the rest of this page" looks like: a stale
-    // page is running code older than the binary, and a cached one is too
-    // old to say what it is running.
-    devField("Stale pages", String(st.stale_pages ?? "--"),
-      st.stale_pages ? "bad" : "good"),
-    devField("Cached pages", String(st.cached_pages ?? "--"),
-      st.cached_pages ? "bad" : "good"),
-  ].join("");
-
-  const clients = [
-    devField("Websocket clients", String(hub.clients ?? 0)),
-    devField("Browsers", String(hub.browser ?? 0)),
-    devField("Consoles reporting", String(st.count ?? 0)),
-  ].join("");
-
-  const flow = [
-    devField("Meters tracked", String(src.meter_keys ?? 0)),
-    devField("Level messages", String(src.level_messages ?? "--")),
-    devField("Frames sent", String(sent)),
-    // A dropped frame is not an error - the hub sheds rather than stalling
-    // the mixer - but the rate belongs next to "the meters feel stuck",
-    // because it is one of the few things that would cause it.
-    devField("Frames dropped", `${drop} // ${dropPct.toFixed(1)}%`,
-      dropPct >= 20 ? "bad" : "good"),
-  ].join("");
-
-  card.insertAdjacentHTML("beforeend", `<div class="dev-grid">` +
-    devBlock("Server", server) + devBlock("Clients", clients) +
-    devBlock("Throughput", flow) + `</div>`);
+  const old = (st?.stale_pages || 0) + (st?.cached_pages || 0);
+  const facts = !st ? [] : [
+    ["uptime", st.uptime_seconds === undefined ? "--" : rigDuration(st.uptime_seconds)],
+    ["build", st.asset_version || "--"],
+    ["clients", `${hub.clients ?? 0}, ${hub.browser_clients ?? hub.browser ?? 0} in browsers`],
+    ["outdated pages", String(old), old ? "bad" : ""],
+    ["meters", String(src.meter_keys ?? 0)],
+    ["level messages", String(src.level_messages ?? "--")],
+    ["frames sent", String(sent)],
+    ["frames dropped", `${drop} (${dropPct.toFixed(1)}%)`, dropPct >= 20 ? "bad" : ""],
+  ];
+  card.innerHTML = `<header><h3>RMEdiy server</h3><span class="hint">${esc(location.host)}</span>`
+    + `<div class="rig-pills">${facts.map(([k, v, tone]) =>
+      `<span class="rig-pill"${tone ? ` data-tone="${tone}"` : ""}><b>${esc(k)}</b>${esc(v)}</span>`).join("")}</div></header>`;
   return card;
 }
 
@@ -11239,6 +11179,8 @@ function rigDuration(secs) {
   const h = Math.floor(m / 60);
   return h < 48 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
+
+const KIND_NAMES = { adi2: "ADI-2", totalmix: "TotalMix", madi: "MADI" };
 
 /* One digital input of the ADI-2, as the unit reports it. */
 function adiInputKind(input) {
@@ -11259,7 +11201,7 @@ function adiIOFacts(status, dac) {
   const io = status?.seen ? status.io : null;
   if (!io) return [];
   return [
-    ["clock", [io.clock, io.rate].filter(Boolean).join(" // ")],
+    ["clock", [io.clock, io.rate].filter(Boolean).join(" · ")],
     ...(dac ? [] : [["AES in", adiInputText(io.aes)]]),
     [`SPDIF in, ${String(io.spdif_source).toLowerCase()}`, adiInputText(io.spdif)],
     ...(io.adat && !io.spdif?.adat ? [["optical in", "ADAT detected"]] : []),
@@ -11299,7 +11241,7 @@ function rigFacts(device, madi) {
       ["mode", t.mode_mismatch
         ? `${t.observed_mode} on the wire, ${t.mode} configured`
         : t.observed_mode || t.mode],
-      ["channels", `${chans} known // ${metered} metered`],
+      ["channels", `${chans} known · ${metered} metered`],
 
       ["controls mirrored", t.controls_dropped
         ? `${t.controls} (${t.controls_dropped} refused)`
@@ -12367,7 +12309,7 @@ function rigPanel(photo, face, device, madi) {
        * click. The channel name is the useful half where there is one,
        * because the socket's own name is printed on the panel already. */
       const named = chans.length
-        ? `${port.label} // ${chans.slice(0, 2).map((c) => c.name).join(", ")}`
+        ? `${port.label} · ${chans.slice(0, 2).map((c) => c.name).join(", ")}`
         : port.label;
       dot.append(Object.assign(document.createElement("b"), { textContent: named }));
       frame.append(dot);
@@ -12479,8 +12421,8 @@ function rigStatePills(device, madi) {
   if (device.kind === "totalmix") {
     const tm = state.status?.totalmix;
     // No status frame yet is not the same as a mixer that has gone away.
-    if (!tm) out.push(rigPill("osc", "waiting", "warn"));
-    else out.push(rigPill("osc", tm.online ? "online" : "offline", tm.online ? "ok" : "bad"));
+    if (!tm) out.push(rigPill("OSC", "waiting", "warn"));
+    else out.push(rigPill("OSC", tm.online ? "online" : "offline", tm.online ? "ok" : "bad"));
     if (!tm) return out;
     if (tm.mode) out.push(rigPill("mode", tm.mode));
     if (tm.channels) out.push(rigPill("channels", tm.channels));
@@ -12488,8 +12430,8 @@ function rigStatePills(device, madi) {
   }
   if (device.kind === "adi2") {
     const adi = state.status?.adi;
-    if (!adi) { out.push(rigPill("midi", "waiting", "warn")); return out; }
-    out.push(rigPill("midi", adi.status_loaded ? "answering" : "silent",
+    if (!adi) { out.push(rigPill("MIDI", "waiting", "warn")); return out; }
+    out.push(rigPill("MIDI", adi.status_loaded ? "answering" : "silent",
       adi.status_loaded ? "ok" : "bad"));
     if (adi.midi_port_in !== undefined) {
       out.push(rigPill("ports", `in ${adi.midi_port_in} / out ${adi.midi_port_out}`));
@@ -13095,7 +13037,7 @@ function renderRig() {
   const hint = $("#rig-hint");
   if (hint) {
     hint.textContent = `${devices.length} device${devices.length === 1 ? "" : "s"}`
-      + (state.madi?.scanned_at ? ` // MADI scanned ${rigAgo(state.madi.scanned_at)}` : "");
+      + (state.madi?.scanned_at ? ` · MADI scanned ${rigAgo(state.madi.scanned_at)}` : "");
   }
 }
 
@@ -13897,7 +13839,7 @@ function wire() {
     try {
       const scan = await post("/api/midi/madi/scan", {}, "MADI scan");
       state.madi = scan;
-      $("#madi-note").textContent = `${scan.detail} (${scan.duration}) // scanned: ${(scan.scanned || []).join(", ") || "nothing"}`;
+      $("#madi-note").textContent = `${scan.detail} (${scan.duration}) · scanned: ${(scan.scanned || []).join(", ") || "nothing"}`;
       await loadDevices();
     } catch (err) { $("#madi-note").textContent = err.message; }
   });

@@ -26,7 +26,7 @@
    scale's percentages are measured against the body, so a header that
    grew with its content would slide every strip's numbers out of true. */
 :root {
-  --strip-w: 102px;
+  --strip-w: 112px;
   --strip-head-h: 22px;
   --strip-peak-h: 15px;
   --strip-sw-h: 20px;
@@ -38,7 +38,6 @@
                               buys more than any other pixel in the
                               strip; 150 and 176 were both too short to
                               place a fader by eye. */
-  --strip-inline-h: 21px;
   --knob-size: 30px;
 }
 
@@ -55,8 +54,7 @@
      estimate that is short makes the scrollbar jump as strips scroll
      in, and one that is long leaves the editor stretching its row. */
   --strip-total-h: calc(var(--strip-head-h) + var(--knob-size) + 7px + var(--strip-sw-h) + 3px
-    + var(--strip-peak-h) + var(--strip-inline-h)
-    + var(--strip-body-h) + var(--strip-foot-h) + 2px);
+    + var(--strip-peak-h) + var(--strip-body-h) + var(--strip-foot-h) + 2px);
 }
 
 :root {
@@ -138,7 +136,7 @@
 
   --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas,
     "Liberation Mono", monospace;
-  --radius: 2px;
+  --radius: 4px;
   --glow: 0 0 12px color-mix(in srgb, var(--neon) 45%, transparent);
   --glow-2: 0 0 12px color-mix(in srgb, var(--neon-2) 45%, transparent);
 }
@@ -200,7 +198,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Faint grid + scanlines. Purely atmospheric, so it is the first thing to go
+/* A faint wash of colour. Purely atmospheric, so it is the first thing to go
  * under reduced-motion/contrast preferences. */
 body::before {
   content: "";
@@ -209,7 +207,6 @@ body::before {
   pointer-events: none;
   z-index: 0;
   background:
-    linear-gradient(transparent 50%, rgba(0, 0, 0, 0.18) 50%) 0 0 / 100% 3px,
     radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--neon) 6%, transparent), transparent 55%),
     radial-gradient(circle at 85% 100%, color-mix(in srgb, var(--neon-2) 5%, transparent), transparent 50%);
   opacity: 0.55;
@@ -220,17 +217,12 @@ main, .topbar { position: relative; z-index: 1; }
 
 h1, h2 {
   margin: 0;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.22em;
-  color: var(--text-dim);
+  line-height: 1.3;
+  color: var(--text);
 }
-h1 { color: var(--text); letter-spacing: 0.3em; }
 p { margin: 0; }
-
-/* Bracketed section heads — the cheapest, most legible cyberpunk signal. */
-h2::before { content: "// "; color: var(--neon); }
 
 /* ---------------------------------------------------------------- topbar */
 
@@ -249,7 +241,7 @@ h2::before { content: "// "; color: var(--neon); }
 }
 
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand p { font-size: 10px; color: var(--text-faint); letter-spacing: 0.1em; }
+.brand p { font-size: 11px; color: var(--text-faint); }
 /* The RME wordmark is drawn as a mask rather than an <img>, so it takes the
    theme colour instead of staying a flat blue bitmap, and stays crisp on any
    display. Alpha comes from the source PNG. */
@@ -278,10 +270,10 @@ h2::before { content: "// "; color: var(--neon); }
   background: transparent;
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: var(--radius);
+  padding: 5px 11px;
   cursor: pointer;
   transition: color 120ms, border-color 120ms, background 120ms;
 }
@@ -290,14 +282,13 @@ h2::before { content: "// "; color: var(--neon); }
   color: var(--neon);
   border-color: color-mix(in srgb, var(--neon) 55%, transparent);
   background: color-mix(in srgb, var(--neon) 10%, transparent);
-  box-shadow: inset 0 -2px 0 var(--neon);
 }
 
 .topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 
 .link-state {
   display: inline-flex; align-items: center; gap: 7px;
-  font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em;
+  font-size: 11px;
   color: var(--text-faint);
   padding: 5px 10px;
   border: 1px solid var(--line);
@@ -327,23 +318,8 @@ main { padding: 12px; max-width: none; margin: 0; }
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  /* Clipped corner: the bracket motif, done structurally. */
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-
-  /* The outline is an inset shadow, NOT a border, and that is the whole
-     point. A 1px border is painted in the outermost pixel of the border box,
-     and this clip-path cuts at exactly that edge - so the clip and the border
-     fight over the same pixel row. At a whole-number zoom they tie; at 80%,
-     125%, 150% or on a fractional devicePixelRatio the clip is rasterised
-     with antialiasing and eats the border, which reads as edges that are
-     faded on one side, missing on another, and fine on a third. It looks
-     like a rendering glitch rather than a CSS mistake, which is why it went
-     unexplained for so long.
-
-     An inset shadow is painted inside the padding box, a pixel clear of the
-     clip boundary, so it survives any zoom. The diagonal corners carry no
-     outline either way - that is the motif, not a bug. */
-  box-shadow: inset 0 0 0 1px var(--line);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
@@ -351,18 +327,19 @@ main { padding: 12px; max-width: none; margin: 0; }
 .tile {
   background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: 6px;
   border-left: 2px solid var(--line-hot);
   padding: 10px 12px;
   display: flex; flex-direction: column; gap: 1px;
 }
 .tile header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.tile header span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--text-faint); }
+.tile header span { font-size: 11px; color: var(--text-faint); }
 .tile header em {
-  font-style: normal; font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em;
+  font-style: normal; font-size: 10px;
   padding: 2px 6px; border: 1px solid var(--line-hot); color: var(--text-dim);
 }
 .tile strong { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.tile small { font-size: 10px; color: var(--text-faint); }
+.tile small { font-size: 11px; color: var(--text-faint); }
 .tile[data-state="good"] { border-left-color: var(--ok); }
 .tile[data-state="good"] header em { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
 .tile[data-state="warn"] { border-left-color: var(--warn); }
@@ -387,8 +364,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 }
 input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; padding: 0; }
 
-.field { display: inline-flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--text-faint); }
-.field > span { text-transform: uppercase; letter-spacing: 0.14em; }
+.field { display: inline-flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-faint); }
+.field > span { }
 .field--key input { width: 160px; }
 .field--check { flex-direction: row; align-items: center; gap: 6px; }
 .delay-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--text-dim); }
@@ -397,32 +374,35 @@ input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; p
 .icon-button {
   width: 28px; height: 28px; display: grid; place-items: center;
   background: var(--sunken); border: 1px solid var(--line);
-  color: var(--text-dim); cursor: pointer; font-size: 13px;
+  color: var(--text-dim); cursor: pointer; font-size: 13px; border-radius: var(--radius);
 }
 .icon-button:hover { color: var(--neon); border-color: var(--neon); }
 
+/* One line, one baseline: a label sits beside its control, not over it. */
 .toolbar {
-  display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap;
-  padding: 9px 12px; margin-bottom: 12px;
-  background: var(--panel); border: 1px solid var(--line);
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
+  padding: 8px 12px; margin-bottom: 12px; min-height: 46px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
 }
+.toolbar .field { flex-direction: row; align-items: center; gap: 7px; }
+.toolbar :is(select, input:not([type="checkbox"]), .chip, .segmented) { min-height: 28px; }
 .spacer { flex: 1; }
-.hint { font-size: 10px; color: var(--text-faint); letter-spacing: 0.04em; }
+.hint { font-size: 11px; color: var(--text-faint); }
 
-.segmented { display: inline-flex; background: var(--sunken); border: 1px solid var(--line); }
+.segmented { display: inline-flex; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .segmented button {
   appearance: none; border: 0; background: transparent; color: var(--text-dim);
-  font: inherit; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em;
-  padding: 5px 11px; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 500;
+  padding: 4px 11px; cursor: pointer;
 }
 .segmented button:hover { color: var(--text); }
 .segmented button.is-active { background: color-mix(in srgb, var(--neon) 16%, transparent); color: var(--neon); }
 
 button.chip, .chip {
   appearance: none; background: var(--sunken); border: 1px solid var(--line);
-  color: var(--text-dim); font: inherit; font-size: 10px;
-  text-transform: uppercase; letter-spacing: 0.12em;
-  padding: 5px 10px; cursor: pointer;
+  color: var(--text-dim); font: inherit; font-size: 12px; font-weight: 500;
+  border-radius: var(--radius);
+  padding: 4px 10px; cursor: pointer;
 }
 .chip:hover { color: var(--neon); border-color: var(--neon); }
 .chip.is-on { color: var(--neon); border-color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, transparent); }
@@ -430,8 +410,7 @@ button.chip, .chip {
 
 button.primary {
   appearance: none; background: var(--neon); color: var(--neon-ink);
-  border: 0; font: inherit; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.14em;
+  border: 0; border-radius: var(--radius); font: inherit; font-weight: 600;
   padding: 7px 14px; cursor: pointer;
 }
 button.primary:hover { box-shadow: var(--glow); }
@@ -448,7 +427,7 @@ button.primary:hover { box-shadow: var(--glow); }
   border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
 }
 .ctl:last-child { border-bottom: 0; }
-.ctl-label { font-size: 11px; color: var(--text-dim); letter-spacing: 0.04em; }
+.ctl-label { font-size: 11px; color: var(--text-dim); }
 .ctl-value {
   font-size: 12px; color: var(--neon); text-align: right;
   font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -465,13 +444,13 @@ button.primary:hover { box-shadow: var(--glow); }
 
 /* Toggle switch */
 .toggle {
-  position: relative; width: 38px; height: 18px; flex: none;
+  position: relative; width: 38px; height: 18px; flex: none; border-radius: 9px;
   background: var(--sunken); border: 1px solid var(--line);
   cursor: pointer; padding: 0;
 }
 .toggle::after {
   content: ""; position: absolute; top: 1px; left: 1px;
-  width: 14px; height: 14px; background: var(--text-faint);
+  width: 14px; height: 14px; border-radius: 50%; background: var(--text-faint);
   transition: transform 120ms, background 120ms;
 }
 .toggle.is-on { border-color: var(--neon); background: color-mix(in srgb, var(--neon) 18%, transparent); }
@@ -497,7 +476,7 @@ input[type="range"]::-moz-range-thumb {
 
 /* Parameter groups */
 .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
-.group { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; }
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
 .group > h2 { margin-bottom: 6px; }
 
 /* ------------------------------------------------------------ EQ section */
@@ -508,7 +487,7 @@ input[type="range"]::-moz-range-thumb {
   position: relative;
 }
 .eq-curve { display: block; width: 100%; height: 320px; }
-#eq-curve { display: block; width: 100%; height: 400px; }
+#eq-curve { display: block; width: 100%; }
 
 /* Under the curve in one row, so a band sits near its point on the graph. */
 .eq-bands { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
@@ -517,15 +496,11 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid var(--line); border-top: 2px solid var(--band, var(--neon));
 }
 .band-card h3 {
-  margin: 0; font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em;
+  margin: 0; font-size: 11px;
   color: var(--band, var(--neon));
   display: flex; justify-content: space-between; align-items: center;
 }
 .band-card .ctl { padding: 3px 0; }
-
-.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 10px; color: var(--text-faint); }
-.legend span { display: inline-flex; align-items: center; gap: 5px; text-transform: uppercase; letter-spacing: 0.1em; }
-.legend i { width: 14px; height: 2px; background: currentColor; display: inline-block; }
 
 /* ------------------------------------------------------------ channel strips */
 
@@ -556,26 +531,27 @@ input[type="range"]::-moz-range-thumb {
 .mix-row {
   background: var(--panel);
   border: 1px solid var(--line);
-  padding: 5px 7px 4px;
+  border-radius: 6px;
+  padding: 6px 8px 4px;
   min-width: 0;
 }
 .mix-row[hidden] { display: none !important; }
-/* Only the inputs have 48V and INST switches, so only they give up height. */
-.mix-row:not([data-bus="input"]) { --strip-inline-h: 0px; }
-.mix-row:not([data-bus="input"]) .strip-inline { display: none; }
 /* A short window drops the numbers the meter already shows. */
 .mix-rows[data-compact="1"] {
   --knob-size: 24px; --strip-peak-h: 0px; --strip-head-h: 19px; --strip-sw-h: 17px; --strip-foot-h: 22px;
 }
 .mix-rows[data-compact="1"] .strip-chips { gap: 1px; }
-.mix-rows[data-compact="1"] .strip-chips > * { height: 14px; }
+.mix-rows[data-compact="1"] .strip-chips > * { flex-basis: 14px; }
+/* Seven buttons do not fit a short strip. These two are on the settings page
+   as well, and one that is lit always stays. */
+.mix-rows[data-short="1"] .strip-chips:has(> :nth-child(6)) .strip-sw:is([data-ctl$="/autoset"], [data-ctl$="/phase"]):not([data-on="1"]) { display: none; }
 .mix-rows[data-compact="1"] .strip-foot { padding-block: 0 2px; }
 .mix-rows[data-compact="1"] .strip-readout { line-height: 18px; }
 .mix-rows[data-compact="1"] .strip-peaks { display: none; }
 .mix-row-head {
-  margin: 0 0 5px;
-  display: flex; align-items: center; gap: 8px;
-  font-size: 12px; font-weight: 600; letter-spacing: 0.01em;
+  margin: 0 0 6px;
+  display: flex; align-items: center; gap: 6px; min-height: 20px;
+  font-size: 13px; font-weight: 600;
   color: var(--text);
 }
 /* The output row is where the submix is chosen, so it is marked as the one
@@ -585,7 +561,8 @@ input[type="range"]::-moz-range-thumb {
 .mix-row--out .strip[data-submixable="1"]:hover {
   border-color: color-mix(in srgb, var(--neon) 55%, var(--line));
 }
-.mix-submix-hint { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.mix-submix-hint { margin-left: 8px; font-weight: 400; }
+.mix-row-head .mix-narrow { margin-left: auto; }
 
 /* One scrollbar for the whole console. A standard scrollbar-width would make
    Chrome ignore the rest and draw the system's own, arrows and all. */
@@ -714,18 +691,19 @@ code, pre, kbd, textarea, #osc table, #osc input { font-family: var(--mono); }
   align-self: stretch;
   /* The FX rack folded into this rail, so it carries three knobs per
      row now rather than the two the 158px it had was sized for. */
-  width: 216px;
+  width: 224px;
   /* Capped to the rows' height by fitMixerHeight and scrolled inside
      itself: its blocks together are taller than the window, so left to
      grow it is the rail rather than the strips that makes the page
      scroll, and shrinking the strips would never have fixed it. */
   overflow-y: auto; overflow-x: hidden;
+  scrollbar-gutter: stable; padding-right: 3px;
 }
 
 #mix-rail-blocks { display: grid; gap: 6px; }
 .rail-block {
   background: var(--panel); border: 1px solid var(--line);
-  border-radius: 3px; padding: 6px 8px;
+  border-radius: 6px; padding: 6px 8px;
 }
 .fx-card + .fx-card { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
 .fx-card header { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
@@ -806,22 +784,6 @@ code, pre, kbd, textarea, #osc table, #osc input { font-family: var(--mono); }
 /* The four group colour pickers. A native colour input: one click to a
    full picker, keyboard and screen-reader accessible for free, and no
    second colour UI to keep in step with the theme. */
-/* The strip's own switches - 48 V, instrument, auto set, phase. Only
-   the sockets that have them render any, so this row is absent on most
-   strips rather than being a line of dead buttons. */
-/* The slot is on every strip, empty where the channel has no switches.
-   Only the four combo inputs carry 48V and INST, so rendering the row
-   conditionally made those four strips taller than the rest - and
-   because a row's strips stretch to its tallest, every other strip grew
-   the same amount as dead space under its fader value. Reserving it
-   costs the same 21px and keeps every strip's rows on one line across
-   the desk, which is how TotalMix reads. */
-.strip-inline {
-  display: flex; gap: 3px; padding: 0 5px 3px;
-  justify-content: center; flex-wrap: nowrap; overflow: hidden;
-  height: var(--strip-inline-h);
-  box-sizing: border-box;
-}
 .strip-sw {
   flex: 1 1 0; min-width: 0; font: inherit; font-size: 9px; font-weight: 700;
   line-height: 1; padding: 0; border-radius: 3px;
@@ -880,8 +842,8 @@ button.strip-send:hover { border-color: var(--neon-2); }
 /* A device switch living in the chips column: same size as a chip, so
    the column stays one stack, but lit like a switch rather than like a
    panel that is open. */
-.strip-chips .chip-sw { flex: 0 0 auto; width: 100%; }
-.strip-chips .chip-sw[data-on="1"] { background: var(--warn); border-color: var(--warn); color: #140d00; }
+.strip-chips .strip-sw { width: 100%; }
+.strip-chips .strip-sw[data-on="1"] { background: var(--warn); border-color: var(--warn); color: var(--void); }
 
 /* A knob row inside a channel-panel block. Same grid as the FX rack's,
    because a caption can be wider than the 26px dial it names and two
@@ -899,14 +861,14 @@ button.strip-send:hover { border-color: var(--neon-2); }
 }
 .gcolour span {
   display: block; width: 100%; text-align: center;
-  font-size: 9px; font-weight: 700; line-height: 1.7;
-  border-radius: 2px; color: var(--void); pointer-events: none;
+  font-size: 10px; font-weight: 700; line-height: 18px;
+  border-radius: 3px; color: var(--void); pointer-events: none;
 }
 .gcolour:nth-child(1) span { background: var(--group-1, var(--group-def-1)); }
 .gcolour:nth-child(2) span { background: var(--group-2, var(--group-def-2)); }
 .gcolour:nth-child(3) span { background: var(--group-3, var(--group-def-3)); }
 .gcolour:nth-child(4) span { background: var(--group-4, var(--group-def-4)); }
-.gcolour-reset { flex: 0 0 auto; font-size: 9px; padding: 2px 4px; }
+.gcolours .gcolour-reset { flex: 0 0 auto; font-size: 10px; padding: 0 6px; height: 18px; min-height: 0; line-height: 1; }
 
 .rail-knobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 8px 0; }
 .rail-knobs .knob-cap, .fx-knobs .knob-cap { font-size: 10px; order: 3; }
@@ -1100,7 +1062,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .strip-pan[data-nopan="1"] { background: none; box-shadow: none; cursor: default; }
 .strip-pan[data-nopan="1"]::before { display: none; }
 .strip-pan[data-nopan="1"] input { pointer-events: none; }
-.strip-pan[data-nopan="1"] span { letter-spacing: 0.12em; color: var(--text-faint); }
+.strip-pan[data-nopan="1"] span { color: var(--text-faint); }
 .strip-pan:focus-within { box-shadow: 0 0 0 1px var(--neon-2), inset 0 1px 2px rgba(0, 0, 0, 0.6); }
 
 /* Where a mono output's knob would be. Same height as the knob so the
@@ -1111,11 +1073,11 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .strip-mono {
   height: var(--knob-size);
   display: grid; place-items: center;
-  font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; color: var(--text-faint);
+  font-size: 9.5px; font-weight: 600; color: var(--text-faint);
 }
 
 /* Mute and solo, side by side, as TotalMix puts M and CUE. */
-.strip-switches { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 0 5px 3px; }
+.strip-switches { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 6px 3px; }
 .strip-switches button {
   appearance: none; background: var(--key);
   border: 1px solid var(--key-line); border-radius: 3px; box-shadow: var(--key-edge);
@@ -1156,11 +1118,13 @@ button.strip-send:hover { border-color: var(--neon-2); }
 
 .strip-body {
   display: grid;
-  grid-template-columns: 18px 19px minmax(0, 1fr) 24px;
-  gap: 2px;
+  /* Fixed columns: the cap never reaches the buttons, and the ticks know how
+     far it is to the slot. */
+  grid-template-columns: 18px 17px 28px 26px;
+  justify-content: space-between;
   grid-template-rows: minmax(0, 1fr);
   height: var(--strip-body-h);
-  padding: 2px 5px;
+  padding: 2px 6px;
 }
 
 /* Segmented meter: the mask cuts it into LED-like bars, which reads far
@@ -1239,22 +1203,17 @@ button.strip-send:hover { border-color: var(--neon-2); }
    tick either side printed "- 12 -" down the strip, which reads as a
    value with dashes rather than as a ruler. */
 .strip-scale span {
-  position: absolute; left: 0; right: 5px; transform: translateY(50%);
-  font-size: 9.5px; color: var(--text-faint); line-height: 1; text-align: right;
+  position: absolute; left: 0; right: 1px; transform: translateY(50%);
+  font-size: 10px; color: var(--text-faint); line-height: 1; text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* Number first, then the tick, with the tick against the fader it
-   measures - the order TotalMix prints, and not for looks. Spacing was
-   the first answer here and it was the wrong variable: a dash to the
-   left of a digit is a minus sign however much air is around it, so
-   the column read "- 0", "- 6", "- 10" and an unsigned scale looked
-   signed all the way down. The same two marks the other way round read
-   as a ruler. */
+/* The tick runs from its number to the far side of the slot, behind the fader,
+   as it is printed on a desk. */
 .strip-scale i {
-  position: absolute; right: 0; width: 3px; height: 1px;
-  background: var(--line-hot); opacity: 0.55;
+  position: absolute; right: -28px; width: 24px; height: 1px;
+  background: var(--line-hot); opacity: 0.75;
 }
-.strip-scale i[data-major="1"] { opacity: 1; width: 5px; }
+.strip-scale i[data-major="1"] { background: var(--text-faint); opacity: 0.8; }
 
 /* ---- narrow strips -------------------------------------------------
    TotalMix's collapsed strip: the name turned on its side, mute over
@@ -1284,7 +1243,6 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .strip[data-narrow="1"] .strip-switches { grid-template-columns: 1fr; gap: 1px; padding: 0 3px 3px; }
 .strip[data-narrow="1"] .strip-switches button[data-control="cue"] { font-size: 8px; }
 .strip[data-narrow="1"] .strip-body { grid-template-columns: 10px minmax(0, 1fr); padding: 2px; }
-.strip[data-narrow="1"] .strip-inline { visibility: hidden; }
 .strip[data-narrow="1"] .strip-foot { grid-template-columns: 1fr; padding: 1px 2px; }
 .strip-width {
   appearance: none; background: none; border: 0; border-radius: 2px;
@@ -1307,7 +1265,7 @@ button.strip-send:hover { border-color: var(--neon-2); }
 .strip[data-drop="after"] { box-shadow: 3px 0 0 var(--neon); }
 .mix-reset {
   background: none; border: 0; padding: 0; cursor: pointer; font: inherit;
-  color: var(--text-faint); letter-spacing: 0.04em; text-transform: none;
+  color: var(--text-faint); text-transform: none;
 }
 .mix-reset:hover { color: var(--neon); }
 /* The button that does it, beside the fold caret. */
@@ -1377,7 +1335,7 @@ input[type="range"].fader { min-width: 0; width: 100%; }
 input[type="range"].fader {
   -webkit-appearance: none; appearance: none;
   writing-mode: vertical-lr; direction: rtl;
-  width: var(--cap-w, 24px); height: 100%; cursor: ns-resize; background: transparent;
+  width: var(--cap-w, 22px); height: 100%; cursor: ns-resize; background: transparent;
 }
 input[type="range"].fader::-webkit-slider-runnable-track {
   /* A real slot: a recess you can see when the cap is at either end,
@@ -1403,7 +1361,7 @@ input[type="range"].fader::-webkit-slider-thumb {
      cap was the brightest thing on the strip, so a row of them pulled
      the eye away from the meters, which are what the page is for. Same
      shape and the same index line, two thirds the brightness. */
-  width: var(--cap-w, 24px); height: 14px; margin-left: calc((7px - var(--cap-w, 24px)) / 2);
+  width: var(--cap-w, 22px); height: 14px; margin-left: calc((7px - var(--cap-w, 22px)) / 2);
   background:
     linear-gradient(180deg, transparent 0 5px, #05080c 5px 8px, transparent 8px),
     repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
@@ -1426,7 +1384,7 @@ input[type="range"].fader::-moz-range-track {
   box-shadow: 0 0 0 1px var(--void) inset, 0 1px 3px rgba(0, 0, 0, 0.7) inset;
 }
 input[type="range"].fader::-moz-range-thumb {
-  width: var(--cap-w, 24px); height: 14px; border-radius: 3px;
+  width: var(--cap-w, 22px); height: 14px; border-radius: 3px;
   background:
     repeating-linear-gradient(180deg, transparent 0 3px, rgba(0, 0, 0, 0.45) 3px 4px),
     linear-gradient(180deg, #9fb0c0, #6d7f91 48%, #44525f 52%, #8496a6);
@@ -1443,7 +1401,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 /* Bottom-aligned, as TotalMix stacks them: at the top they sat level with
    the loudest part of the scale, which is where the eye is. */
 .strip-chips {
-  display: flex; flex-direction: column; gap: 3px;
+  display: flex; flex-direction: column; gap: 3px; min-height: 0;
   align-items: stretch; justify-content: flex-end;
   min-width: 0; overflow: visible;
 }
@@ -1451,9 +1409,9 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   position: relative; box-sizing: border-box;
   appearance: none; background: var(--key);
   border: 1px solid var(--key-line); border-radius: 3px; box-shadow: var(--key-edge);
-  color: var(--text-dim); font: inherit; font-size: 9px; font-weight: 700;
-  letter-spacing: -0.01em; padding: 0; height: 18px; cursor: pointer; line-height: 1;
-  display: grid; place-items: center;
+  color: var(--text-dim); font: inherit; font-size: 9.5px; font-weight: 700;
+  letter-spacing: -0.01em; padding: 0; flex: 0 1 18px; min-height: 11px; cursor: pointer; line-height: 1;
+  display: grid; place-items: center; overflow: hidden;
 }
 .strip-chips button:hover { color: var(--text); background: var(--key-hot); }
 .strip-chips button[data-edit][data-on="1"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--key-line)); }
@@ -1461,12 +1419,12 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .strip-foot {
   position: relative;
   display: grid; grid-template-columns: 1fr auto; gap: 3px;
-  align-items: center; padding: 3px 5px 4px; height: var(--strip-foot-h); box-sizing: border-box;
+  align-items: center; padding: 3px 6px 4px; height: var(--strip-foot-h); box-sizing: border-box;
 }
 /* Only a chosen submix is worth naming; otherwise the value has the width. */
 .strip-foot:has(.strip-send[data-none="1"], .strip-send[data-self="1"]) { grid-template-columns: 1fr; }
 .strip-foot .strip-send[data-none="1"], .strip-foot .strip-send[data-self="1"] { display: none; }
-.mix-rows[data-short="1"] .strip-scale [data-minor="1"] { display: none; }
+.mix-rows[data-short="1"] .strip-scale span[data-minor="1"] { display: none; }
 .strip-readout {
   font-size: 12px; font-weight: 600; text-align: center; color: var(--text);
   background: var(--sunken); line-height: 21px; border-radius: 3px;
@@ -1542,7 +1500,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .chan-panel-body { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; padding: 0 5px 5px; }
 .chan-panel-body .dev-block { margin-bottom: 8px; }
 .chan-panel-body .dev-block h4 {
-  font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em;
+  font-size: 10px;
   color: var(--text-faint); margin: 6px 0 4px;
 }
 /* One column. At four strips wide there is no room for the two the device
@@ -1555,7 +1513,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
    band is. */
 .chan-panel-body select,
 .chan-panel-body input { min-width: 0; max-width: 100%; }
-.chan-panel-body .chan-panel-body .eq-row select { font-size: 9px; padding: 1px 2px; }
+.chan-panel-body .chan-panel-body .eq-row select { font-size: 10px; padding: 1px 2px; }
 .chan-panel-body .chan-curve { width: 100%; display: block; margin-bottom: 4px; }
 
 /* --------------------------------------------------------- meter bridge */
@@ -1566,15 +1524,15 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .empty {
   padding: 24px; text-align: center; color: var(--text-dim);
   background: var(--panel); border: 1px solid var(--line);
-  font-size: 11px; letter-spacing: 0.06em;
+  font-size: 11px;
 }
 
 /* --------------------------------------------------------------- tables */
 
 .rows { width: 100%; border-collapse: collapse; font-size: 11px; }
 .rows th {
-  text-align: left; font-weight: 600; font-size: 10px;
-  text-transform: uppercase; letter-spacing: 0.14em; color: var(--text-faint);
+  text-align: left; font-weight: 600; font-size: 11px;
+  color: var(--text-faint);
   border-bottom: 1px solid var(--line); padding: 6px 8px;
 }
 .rows td { padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
@@ -1585,27 +1543,27 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 
 /* ---------------------------------------------------------------- setup */
 
-.setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; align-items: start; margin-bottom: 12px; }
 fieldset {
-  background: var(--panel); border: 1px solid var(--line);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
   padding: 12px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 8px;
 }
 legend {
-  font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em;
-  color: var(--neon); padding: 0 6px;
+  font-size: 13px; font-weight: 600;
+  color: var(--text); padding: 0 6px;
 }
 fieldset label, label.stack {
   display: flex; flex-direction: column; gap: 3px;
-  font-size: 10px; color: var(--text-dim);
-  text-transform: uppercase; letter-spacing: 0.1em;
+  font-size: 11px; color: var(--text-dim);
 }
 fieldset label input, fieldset label select, label.stack input { text-transform: none; letter-spacing: 0; }
 .actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .checklist { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: 11px; }
 .checklist li { margin-bottom: 4px; }
 .checklist strong { color: var(--text); }
-details.panel summary { cursor: pointer; font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: var(--text-dim); }
-details.panel { margin-bottom: 12px; }
+details.panel summary { cursor: pointer; font-size: 11px; color: var(--text-dim); }
+details.panel { display: block; padding: 9px 14px; margin-bottom: 12px; }
+details.panel[open] > summary { margin-bottom: 10px; }
 textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 
 .code {
@@ -1623,7 +1581,6 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
   padding: 9px 16px; box-shadow: var(--glow); font-size: 11px;
   opacity: 0; pointer-events: none; transition: opacity 160ms, transform 160ms;
   z-index: 50; max-width: min(640px, 92vw); text-align: center;
-  letter-spacing: 0.06em;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast[data-kind="error"] { border-color: var(--bad); color: var(--bad); box-shadow: 0 0 12px color-mix(in srgb, var(--bad) 40%, transparent); }
@@ -1647,7 +1604,7 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 8px 10px; background: var(--sunken); border: 1px solid var(--line);
 }
-.sync-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--text-dim); }
+.sync-label { font-size: 11px; color: var(--text-dim); }
 .sync-row .arrow { color: var(--text-faint); }
 .swatch {
   width: 18px; height: 18px; flex: none;
@@ -1675,6 +1632,7 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 .device-card {
   background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: 6px;
   border-left: 2px solid var(--line-hot);
   padding: 10px 12px;
   display: grid;
@@ -1684,16 +1642,16 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 }
 .device-card .kind {
   grid-column: 1 / -1;
-  font-size: 9px; text-transform: uppercase; letter-spacing: 0.18em;
+  font-size: 10px;
   color: var(--text-faint);
 }
 .device-card .name { font-size: 15px; font-weight: 600; }
 .device-card .state {
-  font-size: 9px; text-transform: uppercase; letter-spacing: 0.12em;
+  font-size: 10px;
   padding: 2px 6px; border: 1px solid var(--line-hot); color: var(--text-dim);
   justify-self: end;
 }
-.device-card .detail { grid-column: 1 / -1; font-size: 10px; color: var(--text-faint); }
+.device-card .detail { grid-column: 1 / -1; font-size: 11px; color: var(--text-faint); }
 .device-card[data-state="good"] { border-left-color: var(--ok); }
 .device-card[data-state="good"] .state { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
 .device-card[data-state="warn"] { border-left-color: var(--warn); }
@@ -1713,6 +1671,7 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
   display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   gap: 12px; align-items: start;
 }
+.over-colour { align-self: stretch; }
 @media (max-width: 1000px) { .over-grid { grid-template-columns: 1fr; } }
 
 .main-out-body { display: flex; gap: 16px; align-items: stretch; }
@@ -1724,7 +1683,7 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
    meter has been invisible since it was written. Only the analogue and
    Dorrough faces, which are canvas, ever drew anything there. */
 .meter { display: flex; gap: 2px; }
-.meter-scale-label { font-size: 9px; color: var(--text-faint); }
+.meter-scale-label { font-size: 10px; color: var(--text-faint); }
 .main-out-controls { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .big-readout { display: flex; align-items: baseline; gap: 5px; line-height: 1; margin-bottom: 6px; }
 .big-readout span {
@@ -1741,20 +1700,21 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
    a whole interface fits on screen and you read it by shape, not by numbers. */
 
 .lvl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lvl-head .field { flex-direction: row; align-items: center; gap: 7px; }
 
 .lvl {
   display: grid;
   grid-template-columns: 108px 1fr 56px 34px;
   gap: 1px 8px;
   align-items: center;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .lvl-bus {
   grid-column: 1 / -1;
   margin-top: 8px;
   padding-bottom: 2px;
-  font-size: 9px; text-transform: uppercase; letter-spacing: 0.18em;
+  font-size: 10px;
   color: var(--text-faint);
   border-bottom: 1px solid var(--line);
 }
@@ -1764,7 +1724,7 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 .lvl-ruler { grid-column: 2 / 3; position: relative; height: 12px; }
 .lvl-ruler span {
   position: absolute; top: 0; transform: translateX(-50%);
-  color: var(--text-faint); font-size: 9px;
+  color: var(--text-faint); font-size: 10px;
 }
 .lvl-ruler i {
   position: absolute; top: 10px; width: 1px; height: 3px;
@@ -1807,7 +1767,7 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
   font-variant-numeric: tabular-nums;
 }
 .lvl-over {
-  text-align: center; font-size: 9px; letter-spacing: 0.08em;
+  text-align: center; font-size: 10px;
   color: var(--text-faint);
   border: 1px solid transparent;
 }
@@ -1825,11 +1785,11 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 
 .identity {
   display: inline-flex; align-items: center; gap: 7px;
-  font-size: 10px; color: var(--text-dim);
+  font-size: 11px; color: var(--text-dim);
   padding: 4px 8px; border: 1px solid var(--line);
 }
 .identity .role {
-  text-transform: uppercase; letter-spacing: 0.12em; font-size: 9px;
+  font-size: 10px;
   padding: 1px 5px; border: 1px solid var(--line-hot); color: var(--text-faint);
 }
 .identity[data-role="admin"] .role { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
@@ -1897,19 +1857,17 @@ body[data-readonly="1"] .sync-row button {
   padding: 8px 10px;
 }
 .dev-block h3 {
-  margin: 0 0 6px; font-size: 9px; text-transform: uppercase;
-  letter-spacing: 0.18em; color: var(--text-faint);
+  margin: 0 0 6px; font-size: 10px;
+  color: var(--text-faint);
 }
 .dev-field { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: 11px; }
 .dev-field span { color: var(--text-dim); }
 .dev-field b {
-  font-weight: 500; color: var(--neon);
-  background: color-mix(in srgb, var(--neon) 10%, transparent);
-  padding: 0 5px; min-width: 56px; text-align: right;
+  font-weight: 500; color: var(--text); text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.dev-field b[data-state="good"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
-.dev-field b[data-state="bad"]  { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.dev-field b[data-state="good"] { color: var(--ok); }
+.dev-field b[data-state="bad"]  { color: var(--bad); }
 .dev-field b[data-state="idle"] { color: var(--text-faint); background: transparent; }
 
 /* The channel state grid, as the MIDI Remote draws it: one lit block per
@@ -1921,7 +1879,7 @@ body[data-readonly="1"] .sync-row button {
 .dev-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 3px; }
 .dev-param {
   background: var(--sunken); border: 1px solid var(--line);
-  padding: 3px 5px; font-size: 10px;
+  padding: 3px 5px; font-size: 11px;
   display: flex; justify-content: space-between; gap: 4px;
 }
 .dev-param i { font-style: normal; color: var(--text-faint); }
@@ -1973,7 +1931,7 @@ body[data-readonly="1"] .sync-row button {
   background: var(--neon); cursor: nwse-resize; border-radius: 1px;
 }
 
-.segmented button[data-source] { text-transform: uppercase; }
+.segmented button[data-source] { }
 
 /* ---- Surround ---------------------------------------------------------
  * Modelled on DigiCheck's surround panel: a polar scope showing where the
@@ -2014,7 +1972,7 @@ body[data-readonly="1"] .sync-row button {
 /* Had no rule at all, so "Source" and its segmented control stacked
    vertically instead of sitting on one line like every sibling row. */
 .source-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
-.source-row .sync-label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-dim); }
+.source-row .sync-label { font-size: 11px; color: var(--text-dim); }
 
 .sheet {
   width: min(680px, calc(100vw - 32px));
@@ -2031,7 +1989,7 @@ body[data-readonly="1"] .sync-row button {
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
 }
-.sheet-head h2 { margin: 0; flex: 1; font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; }
+.sheet-head h2 { margin: 0; flex: 1; font-size: 12px; }
 .sheet-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -2043,13 +2001,13 @@ body[data-readonly="1"] .sync-row button {
 .sheet-grid .field--check {
   display: grid;
   grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 2px 8px;
+  align-items: center; align-content: start;
+  gap: 4px 8px;
 }
 .sheet-grid .field--check > span { grid-column: 2; }
 .sheet-grid .field--check > small { grid-column: 1 / -1; }
 .sheet-grid small {
-  font-size: 10px; line-height: 1.45;
+  font-size: 11px; line-height: 1.45;
   color: var(--text-faint);
   text-transform: none; letter-spacing: 0;
 }
@@ -2072,7 +2030,7 @@ body[data-readonly="1"] .sync-row button {
    clickable and has to read as off when the strip is mono. */
 .lvl-st {
   margin-left: 5px; padding: 0 3px;
-  font-style: normal; font-size: 9px; letter-spacing: 0.08em;
+  font-style: normal; font-size: 10px;
   color: var(--text-faint); border: 1px solid var(--line-hot);
   cursor: pointer; opacity: 0.45;
 }
@@ -2081,12 +2039,12 @@ body[data-readonly="1"] .sync-row button {
 
 .sheet-section {
   margin: 0; padding: 12px 14px 0;
-  font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+  font-size: 11px;
   color: var(--text-dim);
   border-top: 1px solid var(--line);
 }
 .sheet-note {
-  margin: 4px 14px 0; font-size: 10px; line-height: 1.5; color: var(--text-faint);
+  margin: 4px 14px 0; font-size: 11px; line-height: 1.5; color: var(--text-faint);
 }
 .sheet-note code { color: var(--neon); }
 
@@ -2151,7 +2109,6 @@ body[data-readonly="1"] .sync-row button {
   gap: 8px;
   margin: 6px 0;
   font-size: 12px;
-  letter-spacing: 0.04em;
 }
 .src-status .dot {
   width: 8px;
@@ -2195,7 +2152,7 @@ body[data-readonly="1"] .sync-row button {
 .patch-rows { display: grid; gap: 6px; margin: 10px 0; }
 .patch-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 10px; }
 .patch-label {
-  font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: 11px;
   color: var(--text-dim);
 }
 .patch-row select { width: 100%; min-width: 0; }
@@ -2266,7 +2223,7 @@ body[data-readonly="1"] .sync-row button {
 .adi-panel .ctl { grid-template-columns: minmax(0, 1fr) auto; }
 .adi-panel .ctl-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adi-group > h3 {
-  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  font-size: 11px;
   color: var(--text-faint); margin: 8px 0 2px;
 }
 .adi-group:first-of-type > h3 { margin-top: 0; }
@@ -2282,7 +2239,7 @@ body[data-readonly="1"] .sync-row button {
 .dev-field--act { align-items: center; }
 .ctl-toggle {
   min-width: 52px; padding: 3px 10px;
-  font: 600 10px/1.6 var(--ui); letter-spacing: 0.08em;
+  font: 600 10px/1.6 var(--ui);
   color: var(--text-faint);
   background: var(--panel-2); border: 1px solid var(--line);
   border-radius: 4px; cursor: pointer;
@@ -2408,7 +2365,7 @@ body[data-dash-edit="1"] .dash-card {
 }
 .dash-chan.is-on { background: color-mix(in srgb, var(--neon) 12%, transparent); border-radius: 6px; }
 .dash-note-body { margin: 0; color: var(--text); }
-#dash-boards .chip[data-selected="1"] { border-color: var(--neon-2); color: var(--neon-2); }
+#dash-boards .chip[data-selected="1"] { border-color: var(--neon); color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, transparent); }
 /* No min-height on a dash canvas. The card's row span is the height now,
    and a floor here fought it: a 320px square rule and a 60px general one
    both outrank the flex rule above by document order, so a card dragged
@@ -2489,8 +2446,8 @@ body[data-embed="1"] main { padding: 8px; }
    not. The band tag takes the colour its curve is drawn in, so a row
    and its point on the graph are the same band without a legend. */
 .eq-band {
-  font-size: 9px; font-weight: 700; text-align: center;
-  letter-spacing: 0.06em; line-height: 18px;
+  font-size: 10px; font-weight: 700; text-align: center;
+  line-height: 18px;
   border-radius: 2px;
   color: var(--band, var(--neon));
   background: color-mix(in srgb, var(--band, var(--neon)) 12%, var(--sunken));
@@ -2506,20 +2463,21 @@ body[data-embed="1"] main { padding: 8px; }
    two rows of two rather than being cut off. */
 .toolbar--rail {
   display: flex; flex-direction: column; align-items: stretch;
-  gap: 6px; padding: 7px 8px; margin: 0;
+  flex: none; flex-wrap: nowrap; min-height: 0;
+  gap: 6px; padding: 8px; margin: 0;
   background: var(--panel); border: 1px solid var(--line);
 }
 .toolbar--rail .segmented { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
-.toolbar--rail .segmented button { padding: 4px 0; letter-spacing: 0.04em; }
+.toolbar--rail .segmented button { padding: 4px 0; }
 .toolbar--rail .field { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .toolbar--rail .field--check { flex-direction: row; align-items: center; gap: 6px; }
-.toolbar--rail .field > span { letter-spacing: 0.04em; text-transform: none; font-size: 11px; color: var(--text-dim); }
+.toolbar--rail .field > span { text-transform: none; font-size: 11px; color: var(--text-dim); }
 .toolbar--rail .field--row { flex-direction: row; align-items: center; justify-content: space-between; }
 .toolbar--rail .field--row select { width: 92px; }
 .toolbar--rail input:not([type="checkbox"]), .toolbar--rail select { width: 100%; min-width: 0; }
 .toolbar--rail #channel-search { font-size: 11px; padding: 6px 8px; }
 .toolbar--rail .spacer { display: none; }
-.toolbar--rail .hint { font-size: 9px; line-height: 1.3; }
+.toolbar--rail .hint { font-size: 10px; line-height: 1.3; }
 
 /* The channel panel's settings page is two columns of compact rows.
    .dev-grid is a CSS multi-column sized at 230px, which is right on the
@@ -2541,7 +2499,7 @@ body[data-embed="1"] main { padding: 8px; }
 }
 .chan-panel .dev-grid > .dev-field--wide { grid-column: 1 / -1; }
 .chan-panel .dev-field {
-  font-size: 10px; padding: 2px 0; gap: 6px; min-height: 24px;
+  font-size: 11px; padding: 2px 0; gap: 6px; min-height: 24px;
   align-items: center;
 }
 .chan-panel .dev-field > span:first-child {
@@ -2564,11 +2522,10 @@ body[data-embed="1"] main { padding: 8px; }
 
 /* The block's enable, in its heading. */
 .dev-block > h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.blk-sw { font-size: 9px; padding: 1px 7px; line-height: 15px; }
+.blk-sw { font-size: 10px; padding: 1px 7px; line-height: 15px; }
 
 .eq-notype {
-  font-size: 9px; color: var(--text-faint); text-align: center;
-  letter-spacing: 0.08em; text-transform: uppercase;
+  font-size: 10px; color: var(--text-faint); text-align: center;
 }
 
 /* ---- name, colour and the rest of a channel's identity ----------------- */
@@ -2652,13 +2609,14 @@ body[data-embed="1"] main { padding: 8px; }
 }
 .rig-node[data-online="0"] { opacity: 0.55; }
 .rig-node--host { background: var(--panel-2); }
+.rig-node.rig-node--host header { margin: 0; }
 .rig-node header {
   display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
   margin-bottom: 10px;
 }
 .rig-node h3 {
-  margin: 0; font-size: 12px; letter-spacing: 0.09em; text-transform: uppercase;
-  color: var(--neon);
+  margin: 0; font-size: 14px;
+  color: var(--text);
 }
 
 .rig-shot {
@@ -2668,20 +2626,19 @@ body[data-embed="1"] main { padding: 8px; }
 }
 .rig-shot img { display: block; width: 100%; height: auto; }
 .rig-shot[data-empty="1"] {
-  padding: 18px 10px; font-size: 10px; letter-spacing: 0.06em;
-  color: var(--text-faint); text-transform: uppercase;
+  padding: 18px 10px; font-size: 11px;
+  color: var(--text-faint);
 }
 
 .rig-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
 .rig-pill {
   display: inline-flex; gap: 6px; align-items: baseline;
-  font-size: 10px; font-family: var(--ui);
+  font-size: 11px; font-family: var(--ui);
   padding: 3px 7px; border-radius: 3px;
   border: 1px solid var(--line); background: var(--sunken); color: var(--text);
 }
 .rig-pill b {
   font-weight: 400; color: var(--text-faint);
-  text-transform: uppercase; letter-spacing: 0.06em;
 }
 .rig-pill[data-tone="ok"] { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); color: var(--ok); }
 .rig-pill[data-tone="warn"] { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); color: var(--warn); }
@@ -2704,7 +2661,7 @@ body[data-embed="1"] main { padding: 8px; }
 
 /* A converter's channel table and routing list. */
 .report-scroll { overflow-x: auto; }
-.report-table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.report-table { border-collapse: collapse; min-width: min(100%, 560px); font-size: 12px; font-variant-numeric: tabular-nums; }
 .report-table th, .report-table td { padding: 4px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
 .report-table th { color: var(--text-dim); font-weight: 500; }
 .report-table tr:last-child td { border-bottom: 0; }
@@ -2714,11 +2671,10 @@ body[data-embed="1"] main { padding: 8px; }
 .report-routes span { color: var(--text-dim); }
 .report-routes b { font-weight: 500; }
 
-.rig-lamps { display: grid; grid-template-columns: 78px 1fr 24px; align-items: center; gap: 8px; }
+.rig-lamps { display: grid; grid-template-columns: 78px minmax(0, 620px) 24px; align-items: center; gap: 8px; }
 .rig-lamps-name,
 .rig-lamps-count {
-  font-size: 9px; font-family: var(--ui); color: var(--text-faint);
-  letter-spacing: 0.05em; text-transform: uppercase;
+  font-size: 10px; font-family: var(--ui); color: var(--text-faint);
 }
 .rig-lamps-count { text-align: right; color: var(--text-dim); }
 .rig-lamp-strip { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; }
@@ -2735,17 +2691,17 @@ body[data-embed="1"] main { padding: 8px; }
   gap: 10px; padding: 9px 0;
 }
 .rig-link-line { height: 1px; background: var(--line); }
-.rig-link[data-tone="live"] .rig-link-line { background: var(--neon-2); box-shadow: 0 0 6px var(--neon-2); }
+.rig-link[data-tone="live"] .rig-link-line { background: color-mix(in srgb, var(--ok) 45%, var(--line)); }
 .rig-link[data-tone="dead"] .rig-link-line { background: var(--bad); }
 .rig-link-label {
   display: inline-flex; gap: 8px; align-items: baseline;
-  font-size: 10px; font-family: var(--ui); color: var(--text-faint);
+  font-size: 11px; font-family: var(--ui); color: var(--text-faint);
 }
 .rig-link-label b {
-  font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase;
+  font-weight: 600;
   color: var(--text);
 }
-.rig-link[data-tone="live"] .rig-link-label b { color: var(--neon-2); }
+.rig-link[data-tone="live"] .rig-link-label b { color: var(--ok); }
 .rig-link[data-tone="dead"] .rig-link-label b { color: var(--bad); }
 
 /* ---- rear-panel port markers ------------------------------------------
@@ -2856,9 +2812,7 @@ body[data-embed="1"] main { padding: 8px; }
   transform: translateX(-50%);
   white-space: nowrap;
   font-family: var(--ui);
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 10px;
   color: var(--neon);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   border: 1px solid color-mix(in srgb, var(--neon) 35%, transparent);
@@ -3237,8 +3191,8 @@ body[data-embed="1"] main { padding: 8px; }
 .rig-panel--port header h4 { margin: 0; flex: 1 1 auto; }
 .rig-portsrc { margin-top: 8px; }
 .rig-portsrc h5 {
-  margin: 0 0 4px; font-size: 10px; letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--text-faint);
+  margin: 0 0 4px; font-size: 11px;
+  color: var(--text-faint);
 }
 .rig-portsrc ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
 .rig-portsrc li {
@@ -3262,6 +3216,7 @@ body[data-embed="1"] main { padding: 8px; }
 .view { scroll-margin-top: 50vh; }
 
 .surround-side { display: grid; gap: 12px; align-content: start; }
+#eq-enable .ctl { border: 0; }
 #eq-enable { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 320px)); gap: 0 28px; margin-bottom: 10px; }
 
 /* The second overview column. Placed here and not inline, so one column can
@@ -3298,7 +3253,9 @@ body[data-embed="1"] main { padding: 8px; }
 /* The buttons under the form span every column, which stops auto-fit from
    collapsing the empty fifth one. There are four groups. */
 @media (min-width: 1240px) {
-  .setup-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .setup-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  /* The longest group takes two columns, so the four end near each other. */
+  .setup-grid fieldset:nth-of-type(3) { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
 }
 
 /* The mirror is a list of 24,000 rows, so it takes the window. */
@@ -3328,3 +3285,15 @@ body[data-embed="1"] main { padding: 8px; }
 .adi-restore-preview { max-height: 46vh; overflow: auto; }
 .adi-restore-preview th { width: auto; }
 .adi-restore-levels { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+
+/* Labels come from parameter names and are written small; here they start with
+   a capital, like every other label. */
+:is(.ctl-label, .knob-cap, .rig-lamps-name, .eq-notype, .chan-panel-tabs button, .rail-grow--head span, .rig-pill b, .device-card .state, .link-state span:last-child)::first-letter {
+  text-transform: uppercase;
+}
+/* A switch that is off is not a live reading. */
+.ctl[data-kind="toggle"]:not(:has(.toggle.is-on)) .ctl-value { color: var(--text-faint); }
+:is(.code, .sync-row, .rig-shot, .dev-block, .eq-canvas-box, .band-card, .link-state) { border-radius: var(--radius); }
+#osc-log:empty::before { content: "Nothing sent yet"; color: var(--text-faint); }
+.rig-pair > .rig-panel { margin-top: 0; }
+.rail-body > .rail-grid + .rail-slot, .rail-body > .rail-grid + .rail-sw { margin-top: 3px; }
