@@ -10,7 +10,7 @@ import (
 // format. Each follows the MIDI chapter of that unit's own manual. They all
 // produce the same report, so the console and MCP draw any of them without
 // knowing the model. The ADI-6432 and ADI-8 QS have their own structs, because
-// the Rig page draws their front panels.
+// the Hardware page draws their front panels.
 //
 // Only the ADI-6432 and ADI-8 QS have been tested on hardware.
 
@@ -55,6 +55,13 @@ type MADIReport struct {
 	// ADNames and DANames name the metered channels where "In 1" is wrong.
 	ADNames []string `json:"ad_names,omitempty"`
 	DANames []string `json:"da_names,omitempty"`
+	// Panel is the front panel's lamps by id: "on", "off" or "flash". A lamp
+	// that is missing is one the unit does not report.
+	Panel map[string]string `json:"panel,omitempty"`
+	// Sockets is what the unit reports about its sockets, by id.
+	Sockets map[string]MADISocket `json:"sockets,omitempty"`
+	// Displays is what the front's two-digit gain displays read.
+	Displays []string `json:"displays,omitempty"`
 }
 
 func (r *MADIReport) fact(name, value string) { r.add(name, value, "") }
@@ -131,6 +138,7 @@ func decodeMADIReport(model int, params map[int]int) (*MADIReport, bool) {
 		}
 	}
 	r := d.decode(params)
+	r.panel(model, params)
 	return &r, true
 }
 

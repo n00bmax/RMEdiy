@@ -1,4 +1,4 @@
-/* Does the Rig page only claim what a device actually reported?
+/* Does the Hardware page only claim what a device actually reported?
  *
  * Two faults shipped that nothing here could see. Both were silent.
  *
@@ -28,6 +28,7 @@
  *   node tools/rig-check.mjs
  */
 
+import { readFileSync } from "node:fs";
 import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 
 const failures = sandboxFailures;
@@ -36,8 +37,10 @@ const fail = (msg) => failures.push(msg);
 const EXPORTS = ["state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
-  "madiFacts", "madiReportHTML", "rigDeviceCard"];
+  "madiFacts", "madiReportHTML", "rigDeviceCard", "useRigPanels", "RIG_PANELS",
+  "RIG_SCREENS", "RIG_PHOTOS", "rigLedsFor", "interfaceLamp", "drawLEDWindow"];
 const { app } = makeSandbox(EXPORTS);
+app.useRigPanels(JSON.parse(readFileSync(new URL("../web_static/img/panels.json", import.meta.url), "utf8")));
 
 /* A socket that carries no signal path. Whatever a device reports, none
  * of these is ever the subject of it: a reading drawn on one is a
@@ -75,13 +78,31 @@ app.state.status = { adi: { status_loaded: true } };
  * testing the thing it was written for. That is not hypothetical: the
  * ADI-8 QS's input-selector check passed here while returning the wrong
  * answer, because the lookup found no state to read. */
+/* The other converters, each with one synced input and one flashing lamp. The
+ * decoders themselves are tested in Go, against the same picture table. */
+const REPORTS = { adi642: ["ADI-642", 0x62], adi648: ["ADI-648", 0x64], dmc842: ["DMC-842", 0x42],
+  micstasy: ["Micstasy", 0x68], octamicxtc: ["OctaMic XTC", 0x69], m32ad: ["M-32 AD", 0x32],
+  m32da: ["M-32 DA", 0x32], m16ad: ["M-16 AD", 0x32], m16da: ["M-16 DA", 0x32] };
+Object.entries(REPORTS).forEach(([slug, [model, id]], i) => {
+  const lamp = app.RIG_PANELS[slug].lamps.at[0][0];
+  MADI[slug] = { model, model_id: id, device_id: i, port_name: "UFX+ Midi Port 4", report: {
+    panel: { [lamp]: "flash" }, displays: ["76.5", "", "-8.5"],
+    sockets: { "word-in": { state: "live", why: "locked and synced" }, "in-2": { state: "idle", why: "no lock" } } } };
+});
+const INTERFACES = { ufx2: "Fireface UFX II", ff802: "Fireface 802", ucx: "Fireface UCX", madifacext: "MADIface XT" };
+app.state.meters = { "in/0": -12, "madi/104/3/ad/0": -12, "madi/104/3/ad/1": -12 };
 app.state.madi = {
   devices: [
+    ...Object.keys(REPORTS).map((slug) => MADI[slug]),
     { model_id: 99, device_id: 0, ...MADI.adi6432 },
     { model_id: 65, device_id: 4, ...MADI.adi8qs },
   ],
 };
 app.state.devices = [
+  ...Object.keys(REPORTS).map((slug) => ({ id: `madi-${MADI[slug].model_id}-${MADI[slug].device_id}`,
+    kind: "madi", model: MADI[slug].model, name: MADI[slug].model })),
+  ...Object.values(INTERFACES).map((model) => ({ id: model, kind: "totalmix", model, name: model })),
+  { id: "dac", kind: "adi2", model: "ADI-2 DAC", name: "ADI-2 DAC" },
   { id: "madi-99-0", kind: "madi", model: "ADI-6432", name: "ADI-6432" },
   { id: "madi-65-4", kind: "madi", model: "ADI-8 QS", name: "ADI-8 QS" },
   { id: "adi2", kind: "adi2", model: "ADI-2 Pro", name: "ADI-2 Pro" },
@@ -166,6 +187,42 @@ for (const slug of Object.keys(app.RIG_PORTS)) {
       fail(`rigPanel threw rendering ${slug} ${face}: ${error.message}`);
     }
   }
+}
+
+// Every picture has its sockets placed, every lamp table draws, and a lamp
+// nothing reports is dark and says so.
+for (const { slug } of app.RIG_PHOTOS) {
+  const panel = app.RIG_PANELS[slug];
+  if (!panel?.ports?.length) { fail(`${slug} has a picture and no sockets`); continue; }
+  if (!panel.ports.some((p) => p.face === "front") && /^(ufx|adi2|ucx|ff802|micstasy)/.test(slug)) fail(`${slug} has no front sockets`);
+  const ids = new Set();
+  for (const p of panel.ports) {
+    if (!p.label || !(p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1) || !(p.r > 0 || (p.w > 0 && p.h > 0))) fail(`${slug}/${p.id} is badly placed`);
+    if (ids.has(p.id)) fail(`${slug}/${p.id} is placed twice`);
+    ids.add(p.id);
+  }
+  for (const s of panel.screens || []) if (!app.RIG_SCREENS[s.draw]) fail(`${slug} has a display nothing draws: ${s.draw}`);
+  for (const l of app.rigLedsFor(slug, MADI[slug])) {
+    if (panel.lamps && /not reported/.test(l.why) && l.lit) fail(`${slug} lamp ${l.id} is lit and not reported`);
+    if (panel.lamps && (!l.why || !(l.x > 0 && l.x < 1 && l.y > 0 && l.y < 1))) fail(`${slug} lamp ${l.id} is badly placed`);
+  }
+}
+if (!app.rigLedsFor("dmc842", MADI.dmc842)[0].flash) fail("a flashing lamp does not flash");
+if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp ignores the level");
+{ // Micstasy: input 1 is metered, input 2 is reported idle, so only one opens.
+  const known = (id) => app.rigSocketKnown("micstasy", id);
+  if (!known("in-1") || known("in-2")) fail("a converter socket's meter does not follow what the unit reports");
+}
+{ // ADAT moves with the sample rate, so it is mapped only at the full count.
+  const outs = (n) => Array.from({ length: n }, (_, index) => ({ key: `out/${index}`, bus: "out", index, name: `O${index}` }));
+  const keep = [app.state.channels, app.state.channelsByKey];
+  for (const [n, want] of [[30, 8], [22, 0]]) {
+    app.state.channels = outs(n);
+    app.state.channelsByKey = new Map(app.state.channels.map((c) => [c.key, c]));
+    const got = app.rigSocketChannels("ff802", "adat1-out").length;
+    if (got !== want) fail(`Fireface 802 ADAT 1 out has ${got} channels with ${n} outputs, want ${want}`);
+  }
+  [app.state.channels, app.state.channelsByKey] = keep;
 }
 
 // 5. The converter's meters are the reason its analogue sockets are

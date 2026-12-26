@@ -790,7 +790,7 @@ madi:
   ports: ["UM-ONE"]   # part of the port's name is enough
 ```
 
-Restart RMEdiy, then press Rescan MADI on the Rig page. The unit's own remote
+Restart RMEdiy, then press Rescan MADI on the Hardware page. The unit's own remote
 setting has to be on MIDI, or on the MADI or option card when it is reached that
 way.
 
@@ -949,7 +949,7 @@ holds the clock.
 
 Nothing needs configuring. The ADI-8 QS is model `0x41`, and the startup pass
 asks every known model, so once the unit is on the MADI line with its remote set
-to OPTN it turns up on the Rig tab by itself, with its settings, lock lamps and
+to OPTN it turns up on the Hardware page by itself, with its settings, lock lamps and
 meters.
 
 ## A worked example

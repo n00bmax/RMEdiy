@@ -1,0 +1,121 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+type panelFile struct {
+	Devices map[string]struct {
+		Ports []struct{ ID string }
+		Lamps struct{ At [][]any }
+	}
+}
+
+func panelIDs(t *testing.T, slug string) (ports, lamps map[string]bool) {
+	t.Helper()
+	data, err := webAssets.ReadFile("web_static/img/panels.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f panelFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatal(err)
+	}
+	ports, lamps = map[string]bool{}, map[string]bool{}
+	for _, p := range f.Devices[slug].Ports {
+		ports[p.ID] = true
+	}
+	for _, l := range f.Devices[slug].Lamps.At {
+		lamps[l[0].(string)] = true
+	}
+	return ports, lamps
+}
+
+// Every lamp and socket a decoder names has a place on the picture, and every
+// lamp on a picture is either decoded or listed here as not in the dump.
+func TestPanelsMatchThePictures(t *testing.T) {
+	big, da := map[int]int{3: 2}, map[int]int{3: 1}
+	for _, c := range []struct {
+		slug    string
+		model   int
+		set     map[int]int
+		missing string
+	}{
+		{"m16ad", modelMSeries, nil, "midi-din midi-madi"},
+		{"m32ad", modelMSeries, big, "midi-din midi-madi"},
+		{"m16da", modelMSeries, da, "midi-din midi-madi"},
+		{"m32da", modelMSeries, map[int]int{3: 3}, "midi-din midi-madi"},
+		{"micstasy", modelMicstasy, nil, "remote-midi remote-optn"},
+		{"dmc842", modelDMC842, nil, "remote-midi remote-optn par-"},
+		{"adi642", modelADI642, nil, "adc"},
+		{"adi648", modelADI648, map[int]int{0x20: 4}, "midi-din midi-madi matrix-in- matrix-out-"},
+		{"octamicxtc", modelOctaMic, nil, "midi- sig-"},
+	} {
+		d, _ := reportOf(t, madiDump(c.model, 0, c.set, 87))
+		ports, lamps := panelIDs(t, c.slug)
+		for id := range d.Report.Panel {
+			if !lamps[id] {
+				t.Errorf("%s: lamp %q is decoded and not on the picture", c.slug, id)
+			}
+		}
+		for id := range d.Report.Sockets {
+			if !ports[id] {
+				t.Errorf("%s: socket %q is reported and not on the picture", c.slug, id)
+			}
+		}
+	next:
+		for id := range lamps {
+			if _, ok := d.Report.Panel[id]; ok {
+				continue
+			}
+			for _, m := range strings.Fields(c.missing) {
+				if id == m || strings.HasSuffix(m, "-") && strings.HasPrefix(id, m) {
+					continue next
+				}
+			}
+			t.Errorf("%s: lamp %q is on the picture and never decoded", c.slug, id)
+		}
+	}
+}
+
+func expectPanel(t *testing.T, r *MADIReport, want map[string]string) {
+	t.Helper()
+	for id, v := range want {
+		if r.Panel[id] != v {
+			t.Errorf("lamp %s is %q, want %q", id, r.Panel[id], v)
+		}
+	}
+}
+
+func TestPanelLampsFollowTheManuals(t *testing.T) {
+	// M-32 DA: +24 dBu, optical chosen and redundancy on coax, locked and not
+	// synced, word clock chosen with none there, quad speed, MADI remote.
+	d, _ := reportOf(t, madiDump(modelMSeries, 0, map[int]int{0: 0b1001000, 1: 0b0100010, 2: 0b1000100, 3: 0b1100011, 6: 2}, 40))
+	expectPanel(t, d.Report, map[string]string{"level-24": "on", "level-19": "on", "level-13": "off", "block-33": "on",
+		"in-opt": "flash", "in-bnc": "on", "madi-sync": "flash", "clock-wck": "flash", "clock-madi": "off", "speed-qs": "on",
+		"hold-ar": "on", "remote-madi": "on", "adat-sync-1": "off"})
+	if s := d.Report.Sockets["madi-bnc-in"]; s.State != "live" || s.Why != "locked, NOT synced" {
+		t.Errorf("coaxial input: %+v", s)
+	}
+	if s := d.Report.Sockets["midi-in"]; s.State != "idle" {
+		t.Errorf("DIN sockets with MADI remote: %+v", s)
+	}
+
+	d, _ = reportOf(t, madiDump(modelMicstasy, 0, map[int]int{0: 85, 1: 1, 2: 0b1010001, 24: 0b0010000}, 26))
+	expectPanel(t, d.Report, map[string]string{"48v-1": "on", "ms-1": "on", "ms-2": "on", "ms-3": "off", "inst-1": "on",
+		"clock-aes": "flash", "clock-441": "off"})
+	if d.Report.Displays[0] != "76.5" || d.Report.Displays[1] != "-9.0" {
+		t.Errorf("gain displays %q", d.Report.Displays[:2])
+	}
+	if d.Report.Sockets["in-1"].State != "idle" || d.Report.Sockets["in-2"].State != "live" {
+		t.Error("the front input is chosen on mic 1 and the rear one on mic 2")
+	}
+
+	d, _ = reportOf(t, madiDump(modelDMC842, 0, map[int]int{0: 6, 1: 2, 18: 0b0000001}, 23))
+	expectPanel(t, d.Report, map[string]string{"stereo-1": "on", "stereo-2": "on", "stereo-3": "off", "sync-1": "flash", "sync-2": "off"})
+	if d.Report.Displays[0] != "06" || d.Report.Displays[1] != "" {
+		t.Errorf("gain displays %q", d.Report.Displays[:2])
+	}
+}

@@ -1,4 +1,4 @@
-// Draw the port table that app.js actually ships, over the photograph
+// Draw the sockets of panels.json, over the photograph
 // it describes, at whatever zoom is asked for.
 //
 // The page renders these markers at about 800px wide, where a socket is
@@ -20,27 +20,12 @@ const W = Number(process.env.PORTFIND_WIDTH ?? 2400);
 // anyone's machine baked into it.
 const VFDIR = dirname(OUT);
 
-// Pull the device's entry out of RIG_PORTS by bracket matching, so the
-// table stays the single source and this never drifts from it.
-const src = readFileSync("web_static/app.js", "utf8");
-const key = SLUG.replace(/-(front|back)$/, "");
-const face = SLUG.endsWith("-front") ? "front" : "back";
-const at = src.indexOf(`  ${key}: [`, src.indexOf("const RIG_PORTS"));
-if (at < 0) throw new Error(`no RIG_PORTS entry for ${key}`);
-let depth = 0, end = at;
-for (let i = src.indexOf("[", at); i < src.length; i++) {
-  if (src[i] === "[") depth++;
-  else if (src[i] === "]") { depth--; if (!depth) { end = i; break; } }
-}
-const body = src.slice(at, end);
-
-const ports = [...body.matchAll(/\{[^{}]*\}/g)].map((m) => {
-  const o = {};
-  for (const f of m[0].matchAll(/(\w+):\s*(?:"((?:[^"\\]|\\.)*)"|([-\d.]+))/g)) {
-    o[f[1]] = f[2] !== undefined ? f[2] : Number(f[3]);
-  }
-  return o;
-}).filter((p) => (p.face || "back") === face);
+const file = JSON.parse(readFileSync("web_static/img/panels.json", "utf8"));
+const [, key, face] = /^(.*)-(front|back)$/.exec(SLUG);
+if (!file.devices[key]) throw new Error(`no entry for ${key} in panels.json`);
+const ports = file.devices[key].ports
+  .filter((p) => (p.face || "back") === face)
+  .map((p) => ({ ...p, clip: file.clips[p.clip] || p.clip }));
 
 const marks = ports.map((p, i) => {
   const w = p.w ?? p.r, h = p.h;

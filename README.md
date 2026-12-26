@@ -1,6 +1,6 @@
 # RMEdiy
 
-Remote control and metering for an RME rig: ADI-2 series DACs, any interface
+Remote control and metering for RME hardware: ADI-2 series DACs, any interface
 TotalMix FX drives, and RME's converters and preamps on MADI or MIDI. One server, one web console, one Home Assistant integration.
 
 The ADI-2 side speaks MIDI SysEx, using RME's own [MIDI table](./static/MIDITable_ADI-2_261030.ods).
@@ -26,9 +26,9 @@ The device rail across the top is every piece of hardware RMEdiy has found: an
 ADI-2 Pro over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432
 reached over MIDI embedded in the MADI stream.
 
-![The Rig page](./docs/img/console-rig.png)
+![The Hardware page](./docs/img/console-hardware.png)
 
-**The Rig page** draws every unit front and back from its own photograph, with
+**The Hardware page** draws every unit front and back from its own photograph, with
 the front-panel lamps and the display driven by what the device reports rather
 than by whatever RME's press shot had lit. Show connections marks the sockets
 RMEdiy has a reading for; click one to see what comes out of it.
@@ -182,7 +182,7 @@ only shows up when you need it.
   gain reduction, and they are drawn that way, as the front panel's ladder
   with its limiter lamps, with the band printed as a range ("-12 to -6 dBFS")
   rather than turned into a number the unit never sent.
-- **A Rig page built from the hardware's photographs.** Front and rear panels
+- **A Hardware page built from the hardware's photographs.** Front and rear panels
   for every unit, with real lamp states, the real display, and the sockets
   RMEdiy can read marked and clickable.
 - **Dashboards you can embed.** Any number of named layouts, dragged about on
@@ -377,7 +377,7 @@ through banks and only meters the visible one.
   entity states.
 - **Device** — the device rail, discovery and per-device state: control room,
   monitoring assignments, groups, reverb and echo, and snapshots.
-- **Rig** — every unit front and back, with real lamp and display state, the
+- **Hardware** — every unit front and back, with real lamp and display state, the
   sockets RMEdiy has readings for, and server throughput.
 - **Setup** — edit `config.yaml`, pick MIDI ports by name, re-run detection.
 

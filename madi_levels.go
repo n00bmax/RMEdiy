@@ -274,7 +274,7 @@ func madiHoldPortsForScan() func() {
  * opened once - so a goroutine each would have had the second one fail
  * to open, silently, for the whole life of the process. The poller
  * serves every device it was given: a status request to all of them so
- * the Rig page's readings are live, and a level request to the ones
+ * the Hardware page's readings are live, and a level request to the ones
  * whose model is documented to answer 11h.
  */
 func pollMADIPort(devs []MADIDevice, every time.Duration, stop <-chan struct{}) {

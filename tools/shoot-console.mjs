@@ -64,11 +64,11 @@ const SHOTS = [
     })()`,
   },
   { file: "console-surround.png", view: "surround", opts: {}, w: 1600, h: 900 },
-  /* With Show connections off the Rig page is four product photographs,
+  /* With Show connections off the Hardware page is four product photographs,
      which is the one state of it that shows nothing RMEdiy knows - the
      panels then display whatever RME's press shot had lit. The toggle is
      what the page is for, so the screenshot takes it on. */
-  { file: "console-rig.png", view: "rig", opts: {}, w: 1600, h: 1800,
+  { file: "console-hardware.png", view: "hardware", opts: {}, w: 1600, h: 1800,
     action: `(() => {
       const t = document.querySelector("#rig-conns");
       if (!t) return "no connections toggle";

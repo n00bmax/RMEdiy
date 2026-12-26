@@ -1,4 +1,4 @@
-"""Attach each non-round socket's traced outline to its entry in RIG_PORTS.
+"""Attach each non-round socket's traced outline to its entry in panels.json.
 
 A D-sub is not a trapezoid. Its shell has a flange that steps out at the
 top and bottom, its corners are rounded, and its rake is about a third
@@ -10,6 +10,7 @@ trace into the table so the mark is the connector's real outline.
   python3 -I tools/portfind/attach.py adi8qs .tmp/qs-120.txt .tmp/qs-dark.txt
 """
 import io
+import json
 import re
 import sys
 
@@ -26,36 +27,15 @@ for path in DETS:
                              w=float(m.group(3)), h=float(m.group(4)),
                              poly=m.group(7)))
 
-p = "web_static/app.js"
-s = io.open(p, encoding="utf-8").read()
-at = s.index("  %s: [" % KEY, s.index("const RIG_PORTS"))
-depth, end = 0, at
-i = s.index("[", at)
-while i < len(s):
-    if s[i] == "[":
-        depth += 1
-    elif s[i] == "]":
-        depth -= 1
-        if depth == 0:
-            end = i
-            break
-    i += 1
-body = s[at:end]
+P = "web_static/img/panels.json"
+f = json.load(io.open(P, encoding="utf-8"))
+ports = f["devices"][KEY]["ports"]
 
-out = body
 hits = 0
-for m in re.finditer(r"\{[^{}]*\}", body):
-    ent = m.group(0)
-    if '"clip"' in ent or "clip:" in ent:
+for ent in ports:
+    if "clip" in ent or "w" not in ent:     # round sockets need no outline
         continue
-    fw = re.search(r"\bw:\s*([-\d.]+)", ent)
-    if not fw:                      # round sockets keep border-radius
-        continue
-    fx = float(re.search(r"\bx:\s*([-\d.]+)", ent).group(1))
-    fy = float(re.search(r"\by:\s*([-\d.]+)", ent).group(1))
-    fh = re.search(r"\bh:\s*([-\d.]+)", ent)
-    pw = float(fw.group(1))
-    ph = float(fh.group(1)) if fh else None
+    fx, fy, pw, ph = ent["x"], ent["y"], ent["w"], ent.get("h")
 
     def ratio(a, b):
         return max(a, b) / max(min(a, b), 1e-6)
@@ -89,7 +69,7 @@ for m in re.finditer(r"\{[^{}]*\}", body):
         for i, r in enumerate(rows))
     best = next((r for d, _, r in scored if d <= 1.0 and usable(r)), None)
     if best is None:
-        print("  no trace for", ent[:46])
+        print("  no trace for", ent["id"])
         continue
 
     # The outline is expressed in percentages of the detection's own
@@ -98,12 +78,8 @@ for m in re.finditer(r"\{[^{}]*\}", body):
     # wrong frame, which draws the connector's silhouette slightly the
     # wrong size and slightly off its connector - subtler, and harder
     # to spot, than having no trace at all.
-    fixed = ent
-    for k, v in (("x", best["cx"]), ("y", best["cy"]),
-                 ("w", best["w"]), ("h", best["h"])):
-        if re.search(r"\b%s:\s*[-\d.]+" % k, fixed):
-            fixed = re.sub(r"\b%s:\s*[-\d.]+" % k, "%s: %.4f" % (k, v), fixed, 1)
-    out = out.replace(ent, fixed[:-2] + ', clip: "%s" }' % best["poly"], 1)
+    ent.update(x=round(best["cx"], 4), y=round(best["cy"], 4),
+               w=round(best["w"], 4), h=round(best["h"], 4), clip=best["poly"])
     hits += 1
 
 # A shell that never separates from the panel still has a known shape.
@@ -116,19 +92,30 @@ for m in re.finditer(r"\{[^{}]*\}", body):
 # different width. So an untraced D-sub borrows the outline of a traced
 # one on the same panel. That is still a measured shape, just measured
 # from its sibling, and it is marked as such below.
-traced = re.findall(r'shape: "dsub"[^{}]*clip: "(polygon\([^"]*\))"', out)
-if traced:
-    def lend(m):
-        e = m.group(0)
-        if 'shape: "dsub"' not in e or "clip:" in e:
-            return e
-        return e[:-2] + ', clip: "%s" }' % traced[0]
-    before = out
-    out = re.sub(r"\{[^{}]*\}", lend, out)
-    n = len(re.findall(r'clip:', out)) - len(re.findall(r'clip:', before))
-    if n:
-        print("  lent a sibling D-sub outline to %d socket(s)" % n)
+traced = [p["clip"] for p in ports if p.get("shape") == "dsub" and "clip" in p]
+for ent in ports:
+    if traced and ent.get("shape") == "dsub" and "clip" not in ent:
+        ent["clip"] = traced[0]
+        print("  lent a sibling D-sub outline to", ent["id"])
 
-s = s[:at] + out + s[end:]
-io.open(p, "w", encoding="utf-8", newline="\n").write(s)
-print("attached %d traced outlines to RIG_PORTS.%s" % (hits, KEY))
+
+def rows_of(items):
+    body = ",\n".join("     " + json.dumps(v, separators=(",", ":"), ensure_ascii=False) for v in items)
+    return "[\n" + body + "\n   ]"
+
+
+# One entry a line, so a change to one socket is a change to one line.
+out = []
+for slug, d in f["devices"].items():
+    parts = ['   "ports": ' + rows_of(d["ports"])]
+    if "lamps" in d:
+        l = d["lamps"]
+        parts.append('   "lamps": {"size": %s, "off": %s, "at": %s}' % (
+            l["size"], json.dumps(l["off"], separators=(",", ":")), rows_of(l["at"])))
+    if "screens" in d:
+        parts.append('   "screens": ' + rows_of(d["screens"]))
+    out.append("  %s: {\n%s\n  }" % (json.dumps(slug), ",\n".join(parts)))
+clips = ",\n".join("  %s: %s" % (json.dumps(k), json.dumps(v)) for k, v in f["clips"].items())
+io.open(P, "w", encoding="utf-8", newline="\n").write(
+    '{\n "clips": {\n%s\n },\n "devices": {\n%s\n }\n}\n' % (clips, ",\n".join(out)))
+print("attached %d traced outlines to %s" % (hits, KEY))

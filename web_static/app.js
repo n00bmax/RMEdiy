@@ -10269,7 +10269,7 @@ function frame(now) {
     return;
   }
 
-  if (state.view === "rig") {
+  if (state.view === "hardware") {
     // The screens are the only moving part of this page, and they move at
     // the meter rate rather than the frame rate.
     if (now - lastPaintAt >= meterFrameMs()) {
@@ -10355,8 +10355,7 @@ const RIG_PHOTOS = [
   { test: /ufx\+/, slug: "ufx", of: "Fireface UFX+" },
   { test: /adi-?8\s*qs/, slug: "adi8qs", of: "ADI-8 QS" },
   { test: /adi-?2 pro(?! se)/, slug: "adi2", of: "ADI-2 Pro FS Black Edition" },
-  // From RME's press archive. `still` marks a picture with no traced lamps or
-  // sockets, so what is lit in it is not a reading.
+  // From RME's press archive.
   ...[
     [/adi-?2 dac/, "adi2dac", "ADI-2 DAC"],
     [/adi-?642/, "adi642", "ADI-642"], [/adi-?648/, "adi648", "ADI-648"],
@@ -10364,9 +10363,10 @@ const RIG_PHOTOS = [
     [/octamic xtc/, "octamicxtc", "OctaMic XTC"],
     [/m-?32 ad(?! pro)/, "m32ad", "M-32 AD"], [/m-?32 da(?! pro)/, "m32da", "M-32 DA"],
     [/m-?16 ad/, "m16ad", "M-16 AD"], [/m-?16 da/, "m16da", "M-16 DA"],
-    [/fireface 802(?! ?fs)/, "ff802", "Fireface 802"], [/fireface ucx(?! ?(ii|2))/, "ucx", "Fireface UCX"],
+    [/fireface 802(?! ?fs)/, "ff802", "Fireface 802"], [/ufx ?(ii|2)(?!i)/, "ufx2", "Fireface UFX II"],
+    [/fireface ucx(?! ?(ii|2))/, "ucx", "Fireface UCX"],
     [/madiface xt(?! ?(ii|2))/, "madifacext", "MADIface XT"],
-  ].map(([test, slug, of]) => ({ test, slug, of, ext: "webp", still: true })),
+  ].map(([test, slug, of]) => ({ test, slug, of, ext: "webp" })),
 ];
 
 /* Where the sockets are on each rear photograph, as fractions of the image,
@@ -10402,14 +10402,49 @@ const RIG_PHOTOS = [
  * The ranges below are those boundaries. They are per socket, not per
  * model: a unit whose names say something different gets no mapping and
  * its sockets stay unlabelled, rather than being given this one's. */
+/* Eight rear lines, four mic inputs and two phones pairs: the analog side of
+ * the UFX family and the 802. */
+const RIG_ANALOG_12 = {
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => [
+    [`in-${n}`, ["in", n - 1, 1]], [`out-${n}`, ["out", n - 1, 1]]])),
+  ...Object.fromEntries([9, 10, 11, 12].map((n) => [`in-${n}`, ["in", n - 1, 1]])),
+  phones1: ["out", 8, 2], phones2: ["out", 10, 2],
+};
+
+/* `total` is the channel count these digital sockets hold for. ADAT carries
+ * fewer channels at double speed and everything after it moves, so with any
+ * other count the digital sockets are left alone. From each manual's chapter
+ * on channels. */
+const RIG_DIGITAL_30 = {
+  total: 30,
+  "aes-out": ["out", 12, 2], "aes-in": ["in", 12, 2],
+  "adat1-out": ["out", 14, 8], "adat1-in": ["in", 14, 8],
+  "adat2-out": ["out", 22, 8], "adat2-in": ["in", 22, 8],
+};
+const RIG_DIGITAL = {
+  ff802: RIG_DIGITAL_30,
+  ufx2: RIG_DIGITAL_30,
+  ucx: {
+    total: 18, "spdif-in": ["in", 8, 2], "spdif-out": ["out", 8, 2],
+    "adat1-in": ["in", 10, 8], "adat1-out": ["out", 10, 8],
+  },
+};
+
 const RIG_SOCKET_CHANNELS = {
+  ff802: RIG_ANALOG_12,
+  ufx2: RIG_ANALOG_12,
+  ucx: {
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`in-${n}`, ["in", n - 1, 1]])),
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`out-${n}`, ["out", n - 1, 1]])),
+    phones1: ["out", 6, 2],
+  },
+  // Its manual does not say where AES and MADI start in the list.
+  madifacext: {
+    "in-1": ["in", 0, 1], "in-2": ["in", 1, 1],
+    "out-1": ["out", 0, 1], "out-2": ["out", 1, 1], phones1: ["out", 2, 2],
+  },
   ufx: {
-    "out-1": ["out", 0, 1], "out-2": ["out", 1, 1], "out-3": ["out", 2, 1],
-    "out-4": ["out", 3, 1], "out-5": ["out", 4, 1], "out-6": ["out", 5, 1],
-    "out-7": ["out", 6, 1], "out-8": ["out", 7, 1],
-    "in-1": ["in", 0, 1], "in-2": ["in", 1, 1], "in-3": ["in", 2, 1],
-    "in-4": ["in", 3, 1], "in-5": ["in", 4, 1], "in-6": ["in", 5, 1],
-    "in-7": ["in", 6, 1], "in-8": ["in", 7, 1],
+    ...RIG_ANALOG_12,
     "aes-out": ["out", 12, 2], "aes-in": ["in", 12, 2],
     "adat1-out": ["out", 14, 8], "adat2-out": ["out", 22, 8],
     "adat1-in": ["in", 14, 8], "adat2-in": ["in", 22, 8],
@@ -10526,7 +10561,12 @@ function adi8qsLiveSocket(portID) {
  * has not mentioned - a MADI range is declared 64 wide and the desk may
  * report fewer. */
 function rigSocketChannels(slug, portID) {
-  const spec = RIG_SOCKET_CHANNELS[slug]?.[portID];
+  let spec = RIG_SOCKET_CHANNELS[slug]?.[portID];
+  const digital = RIG_DIGITAL[slug]?.[portID];
+  if (!spec && digital) {
+    const count = (state.channels || []).filter((c) => c.bus === "out").length;
+    if (count === RIG_DIGITAL[slug].total) spec = digital;
+  }
   if (!spec) return [];
   // One block, or several: an AES breakout carries a send block and a
   // return block on the same connector.
@@ -10541,157 +10581,20 @@ function rigSocketChannels(slug, portID) {
   return out;
 }
 
-const RIG_PORTS = {
-  /* The ADI-2 Pro's rear, measured off the photograph at 2x.
-   *
-   * Eleven sockets in four printed blocks: POWER, USB 2.0, DIGITAL I/O
-   * and the two analogue blocks. The optical pair is the trap - the panel
-   * labels them "Out" and "In" above the sockets and "SPDIF" and "AES-3"
-   * below, and the lower labels belong to the D-sub between them, not to
-   * the optical pair. They are SPDIF optical in and out; the AES-3 is the
-   * nine-pin. Labelling the optical sockets AES-3 would send somebody
-   * looking for a breakout cable that does not go there. */
-  adi2: [
-    { id: "power", label: "POWER 12\u201315 V DC", x: 0.0683, y: 0.6349, r: 0.0411 },
-    { id: "usb", label: "USB 2.0", x: 0.1456, y: 0.6349, w: 0.0467, h: 0.1628, clip: "polygon(17.1% 0.0%, 12.2% 2.9%, 7.3% 8.8%, 4.9% 14.7%, 4.9% 20.6%, 0.0% 23.5%, 9.8% 29.4%, 9.8% 35.3%, 9.8% 41.2%, 9.8% 44.1%, 9.8% 50.0%, 9.8% 55.9%, 9.8% 61.8%, 9.8% 64.7%, 9.8% 70.6%, 9.8% 76.5%, 9.8% 82.4%, 4.9% 85.3%, 4.9% 91.2%, 4.9% 97.1%, 97.6% 97.1%, 97.6% 91.2%, 97.6% 85.3%, 92.7% 82.4%, 92.7% 76.5%, 92.7% 70.6%, 92.7% 64.7%, 92.7% 61.8%, 92.7% 55.9%, 92.7% 50.0%, 92.7% 44.1%, 92.7% 41.2%, 92.7% 35.3%, 92.7% 29.4%, 100.0% 23.5%, 97.6% 20.6%, 95.1% 14.7%, 92.7% 8.8%, 87.8% 2.9%, 82.9% 0.0%)" },
-    { id: "spdif-out", label: "SPDIF optical OUT", x: 0.2383, y: 0.2977, w: 0.0433, h: 0.1674, clip: "polygon(0.0% 0.0%, 0.0% 2.9%, 0.0% 8.6%, 0.0% 14.3%, 0.0% 20.0%, 0.0% 25.7%, 0.0% 28.6%, 0.0% 34.3%, 0.0% 40.0%, 0.0% 45.7%, 0.0% 51.4%, 0.0% 54.3%, 0.0% 60.0%, 0.0% 65.7%, 0.0% 71.4%, 0.0% 77.1%, 0.0% 80.0%, 0.0% 85.7%, 0.0% 91.4%, 0.0% 97.1%, 100.0% 97.1%, 100.0% 91.4%, 100.0% 85.7%, 100.0% 80.0%, 100.0% 77.1%, 100.0% 71.4%, 97.4% 65.7%, 94.7% 60.0%, 100.0% 54.3%, 100.0% 51.4%, 100.0% 45.7%, 100.0% 40.0%, 100.0% 34.3%, 100.0% 28.6%, 100.0% 25.7%, 100.0% 20.0%, 100.0% 14.3%, 100.0% 8.6%, 100.0% 2.9%, 100.0% 0.0%)" },
-    { id: "spdif-in", label: "SPDIF optical IN", x: 0.3206, y: 0.2977, w: 0.0433, h: 0.1674, clip: "polygon(0.0% 0.0%, 0.0% 2.9%, 0.0% 8.6%, 0.0% 14.3%, 0.0% 20.0%, 0.0% 25.7%, 0.0% 28.6%, 0.0% 34.3%, 0.0% 40.0%, 0.0% 45.7%, 0.0% 51.4%, 0.0% 54.3%, 5.3% 60.0%, 7.9% 65.7%, 7.9% 71.4%, 0.0% 77.1%, 0.0% 80.0%, 0.0% 85.7%, 0.0% 91.4%, 0.0% 97.1%, 100.0% 97.1%, 100.0% 91.4%, 100.0% 85.7%, 100.0% 80.0%, 100.0% 77.1%, 92.1% 71.4%, 92.1% 65.7%, 94.7% 60.0%, 100.0% 54.3%, 100.0% 51.4%, 100.0% 45.7%, 100.0% 40.0%, 100.0% 34.3%, 100.0% 28.6%, 100.0% 25.7%, 100.0% 20.0%, 100.0% 14.3%, 100.0% 8.6%, 100.0% 2.9%, 100.0% 0.0%)" },
-    { id: "aes3", label: "AES-3 (9-pin D-sub)", shape: "dsub", x: 0.2794, y: 0.6233, w: 0.0878, h: 0.1953, clip: "polygon(7.7% 2.4%, 5.1% 7.3%, 2.6% 12.2%, 1.3% 17.1%, 0.0% 22.0%, 0.0% 26.8%, 0.0% 31.7%, 0.0% 36.6%, 0.0% 41.5%, 0.0% 46.3%, 1.3% 53.7%, 1.3% 58.5%, 1.3% 63.4%, 2.6% 68.3%, 2.6% 73.2%, 3.8% 78.0%, 5.1% 82.9%, 6.4% 87.8%, 9.0% 92.7%, 14.1% 97.6%, 85.9% 97.6%, 91.0% 92.7%, 93.6% 87.8%, 94.9% 82.9%, 96.2% 78.0%, 97.4% 73.2%, 97.4% 68.3%, 98.7% 63.4%, 98.7% 58.5%, 98.7% 53.7%, 100.0% 46.3%, 100.0% 41.5%, 100.0% 36.6%, 100.0% 31.7%, 100.0% 26.8%, 100.0% 22.0%, 98.7% 17.1%, 97.4% 12.2%, 94.9% 7.3%, 92.3% 2.4%)" },
-    { id: "out-xlr-r", label: "Analogue OUT Right (XLR)", x: 0.4444, y: 0.5000, r: 0.0956 },
-    { id: "out-xlr-l", label: "Analogue OUT Left (XLR)", x: 0.5689, y: 0.5000, r: 0.0956 },
-    { id: "out-trs-l", label: "Analogue OUT L (TRS)", x: 0.6700, y: 0.2977, r: 0.0400 },
-    { id: "out-trs-r", label: "Analogue OUT R (TRS)", x: 0.6700, y: 0.6163, r: 0.0400 },
-    { id: "in-r", label: "Analogue IN R (XLR/TRS)", x: 0.7711, y: 0.5140, r: 0.0978 },
-    { id: "in-l", label: "Analogue IN L (XLR/TRS)", x: 0.8950, y: 0.5140, r: 0.0967 },
-  ],
-  ufx: [
-    // left block: power, MIDI 1, then the digital row
-    { id: "power", label: "AC IN", shape: "iec", x: 0.0971, y: 0.5035, w: 0.0543, h: 0.3636, clip: "polygon(20.0% 2.0%, 16.0% 5.9%, 13.3% 11.8%, 9.3% 15.7%, 6.7% 21.6%, 1.3% 27.5%, 0.0% 31.4%, 2.7% 37.3%, 2.7% 41.2%, 2.7% 47.1%, 2.7% 52.9%, 2.7% 56.9%, 2.7% 62.7%, 2.7% 66.7%, 2.7% 72.5%, 2.7% 78.4%, 0.0% 82.4%, 0.0% 88.2%, 1.3% 92.2%, 6.7% 98.0%, 93.3% 98.0%, 97.3% 92.2%, 98.7% 88.2%, 100.0% 82.4%, 100.0% 78.4%, 100.0% 72.5%, 100.0% 66.7%, 100.0% 62.7%, 100.0% 56.9%, 100.0% 52.9%, 100.0% 47.1%, 100.0% 41.2%, 100.0% 37.3%, 100.0% 31.4%, 97.3% 27.5%, 93.3% 21.6%, 90.7% 15.7%, 86.7% 11.8%, 84.0% 5.9%, 80.0% 2.0%)" },
-    { id: "midi1-out", label: "MIDI 1 OUT", x: 0.2129, y: 0.5594, r: 0.0343 },
-    { id: "midi1-in", label: "MIDI 1 IN", x: 0.2568, y: 0.5594, r: 0.0336 },
-    { id: "adat2-out", label: "ADAT 2 OUT", x: 0.3121, y: 0.2867, w: 0.0229, h: 0.2098, clip: "polygon(0.0% 0.0%, 0.0% 3.4%, 0.0% 10.3%, 0.0% 13.8%, 0.0% 20.7%, 0.0% 24.1%, 0.0% 31.0%, 0.0% 34.5%, 0.0% 41.4%, 0.0% 44.8%, 0.0% 51.7%, 0.0% 55.2%, 0.0% 62.1%, 0.0% 65.5%, 0.0% 72.4%, 0.0% 75.9%, 0.0% 82.8%, 0.0% 86.2%, 0.0% 93.1%, 0.0% 96.6%, 100.0% 96.6%, 100.0% 93.1%, 100.0% 86.2%, 100.0% 82.8%, 100.0% 75.9%, 100.0% 72.4%, 100.0% 65.5%, 100.0% 62.1%, 100.0% 55.2%, 100.0% 51.7%, 100.0% 44.8%, 100.0% 41.4%, 100.0% 34.5%, 100.0% 31.0%, 100.0% 24.1%, 100.0% 20.7%, 100.0% 13.8%, 100.0% 10.3%, 100.0% 3.4%, 100.0% 0.0%)" },
-    { id: "adat2-in", label: "ADAT 2 IN", x: 0.3414, y: 0.2867, w: 0.0229, h: 0.2098, clip: "polygon(0.0% 0.0%, 0.0% 3.4%, 0.0% 10.3%, 0.0% 13.8%, 0.0% 20.7%, 0.0% 24.1%, 0.0% 31.0%, 0.0% 34.5%, 0.0% 41.4%, 0.0% 44.8%, 0.0% 51.7%, 0.0% 55.2%, 0.0% 62.1%, 0.0% 65.5%, 0.0% 72.4%, 0.0% 75.9%, 0.0% 82.8%, 0.0% 86.2%, 0.0% 93.1%, 0.0% 96.6%, 96.8% 96.6%, 100.0% 93.1%, 100.0% 86.2%, 100.0% 82.8%, 100.0% 75.9%, 100.0% 72.4%, 100.0% 65.5%, 100.0% 62.1%, 100.0% 55.2%, 100.0% 51.7%, 100.0% 44.8%, 100.0% 41.4%, 100.0% 34.5%, 100.0% 31.0%, 100.0% 24.1%, 100.0% 20.7%, 100.0% 13.8%, 100.0% 10.3%, 100.0% 3.4%, 100.0% 0.0%)" },
-    { id: "adat1-out", label: "ADAT 1 OUT", x: 0.3700, y: 0.2867, w: 0.0229, h: 0.2098, clip: "polygon(0.0% 0.0%, 0.0% 3.4%, 0.0% 10.3%, 0.0% 13.8%, 0.0% 20.7%, 0.0% 24.1%, 0.0% 31.0%, 0.0% 34.5%, 0.0% 41.4%, 0.0% 44.8%, 0.0% 51.7%, 0.0% 55.2%, 0.0% 62.1%, 0.0% 65.5%, 0.0% 72.4%, 0.0% 75.9%, 0.0% 82.8%, 0.0% 86.2%, 0.0% 93.1%, 3.2% 96.6%, 100.0% 96.6%, 100.0% 93.1%, 100.0% 86.2%, 100.0% 82.8%, 100.0% 75.9%, 100.0% 72.4%, 100.0% 65.5%, 100.0% 62.1%, 100.0% 55.2%, 100.0% 51.7%, 100.0% 44.8%, 100.0% 41.4%, 100.0% 34.5%, 100.0% 31.0%, 100.0% 24.1%, 100.0% 20.7%, 100.0% 13.8%, 100.0% 10.3%, 100.0% 3.4%, 100.0% 0.0%)" },
-    { id: "adat1-in", label: "ADAT 1 IN", x: 0.3993, y: 0.2867, w: 0.0229, h: 0.2098, clip: "polygon(0.0% 0.0%, 0.0% 3.4%, 0.0% 10.3%, 0.0% 13.8%, 0.0% 20.7%, 0.0% 24.1%, 0.0% 31.0%, 0.0% 34.5%, 0.0% 41.4%, 0.0% 44.8%, 0.0% 51.7%, 0.0% 55.2%, 0.0% 62.1%, 0.0% 65.5%, 0.0% 72.4%, 0.0% 75.9%, 0.0% 82.8%, 0.0% 86.2%, 0.0% 93.1%, 0.0% 96.6%, 96.8% 96.6%, 100.0% 93.1%, 100.0% 86.2%, 100.0% 82.8%, 100.0% 75.9%, 100.0% 72.4%, 100.0% 65.5%, 100.0% 62.1%, 100.0% 55.2%, 100.0% 51.7%, 100.0% 44.8%, 100.0% 41.4%, 100.0% 34.5%, 100.0% 31.0%, 100.0% 24.1%, 100.0% 20.7%, 100.0% 13.8%, 100.0% 10.3%, 100.0% 3.4%, 100.0% 0.0%)" },
-    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.4307, y: 0.2483, w: 0.0243, h: 0.2168, clip: "polygon(54.5% 0.0%, 39.4% 3.3%, 6.1% 10.0%, 3.0% 13.3%, 3.0% 20.0%, 3.0% 23.3%, 6.1% 30.0%, 6.1% 33.3%, 6.1% 40.0%, 6.1% 43.3%, 6.1% 50.0%, 6.1% 56.7%, 6.1% 60.0%, 6.1% 66.7%, 6.1% 70.0%, 3.0% 76.7%, 0.0% 80.0%, 3.0% 86.7%, 3.0% 90.0%, 6.1% 96.7%, 93.9% 96.7%, 97.0% 90.0%, 97.0% 86.7%, 97.0% 80.0%, 100.0% 76.7%, 100.0% 70.0%, 100.0% 66.7%, 100.0% 60.0%, 100.0% 56.7%, 100.0% 50.0%, 100.0% 43.3%, 100.0% 40.0%, 100.0% 33.3%, 100.0% 30.0%, 100.0% 23.3%, 97.0% 20.0%, 97.0% 13.3%, 93.9% 10.0%, 57.6% 3.3%, 60.6% 0.0%)" },
-    { id: "madi-opt-in", label: "MADI optical IN", x: 0.4579, y: 0.2622, w: 0.0229, h: 0.1748, clip: "polygon(3.2% 0.0%, 3.2% 4.2%, 3.2% 8.3%, 0.0% 12.5%, 0.0% 20.8%, 0.0% 25.0%, 0.0% 29.2%, 0.0% 33.3%, 0.0% 41.7%, 0.0% 45.8%, 0.0% 50.0%, 0.0% 54.2%, 0.0% 62.5%, 0.0% 66.7%, 0.0% 70.8%, 0.0% 75.0%, 3.2% 83.3%, 3.2% 87.5%, 3.2% 91.7%, 16.1% 95.8%, 96.8% 95.8%, 96.8% 91.7%, 96.8% 87.5%, 96.8% 83.3%, 100.0% 75.0%, 100.0% 70.8%, 100.0% 66.7%, 100.0% 62.5%, 100.0% 54.2%, 100.0% 50.0%, 100.0% 45.8%, 100.0% 41.7%, 100.0% 33.3%, 100.0% 29.2%, 100.0% 25.0%, 100.0% 20.8%, 100.0% 12.5%, 96.8% 8.3%, 96.8% 4.2%, 96.8% 0.0%)" },
-    { id: "usb", label: "USB", x: 0.3150, y: 0.6224, w: 0.0286, h: 0.2797, clip: "polygon(0.0% 2.6%, 0.0% 7.7%, 0.0% 12.8%, 0.0% 17.9%, 0.0% 23.1%, 0.0% 28.2%, 0.0% 33.3%, 0.0% 38.5%, 0.0% 43.6%, 0.0% 48.7%, 0.0% 53.8%, 0.0% 59.0%, 0.0% 64.1%, 0.0% 69.2%, 0.0% 74.4%, 0.0% 79.5%, 0.0% 84.6%, 0.0% 89.7%, 0.0% 94.9%, 0.0% 100.0%, 100.0% 100.0%, 100.0% 94.9%, 100.0% 89.7%, 100.0% 84.6%, 100.0% 79.5%, 100.0% 74.4%, 100.0% 69.2%, 100.0% 64.1%, 100.0% 59.0%, 100.0% 53.8%, 100.0% 48.7%, 100.0% 43.6%, 100.0% 38.5%, 100.0% 33.3%, 100.0% 28.2%, 100.0% 23.1%, 100.0% 17.9%, 100.0% 12.8%, 100.0% 7.7%, 100.0% 2.6%)" },
-    { id: "tb", label: "Thunderbolt", x: 0.3457, y: 0.6993, w: 0.0214, h: 0.1399, clip: "polygon(13.8% 0.0%, 6.9% 5.3%, 3.4% 10.5%, 3.4% 15.8%, 0.0% 21.1%, 3.4% 26.3%, 6.9% 31.6%, 10.3% 36.8%, 6.9% 42.1%, 6.9% 47.4%, 6.9% 52.6%, 3.4% 57.9%, 0.0% 63.2%, 0.0% 68.4%, 3.4% 73.7%, 13.8% 78.9%, 17.2% 84.2%, 20.7% 89.5%, 17.2% 94.7%, 20.7% 100.0%, 93.1% 100.0%, 96.6% 94.7%, 93.1% 89.5%, 82.8% 84.2%, 86.2% 78.9%, 96.6% 73.7%, 100.0% 68.4%, 100.0% 63.2%, 100.0% 57.9%, 100.0% 52.6%, 100.0% 47.4%, 100.0% 42.1%, 96.6% 36.8%, 96.6% 31.6%, 96.6% 26.3%, 100.0% 21.1%, 96.6% 15.8%, 82.8% 10.5%, 86.2% 5.3%, 82.8% 0.0%)" },
-    { id: "remote", label: "REMOTE", x: 0.3779, y: 0.6818, w: 0.0300, h: 0.1189, clip: "polygon(14.6% 0.0%, 9.8% 0.0%, 9.8% 6.2%, 7.3% 12.5%, 9.8% 18.8%, 9.8% 25.0%, 9.8% 31.2%, 7.3% 37.5%, 0.0% 43.8%, 7.3% 50.0%, 7.3% 56.2%, 7.3% 62.5%, 7.3% 68.8%, 7.3% 75.0%, 9.8% 81.2%, 9.8% 87.5%, 24.4% 93.8%, 24.4% 93.8%, 97.6% 87.5%, 97.6% 81.2%, 100.0% 75.0%, 100.0% 68.8%, 100.0% 62.5%, 100.0% 56.2%, 100.0% 50.0%, 100.0% 43.8%, 100.0% 37.5%, 100.0% 31.2%, 100.0% 25.0%, 97.6% 18.8%, 100.0% 12.5%, 97.6% 6.2%, 97.6% 0.0%, 95.1% 0.0%)" },
-    { id: "word-madi-out", label: "WORD/MADI OUT", x: 0.4171, y: 0.6119, r: 0.0400 },
-    { id: "word-madi-in", label: "WORD/MADI IN", x: 0.4561, y: 0.6119, r: 0.0350 },
-    // right block: AES, then the analogue I/O as the panel numbers it
-    { id: "aes-out", label: "AES/EBU OUT", x: 0.5139, y: 0.5070, r: 0.0364 },
-    { id: "aes-in", label: "AES/EBU IN", x: 0.5682, y: 0.5035, r: 0.0436 },
-    { id: "out-7", label: "Line out 7", x: 0.6186, y: 0.2797, r: 0.0186 },
-    { id: "out-5", label: "Line out 5", x: 0.6529, y: 0.2797, r: 0.0186 },
-    { id: "out-3", label: "Line out 3", x: 0.6871, y: 0.2797, r: 0.0186 },
-    { id: "out-8", label: "Line out 8", x: 0.6186, y: 0.6294, r: 0.0186 },
-    { id: "out-6", label: "Line out 6", x: 0.6529, y: 0.6294, r: 0.0186 },
-    { id: "out-4", label: "Line out 4", x: 0.6871, y: 0.6294, r: 0.0186 },
-    { id: "out-2", label: "Line out 2", x: 0.7354, y: 0.5000, r: 0.0364 },
-    { id: "out-1", label: "Line out 1", x: 0.7896, y: 0.5000, r: 0.0364 },
-    { id: "in-7", label: "Line in 7", x: 0.8386, y: 0.2832, r: 0.0186 },
-    { id: "in-5", label: "Line in 5", x: 0.8729, y: 0.2832, r: 0.0186 },
-    { id: "in-3", label: "Line in 3", x: 0.9071, y: 0.2832, r: 0.0186 },
-    { id: "in-1", label: "Line in 1", x: 0.9414, y: 0.2832, r: 0.0186 },
-    { id: "in-8", label: "Line in 8", x: 0.8386, y: 0.6294, r: 0.0186 },
-    { id: "in-6", label: "Line in 6", x: 0.8729, y: 0.6294, r: 0.0186 },
-    { id: "in-4", label: "Line in 4", x: 0.9071, y: 0.6294, r: 0.0186 },
-    { id: "in-2", label: "Line in 2", x: 0.9414, y: 0.6294, r: 0.0186 },
-  ],
-  /* The ADI-6432's rear, measured off the photograph at 1.286x.
-   *
-   * Eight AES/EBU D-sub 25s in two rows, and the panel prints both the
-   * AES port numbers and the MADI channels each carries - AES 1-4 is
-   * channels 1-8, AES 29-32 is 57-64. Both go in the label, because the
-   * converter is addressed by MADI channel everywhere else in RMEdiy and
-   * the port number is what is silkscreened on the unit in front of you.
-   */
-  adi6432: [
-    { id: "midi-out", label: "MIDI OUT", x: 0.1096, y: 0.3067, r: 0.0307 },
-    { id: "midi-in", label: "MIDI IN", x: 0.1593, y: 0.3067, r: 0.0300 },
-    { id: "com", label: "COM (9-pin D-sub)", shape: "dsub", x: 0.2325, y: 0.3450, w: 0.0357, h: 0.1300, clip: "polygon(2.5% 0.0%, 1.6% 3.2%, 0.8% 9.7%, 0.0% 12.9%, 0.0% 19.4%, 0.0% 25.8%, 0.0% 29.0%, 0.8% 35.5%, 0.8% 38.7%, 1.6% 45.2%, 1.6% 51.6%, 2.5% 54.8%, 2.5% 61.3%, 2.5% 64.5%, 3.3% 71.0%, 3.3% 77.4%, 4.1% 80.6%, 4.9% 87.1%, 5.7% 90.3%, 91.8% 96.8%, 91.8% 96.8%, 95.1% 90.3%, 95.9% 87.1%, 96.7% 80.6%, 96.7% 77.4%, 97.5% 71.0%, 97.5% 64.5%, 97.5% 61.3%, 97.5% 54.8%, 98.4% 51.6%, 98.4% 45.2%, 99.2% 38.7%, 99.2% 35.5%, 100.0% 29.0%, 100.0% 25.8%, 100.0% 19.4%, 100.0% 12.9%, 99.2% 9.7%, 98.4% 3.2%, 96.7% 0.0%)" },
-    { id: "word-out", label: "WORD CLOCK OUT", x: 0.3089, y: 0.3309, r: 0.0350 },
-    { id: "word-in", label: "WORD CLOCK IN", x: 0.3575, y: 0.3309, r: 0.0350 },
-    { id: "word-term", label: "WORD 75 \u03a9 termination", x: 0.3889, y: 0.3585, w: 0.0071, h: 0.0475 },
-    { id: "aes-13-16", label: "AES 13\u201316 \u00b7 MADI ch 25\u201332", shape: "dsub", x: 0.4775, y: 0.3420, w: 0.0879, h: 0.1190, clip: "polygon(2.5% 0.0%, 1.6% 3.2%, 0.8% 9.7%, 0.0% 12.9%, 0.0% 19.4%, 0.0% 25.8%, 0.0% 29.0%, 0.8% 35.5%, 0.8% 38.7%, 1.6% 45.2%, 1.6% 51.6%, 2.5% 54.8%, 2.5% 61.3%, 2.5% 64.5%, 3.3% 71.0%, 3.3% 77.4%, 4.1% 80.6%, 4.9% 87.1%, 5.7% 90.3%, 91.8% 96.8%, 91.8% 96.8%, 95.1% 90.3%, 95.9% 87.1%, 96.7% 80.6%, 96.7% 77.4%, 97.5% 71.0%, 97.5% 64.5%, 97.5% 61.3%, 97.5% 54.8%, 98.4% 51.6%, 98.4% 45.2%, 99.2% 38.7%, 99.2% 35.5%, 100.0% 29.0%, 100.0% 25.8%, 100.0% 19.4%, 100.0% 12.9%, 99.2% 9.7%, 98.4% 3.2%, 96.7% 0.0%)" },
-    { id: "aes-9-12", label: "AES 9\u201312 \u00b7 MADI ch 17\u201324", shape: "dsub", x: 0.6054, y: 0.3420, w: 0.0879, h: 0.1190, clip: "polygon(3.3% 0.0%, 1.6% 3.2%, 1.6% 9.7%, 0.8% 12.9%, 0.8% 19.4%, 0.0% 25.8%, 0.8% 29.0%, 0.8% 35.5%, 0.8% 38.7%, 1.6% 45.2%, 1.6% 51.6%, 2.5% 54.8%, 2.5% 61.3%, 2.5% 64.5%, 3.3% 71.0%, 3.3% 77.4%, 3.3% 80.6%, 4.1% 87.1%, 4.9% 90.3%, 7.4% 96.8%, 10.7% 96.8%, 9.8% 90.3%, 95.1% 87.1%, 95.9% 80.6%, 96.7% 77.4%, 96.7% 71.0%, 97.5% 64.5%, 97.5% 61.3%, 97.5% 54.8%, 98.4% 51.6%, 98.4% 45.2%, 99.2% 38.7%, 99.2% 35.5%, 99.2% 29.0%, 100.0% 25.8%, 100.0% 19.4%, 99.2% 12.9%, 99.2% 9.7%, 99.2% 3.2%, 97.5% 0.0%)" },
-    { id: "aes-5-8", label: "AES 5\u20138 \u00b7 MADI ch 9\u201316", shape: "dsub", x: 0.7336, y: 0.3401, w: 0.0871, h: 0.1227, clip: "polygon(4.1% 0.0%, 1.7% 3.1%, 0.8% 9.4%, 0.0% 12.5%, 0.0% 18.8%, 0.0% 25.0%, 0.0% 28.1%, 0.0% 34.4%, 0.8% 40.6%, 0.8% 43.8%, 0.8% 50.0%, 1.7% 56.2%, 1.7% 59.4%, 2.5% 65.6%, 2.5% 71.9%, 2.5% 75.0%, 3.3% 81.2%, 4.1% 87.5%, 5.0% 90.6%, 6.6% 96.9%, 91.7% 96.9%, 94.2% 90.6%, 95.0% 87.5%, 95.9% 81.2%, 96.7% 75.0%, 96.7% 71.9%, 97.5% 65.6%, 97.5% 59.4%, 97.5% 56.2%, 98.3% 50.0%, 98.3% 43.8%, 98.3% 40.6%, 99.2% 34.4%, 99.2% 28.1%, 100.0% 25.0%, 100.0% 18.8%, 99.2% 12.5%, 99.2% 9.4%, 98.3% 3.1%, 96.7% 0.0%)" },
-    { id: "aes-1-4", label: "AES 1\u20134 \u00b7 MADI ch 1\u20138", shape: "dsub", x: 0.8611, y: 0.3420, w: 0.0879, h: 0.1264, clip: "polygon(2.5% 0.0%, 1.6% 3.0%, 0.8% 9.1%, 0.0% 15.2%, 0.0% 18.2%, 0.0% 24.2%, 0.8% 30.3%, 0.8% 33.3%, 1.6% 39.4%, 1.6% 45.5%, 1.6% 51.5%, 2.5% 54.5%, 2.5% 60.6%, 3.3% 66.7%, 3.3% 69.7%, 3.3% 75.8%, 4.1% 81.8%, 4.9% 84.8%, 5.7% 90.9%, 9.8% 97.0%, 10.7% 97.0%, 94.3% 90.9%, 95.9% 84.8%, 95.9% 81.8%, 96.7% 75.8%, 96.7% 69.7%, 97.5% 66.7%, 97.5% 60.6%, 97.5% 54.5%, 98.4% 51.5%, 98.4% 45.5%, 99.2% 39.4%, 99.2% 33.3%, 100.0% 30.3%, 100.0% 24.2%, 100.0% 18.2%, 100.0% 15.2%, 99.2% 9.1%, 98.4% 3.0%, 97.5% 0.0%)" },
-    { id: "power", label: "POWER 100\u2013240 V AC", shape: "iec", x: 0.0993, y: 0.7398, w: 0.0543, h: 0.1933, clip: "polygon(20.0% 2.0%, 16.0% 5.9%, 13.3% 11.8%, 9.3% 15.7%, 6.7% 21.6%, 2.7% 27.5%, 0.0% 31.4%, 2.7% 37.3%, 0.0% 41.2%, 0.0% 47.1%, 0.0% 52.9%, 0.0% 56.9%, 0.0% 62.7%, 0.0% 66.7%, 0.0% 72.5%, 0.0% 78.4%, 0.0% 82.4%, 1.3% 88.2%, 2.7% 92.2%, 6.7% 98.0%, 93.3% 98.0%, 97.3% 92.2%, 98.7% 88.2%, 100.0% 82.4%, 100.0% 78.4%, 100.0% 72.5%, 100.0% 66.7%, 100.0% 62.7%, 100.0% 56.9%, 100.0% 52.9%, 100.0% 47.1%, 100.0% 41.2%, 100.0% 37.3%, 100.0% 31.4%, 97.3% 27.5%, 93.3% 21.6%, 89.3% 15.7%, 85.3% 11.8%, 84.0% 5.9%, 80.0% 2.0%)" },
-    { id: "madi-opt-out", label: "MADI OPTICAL OUT", x: 0.2293, y: 0.8086, w: 0.0243, h: 0.1152 },
-    { id: "madi-opt-in", label: "MADI OPTICAL IN", x: 0.2568, y: 0.8123, w: 0.0236, h: 0.1004 },
-    { id: "madi-bnc-out", label: "MADI COAXIAL OUT", x: 0.3089, y: 0.7918, r: 0.0350 },
-    { id: "madi-bnc-in", label: "MADI COAXIAL IN", x: 0.3575, y: 0.7918, r: 0.0350 },
-    { id: "aes-29-32", label: "AES 29\u201332 \u00b7 MADI ch 57\u201364", shape: "dsub", x: 0.4775, y: 0.8048, w: 0.0879, h: 0.1152, clip: "polygon(2.5% 0.0%, 0.8% 3.3%, 0.8% 10.0%, 0.0% 13.3%, 0.0% 20.0%, 0.0% 23.3%, 0.8% 30.0%, 0.8% 33.3%, 1.6% 40.0%, 1.6% 43.3%, 1.6% 50.0%, 2.5% 56.7%, 2.5% 60.0%, 2.5% 66.7%, 3.3% 70.0%, 3.3% 76.7%, 3.3% 80.0%, 4.1% 86.7%, 4.9% 90.0%, 7.4% 96.7%, 92.6% 96.7%, 95.1% 90.0%, 95.9% 86.7%, 96.7% 80.0%, 96.7% 76.7%, 96.7% 70.0%, 97.5% 66.7%, 97.5% 60.0%, 97.5% 56.7%, 98.4% 50.0%, 98.4% 43.3%, 99.2% 40.0%, 99.2% 33.3%, 99.2% 30.0%, 100.0% 23.3%, 100.0% 20.0%, 100.0% 13.3%, 99.2% 10.0%, 99.2% 3.3%, 97.5% 0.0%)" },
-    { id: "aes-25-28", label: "AES 25\u201328 \u00b7 MADI ch 49\u201356", shape: "dsub", x: 0.6057, y: 0.8030, w: 0.0871, h: 0.1190, clip: "polygon(3.3% 0.0%, 0.8% 3.2%, 0.8% 9.7%, 0.0% 12.9%, 0.0% 19.4%, 0.0% 25.8%, 0.0% 29.0%, 0.0% 35.5%, 0.0% 38.7%, 0.8% 45.2%, 0.8% 51.6%, 0.8% 54.8%, 1.7% 61.3%, 1.7% 64.5%, 2.5% 71.0%, 2.5% 77.4%, 2.5% 80.6%, 3.3% 87.1%, 4.1% 90.3%, 6.6% 96.8%, 92.6% 96.8%, 95.0% 90.3%, 95.9% 87.1%, 96.7% 80.6%, 96.7% 77.4%, 96.7% 71.0%, 97.5% 64.5%, 97.5% 61.3%, 97.5% 54.8%, 98.3% 51.6%, 98.3% 45.2%, 99.2% 38.7%, 99.2% 35.5%, 99.2% 29.0%, 100.0% 25.8%, 100.0% 19.4%, 99.2% 12.9%, 99.2% 9.7%, 98.3% 3.2%, 96.7% 0.0%)" },
-    { id: "aes-21-24", label: "AES 21\u201324 \u00b7 MADI ch 41\u201348", shape: "dsub", x: 0.7332, y: 0.8030, w: 0.0879, h: 0.1264, clip: "polygon(3.3% 0.0%, 1.6% 3.0%, 0.8% 9.1%, 0.0% 15.2%, 0.0% 18.2%, 0.0% 24.2%, 0.0% 30.3%, 0.0% 33.3%, 0.8% 39.4%, 1.6% 45.5%, 1.6% 51.5%, 1.6% 54.5%, 2.5% 60.6%, 2.5% 66.7%, 2.5% 69.7%, 3.3% 75.8%, 4.1% 81.8%, 4.1% 84.8%, 5.7% 90.9%, 7.4% 97.0%, 91.0% 97.0%, 94.3% 90.9%, 95.9% 84.8%, 95.9% 81.8%, 96.7% 75.8%, 97.5% 69.7%, 97.5% 66.7%, 97.5% 60.6%, 98.4% 54.5%, 98.4% 51.5%, 98.4% 45.5%, 99.2% 39.4%, 99.2% 33.3%, 100.0% 30.3%, 100.0% 24.2%, 100.0% 18.2%, 100.0% 15.2%, 99.2% 9.1%, 98.4% 3.0%, 96.7% 0.0%)" },
-    { id: "aes-17-20", label: "AES 17\u201320 \u00b7 MADI ch 33\u201340", shape: "dsub", x: 0.8611, y: 0.8030, w: 0.0879, h: 0.1264, clip: "polygon(3.3% 0.0%, 1.6% 3.0%, 0.8% 9.1%, 0.8% 15.2%, 0.0% 18.2%, 0.0% 24.2%, 0.8% 30.3%, 0.8% 33.3%, 0.8% 39.4%, 1.6% 45.5%, 1.6% 51.5%, 2.5% 54.5%, 2.5% 60.6%, 2.5% 66.7%, 3.3% 69.7%, 3.3% 75.8%, 4.1% 81.8%, 4.1% 84.8%, 5.7% 90.9%, 8.2% 97.0%, 91.0% 97.0%, 94.3% 90.9%, 95.9% 84.8%, 95.9% 81.8%, 96.7% 75.8%, 97.5% 69.7%, 97.5% 66.7%, 97.5% 60.6%, 98.4% 54.5%, 98.4% 51.5%, 98.4% 45.5%, 99.2% 39.4%, 99.2% 33.3%, 100.0% 30.3%, 100.0% 24.2%, 100.0% 18.2%, 100.0% 15.2%, 99.2% 9.1%, 98.4% 3.0%, 96.7% 0.0%)" },
-  ],
+/* Where the sockets, lamps and displays are on each picture. It is geometry
+ * traced from the pictures, kept in img/panels.json and fetched the first time
+ * the page needs it: a thousand positions have no business in the script
+ * every other page loads. */
+const RIG_PORTS = {};
+const RIG_PANELS = {};
 
-  /* The ADI-8 QS's rear. MADI is on the I64 option card at the right-hand
-   * end - an optical pair and a coaxial pair - and is fitted rather than
-   * standard, which is why the panel prints no MADI legend beside it. */
-  adi8qs: [
-    /* Read out of the photograph by .tmp/portfind, not measured off a
-     * grid by eye. The panel is dark and the connectors are bright
-     * metal, so their outlines are already in the image: threshold on
-     * luminance, label the connected components, and every socket
-     * reports its own centre and size to a fraction of a pixel.
-     *
-     * The grid readings this replaces were systematically low in x by
-     * about 0.008 and had both TRS rows a third of a socket too wide,
-     * which is invisible on one socket and plain across eight. The
-     * three D-sub shells were out by more than that.
-     *
-     * The connectors that are darker than the panel rather than
-     * brighter - the DIN sockets, the TOSLINK squares and the IEC
-     * inlet - come from the same pass with the test turned round. A
-     * DIN's body reads 37 against a panel at 40, so what is actually
-     * found is the dark ring around it, which is the outline wanted.
-     *
-     * MADI order is read off the silkscreen rather than assumed: the
-     * rotated labels run OUT, IN, OUT, IN left to right, so the left
-     * SC socket is the output and the first BNC is the coaxial output.
-     *
-     * r is a diameter as a fraction of the panel's width; w and h are
-     * fractions of width and height. */
-    { id: "power", shape: "iec", label: "AC IN", x: 0.0939, y: 0.5492, w: 0.0507, h: 0.4015, clip: "polygon(22.9% 1.9%, 17.1% 5.8%, 14.3% 11.5%, 10.0% 15.4%, 5.7% 21.2%, 2.9% 26.9%, 0.0% 30.8%, 0.0% 36.5%, 0.0% 42.3%, 0.0% 46.2%, 0.0% 51.9%, 0.0% 57.7%, 0.0% 61.5%, 0.0% 67.3%, 0.0% 73.1%, 0.0% 76.9%, 0.0% 82.7%, 1.4% 88.5%, 2.9% 92.3%, 87.1% 98.1%, 92.9% 98.1%, 97.1% 92.3%, 100.0% 88.5%, 100.0% 82.7%, 100.0% 76.9%, 100.0% 73.1%, 100.0% 67.3%, 100.0% 61.5%, 100.0% 57.7%, 100.0% 51.9%, 100.0% 46.2%, 100.0% 42.3%, 100.0% 36.5%, 100.0% 30.8%, 98.6% 26.9%, 95.7% 21.2%, 90.0% 15.4%, 87.1% 11.5%, 81.4% 5.8%, 80.0% 1.9%)" },
-    { id: "midi-out", label: "MIDI OUT", x: 0.1821, y: 0.3258, r: 0.0314 },
-    { id: "midi-in", label: "MIDI IN", x: 0.2289, y: 0.3258, r: 0.0307 },
-    { id: "remote", label: "REMOTE", x: 0.2918, y: 0.2992, r: 0.0264 },
-    { id: "word-out", label: "Word clock OUT", x: 0.3396, y: 0.2803, r: 0.0350 },
-    { id: "adat-out-aux", label: "ADAT OUT AUX", x: 0.3796, y: 0.3333, w: 0.0207, h: 0.2273, clip: "polygon(0.0% 0.0%, 0.0% 3.4%, 0.0% 10.3%, 0.0% 13.8%, 0.0% 20.7%, 0.0% 24.1%, 0.0% 31.0%, 0.0% 34.5%, 0.0% 41.4%, 0.0% 44.8%, 0.0% 51.7%, 0.0% 55.2%, 0.0% 62.1%, 0.0% 65.5%, 0.0% 72.4%, 0.0% 75.9%, 0.0% 82.8%, 0.0% 86.2%, 0.0% 93.1%, 0.0% 96.6%, 100.0% 96.6%, 100.0% 93.1%, 100.0% 86.2%, 100.0% 82.8%, 100.0% 75.9%, 100.0% 72.4%, 100.0% 65.5%, 100.0% 62.1%, 100.0% 55.2%, 100.0% 51.7%, 100.0% 44.8%, 100.0% 41.4%, 100.0% 34.5%, 100.0% 31.0%, 100.0% 24.1%, 100.0% 20.7%, 100.0% 13.8%, 100.0% 10.3%, 100.0% 3.4%, 100.0% 0.0%)" },
-    { id: "adat-out-main", label: "ADAT OUT MAIN", x: 0.4121, y: 0.3333, w: 0.0214, h: 0.2273, clip: "polygon(3.4% 0.0%, 3.4% 3.4%, 0.0% 10.3%, 0.0% 13.8%, 0.0% 20.7%, 3.4% 24.1%, 0.0% 31.0%, 3.4% 34.5%, 3.4% 41.4%, 3.4% 44.8%, 3.4% 51.7%, 3.4% 55.2%, 3.4% 62.1%, 3.4% 65.5%, 3.4% 72.4%, 3.4% 75.9%, 3.4% 82.8%, 3.4% 86.2%, 3.4% 93.1%, 3.4% 96.6%, 100.0% 96.6%, 100.0% 93.1%, 100.0% 86.2%, 100.0% 82.8%, 100.0% 75.9%, 100.0% 72.4%, 100.0% 65.5%, 100.0% 62.1%, 100.0% 55.2%, 100.0% 51.7%, 100.0% 44.8%, 100.0% 41.4%, 100.0% 34.5%, 100.0% 31.0%, 100.0% 24.1%, 100.0% 20.7%, 100.0% 13.8%, 100.0% 10.3%, 100.0% 3.4%, 100.0% 0.0%)" },
-    { id: "aes-io", shape: "dsub", label: "AES/EBU I/O (25-pin D-sub)", x: 0.4943, y: 0.2992, w: 0.0900, h: 0.2652, clip: "polygon(3.2% 0.0%, 1.6% 2.9%, 0.8% 8.8%, 0.0% 14.7%, 0.0% 20.6%, 0.0% 23.5%, 0.0% 29.4%, 0.0% 35.3%, 0.8% 41.2%, 0.8% 44.1%, 1.6% 50.0%, 1.6% 55.9%, 1.6% 61.8%, 2.4% 64.7%, 2.4% 70.6%, 3.2% 76.5%, 3.2% 82.4%, 4.0% 85.3%, 5.6% 91.2%, 8.0% 97.1%, 92.0% 97.1%, 94.4% 91.2%, 96.0% 85.3%, 96.8% 82.4%, 96.8% 76.5%, 97.6% 70.6%, 97.6% 64.7%, 97.6% 61.8%, 98.4% 55.9%, 98.4% 50.0%, 99.2% 44.1%, 99.2% 41.2%, 99.2% 35.3%, 100.0% 29.4%, 100.0% 23.5%, 100.0% 20.6%, 99.2% 14.7%, 99.2% 8.8%, 98.4% 2.9%, 96.8% 0.0%)" },
-    { id: "analog-out-dsub", shape: "dsub", label: "Analog outputs (25-pin D-sub)", x: 0.4943, y: 0.7159, w: 0.0900, h: 0.2652, clip: "polygon(3.2% 0.0%, 1.6% 2.9%, 0.8% 8.8%, 0.0% 14.7%, 0.0% 20.6%, 0.0% 23.5%, 0.0% 29.4%, 0.8% 35.3%, 0.8% 41.2%, 0.8% 44.1%, 1.6% 50.0%, 1.6% 55.9%, 1.6% 61.8%, 2.4% 64.7%, 2.4% 70.6%, 3.2% 76.5%, 3.2% 82.4%, 4.0% 85.3%, 5.6% 91.2%, 8.8% 97.1%, 91.2% 97.1%, 94.4% 91.2%, 96.0% 85.3%, 96.8% 82.4%, 96.8% 76.5%, 97.6% 70.6%, 97.6% 64.7%, 97.6% 61.8%, 98.4% 55.9%, 98.4% 50.0%, 99.2% 44.1%, 99.2% 41.2%, 99.2% 35.3%, 100.0% 29.4%, 100.0% 23.5%, 100.0% 20.6%, 99.2% 14.7%, 99.2% 8.8%, 98.4% 2.9%, 96.8% 0.0%)" },
-    { id: "adat-in-aux", label: "ADAT IN AUX", x: 0.5693, y: 0.3333, w: 0.0214, h: 0.2273, clip: "polygon(0.0% 0.0%, 0.0% 3.4%, 0.0% 10.3%, 0.0% 13.8%, 0.0% 20.7%, 0.0% 24.1%, 0.0% 31.0%, 0.0% 34.5%, 0.0% 41.4%, 0.0% 44.8%, 0.0% 51.7%, 0.0% 55.2%, 0.0% 62.1%, 0.0% 65.5%, 0.0% 72.4%, 0.0% 75.9%, 0.0% 82.8%, 0.0% 86.2%, 0.0% 93.1%, 0.0% 96.6%, 96.6% 96.6%, 100.0% 93.1%, 96.6% 86.2%, 100.0% 82.8%, 100.0% 75.9%, 100.0% 72.4%, 100.0% 65.5%, 100.0% 62.1%, 100.0% 55.2%, 100.0% 51.7%, 100.0% 44.8%, 100.0% 41.4%, 100.0% 34.5%, 100.0% 31.0%, 100.0% 24.1%, 100.0% 20.7%, 100.0% 13.8%, 100.0% 10.3%, 100.0% 3.4%, 100.0% 0.0%)" },
-    { id: "adat-in-main", label: "ADAT IN MAIN", x: 0.6021, y: 0.3333, w: 0.0214, h: 0.2273, clip: "polygon(0.0% 0.0%, 0.0% 3.4%, 0.0% 10.3%, 0.0% 13.8%, 0.0% 20.7%, 0.0% 24.1%, 0.0% 31.0%, 0.0% 34.5%, 0.0% 41.4%, 0.0% 44.8%, 0.0% 51.7%, 0.0% 55.2%, 0.0% 62.1%, 0.0% 65.5%, 0.0% 72.4%, 0.0% 75.9%, 0.0% 82.8%, 0.0% 86.2%, 0.0% 93.1%, 0.0% 96.6%, 100.0% 96.6%, 100.0% 93.1%, 100.0% 86.2%, 100.0% 82.8%, 100.0% 75.9%, 100.0% 72.4%, 100.0% 65.5%, 100.0% 62.1%, 100.0% 55.2%, 100.0% 51.7%, 100.0% 44.8%, 100.0% 41.4%, 100.0% 34.5%, 100.0% 31.0%, 100.0% 24.1%, 100.0% 20.7%, 100.0% 13.8%, 100.0% 10.3%, 100.0% 3.4%, 100.0% 0.0%)" },
-    { id: "analog-in-dsub", shape: "dsub", label: "Analog inputs (25-pin D-sub)", x: 0.6229, y: 0.7159, w: 0.0900, h: 0.2652, clip: "polygon(3.2% 0.0%, 1.6% 2.9%, 0.8% 8.8%, 0.8% 14.7%, 0.0% 20.6%, 0.0% 23.5%, 0.8% 29.4%, 0.8% 35.3%, 0.8% 41.2%, 1.6% 44.1%, 1.6% 50.0%, 2.4% 55.9%, 2.4% 61.8%, 2.4% 64.7%, 3.2% 70.6%, 3.2% 76.5%, 4.0% 82.4%, 4.8% 85.3%, 5.6% 91.2%, 8.8% 97.1%, 92.0% 97.1%, 94.4% 91.2%, 96.0% 85.3%, 96.8% 82.4%, 96.8% 76.5%, 97.6% 70.6%, 97.6% 64.7%, 98.4% 61.8%, 98.4% 55.9%, 99.2% 50.0%, 99.2% 44.1%, 99.2% 41.2%, 100.0% 35.3%, 100.0% 29.4%, 100.0% 23.5%, 100.0% 20.6%, 100.0% 14.7%, 100.0% 8.8%, 99.2% 2.9%, 97.6% 0.0%)" },
-    { id: "word-in", label: "Word clock IN", x: 0.6694, y: 0.2955, r: 0.0350 },
-    { id: "madi-opt-out", label: "MADI optical OUT", x: 0.7618, y: 0.3712, w: 0.0107, h: 0.0909, clip: "polygon(85.7% 0.0%, 85.7% 0.0%, 0.0% 9.1%, 0.0% 27.3%, 0.0% 27.3%, 0.0% 36.4%, 0.0% 54.5%, 0.0% 54.5%, 7.1% 63.6%, 7.1% 81.8%, 21.4% 81.8%, 35.7% 90.9%, 64.3% 90.9%, 78.6% 81.8%, 85.7% 81.8%, 92.9% 63.6%, 92.9% 54.5%, 92.9% 54.5%, 92.9% 36.4%, 100.0% 27.3%, 92.9% 27.3%, 92.9% 9.1%, 92.9% 0.0%, 85.7% 0.0%)" },
-    { id: "madi-opt-in", label: "MADI optical IN", x: 0.7896, y: 0.3750, w: 0.0107, h: 0.0833, clip: "polygon(92.9% 0.0%, 0.0% 0.0%, 0.0% 10.0%, 0.0% 20.0%, 0.0% 30.0%, 0.0% 40.0%, 0.0% 50.0%, 7.1% 60.0%, 14.3% 70.0%, 21.4% 80.0%, 35.7% 90.0%, 64.3% 90.0%, 78.6% 80.0%, 85.7% 70.0%, 92.9% 60.0%, 92.9% 50.0%, 92.9% 40.0%, 100.0% 30.0%, 100.0% 20.0%, 100.0% 10.0%, 92.9% 0.0%, 92.9% 0.0%)" },
-    { id: "madi-coax-out", label: "MADI coaxial OUT", x: 0.8411, y: 0.3182, r: 0.0279 },
-    { id: "madi-coax-in", label: "MADI coaxial IN", x: 0.8929, y: 0.3258, r: 0.0279 },
-    { id: "out-1", label: "Analog out 1", x: 0.4086, y: 0.7159, r: 0.0200 },
-    { id: "out-2", label: "Analog out 2", x: 0.3736, y: 0.7159, r: 0.0200 },
-    { id: "out-3", label: "Analog out 3", x: 0.3389, y: 0.7159, r: 0.0200 },
-    { id: "out-4", label: "Analog out 4", x: 0.3043, y: 0.7159, r: 0.0200 },
-    { id: "out-5", label: "Analog out 5", x: 0.2693, y: 0.7159, r: 0.0200 },
-    { id: "out-6", label: "Analog out 6", x: 0.2343, y: 0.7159, r: 0.0200 },
-    { id: "out-7", label: "Analog out 7", x: 0.1993, y: 0.7159, r: 0.0200 },
-    { id: "out-8", label: "Analog out 8", x: 0.1650, y: 0.7159, r: 0.0200 },
-    { id: "in-1", label: "Analog in 1", x: 0.9464, y: 0.7121, r: 0.0200 },
-    { id: "in-2", label: "Analog in 2", x: 0.9114, y: 0.7121, r: 0.0200 },
-    { id: "in-3", label: "Analog in 3", x: 0.8768, y: 0.7121, r: 0.0200 },
-    { id: "in-4", label: "Analog in 4", x: 0.8421, y: 0.7121, r: 0.0200 },
-    { id: "in-5", label: "Analog in 5", x: 0.8071, y: 0.7121, r: 0.0200 },
-    { id: "in-6", label: "Analog in 6", x: 0.7725, y: 0.7121, r: 0.0200 },
-    { id: "in-7", label: "Analog in 7", x: 0.7379, y: 0.7121, r: 0.0200 },
-    { id: "in-8", label: "Analog in 8", x: 0.7029, y: 0.7121, r: 0.0200 },
-  ],
-};
+function useRigPanels(file) {
+  for (const [slug, panel] of Object.entries(file?.devices || {})) {
+    RIG_PANELS[slug] = panel;
+    RIG_PORTS[slug] = panel.ports.map((port) => (
+      port.clip ? { ...port, clip: file.clips?.[port.clip] || port.clip } : port));
+  }
+}
 
 /* The label on the line between a host and a converter. Every clause is
  * something a unit actually reported; a socket type appears only when the
@@ -10784,9 +10687,33 @@ function adi8qsMeterKeys(portID) {
   return keys;
 }
 
+/* The channels a converter meters itself on a socket: {side, from, count}.
+ * An input the unit says is not in use has none. */
+function madiSocket(slug, portID) {
+  if (slug === "adi8qs") return adi8qsLiveSocket(portID);
+  const scan = rigScanFor(slug);
+  if (!scan?.report || scan.report.sockets?.[portID]?.state === "idle") return null;
+  let m = /^(in|inst|out)-(\d+)$/.exec(portID);
+  let got = m && { side: m[1] === "out" ? "da" : "ad", from: Number(m[2]) - 1, count: 1 };
+  m = /^dsub-(in|out)-(\d+)$/.exec(portID);
+  if (m) got = { side: m[1] === "out" ? "da" : "ad", from: Number(m[2]) - 1, count: 8 };
+  m = slug === "octamicxtc" && /^phones(\d)$/.exec(portID);
+  if (m) got = { side: "da", from: (Number(m[1]) - 1) * 2, count: 2 };
+  if (!got) return null;
+  const key = `madi/${scan.model_id}/${scan.device_id}/${got.side}/${got.from}`;
+  return state.meters?.[key] === undefined ? null : got;
+}
+
+function madiSocketKeys(slug, portID) {
+  if (slug === "adi8qs") return adi8qsMeterKeys(portID);
+  const sock = madiSocket(slug, portID);
+  const scan = sock && rigScanFor(slug);
+  return sock ? Array.from({ length: sock.count },
+    (_, i) => `madi/${scan.model_id}/${scan.device_id}/${sock.side}/${sock.from + i}`) : [];
+}
+
 function rigSocketKnown(slug, portID) {
-  if (rigSocketChannels(slug, portID).length) return true;
-  return slug === "adi8qs" && adi8qsLiveSocket(portID) !== null;
+  return rigSocketChannels(slug, portID).length > 0 || madiSocket(slug, portID) !== null;
 }
 
 function rigPortState(slug, port, device, madi) {
@@ -10814,12 +10741,11 @@ function rigPortState(slug, port, device, madi) {
     let anyOpen = false;
     for (const ch of chans) {
       if (!ch.mute) anyOpen = true;
-      const db = meterValues(ch.key)?.db;
-      if (Number.isFinite(db) && db > best) best = db;
+      best = Math.max(best, ...meterValues(ch.key));
     }
     const names = chans.slice(0, 3).map((c) => c.name).join(", ")
       + (chans.length > 3 ? ` and ${chans.length - 3} more` : "");
-    if (best > state.meterFloor + 1) {
+    if (best > -60) {
       return { state: "live", why: `${names} - passing ${formatDB(best)}` };
     }
     if (anyOpen) return { state: "candidate", why: `${names} - open, silent` };
@@ -10844,19 +10770,19 @@ function rigPortState(slug, port, device, madi) {
           + "circuit and these sockets feed nothing",
       };
     }
-    const keys = adi8qsMeterKeys(port.id);
-    if (keys.length) {
-      let best = -Infinity;
-      for (const k of keys) {
-        const db = meterValues(k)?.db;
-        if (Number.isFinite(db) && db > best) best = db;
-      }
-      const what = adi8qsSocket(port.id).side === "ad" ? "A/D" : "D/A";
-      if (best > -100) {
-        return { state: "live", why: `${what} - passing ${formatDB(best)}` };
-      }
-      return { state: "candidate", why: `${what} - the unit reports silence` };
-    }
+  }
+  const own = madiSocketKeys(slug, port.id);
+  if (own.length) {
+    const best = Math.max(...own.map((k) => Math.max(MIN_DB, ...meterValues(k))));
+    const what = madiSocket(slug, port.id).side === "ad" ? "A/D" : "D/A";
+    if (best > -100) return { state: "live", why: `${what} - passing ${formatDB(best)}` };
+    return { state: "candidate", why: `${what} - the unit reports silence` };
+  }
+  // Every other converter says for itself which sockets it has a reading for.
+  if (madi?.report) {
+    const got = madi.report.sockets?.[port.id];
+    return got ? { state: got.state, why: got.why }
+      : { state: "unknown", why: "the unit reports nothing about this socket" };
   }
 
   /* The UFX+ is the host, so what RMEdiy knows about it is not a status dump
@@ -10870,7 +10796,7 @@ function rigPortState(slug, port, device, madi) {
    * when the unit answers, the selected digital input is a candidate, and
    * the analogue sockets stay unknown rather than being drawn as though
    * the device had confirmed them. */
-  if (slug === "adi2") {
+  if (slug === "adi2" || slug === "adi2dac") {
     const a = state.status?.adi;
     if (!a?.status_loaded) return { state: "unknown" };
     if (port.id === "usb") {
@@ -10879,6 +10805,21 @@ function rigPortState(slug, port, device, madi) {
     // Lock comes from the unit's status message. A clock set to SPDIF says
     // nothing about whether a signal is there.
     const io = a.device_status?.seen ? a.device_status.io : null;
+    const plugged = { "phones-12": ["phones_1_plug", 6], phones: ["phones_1_plug", 6],
+      "phones-34": ["phones_2_plug", 9], iem: ["phones_2_plug", 9] }[port.id];
+    if (plugged) {
+      if (!io) return { state: "unknown" };
+      if (!io[plugged[0]]) return { state: "idle", why: "nothing plugged in" };
+      const vol = adiNamed("Volume", plugged[1])?.value;
+      return { state: "live", why: `plugged in${vol === undefined || vol === null ? "" : ` \u00b7 ${vol} dB`}` };
+    }
+    if (port.id === "spdif-coax-in" || port.id === "spdif-opt-in") {
+      if (!io) return { state: "unknown" };
+      const mine = io.spdif_source === (port.id === "spdif-opt-in" ? "Optical" : "Coax");
+      if (!mine) return { state: "idle", why: "the unit is using the other SPDIF input" };
+      return io.spdif.lock ? { state: "live", why: `SPDIF ${adiInputText(io.spdif)}` }
+        : { state: "idle", why: "no signal locked" };
+    }
     if (port.id === "spdif-in" || port.id === "aes3") {
       if (!io) return { state: "unknown" };
       const optical = io.spdif_source === "Optical";
@@ -10919,6 +10860,10 @@ function rigPortState(slug, port, device, madi) {
     if (port.id === "out-xlr-l" || port.id === "out-xlr-r") {
       const muted = Number(adiNamed("Mute", 3)?.value) === 1;
       return { state: muted ? "idle" : "live", why: lineOutLabel("Line Out, on the XLRs") };
+    }
+    if (port.id === "out-rca-l" || port.id === "out-rca-r") {
+      const muted = Number(adiNamed("Mute", 3)?.value) === 1;
+      return { state: muted ? "idle" : "live", why: lineOutLabel("Line Out, on the RCAs") };
     }
     if (port.id === "out-trs-l" || port.id === "out-trs-r") {
       const trs = String(adiNamed("Rear TRS Source", 3)?.value ?? "");
@@ -10961,6 +10906,17 @@ function rigPortState(slug, port, device, madi) {
      * that ends in a bare return prints its last sentence on whatever
      * it did not test for. */
     return { state: "unknown" };
+  }
+
+  if (RIG_INTERFACES[slug] && slug !== "ufx") {
+    const { host } = RIG_INTERFACES[slug];
+    if (host.includes(port.id)) {
+      if (!rigHostUp(slug)) return { state: "idle", why: "no host connection" };
+      return host.length === 1
+        ? { state: "live", why: "TotalMix is reachable, so the host link is up" }
+        : { state: "candidate", why: "a host is connected; which of its connections it uses is not reported" };
+    }
+    return { state: "unknown", why: "RMEdiy has no reading for this socket" };
   }
 
   if (slug === "ufx") {
@@ -11177,7 +11133,7 @@ function madiFacts(madi) {
   return madi?.report ? [...block, ...madi.report.facts.map((f) => [f.name, f.value, f.state])] : [];
 }
 
-/* The channel table and routing of a report, for the Rig page and the device
+/* The channel table and routing of a report, for the Hardware page and the device
  * page alike. */
 function madiReportHTML(report) {
   let html = "";
@@ -11576,103 +11532,73 @@ function adi8qsMeterLeds(madi) {
  * XLR is in the combo socket, which is a property of the connector and is
  * not in the mirror; the Inst switch next to it is a different setting and
  * using it here would be wrong in a way nobody would notice. */
-const UFX_MIC_X = [0.1250, 0.2057, 0.2864, 0.3675];
-// Sampled off the photograph: an off lamp on the UFX+'s silver strip is
-// grey, not a dark tint of its colour, because there is no coloured lens
-// to see through when it is dark.
-const UFX_MIC_OFF = "#5d5d5d";
 
-function ufxFrontLeds() {
-  const out = [];
-  for (let i = 0; i < 4; i += 1) {
-    const ch = 9 + i;
-    const src = 8 + i; // zero-based in the mirror
-    const x = UFX_MIC_X[i];
+/* The interfaces TotalMix drives. `ports` is how the driver names the unit's
+ * MIDI ports, `host` the sockets that can carry the host. */
+const RIG_INTERFACES = {
+  ufx: { ports: /ufx\+\s*midi/i, host: ["usb"] },
+  ufx2: { ports: /ufx ?(ii|2)\b.*midi/i, host: ["usb"] },
+  ff802: { ports: /802.*midi/i, host: ["usb", "fw400", "fw800"] },
+  ucx: { ports: /ucx\b(?! ?(ii|2)).*midi/i, host: ["usb", "fw400"] },
+  madifacext: { ports: /madiface xt.*midi/i, host: ["usb", "pcie"] },
+};
+
+/* Two proofs of a host link. The driver lists the unit's MIDI ports only while
+ * it is connected, and TotalMix answers only while it runs. */
+function rigHostUp(slug) {
+  return midiPortsPresent(RIG_INTERFACES[slug].ports) || !!state.status?.totalmix?.online;
+}
+
+/* One lamp on an interface: {lit, why}. A lamp TotalMix has no address for is
+ * dark and says so, because the picture shows most of them lit. */
+function interfaceLamp(slug, id, label) {
+  const channel = /^(sig|clip|48v)-(\d+)$/.exec(id);
+  if (channel) {
+    const [, kind, number] = channel;
+    const src = Number(number) - 1;
+    if (kind === "48v") {
+      const on = ctlValue(`/input/${src}/48v`);
+      const inst = slug === "ff802" ? ctlValue(`/input/${src}/instrument`) : null;
+      if (on === null || on === undefined) return { lit: false, why: `${label}: not reported` };
+      if (on !== 1 && inst === 1) return { lit: true, why: `channel ${number}: instrument` };
+      return { lit: on === 1, why: `${label} ${on === 1 ? "on" : "off"}` };
+    }
     const lv = meterValues(`in/${src}`);
     const db = lv.length ? Math.max(...lv) : MIN_DB;
-    const sig = db > -60;
-    out.push({
-      x, y: 0.2014, tone: "green", lit: sig, off: UFX_MIC_OFF,
-      why: `Mic/Line ${ch}: ${sig ? `signal, ${db.toFixed(1)} dB` : "no signal"}`,
-    });
-    const v48 = ctlValue(`/input/${src}/48v`);
-    out.push({
-      // Amber: the UFX+'s phantom lamp is yellow, not red. Red on a
-      // panel means a fault, so drawing 48 V in it says something is
-      // wrong with a channel that is working exactly as asked.
-      x, y: 0.3705, tone: "amber", lit: v48 === 1, off: UFX_MIC_OFF,
-      why: v48 === null || v48 === undefined
-        ? `Mic/Line ${ch} phantom power: not reported`
-        : `Mic/Line ${ch}: 48 V phantom ${v48 === 1 ? "on" : "off"}`,
-    });
-    out.push({
-      x, y: 0.5360, tone: "green", lit: false, off: UFX_MIC_OFF,
-      why: `Mic/Line ${ch} jack type: not reported`,
-    });
+    const lit = kind === "clip" ? db >= 0 : db > -60;
+    return { lit, why: `${label}: ${lit ? `${db.toFixed(1)} dB` : "off"}` };
   }
-  /* The STATE block is two columns, read off the photograph rather than
-   * guessed: green on the left is lock (WC, AES, ADAT 1, ADAT 2, MADI),
-   * amber on the right is HOST and the four MIDI ports. An earlier table
-   * had the right column as "MIDI over host / MIDI 1 in / ..." which put
-   * every label one row out of step with the panel.
-   *
-   * Two of the ten can be read, and neither comes from an OSC address -
-   * there is no clock or lock address anywhere in the mirror. They are
-   * read from the fact that a path is carrying:
-   *
-   *   HOST - the driver is enumerating the unit's four MIDI ports, which
-   *          Windows only does over a live USB link. TotalMix answering
-   *          proves the same thing and is the fallback, but it is a false
-   *          negative with TotalMix closed, where the panel's lamp stays
-   *          lit and the cable has not moved.
-   *   MADI - a converter answered over MIDI embedded in MADI channel 56
-   *          on one of the UFX+'s MADI ports. That user bit only arrives
-   *          if the UFX+'s MADI input is locked, so a reply is the lock.
-   *
-   * Both say so in the tooltip, because they are inferred from traffic
-   * rather than reported by the unit, and somebody comparing the screen
-   * with the panel should know which kind of claim each one is. */
-  const usbUp = midiPortsPresent(/ufx\+?\s*midi\s*port/i);
-  const hostUp = usbUp || !!state.status?.online;
-  const madiPorts = (state.madi?.devices || [])
-    .map((d) => d.port_name || "")
-    .filter((n) => /port\s*[34]/i.test(n));
-  const madiUp = madiPorts.length > 0;
-  /* HOST is blue on the unit, the four MIDI lamps beside it amber. The
-   * press photograph does not settle that - every lamp in it is lit and
-   * they all sample around #fffea4, a generic glow - so the colour comes
-   * from Udit's own unit rather than from the picture. */
-  const rows = [
-    [0.2500, "WC", null, "HOST", "blue",
-      hostUp, usbUp
-        ? "a host is attached: the driver is enumerating this unit's MIDI ports, which it only does over a live USB link"
-        : hostUp
-          ? "a host is attached: TotalMix is connected over USB and feeding RMEdiy"
-          : "no host: the driver is not enumerating this unit's MIDI ports and TotalMix is not connected, so the USB link is down"],
-    [0.3579, "AES", null, "MIDI IN 1", "amber", null, null],
-    [0.4640, "ADAT 1", null, "MIDI OUT 1", "amber", null, null],
-    [0.5701, "ADAT 2", null, "MIDI IN 2", "amber", null, null],
-    [0.6763, "MADI",
-      madiUp
-        ? `MADI locked: a converter is answering over MIDI in MADI channel 56 on ${madiPorts[0]}, which only carries on a locked input`
-        : null,
-      "MIDI OUT 2", "amber", null, null],
-  ];
-  for (const [y, sync, syncWhy, midi, midiTone, midiLit, midiWhy] of rows) {
-    out.push({
-      x: 0.6011, y, tone: "green", lit: !!syncWhy,
-      why: syncWhy || `${sync} lock: not reported`,
-    });
-    out.push({
-      x: 0.6114, y, tone: midiTone, lit: !!midiLit,
-      why: midiWhy || `${midi}: not reported`,
-    });
+  if (id.startsWith("host-")) {
+    const up = rigHostUp(slug);
+    if (id === "host-err") return { lit: !up, why: up ? "host connected" : "no host connection" };
+    if (up && RIG_INTERFACES[slug].host.length > 1) {
+      return { lit: false, why: `${label}: a host is connected, by which link is not reported` };
+    }
+    return { lit: up, why: up ? "host connected" : "no host connection" };
   }
-  return out;
+  if (slug === "ufx" && id === "lock-madi") {
+    // MIDI embedded in MADI only arrives over a locked input.
+    const port = (state.madi?.devices || []).map((d) => d.port_name || "").find((n) => /port\s*[34]/i.test(n));
+    if (port) return { lit: true, why: `MADI: locked, a converter answers over it on ${rigPortName(port)}` };
+  }
+  return { lit: false, why: `${label}: not reported` };
+}
+
+/* A converter's lamps, as its own dump gives them. The signal lamps are not in
+ * the dump and come from its levels. */
+function converterLamp(scan, id, label) {
+  const sig = /^sig-(\d+)$/.exec(id);
+  if (sig) {
+    const lv = meterValues(`madi/${scan?.model_id}/${scan?.device_id}/ad/${Number(sig[1]) - 1}`);
+    const db = lv.length ? Math.max(...lv) : null;
+    return { lit: db !== null && db > -60, why: `${label}: ${db === null ? "not reported" : formatDB(db)}` };
+  }
+  const got = scan?.report?.panel?.[id];
+  if (!got) return { lit: false, why: `${label}: not reported` };
+  return { lit: got !== "off", flash: got === "flash", why: `${label}: ${got === "flash" ? "flashing" : got}` };
 }
 
 const RIG_LEDS = {
-  ufx: ufxFrontLeds,
   /* The status lamps along the bottom of the ADI-6432, plus its matrix.
    * Only lamps the dump can drive are here - there is no ERROR field in it,
    * so the ERROR lamps in each group are absent rather than drawn dark,
@@ -11852,11 +11778,6 @@ const RIG_LED_STYLE = {
     off: { green: "#002806", amber: "#8d881b", red: "#55201e", blue: "#1b3a52" },
     offDark: "#070714",
   },
-  ufx: {
-    size: 0.0062,
-    off: { green: "#1d3324", amber: "#38381f", red: "#38211f", blue: "#1f2c38" },
-    offDark: "#0a0a0c",
-  },
   adi8qs: {
     size: 0.0064,
     /* Sampled off this photograph's own unlit lamps and then taken down
@@ -11874,18 +11795,22 @@ const RIG_LED_STYLE = {
 // The state a model's lamps are driven from. Kept separate from the table
 // above so a model whose photograph has no mapping yet simply draws nothing.
 function rigLedsFor(slug, madi) {
+  const table = RIG_PANELS[slug]?.lamps;
+  if (table) {
+    return table.at.map(([id, x, y, tone, label, off]) => ({
+      id, x, y, tone, off,
+      ...(RIG_INTERFACES[slug] ? interfaceLamp(slug, id, label) : converterLamp(madi, id, label)),
+    }));
+  }
   const fn = RIG_LEDS[slug];
   if (!fn) return [];
   if (slug === "adi8qs") return fn(madi?.state_8qs, madi);
-  // The UFX+ reads the TotalMix mirror and the level stream directly - it
-  // has no MADI dump behind it - so it takes no argument.
-  if (slug === "ufx") return fn();
   return fn(madi?.state);
 }
 
 /* The display on the front of the unit, drawn live.
  *
- * Both photographs were taken with the screen on, so the Rig page showed a
+ * Both photographs were taken with the screen on, so the Hardware page showed a
  * UFX+ whose meters were frozen on whatever RME's studio was playing when
  * the shot was taken, and an ADI-2 reading "Main Output 1/2  -4.2  AES
  * 44.1" for a unit set to something else. A still photograph of a display
@@ -11905,15 +11830,100 @@ function rigLedsFor(slug, madi) {
 const SCREEN_MONO = 'ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace';
 
 const RIG_SCREENS = {
-  ufx: { x: 0.7529, y: 0.1641, w: 0.0744, h: 0.6110, draw: drawUFXScreen },
-  adi2: { x: 0.6350, y: 0.1651, w: 0.1882, h: 0.6085, draw: drawADI2Screen },
+  mixer: drawUFXScreen,
+  adi2: drawADI2Screen,
+  leds: drawLEDWindow,
+  digits: drawDigits,
+  octamic: drawOctaMicScreen,
+  blank: drawBlankScreen,
 };
 
-// Canvases to repaint while the Rig page is open. Rebuilt by renderRig,
+const SCREEN_TITLES = {
+  leds: "levels, from the unit",
+  digits: "gain, from the unit",
+  blank: "display: not reported",
+};
+
+/* A block of meter LEDs: one column a channel, one row a threshold. A row
+ * named "lim" is the limiter's lamp. */
+function drawLEDWindow(ctx, w, h, now, spec, scan) {
+  ctx.fillStyle = "#05060a";
+  ctx.fillRect(0, 0, w, h);
+  const size = Math.max(1, Math.min(3, h * spec.dy * 0.55));
+  const wide = spec.count === 1 ? size * 1.6 : size;
+  for (let c = 0; c < spec.count; c += 1) {
+    const base = `madi/${scan?.model_id}/${scan?.device_id}`;
+    const lv = meterValues(`${base}/${spec.side}/${spec.from + c}`);
+    const db = lv.length ? Math.max(...lv) : MIN_DB;
+    const reduction = Number(state.meters?.[`${base}/gr/${spec.from + c}`]) || 0;
+    spec.rows.forEach((row, r) => {
+      const lit = row === "lim" ? reduction > 0 : db >= row;
+      const [on, off] = row === "lim" ? ["#4d6bff", "#141a33"] : row === 0 ? ["#ff4a42", "#2b1010"]
+        : row === -1 ? ["#ffd24d", "#2b2410"] : ["#35e06c", "#0d2414"];
+      ctx.fillStyle = lit ? on : off;
+      ctx.fillRect(w * (spec.x0 + c * spec.dx) - wide / 2, h * (spec.y0 + r * spec.dy) - size / 2, wide, size);
+    });
+  }
+}
+
+/* A seven-segment gain display. Segments a to g, as the bits of each digit. */
+const SEVEN = { 0: 63, 1: 6, 2: 91, 3: 79, 4: 102, 5: 109, 6: 125, 7: 7, 8: 127, 9: 111, "-": 64 };
+
+function drawDigits(ctx, w, h, now, spec, scan) {
+  drawBlankScreen(ctx, w, h);
+  const text = scan?.report?.displays?.[spec.n] || "";
+  const digits = [...text.replace(".", "")];
+  const point = text.indexOf(".") - 1;
+  const dh = h * 0.68;
+  const dw = Math.min(dh * 0.5, (w * 0.86) / Math.max(1, digits.length) * 0.7);
+  const step = dw * 1.45;
+  const left = (w - step * digits.length + step - dw) / 2;
+  ctx.strokeStyle = "#2dff62";
+  ctx.fillStyle = "#2dff62";
+  ctx.lineWidth = Math.max(1, dw * 0.17);
+  digits.forEach((ch, i) => {
+    const on = SEVEN[ch] || 0;
+    const x = left + i * step;
+    const y = (h - dh) / 2;
+    const m = dh / 2;
+    const seg = [[0, 0, dw, 0], [dw, 0, dw, m], [dw, m, dw, dh], [0, dh, dw, dh], [0, m, 0, dh], [0, 0, 0, m], [0, m, dw, m]];
+    ctx.beginPath();
+    seg.forEach(([x1, y1, x2, y2], bit) => {
+      if (on >> bit & 1) { ctx.moveTo(x + x1, y + y1); ctx.lineTo(x + x2, y + y2); }
+    });
+    ctx.stroke();
+    if (i === point) ctx.fillRect(x + dw * 1.12, y + dh - ctx.lineWidth / 2, ctx.lineWidth, ctx.lineWidth);
+  });
+}
+
+function drawBlankScreen(ctx, w, h) {
+  ctx.fillStyle = "#0b0d0c";
+  ctx.fillRect(0, 0, w, h);
+}
+
+// The OctaMic XTC's display: each mic's gain, which its dump carries.
+function drawOctaMicScreen(ctx, w, h, now, spec, scan) {
+  drawBlankScreen(ctx, w, h);
+  const rows = scan?.report?.table?.rows || [];
+  ctx.textBaseline = "middle";
+  ctx.font = `${Math.max(6, h * 0.12)}px ${SCREEN_MONO}`;
+  rows.forEach((row, i) => {
+    const x = i < 4 ? 0.04 : 0.53;
+    const y = h * (0.16 + (i % 4) * 0.225);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#6f7782";
+    ctx.fillText(row[0], w * x, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#e8eef6";
+    ctx.fillText(row[1], w * (x + 0.43), y);
+  });
+}
+
+// Canvases to repaint while the Hardware page is open. Rebuilt by renderRig,
 // because the cards are rebuilt wholesale and a canvas from the previous
 // render is detached and would be painted into nothing.
 let rigScreens = [];
-// Canvases on the Rig page driven by the shared meter painter.
+// Canvases on the Hardware page driven by the shared meter painter.
 let rigMeters = [];
 
 /* Re-read every socket marker's state on the frame, in place.
@@ -11949,6 +11959,21 @@ function refreshRigTones() {
       else dot.removeAttribute("data-has");
     }
   }
+  const lamps = new Map();
+  for (const el of $$("#rig-chain .rig-led[data-lamp]")) {
+    const { slug, lamp } = el.dataset;
+    if (!lamps.has(slug)) {
+      lamps.set(slug, new Map(rigLedsFor(slug, rigScanFor(slug)).map((l) => [l.id, l])));
+    }
+    const l = lamps.get(slug).get(lamp);
+    if (!l) continue;
+    const lit = l.lit ? "1" : "0";
+    if (el.dataset.lit !== lit) el.dataset.lit = lit;
+    if (!!el.dataset.flash !== !!l.flash) {
+      if (l.flash) el.dataset.flash = "1"; else delete el.dataset.flash;
+    }
+    if (el.title !== l.why) el.title = l.why;
+  }
 }
 
 function paintRigMeters(now) {
@@ -11983,12 +12008,12 @@ function screenSize(canvas) {
 }
 
 function paintRigScreens(now = performance.now()) {
-  for (const { canvas, draw } of rigScreens) {
+  for (const { canvas, spec, slug } of rigScreens) {
     if (!canvas.isConnected) continue;
     const { w, h } = screenSize(canvas);
     if (w < 4 || h < 4) continue;
     const ctx = hidpi(canvas, w, h);
-    draw(ctx, w, h, now);
+    RIG_SCREENS[spec.draw](ctx, w, h, now, spec, rigScanFor(slug));
   }
 }
 
@@ -12022,7 +12047,7 @@ function drawUFXScreen(ctx, w, h, now = performance.now()) {
  * jitter buffer and a ballistic. They read state.meters raw, so they moved
  * in TotalMix's uneven steps - a bar standing still for a missed update and
  * then jumping - while the meters beside them on the same page were
- * smoothed. That was the stutter on the Rig page. */
+ * smoothed. That was the stutter on the Hardware page. */
 function screenLevels(bus, now = performance.now()) {
   const out = [];
   for (let i = 0; i < 32; i++) {
@@ -12104,12 +12129,18 @@ function adiNamed(name, address) {
  * status message is "Phones 34 active", so the screen follows whichever
  * headphone output is in use rather than always naming one.
  */
+function adi2PhonesName(address) {
+  const dac = rigDeviceFor("adi2dac");
+  if (address === 9) return dac ? "IEM" : "Phones 3/4";
+  return dac ? "Phones" : "Phones 1/2";
+}
+
 function adi2Blocks() {
   const a = state.status?.adi;
   const phones = a?.device_status?.phones_34 ? 9 : 6;
   const out = [];
   for (const [name, address] of [["Main Out 1/2", 3],
-    [phones === 9 ? "Phones 3/4" : "Phones 1/2", phones]]) {
+    [adi2PhonesName(phones), phones]]) {
     const vol = adiNamed("Volume", address);
     if (vol === null || vol.value === undefined || vol.value === null) continue;
     const ref = adiNamed("Ref Level", address);
@@ -12230,9 +12261,11 @@ function rigPanel(photo, face, device, madi) {
       // background colour: the matrix sits on black and the status lamps on
       // blue-grey, and one flat colour cannot match both.
       lamp.dataset.lit = l.lit === false ? "0" : "1";
+      if (l.flash) lamp.dataset.flash = "1";
+      if (l.id) { lamp.dataset.lamp = l.id; lamp.dataset.slug = photo.slug; }
       lamp.style.left = `${l.x * 100}%`;
       lamp.style.top = `${l.y * 100}%`;
-      const sty = RIG_LED_STYLE[photo.slug];
+      const sty = RIG_PANELS[photo.slug]?.lamps || RIG_LED_STYLE[photo.slug];
       const size = l.r ? l.r * 2 : sty?.size;
       if (size) lamp.style.setProperty("--led-size", `${size * 100}%`);
       /* A lamp inside an LED window is a different problem from one on
@@ -12257,23 +12290,22 @@ function rigPanel(photo, face, device, madi) {
   /* The screen is live whether or not Show connections is on. It is not
    * an overlay explaining the photograph; it is the photograph's one
    * actively misleading part replaced by the real thing. */
-  const screen = face === "front" ? RIG_SCREENS[photo.slug] : null;
-  if (screen) {
+  for (const screen of (face === "front" && RIG_PANELS[photo.slug]?.screens) || []) {
     const canvas = document.createElement("canvas");
     canvas.className = "rig-screen";
     canvas.style.left = `${screen.x * 100}%`;
     canvas.style.top = `${screen.y * 100}%`;
     canvas.style.width = `${screen.w * 100}%`;
     canvas.style.height = `${screen.h * 100}%`;
-    canvas.title = "live, from the device - not the photograph";
+    canvas.title = SCREEN_TITLES[screen.draw] || "live, from the device - not the photograph";
     frame.append(canvas);
-    rigScreens.push({ canvas, draw: screen.draw });
+    rigScreens.push({ canvas, spec: screen, slug: photo.slug });
   }
 
-  // Markers belong on the rear only - the sockets are not on the front -
-  // and only when the user has asked to see the connections.
-  if (face === "back" && state.rigConns) {
+  // Only when the user has asked to see the connections.
+  if (state.rigConns) {
     for (const port of RIG_PORTS[photo.slug] || []) {
+      if ((port.face || "back") !== face) continue;
       const { state: tone, why } = rigPortState(photo.slug, port, device, madi);
       // A marker that says "RMEdiy cannot tell" on every socket is clutter,
       // not information - it was 17 of 18 on this rig. Only a port RMEdiy
@@ -12566,6 +12598,20 @@ function rigPortPanel(slug, portID) {
     return panel;
   }
 
+  const metered = chans.length ? null : madiSocket(slug, portID);
+  if (metered) {
+    const names = rigScanFor(slug)?.report?.[metered.side === "ad" ? "ad_names" : "da_names"];
+    const cells = madiSocketKeys(slug, portID).map((key, n) => ({
+      key, keys: [key],
+      label: names?.[metered.from + n] || `${metered.side === "ad" ? "In" : "Out"} ${metered.from + n + 1}`,
+    }));
+    const canvas = document.createElement("canvas");
+    canvas.className = "rig-portmeter";
+    panel.append(canvas);
+    rigMeters.push({ canvas, cells });
+    return panel;
+  }
+
   // Unreachable from the UI - the marker is not clickable without a
   // reading - and kept so a bad state.rigPort cannot render an empty card.
   if (!chans.length) return null;
@@ -12756,10 +12802,6 @@ function rigDeviceCard(device, madi) {
     const faces = state.rigFace === "both" ? ["front", "back"] : [state.rigFace];
     shot.dataset.faces = String(faces.length);
     for (const face of faces) shot.append(rigPanel(photo, face, device, madi));
-    if (photo.still && faces.includes("front")) {
-      shot.insertAdjacentHTML("beforeend",
-        `<p class="hint rig-still">RME's product picture. The lamps and numbers in it are not readings.</p>`);
-    }
   } else {
     shot.dataset.empty = "1";
     shot.textContent = "no photograph for this model";
@@ -12875,7 +12917,7 @@ function rigDeviceCard(device, madi) {
     const s = madi.state_8qs;
     const panel = document.createElement("div");
     /* --wide as well, which is what puts it in a card. Without it the
-       block has a top border and nothing else, so on the Rig page the
+       block has a top border and nothing else, so on the Hardware page the
        QS's four lamp rows floated on the page background between its card
        and the 6432's - reading as rows belonging to neither unit. The
        6432's equivalent block had the class and looked right, which is
@@ -13069,6 +13111,7 @@ async function loadRig() {
       .catch(() => { state.serverStats = null; }),
   ];
   if (!(state.devices || []).length) jobs.push(loadDevices());
+  if (!Object.keys(RIG_PANELS).length) jobs.push(request("/img/panels.json").then(useRigPanels));
   await Promise.allSettled(jobs);
   renderRig();
 }
@@ -13081,7 +13124,8 @@ async function loadRig() {
  * drives the console to capture it. The hash is the view name rather than a
  * route because there is nothing below a view to address. */
 function viewFromHash() {
-  const want = decodeURIComponent((location.hash || "").replace(/^#/, ""));
+  const hash = decodeURIComponent((location.hash || "").replace(/^#/, ""));
+  const want = hash === "rig" ? "hardware" : hash; // its name before v0.4
   return $$(".tab").some((t) => t.dataset.view === want) ? want : null;
 }
 
@@ -13107,7 +13151,7 @@ function switchView(view) {
   if (view === "device") renderDevice();
   if (view === "dash") { invalidateWidths(); buildDash(); }
   if (view === "osc") renderControls();
-  if (view === "rig") loadRig();
+  if (view === "hardware") loadRig();
   /* The strips are sized from where they sit in the window, which
      cannot be measured while the view is hidden - a hidden section's
      getBoundingClientRect is all zeros, so a fit done before the switch

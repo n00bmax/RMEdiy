@@ -131,7 +131,7 @@ var (
 /* Fold a fresh status reply into the stored scan.
  *
  * The scan ran at boot and then every madi.rescan_seconds - 300 by
- * default - and every reading the Rig page draws from a converter came
+ * default - and every reading the Hardware page draws from a converter came
  * out of it: lock, sync, clock source, the ADI-8 QS's INPUT selector,
  * every front-panel lamp. So the markers were being recomputed sixty
  * times a second over a state that was up to five minutes old, and
@@ -636,7 +636,7 @@ func mergeMADIScan(before, scan MADIScan) (MADIScan, int) {
 	if carried > 0 {
 		scan.Detail = fmt.Sprintf("%s; %d kept from an earlier scan on a port that was busy", scan.Detail, carried)
 	}
-	// Units answer in any order, and the Rig page draws them in this one.
+	// Units answer in any order, and the Hardware page draws them in this one.
 	slices.SortFunc(scan.Devices, func(a, b MADIDevice) int {
 		return cmp.Or(cmp.Compare(a.PortName, b.PortName), cmp.Compare(a.ModelID, b.ModelID), cmp.Compare(a.DeviceID, b.DeviceID))
 	})
