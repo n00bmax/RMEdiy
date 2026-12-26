@@ -68,7 +68,7 @@ const meterOpts = {
   /* "loudness" is the instrument: an average bar with the peak floating above
    * it. "level" draws the digital meter's reading on the same face. */
   dorroughMode: "loudness",
-  dorroughGap: 2,            // unlit segments under the Dorrough's dot and held mark
+  dorroughGap: 5,            // unlit LEDs under the Dorrough's dot and held mark
   // Where a held peak comes from: "device" uses TotalMix's own, from a second
   // remote slot with Peak Hold on, whenever that slot is talking, and holds
   // locally otherwise; "local" always holds here.
@@ -6938,7 +6938,7 @@ function paintMainVU(now, canvas, style = state.meterStyle) {
  * wide short cell, so the natural cell size is a function of both the face
  * and the orientation - which is why this is one calculator rather than a
  * pair of magic numbers at each call site. */
-function meterGrid(width, count, style) {
+function meterGrid(width, count, style, pairs = false) {
   const gap = 8;
   const vertical = isVertical();
   /* The ADI-8 QS's ladder has a fixed eight segments and a legend under
@@ -6953,7 +6953,7 @@ function meterGrid(width, count, style) {
    * to reach the 14px the horizontal bar is. */
   const perCell = style === "adi8qs" ? 260
     : style === "dorrough"
-    ? (vertical ? 62 : 260)
+    ? (vertical ? (pairs ? 100 : 62) : 260)
     : style === "analogue" ? 150
     : (vertical ? 46 : 240);
   const fit = Math.max(1, Math.floor((width + gap) / (perCell + gap)));
@@ -6967,7 +6967,7 @@ function meterGrid(width, count, style) {
    * limit; it is meant to run the width. */
   const maxW = uprightFace(style, vertical) ? perCell : Infinity;
   const cellW = Math.min(maxW, (width - gap * (cols - 1)) / cols);
-  return { cols, cellW, cellH: cellHeightFor(style, cellW, vertical), gap, maxW };
+  return { cols, cellW, cellH: cellHeightFor(style, cellW, vertical, pairs), gap, maxW };
 }
 
 /* The shortest an upright cell is squeezed to when a box is too short
@@ -6982,12 +6982,13 @@ function uprightFace(style, vertical = isVertical()) {
 /* A face's natural height for a cell width. One function, because
  * paintFaceGrid recomputes the width when a card pins its columns, and a
  * second copy of these numbers there is how the two would drift. */
-function cellHeightFor(style, cellW, vertical = isVertical()) {
+function cellHeightFor(style, cellW, vertical = isVertical(), pairs = false) {
   if (style === "adi8qs") return 48;
   if (style === "analogue") return Math.max(104, cellW * 0.72);
   // Upright: the horizontal cell's width, as the cell is that one
   // transposed - not a multiple of its own width, which grew with it.
-  if (style === "dorrough") return vertical ? 260 : 62;
+  // A pair needs room for the fine scale between its bars.
+  if (style === "dorrough") return vertical ? 260 : pairs ? 74 : 62;
   return vertical ? 240 : 34;
 }
 
@@ -7060,7 +7061,8 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   const qs = levels.map((l) => isADI8QSKey(l.key));
   const style = levels.length && qs.every(Boolean) ? "adi8qs" : chosenStyle;
   const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
-  const grid = meterGrid(width, levels.length, style);
+  const pairs = levels.some(dorroughIsPair);
+  const grid = meterGrid(width, levels.length, style, pairs);
   const { gap } = grid;
   let cellH = grid.cellH;
   let cols = grid.cols;
@@ -7074,7 +7076,7 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   let cellW = grid.cellW;
   if (cols !== grid.cols || opts.forceCols || stack) {
     cellW = Math.min(grid.maxW, (width - (cols - 1) * gap) / cols);
-    cellH = cellHeightFor(style, cellW);
+    cellH = cellHeightFor(style, cellW, isVertical(), pairs);
   }
   const rows = Math.ceil(levels.length / cols) || 1;
   /* fillHeight: take the box's height rather than the cell's natural one.
@@ -7809,6 +7811,12 @@ function lfeTrimmed(db, isLfe) {
   const trim = meterOpts.lfeTrim || 0;
   if (!isLfe || !trim || db === MIN_DB || !(db > -Infinity)) return db;
   return db + trim;
+}
+
+/* The level to print. The trim moves the marks on the face, never a figure:
+ * a number is read as what the device reported. */
+function printedLevel(db, speaker) {
+  return speaker.lfe && db > MIN_DB ? db - (meterOpts.lfeTrim || 0) : db;
 }
 
 /* Split a bar run into one lane per side. Two mono meters in a stereo cell
@@ -8647,12 +8655,6 @@ function groupLevels(group) {
  * same thing as linear in dB, which is what evenly spaced dB markings mean.
  * There is no expansion around 0 as on some meters.
  *
- * The red LEDs at -1, 0 and +1 deliberately show no peak dot: "these
- * particular LEDs have no input from the dot driver... this provision was
- * made to eliminate possible confusion relative to PEAK and PERSISTENT
- * amplitudes at this reference". It looks like a gap in the display and it
- * is meant to.
- *
  * Dorrough calls the bar PERSISTENCE and the dot PEAK, and when the two
  * agree "the last displayed LED [is] brighter than the remainder".
  */
@@ -8680,13 +8682,34 @@ function dorroughLo() {
   return Math.round(-meterFloor());
 }
 
-/* The three LEDs at the reference marks, where the hardware does not drive
- * the dot: on the real face they are the red pair and their neighbour at
- * the alignment point. Expressed from the reference setting rather than
- * hard-coded, because moving the reference moves the marks. */
-function dorroughNoDot(v) {
-  const ref = -vuReference();
-  return v >= ref - 1 && v <= ref + 1;
+/* The fine scale printed between the two bars: plus and minus 2 dB around R,
+ * the reference. One LED is 0.1 dB from it, the next 0.2, then 0.2 each, so
+ * eleven LEDs either side, which is exactly the width of the amber bands. */
+const DORROUGH_FINE = [0.1, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4, 1.6, 1.8, 2];
+let dorroughFineCache = { ref: null, marks: [] };
+function dorroughFineMarks() {
+  const ref = vuReference();
+  if (dorroughFineCache.ref === ref) return dorroughFineCache.marks;
+  const text = (v) => (v < 1 ? String(v).slice(1) : v.toFixed(1));
+  // In order of importance, for when there is not room for all of them.
+  const steps = [10, 5, 7, 3, 8, 6, 4, 2, 9, 1, 0];
+  const marks = [{ db: ref, label: "R" }, { db: DORROUGH_HI, label: "FS" }];
+  for (const i of steps) {
+    for (const side of [1, -1]) marks.push({ db: ref + side * (i + 1), label: text(DORROUGH_FINE[i]) });
+  }
+  dorroughFineCache = { ref, marks };
+  return marks;
+}
+
+/* Where a level stands on the fine scale, as the LED that shows it. */
+const dorroughIsFine = () => meterOpts.dorroughMode === "fine";
+function dorroughFine(level, lo) {
+  if (level <= lo) return lo;
+  const ref = vuReference();
+  const off = level - ref + 1e-6;
+  if (off >= 0) return ref + DORROUGH_FINE.filter((v) => v <= off).length;
+  const below = DORROUGH_FINE.findIndex((v) => -v <= off);
+  return Math.max(lo, ref - (below < 0 ? DORROUGH_FINE.length + 1 : below + 1));
 }
 
 /* Ticks in dBFS: the close marks near the top where the resolution is
@@ -8787,45 +8810,42 @@ function holdColour(t) {
  * constant. */
 function dorroughSides(speaker, now, own) {
   const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
-  return sides ? sides.map((side) => dorroughValues(side, now)) : [own];
+  const lanes = sides ? sides.map((side) => dorroughValues(side, now)) : [own];
+  if (!dorroughIsFine()) return lanes;
+  return lanes.map(({ lo, avg, peak, hold }) => ({
+    lo, avg: dorroughFine(avg, lo), peak: dorroughFine(peak, lo),
+    hold: hold === null ? null : dorroughFine(hold, lo),
+  }));
 }
 
-/* The dark segment that keeps the dot off the bar.
+/* The dark LEDs under the dot and under the held mark.
  *
- * A Dorrough's floating element is one LED, and the one below it is held
- * off so the dot always reads as separate from the bar beneath. Without
- * that gap the two merge into a single run the moment the crest factor
- * falls to a couple of dB - which is most programme material - and the
- * display stops showing the one thing it exists to show. The same goes
- * for the held maximum sitting just above a live peak.
- *
- * The gap is only taken where there is room for it. Where the dot is on
- * the bar's own top segment the hardware shows one brighter LED instead,
- * which is how it says peak and persistence are equal, and punching a
- * hole there would delete the top of the bar rather than separate
- * anything. */
-const DORROUGH_GAP_MAX = 5;
+ * On the hardware the dot stands well clear of the bar, because the bar is
+ * the average of the waveform. What TotalMix sends is already a peak, about
+ * 20 a second, so our average sits closer to the dot than a real one does.
+ * The gap is therefore exactly as many LEDs as the setting says, taken out
+ * of the bar when the two are closer than that. The average in figures is
+ * not touched. The held mark's gap stops above the dot, or above the bar
+ * when there is no dot. */
+const DORROUGH_GAP_MAX = 12;
 
 function dorroughGap(db, topLit, dotAt, holdAt) {
   const width = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(meterOpts.dorroughGap) || 0));
   if (!width) return false;
-  // Never more than the bar's top segment: a wider gap right above the bar
-  // would shorten the bar rather than separate the dot from it.
-  if (dotAt !== null && dotAt > topLit && db < dotAt && db >= Math.max(dotAt - width, topLit)) return true;
-  // The held mark's gap stops above the dot, or above the bar when there is
-  // no dot. At five segments it otherwise reached down through the dot and
-  // switched off lit bar segments under it.
+  if (dotAt !== null && db < dotAt && db >= dotAt - width) return true;
   const below = dotAt === null ? topLit : dotAt;
-  if (holdAt !== null && holdAt - 1 > below
-      && db < holdAt && db >= Math.max(holdAt - width, below + 1)) return true;
-  return false;
+  return holdAt !== null && db < holdAt && db >= Math.max(holdAt - width, below + 1);
 }
 
+/* The bands lie symmetrically about the reference: three LEDs on it, ten of
+ * amber either side, red above and green below. On a 380-D set to -20 that
+ * is red from -8, amber -9 to -18, the marks at -19 to -21, amber to -31. */
 function dorroughZone(db) {
-  if (dorroughNoDot(db)) return "ref";
-  if (db >= -8) return "top";
-  if (db >= -18) return "range";
-  if (db >= -31) return "upper";
+  const off = db - vuReference();
+  if (Math.abs(off) <= 1) return "ref";
+  if (off >= 12) return "top";
+  if (off > 0) return "range";
+  if (off >= -11) return "upper";
   return "low";
 }
 
@@ -8844,11 +8864,7 @@ function dorroughColour(db) {
  * colour knocked back rather than going flat grey - that is what makes
  * the bands readable before the bar ever reaches them, and it is how the
  * hardware looks with the signal low: dark olive through the peak range
- * and dark red across the top, not an empty trough.
- *
- * The reference marks are the exception and are always lit. They are the
- * one fixed landmark on the scale; a meter that only shows you where the
- * reference is once you have reached it is no help in getting there. */
+ * and dark red across the top, not an empty trough. */
 /* How bright a segment is. The unlit figure is the one that decides
  * whether the face reads as a meter at all.
  *
@@ -8865,17 +8881,14 @@ function dorroughColour(db) {
  * and the peak is already dark on the hardware, whatever its width -
  * punching one segment out of a scale that is lit end to end cannot
  * produce that, and a dot sitting in a run of 0.26 neighbours is not
- * floating. At 0.10 the span between them goes to near-background by
- * itself and the dot separates the way it does on the real face; the
- * one-segment punch-out then only has to cover the case where the dot
- * lands directly on top of the bar.
+ * floating. At 0.10 the span between them goes to near-background.
  *
- * The reference marks keep their 0.75, because those two really are
- * always lit on a Dorrough rather than being unlit segments. */
+ * The three reference marks are a little brighter when unlit, as a landmark,
+ * but plainly unlit: on a 380-D they are dim until the bar reaches them. */
 function dorroughAlpha(db, lit, brightest) {
   if (brightest) return 1;
   if (lit) return 0.92;
-  return dorroughZone(db) === "ref" ? 0.75 : 0.1;
+  return dorroughZone(db) === "ref" ? 0.28 : 0.1;
 }
 
 /* What the Dorrough is showing, independent of which way it is pointing.
@@ -8977,218 +8990,182 @@ function drawDorrough(ctx, x, y, w, h, speaker, now) {
     : drawDorroughH(ctx, x, y, w, h, speaker, now);
 }
 
-/* Upright, for a row of channels side by side. The scale runs bottom to top
- * and the text stays horizontal: a rotated label is unreadable at 8px, and
- * rotating the whole cell - the cheap way to get a vertical meter - rotates
- * the text with it. */
-function drawDorroughV(ctx, x, y, w, h, speaker, now) {
-  const t = theme();
-  const { lo, avg, peak, hold } = dorroughValues(speaker, now);
+/* One bar of LEDs, for either orientation. `at` is where the first LED
+ * starts, `step` is signed: up the page is negative. */
+function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick) {
+  const size = Math.abs(step);
+  const len = Math.max(1, size - (size > 3 ? 1 : 0));
+  const topLit = Math.floor(v.avg);
+  const dotAt = v.peak > v.lo ? Math.floor(v.peak) : null;
+  const holdAt = v.hold !== null && v.hold > v.lo ? Math.floor(v.hold) : null;
+  for (let db = v.lo; db <= DORROUGH_HI; db += 1) {
+    const isDot = dotAt === db;
+    const isHold = holdAt === db && !isDot;
+    const gapped = !isDot && !isHold && dorroughGap(db, topLit, dotAt, holdAt);
+    const lit = !gapped && db <= topLit && v.avg > v.lo;
+    const held = isHold && !lit ? holdColour(t) : null;
+    ctx.fillStyle = held || dorroughColour(db);
+    ctx.globalAlpha = held ? 0.9 : dorroughAlpha(db, lit, isDot || isHold || (lit && db === topLit));
+    const start = at + (db - v.lo) * step + (step < 0 ? step : 0);
+    if (upright) ctx.fillRect(across, start, thick, len);
+    else ctx.fillRect(start, across, len, thick);
+  }
+  ctx.globalAlpha = 1;
+}
 
-  ctx.save();
+/* The labels that fit, the important ones first. */
+function dorroughFit(marks, pos, half) {
+  const taken = [];
+  return marks.filter((m) => {
+    const p = pos(m.db), s = half(m.label);
+    if (taken.some((o) => p - s < o[1] && p + s > o[0])) return false;
+    taken.push([p - s, p + s]);
+    return true;
+  });
+}
+
+/* The main scale, or the fine one where that is what the bar shows and there
+ * is no column between two bars to print it in. */
+const dorroughMainMarks = () => (dorroughIsFine() ? dorroughFineMarks()
+  : dorroughTicksByRank().map((db) => ({ db, label: String(db) })));
+
+const dorroughIsPair = (speaker) => !!(speaker.sides && speaker.sides.length > 1);
+
+function dorroughPanel(ctx, t, x, y, w, h) {
   ctx.fillStyle = t["--sunken"];
   ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
   ctx.strokeStyle = t["--line"];
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+}
 
-  const headH = 15;
-  const footH = meterOpts.readout ? 13 : 3;
-  const top = y + headH + 4;
-  const bottom = y + h - footH;
-  const span = Math.max(1, bottom - top);
-  // The scale labels need a column of their own, and below about 46px there
-  // is not enough width for both them and a usable bar.
-  const scaleW = w >= 46 ? 20 : 0;
-  const barW = Math.max(6, w - 14 - scaleW);
-  const barX = x + 7;
-  const posFor = (vu) => bottom - ((clamp(vu, lo, DORROUGH_HI) - lo) / (DORROUGH_HI - lo)) * span;
+/* Upright, for a row of channels side by side. A pair is drawn as the
+ * hardware is: a scale down each outside edge and the fine scale between the
+ * bars. The text stays horizontal; rotated labels are unreadable at 8px. */
+function drawDorroughV(ctx, x, y, w, h, speaker, now) {
+  const t = theme();
+  const own = dorroughValues(speaker, now);
+  const { lo, avg, peak } = own;
+  const lanes = dorroughSides(speaker, now, own);
+  const centre = lanes.length === 2 && w >= 90 ? 18 : 0;
 
+  ctx.save();
+  dorroughPanel(ctx, t, x, y, w, h);
   ctx.font = "10px ui-monospace, monospace";
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
   ctx.fillText(speaker.label, x + w / 2, y + 10);
 
-  const segments = DORROUGH_HI - lo;
-  const segH = span / segments;
-  const gap = segH > 3 ? 1 : 0;
+  const top = y + 19;
+  const bottom = y + h - (meterOpts.readout ? 13 : 3);
+  const segH = Math.max(1, bottom - top) / (DORROUGH_HI - lo + 1);
+  const posFor = (db) => bottom - (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segH;
 
-  // A stereo cell is two Dorroughs side by side against the one printed
-  // scale, which is how a pair reads on the hardware too.
-  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
-  const lanes = barLanes(barX, barW, sides ? sides.length : 1);
-  const perSide = dorroughSides(speaker, now, { lo, avg, peak, hold });
-  perSide.forEach((v, si) => {
-    const { start: lx, extent: lw } = lanes[si];
-    const sTop = Math.floor(v.avg);
-    const sDot = v.peak > lo ? Math.floor(v.peak) : null;
-    const sHold = v.hold !== null && v.hold > lo ? Math.floor(v.hold) : null;
-    for (let i = 0; i < segments; i += 1) {
-      const db = lo + i;
-      const lit = db <= v.avg;
-      const isDot = sDot === db && !dorroughNoDot(db);
-      const isHold = sHold === db && sHold !== sDot;
-      const brightest = lit && (db === sTop || isDot);
-      const marker = isHold && !lit && !isDot;
-      const gapped = !isDot && !isHold && dorroughGap(db, sTop, sDot, sHold);
-      const held = marker ? holdColour(t) : null;
-      ctx.fillStyle = held || dorroughColour(db);
-      ctx.globalAlpha = gapped
-        ? dorroughAlpha(db, false, false)
-        : (held ? 0.9 : dorroughAlpha(db, lit, brightest || isDot));
-      ctx.fillRect(lx, bottom - (i + 1) * segH, lw, Math.max(1, segH - gap));
-    }
-  });
-  ctx.globalAlpha = 1;
+  // One bar keeps its width in a wall of pairs, centred in the wider cell.
+  const room = centre ? w : Math.min(w, 62);
+  const left = x + (w - room) / 2 + (centre ? 5 : 7);
+  const scaleW = w >= 46 ? 20 : 0;
+  const barX = left + (centre ? scaleW : 0);
+  const barW = Math.max(6, room - (centre ? 10 + 2 * scaleW : 14 + scaleW));
+  const lane = barLanes(barX, barW, lanes.length, centre || 2);
+  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent));
 
-  if (scaleW) {
-    ctx.font = "8px ui-monospace, monospace";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    let lastY = Infinity;
-    for (const tick of dorroughTicks()) {
-      const py = posFor(tick);
-      // Ascending VU means py falls as we climb; keep a mark only where it
-      // still clears the last one placed.
-      if (lastY !== Infinity && lastY - py < 9) continue;
-      ctx.strokeStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
-      ctx.beginPath();
-      ctx.moveTo(barX + barW + 1, py);
-      ctx.lineTo(barX + barW + 4, py);
-      ctx.stroke();
-      ctx.fillStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
-      ctx.fillText(String(tick), barX + barW + 6, py);
-      lastY = py;
+  ctx.font = "8px ui-monospace, monospace";
+  if (centre) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = dorroughIsFine() ? t["--text"] : t["--text-faint"];
+    const mid = barX + barW / 2;
+    for (const m of dorroughFit(dorroughFineMarks(), posFor, () => 4.5)) ctx.fillText(m.label, mid, posFor(m.db));
+  }
+  // On the fine scale the outer one would be a second, wrong answer.
+  if (scaleW && !(centre && dorroughIsFine())) {
+    for (const m of dorroughFit(dorroughMainMarks(), posFor, () => 4.5)) {
+      const py = posFor(m.db);
+      ctx.strokeStyle = ctx.fillStyle = m.db >= 0 ? t["--meter-clip"] : t["--text-faint"];
+      for (const side of centre ? [-1, 1] : [1]) {
+        const edge = side > 0 ? barX + barW : barX;
+        ctx.beginPath();
+        ctx.moveTo(edge + side, py);
+        ctx.lineTo(edge + side * 4, py);
+        ctx.stroke();
+        ctx.textAlign = side > 0 ? "left" : "right";
+        ctx.fillText(m.label, edge + side * 6, py);
+      }
     }
   }
 
   if (meterOpts.readout) {
     ctx.font = "9px ui-monospace, monospace";
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
     ctx.fillStyle = t["--text-dim"];
     const shown = dorroughIsLevel() ? avg : peak;
-    const peakText = shown <= lo ? "--" : shown.toFixed(1);
     // Under the bar, not the cell: at the 62px an upright cell is, the
     // cell's centre puts the number under the scale's bottom label.
-    ctx.fillText(peakText, barX + barW / 2, y + h - 7);
+    ctx.fillText(shown <= lo ? "--" : printedLevel(shown, speaker).toFixed(1), barX + barW / 2, y + h - 7);
   }
   ctx.restore();
 }
 
+/* Lying down. L is over R, with the fine scale between them. */
 function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   const t = theme();
   // Already integrated by paintSurround(); see the note there.
-  const { lo, avg, peak, hold } = dorroughValues(speaker, now);
+  const own = dorroughValues(speaker, now);
+  const { lo, avg, peak } = own;
+  const lanes = dorroughSides(speaker, now, own);
+  const centre = lanes.length === 2 && h >= 74 ? 11 : 0;
 
   ctx.save();
-  ctx.fillStyle = t["--sunken"];
-  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
-  ctx.strokeStyle = t["--line"];
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  dorroughPanel(ctx, t, x, y, w, h);
+  const left = x + 10;
+  const right = x + w - 10;
+  const segW = Math.max(1, right - left) / (DORROUGH_HI - lo + 1);
+  const posFor = (db) => left + (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segW;
 
-  const padX = 10;
-  const left = x + padX;
-  const right = x + w - padX;
-  const span = Math.max(1, right - left);
-  const posFor = (vu) => left + ((clamp(vu, lo, DORROUGH_HI) - lo) / (DORROUGH_HI - lo)) * span;
-
-  // Label and the two numbers the meter is actually showing.
   ctx.font = "10px ui-monospace, monospace";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   /* No PHASE lamp. The hardware carries one in the upper left of a stereo
    * face, and it cannot be driven from anything RMEdiy receives: a
    * correlator needs the two waveforms, and Global OSC sends one level
-   * number per channel. Two channels can sit at identical levels and be
-   * perfectly out of phase, so there is nothing in the level pair to read
-   * it from. Drawing it unlit was tried and removed - a lamp that can
-   * never light is a question on the screen, not an answer. */
+   * number per channel. */
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
   ctx.fillText(speaker.label, left, y + 12);
   ctx.textAlign = "right";
   ctx.font = "9px ui-monospace, monospace";
   ctx.fillStyle = t["--text-dim"];
-  const avgText = avg <= lo ? "--" : avg.toFixed(1);
-  const peakText = peak <= lo ? "--" : peak.toFixed(1);
-  /* Named, because a Dorrough reads in VU and the digital ladder beside
-   * it reads in dBFS. At the -18 dBFS alignment the same signal prints 18
-   * higher here, which with no unit on either looks like this face is
-   * simply wrong - reported as "the meters are showing much higher dB
-   * than actual". The two numbers are both right and they are not the
-   * same quantity, so the one that is not dBFS says what it is. */
-  ctx.fillText(dorroughIsLevel() ? `${avgText} dBFS` : `avg ${avgText}  pk ${peakText} dBFS`, right, y + 12);
+  const figure = (v) => (v <= lo ? "--" : printedLevel(v, speaker).toFixed(1));
+  ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
+    : `avg ${figure(avg)}  pk ${figure(peak)} dBFS`, right, y + 12);
 
-  // The LED row. One segment per dB keeps the scale honest and reads like
-  // the hardware rather than like a smooth bar.
   const barY = y + 22;
-  const barH = Math.max(8, Math.min(16, h - 42));
-  const segments = DORROUGH_HI - lo;
-  const segW = span / segments;
-  // At a -90 dB floor the scale is 104 segments wide, so in a narrow cell the
-  // inter-LED gap would eat more of the bar than the LEDs do.
-  const gap = segW > 3 ? 1 : 0;
+  const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
+  const lane = barLanes(barY, barH, lanes.length, centre || 1);
+  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent));
 
-  // Stereo stacks L over R against the one printed scale.
-  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
-  const lanes = barLanes(barY, barH, sides ? sides.length : 1, 1);
-  const perSide = dorroughSides(speaker, now, { lo, avg, peak, hold });
-  perSide.forEach((v, si) => {
-    const { start: ly, extent: lh } = lanes[si];
-    const topLit = Math.floor(v.avg);
-    const dotAt = v.peak > lo ? Math.floor(v.peak) : null;
-    const holdAt = v.hold !== null && v.hold > lo ? Math.floor(v.hold) : null;
-    for (let i = 0; i < segments; i += 1) {
-      const db = lo + i;
-      const lit = db <= v.avg;
-      // The dot driver is wired to every LED except the three at the reference.
-      const isDot = dotAt === db && !dorroughNoDot(db);
-      const isHold = holdAt === db && holdAt !== dotAt;
-      // Where bar and dot coincide the hardware shows one brighter LED, which
-      // is how it tells you peak and persistence are equal.
-      const brightest = lit && (db === topLit || isDot);
-      const marker = isHold && !lit && !isDot;
-      const gapped = !isDot && !isHold && dorroughGap(db, topLit, dotAt, holdAt);
-      const held = marker ? holdColour(t) : null;
-      ctx.fillStyle = held || dorroughColour(db);
-      ctx.globalAlpha = gapped
-        ? dorroughAlpha(db, false, false)
-        : (held ? 0.9 : dorroughAlpha(db, lit, brightest || isDot));
-      ctx.fillRect(left + i * segW, ly, Math.max(1, segW - gap), lh);
-    }
-  });
-  ctx.globalAlpha = 1;
-
-  // Scale.
   ctx.font = "8px ui-monospace, monospace";
   ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  /* Labels are measured and placed in order of importance, not dropped by
-   * a pixels-per-dB rule. The rule was a proxy for "will these collide",
-   * and it got it wrong the moment the scale changed units: at a 60 dB
-   * span 320px wide it said there was room, and -20 and -18 - two dB
-   * apart - printed on top of each other. measureText answers the real
-   * question. A decade mark outranks an intermediate one, so a crowded
-   * scale thins out from the middle rather than losing its ends. */
-  const taken = [];
-  for (const tick of dorroughTicksByRank()) {
-    const px = posFor(tick);
-    const label = String(tick);
-    const half = textWidth(ctx, label) / 2 + 2;
-    if (taken.some((o) => px - half < o[1] && px + half > o[0])) continue;
-    taken.push([px - half, px + half]);
-    ctx.fillStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
-    ctx.fillText(label, px, barY + barH + 5);
+  const half = (label) => textWidth(ctx, label) / 2 + 2;
+  if (centre) {
+    ctx.fillStyle = dorroughIsFine() ? t["--text"] : t["--text-faint"];
+    for (const m of dorroughFit(dorroughFineMarks(), posFor, half)) {
+      ctx.fillText(m.label, posFor(m.db), barY + barH / 2);
+    }
   }
-  for (const tick of dorroughTicks()) {
-    const px = posFor(tick);
-    ctx.strokeStyle = tick >= 0 ? t["--meter-clip"] : t["--text-faint"];
-    ctx.beginPath();
-    ctx.moveTo(px, barY + barH + 1);
-    ctx.lineTo(px, barY + barH + 4);
-    ctx.stroke();
+  ctx.textBaseline = "top";
+  if (!(centre && dorroughIsFine())) {
+    const marks = dorroughMainMarks();
+    const fits = new Set(dorroughFit(marks, posFor, half));
+    for (const m of marks) {
+      const px = posFor(m.db);
+      ctx.strokeStyle = ctx.fillStyle = m.db >= 0 ? t["--meter-clip"] : t["--text-faint"];
+      ctx.beginPath();
+      ctx.moveTo(px, barY + barH + 1);
+      ctx.lineTo(px, barY + barH + 4);
+      ctx.stroke();
+      if (fits.has(m)) ctx.fillText(m.label, px, barY + barH + 5);
+    }
   }
   ctx.restore();
 }
@@ -9392,7 +9369,7 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
     ctx.font = "9px ui-monospace, monospace";
     ctx.textAlign = "right";
     ctx.fillStyle = t["--text-dim"];
-    ctx.fillText(speaker.db <= MIN_DB ? "--" : speaker.db.toFixed(1), x + w - padX, y + h / 2);
+    ctx.fillText(speaker.db <= MIN_DB ? "--" : printedLevel(speaker.db, speaker).toFixed(1), x + w - padX, y + h / 2);
   }
   ctx.restore();
 }
@@ -9439,7 +9416,7 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   ctx.fillText(speaker.label, x + w / 2, y + 11);
   ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
   ctx.font = "9px ui-monospace, monospace";
-  ctx.fillText(speaker.db <= MIN_DB ? "--" : speaker.db.toFixed(1), x + w / 2, y + h - 10);
+  ctx.fillText(speaker.db <= MIN_DB ? "--" : printedLevel(speaker.db, speaker).toFixed(1), x + w / 2, y + h - 10);
   ctx.restore();
 }
 
@@ -13554,9 +13531,9 @@ function wire() {
     const hc = $("#opt-hold-colour");
     if (hc) hc.value = String(meterOpts.holdColour ?? "peak");
     const dg = $("#opt-dorrough-gap");
-    if (dg) dg.value = String(meterOpts.dorroughGap ?? 2);
+    if (dg) dg.value = String(meterOpts.dorroughGap ?? 5);
     const dm = $("#opt-dorrough-mode");
-    if (dm) dm.value = dorroughIsLevel() ? "level" : "loudness";
+    if (dm) dm.value = meterOpts.dorroughMode;
     check("#opt-auto-scale", meterOpts.autoScale);
     check("#opt-peak-hold", state.peakHold);
     check("#opt-readout", meterOpts.readout);
@@ -13664,7 +13641,7 @@ function wire() {
       syncOptForm();
     });
     bindSelect("#opt-dorrough-mode", (v) => {
-      meterOpts.dorroughMode = v === "level" ? "level" : "loudness";
+      meterOpts.dorroughMode = ["level", "fine"].includes(v) ? v : "loudness";
       applyMeterOpts({ rebuild: false });
     });
     bindSelect("#opt-dorrough-gap", (v) => {
@@ -13767,7 +13744,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 2, dorroughMode: "loudness", holdSource: "device", holdColour: "peak", reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "loudness", holdSource: "device", holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
           ...BALLISTIC_DEFAULTS,

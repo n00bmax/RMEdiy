@@ -32,7 +32,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "dashSurroundCfg", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame",
-  "deviceHold", "handleFrame", "dorroughGap", "resolveLevel", "dorroughValues", "delayFor"];
+  "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -729,25 +729,37 @@ if (fire("opt-reset", "click")) {
   meterOpts.dorroughMode = kept;
 }
 
-/* The Dorrough gap: unlit segments under the dot and the held mark. Wider
- * gaps must never switch off a lit bar segment beyond the top one, and the
- * held mark's gap must stop above the dot. */
+/* The Dorrough gap is exactly as many LEDs as the setting says, whatever the
+ * bar is doing, and the held mark's gap stops above the dot. */
 {
-  const { dorroughGap, meterOpts } = app;
+  const { dorroughGap, dorroughFine, meterOpts } = app;
   const saved = meterOpts.dorroughGap;
   const gapped = (top, dot, hold) => {
     const out = [];
     for (let db = -30; db <= -10; db += 1) if (db !== dot && db !== hold && dorroughGap(db, top, dot, hold)) out.push(db);
     return out.join(",");
   };
-  meterOpts.dorroughGap = 1;
-  if (gapped(-20, -18, -15) !== "-19,-16") fail(`dorroughGap 1: got [${gapped(-20, -18, -15)}], want the old single segment under each mark`);
+  const want = (what, got, exp) => { if (got !== exp) fail(`Dorrough gap, ${what}: got [${got}], want [${exp}]`); };
   meterOpts.dorroughGap = 5;
-  const wide = gapped(-20, -18, -16);
-  if (wide !== "-20,-19,-17") fail(`dorroughGap 5 with the hold just above the dot: got [${wide}], want -20,-19,-17`);
-  if (gapped(-20, null, -14) !== "-19,-18,-17,-16,-15") fail(`dorroughGap 5, no dot: got [${gapped(-20, null, -14)}]`);
+  want("bar far below", gapped(-28, -15, null), "-20,-19,-18,-17,-16");
+  want("bar 2 below the dot", gapped(-17, -15, null), "-20,-19,-18,-17,-16");
+  want("bar at the dot", gapped(-15, -15, null), "-20,-19,-18,-17,-16");
+  want("hold above the dot", gapped(-20, -18, -15), "-23,-22,-21,-20,-19,-17,-16");
+  want("hold and no dot", gapped(-20, null, -14), "-19,-18,-17,-16,-15");
   meterOpts.dorroughGap = 0;
-  if (gapped(-20, -15, -12) !== "") fail("dorroughGap off still punched a gap");
+  want("off", gapped(-20, -15, -12), "");
+  // The fine scale: LEDs at 0.1, 0.2, 0.4 ... 2.0 dB from the reference.
+  const ref = meterOpts.reference;
+  meterOpts.reference = -20;
+  const reference = -20;
+  const bands = [-32, -31, -22, -21, -20, -19, -18, -9, -8, 0].map(app.dorroughZone).join(" ");
+  if (bands !== "low upper upper ref ref ref range range top top") fail(`the bands do not match a 380-D set to -20: ${bands}`);
+  for (const [off, led] of [[0, 0], [0.05, 0], [0.1, 1], [0.3, 2], [2, 11], [9, 11], [-0.1, -1], [-0.3, -3], [-2, -11], [-5, -12]]) {
+    const got = dorroughFine(reference + off, -60) - reference;
+    if (Math.abs(got - led) > 1e-9) fail(`the fine scale puts ${off} dB on LED ${got}, want ${led}`);
+  }
+  meterOpts.reference = ref;
+  if (app.printedLevel(-4, { lfe: true }) !== -4 - meterOpts.lfeTrim) fail("the LFE figure includes the display trim");
   meterOpts.dorroughGap = saved;
 }
 

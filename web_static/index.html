@@ -750,8 +750,8 @@
           <option value="-18">-18 dBFS (EBU)</option>
           <option value="-20">-20 dBFS (SMPTE)</option>
         </select>
-        <small>Your alignment level. It places the Dorrough&rsquo;s two always-lit
-          reference marks. Every face still reads in dBFS.</small>
+        <small>Your alignment level. It places the Dorrough&rsquo;s three red
+          reference LEDs and the bands around them. Every face still reads in dBFS.</small>
       </label>
 
       <label class="field field--check">
@@ -798,22 +798,28 @@
         <select id="opt-dorrough-mode">
           <option value="loudness">Average and peak</option>
           <option value="level">Level only, like digital</option>
+          <option value="fine">Fine, &plusmn;2 dB around the reference</option>
         </select>
         <small>Level only drops the averaging and the floating dot: one bar,
-          moving exactly as the digital meter does.</small>
+          moving exactly as the digital meter does. Fine uses the scale between
+          the two bars, for setting a level to the reference exactly.</small>
       </label>
 
       <label class="field"><span>Dorrough gap</span>
         <select id="opt-dorrough-gap">
           <option value="0">Off</option>
-          <option value="1">1 segment</option>
-          <option value="2">2 segments</option>
-          <option value="3">3 segments</option>
-          <option value="4">4 segments</option>
-          <option value="5">5 segments</option>
+          <option value="1">1 LED</option>
+          <option value="2">2 LEDs</option>
+          <option value="3">3 LEDs</option>
+          <option value="4">4 LEDs</option>
+          <option value="5">5 LEDs</option>
+          <option value="6">6 LEDs</option>
+          <option value="8">8 LEDs</option>
+          <option value="10">10 LEDs</option>
+          <option value="12">12 LEDs</option>
         </select>
-        <small>Unlit segments kept under the Dorrough&rsquo;s peak dot and held
-          mark, so they stand clear of the bar.</small>
+        <small>Dark LEDs under the peak dot and the held mark. It is always this
+          many: when the average is closer than that, the bar gives way.</small>
       </label>
 
       <label class="field field--check">

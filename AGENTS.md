@@ -787,7 +787,7 @@ lopsided level sets.
 +14 VU, which at the -18 dBFS alignment bottoms out at -43 dBFS - above where
 most of this desk's channels sit, so the meter read empty on perfectly good
 programme. The top of the scale stays the hardware's, because that is where
-the reference marks and the no-dot band mean something, but the bottom now
+the reference marks and the bands around them mean something, but the bottom now
 follows `state.meterFloor` like the digital ladders, so all three faces agree
 about what "nothing" is (-40 dB floor gives -22 VU, -90 gives -72). Peak hold
 is the shared setting too; with it off the floating segment shows the
@@ -935,7 +935,7 @@ build shifted its scale by the 0 VU reference and capped its span at 45 dB,
 so a -45 dBFS signal printed as -27. A meter that prints a number the device
 did not report is not a meter. The scale is now the floor to 0 dBFS like
 every other face, the readout says `dBFS`, and the reference setting only
-places the always-lit pair of marks. Per the hardware manual's Peak Display
+places the three reference LEDs and the bands around them. Per the hardware manual's Peak Display
 Functions, average and instantaneous peak are *both* always shown and the
 held maximum is the third, optional one - so `dorroughValues` returns
 `{avg, peak, hold}` and the live peak is its own detector (`dpk:`), not the
@@ -1004,8 +1004,8 @@ run of 0.26 neighbours is not floating, it is the brightest of a row. At
 0.10 the span between them goes to near-background by itself and the dot
 separates the way it does on the real face, which leaves the one-segment
 punch-out covering only the case where the dot lands on the bar's own top
-segment. The reference marks keep 0.75, because those two really are
-always lit rather than being unlit segments.
+segment. The reference marks were kept lit at 0.75 for a while. They are not
+lit on a real unit until the bar reaches them; see the 380-D note below.
 
 **The floating dot needs a dark segment under it or it is not floating.**
 A Dorrough's peak element is one LED and the one below it is held off, so
@@ -1013,10 +1013,26 @@ the dot always reads as separate from the bar. Without that gap the two
 merge into a single run as soon as the crest factor falls to a couple of
 dB - which is most programme material - and the display stops showing the
 one thing it exists for. The same applies to a held maximum sitting just
-above a live peak. The gap is only taken where there is room: where the dot
-is on the bar's own top segment the hardware shows one brighter LED, and
-punching a hole there would delete the top of the bar rather than separate
-anything from it.
+above a live peak.
+
+**The Dorrough face was checked against a photo of a 380-D set to -20.** One
+LED is 1 dB. Red runs from 0 to -8, amber -9 to -18, three red LEDs at -19 to
+-21, amber -22 to -31, green below: the bands are symmetrical about the
+reference, so they move with the setting. The reference LEDs are dim until
+the bar reaches them, and the peak dot does show there. The code had read the
+reference with the wrong sign (`vuReference()` is already negative), so the
+marks had never been drawn on the scale at all.
+
+The gap is always exactly the number of LEDs chosen, taken out of the bar if
+the average is closer than that. The first version took it only where there
+was room, and there rarely was: TotalMix sends a peak about 20 times a
+second, so our average sits much nearer the peak than one made from audio.
+The printed average is not changed by the gap.
+
+A pair has the fine scale between its bars, FS at the top and .1 to 2.0
+either side of R. Those are eleven LEDs each way, the same LEDs as the main
+scale. `dorroughMode: "fine"` makes the LEDs mean that scale. A figure is
+always the true level, so `printedLevel` takes the LFE trim off again.
 
 **Batching the Dorrough's segments into one path per colour is slower.**
 Measured at DPR 2 over 32 cells: 1.9 ms median before, 2.4 ms after, at a

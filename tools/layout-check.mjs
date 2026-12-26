@@ -178,11 +178,11 @@ const TOLERANCE = 0.5;        // half a pixel of rounding is not an overlap
 const failures = [];
 let checked = 0;
 
-function cellsFor(style) {
+function cellsFor(style, pairs) {
   const seen = new Map();
   for (const width of PANELS) {
     for (const count of COUNTS) {
-      const g = api.meterGrid(width, count, style);
+      const g = api.meterGrid(width, count, style, pairs);
       // Round to the pixel: two panel widths often land on the same cell, and
       // there is no point drawing it twice.
       const w = Math.round(g.cellW);
@@ -227,12 +227,19 @@ for (const style of ["digital", "dorrough"]) {
 for (const orientation of ORIENTATIONS) {
   api.meterOpts.orientation = orientation;
   for (const style of STYLES) {
-  for (const cell of cellsFor(style)) {
+  // A pair has its own cell size and, on a Dorrough, a scale between its bars;
+  // a mixed wall draws a single channel in a pair's cell.
+  for (const [cells, pair, mode] of style === "dorrough"
+    ? [[false, false, "loudness"], [true, true, "loudness"], [true, false, "loudness"], [true, true, "fine"], [false, false, "fine"]]
+    : [[false, false, "loudness"]]) {
+  api.meterOpts.dorroughMode = mode;
+  for (const cell of cellsFor(style, cells)) {
     checked += 1;
     const { ctx, marks } = recorder();
     const x = 40;            // a non-zero origin catches absolute coordinates
     const y = 25;
-    api.drawFace(ctx, x, y, cell.w, cell.h, speaker("out/0", "Front L"), 1000, style);
+    api.drawFace(ctx, x, y, cell.w, cell.h, { ...speaker("out/0", "Front L"),
+      ...(pair ? { sides: [speaker("out/0", "L"), speaker("out/1", "R")] } : {}) }, 1000, style);
 
     for (const m of marks) {
       const over = [
@@ -284,7 +291,9 @@ for (const orientation of ORIENTATIONS) {
     }
   }
   }
+  }
 }
+api.meterOpts.dorroughMode = "loudness";
 api.meterOpts.orientation = "horizontal";
 
 /* Both Dorrough orientations have to draw the held maximum, and a mono
