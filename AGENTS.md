@@ -2659,3 +2659,30 @@ arithmetic are how the two drift. A face with nothing to draw hides its
 canvas and shows a line of text, so that line is the content then. A
 `square` card keeps its span: a scope has no natural height, and a
 bigger one really is a bigger scope.
+
+**A switch whose state is only a class cannot be read at all.** Every
+toggle on the page carried `is-on` or `data-on` and nothing else, so a
+screen reader announced "M, button" whether the channel was muted or
+not - 167 of them on the mixer, plus 36 ADI-2 switches with no
+accessible name, because their label is a sibling span. That is the
+longest-standing complaint about TotalMix's own window (its UI is
+unreachable to screen readers, and RME's answer on the forum was to
+keep OSC control supported), so repeating it in a web console that
+could simply not have the problem is the wrong end to copy from.
+
+`aria-pressed` is on every switch and every live writer keeps it in
+step with the class beside it - the strip's M, S and CUE, the inline
+switches, the chips, the rack and rail toggles, and the ADI-2 rows,
+which also get an `aria-label` from the text in their sibling. The
+nine rail slots left without one are snapshot *actions*, where a
+pressed state would be a lie. `mixer-controls-check` asserts the
+attribute follows both the click and the frame that confirms it, and
+was verified against the restored bug.
+
+The stub had to be fixed first, for the ninth time. `setAttribute` was
+a no-op and `getAttribute` always returned null, which makes any check
+of an attribute vacuous - and `mixer-check` carried its own element
+literal rather than `makeElement`, so it had no `setAttribute` at all
+and an ordinary aria write crashed the harness while working on the
+page. The shared stub now stores attributes, `makeElement` is
+exported, and `mixer-check` builds its nodes from it.

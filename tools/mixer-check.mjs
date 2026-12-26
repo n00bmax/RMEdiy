@@ -14,7 +14,7 @@
  */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { makeStyle } from "./lib/sandbox.mjs";
+import { makeStyle, makeElement } from "./lib/sandbox.mjs";
 
 const src = readFileSync("web_static/app.js", "utf8");
 
@@ -53,24 +53,27 @@ const sends = [
 const nodes = new Map();
 function nodeFor(sel) {
   if (nodes.has(sel)) return nodes.get(sel);
-  const node = {
-    dataset: {}, style: makeStyle(), textContent: "", innerHTML: "", value: "", hidden: false,
-    checked: false, disabled: false,
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    addEventListener() {}, appendChild() {}, closest: () => null,
-    querySelector: () => nodeFor(`${sel} *`), querySelectorAll: () => [],
+  /* Built from the shared stub rather than written out here. A literal
+   * is how a harness comes to disagree with what a browser does: this
+   * one had no setAttribute, so an ordinary aria write crashed the test
+   * and worked on the page. Only what this check needs differently is
+   * overridden. */
+  const node = Object.assign(makeElement(), {
+    querySelector: () => nodeFor(`${sel} *`),
     getContext: () => null,
     getBoundingClientRect: () => ({ width: 100, height: 100, left: 0, top: 0 }),
-  };
+  });
   const m = /\.strip\[data-key="([^"]+)"\]/.exec(sel);
   if (m) {
     const ch = channels.find((c) => c.key === m[1]);
     if (ch) { node.dataset.key = ch.key; node.dataset.bus = ch.type; node.dataset.id = String(ch.id); }
   }
-  // A real element always has a dataset and a classList; a stub that does
-  // not turns ordinary DOM writes into harness-only crashes.
-  node.parentElement = { clientWidth: 900, hidden: false, dataset: {}, style: makeStyle(),
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false } };
+  /* The shared stub exposes parentElement as a getter over _parent, so
+   * the parent is set through that - and it is a stub element itself,
+   * not another literal, for the reason above. */
+  const parent = makeElement();
+  parent.clientWidth = 900;
+  node._parent = parent;
   nodes.set(sel, node);
   return node;
 }

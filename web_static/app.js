@@ -3357,10 +3357,17 @@ function buildControl(meta, opts = {}) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "toggle";
+    /* The name is in a sibling span, so without this the button has no
+       accessible name at all - a screen reader reads 36 of these as
+       "button", with no way to tell Mute from Bass Boost - and no
+       pressed state either. */
+    button.setAttribute("aria-label", String(opts.label ?? meta.name));
+    button.setAttribute("aria-pressed", "false");
     if (/mute/i.test(meta.name)) button.dataset.danger = "1";
     button.addEventListener("click", () => {
       const next = !button.classList.contains("is-on");
       button.classList.toggle("is-on", next);
+      button.setAttribute("aria-pressed", String(next));
       readout.textContent = next ? "ON" : "OFF";
       queueWrite(id, "/api/adi/value", { address: meta.address, index: meta.index, value: next ? 1 : 0 }, meta.name, 0);
     });
@@ -3589,7 +3596,10 @@ function updateADIValues() {
     if (value === undefined) { control.readout.textContent = "--"; continue; }
     control.readout.textContent = formatValue(control.meta, value);
     if (document.activeElement === control.input) continue;
-    if (control.kind === "toggle") control.input.classList.toggle("is-on", value !== 0);
+    if (control.kind === "toggle") {
+      control.input.classList.toggle("is-on", value !== 0);
+      control.input.setAttribute("aria-pressed", String(value !== 0));
+    }
     else control.input.value = String(value);
   }
   markMeterColour();
@@ -4110,6 +4120,7 @@ function wireControlRoom() {
     }
     const next = button.dataset.on === "1" ? 0 : 1;
     button.dataset.on = next ? "1" : "";
+    button.setAttribute("aria-pressed", next ? "true" : "false");
     sendControl(addr, next, true);
   });
   host.addEventListener("input", (e) => {
@@ -4312,6 +4323,9 @@ function updateRackAndRail() {
       if (/^\/(mute|solo)group\//.test(el.dataset.ctl)) return;
       const on = ctlOn(el.dataset.ctl) ? "1" : "0";
       if (el.dataset.on !== on) el.dataset.on = on;
+      /* in step with the class, or a screen reader reads the state the
+         page had when it was built rather than the one on screen */
+      el.setAttribute("aria-pressed", on === "1" ? "true" : "false");
     });
     host.querySelectorAll("[data-knob]").forEach((knob) => {
       const input = knob.querySelector("input");
@@ -4449,7 +4463,7 @@ function railGroups() {
           : armed ? `, all ${key}d` : "");
       return `<button class="rail-slot" data-ctl="${esc(addr)}" data-ctl-kind="toggle"`
         + ` data-gkind="${key}" data-gnum="${n}"`
-        + ` data-on="${armed ? 1 : 0}" data-g="${n}"`
+        + ` data-on="${armed ? 1 : 0}" aria-pressed="${armed}" data-g="${n}"`
         + ` data-members="${members ? 1 : 0}" title="${esc(title)}">`
         + `${label === "fader" ? n : label[0].toUpperCase() + n}`
         + (members ? `<i>${members}</i>` : "") + `</button>`;
@@ -5196,7 +5210,7 @@ function stripInlineMarkup(ch) {
   if (!items.length) return `<div class="strip-inline"></div>`;
   return `<div class="strip-inline">` + items.map(([k, label, title]) =>
     `<button class="strip-sw" data-ctl="${esc(`${p}/${k}`)}" data-ctl-kind="toggle"`
-    + ` data-on="${ctlOn(`${p}/${k}`) ? 1 : 0}"`
+    + ` data-on="${ctlOn(`${p}/${k}`) ? 1 : 0}" aria-pressed="${ctlOn(`${p}/${k}`)}"`
     + ` title="${esc(`${title} - ${ch.name}`)}">${label}</button>`).join("") + `</div>`;
 }
 
@@ -5217,12 +5231,15 @@ function stripSwitchesMarkup(ch) {
    * space as mainout and phones1. */
   const second = ch.type === "output"
     ? `<button data-control="cue" data-cue="${ch.index}"`
+      + ` aria-pressed="${ctlValue("/controlroom/cuechan") === ch.index}"`
       + `${ctlValue("/controlroom/cuechan") === ch.index ? ` class="is-on"` : ""}`
       + ` title="${esc(`Cue ${ch.name} to the control room`)}">CUE</button>`
     : `<button data-control="solo"${mark("solo", soloG)}`
+      + ` aria-pressed="${!!ch.solo}"`
       + ` title="${esc(title(`Solo ${ch.name}`, "solo", soloG))}">S</button>`;
   return `<div class="strip-switches">
         <button data-control="mute"${mark("mute", muteG)}
+          aria-pressed="${!!ch.mute}"
           title="${esc(title(`Mute ${ch.name}`, "mute", muteG))}">M</button
         >${second}
       </div>`;
@@ -5423,6 +5440,7 @@ function stripChipsMarkup(ch) {
         // A device switch, not a panel: it writes rather than opening.
         return `<button data-ctl="${esc(`${chanPrefix(ch)}/phase`)}"`
           + ` data-ctl-kind="toggle" class="strip-sw chip-sw"`
+          + ` aria-pressed="${!!lit}"`
           + ` title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
       }
       return `<button data-edit="${page}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
@@ -5478,6 +5496,7 @@ function updateStripValues() {
       if (value === null || value === undefined) continue;
       const on = Number(value) > 0.5 ? "1" : "";
       if (chip.dataset.on !== on) chip.dataset.on = on;
+      chip.setAttribute("aria-pressed", on === "1" ? "true" : "false");
     }
     const busy = state.pending.has(key);
     // With a submix chosen an input or playback fader is that send, as it
@@ -5505,6 +5524,13 @@ function updateStripValues() {
      * the one state you act on without listening first. */
     if (!state.pending.has(`${key}:mute`)) {
       nodes.mute.classList.toggle("is-on", ch.mute);
+      /* A toggle whose state is only a class is a toggle a screen
+         reader cannot read: it announces "M, button" whether the
+         channel is muted or not. TotalMix is unusable this way and it
+         is one of the longest-standing complaints about it, so every
+         switch here carries aria-pressed and every live writer keeps
+         it in step with the class beside it. */
+      nodes.mute.setAttribute("aria-pressed", String(!!ch.mute));
       nodes.root.classList.toggle("is-muted", ch.mute);
     }
     /* An output has no solo button - it has CUE, which is exclusive and
@@ -5516,6 +5542,7 @@ function updateStripValues() {
      * having stopped working. */
     if (nodes.solo && !state.pending.has(`${key}:solo`)) {
       nodes.solo.classList.toggle("is-on", ch.solo);
+      nodes.solo.setAttribute("aria-pressed", String(!!ch.solo));
     }
     if (nodes.cue) {
       nodes.cue.classList.toggle("is-on",

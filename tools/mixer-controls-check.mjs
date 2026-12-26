@@ -162,6 +162,20 @@ for (const control of ["mute", "solo"]) {
   const sent = writes(`/api/totalmix/channel/3/${control}`).map((c) => c.body.value);
   if (sent.join() !== "true,false") fail(`${control}: two clicks sent [${sent}], want [true,false]`);
   if (button.classList.contains("is-on")) fail(`${control}: the second click left the button on`);
+  /* A switch whose state is only a class cannot be read by a screen
+     reader: it announces "M, button" whether the channel is muted or
+     not, which is the longest-standing complaint about TotalMix's own
+     window. aria-pressed has to follow the class, both on the click
+     and on the frame that confirms it. */
+  if (button.getAttribute("aria-pressed") !== "false") {
+    fail(`${control}: aria-pressed is ${button.getAttribute("aria-pressed")} `
+      + `with the switch off, so a screen reader reads the wrong state`);
+  }
+  app.handleFrame({ type: "channels", data: frameOf({ "pb/0": { [control]: true } }) });
+  if (button.getAttribute("aria-pressed") !== "true") {
+    fail(`${control}: aria-pressed stayed `
+      + `${button.getAttribute("aria-pressed")} when the desk reported it on`);
+  }
   app.handleFrame({ type: "channels", data: frameOf() });
 }
 
@@ -281,4 +295,4 @@ if (failures.length) {
   failures.forEach((f) => console.error("  FAIL " + f));
   process.exit(1);
 }
-console.log("mixer controls check passed: no rebuild on a value, mute and solo both ways, switches, submix faders, drag-only knobs, a wired channel panel");
+console.log("mixer controls check passed: no rebuild on a value, mute and solo both ways, switches, submix faders, drag-only knobs, a wired channel panel, aria-pressed on the switches");

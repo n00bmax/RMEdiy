@@ -59,7 +59,7 @@ const PENDING_TOOLBARS = [];
 const fail = (msg) => failures.push(msg);
 export const sandboxFailures = failures;
 
-function makeElement(id = "") {
+export function makeElement(id = "") {
   const listeners = new Map();
   const element = {
     id,
@@ -109,7 +109,19 @@ function makeElement(id = "") {
     },
     close() { element.open = false; },
     append() {}, appendChild() {}, remove() {}, insertAdjacentHTML() {},
-    setAttribute() {}, removeAttribute() {}, getAttribute: () => null,
+    /* Real attribute storage, not three no-ops. A setAttribute that
+       discards and a getAttribute that always answers null make any
+       check of an attribute vacuous - a test for aria-pressed passes
+       whatever the code does - and a harness that writes its own
+       element literal instead of taking this one gets a crash where
+       the browser is fine. Both have now happened. */
+    setAttribute(name, value) { element._attrs[String(name)] = String(value); },
+    removeAttribute(name) { delete element._attrs[String(name)]; },
+    getAttribute(name) {
+      const v = element._attrs[String(name)];
+      return v === undefined ? null : v;
+    },
+    hasAttribute(name) { return element._attrs[String(name)] !== undefined; },
     focus() {}, blur() {}, scrollIntoView() {}, click() {
       element.dispatchEvent({ type: "click", target: element });
     },
@@ -119,6 +131,7 @@ function makeElement(id = "") {
     querySelectorAll: () => [],
     getContext: () => ctx2d,
   };
+  element._attrs = {};
   element._parent = null;
   Object.defineProperty(element, "parentElement", {
     get() {
