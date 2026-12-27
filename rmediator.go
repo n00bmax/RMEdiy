@@ -1028,6 +1028,8 @@ func initRmediator() {
 	router.POST("/api/totalmix/controls", APITotalMixSetControls)
 	router.GET("/api/rew", readGate(APIREW))
 	router.GET("/api/rew/measurements/:id/:kind", readGate(APIREWCurve))
+	router.GET("/api/rew/audio", readGate(APIREWAudio))
+	router.POST("/api/rew/audio", APIREWAudioSet)
 	router.GET("/api/rew/room", readGate(APIREWRoom))
 	router.POST("/api/rew/measurements/:id/correct", APIREWCorrect)
 	router.GET("/api/scenes", readGate(APIScenes))

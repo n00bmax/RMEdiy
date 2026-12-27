@@ -658,11 +658,18 @@
         <p class="hint" id="room-corr-status" aria-live="polite"></p>
         <section>
           <h3>1. Measure</h3>
-          <p class="hint">Put the microphone at the listening position, send REW's sound to this speaker only and press Measure in REW. The new measurement is picked up here.</p>
+          <p class="hint">Put the microphone at the listening position and press Prepare. It chooses the microphone in REW, sends REW's sound to this speaker only and switches the Room EQ off. Closing this window puts the routing back.</p>
+          <div class="room-corr-row">
+            <label>Microphone <select id="room-corr-mic"></select></label>
+            <label>Calibration <select id="room-corr-cal" title="Use the 90deg file when the microphone points at the ceiling"></select></label>
+            <label>Sweep at <input type="number" id="room-corr-level" min="-60" max="0" value="-20"> dBFS</label>
+            <button type="button" class="chip chip--go" id="room-corr-prepare" disabled>Prepare</button>
+            <button type="button" class="chip" id="room-corr-putback" hidden>Put the routing back</button>
+          </div>
+          <p id="room-corr-ready" aria-live="polite"></p>
           <div class="room-corr-row">
             <select id="room-corr-before" aria-label="Measurement before the correction"></select>
             <span id="room-corr-eq"></span>
-            <button type="button" class="chip" id="room-corr-off" hidden>Switch it off</button>
           </div>
           <p class="hint" id="room-corr-playing"></p>
         </section>

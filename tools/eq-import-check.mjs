@@ -13,7 +13,8 @@ const same = (got, want, what) => {
 };
 const { app } = makeSandbox(["state", "parseEQFilters", "fitEQFilters", "eqImportWrites", "eqNumber",
   "roomEQTarget", "adiEQTarget", "handleFrame",
-  "roomCorrPlan", "curveMiss", "roomEQNow"]);
+  "roomCorrPlan", "curveMiss", "roomEQNow",
+  "roomPlayback", "roomRouting", "isMeasureMic"]);
 
 // --- reading -----------------------------------------------------------------
 const rew = app.parseEQFilters(`Filter Settings file
@@ -63,6 +64,27 @@ const kept = new Set(app.roomEQNow(room, "/output/6/roomeq/enable").map((w) => w
 same(corr.writes.filter((w) => !kept.has(w.at)), [], "undo covers every address a correction writes");
 const flat = (db) => ({ start: 15, ppo: 48, db: Array(480).fill(db) });
 same([app.curveMiss(flat(78), flat(75), 30, 300), app.curveMiss(flat(78), flat(75), 1, 10)], [{ average: 3, peak: 3 }, null], "distance from the target");
+
+// --- getting ready to measure: one pair, one speaker, and all of it undone --------
+app.state.channels.push({ key: "out/10", type: "output", index: 10, name: "Phones 2" },
+  { key: "pb/8", type: "playback", index: 8, name: "PH 9/10" }, { key: "pb/10", type: "playback", index: 10, name: "PH 11/12" });
+app.handleFrame({ type: "controls", data: [...controls, { address: "/output/6/roomeq/enable", value: 1 },
+  { address: "/mix/pb/10/10/fader", value: 0 }, { address: "/mix/pb/10/6/fader", value: -300 },
+  { address: "/mix/pb/10/6/balpan", value: 0 }, { address: "/playback/10/mute", value: 1 }].filter((c, i, all) => all.findLastIndex((x) => x.address === c.address) === i) });
+const devices = ["Default Device", "Speakers (RME UFX+ USB 3.0)", "Analog (9+10) (RME UFX+ USB 3.0)",
+  "EXCL: Analog (11+12) (RME UFX+ USB 3.0)", "Analog (11+12) (RME UFX+ USB 3.0)", "Analog (1+2) (RME ADI-2 Pro)"];
+app.state.meters = {};
+same(app.roomPlayback(devices).index, 10, "the last pair is used");
+app.state.meters = { "pb/10": -20 };
+same(app.roomPlayback(devices).index, 8, "a pair with sound on it is not free");
+same(app.roomPlayback(["Analog (1+2) (RME ADI-2 Pro)"]), null, "an ADI-2 is not a TotalMix pair");
+app.state.meters = {};
+const route = app.roomRouting({ index: 10 }, "/output/6/roomeq/enable", -8);
+same(route.writes.map((w) => [w.at, w.value]), [["/mix/pb/10/10/fader", -300], ["/playback/10/mute", 0],
+  ["/output/6/roomeq/enable", 0], ["/mix/pb/10/6/fader", -8]], "the sweep reaches one output, opened last");
+same(route.before.map((w) => [w.at, w.value]), [["/mix/pb/10/6/fader", -300], ["/output/6/roomeq/enable", 1],
+  ["/playback/10/mute", 1], ["/mix/pb/10/10/fader", 0]], "and goes back as it was, closed first");
+same(["UMIK-1 Gain: 18dB (Umik-1)", "EXCL: Umik-1", "Analog (9+10) (RME)"].map(app.isMeasureMic), [true, false, false], "microphone names");
 
 const plan = app.fitEQFilters(apo.filters, room.bands);
 same(plan.values.map((v) => v.filter?.shape || "-").join(" "), "lowshelf - - - - - - - highshelf", "shelves on the outer bands");

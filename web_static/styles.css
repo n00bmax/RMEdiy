@@ -3284,4 +3284,9 @@ body[data-embed="1"] main { padding: 8px; }
 .room-corr-graph { min-width: 0; overflow: hidden; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; }
 .room-corr-graph canvas { display: block; }
 #room-corr-status[data-warn="1"] { color: var(--warn); }
+#room-corr-mic, #room-corr-cal { width: 190px; flex: none; }
+#room-corr-ready:empty, #room-corr-result:empty { display: none; }
+#room-corr-ready { font-size: 12px; color: var(--neon); }
 #room-corr-result { font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.sheet .primary:disabled { opacity: 0.4; box-shadow: none; cursor: default; }

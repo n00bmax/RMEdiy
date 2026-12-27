@@ -1157,18 +1157,31 @@ You need [REW](https://www.roomeqwizard.com/) 5.40 or later, a measurement
 microphone, and REW on the same computer as RMEdiy, because REW's API only
 answers there. The free version is enough.
 
-1. In REW, open Preferences, API and start the server. Load your microphone's
-   calibration file and choose it as the input.
+1. Plug in the microphone, then start REW. In its Preferences, API, start the
+   server.
 2. On the mixer, open an output's EQ and press **Measure with REW** under its
-   Room EQ. The window shows which input and calibration file REW is using.
-3. Switch the Room EQ off if it is on. Send REW's sound to that speaker only;
-   the window lists every output that has a signal. Press Measure in REW.
-4. Set the range and the highest boost, then press **Calculate**. The range
-   starts at the output's low cut if that is on. Correction is most useful below
-   about 300 Hz, where the room decides what you hear.
+   Room EQ.
+3. Press **Prepare**. It chooses the microphone and its calibration file in REW,
+   switches the Room EQ off, and has REW play through a free playback pair that is
+   sent to this speaker only. Calibration files are looked for in Downloads,
+   Documents and Desktop. Use the 90deg file if the microphone points at the
+   ceiling.
+4. Stop any music and press **Measure** in REW. The filters are worked out as soon
+   as the measurement is there. To change the range or the highest boost, edit
+   them and press **Calculate**. The range starts at the output's low cut if that
+   is on. Correction is most useful below about 300 Hz, where the room decides
+   what you hear.
 5. Look at the filters and the predicted curve, then press **Write to Room EQ**.
 6. Measure again without moving the microphone or changing the volume. The new
    curve and its distance from the target appear beside the first.
+
+Closing the window puts the routing and REW's output back. If the page is lost
+before that, open the window again and press **Put the routing back**.
+
+REW's own sweep level can only be changed in REW, so the level you choose is made
+by lowering the send in TotalMix. The free pair is an analogue one of a Fireface
+whose Windows device and TotalMix name agree, such as "Analog (11+12)" and
+"PH 11/12". Without one, route REW's sound to the speaker yourself.
 
 **Undo** puts back the bands and the Room EQ switch as they were before the first
 write, also after closing the window. A narrow dip usually stays: it comes from
