@@ -37,20 +37,13 @@ jobs:
           - os: ubuntu-24.04-arm
             goos: linux
             goarch: arm64
+          # Both Mac builds on one runner. As two jobs the second waited fifteen
+          # minutes for a runner and was cancelled, in 0.4.0 and again in 0.4.1.
+          # Apple's clang targets either architecture with -arch. Not a dated
+          # label: macos-13 is being retired and macos-14 is refused.
           - os: macos-latest
             goos: darwin
-            goarch: arm64
-          # Cross-built from the arm64 runner rather than on an Intel one.
-          # Apple's clang targets x86_64 with -arch, so cgo cross-compiles
-          # cleanly without a second runner - and dated macOS labels go away:
-          # macos-13 is being retired and macos-14 already answers "the
-          # configuration macos-14-arm64-us-default is not supported". Hence
-          # macos-latest rather than a pinned version.
-          - os: macos-latest
-            goos: darwin
-            goarch: amd64
-            cc: clang -arch x86_64
-            cxx: clang++ -arch x86_64
+            goarch: arm64 amd64
           - os: windows-latest
             goos: windows
             goarch: amd64
@@ -78,24 +71,21 @@ jobs:
         env:
           CGO_ENABLED: '1'
           GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          # Not CC/CXX in env: a matrix entry without them renders as an empty
-          # string rather than being absent, and an empty CC is not reliably
-          # the same as no CC.
-          MATRIX_CC: ${{ matrix.cc }}
-          MATRIX_CXX: ${{ matrix.cxx }}
         run: |
-          if [ -n "$MATRIX_CC" ]; then
-            export CC="$MATRIX_CC" CXX="$MATRIX_CXX"
-            echo "cross-compiling with CC=$CC"
-          fi
-          suffix="${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
           mkdir -p dist
           # No -trimpath and no -ldflags games: AGENTS.md records that
           # changing the build to alter the binary's signature is evasion of
           # the user's security software, and that decision stands here too.
-          go build -o "dist/rmediy-$suffix" .
-          go build -tags screencapture -o "dist/rmediy-screencapture-$suffix" .
+          for arch in ${{ matrix.goarch }}; do
+            export GOARCH="$arch"
+            if [ "$GOOS" = darwin ]; then
+              clang_arch="${arch/amd64/x86_64}"
+              export CC="clang -arch $clang_arch" CXX="clang++ -arch $clang_arch"
+            fi
+            suffix="$GOOS-$arch${{ matrix.ext }}"
+            go build -o "dist/rmediy-$suffix" .
+            go build -tags screencapture -o "dist/rmediy-screencapture-$suffix" .
+          done
           ls -l dist
 
       # A binary that predates the newest commit is the failure this whole
@@ -103,19 +93,20 @@ jobs:
       - name: Check the build carries this tree
         shell: bash
         run: |
-          binary="dist/rmediy-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
           # yaml struct tags, so they are certainly in the binary as strings -
           # unlike a Go function name, which depends on the symbol table.
-          for symbol in rescan_seconds max_controls; do
-            if ! grep -qa "$symbol" "$binary"; then
-              echo "::error::$binary does not contain $symbol"; exit 1
-            fi
+          for binary in dist/rmediy-*; do
+            for symbol in rescan_seconds max_controls; do
+              if ! grep -qa "$symbol" "$binary"; then
+                echo "::error::$binary does not contain $symbol"; exit 1
+              fi
+            done
+            echo "ok: $binary carries this tree"
           done
-          echo "ok: $binary carries this tree"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: rmediy-${{ matrix.goos }}-${{ matrix.goarch }}
+          name: rmediy-${{ matrix.os }}
           path: dist/*
           if-no-files-found: error
 
