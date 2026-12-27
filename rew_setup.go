@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -220,27 +219,4 @@ func APIREWAudio(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		"now": now, "inputs": inputs, "outputs": outputs, "calibrations": cals,
 		"level": level.Value, "level_unit": level.Unit,
 	})
-}
-
-// APIREWAudioSet changes REW's devices and returns what they were.
-func APIREWAudioSet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
-		return
-	}
-	var want rewAudio
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&want); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	defer cancel()
-	before, err := rewAudioNow(ctx)
-	if err == nil {
-		err = setREWAudio(ctx, want)
-	}
-	if err != nil {
-		writeREWError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"before": before})
 }

@@ -560,6 +560,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `hub.go` | websocket hub: coalescing, fan-out, ping/pong |
 | `broker.go` | the original pub/sub for ADI-2 status; the hub subscribes to it |
 | `rmediator.go` | REST handlers and routing |
+| `rew_session.go` | the routing for a room measurement, and putting it back |
 | `rew_setup.go` | REW's microphone, calibration file and output |
 | `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
@@ -1949,8 +1950,16 @@ in REW and the console picks up the new measurement. What is worth knowing:
 - REW answers yes to the output "Default Device" and is back on the earlier one
   1.2 s later. Named devices stay. "Primary Sound Driver" is the same output under
   a name that stays, and a device only counts once it has been held for 1.5 s.
-- `roomRouting` closes the other sends of the playback pair first and opens the
-  speaker last. What it replaced is stored before the desk is touched.
+- The routing for a sweep belongs to the server (`rew_session.go`), not the page. It
+  first lived in the page and a reload left the desk changed. The page ends the
+  session when its window closes or on `pagehide`, and renews it while open;
+  without either, the server ends it after 150 s. `rmediy-measure.json` carries
+  it over a restart.
+- Outputs linked in TotalMix move together: opening a send to Front R also opened
+  it to ADAT 2 and MADI 2. All sends of the pair are therefore recorded, and
+  putting back looks again until nothing differs.
+- A number field with a value outside its step blocks a `method="dialog"` form, so
+  its close button does nothing. That form is `novalidate`.
 - REW listens on 127.0.0.1:4735 only, so the server has to ask, not the page.
 - Its "Generic / Configurable PEQ" starts out with TotalMix's Room EQ limits: 9
   bands, 20 Hz to 20 kHz, 20 dB, Q 0.4 to 9.9.

@@ -418,7 +418,8 @@ Running with `auth.mode: open` stays supported, and will not be taken away.
 | GET | `/api/rew` | whether REW's API can be reached, and its measurements |
 | GET | `/api/rew/measurements/:id/:kind` | a curve from REW: `measured`, `predicted` or `target` |
 | POST | `/api/rew/measurements/:id/correct` | have REW work out filters: `{"from":30,"to":300,"boost":3}`. Writes nothing to the desk |
-| GET/POST | `/api/rew/audio` | REW's microphone, calibration file and output |
+| GET | `/api/rew/audio` | REW's devices, and the calibration files found |
+| POST/PUT/DELETE | `/api/rew/session` | route REW to one speaker, keep that, put it back |
 | GET | `/api/rew/room` | the response REW's room simulator calculates |
 | POST | `/api/scenes/:id/recall` | write a scene back to the desk |
 | DELETE | `/api/scenes/:id` | delete a scene |

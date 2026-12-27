@@ -331,8 +331,11 @@ func APIREW(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		Sources []string `json:"sources"`
 	}
 	_ = rewCall(ctx, http.MethodGet, "/roomsim/sources", nil, &sim)
+	rewSessionMu.Lock()
+	prepared := rewSessionNow != nil
+	rewSessionMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"available": true, "version": version.Message, "measurements": measurements,
+		"available": true, "prepared": prepared, "version": version.Message, "measurements": measurements,
 		"input": input, "calibration": cal, "room_sources": sim.Sources,
 	})
 }

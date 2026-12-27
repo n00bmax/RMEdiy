@@ -6545,7 +6545,6 @@ function curveMiss(curve, target, from, to) {
  * Which Windows device is which pair is read from the names: "Analog (11+12)"
  * is the playback whose name ends in 11/12 at index 10. Where no pair matches
  * both ways, the user routes REW by hand. */
-const ROOM_SETUP_KEY = "rmediy.roomeq.setup";
 const isMeasureMic = (name) => /umik|minidsp|dayton|omnimic|umm-?6/i.test(name) && !name.startsWith("EXCL:");
 
 function roomPlayback(outputs) {
@@ -6561,39 +6560,9 @@ function roomPlayback(outputs) {
   return pairs.reverse().find((p) => (state.meters[p.key] ?? -120) < -90) || null;
 }
 
-/* What the desk needs for a sweep on one output, and what to write to undo it. */
-function roomRouting(playback, enable, send) {
-  const dest = Number(enable.split("/")[2]);
-  const from = `/mix/pb/${playback.index}`;
-  const writes = [];
-  const set = (at, value) => { if (ctlHas(at) && ctlValue(at) !== value) writes.push({ at, value }); };
-  for (const c of state.channels.filter((x) => x.type === "output" && x.index !== dest)) {
-    const at = `${from}/${c.index}/fader`;
-    if ((ctlValue(at) ?? -300) > -65) set(at, -300);
-  }
-  set(`${from}/${dest}/balpan`, 0);
-  set(`/playback/${playback.index}/mute`, 0);
-  set(enable, 0);
-  // Last, so nothing plays before the other sends are closed.
-  set(`${from}/${dest}/fader`, send);
-  return { writes, before: writes.map(({ at }) => ({ at, value: ctlValue(at) })).reverse() };
-}
-
-const roomSetup = () => {
-  try { return JSON.parse(localStorage.getItem(ROOM_SETUP_KEY)); } catch { return null; }
-};
-
+/* The server routes the pair, keeps what was there, and puts it back when this
+ * window closes or the page goes away. */
 async function roomPrepare(rc) {
-  if (roomSetup()) {
-    // The new routing is worked out from the desk, so the old one has to have
-    // arrived there first.
-    for (const w of await roomPutBack(rc)) {
-      for (let i = 0; Math.abs((ctlValue(w.at) ?? w.value) - w.value) > 0.05; i += 1) {
-        if (i === 30) throw new Error("TotalMix has not confirmed the earlier routing yet; try again");
-        await new Promise((done) => setTimeout(done, 100));
-      }
-    }
-  }
   const audio = rc.audio;
   if (audio.level_unit !== "dBFS") throw new Error("set REW's sweep level to dBFS in its Measure window");
   const want = { input: $("#room-corr-mic").value, cal: $("#room-corr-cal").value };
@@ -6603,39 +6572,28 @@ async function roomPrepare(rc) {
     // One side only: a mono speaker would get the sum of both.
     want.channel = rc.prefix === rc.enable.replace(/\/roomeq\/enable$/, "") ? "L" : "R";
   }
-  const level = clamp(Number($("#room-corr-level").value), -60, 0);
-  const send = Math.min(0, Math.round((level - audio.level) * 10) / 10);
-  const routing = playback ? roomRouting(playback, rc.enable, send)
-    : { writes: ctlOn(rc.enable) ? [{ at: rc.enable, value: 0 }] : [], before: ctlOn(rc.enable) ? [{ at: rc.enable, value: 1 }] : [] };
-  const { before } = await request("/api/rew/audio", { method: "POST", body: JSON.stringify(want) });
-  // Kept before the desk is touched, so a lost page can still be put right.
-  localStorage.setItem(ROOM_SETUP_KEY, JSON.stringify({
-    enable: rc.enable, writes: routing.before, rew: playback ? { output: before.output, channel: before.channel } : null,
-  }));
-  if (routing.writes.length) await rc.target.write(routing.writes);
-  rc.ready = playback
-    ? `Ready. REW plays through ${playback.name} to this speaker only${level < audio.level + send - 0.05 || level > audio.level + send + 0.05
-      ? `, at ${(audio.level + send).toFixed(1)} dBFS, the most REW's own level allows` : `, at ${level} dBFS`}. Press Measure in REW.`
-    : "REW is set up. Route its sound to this speaker in TotalMix, then press Measure in REW.";
+  const level = clamp(Number($("#room-corr-level").value) || 0, -60, 0);
+  const send = clamp(Math.round((level - audio.level) * 10) / 10, -60, 0);
+  rc.ready = "";
+  const got = await request("/api/rew/session", {
+    method: "POST",
+    body: JSON.stringify({ enable: rc.enable, playback: playback ? playback.index : -1, send, audio: want }),
+  });
+  rc.prepared = true;
+  rc.eqWasOn = got.eq_was_on;
+  const real = +(audio.level + send).toFixed(1);
+  rc.ready = !playback ? "REW is set up. Route its sound to this speaker in TotalMix, then press Measure in REW."
+    : `Ready. REW plays through ${playback.name} to this speaker${got.also.length
+      ? ` and to ${got.also.join(", ")}, which TotalMix has linked to it,` : " only,"} at ${real} dBFS`
+      + `${Math.abs(real - level) > 0.05 ? ", as near as REW's own level allows" : ""}. Press Measure in REW.`;
 }
 
-/* The routing and REW's output as they were. The Room EQ switch only goes back
- * when no correction was written; the microphone stays chosen. */
 async function roomPutBack(rc) {
-  const kept = roomSetup();
-  if (!kept) return [];
-  const corrected = rc?.written && rc.enable === kept.enable;
-  const writes = kept.writes.filter((w) => !(corrected && w.at === kept.enable));
-  if (writes.length) {
-    await request("/api/totalmix/controls", {
-      method: "POST", body: JSON.stringify({ writes: writes.map((w) => ({ address: w.at, value: w.value })) }),
-    });
-  }
-  localStorage.removeItem(ROOM_SETUP_KEY);
-  if (rc) rc.ready = "";
-  if (kept.rew) await request("/api/rew/audio", { method: "POST", body: JSON.stringify(kept.rew) });
-  return writes;
+  await request("/api/rew/session", { method: "DELETE" });
+  if (rc) { rc.prepared = false; rc.ready = ""; }
 }
+
+const roomKeep = (rc) => request("/api/rew/session", { method: "PUT", body: JSON.stringify({ corrected: rc.written }) });
 
 async function loadRoomAudio(rc) {
   try { rc.audio = await request("/api/rew/audio"); rc.audioError = ""; } catch (err) { rc.audio = null; rc.audioError = err.message; }
@@ -6663,7 +6621,7 @@ function openRoomCorr(prefix, enable) {
   roomCorr = {
     prefix, enable, target, rew: null, seen: null, busy: false,
     before: "", after: "", written: false, result: null, plan: null, afterCurve: null, room: null,
-    audio: null, audioError: "", ready: "",
+    audio: null, audioError: "", ready: "", prepared: false, eqWasOn: false,
   };
   $("#room-corr-title").textContent = `Room correction of ${target.name.replace(/^Room EQ of /, "")}`;
   $("#room-corr-room").checked = false;
@@ -6690,6 +6648,11 @@ async function pollRoomCorr() {
     rc.polling = false;
   }
   if (rc !== roomCorr) return;
+  if (rc.prepared && !rc.busy) {
+    const still = await roomKeep(rc).catch(() => null);
+    if (still && !still.active && !rc.busy) { rc.prepared = false; rc.ready = ""; }
+    if (rc !== roomCorr) return;
+  }
   if (rc.rew.available) {
     const ids = rc.rew.measurements.map((m) => m.uuid);
     const fresh = rc.seen ? ids.filter((id) => !rc.seen.includes(id)).pop() : null;
@@ -6749,8 +6712,8 @@ async function roomTask(what, run) {
 async function roomWrite(rc, writes) {
   if (!roomUndoAll()[rc.prefix]) {
     // Prepare may have switched the Room EQ off; it was on before that.
-    const was = roomSetup()?.writes.find((w) => w.at === rc.enable);
-    setRoomUndo(rc.prefix, roomEQNow(rc.target, rc.enable).map((w) => (was && w.at === was.at ? was : w)));
+    setRoomUndo(rc.prefix, roomEQNow(rc.target, rc.enable)
+      .map((w) => (rc.eqWasOn && w.at === rc.enable ? { at: w.at, value: 1 } : w)));
   }
   await rc.target.write(writes);
 }
@@ -6774,7 +6737,7 @@ function paintRoomCorr() {
   const on = ctlOn(rc.enable);
   const mic = $("#room-corr-mic").value;
   $("#room-corr-prepare").disabled = !rc.audio || !mic || rc.busy || !state.canWrite;
-  $("#room-corr-putback").hidden = !roomSetup();
+  $("#room-corr-putback").hidden = !(rc.prepared || rew?.prepared);
   $("#room-corr-putback").disabled = rc.busy || !state.canWrite;
   const strip = rc.enable.replace(/\/roomeq\/enable$/, "");
   say("#room-corr-ready", rc.audioError || (ctlOn(`${strip}/mute`) ? "This output is muted in TotalMix, so a sweep would be silent."
@@ -6925,8 +6888,17 @@ function wireRoomCorr() {
   const sheet = $("#room-corr");
   if (!sheet) return;
   sheet.addEventListener("close", () => {
+    if (sheet.open) return; // closed and opened again for another speaker
     clearInterval(roomCorr?.timer);
-    roomPutBack(roomCorr).catch((err) => notify(`The routing could not be put back: ${err.message}. Open this window again to retry`, "error"));
+    const rc = roomCorr;
+    roomCorr = null;
+    if (!rc || !(rc.prepared || rc.busy || rc.rew?.prepared)) return;
+    roomPutBack(null).then(() => notify("The routing is as it was"))
+      .catch((err) => notify(`The routing could not be put back yet: ${err.message}. RMEdiy keeps trying`, "error"));
+  });
+  // A page that is reloaded or closed; the server notices by itself, but later.
+  window.addEventListener("pagehide", () => {
+    if (roomCorr && (roomCorr.prepared || roomCorr.busy)) request("/api/rew/session", { method: "DELETE", keepalive: true }).catch(() => {});
   });
   // Enter in a number field would press the first button, which is Close.
   sheet.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); });
@@ -6939,12 +6911,14 @@ function wireRoomCorr() {
   $("#room-corr-write").addEventListener("click", () => roomTask("Writing", async (rc) => {
     await roomWrite(rc, rc.plan.writes);
     rc.written = true;
+    if (rc.prepared) await roomKeep(rc);
     notify(`Written to ${rc.target.name}. Measure again in REW to check it`);
   }));
   $("#room-corr-undo").addEventListener("click", () => roomTask("Undo", async (rc) => {
     await rc.target.write(roomUndoAll()[rc.prefix]);
     setRoomUndo(rc.prefix, null);
     rc.written = false;
+    if (rc.prepared) await roomKeep(rc);
     notify(`Put back ${rc.target.name}`);
   }));
   $("#room-corr-room").addEventListener("change", (e) => roomTask("Reading the room simulator", async (rc) => {

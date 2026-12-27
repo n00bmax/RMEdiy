@@ -28,6 +28,8 @@ rmediy-state.json.tmp
 config.yaml.tmp
 rmediy-scenes.json
 rmediy-scenes.json.tmp
+rmediy-measure.json
+rmediy-measure.json.tmp
 dist/
 
 # Your live config: holds api keys, OIDC URLs and host names.

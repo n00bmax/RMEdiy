@@ -1175,8 +1175,9 @@ answers there. The free version is enough.
 6. Measure again without moving the microphone or changing the volume. The new
    curve and its distance from the target appear beside the first.
 
-Closing the window puts the routing and REW's output back. If the page is lost
-before that, open the window again and press **Put the routing back**.
+Closing the window, or the page, puts the routing and REW's output back. If the
+browser crashes, RMEdiy does it after two and a half minutes. Outputs linked in
+TotalMix play the sweep too, and the window names them.
 
 REW's own sweep level can only be changed in REW, so the level you choose is made
 by lowering the send in TotalMix. The free pair is an analogue one of a Fireface
