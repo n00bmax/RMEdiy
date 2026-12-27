@@ -238,7 +238,7 @@ func parseMADILevels(msg []byte) (model, device int, l MADILevels, ok bool) {
 /* A scan and the level poller cannot both hold a MIDI port.
  *
  * The poller opens its device's in and out port and keeps them for as long
- * as the device is there, which is right for a 10 Hz poll - reopening a
+ * as the device is there, which is right for a 20 Hz poll - reopening a
  * port per tick is expensive and loses replies. But a MIDI port on Windows
  * admits one owner, so while the poller holds UFX+ Midi Port 3, a scan of
  * that port opens nothing and hears nothing. The symptom was the ADI-6432
@@ -448,7 +448,7 @@ var madiLevelRequest = map[int]byte{
 
 func StartMADILevelPolling(every time.Duration) {
 	if every <= 0 {
-		every = 100 * time.Millisecond
+		every = 50 * time.Millisecond
 	}
 	running := map[string]chan struct{}{}
 	var mu sync.Mutex

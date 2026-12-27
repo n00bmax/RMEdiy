@@ -498,7 +498,7 @@ func getConfig() error {
 	config.Auth.applyDefaults()
 	// Negative means "off" as surely as 0 does, and a negative ticker panics.
 	if config.MADI.LevelIntervalMS == 0 {
-		config.MADI.LevelIntervalMS = 100
+		config.MADI.LevelIntervalMS = 50
 	}
 	if config.MADI.RescanSeconds == 0 {
 		config.MADI.RescanSeconds = 300

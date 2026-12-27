@@ -49,6 +49,8 @@ const meterOpts = {
   groupColours: ["", "", "", ""],
   /* The mixer's floor, which is the mixer's alone. */
   mixerHideSilent: false,
+  mixerSilentLoops: false,
+  mixerFeeds: "mark",
   /* Which rail blocks are folded shut, by id. */
   railShut: [],
   activeHold: 8,             // seconds a channel stays "active" after it goes quiet
@@ -2704,10 +2706,25 @@ function eqRows(bands, gainStep) {
       : `<span class="eq-notype" title="${esc(
           `Band ${i + 1} is a peaking band - RME gives a type only to the `
           + `outermost bands, which can also be shelves`)}">peak</span>`;
-    return `<span class="eq-band" data-band="${i + 1}">B${i + 1}</span>`
+    return bandTag(i, `B${i + 1}`)
       + knobs + type;
   }).join("");
   return `<div class="eq-rows">${body}</div>`;
+}
+
+/* Nine bands stand side by side, as in TotalMix's Room EQ window: a column for
+ * each band, a row for each setting. */
+function eqColumns(bands, gainStep) {
+  const knob = (addr, spec) => (ctlHas(addr)
+    ? knobMarkup({ addr, size: "sm", ...spec }, ctlValue(addr)) : "<span></span>");
+  const row = (label, cell) => `<span class="eq-col-label">${label}</span>${bands.map(cell).join("")}`;
+  return `<div class="eq-cols" style="--bands:${bands.length}">`
+    + row("Band", (b, i) => bandTag(i, i + 1))
+    + row("Gain dB", (b, i) => knob(b.addresses.gain, { min: -20, max: 20, step: gainStep, zero: 0, cap: `band ${i + 1} gain`, unit: "dB", hue: "--neon-2" }))
+    + row("Freq Hz", (b, i) => knob(b.addresses.freq, { min: 20, max: 20000, step: 1, cap: `band ${i + 1} freq`, unit: "Hz", hue: "--neon" }))
+    + row("Q", (b, i) => knob(b.addresses.q, { min: 0.4, max: 9.9, step: 0.1, cap: `band ${i + 1} Q` }))
+    + row("Type", (b) => (ctlHas(b.addresses.type) ? ctlSelect(b.addresses.type, "", b.names) : "<span></span>"))
+    + "</div>";
 }
 
 function chanEQBlock(ch, prefix) {
@@ -2724,19 +2741,25 @@ function chanRoomEQBlocks(ch, prefix) {
   return sides.map(([p, side], i) => {
     const bands = tmixBands(p, 9, "roomeq");
     if (!bands.length) return "";
-    return chanBlock(`Room EQ${side}`, [
-      ctlNumber(`${p}/delay`, "Delay", "ms", 0.01, { min: 0, max: 42 }),
-      ctlNumber(`${p}/gain`, "Volume cal.", "dB", 0.1, { min: -24, max: 3 }),
-    ], eqSplit("roomeq", p, bands, 0.1)
+    return chanBlock(`Room EQ${side}`, [], eqCanvas("roomeq", p) + eqColumns(bands, 0.1)
+      + `<div class="eq-foot">`
+      + ctlKnobRow([
+        { addr: `${p}/delay`, min: 0, max: 42, step: 0.01, cap: "delay", unit: "ms" },
+        { addr: `${p}/gain`, min: -24, max: 3, step: 0.1, zero: 0, cap: "volume cal.", unit: "dB" },
+      ])
       + `<button class="chip" type="button" data-eqimport="${esc(p)}"${state.canWrite ? "" : " disabled"}`
-      + ` title="Load filters exported by REW, Equalizer APO or AutoEq">Import filters</button>`, "eq", i ? null : `${prefix}/roomeq/enable`);
+      + ` title="Load filters exported by REW, Equalizer APO or AutoEq">Import filters</button></div>`, "eq", i ? null : `${prefix}/roomeq/enable`);
   });
 }
 
 /* The curve beside its bands, so both stay visible on a short row. */
 function eqSplit(kind, prefix, bands, gainStep) {
-  return `<div class="eq-split"><div class="eq-graph"><canvas class="chan-curve" data-eq="${kind}"`
-    + ` data-prefix="${esc(prefix)}"></canvas></div>${eqRows(bands, gainStep)}</div>`;
+  return `<div class="eq-split">${eqCanvas(kind, prefix)}${eqRows(bands, gainStep)}</div>`;
+}
+
+function eqCanvas(kind, prefix) {
+  return `<div class="eq-graph"><canvas class="chan-curve" data-eq="${kind}"`
+    + ` data-prefix="${esc(prefix)}"></canvas></div>`;
 }
 
 /* The editor's three pages, as TotalMix divides them: the gear, EQ and D
@@ -2890,13 +2913,16 @@ function paintChannelCurves(host, force) {
     const prefix = canvas.dataset.prefix;
     const bands = tmixBands(prefix, group === "roomeq" ? 9 : 3, group);
     const enabled = ctlOn(`${prefix}/${group}/enable`);
-    const sig = JSON.stringify([bands, enabled]);
+    const lowCut = group === "eq" ? lowCutOf(prefix) : null;
+    const sig = JSON.stringify([bands, enabled, lowCut]);
     if (!force && canvas.dataset.sig === sig) continue;
     canvas.dataset.sig = sig;
     drawEQCurve(canvas, bands, {
-      height: group === "roomeq" ? 120 : 130,
+      height: group === "roomeq" ? 170 : 130,
+      range: 20,
       width: canvas.parentElement.clientWidth || 330,
       enabled,
+      lowCut,
     });
   }
 }
@@ -3742,6 +3768,21 @@ function magnitudeDB(c, freq) {
   return 20 * Math.log10(num / den);
 }
 
+/* TotalMix's low cut: one first-order stage for each 6 dB of slope, together
+ * 3 dB down at the frequency. The manual gives the 3 dB, and the stages were
+ * fitted to TotalMix's own curve at 12 dB/oct (a Butterworth does not fit). */
+function lowCutDB(freq, order, hz) {
+  const stage = freq * Math.sqrt(2 ** (1 / order) - 1);
+  return -order * 10 * Math.log10(1 + (stage / hz) ** 2);
+}
+
+function lowCutOf(prefix) {
+  if (!ctlOn(`${prefix}/lowcut/enable`)) return null;
+  const freq = Number(ctlValue(`${prefix}/lowcut/freq`));
+  if (!(freq > 0)) return null;
+  return { freq, order: clamp(Number(ctlValue(`${prefix}/lowcut/slope`) ?? 0), 0, 3) + 1 };
+}
+
 const BAND_TYPES = ["peaking", "lowshelf", "highpass", "lowpass"];
 const BAND5_TYPES = ["peaking", "highshelf", "lowpass"];
 
@@ -3803,7 +3844,7 @@ const hzToX = (hz, w) =>
 const xToHz = (x, w) =>
   Math.pow(10, Math.log10(EQ_MIN_HZ) + (clamp(x, 0, w) / w) * (Math.log10(EQ_MAX_HZ) - Math.log10(EQ_MIN_HZ)));
 
-const dbToY = (db, h) => h / 2 - (clamp(db, -EQ_RANGE_DB, EQ_RANGE_DB) / EQ_RANGE_DB) * (h / 2 - 10);
+const dbToY = (db, h, range = EQ_RANGE_DB) => h / 2 - (clamp(db, -range, range) / range) * (h / 2 - 10);
 const yToDB = (y, h) => clamp(((h / 2 - y) / (h / 2 - 10)) * EQ_RANGE_DB, -12, 12);
 
 function eqAddress() {
@@ -3834,6 +3875,9 @@ function paintEQ() {
  * the EQ is bypassed; opts.maxGain widens the dB axis for a room EQ. */
 function drawEQCurve(canvas, bands, opts = {}) {
   if (!canvas) return;
+  // TotalMix's bands reach 20 dB, the ADI-2's 12.
+  const range = opts.range ? opts.range + 2 : EQ_RANGE_DB;
+  const lines = opts.range ? { top: opts.range, step: 5, label: 10 } : { top: 12, step: 3, label: 3 };
   const compact = Boolean(opts.compact);
   const cssW = Math.max(80, (opts.width ?? canvas.parentElement.clientWidth) - (compact ? 2 : 16));
   const cssH = opts.height ?? 320;
@@ -3866,14 +3910,14 @@ function drawEQCurve(canvas, bands, opts = {}) {
       ctx.fillText(label, Math.min(Math.max(x, half + 1), cssW - half - 1), cssH - 2);
     }
   }
-  for (let db = -12; db <= 12; db += 3) {
-    const y = dbToY(db, cssH);
+  for (let db = -lines.top; db <= lines.top; db += lines.step) {
+    const y = dbToY(db, cssH, range);
     ctx.globalAlpha = db === 0 ? 0.8 : 0.3;
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cssW, y); ctx.stroke();
     ctx.globalAlpha = 1;
-    if (db !== 0 && !compact) {
+    if (db !== 0 && !compact && db % lines.label === 0) {
       ctx.textAlign = "left";
-      ctx.fillText(String(db), 3, y - 2);
+      ctx.fillText(db > 0 ? `+${db}` : String(db), 3, y - 2);
     }
   }
 
@@ -3898,7 +3942,7 @@ function drawEQCurve(canvas, bands, opts = {}) {
       const db = magnitudeDB(coeffs, hz);
       sum[p] += db;
       const x = (p / (points - 1)) * cssW;
-      const y = dbToY(db, cssH);
+      const y = dbToY(db, cssH, range);
       p === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
     if (compact) return;
@@ -3913,21 +3957,42 @@ function drawEQCurve(canvas, bands, opts = {}) {
   ctx.beginPath();
   for (let p = 0; p < points; p += 1) {
     const x = (p / (points - 1)) * cssW;
-    const y = dbToY(sum[p], cssH);
+    const y = dbToY(sum[p], cssH, range);
     p === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
   }
-  ctx.strokeStyle = enabled ? colour("--neon") : colour("--text-faint");
-  ctx.lineWidth = 2;
-  ctx.shadowBlur = enabled ? 8 : 0;
+  const cut = opts.lowCut;
+  const live = enabled && !cut;
+  ctx.strokeStyle = live ? colour("--neon") : colour("--text-faint");
+  ctx.lineWidth = live ? 2 : 1;
+  ctx.shadowBlur = live ? 8 : 0;
   ctx.shadowColor = colour("--neon");
   ctx.stroke();
+
+  /* The low cut has its own switch, so it is in the result with the EQ off
+     too. It runs off the bottom instead of flattening at the last line. */
+  if (cut) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, cssW, cssH - 12); ctx.clip();
+    ctx.beginPath();
+    for (let p = 0; p < points; p += 1) {
+      const x = (p / (points - 1)) * cssW;
+      const db = (enabled ? sum[p] : 0) + lowCutDB(cut.freq, cut.order, xToHz(x, cssW));
+      const y = cssH / 2 - (db / range) * (cssH / 2 - 10);
+      p === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = colour("--neon");
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 8;
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.shadowBlur = 0;
 
   // Draggable handles. A compact curve is a readout, not a control.
   const labelled = [];
   if (!compact) bands.forEach((band, i) => {
     const x = hzToX(band.freq, cssW);
-    const y = dbToY(band.gain, cssH);
+    const y = dbToY(band.gain, cssH, range);
     ctx.fillStyle = bandColour(i, colour);
     ctx.beginPath();
     ctx.arc(x, y, 5, 0, Math.PI * 2);
@@ -3947,9 +4012,15 @@ function drawEQCurve(canvas, bands, opts = {}) {
   canvas._size = { w: cssW, h: cssH };
 }
 
+const BAND_PALETTE = ["--neon", "--ok", "--warn", "--neon-2", "--bad", "--neon", "--neon-2"];
+
 function bandColour(i, colour) {
-  const palette = ["--neon", "--ok", "--warn", "--neon-2", "--bad", "--neon", "--neon-2"];
-  return colour(palette[i % palette.length]);
+  return colour(BAND_PALETTE[i % BAND_PALETTE.length]);
+}
+
+/* A band's tag, in the colour its dot has on the curve. */
+function bandTag(i, text) {
+  return `<span class="eq-band" style="--band:${bandColour(i, (name) => `var(${name})`)}">${text}</span>`;
 }
 
 function buildEQControls() {
@@ -4099,8 +4170,10 @@ const stripNodes = new Map();
 
 function visibleChannels(bus) {
   const needle = state.search.trim().toLowerCase();
+  const feeds = feedsOnly() ? sendLookup(state.submix) : null;
   return state.channels.filter((ch) => {
     if (bus !== "all" && ch.type !== bus) return false;
+    if (feeds && ch.type !== "output" && ch.key !== editorChannel && !sendIsOpen(feeds.get(ch.key))) return false;
     if (needle && !`${ch.name} ${ch.key}`.toLowerCase().includes(needle)) return false;
     if (state.hideSilent && !isAudible(ch)) return false;
     return true;
@@ -4122,17 +4195,26 @@ function isAudible(ch) {
 
 function noteAudible() {
   const now = performance.now();
+  const sounds = (key) => meterValues(key).some((db) => db > -60);
   for (const ch of state.channels) {
-    if (meterValues(ch.key).some((db) => db > -60)) heardAt.set(ch.key, now);
+    if (sounds(ch.key) || (meterOpts.mixerSilentLoops && ch.type === "input"
+        && Number(ctlValue(`/output/${ch.index}/loopback`) ?? 0) > 0.5 && sounds(`out/${ch.index}`))) {
+      heardAt.set(ch.key, now);
+    }
   }
+}
+
+/* Only the strips that feed the chosen output, when that is asked for. */
+function feedsOnly() {
+  return meterOpts.mixerFeeds === "only" && state.submix !== null && state.submix !== undefined;
 }
 
 /* The strips are rebuilt when the set changes, but never under a drag. */
 function refreshSilent() {
-  if (!state.hideSilent) return;
-  noteAudible();
+  if (!state.hideSilent && !feedsOnly()) return;
+  if (state.hideSilent) noteAudible();
   if (draggingControl) return;
-  const sig = state.channels.filter(isAudible).map((c) => c.key).join(",");
+  const sig = visibleChannels("all").map((c) => c.key).join(",");
   if (sig === audibleSig) return;
   audibleSig = sig;
   buildStrips();
@@ -4603,19 +4685,24 @@ function buildStrips() {
   $("#mixer-empty").hidden = state.status === null || channels.length > 0;
 
   renderChannelEditor();
+  laneGeometry = null;
   stripNodes.clear();
   for (const ch of channels) {
     const root = $(`.strip[data-key="${CSS.escape(ch.key)}"]`);
     if (!root) continue;
+    const meter = $(".strip-meter", root);
     stripNodes.set(ch.key, {
       root,
       fader: $(".fader", root),
       readout: $(".strip-readout", root),
-      meter: $(".strip-meter", root),
-      peakTexts: $$(".strip-peak", root),
-      fills: $$(".meter-bar > .meter-mask", root),
-      loops: $$(".loop-lane > .meter-mask", root),
-      peaks: $$(".meter-peak", root),
+      meter,
+      peakBox: $(".strip-peaks", root),
+      texts: [],
+      lanes: stripIsStereo(ch) ? 2 : 1,
+      loops: meter?.dataset.loopin ? (stripIsStereo(ch) ? 2 : 1) : 0,
+      narrow: stripIsNarrow(ch),
+      bus: ch.type,
+      levels: [],
       mute: $('button[data-control="mute"]', root),
       solo: $('button[data-control="solo"]', root),
       cue: $('button[data-control="cue"]', root),
@@ -4706,15 +4793,15 @@ function setFader(input, db) {
 }
 
 function stripScaleMarkup() {
-  return STRIP_SCALE
-    .map((db) => {
-      const bottom = faderPlace(db);
-      /* 0 is the one line anyone looks for, so it is the only major. */
-      const major = db === 0 ? ' data-major="1"' : "";
-      const label = db > 0 ? `+${db}` : String(Math.abs(db));
-      const number = `<span style="bottom:${bottom}"${Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${label}</span>`;
-      return number + `<i style="bottom:${bottom}"${major}${Math.abs(db) === 6 ? ' data-minor="1"' : ""}></i>`;
-    }).join("");
+  return STRIP_SCALE.map((db) => `<span style="bottom:${faderPlace(db)}"${
+    db === 0 ? ' data-major="1"' : Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${
+    db > 0 ? `+${db}` : Math.abs(db)}</span>`).join("");
+}
+
+/* A line beside the fader's slot for each number, and none without one. */
+function stripTicksMarkup() {
+  return STRIP_SCALE.map((db) => `<i style="bottom:${faderPlace(db)}"${
+    db === 0 ? ' data-major="1"' : Math.abs(db) === 6 ? ' data-minor="1"' : ""}></i>`).join("");
 }
 
 /* TotalMix's strip colours by index, sampled from its own window. 0 is a
@@ -4865,35 +4952,16 @@ function stripMarkup(ch) {
                 title="${stereo ? "Stereo pair" : "Mono"} - click to override">ST</button>
       </div>
       ${stripSwitchesMarkup(ch)}
-      <div class="strip-peaks" aria-hidden="true">
-        <span class="strip-peak"></span>${stereo ? `<span class="strip-peak"></span>` : ""}
-      </div>
+      <div class="strip-peaks" aria-hidden="true"></div>
       <div class="strip-body">
         <div class="strip-meter"${loopIn ? ` data-loopin="1"` : ""} aria-hidden="true">
-          ${(stereo ? [0, 1] : [0]).map(() =>
-            `<div class="meter-bar"><div class="meter-mask"></div>`
-            + `<div class="meter-peak"></div></div>`).join("")}
-          ${/* One loopback lane for the strip, a hairline at the right
-                edge - not an overlay on each bar. At 40% of a 7px lane
-                the mirror was wider than the signal it sat beside and
-                the strip read as being all loopback; the socket's own
-                feed is the primary reading and has to stay so, because
-                both can be live at once. */""}
-          ${/* One mirror lane per strip lane. A stereo strip is two
-                channels, so its loopback comes from two outputs and has
-                to be drawn as two - collapsing it to a single lane said
-                the pair was mono, which is the one thing a stereo meter
-                exists to disprove. */""}
-          ${loopIn ? `<div class="meter-loop">`
-            + (stereo ? [0, 1] : [0]).map(() =>
-              `<div class="loop-lane"><div class="meter-mask"></div></div>`).join("")
-            + `</div>` : ""}
         </div>
         <div class="strip-scale" aria-hidden="true">${stripScaleMarkup()}</div>
         <div class="fader-rail"${group === null ? ""
           : ` data-group="${group}"`
             + `${faderGroupArmed(group) ? ` data-glive="1"` : ""}`
             + ` title="${esc(faderGroupLabel(ch))}"`}>
+          <div class="fader-ticks" aria-hidden="true">${stripTicksMarkup()}</div>
           <input class="fader" type="range" min="0" max="${FADER_TOP}" step="1"
                  value="${faderPos(ch.level)}" aria-label="${esc(ch.name)} level">
         </div>
@@ -5098,7 +5166,7 @@ function stripWidthLabel(ch, narrow) {
  * hand and the printed scale collides with itself; above 420 the strip
  * is mostly empty slot, and the meter stops being readable as a shape
  * because the eye has to travel too far to compare two of them. */
-const STRIP_W = 112;
+const STRIP_W = 94;
 const STRIP_BODY_MIN = 80;
 const STRIP_BODY_MAX = 420;
 
@@ -5774,10 +5842,154 @@ function updateStripValues() {
   }
 }
 
+/* ---- the strips' bars and peak numbers ----
+ *
+ * One canvas for each row, as wide as its strips and scrolling with them. Both
+ * were elements before. Every change to one made the browser paint or sort
+ * its strip again, and with 134 strips the mixer ran at 20 frames a second. */
+let laneGeometry = null;
+let lanesDirty = true;
+
+/* A lane's bar and peak mark, in thousandths of the ruler. */
+function setLevel(nodes, i, lit, peak) {
+  const q = Math.round(lit * 10);
+  const p = peak === null ? -1 : Math.round(peak * 10);
+  if (nodes.levels[i * 2] === q && nodes.levels[i * 2 + 1] === p) return;
+  nodes.levels[i * 2] = q;
+  nodes.levels[i * 2 + 1] = p;
+  lanesDirty = true;
+}
+
+/* Read before the frame writes anything, so it costs no layout. */
+function laneScroll() {
+  return MIX_ROWS.map((row) => $(row.host)?.scrollLeft || 0);
+}
+
+function measureLanes() {
+  return MIX_ROWS.map((row) => {
+    const host = $(row.host);
+    const strips = [...stripNodes.values()].filter((n) => n.bus === row.bus);
+    if (!host || !host.clientWidth || !strips.length) return null;
+    const view = host.getBoundingClientRect();
+    const columns = {};
+    const cells = strips.map((nodes) => {
+      const x = nodes.root.offsetLeft;
+      const kind = nodes.narrow ? "narrow" : "wide";
+      if (!columns[kind]) {
+        // Strips outside the view are not laid out inside, so measure one that is.
+        const at = nodes.root.getBoundingClientRect();
+        const box = nodes.meter.getBoundingClientRect();
+        if (at.right > view.left && at.left < view.right && box.height) {
+          const num = nodes.peakBox.getBoundingClientRect();
+          columns[kind] = {
+            dx: box.left - at.left, w: box.width, top: box.top - view.top, h: box.height,
+            num: num.height ? { dx: num.left - at.left + 5, w: num.width - 10, h: num.height, up: box.top - num.top } : null,
+          };
+        }
+      }
+      return { nodes, x, w: nodes.root.offsetWidth, kind };
+    });
+    const some = columns.wide || columns.narrow;
+    if (!some) return null;
+    let canvas = host.querySelector("canvas.lanes");
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.className = "lanes";
+      canvas.setAttribute("aria-hidden", "true");
+      host.append(canvas);
+    }
+    const width = Math.max(...cells.map((c) => c.x + c.w));
+    const dpr = Math.min(window.devicePixelRatio || 1, 16000 / width);
+    // The numbers are above the bars, so y is 0 at the top of the bars.
+    const up = columns.wide?.num?.up || 0;
+    const tall = some.h + up;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(tall * dpr);
+    canvas.style.cssText = `width:${width}px;height:${tall}px;top:${some.top - up}px`;
+    const ctx = canvas.getContext("2d");
+    const sy = canvas.height / tall;
+    ctx.setTransform(canvas.width / width, 0, 0, sy, 0, up * sy);
+    ctx.font = `10px ${CANVAS_FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    /* The ramp changes colour where the ruler has -20, -10, -3 and 0 dB. */
+    const ramp = ctx.createLinearGradient(0, some.h - LANE_INSET, 0, LANE_INSET);
+    [["--meter-low", -20], ["--meter-mid", -10], ["--meter-high", -3], ["--meter-clip", 0]]
+      .forEach(([name, db]) => ramp.addColorStop(rulerPercent(db) / 100, cssVar(name, "#0ff")));
+    return { ctx, cells, columns, ramp, width, h: some.h, up, view: host.clientWidth };
+  });
+}
+
+/* Half the fader cap: the bar and the fader share one ruler. */
+const LANE_INSET = 7;
+
+function drawLanes(scrolled) {
+  if (!laneGeometry) { laneGeometry = measureLanes(); lanesDirty = true; }
+  const from = scrolled.join();
+  if (!lanesDirty && drawLanes.from === from) return;
+  lanesDirty = false;
+  drawLanes.from = from;
+  const mark = cssVar("--meter-peak", "#b388ff");
+  const loop = cssVar("--warn", "#ffb020");
+  const ink = cssVar("--text-dim", "#9fb0c0");
+  const clip = cssVar("--meter-clip", "#ff3b30");
+  laneGeometry.forEach((row, r) => {
+    if (!row) return;
+    const { ctx, h } = row;
+    const left = scrolled[r] - row.view / 2;
+    const right = scrolled[r] + row.view * 1.5;
+    const travel = h - LANE_INSET * 2;
+    ctx.clearRect(0, -row.up, row.width, h + row.up);
+    for (const { nodes, x, w, kind } of row.cells) {
+      if (x + w < left || x > right) continue;
+      const column = row.columns[kind];
+      if (!column) { laneGeometry = null; continue; }
+      const loops = nodes.loops * 4;
+      const n = nodes.lanes;
+      if (column.num) {
+        const each = column.num.w / n;
+        const y = column.num.h / 2 - column.num.up;
+        ctx.globalAlpha = 1;
+        nodes.texts.forEach((text, i) => {
+          if (!text) return;
+          const mid = x + column.num.dx + each * (i + 0.5);
+          const over = text[0] !== "-" || Number(text) >= -0.2;
+          if (over) {
+            ctx.fillStyle = clip;
+            ctx.fillRect(mid - each / 2 + 1, y - 6.5, each - 2, 13);
+          }
+          ctx.fillStyle = over ? "#fff" : ink;
+          ctx.fillText(text, mid, y + 0.5);
+        });
+      }
+      const lane = Math.min(12, Math.floor((column.w - 2 - loops - (n - 1) * 2) / n));
+      const x0 = Math.round(x + column.dx + (column.w - loops - n * lane - (n - 1) * 2) / 2);
+      for (let i = 0; i < n + nodes.loops; i += 1) {
+        const isLoop = i >= n;
+        const at = isLoop ? x + column.dx + column.w - loops + (i - n) * 4 : x0 + i * (lane + 2);
+        const wide = isLoop ? 3 : lane;
+        const lit = (nodes.levels[i * 2] || 0) / 1000 * travel;
+        if (lit > 0) {
+          // Slightly see-through, so the digits show as strongly as in TotalMix.
+          ctx.globalAlpha = isLoop ? 1 : 0.78;
+          ctx.fillStyle = isLoop ? loop : row.ramp;
+          ctx.fillRect(at, h - LANE_INSET - lit, wide, lit);
+        }
+        const peak = nodes.levels[i * 2 + 1];
+        if (peak >= 0) {
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = mark;
+          ctx.fillRect(at, h - LANE_INSET - peak / 1000 * travel - 1, wide, 2);
+        }
+      }
+    }
+  });
+}
+
 function paintStripMeters(now) {
-  // Pure: the shared hold colour is a display choice and does not reach
-  // the mixer. The mark is the theme's own peak white.
-  const holdTone = "";
+  // Pure: none of the meter-face settings reach the mixer.
+  if (movingStrip) laneGeometry = null;
+  const scrolled = laneScroll();
   for (const [key, nodes] of stripNodes) {
     /* One value per lane, read from the group's own member keys. Reading
      * the leader's key alone and letting the painter copy it across is
@@ -5792,58 +6004,38 @@ function paintStripMeters(now) {
       return v.length ? Math.max(...v) : undefined;
     });
     let clipped = false;
-    nodes.fills.forEach((fill, i) => {
+    for (let i = 0; i < nodes.lanes; i += 1) {
       const raw = values[i];
-      if (raw === undefined) { setMask(fill, 1); setPeak(nodes.peaks[i], null); return; }
+      if (raw === undefined) { setLevel(nodes, i, 0, null); continue; }
       const db = ballistic(`strip:${key}:${i}`, raw, now);
-      /* The mask covers the unlit part from the top down. The colour ramp
-       * lives on the track at full height, so a given dB is always drawn in
-       * the colour that dB deserves - where a gradient on the lit bar itself
-       * squeezed the whole green-to-red ramp into whatever height the bar
-       * happened to be, and painted a red tip on a signal at -40. */
-      setMask(fill, 1 - rulerPercent(db) / 100);
       if (db >= -0.2) clipped = true;
+      let peak = null;
       if (state.peakHold) {
-        const peak = deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
+        const held = deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
           ?? peakFor(`${key}:${i}`, db, now);
-        setPeak(nodes.peaks[i], peak > MIN_DB ? rulerPercent(peak) : null);
-      } else setPeak(nodes.peaks[i], null);
-      /* The held mark takes the one hold colour the faces share.
-       *
-       * borderBottomColor, not background. `.meter-peak` is a full-height
-       * box positioned from the bottom, and the only part of it anyone
-       * ever sees is its 2px bottom border - the mark itself. Setting a
-       * background on it painted the entire box, so every meter grew a
-       * violet column from the top of the lane down to the peak. On
-       * screen that reads as the bar being drawn upside down, which is
-       * nothing like the actual fault. */
-      if (nodes.peaks[i] && nodes.peaks[i]._hc !== holdTone) {
-        nodes.peaks[i]._hc = holdTone;
-        nodes.peaks[i].style.borderBottomColor = holdTone || "";
+        if (held > MIN_DB) peak = rulerPercent(held);
       }
-    });
+      setLevel(nodes, i, rulerPercent(db), peak);
+    }
     /* The loopback mirror, once for the strip and outside the per-lane
      * loop - a loopback-fed input usually has nothing of its own, that
      * being the point of loopback, so a lane with no reading returns
      * early and the mirror would never be drawn at all. Keyed on the
      * output so it never shares a ballistic with whatever the socket
      * itself is carrying. */
-    if (nodes.loops && nodes.loops.length) {
+    if (nodes.loops) {
       /* Each mirror lane reads the output that matches its own strip
        * lane: in/14 mirrors out/14 and in/15 mirrors out/15, because a
        * stereo pair's loopback is two channels. Keyed on the output so
        * it never shares a ballistic with whatever the socket itself is
        * carrying - which may be live at the same time. */
       (nodes.keys || [key]).forEach((memberKey, i) => {
-        const mask = nodes.loops[i];
-        if (!mask) return;
+        if (i >= nodes.loops) return;
         const chan = state.channelsByKey?.get(memberKey);
         const outKey = chan ? `out/${chan.index}` : null;
         const lv = outKey ? meterValues(outKey, "digital") : [];
         const lraw = lv.length ? Math.max(...lv) : undefined;
-        if (lraw === undefined) setMask(mask, 1);
-        else setMask(mask,
-          1 - rulerPercent(ballistic(`loop:${outKey}`, lraw, now)) / 100);
+        setLevel(nodes, nodes.lanes + i, lraw === undefined ? 0 : rulerPercent(ballistic(`loop:${outKey}`, lraw, now)), null);
       });
     }
     nodes.meter.classList.toggle("is-clipped", clipped);
@@ -5851,14 +6043,17 @@ function paintStripMeters(now) {
     // One peak number per lane, as TotalMix prints them. A stereo strip
     // shows its two sides separately: the whole point of a pair on one
     // strip is being able to see the two halves differ.
-    (nodes.peakTexts || []).forEach((node, i) => {
+    for (let i = 0; i < nodes.lanes; i += 1) {
       const db = values[i];
-      if (textFrame) {
-        setText(node, db === undefined ? "" : db <= -99 ? "-∞" : db.toFixed(1));
-      }
-      node.dataset.over = db !== undefined && db >= -0.2 ? "1" : "0";
-    });
+      const over = db !== undefined && db >= -0.2;
+      if (!textFrame && !over) continue;
+      const text = db === undefined ? "" : db <= -99 ? "-∞" : db.toFixed(1);
+      if (nodes.texts[i] === text) continue;
+      nodes.texts[i] = text;
+      lanesDirty = true;
+    }
   }
+  drawLanes(scrolled);
 }
 
 /* Submix routing.
@@ -6489,7 +6684,10 @@ function applySubmixHighlight() {
   const rows = $("#mix-rows");
   const chosen = state.submix;
   const active = chosen !== null && chosen !== undefined;
-  if (rows) rows.dataset.submix = active ? "1" : "0";
+  if (rows) {
+    rows.dataset.submix = active && meterOpts.mixerFeeds !== "off" ? "1" : "0";
+    rows.dataset.feeds = meterOpts.mixerFeeds;
+  }
 
   const clear = $("#submix-clear");
   if (clear) clear.hidden = !active;
@@ -6554,6 +6752,7 @@ function applySubmixHighlight() {
 /* Clicking an output selects it; clicking the selected one clears it. */
 function selectSubmix(index) {
   state.submix = state.submix === index ? null : index;
+  if (meterOpts.mixerFeeds === "only") buildStrips();
   applySubmixHighlight();
 }
 
@@ -6879,71 +7078,32 @@ async function installSignalRGBPlugin() {
   }
 }
 
-/* The Clock & Device panel on the overview.
- *
- * The markup for this existed with no renderer behind it, so the heading sat
- * over an empty box. It reads the same lit-field style as the device page:
- * what the ADI-2's clock is doing, and how RMEdiy is attached to it. */
+/* Every connected device in a few lines, on the overview. The rows are picked
+ * from the ones the Hardware page shows, so the two cannot disagree. */
+const QUICK_FACTS = {
+  adi2: /^(clock|AES in|SPDIF in|phones|fault|last reply)/,
+  totalmix: /^(mode|channels|DSP load|last feedback|parse errors)/,
+  madi: /^(clock|digital in|analog in|active input|format|MADI|lock|sync)/i,
+};
+
 function renderDeviceQuick() {
   const host = $("#device-quick");
   if (!host) return;
-  const model = state.adiModel;
-  const adi = state.status?.adi || {};
-
-  if (!model || model.available === false) {
-    host.innerHTML = `<p class="empty">No ADI-2 connected.</p>`;
-    return;
-  }
-
-  // The clock parameters are grouped in the server's model rather than
-  // hard-coded here, so a different ADI-2 with a different layout still works.
-  const clock = [];
-  for (const list of Object.values(model.params || {})) {
-    for (const meta of list) if (meta.group === "Clock") clock.push(meta);
-  }
-  clock.sort((a, b) => a.index - b.index);
-
-  /* No clock block rather than a clock block saying "not reported".
-   *
-   * A heading over one grey row that announces RMEdiy knows nothing is
-   * a sentence about RMEdiy, not about the ADI-2, and it takes the same
-   * space as a block with four real readings in it. Same rule the
-   * channel strip's processing blocks follow: a block whose contents
-   * are all absent is dropped. */
-  const clockFields = clock.map((meta) => {
-    const value = displayValue(meta);
-    if (value === undefined) return devField(meta.name, "--", "idle");
-    const text = meta.options
-      ? meta.options[Math.round(value)] ?? String(value)
-      : formatValue(meta, value);
-    return devField(meta.name, text, "good");
+  const html = (state.devices || []).map((device) => {
+    const madi = device.kind === "madi" ? (state.madi?.devices || [])
+      .find((m) => `madi-${m.model_id}-${m.device_id}` === device.id) : null;
+    const want = QUICK_FACTS[device.kind];
+    const rows = rigFacts(device, madi).filter(([name]) => want?.test(name)).slice(0, 6);
+    if (device.online === false) rows.unshift(["status", "not answering", "bad"]);
+    if (!rows.length) return "";
+    return `<div class="dev-block" data-device="${esc(device.id)}" title="Open this device">`
+      + `<h3>${esc(device.name || device.model)}</h3>`
+      + `${rows.map(([name, value, tone]) => devField(name, value ?? "--", tone)).join("")}</div>`;
   }).join("");
-
-  const stale = adi.last_update
-    ? (Date.now() - new Date(adi.last_update).getTime()) / 1000
-    : null;
-  const fresh = stale !== null && stale < 30;
-
-  const deviceFields = [
-    devField("Model", adi.name || "--"),
-    devField("MIDI in / out", `${adi.midi_port_in ?? "--"} / ${adi.midi_port_out ?? "--"}`),
-    devField("Parameter sets", String(adi.parameter_sets ?? 0)),
-    devField("Last update",
-      adi.last_update ? new Date(adi.last_update).toLocaleTimeString() : "never",
-      fresh ? "good" : "bad"),
-  ].join("");
-
-  host.innerHTML = `<div class="dev-grid">` +
-    (clockFields ? devBlock("Clock", clockFields) : "") +
-    devBlock("Device", deviceFields) +
-    `</div>`;
-
-  // The heading is the way through to the full device page, same as the rail.
-  host.querySelectorAll(".dev-block h3").forEach((h) => {
-    h.style.cursor = "pointer";
-    h.title = "Open the ADI-2 device page";
-    h.addEventListener("click", () => openDevice("adi2"));
-  });
+  const next = html ? `<div class="dev-grid">${html}</div>` : `<p class="empty">No device connected.</p>`;
+  if (host.dataset.html === next) return;
+  host.dataset.html = next;
+  host.innerHTML = next;
 }
 
 /* The main output pair, metered. In Global OSC the physical main out is the
@@ -7978,6 +8138,7 @@ function hostWidth(canvas, fallback) {
 }
 
 function invalidateWidths() {
+  laneGeometry = null;
   bridgeHeight = 0;
   widthCache = new WeakMap();
   heightCache = new WeakMap();
@@ -8065,7 +8226,7 @@ function theme() {
   return themeCache;
 }
 
-function invalidateTheme() { themeCache = null; }
+function invalidateTheme() { themeCache = null; laneGeometry = null; }
 
 function cssVar(name, fallback) {
   const value = theme()[name];
@@ -10277,6 +10438,7 @@ function frame(now) {
        * of every unit, plus a DOM query - which is work in the same frame
        * as the meters for nothing that moves. */
       if (now - rigTonesAt >= 500) { rigTonesAt = now; refreshRigTones(); }
+      refreshRigLamps();
       notePerfFrame(now, performance.now() - t0);
     }
     lastFrameAt = now;
@@ -10707,7 +10869,92 @@ function madiSocketKeys(slug, portID) {
 }
 
 function rigSocketKnown(slug, portID) {
-  return rigSocketChannels(slug, portID).length > 0 || madiSocket(slug, portID) !== null;
+  return rigSocketChannels(slug, portID).length > 0 || madiSocket(slug, portID) !== null
+    || rigSocketInfo(slug, portID) !== null;
+}
+
+/* What is known about a socket that has no meter: {why, rows}, or null. The
+ * sentence is the one its mark carries, the rows are the settings and readings
+ * that belong to that socket. */
+function rigSocketInfo(slug, portID) {
+  const port = (RIG_PORTS[slug] || []).find((x) => x.id === portID);
+  if (!port) return null;
+  const madi = rigScanFor(slug);
+  const got = rigPortState(slug, port, rigDeviceFor(slug), madi);
+  if (got.state === "unknown" || !got.why) return null;
+  const rows = slug === "adi2" || slug === "adi2dac" ? adiSocketRows(portID)
+    : madi ? madiSocketRows(madi, portID) : [];
+  return { why: got.why, rows };
+}
+
+/* A converter's own facts that are about this kind of socket. */
+function madiSocketRows(madi, portID) {
+  const about = /^madi/.test(portID) ? /madi|active input|format|redundancy|^lock$/i
+    : /^word/.test(portID) ? /clock|word/i
+    : /^midi/.test(portID) ? /remote/i
+    : /^(in|inst|analog-in|dsub-in)/.test(portID) ? /analog in|limiter|trim/i
+    : /^(out|analog-out|dsub-out)/.test(portID) ? /analog out|^level$/i
+    : /^(aes|adat)/.test(portID) ? /digital|aes|adat/i : null;
+  return about ? madiFacts(madi).filter(([name]) => about.test(name)) : [];
+}
+
+/* The settings and readings behind one ADI-2 socket. A name the connected
+ * model does not have is left out. */
+function adiSocketRows(portID) {
+  const io = state.status?.adi?.device_status?.seen ? state.status.adi.device_status.io : null;
+  const set = (address, names) => names.flatMap((name) => {
+    const meta = (state.adiModel?.params?.[String(address)] || []).find((m) => m.name === name);
+    const value = meta && displayValue(meta);
+    return value === undefined ? [] : [[name, formatValue(meta, value)]];
+  });
+  const input = (name, i) => (!i?.lock ? [[name, "no lock"]] : [
+    [name, { src: "locked, SRC on", synced: "locked and synced", unsteady: "sync drops out" }[i.sync_state] || "locked, not synced"],
+    ...(i.rate ? [[`${name} rate`, i.rate]] : []),
+    [`${name} format`, [adiInputKind(i), i.bits_24 && "24 bit", i.emphasis && "emphasis"].filter(Boolean).join(", ")],
+  ]);
+  const OUTPUT = ["Source", "Volume", "Mute", "Dim", "Ref Level", "Auto Ref Level", "Balance", "Mono", "Width",
+    "Polarity", "Crossfeed", "DA Filter", "De-Emphasis", "Loudness Enable", "Lock Volume", "Loopback to USB"];
+  const clock = io ? [["Clock", [io.clock, io.rate].filter(Boolean).join(", ")]] : [];
+
+  if (/^out-/.test(portID)) {
+    const rear = /^out-trs/.test(portID) && String(adiNamed("Rear TRS Source", 3)?.value ?? "").toLowerCase().startsWith("ph");
+    return [...set(rear ? 9 : 3, OUTPUT), ...clock];
+  }
+  const phones = { "phones-12": 6, phones: 6, "phones-34": 9, iem: 9 }[portID];
+  if (phones) return [...set(phones, OUTPUT), ...set(12, ["Dual Phones", "Bal. TRS Phones Mode"]), ...clock];
+  if (portID === "in-l" || portID === "in-r") {
+    return [...set(0, ["Ref Level", "Auto Ref Level", portID === "in-l" ? "Trim Gain Left" : "Trim Gain Right",
+      "Phase Invert", "M/S-Proc", "AD Filter", "AD Conversion", "DC Filter"]), ...clock];
+  }
+  if (/^(spdif-.*in|aes3)$/.test(portID)) {
+    const optical = io?.spdif_source === "Optical";
+    return [
+      ...(portID === "aes3" ? input("AES", io?.aes) : []),
+      ...((portID === "aes3" || portID === "spdif-coax-in") === !optical ? input("SPDIF", io?.spdif) : []),
+      ...set(12, ["SPDIF Input", "SRC Mode", "SRC Gain dig."]), ...clock];
+  }
+  if (portID === "spdif-out") return [...set(12, ["Digital Out Source", "Optical Out Source"]), ...clock];
+  if (portID === "usb") {
+    const a = state.status.adi;
+    return [["MIDI ports", `in ${a.midi_port_in}, out ${a.midi_port_out}`], ["Last reply", rigAgo(a.last_update)],
+      ...[[3, "Line Out"], [6, "Phones 1/2"], [9, "Phones 3/4"]].flatMap(([address, name]) =>
+        set(address, ["Loopback to USB"]).map(([, value]) => [`${name} loopback`, value])), ...clock];
+  }
+  return clock;
+}
+
+function rigInfoHTML({ why, rows }) {
+  return `<p class="hint">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</p>`
+    + rows.map(([name, value, tone]) => devField(name, value ?? "--", tone)).join("");
+}
+
+// Keeps the open panel's readings current without rebuilding it.
+function refreshRigInfo() {
+  const box = $("#rig-detail .rig-info");
+  if (!box || !state.rigPort) return;
+  const info = rigSocketInfo(state.rigPort.slug, state.rigPort.id);
+  const html = info ? rigInfoHTML(info) : "";
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
 }
 
 function rigPortState(slug, port, device, madi) {
@@ -11124,7 +11371,7 @@ function madiFacts(madi) {
   const block = madi?.madi_first
     ? [["MADI block", `ch ${madi.madi_first}-${madi.madi_last} (panel ID ${madi.panel_id})`]]
     : [];
-  return madi?.report ? [...block, ...madi.report.facts.map((f) => [f.name, f.value, f.state])] : [];
+  return madi?.report ? [...block, ...(madi.report.facts || []).map((f) => [f.name, f.value, f.state])] : [];
 }
 
 /* The channel table and routing of a report, for the Hardware page and the device
@@ -11746,8 +11993,10 @@ function rigLedsFor(slug, madi) {
   }
   const fn = RIG_LEDS[slug];
   if (!fn) return [];
-  if (slug === "adi8qs") return fn(madi?.state_8qs, madi);
-  return fn(madi?.state);
+  const lamps = slug === "adi8qs" ? fn(madi?.state_8qs, madi) : fn(madi?.state);
+  // These two list every lamp in a fixed order, so its place is its id. A lamp
+  // without one is drawn once and never refreshed.
+  return lamps.map((l, i) => ({ id: `lamp-${i}`, ...l }));
 }
 
 /* The display on the front of the unit, drawn live.
@@ -11901,6 +12150,16 @@ function refreshRigTones() {
       else dot.removeAttribute("data-has");
     }
   }
+  refreshRigInfo();
+}
+
+/* The front lamps, from the reading that is in now. Some of them are meters,
+ * so this runs with every meter frame and not with the sockets above. */
+let rigLampsFrame = null;
+
+function refreshRigLamps() {
+  if (!state.rigConns || rigLampsFrame === state.meters) return;
+  rigLampsFrame = state.meters;
   const lamps = new Map();
   for (const el of $$("#rig-chain .rig-led[data-lamp]")) {
     const { slug, lamp } = el.dataset;
@@ -12554,9 +12813,21 @@ function rigPortPanel(slug, portID) {
     return panel;
   }
 
-  // Unreachable from the UI - the marker is not clickable without a
-  // reading - and kept so a bad state.rigPort cannot render an empty card.
-  if (!chans.length) return null;
+  if (!chans.length) {
+    const info = rigSocketInfo(slug, portID);
+    if (!info) return null;
+    const box = document.createElement("div");
+    box.className = "rig-info";
+    box.innerHTML = rigInfoHTML(info);
+    panel.append(box);
+    if (slug === "adi2" || slug === "adi2dac") {
+      const go = Object.assign(document.createElement("button"),
+        { type: "button", className: "chip", textContent: "Change these on the ADI-2 page" });
+      go.addEventListener("click", () => switchView("adi"));
+      panel.append(go);
+    }
+    return panel;
+  }
 
   /* An AES breakout says two things the desk cannot: whether the
    * converter has lock on each of its four AES inputs, and - on the one
@@ -13102,6 +13373,10 @@ function switchView(view) {
 }
 
 function wire() {
+  $("#device-quick")?.addEventListener("click", (event) => {
+    const block = event.target.closest("[data-device]");
+    if (block) openDevice(block.dataset.device);
+  });
   wireEQImport();
   wireADIBackup();
   for (const tab of $$(".tab")) tab.addEventListener("click", () => switchView(tab.dataset.view));
@@ -13133,14 +13408,6 @@ function wire() {
       }
       const dot = event.target.closest(".rig-port");
       if (!dot) return;
-      /* A mark RMEdiy has no meter for is a reading, not a button.
-       *
-       * The AES breakouts and the MADI inputs are marked because the
-       * converter reports lock on them, and that belongs on the picture
-       * - but there is nothing behind them to open, and a click that
-       * produced a panel saying so was worse than a click that does
-       * nothing. The tooltip carries the reading; the cursor already
-       * says which sockets are clickable. */
       if (dot.dataset.has !== "1") return;
       const pick = { slug: dot.dataset.slug, id: dot.dataset.port };
       // Clicking the open socket again closes it, so the panel is not a
@@ -13237,7 +13504,11 @@ function wire() {
   }
 
   const submixClear = $("#submix-clear");
-  if (submixClear) submixClear.addEventListener("click", () => { state.submix = null; applySubmixHighlight(); });
+  if (submixClear) submixClear.addEventListener("click", () => {
+    state.submix = null;
+    if (meterOpts.mixerFeeds === "only") buildStrips();
+    applySubmixHighlight();
+  });
   $("#submix-copy-src")?.addEventListener("change", (e) => {
     const button = $("#submix-copy");
     if (button) button.disabled = e.target.value === "";
@@ -13245,14 +13516,26 @@ function wire() {
   const submixCopy = $("#submix-copy");
   if (submixCopy) submixCopy.addEventListener("click", () => { runSubmixCopy(); });
   $("#submix-undo")?.addEventListener("click", () => { undoSubmixCopy(); });
-  $("#hide-silent").addEventListener("change", (e) => { 
-    state.hideSilent = meterOpts.mixerHideSilent = e.target.checked;
+  const refilterStrips = () => {
     saveMeterOpts();
     heardAt.clear();
     noteAudible();
     audibleSig = "";
     buildStrips();
     applySubmixHighlight();
+  };
+  $("#hide-silent").addEventListener("change", (e) => {
+    state.hideSilent = meterOpts.mixerHideSilent = e.target.checked;
+    $("#hide-silent-loops").hidden = !e.target.checked;
+    refilterStrips();
+  });
+  $("#hide-silent-loops").addEventListener("change", (e) => {
+    meterOpts.mixerSilentLoops = e.target.checked;
+    refilterStrips();
+  });
+  $("#mixer-feeds").addEventListener("change", (e) => {
+    meterOpts.mixerFeeds = e.target.value;
+    refilterStrips();
   });
 
   /* One delegated listener for all three rows. The rows are rebuilt on every
@@ -14048,6 +14331,10 @@ async function boot() {
   // Before wire(), so the controls it binds start on the saved values.
   loadMeterOpts();
   state.hideSilent = $("#hide-silent").checked = Boolean(meterOpts.mixerHideSilent);
+  $("#hide-silent-loops").hidden = !state.hideSilent;
+  const loops = $("#hide-silent-loops input");
+  if (loops) loops.checked = Boolean(meterOpts.mixerSilentLoops);
+  $("#mixer-feeds").value = meterOpts.mixerFeeds;
   restoreSurroundPage();
   loadDash();
   buildBoardBar();

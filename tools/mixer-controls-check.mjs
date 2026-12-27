@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["rowStrips", "moveStrip", "nudgeStrip", "saveStripOrder", "buildStrips",
+  ["rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "buildStrips",
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -360,7 +360,42 @@ for (let db = -60; db <= 6; db += 0.5) {
   t += 11000;
   await meters({ "in/0": -99, "out/1": -30, "in/1": -20 });
   if (shown() !== "in/1 out/1") fail(`a channel silent for 11 s is still shown: "${shown()}"`);
+  // Include loopbacks: a quiet input stays while the output looped into it plays.
+  app.handleFrame({ type: "controls", data: [{ address: "/output/1/loopback", value: 1 }] });
+  for (const [on, want] of [[false, "out/1"], [true, "in/1 out/1"]]) {
+    app.meterOpts.mixerSilentLoops = on;
+    t += 11000;
+    await meters({ "in/0": -99, "out/1": -30, "in/1": -99 });
+    if (shown() !== want) fail(`hide silent with loopbacks ${on} shows "${shown()}", want "${want}"`);
+  }
+  app.meterOpts.mixerSilentLoops = false;
   app.state.hideSilent = false;
+  // Show only the feeds: sources that send into the chosen output, and every output.
+  {
+    const sends = app.state.sends;
+    const submix = app.state.submix;
+    const all = shown().split(" ");
+    app.state.sends = [
+      { bus: "in", source: 0, destination: 1, level: -6 },
+      { bus: "in", source: 1, destination: 1, level: -300 },
+    ];
+    app.state.submix = 1;
+    app.meterOpts.mixerFeeds = "only";
+    const want = all.filter((k) => k === "in/0" || k.startsWith("out/")).join(" ");
+    if (shown() !== want) fail(`only the feeds shows "${shown()}", want "${want}"`);
+    app.state.submix = null;
+    if (shown() !== all.join(" ")) fail("with no output chosen, only the feeds hides something");
+    app.meterOpts.mixerFeeds = "mark";
+    app.state.sends = sends;
+    app.state.submix = submix;
+  }
+  // The low cut: 3 dB down at its frequency, 6 dB an octave for each step.
+  for (const order of [1, 2, 3, 4]) {
+    const at = app.lowCutDB(80, order, 80);
+    if (Math.abs(at + 3.01) > 0.02) fail(`a ${order * 6} dB low cut is ${at.toFixed(2)} dB at its frequency`);
+    const octave = app.lowCutDB(80, order, 1) - app.lowCutDB(80, order, 0.5);
+    if (Math.abs(octave - order * 6.02) > 0.05) fail(`a ${order * 6} dB low cut falls ${octave.toFixed(2)} dB an octave`);
+  }
   sandbox.performance.now = realNow;
 }
 
@@ -471,16 +506,16 @@ for (let db = -60; db <= 6; db += 0.5) {
 
 // --- the bar stands at its own number on the printed ruler ----------------
 {
-  const mask = makeElement();
+  const nodes = { lanes: 1, loops: 0, levels: [], texts: [], meter: makeElement(), root: makeElement() };
   const kept = new Map(app.stripNodes);
   app.stripNodes.clear();
   const meters = app.state.meters;
   for (const db of [0, -6, -10, -20, -40]) {
     app.state.meters = { [`out/9${-db}`]: db };
     app.stripNodes.clear();
-    app.stripNodes.set(`out/9${-db}`, { keys: [`out/9${-db}`], fills: [mask], peaks: [makeElement()], peakTexts: [], loops: [], meter: makeElement() });
+    app.stripNodes.set(`out/9${-db}`, Object.assign(nodes, { keys: [`out/9${-db}`] }));
     app.paintStripMeters(1);
-    const lit = 1 - Number(/scaleY\(([\d.]+)\)/.exec(mask.style.transform)[1]);
+    const lit = nodes.levels[0] / 1000;
     const line = new RegExp(`\\* ([\\d.]+)\\)"[^>]*>${Math.abs(db)}<`).exec(app.stripScaleMarkup());
     if (!line) fail(`the ruler prints no ${db}`);
     else if (Math.abs(lit - Number(line[1])) > 0.002) fail(`${db} dB lights ${lit.toFixed(3)} of the bar, the ruler has it at ${line[1]}`);

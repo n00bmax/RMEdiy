@@ -38,7 +38,7 @@ const EXPORTS = ["state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
   "madiFacts", "madiReportHTML", "rigDeviceCard", "useRigPanels", "RIG_PANELS",
-  "RIG_SCREENS", "RIG_PHOTOS", "rigLedsFor", "interfaceLamp", "drawLEDWindow"];
+  "RIG_SCREENS", "madiSocket", "rigSocketInfo", "RIG_PHOTOS", "rigLedsFor", "interfaceLamp", "drawLEDWindow"];
 const { app } = makeSandbox(EXPORTS);
 app.useRigPanels(JSON.parse(readFileSync(new URL("../web_static/img/panels.json", import.meta.url), "utf8")));
 
@@ -209,9 +209,9 @@ for (const { slug } of app.RIG_PHOTOS) {
 }
 if (!app.rigLedsFor("dmc842", MADI.dmc842)[0].flash) fail("a flashing lamp does not flash");
 if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp ignores the level");
-{ // Micstasy: input 1 is metered, input 2 is reported idle, so only one opens.
-  const known = (id) => app.rigSocketKnown("micstasy", id);
-  if (!known("in-1") || known("in-2")) fail("a converter socket's meter does not follow what the unit reports");
+{ // Micstasy: input 1 is metered, input 2 is reported idle, so only one has a meter.
+  const metered = (id) => app.madiSocket("micstasy", id) !== null;
+  if (!metered("in-1") || metered("in-2")) fail("a converter socket's meter does not follow what the unit reports");
 }
 { // ADAT moves with the sample rate, so it is mapped only at the full count.
   const outs = (n) => Array.from({ length: n }, (_, index) => ({ key: `out/${index}`, bus: "out", index, name: `O${index}` }));
@@ -223,6 +223,26 @@ if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp 
     if (got !== want) fail(`Fireface 802 ADAT 1 out has ${got} channels with ${n} outputs, want ${want}`);
   }
   [app.state.channels, app.state.channelsByKey] = keep;
+}
+
+{ // An ADI-2 has no meters, so its sockets open on their settings instead.
+  const keep = [app.state.status, app.state.adiModel];
+  app.state.adiModel = { params: { 0: [{ address: 0, index: 1, name: "Ref Level", kind: "enum", options: ["+4 dBu"], scale: 0 }] } };
+  app.state.status = { adi: { status_loaded: true, midi_port_in: 5, midi_port_out: 6, device_status: { seen: true, io: {
+    clock: "INT", rate: "48 kHz", spdif_source: "Optical", phones_1_plug: true,
+    aes: { lock: false }, spdif: { lock: true, sync_state: "synced", rate: "44.1 kHz", bits_24: true } } } } };
+  const text = (id) => JSON.stringify(app.rigSocketInfo("adi2", id));
+  if (!/44\.1 kHz/.test(text("spdif-in"))) fail(`the optical input opens without its rate: ${text("spdif-in")}`);
+  if (/44\.1 kHz/.test(text("aes3"))) fail("the breakout shows the optical input's signal");
+  if (!/plugged in/i.test(text("phones-12"))) fail("the phones socket does not say it is plugged in");
+  if (!/in 5, out 6/.test(text("usb"))) fail("USB opens without its ports");
+  if (app.rigSocketInfo("adi2", "power")) fail("the power inlet opens a panel");
+  [app.state.status, app.state.adiModel] = keep;
+}
+// Every lamp needs an id: one without is drawn once and never refreshed.
+for (const slug of ["adi8qs", "adi6432"]) {
+  const lamps = app.rigLedsFor(slug, app.rigScanFor(slug));
+  if (!lamps.length || new Set(lamps.map((l) => l.id)).size !== lamps.length || lamps.some((l) => !l.id)) fail(`${slug} has a lamp that cannot be refreshed`);
 }
 
 // 5. The converter's meters are the reason its analogue sockets are
@@ -248,9 +268,8 @@ for (const id of AD_IN) {
   if (app.adi8qsMeterKeys(id).length) {
     fail(`${id} is metered from the A/D while the INPUT selector is on Digital input`);
   }
-  if (app.rigSocketKnown("adi8qs", id)) {
-    fail(`${id} is clickable while the A/D is out of circuit`);
-  }
+  // It still opens, to say why there is no meter.
+  if (!app.rigSocketInfo("adi8qs", id)) fail(`${id} does not open to say why it is dark`);
   const { state: tone, why } = app.rigPortState("adi8qs",
     app.RIG_PORTS.adi8qs.find((x) => x.id === id), null, app.rigScanFor("adi8qs"));
   if (tone === "live") fail(`${id} is marked live while the A/D is out of circuit`);

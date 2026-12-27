@@ -80,14 +80,6 @@
             </div>
           </section>
 
-          <!-- In the left column rather than under the colour panel: Main Out
-               is short and the colour panel is long, so this is what keeps the
-               two columns near the same height. -->
-          <section class="panel">
-            <h2>Clock and device</h2>
-            <div id="device-quick"></div>
-          </section>
-
           <section class="panel over-colour">
             <h2>ADI-2 meter colour</h2>
             <div class="sync-row">
@@ -138,6 +130,11 @@
             <p class="hint" id="region-note">Drag the rectangle to move it, or its corner to resize.</p>
           </section>
         </div>
+
+        <section class="panel" style="margin-top:12px">
+          <h2>Devices</h2>
+          <div id="device-quick"></div>
+        </section>
 
         <section class="panel" style="margin-top:12px">
           <div class="lvl-head">
@@ -232,6 +229,14 @@
           </div>
           <input id="channel-search" type="search" placeholder="Find a channel" aria-label="Find a channel by name or number">
           <label class="field field--check"><input id="hide-silent" type="checkbox"><span>Hide silent</span></label>
+          <label class="field field--check field--sub" id="hide-silent-loops" title="Keep an input on screen while the output looped back into it is playing" hidden><input type="checkbox"><span>Include loopbacks</span></label>
+          <label class="field" title="What to do with the strips that feed the chosen output"><span>Submix feeds</span>
+            <select id="mixer-feeds">
+              <option value="mark">Mark</option>
+              <option value="only">Show only these</option>
+              <option value="off">Do not mark</option>
+            </select>
+          </label>
           <span class="spacer"></span>
           <span class="hint" id="mixer-hint"></span>
           <button class="chip" id="submix-clear" hidden>Clear submix</button>

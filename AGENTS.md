@@ -2100,10 +2100,8 @@ TotalMix channel is mapped to this socket", a sentence about RMEdiy
 rather than about the rig; the mains inlet said it. `rigSocketKnown` is
 the single test, and `rig-check` asserts the invariant directly: a
 socket is clickable exactly when there is a panel behind it. A mark
-with no meter stays a mark - the AES breakouts are worth showing
-because the converter reports lock on them, and a click that produced a
-panel saying there was nothing to show was worse than a click that does
-nothing.
+with no meter opens what the unit does report about that socket: lock,
+rate, source, level (`rigSocketInfo`). A socket with neither stays inert.
 
 An absence is not a reading anywhere else either: the ADI-2 page used
 to draw a Clock block whose one grey row said "not reported", taking
@@ -2928,14 +2926,50 @@ one entry per line, fetched when the page opens. A converter's decoder fills
 picture is neither decoded nor on the list of those the unit does not report.
 `tools/portfind/verify.mjs` draws the file over a picture.
 
+**The strips' bars and peak numbers are drawn on one canvas per row** (`drawLanes`),
+which lies inside the scroller and moves with the strips. As elements they were the
+cost of the page: every change to one made the browser paint or sort its strip
+again. With all 134 strips moving, in one headless Chrome on this PC:
+
+| How a bar was drawn | Frames a second |
+| --- | --- |
+| a mask scaled over a coloured track (0.4.0) | 36-50 |
+| a moving, clipped, see-through element | 17 |
+| a background with a changing size | 21 |
+| one canvas per row | 179 |
+
+The page itself paints at 60 at most. The peak numbers, written ten times a second
+as text, still cost one skipped frame in five until they moved to the canvas too.
+Our own code never took more than 3 ms in any of these, so `paint_p50_ms` does not
+show it: read `fps` and `frame_p95_ms` in `/api/console/stats` after changing
+anything on a strip. Printed digits are placed with a margin and not a transform
+for the same reason.
+
+**TotalMix's low cut is drawn into the EQ curve, with the EQ off too**, because it
+has its own switch. The manual gives 3 dB down at the frequency for every slope.
+The shape was fitted to TotalMix's own curve at 12 dB/oct: equal first-order stages
+are within 0.25 px, a Butterworth is 1.4 px out. The other slopes follow the same
+rule and have not been compared.
+
+**Trim is not in Global OSC.** Neither RME's table nor the live mirror has it, so
+TotalMix's own Trim buttons cannot be read or pressed from here.
+
+**A lamp on a picture needs an id to be refreshed.** The ADI-8 QS meter lamps had
+none, so they changed only when the page was rebuilt. Lamps now follow every meter
+frame and sockets every half second. The converter is asked for levels every 50 ms
+and answers about 19 times a second.
+
 **How the console is laid out**, so new parts match:
 
 - Text is sentence case with no tracking, 11px or more outside the strips.
   Separators are a middle dot. `::first-letter` capitalises parameter names.
 - Panels, fieldsets and cards have a 6px radius, controls 4px.
 - A toolbar is one line: a label sits beside its control.
-- A strip's columns are fixed (meter, scale, fader, buttons), so the cap cannot
-  reach the buttons and the ticks run behind the slot. `fitMixerHeight` also sets
+- A strip's columns are fixed (meter, fader, buttons), so the cap cannot reach the
+  buttons and the ticks run behind the slot. The scale is printed on the strip and
+  the bar passes in front of it and lets the digits show faintly, as in TotalMix.
+  Behind both is a slightly darker well, not a black box. An outline that kept the
+  digits readable over the bar was tried and rejected. `fitMixerHeight` also sets
   `--strip-w`, so whole strips fill the row.
 - 48V, INST and AS head the button column. As a row of their own they left a gap
   on every other strip. A short window drops AS and phase unless they are on.
