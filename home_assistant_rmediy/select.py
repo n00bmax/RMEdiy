@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import RmeDiyCoordinator
-from .entity import RmeParameterEntity, adi_device_info
+from .entity import QuietEntity, RmeParameterEntity, adi_device_info
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
@@ -37,7 +36,7 @@ class RmeSelectEntity(RmeParameterEntity, SelectEntity):
         await self.async_set_parameter(self.parameter.options.index(option))
 
 
-class MeterColorSelect(CoordinatorEntity[RmeDiyCoordinator], SelectEntity):
+class MeterColorSelect(QuietEntity, SelectEntity):
     """The ADI-2's front panel meter colour.
 
     Separate from the generic parameter entity because RMEdiy drives it

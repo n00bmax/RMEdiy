@@ -11,11 +11,10 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import RmeDiyCoordinator
-from .entity import adi_device_info, totalmix_device_info
+from .entity import QuietEntity, adi_device_info, totalmix_device_info
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
@@ -26,13 +25,12 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     async_add_entities(entities)
 
 
-class TotalMixOnlineBinarySensor(CoordinatorEntity[RmeDiyCoordinator], BinarySensorEntity):
+class TotalMixOnlineBinarySensor(QuietEntity, BinarySensorEntity):
     """Whether TotalMix is answering RMEdiy over OSC."""
 
     _attr_has_entity_name = True
     _attr_name = "Online"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-    _unrecorded_attributes = frozenset({"last_feedback"})
 
     def __init__(self, coordinator: RmeDiyCoordinator) -> None:
         super().__init__(coordinator)
@@ -49,13 +47,12 @@ class TotalMixOnlineBinarySensor(CoordinatorEntity[RmeDiyCoordinator], BinarySen
         return {
             "mode": str(totalmix.get("mode", "")),
             "device": str(totalmix.get("device", "")),
-            "last_feedback": str(totalmix.get("last_feedback", "")),
             "meters": bool(totalmix.get("meters")),
             "live_stream": self.coordinator.connected,
         }
 
 
-class AdiConnectedBinarySensor(CoordinatorEntity[RmeDiyCoordinator], BinarySensorEntity):
+class AdiConnectedBinarySensor(QuietEntity, BinarySensorEntity):
     """Whether RMEdiy has a synced picture of the ADI-2."""
 
     _attr_has_entity_name = True
@@ -77,5 +74,4 @@ class AdiConnectedBinarySensor(CoordinatorEntity[RmeDiyCoordinator], BinarySenso
         return {
             "midi_port_in": int(adi.get("midi_port_in", -1)),
             "midi_port_out": int(adi.get("midi_port_out", -1)),
-            "last_change": str(adi.get("last_change", "")),
         }

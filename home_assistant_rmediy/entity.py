@@ -21,8 +21,8 @@ class QuietEntity(CoordinatorEntity[RmeDiyCoordinator]):
     _written: tuple | None = None
 
     def _shown(self) -> tuple:
-        """What the state is made of."""
-        raise NotImplementedError
+        """What the state is made of. Entities there are hundreds of name less."""
+        return (self.state, self.extra_state_attributes)
 
     @callback
     def async_write_ha_state(self) -> None:

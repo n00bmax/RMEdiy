@@ -8,11 +8,11 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import SIGNAL_STRENGTH_DECIBELS, EntityCategory
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import RmeDiyCoordinator
 from .entity import (
+    QuietEntity,
     RmeParameterEntity,
     TotalMixEntity,
     add_channel_entities,
@@ -86,7 +86,7 @@ class TotalMixMeterSensor(TotalMixEntity, SensorEntity):
         return self.coordinator.meter(self.channel_key)
 
 
-class AdiClockSensor(CoordinatorEntity[RmeDiyCoordinator], SensorEntity):
+class AdiClockSensor(QuietEntity, SensorEntity):
     """Clock source and sample rate, read from the device parameters."""
 
     _attr_has_entity_name = True
@@ -127,7 +127,7 @@ class AdiClockSensor(CoordinatorEntity[RmeDiyCoordinator], SensorEntity):
         }
 
 
-class TotalMixModeSensor(CoordinatorEntity[RmeDiyCoordinator], SensorEntity):
+class TotalMixModeSensor(QuietEntity, SensorEntity):
     """What RMEdiy is speaking to TotalMix, and how much of it is mapped."""
 
     _attr_has_entity_name = True
@@ -161,7 +161,7 @@ class TotalMixModeSensor(CoordinatorEntity[RmeDiyCoordinator], SensorEntity):
         }
 
 
-class MadiDevicesSensor(CoordinatorEntity[RmeDiyCoordinator], SensorEntity):
+class MadiDevicesSensor(QuietEntity, SensorEntity):
     """RME Premium Line units found over MIDI, including MIDI over MADI."""
 
     _attr_has_entity_name = True

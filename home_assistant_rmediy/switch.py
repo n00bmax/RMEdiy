@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import RmeDiyCoordinator
 from .entity import (
+    QuietEntity,
     RmeParameterEntity,
     TotalMixEntity,
     add_channel_entities,
@@ -71,7 +71,7 @@ class TotalMixChannelSwitch(TotalMixEntity, SwitchEntity):
         self.async_write_ha_state()
 
 
-class MeterColorSyncSwitch(CoordinatorEntity[RmeDiyCoordinator], SwitchEntity):
+class MeterColorSyncSwitch(QuietEntity, SwitchEntity):
     """Follow the desktop's dominant colour with the ADI-2's meters.
 
     RMEdiy samples the screen and maps it to one of the six meter colours. The
@@ -105,7 +105,6 @@ class MeterColorSyncSwitch(CoordinatorEntity[RmeDiyCoordinator], SwitchEntity):
             "detected_colour": str(detected.get("hex", "")),
             "mapped_colour": str(sync.get("mapped_name", "")),
             "refresh_rate_ms": int(sync.get("refresh_rate", 0) or 0),
-            "last_sync": str(sync.get("last_sync", "")),
         }
 
     async def async_turn_on(self, **kwargs) -> None:

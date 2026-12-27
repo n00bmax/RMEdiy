@@ -21,6 +21,8 @@ class G:
 class CE(G):
     def __init__(s,c): s.coordinator=c
     def async_write_ha_state(s): W.append(s)
+    @property
+    def available(s): return s.coordinator.last_update_success
 class DUC(G): 
     def __init__(s,*a,**k): s.last_update_success=True; s.data=None; s.L=[]
     def async_update_listeners(s): [f() for f in s.L]
@@ -53,6 +55,19 @@ c.status['totalmix']['online']=True; [e.async_write_ha_state() for e in es]
 c.channels[2]['level']=-20.0; es[2].async_write_ha_state()     # shown ahead of the answer
 assert n({'type':'channels','data':f(-6.0)})==1                 # refused, so put right
 got=[]; off=c.async_add_meter_listener(lambda:got.append(1)); c._last_meter_notify=-9; n({'type':'meters','data':{}}); off(); assert got==[1]
+
+# The one-of-a-kind entities compare everything they show, and show no time of
+# the last message, which would be a new state on every frame.
+class BE:
+    @property
+    def state(s): return s.is_on
+mod('homeassistant.components.binary_sensor',BinarySensorDeviceClass=types.SimpleNamespace(CONNECTIVITY=1),BinarySensorEntity=BE)
+mod('homeassistant.components.switch',SwitchEntity=BE)
+B=importlib.import_module('rm.binary_sensor'); S=importlib.import_module('rm.switch')
+o=B.TotalMixOnlineBinarySensor(c); y=S.MeterColorSyncSwitch(c); c.L=[o._handle_coordinator_update,y._handle_coordinator_update]
+for e in(o,y): e.async_write_ha_state()
+st=lambda t,on:{'type':'status','data':{'totalmix':{'online':on,'last_feedback':t}}}
+n(st('1',True)); assert n(st('2',True))==0 and n(st('3',False))>=1 and o in W and y not in W
 print('entities ok')
 
 # Services: Home Assistant awaits only a real coroutine function.
