@@ -1151,6 +1151,32 @@ The console keeps one websocket open for state and uses REST for control, so a
 dropped socket costs live updates but never control. The API key is remembered in
 the browser's local storage.
 
+### Correcting a speaker with REW
+
+You need [REW](https://www.roomeqwizard.com/) 5.40 or later, a measurement
+microphone, and REW on the same computer as RMEdiy, because REW's API only
+answers there. The free version is enough.
+
+1. In REW, open Preferences, API and start the server. Load your microphone's
+   calibration file and choose it as the input.
+2. On the mixer, open an output's EQ and press **Measure with REW** under its
+   Room EQ. The window shows which input and calibration file REW is using.
+3. Switch the Room EQ off if it is on. Send REW's sound to that speaker only;
+   the window lists every output that has a signal. Press Measure in REW.
+4. Set the range and the highest boost, then press **Calculate**. The range
+   starts at the output's low cut if that is on. Correction is most useful below
+   about 300 Hz, where the room decides what you hear.
+5. Look at the filters and the predicted curve, then press **Write to Room EQ**.
+6. Measure again without moving the microphone or changing the volume. The new
+   curve and its distance from the target appear beside the first.
+
+**Undo** puts back the bands and the Room EQ switch as they were before the first
+write, also after closing the window. A narrow dip usually stays: it comes from
+reflections that cancel, and boosting there mostly costs headroom.
+
+The room simulator's curve uses the room size and positions entered in REW. It is
+moved to the measured level, so compare its shape and not its height.
+
 ## Dashboards: build a page per job
 
 The **Dash** tab is a layout editor, not a fixed page. You can keep several

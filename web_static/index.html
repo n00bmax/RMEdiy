@@ -648,6 +648,52 @@
     </form>
   </dialog>
 
+  <dialog id="room-corr" class="sheet sheet--wide" aria-labelledby="room-corr-title">
+    <form method="dialog" class="sheet-body">
+      <header class="sheet-head">
+        <h2 id="room-corr-title">Room correction</h2>
+        <button class="chip" value="close" aria-label="Close">&times;</button>
+      </header>
+      <div class="eq-import room-corr">
+        <p class="hint" id="room-corr-status" aria-live="polite"></p>
+        <section>
+          <h3>1. Measure</h3>
+          <p class="hint">Put the microphone at the listening position, send REW's sound to this speaker only and press Measure in REW. The new measurement is picked up here.</p>
+          <div class="room-corr-row">
+            <select id="room-corr-before" aria-label="Measurement before the correction"></select>
+            <span id="room-corr-eq"></span>
+            <button type="button" class="chip" id="room-corr-off" hidden>Switch it off</button>
+          </div>
+          <p class="hint" id="room-corr-playing"></p>
+        </section>
+        <section>
+          <h3>2. Calculate</h3>
+          <div class="room-corr-row">
+            <label>From <input type="number" id="room-corr-from" min="20" max="20000" value="30"> Hz</label>
+            <label>to <input type="number" id="room-corr-to" min="20" max="20000" value="300"> Hz</label>
+            <label>boost at most <input type="number" id="room-corr-boost" min="0" max="12" value="3"> dB</label>
+            <button type="button" class="chip" id="room-corr-calc" disabled>Calculate</button>
+          </div>
+          <div id="room-corr-filters" class="eq-import-preview"></div>
+        </section>
+        <section>
+          <h3>3. Check</h3>
+          <p class="hint">After writing, measure again without moving the microphone or changing the volume.</p>
+          <div class="room-corr-row">
+            <select id="room-corr-after" aria-label="Measurement after the correction"></select>
+            <label><input type="checkbox" id="room-corr-room"> Show REW's room simulator, for the room entered there</label>
+          </div>
+        </section>
+        <div class="room-corr-graph"><canvas id="room-corr-graph" role="img" aria-label="Frequency response before and after"></canvas></div>
+        <p id="room-corr-result" aria-live="polite"></p>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" class="chip" id="room-corr-undo" hidden>Undo</button>
+        <button type="button" class="primary" id="room-corr-write" disabled>Write to Room EQ</button>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog id="meter-settings" class="sheet" aria-labelledby="meter-settings-title">
   <form method="dialog" class="sheet-body">
     <header class="sheet-head">

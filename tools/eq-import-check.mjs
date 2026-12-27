@@ -12,7 +12,8 @@ const same = (got, want, what) => {
   }
 };
 const { app } = makeSandbox(["state", "parseEQFilters", "fitEQFilters", "eqImportWrites", "eqNumber",
-  "roomEQTarget", "adiEQTarget", "handleFrame"]);
+  "roomEQTarget", "adiEQTarget", "handleFrame",
+  "roomCorrPlan", "curveMiss", "roomEQNow"]);
 
 // --- reading -----------------------------------------------------------------
 const rew = app.parseEQFilters(`Filter Settings file
@@ -46,6 +47,23 @@ app.state.channels = [{ key: "out/6", type: "output", index: 6, name: "Main" }];
 app.handleFrame({ type: "controls", data: controls });
 const room = app.roomEQTarget("/output/6");
 same(room.bands.length, 9, "Room EQ bands");
+
+// --- room correction: what REW answers, on the bands of that output -------------
+const corr = app.roomCorrPlan(room, "/output/6/roomeq/enable", [
+  { type: "PK", frequency: 42, gaindB: -6, q: 6.800000000000001 },
+  { type: "PK", frequency: 121, gaindB: -4.5, q: 5.6 },
+  { type: "Notch", frequency: 50 },
+]);
+same(corr.plan.values.filter((v) => v.filter).map((v) => [v.band.label, v.freq, v.gain, v.q]),
+  [["B2", 42, -6, 6.8], ["B3", 121, -4.5, 5.6]], "REW filters on bands");
+same(corr.notes.length, 1, "a filter TotalMix lacks is reported");
+same(corr.writes.at(-1), { at: "/output/6/roomeq/enable", value: 1 }, "Room EQ is switched on last");
+same(corr.writes.filter((w) => w.at.endsWith("gain") && w.value === 0).length, 7, "unused bands are made flat");
+const kept = new Set(app.roomEQNow(room, "/output/6/roomeq/enable").map((w) => w.at));
+same(corr.writes.filter((w) => !kept.has(w.at)), [], "undo covers every address a correction writes");
+const flat = (db) => ({ start: 15, ppo: 48, db: Array(480).fill(db) });
+same([app.curveMiss(flat(78), flat(75), 30, 300), app.curveMiss(flat(78), flat(75), 1, 10)], [{ average: 3, peak: 3 }, null], "distance from the target");
+
 const plan = app.fitEQFilters(apo.filters, room.bands);
 same(plan.values.map((v) => v.filter?.shape || "-").join(" "), "lowshelf - - - - - - - highshelf", "shelves on the outer bands");
 const writes = app.eqImportWrites(room, plan, apo.preamp);

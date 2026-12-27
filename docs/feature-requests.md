@@ -10,7 +10,7 @@ what is needed. "Not reachable" means neither OSC nor MIDI offers it.
 
 | Request | Threads | Status |
 | --- | --- | --- |
-| Load REW or Sonarworks filters into Room EQ | [38604](https://forum.rme-audio.de/viewtopic.php?id=38604) | Have: Import filters, on an output's Room EQ |
+| Load REW or Sonarworks filters into Room EQ | [38604](https://forum.rme-audio.de/viewtopic.php?id=38604) | Have: Import filters and Measure with REW, on an output's Room EQ |
 | See a loopback's level on the input it feeds | [40944](https://forum.rme-audio.de/viewtopic.php?id=40944) | Have |
 | Snapshots that include Room EQ | [35551](https://forum.rme-audio.de/viewtopic.php?id=35551), [40944](https://forum.rme-audio.de/viewtopic.php?id=40944) | Have: scenes |
 | Copy one output's mix to another | [17671](https://forum.rme-audio.de/viewtopic.php?id=17671) | Have: submix copy, with undo |

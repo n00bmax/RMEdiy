@@ -154,6 +154,9 @@ A unit connected with an ordinary MIDI cable needs its port named in
 - **Imports EQ filters.** Paste or open filter settings from REW, Equalizer APO
   or AutoEq and write them to an output's Room EQ or an ADI-2 EQ. It shows what
   fits and what does not before writing, and can undo it.
+- **Corrects a speaker with REW.** Room EQ Wizard measures, works out filters
+  within the limits of TotalMix's Room EQ, and RMEdiy writes them to that output.
+  Measure again and it shows before, target, prediction and result on one graph.
 - **Backs up an ADI-2.** Save every setting to a file, and later see what differs
   and write only that back. Volume, mute and dim are left alone unless you ask.
 - **Notices a sleeping host.** When TotalMix stops answering, the console and
@@ -412,6 +415,10 @@ Running with `auth.mode: open` stays supported, and will not be taken away.
 | POST | `/api/totalmix/control` | any mirrored OSC address, including sends |
 | POST | `/api/totalmix/controls` | several mirrored addresses in one request, `{"writes":[{"address":"...","value":0}]}` |
 | GET/POST | `/api/scenes` | list scenes, or save one: `{"name":"Evening","parts":["outputs","mix"]}` |
+| GET | `/api/rew` | whether REW's API can be reached, and its measurements |
+| GET | `/api/rew/measurements/:id/:kind` | a curve from REW: `measured`, `predicted` or `target` |
+| POST | `/api/rew/measurements/:id/correct` | have REW work out filters: `{"from":30,"to":300,"boost":3}`. Writes nothing to the desk |
+| GET | `/api/rew/room` | the response REW's room simulator calculates |
 | POST | `/api/scenes/:id/recall` | write a scene back to the desk |
 | DELETE | `/api/scenes/:id` | delete a scene |
 | POST | `/api/totalmix/master/level` | main out level in dB |

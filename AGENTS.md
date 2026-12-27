@@ -560,6 +560,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `hub.go` | websocket hub: coalescing, fan-out, ping/pong |
 | `broker.go` | the original pub/sub for ADI-2 status; the hub subscribes to it |
 | `rmediator.go` | REST handlers and routing |
+| `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
 | `tui*.go`, `radio_button.go`, `rgb.go` | terminal UI and meter colour sync |
@@ -1936,6 +1937,23 @@ fit: what is left out or limited is listed before anything is written,
 unused bands are made flat, and Undo writes back what was replaced. REW
 uses the system locale, so a comma is a decimal point unless it groups
 thousands, which only a frequency can reach.
+
+**Room correction uses REW's API** (`rew.go`, `openRoomCorr`), checked against 5.40
+beta 157. Starting a sweep over the API needs REW Pro, so the user presses Measure
+in REW and the console picks up the new measurement. What is worth knowing:
+
+- REW listens on 127.0.0.1:4735 only, so the server has to ask, not the page.
+- Its "Generic / Configurable PEQ" starts out with TotalMix's Room EQ limits: 9
+  bands, 20 Hz to 20 kHz, 20 dB, Q 0.4 to 9.9.
+- A command is answered with 202 and a number, and `/measurements/process-result`
+  still holds the job before it until the new one ends. Compare the number.
+- The match settings are shared by all of REW and are put back after each run.
+- Curves are Base64 of big-endian 32 bit floats at `start * 2^(i/ppo)`.
+- The average distance from the target barely moves when a deep dip is in range,
+  because a dip cannot be filled. The highest peak is shown beside it.
+
+`/import/frequency-response-data` takes a made-up response, which tests all of
+this without sound. Remove what you add.
 
 **A socket's outline is read out of the photograph, never measured by
 eye.** The Hardware page marks each connector on a picture of the real panel,

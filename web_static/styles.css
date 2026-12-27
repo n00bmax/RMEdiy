@@ -3271,3 +3271,17 @@ body[data-embed="1"] main { padding: 8px; }
 #osc-log:empty::before { content: "Nothing sent yet"; color: var(--text-faint); }
 .rig-pair > .rig-panel { margin-top: 0; }
 .rail-body > .rail-grid + .rail-slot, .rail-body > .rail-grid + .rail-sw { margin-top: 3px; }
+
+.sheet--wide { width: min(860px, calc(100vw - 32px)); }
+.room-corr { gap: 12px; }
+.room-corr section { display: grid; gap: 6px; }
+.room-corr h3, .room-corr p { margin: 0; }
+.room-corr h3 { font-size: 12px; font-weight: 600; }
+.room-corr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 11px; }
+.room-corr-row select { flex: 0 1 300px; min-width: 0; }
+.room-corr-row label { display: inline-flex; align-items: center; gap: 6px; }
+.room-corr-row input[type="number"] { width: 76px; }
+.room-corr-graph { min-width: 0; overflow: hidden; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; }
+.room-corr-graph canvas { display: block; }
+#room-corr-status[data-warn="1"] { color: var(--warn); }
+#room-corr-result { font-size: 12px; font-variant-numeric: tabular-nums; }
