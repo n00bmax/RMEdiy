@@ -607,10 +607,16 @@
 .rig-wire span { position: absolute; inset: auto 0 5px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
 .rig-wire[data-tone="live"] { background: var(--ok); }
 .rig-wire[data-tone="dead"] { background: var(--bad); }
+/* The wire goes to the first unit on the line, not to the middle of them. */
+.rig-wire:has(+ .rig-daisy > .rig-joint) { align-self: start; margin-top: 88px; }
+/* From one converter to the next on the same MADI line. */
+.rig-joint { position: relative; height: 40px; width: 2px; margin: 0 auto; background: var(--line-hot); }
+.rig-joint span { position: absolute; right: 12px; top: 12px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.rig-joint .chip { position: absolute; left: 12px; top: 7px; }
 @media (max-width: 1000px) {
   .rig-map, .rig-line, .rig-far { grid-template-columns: minmax(0, 1fr); }
   .rig-map > .hint, .rig-far { grid-column: 1; }
   .rig-lines, .rig-far { border: 0; }
-  .rig-wire { width: 2px; height: 28px; margin: 0 auto; }
+  .rig-wire, .rig-wire:has(+ .rig-daisy > .rig-joint) { width: 2px; height: 28px; margin: 0 auto; }
   .rig-wire span { inset: 6px auto auto 10px; }
 }

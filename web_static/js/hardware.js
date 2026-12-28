@@ -785,7 +785,7 @@ function renderRig() {
     return;
   }
 
-  const converters = devices.filter((d) => d.kind === "madi");
+  const converters = inMadiOrder(devices.filter((d) => d.kind === "madi"));
   const direct = devices.filter((d) => d.kind !== "madi");
   const carrier = new Map();
   for (const c of converters) {

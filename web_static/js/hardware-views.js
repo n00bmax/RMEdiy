@@ -34,6 +34,48 @@ function rigWire(label, tone) {
   wire.innerHTML = `<span>${esc(label)}</span>`;
   return wire;
 }
+/* Converters that answer on one port share one MADI stream, so they sit on one
+ * line, one after the other. Which comes first is not reported: the user puts
+ * them in order, and every view follows it. */
+const MADI_ORDER_KEY = "rmediy.madiOrder";
+function madiOrder() {
+  try { return JSON.parse(localStorage.getItem(MADI_ORDER_KEY)) || []; } catch { return []; }
+}
+function inMadiOrder(converters) {
+  const order = madiOrder();
+  const place = (c) => (order.includes(c.id) ? order.indexOf(c.id) : order.length);
+  return [...converters].sort((a, b) => place(a) - place(b));
+}
+function swapMadi(converters, i) {
+  const ids = converters.map((c) => c.id);
+  [ids[i], ids[i + 1]] = [ids[i + 1], ids[i]];
+  try { localStorage.setItem(MADI_ORDER_KEY, JSON.stringify([...madiOrder().filter((id) => !ids.includes(id)), ...ids])); } catch { /* private mode */ }
+  renderRig();
+}
+function madiLines(converters) {
+  const lines = new Map();
+  for (const c of converters) {
+    // Two units on a DIN port may hang off a MIDI thru box, side by side.
+    const port = c.link[0] === "MADI" && c.scan?.port_name || c.conv.id;
+    lines.set(port, [...(lines.get(port) || []), c]);
+  }
+  return [...lines.values()];
+}
+function rigDaisy(units) {
+  const chain = document.createElement("div");
+  chain.className = "rig-daisy";
+  units.forEach(({ conv, scan }, i) => {
+    if (i) {
+      const joint = document.createElement("div");
+      joint.className = "rig-joint";
+      joint.innerHTML = `<span>MADI</span><button type="button" class="chip" title="Swap these two, to match your cables">Swap</button>`;
+      joint.querySelector("button").addEventListener("click", () => swapMadi(units.map((u) => u.conv), i - 1));
+      chain.append(joint);
+    }
+    chain.append(rigUnit(conv, scan));
+  });
+  return chain;
+}
 /* One line per device on this computer, and what hangs off it to its right. */
 function rigConnections(branches) {
   const map = document.createElement("div");
@@ -49,15 +91,15 @@ function rigConnections(branches) {
     if (device) line.append(rigWire("USB", device.online ? "live" : "dead"), rigUnit(device, null));
     const far = document.createElement("div");
     far.className = "rig-far";
-    for (const { conv, scan, link } of converters) far.append(rigWire(link[0], link[2]), rigUnit(conv, scan));
+    for (const units of madiLines(converters)) far.append(rigWire(units[0].link[0], units[0].link[2]), rigDaisy(units));
     if (converters.length) line.append(far);
     lines.append(line);
   }
   map.append(computer, lines);
   const note = document.createElement("p");
   note.className = "hint";
-  note.textContent = "Converters are shown at the interface they answer through. The order of the MADI cables is not reported.";
-  map.append(note);
+  note.textContent = "Converters that answer on the same port are on the same MADI line, one after the other. Which one comes first is not reported: use Swap to match your cables.";
+  if (branches.some((b) => madiLines(b.converters).some((units) => units.length > 1))) map.append(note);
   return map;
 }
 function showRigView() {

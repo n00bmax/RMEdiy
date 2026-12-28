@@ -564,6 +564,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `rew_setup.go` | REW's microphone, calibration file and output |
 | `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
+| `connections.go` | when each device started and stopped answering, and when this computer slept |
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
 | `tui*.go`, `radio_button.go`, `rgb.go` | terminal UI and meter colour sync |
@@ -2082,6 +2083,10 @@ analogue input set to Digital input and nothing routed to its MADI block.
 silence, and the transport, the request and the bit-field decode are all
 working. There is nothing to fix; to see it move, route audio to MADI
 channels 33-40.
+
+**Converters on one port are on one line.** A MADI input takes one stream, so two
+units that answer on UFX+ MIDI Port 3 are daisy chained. Their order is not
+reported; the Connections view draws them in a row and the user can swap them.
 
 **A lamp is placed and coloured from the photograph, like a socket.**
 The front panels are mapped the same way the rear ones are, with

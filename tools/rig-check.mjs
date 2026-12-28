@@ -34,7 +34,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 
-const EXPORTS = ["state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
+const EXPORTS = ["madiLines", "inMadiOrder", "swapMadi", "state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
   "madiFacts", "madiReportHTML", "rigDeviceCard", "usePanelMap", "RIG_PANELS",
@@ -351,6 +351,18 @@ try {
   app.rigDeviceCard({ id: "madi-104-0", kind: "madi", name: "Micstasy", model: "Micstasy", online: true }, unit);
 } catch (error) {
   fail(`rigDeviceCard threw on a report: ${error.message}`);
+}
+
+// Two converters on one MADI port are one line; on two ports, or over DIN, two.
+{
+  const on = (id, port, over = "MADI") => ({ conv: { id }, scan: { port_name: port }, link: [over] });
+  const lines = (...units) => app.madiLines(units).map((l) => l.map((u) => u.conv.id).join("+")).join();
+  if (lines(on("a", "p3"), on("b", "p3")) !== "a+b") fail("two converters on one MADI port are not one line");
+  if (lines(on("a", "p3"), on("b", "p4")) !== "a,b") fail("converters on two MADI ports share a line");
+  if (lines(on("a", "p1", "MIDI"), on("b", "p1", "MIDI")) !== "a,b") fail("converters on a DIN port are drawn as a MADI line");
+  const pair = [{ id: "a" }, { id: "b" }];
+  try { app.swapMadi(pair, 0); } catch { /* the page itself is not drawn here */ }
+  if (app.inMadiOrder(pair).map((d) => d.id).join() !== "b,a") fail("swapping two converters does not keep");
 }
 
 if (!marked) fail("no socket on any device is marked - the page would be blank");
