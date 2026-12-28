@@ -272,6 +272,7 @@
              without raising anything. The rail's generated blocks go in
              their own container underneath, because renderMixRail writes
              innerHTML and would otherwise delete these on its first run. -->
+        <div id="strip-menu" class="strip-menu" popover aria-label="Channel options"></div>
         <aside class="mix-rail" id="mix-rail">
         <div class="toolbar toolbar--rail">
           <div class="segmented" id="bus-filter" role="tablist" title="Which rows to show">
@@ -283,6 +284,7 @@
           <input id="channel-search" type="search" placeholder="Find a channel" aria-label="Find a channel by name or number">
           <label class="field field--check"><input id="hide-silent" type="checkbox"><span>Hide silent</span></label>
           <label class="field field--check field--sub" id="hide-silent-loops" title="Keep an input on screen while the output looped back into it is playing" hidden><input type="checkbox"><span>Include loopbacks</span></label>
+          <label class="field field--check" title="Use the ⋯ on a strip to add it"><input id="only-favourites" type="checkbox"><span>Favourites only</span></label>
           <label class="field" title="What to do with the strips that feed the chosen output"><span>Submix feeds</span>
             <select id="mixer-feeds">
               <option value="mark">Mark</option>
@@ -1130,6 +1132,7 @@
   <script src="/js/mixer-meters.js" defer></script>
   <script src="/js/mixer-rail.js" defer></script>
   <script src="/js/submix.js" defer></script>
+  <script src="/js/channel-marks.js" defer></script>
   <script src="/js/mixer-wire.js" defer></script>
   <script src="/js/channel.js" defer></script>
   <script src="/js/level-guard.js" defer></script>

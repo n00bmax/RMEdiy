@@ -26,7 +26,7 @@ const { app, sandbox, document, byId, makeElement } = makeSandbox(
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
-    "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
+    "stripColour", "setFavourite", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
 /* Stable strip elements. The shared stub hands back a fresh element for
  * every selector it does not know, which is right for most of the page
@@ -500,6 +500,23 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (flat(app.submixUndoFor(copy)) !== undo) {
     fail(`undoing it would write [${flat(app.submixUndoFor(copy))}], want [${undo}]`);
   }
+}
+
+// --- favourites and own colours are this browser's, and change no other channel
+{
+  const ch = app.state.channels[0];
+  const before = app.stripColour(ch);
+  app.setFavourite(ch, true);
+  app.setOwnColour(ch, "#123456");
+  app.meterOpts.mixerFavourites = true;
+  const shown = app.visibleChannels("all").map((c) => c.key);
+  if (shown.join() !== ch.key) fail(`Favourites only shows [${shown}], want [${ch.key}]`);
+  if (app.stripColour(ch) !== "#123456") fail("a chosen channel colour is not used");
+  if (!app.stripMarkup(ch).includes("--strip-colour:#123456")) fail("the strip is not drawn in its chosen colour");
+  app.meterOpts.mixerFavourites = false;
+  app.setFavourite(ch, false);
+  app.setOwnColour(ch, "");
+  if (app.stripColour(ch) !== before) fail("clearing a chosen colour does not bring TotalMix's back");
 }
 
 // --- the bar stands at its own number on the printed ruler ----------------

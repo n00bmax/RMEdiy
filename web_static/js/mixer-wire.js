@@ -76,6 +76,10 @@ function wireMixer() {
     meterOpts.mixerSilentLoops = e.target.checked;
     refilterStrips();
   });
+  $("#only-favourites").addEventListener("change", (e) => {
+    meterOpts.mixerFavourites = e.target.checked;
+    refilterStrips();
+  });
   $("#mixer-feeds").addEventListener("change", (e) => {
     meterOpts.mixerFeeds = e.target.value;
     refilterStrips();
@@ -85,6 +89,7 @@ function wireMixer() {
    * filter change, so a listener on a row host would survive but one on a
    * strip would not. */
   const strips = $("#mix-rows");
+  wireStripMenu(strips);
   wireDragOnly(strips);
   /* One position is 0.03 dB, so the arrow keys step half a dB instead. */
   strips.addEventListener("keydown", (event) => {

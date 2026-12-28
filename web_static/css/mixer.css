@@ -168,6 +168,26 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   flex: 1 1 auto; min-width: 0;
 }
+.strip-more {
+  appearance: none; border: 0; background: none; padding: 0; cursor: pointer; font: inherit;
+  font-size: 12px; line-height: 1; min-width: 14px; color: var(--text-dim); opacity: 0;
+}
+.strip:hover .strip-more, .strip-more:focus-visible, .strip-more[data-fav="1"] { opacity: 1; }
+.strip-more[data-fav="1"] { color: var(--warn); }
+.strip-head { position: relative; }
+/* Over the end of the name until it is a star, so it takes no width from it. */
+.strip-more[data-fav="0"] { position: absolute; right: 3px; background: var(--panel-2); padding: 1px 2px; border-radius: 3px; }
+@media (hover: none) { .strip-more { opacity: 1; } }
+.strip-menu {
+  position: fixed; inset: auto; margin: 0; width: 210px; padding: 12px; gap: 8px; font-size: 13px;
+  color: var(--text); background: var(--panel-2); border: 1px solid var(--line-hot); border-radius: 6px;
+  box-shadow: 0 8px 24px #0006;
+}
+.strip-menu:popover-open { display: grid; }
+.strip-swatches { display: flex; gap: 6px; }
+.strip-swatches > * { flex: 1; min-width: 0; height: 22px; padding: 0; border: 1px solid var(--line-hot); border-radius: 4px; cursor: pointer; }
+.strip-swatches button { background: var(--sw); }
+.strip-swatches button[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
 /* The channel's number, its pan knob, and whether it is a pair. */
 .strip-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 4px 6px 3px; }
 .strip-sub { font-size: 10px; color: var(--text-faint); font-variant-numeric: tabular-nums; }

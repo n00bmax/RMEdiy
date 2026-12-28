@@ -682,6 +682,7 @@ async function boot() {
   const loops = $("#hide-silent-loops input");
   if (loops) loops.checked = Boolean(meterOpts.mixerSilentLoops);
   $("#mixer-feeds").value = meterOpts.mixerFeeds;
+  $("#only-favourites").checked = meterOpts.mixerFavourites;
   restoreSurroundPage();
   loadDash();
   buildBoardBar();

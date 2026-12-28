@@ -111,6 +111,8 @@ function visibleChannels(bus) {
     if (feeds && ch.type !== "output" && ch.key !== editorChannel && !sendIsOpen(feeds.get(ch.key))) return false;
     if (needle && !`${ch.name} ${ch.key}`.toLowerCase().includes(needle)) return false;
     if (state.hideSilent && !isAudible(ch)) return false;
+    if (meterOpts.mixerFavourites && !isFavourite(ch) && ch.key !== editorChannel
+        && !(ch.type === "output" && ch.index === state.submix)) return false;
     return true;
   });
 }
@@ -329,7 +331,7 @@ function startRename(label, ch) {
   input.select();
 }
 function stripColour(ch) {
-  return STRIP_COLOURS[ch.color || 0] || "";
+  return ownColour(ch) || STRIP_COLOURS[ch.color || 0] || "";
 }
 /* A generated name is "Output 12", so printing a 12 chip beside it spends a
  * fifth of a 62px strip saying the same number twice - and the name is what
@@ -415,6 +417,7 @@ function stripMarkup(ch) {
              ${colour ? `style="--strip-colour:${colour}"` : ""} ${colour ? `data-coloured="1"` : ""}>
       <div class="strip-head">
         <span class="strip-name" title="${esc(ch.name)} - ${esc(ch.type)} ${ch.index + 1}. Drag to move, double-click to rename">${esc(shortName(ch))}</span>
+        <button class="strip-more" data-fav="${isFavourite(ch) ? "1" : "0"}" title="Favourite, colour, name" aria-label="${esc(ch.name)}: favourite, colour, name">${isFavourite(ch) ? "★" : "⋯"}</button>
       </div>
       <div class="strip-top">
         <span class="strip-sub">${nameCarriesIndex(ch) ? "" : ch.index + 1}</span>
