@@ -68,7 +68,7 @@ const SHOTS = [
      which is the one state of it that shows nothing RMEdiy knows - the
      panels then display whatever RME's press shot had lit. The toggle is
      what the page is for, so the screenshot takes it on. */
-  { file: "console-hardware.png", view: "hardware", opts: {}, w: 1600, h: 1800,
+  { file: "console-hardware.png", view: "hardware", opts: {}, w: 1600, h: 1220,
     action: `(() => {
       const t = document.querySelector("#rig-conns");
       if (!t) return "no connections toggle";
@@ -100,7 +100,7 @@ const SHOTS = [
       s.querySelector('[data-edit="eq"]').click();
       return s.querySelector(".strip-name")?.textContent ?? "opened";
     })()` },
-  { file: "console-device.png", view: "device", opts: {}, w: 1600, h: 1100,
+  { file: "console-device.png", view: "device", opts: {}, w: 1600, h: 760,
     action: `(() => {
       const d = [...document.querySelectorAll("#device-rail [data-device]")]
         .find((x) => /ufx|fireface|totalmix/i.test(x.textContent));

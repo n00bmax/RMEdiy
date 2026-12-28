@@ -648,28 +648,6 @@ function rigDeviceCard(device, madi) {
     }
   }
 
-  // The ADI-8 QS reports its panel too, in a different shape: eight trims
-  // each way and a clock section rather than 128 lamps.
-  if (device.kind === "madi" && madi?.state_8qs) {
-    const s = madi.state_8qs;
-    const panel = document.createElement("div");
-    /* --wide as well, which is what puts it in a card. Without it the
-       block has a top border and nothing else, so on the Hardware page the
-       QS's four lamp rows floated on the page background between its card
-       and the 6432's - reading as rows belonging to neither unit. The
-       6432's equivalent block had the class and looked right, which is
-       why it took a screenshot to notice. */
-    panel.className = "rig-panel rig-panel--wide";
-    // Eight lamps a row rather than 32, so these sit under the photograph.
-    panel.append(rigLamps("trim in", s.trim_in?.map((v) => v !== 0), "audio"));
-    panel.append(rigLamps("muted out", s.mute_outputs, "lock"));
-    // Four AES ports, not one. Lock/Sync 3 carries AES 2-4 and went
-    // undecoded for a while, so the panel used to show AES 1 alone.
-    panel.append(rigLamps("AES lock", s.aes_lock, "lock"));
-    panel.append(rigLamps("AES sync", s.aes_sync, "lock"));
-    body.append(panel);
-  }
-
   const report = device.kind === "madi" ? madi?.report : null;
   if (report?.lamps || report?.table || report?.routing) {
     const panel = document.createElement("div");

@@ -552,6 +552,13 @@ function rigPortState(slug, port, device, madi) {
 // is nearly nothing at the left edge and half a socket by the right, which
 // is what made the coaxial markers sit on their labels while the optical
 // ones looked fine.
+const numbersOf = (list) => (list || []).flatMap((v, i) => (v ? [i + 1] : [])).join(", ");
+/* Four AES inputs: which are locked, and which of those are not in sync. */
+function aesLockText(lock, sync) {
+  if (!numbersOf(lock)) return "no lock";
+  const loose = numbersOf(lock.map((on, i) => on && !sync?.[i]));
+  return `${numbersOf(lock)} locked${loose ? `, ${loose} not synced` : ""}`;
+}
 /* The named facts a MADI converter reports. RME publish the parameter table
  * for both of these models - the ADI-6432's in its manual's MIDI appendix and
  * the ADI-8 QS's in chapter 19.3 - so the values are decoded rather than
@@ -588,6 +595,9 @@ function madiFacts(madi) {
       ["MADI input", s8.option_lock
         ? `locked${s8.option_sync ? " and synced" : ", NOT synced - check the clock source"}`
         : "no lock"],
+      ["AES in", aesLockText(s8.aes_lock, s8.aes_sync)],
+      ["muted outputs", numbersOf(s8.mute_outputs) || "none"],
+      ...(numbersOf(s8.trim_in) ? [["trimmed inputs", numbersOf(s8.trim_in)]] : []),
     ];
   }
   const s6 = madi?.state;
