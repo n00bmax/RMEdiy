@@ -19,6 +19,8 @@ function rigUnit(device, madi) {
   const unit = document.createElement("article");
   unit.className = "rig-unit";
   unit.dataset.online = device.online ? "1" : "0";
+  unit.dataset.unit = rigPhoto(device)?.slug || device.id;
+  unit.tabIndex = 0;
   unit.innerHTML = `<header><h3>${esc(device.name || device.model)}</h3>`
     + `<span class="hint">${device.online ? "answering" : "not answering"}</span></header>`;
   const photo = rigPhoto(device);
@@ -27,11 +29,12 @@ function rigUnit(device, madi) {
     `<dt>${esc(name)}</dt><dd${tone ? ` data-tone="${esc(tone)}"` : ""}>${esc(value ?? "--")}</dd>`).join("")}</dl>`);
   return unit;
 }
-function rigWire(label, tone) {
+/* A link names what carries it and how RMEdiy knows about it. */
+function rigWire(label, tone, known = "detected") {
   const wire = document.createElement("div");
   wire.className = "rig-wire";
   if (tone) wire.dataset.tone = tone;
-  wire.innerHTML = `<span>${esc(label)}</span>`;
+  wire.innerHTML = `<span>${esc(label)}<small>${esc(known)}</small></span>`;
   return wire;
 }
 /* Converters that answer on one port share one MADI stream, so they sit on one
@@ -72,7 +75,10 @@ function rigDaisy(units) {
       const joint = document.createElement("div");
       joint.className = "rig-joint";
       if (link[2]) joint.dataset.tone = link[2];
-      joint.innerHTML = `<span>MADI</span><button type="button" class="chip" title="Swap these two, to match your cables">Swap</button>`;
+      const own = madiOrder();
+      const known = [units[i - 1], units[i]].every((u) => own.includes(u.conv.id)) ? "order set by you"
+        : units[i].scan?.line_position ? "order measured" : "order not known";
+      joint.innerHTML = `<span>MADI<small>${known}</small></span><button type="button" class="chip" title="Swap these two, to match your cables">Swap</button>`;
       joint.querySelector("button").addEventListener("click", () => swapMadi(units.map((u) => u.conv), i - 1));
       chain.append(joint);
     }
@@ -86,7 +92,7 @@ function rigLoop(tone, back) {
   const loop = document.createElement("div");
   loop.className = "rig-loop";
   if (tone) loop.dataset.tone = tone;
-  loop.innerHTML = `<span>MADI out</span><span>MADI in</span>`;
+  loop.innerHTML = `<span>MADI out<small>detected</small></span><span>MADI in</span>`;
   const home = document.createElement("div");
   home.className = "rig-back";
   home.innerHTML = `<span>MADI in, back to ${esc(back)}</span>`;

@@ -71,6 +71,23 @@ func TestMADIOrderIsMeasured(t *testing.T) {
 	}
 }
 
+func TestMADIOrderIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	qs, big := MADIDevice{ModelID: 0x41, DeviceID: 4}, MADIDevice{ModelID: 0x63}
+	tap := &madiOrderTap{}
+	line := &fakeLine{units: []MADIDevice{qs, big}, tap: tap, busy: map[string]time.Time{}}
+	sent := 0
+	send := func(msg []byte) error {
+		if sent++; sent == 3 {
+			return nil // one request goes missing
+		}
+		return line.send(msg)
+	}
+	if got := strings.Join(settleMADIOrder(send, tap, []MADIDevice{qs, big}, 0), " "); got != "65/4 99/0" {
+		t.Errorf("measured %q after a lost request", got)
+	}
+}
+
 func TestMADIOrderNeedsAnAnswer(t *testing.T) {
 	t.Parallel()
 	silent := func([]byte) error { return nil }

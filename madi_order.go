@@ -22,6 +22,8 @@ const (
 	madiOrderDelay = 10 * time.Millisecond  // well inside the first unit's answer
 	madiOrderWait  = 110 * time.Millisecond // both answers, and quiet after them
 	madiOrderTries = 4
+	// How often to start over when a round settled nothing.
+	madiOrderRounds = 3
 	// Less than this beyond the first unit's own answer proves nothing.
 	madiOrderExtra = 10
 )
@@ -135,6 +137,18 @@ func measureMADIOrder(send func([]byte) error, tap *madiOrderTap, devs []MADIDev
 	return keys
 }
 
+// settleMADIOrder tries again when the answers did not settle it: one lost answer
+// just after a restart would otherwise leave the order unknown.
+func settleMADIOrder(send func([]byte) error, tap *madiOrderTap, devs []MADIDevice, pause time.Duration) []string {
+	for try := 0; ; try++ {
+		keys := measureMADIOrder(send, tap, devs)
+		if keys != nil || try == madiOrderRounds-1 {
+			return keys
+		}
+		time.Sleep(pause)
+	}
+}
+
 // findMADIOrder measures a port once for the units on it. A new unit, or a scan
 // the user asked for, measures again.
 func findMADIOrder(send func([]byte) error, tap *madiOrderTap, devs []MADIDevice) {
@@ -153,7 +167,7 @@ func findMADIOrder(send func([]byte) error, tap *madiOrderTap, devs []MADIDevice
 	if known {
 		return
 	}
-	keys := measureMADIOrder(send, tap, devs)
+	keys := settleMADIOrder(send, tap, devs, time.Second)
 	madiOrderMu.Lock()
 	madiOrders[port] = madiOrderFound{units: units, keys: keys}
 	madiOrderMu.Unlock()

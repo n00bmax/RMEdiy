@@ -123,7 +123,7 @@ function rigSocketInfo(slug, portID) {
   const port = (RIG_PORTS[slug] || []).find((x) => x.id === portID);
   if (!port) return null;
   const madi = rigScanFor(slug);
-  const got = rigPortState(slug, port, rigDeviceFor(slug), madi);
+  const got = rigMark(slug, port, rigDeviceFor(slug), madi);
   if (got.state === "unknown" || !got.why) return null;
   const rows = slug === "adi2" || slug === "adi2dac" ? adiSocketRows(portID)
     : madi ? madiSocketRows(madi, portID) : [];

@@ -1398,6 +1398,18 @@ merged by `bus/source/destination` and by `address`. A complete frame replaces
 what you hold whenever one arrives. Without the parameter, changes to those two
 topics are sent whole, at most every two seconds.
 
+## Connections and cables
+
+**Connections** on the Hardware page draws what RMEdiy found, and says under each
+link how it knows: detected, measured, or set by you. Pointing at a unit lights the
+path from the computer to it.
+
+No unit reports what is plugged into its sockets. Under the map you can note a cable
+yourself, from a socket to another socket or to anything with a name, such as a
+speaker. It is then marked on the rear panels in a colour of its own, and beside it
+stands what the receiving unit reports, such as a lock. The list is kept in
+`rmediy-cables.json` beside the state file.
+
 ## Named groups
 
 Beside TotalMix's own groups, RMEdiy keeps named ones in `rmediy-groups.json`. Make

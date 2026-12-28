@@ -737,6 +737,22 @@
           <div id="rig-chain"></div>
           <aside id="rig-detail" hidden></aside>
         </div>
+        <section class="panel rig-cables" id="rig-cables" hidden>
+          <h2>Cables you noted</h2>
+          <p class="hint">No unit reports what is plugged into it. Note a cable here and it is marked on both sockets, as yours.</p>
+          <div class="room-scroll"><table class="room-table" id="rig-cable-list"></table></div>
+          <div class="cable-form">
+            <span>From</span>
+            <select id="cable-from-unit" aria-label="From unit"></select>
+            <select id="cable-from-socket" aria-label="From socket"></select>
+            <input id="cable-from-name" maxlength="60" placeholder="Name" aria-label="From, by name" hidden>
+            <span>to</span>
+            <select id="cable-to-unit" aria-label="To unit"></select>
+            <select id="cable-to-socket" aria-label="To socket"></select>
+            <input id="cable-to-name" maxlength="60" placeholder="Name, such as Left speaker" aria-label="To, by name" hidden>
+            <button type="button" class="chip" id="cable-add">Add</button>
+          </div>
+        </section>
       </section>
 
       <section id="device" class="view">
@@ -1325,6 +1341,7 @@
   <script src="/js/hardware-screens.js" defer></script>
   <script src="/js/hardware.js" defer></script>
   <script src="/js/hardware-views.js" defer></script>
+  <script src="/js/hardware-cables.js" defer></script>
   <script src="/js/devices.js" defer></script>
   <script src="/js/navigation.js" defer></script>
   <script src="/js/finder.js" defer></script>

@@ -568,6 +568,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `rew_setup.go` | REW's microphone, calibration file and output |
 | `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
 | `adi_backups.go` | named ADI-2 backups, `rmediy-adi-backups.json` |
+| `cables.go` | cables the user noted, `rmediy-cables.json` |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `connections.go` | when each device started and stopped answering, and when this computer slept |
 | `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
@@ -2065,6 +2066,10 @@ these markers about 800px wide, where a socket is 17px and a three-pixel
 error cannot be seen; at 2400px it is obvious. Check a panel this way
 after changing its map - every error above was found by looking at
 that picture, not by reading the numbers.
+
+**A noted cable is never a reading** (`hardware-cables.js`). `rigMark` gives a socket
+the tone `noted` only where `rigPortState` says unknown, and the texts say "noted by
+you". What the receiving unit reports stands beside the note and is not merged with it.
 
 **Knowing a converter's MADI block is not knowing its socket order.**
 The ADI-8 QS has no TotalMix channels - it is on the far end of a MADI

@@ -36,6 +36,7 @@ function wire() {
   wireViewNavigation();
 
   wireRigViews();
+  wireCables();
   wireChecks();
   wireFinder();
   wireHistory();

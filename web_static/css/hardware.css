@@ -197,6 +197,13 @@
    A candidate is drawn at half the weight of a confident reading, with no
    fill and no bloom, so it is plainly a weaker claim - the difference is
    opacity rather than a dash, which nothing else in this design uses. */
+.rig-port[data-tone="noted"], .rig-port[data-shape="rect"][data-tone="noted"] {
+  border-color: var(--neon-2);
+  background: color-mix(in srgb, var(--neon-2) 26%, transparent);
+  box-shadow: none; filter: none;
+}
+.rig-noted h5 { color: var(--neon-2); }
+.rig-noted p { margin: 0; }
 .rig-port[data-tone="candidate"] {
   opacity: 0.6;
   background: transparent;
@@ -621,12 +628,24 @@
 .rig-loop::after { bottom: -6px; left: 12px; border-right-color: var(--text); border-left: 0; }
 .rig-back { display: none; }
 /* From one converter to the next on the same MADI line. */
-.rig-joint { position: relative; height: 40px; width: 2px; margin: 0 auto; background: var(--line-hot); }
+.rig-joint { position: relative; height: 52px; width: 2px; margin: 0 auto; background: var(--line-hot); }
 .rig-joint[data-tone="live"] { background: var(--ok); }
 .rig-joint[data-tone="dead"] { background: var(--bad); }
-.rig-joint span { position: absolute; right: 12px; top: 12px; font-size: var(--fs-small); font-weight: 600; color: var(--text-dim); }
-.rig-joint .chip { position: absolute; left: 12px; top: 7px; }
+.rig-joint span { position: absolute; right: 12px; top: 9px; white-space: nowrap; text-align: right; font-size: var(--fs-small); font-weight: 600; color: var(--text-dim); }
+.rig-joint .chip { position: absolute; left: 12px; top: 12px; }
 .rig-joint::after { content: ""; position: absolute; bottom: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--text); border-bottom: 0; }
+/* How a link is known, under its name. */
+.rig-map span small { display: block; font-weight: 400; font-size: var(--fs-small); color: var(--text-faint); }
+.rig-loop span:first-child { top: -36px; }
+/* The path to the unit you point at. The rest steps back. */
+.rig-map[data-tracing="1"] :is(.rig-unit, .rig-wire, .rig-loop, .rig-joint) { opacity: 0.4; }
+.rig-map[data-tracing="1"] [data-path] { opacity: 1; }
+.rig-unit[data-path="1"] { border-color: var(--neon); }
+.rig-unit[data-path="noted"] { border-color: var(--neon-2); }
+.rig-cables { margin-top: 14px; width: min(100%, 1678px); }
+.cable-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.cable-form :is(select, input) { max-width: 260px; }
+#rig-cable-list tr[data-cable]:is(:hover, :focus) td { color: var(--neon-2); }
 @media (max-width: 1000px) {
   .rig-map, .rig-line, .rig-far { grid-template-columns: minmax(0, 1fr); }
   .rig-map > .hint, .rig-far { grid-column: 1; }

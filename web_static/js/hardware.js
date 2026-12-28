@@ -44,7 +44,7 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
   if (!thumbnail && state.rigConns) {
     for (const port of RIG_PORTS[photo.slug] || []) {
       if ((port.face || "back") !== face) continue;
-      const { state: tone, why } = rigPortState(photo.slug, port, device, madi);
+      const { state: tone, why } = rigMark(photo.slug, port, device, madi);
       // A marker that says "RMEdiy cannot tell" on every socket is clutter,
       // not information - it was 17 of 18 on this rig. Only a port RMEdiy
       // can say something definite about is drawn.
@@ -74,7 +74,7 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
       } else {
         dot.style.setProperty("--d", `${(port.r ?? 0.026) * 100}%`);
       }
-      dot.title = `${port.label} - ${why}`;
+      dot.title = [`${port.label} - ${why}`, ...cablesAt(photo.slug, port.id).map((c) => `cable ${c}, noted by you`)].join("\n");
       dot.dataset.port = port.id;
       dot.dataset.slug = photo.slug;
       /* No name printed on the picture.
@@ -695,6 +695,8 @@ function renderRigDetail() {
   const panel = rigPortPanel(state.rigPort.slug, state.rigPort.id);
   if (!panel) { rail.hidden = true; return; }
   rail.hidden = false;
+  const cables = cableNotes(state.rigPort.slug, state.rigPort.id);
+  if (cables) panel.append(cables);
   rail.append(panel);
 
   /* Spend the column's height on the meters.
@@ -755,6 +757,7 @@ function positionRigRail() {
 function renderRig() {
   dropRigScreens();
   renderRigDetail();
+  paintCables();
   const host = $("#rig-chain");
   if (!host) return;
   const devices = state.devices || [];

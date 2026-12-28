@@ -369,11 +369,11 @@ function refreshRigTones() {
     const port = (RIG_PORTS[slug] || []).find((x) => x.id === dot.dataset.port);
     if (!port) continue;
     const { state: tone, why } =
-      rigPortState(slug, port, rigDeviceFor(slug), rigScanFor(slug));
+      rigMark(slug, port, rigDeviceFor(slug), rigScanFor(slug));
     if (tone === "unknown") { dot.hidden = true; continue; }
     dot.hidden = false;
     if (dot.dataset.tone !== tone) dot.dataset.tone = tone;
-    const label = `${port.label}${why ? ` - ${why}` : ""}`;
+    const label = [`${port.label}${why ? ` - ${why}` : ""}`, ...cablesAt(slug, port.id).map((c) => `cable ${c}, noted by you`)].join("\n");
     if (dot.title !== label) dot.title = label;
     const has = rigSocketKnown(slug, port.id) ? "1" : "";
     if ((dot.dataset.has || "") !== has) {

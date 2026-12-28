@@ -34,7 +34,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 
-const EXPORTS = ["madiLines", "inMadiOrder", "swapMadi", "setMadiOrder", "state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
+const EXPORTS = ["usePanelMap", "rigMark", "cablesAt", "setCables", "madiLines", "inMadiOrder", "swapMadi", "setMadiOrder", "state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
   "madiFacts", "madiReportHTML", "rigDeviceCard", "usePanelMap", "RIG_PANELS",
@@ -396,6 +396,16 @@ try {
 }
 
 if (!marked) fail("no socket on any device is marked - the page would be blank");
+// A noted cable marks a socket without a reading, and never replaces one.
+app.usePanelMap("one", `<svg viewBox="0 0 10 10"><g id="sockets"></g></svg>`, `<svg viewBox="0 0 10 10"><g id="sockets"><circle id="plug" cx="1" cy="1" r="1"><title>PLUG</title></circle></g></svg>`);
+const plug = app.RIG_PORTS.one[0];
+if (app.rigMark("one", plug, null, null).state !== "unknown") fail("a socket nobody noted is marked");
+app.setCables([{ from: { unit: "one", socket: "plug" }, to: { name: "Left speaker" } }, { from: { unit: "ufx", socket: "usb" }, to: { name: "PC" } }]);
+if (app.rigMark("one", plug, null, null).state !== "noted") fail("a noted cable does not mark its socket");
+if (app.cablesAt("one", "plug").join() !== "to Left speaker") fail(`the socket says ${app.cablesAt("one", "plug")}`);
+if (app.rigMark("ufx", { id: "usb", label: "USB" }, null, null).state === "noted") fail("a note replaced a reading");
+app.setCables([]);
+
 if (!clickable) fail("no socket is clickable - nothing on the page opens");
 
 if (failures.length) {
