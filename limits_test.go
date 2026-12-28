@@ -31,9 +31,9 @@ func TestVolumeLimitHoldsOutputsOnly(t *testing.T) {
 			t.Errorf("%s %v went out as %v, want %v", c.address, c.in, got, c.want)
 		}
 	}
-	lin := limitOSC("/output/0/volumelin", []interface{}{float32(1)})[0].(float32)
-	if db := totalMixOSCToDB(lin); db > -9.5 {
-		t.Errorf("a linear volume went out at %.1f dB over a limit of -10", db)
+	lin := limitOSC("/output/0/faderlin", []interface{}{float32(1)})[0].(float32)
+	if db := faderLinToDB(lin); db > -9.9 || db < -10.1 {
+		t.Errorf("a linear fader went out at %.1f dB with a limit of -10", db)
 	}
 	if got := limitADI(3, 12, 0); got != -200 {
 		t.Errorf("ADI-2 volume went out as %d, want -200", got)
@@ -62,7 +62,7 @@ func TestAConverterThatStopsAnsweringIsNotOnline(t *testing.T) {
 	if !madiAnswering(d, now) {
 		t.Error("a converter the scan has just found counts as silent")
 	}
-	noteMADIReply(d.ModelID, d.DeviceID, now)
+	noteMADIReply(d.unitKey(), now)
 	if !madiAnswering(d, now.Add(35*time.Second)) {
 		t.Error("a scan that holds the port makes the converter look silent")
 	}

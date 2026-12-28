@@ -583,7 +583,7 @@ func deviceTools() []mcpTool {
 				if first, last, ok := MADIChannelBlock(d.ModelID, d.DeviceID); ok {
 					row["madi_channels"] = fmt.Sprintf("%d-%d", first, last)
 				}
-				if l, ok := MADILevelsFor(d.ModelID, d.DeviceID); ok {
+				if l, ok := MADILevelsFor(d); ok {
 					row["levels_dbfs"] = map[string]interface{}{"analog_in": l.AD, "analog_out": l.DA}
 					if d.ModelID != modelOctaMic {
 						row["levels_note"] = "steps, not exact: the unit only says which range a level is in"

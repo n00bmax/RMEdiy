@@ -44,8 +44,8 @@ function channelGroups_mask(ch) {
     return out;
   };
   return {
-    mute: pick(1), solo: pick(7), fader: pick(12),
-    muteGlobal: !!(bits & 1), soloGlobal: !!(bits & (1 << 6)),
+    mute: pick(1), solo: pick(6), fader: pick(12),
+    muteGlobal: !!(bits & 1), soloGlobal: !!(bits & (1 << 5)),
     free: !!(bits & (1 << 16)),
   };
 }
@@ -135,7 +135,7 @@ function stripSwitchesMarkup(ch) {
 /* How many outputs and sends are in a group, for the rail's counts. The
  * sends are every submix's, so the count does not change with the one in
  * view. Counted once per mirror: there are thousands of cells. */
-const GROUP_BITS = { mute: 1, solo: 7, fader: 12 };
+const GROUP_BITS = { mute: 1, solo: 6, fader: 12 }; // RME's Global OSC table
 let groupCounts = { mirror: null, counts: null };
 function groupMemberCount(kind, n) {
   if (groupCounts.mirror !== state.controls || !groupCounts.counts) {

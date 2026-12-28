@@ -46,9 +46,9 @@ func limitOSC(address string, args []interface{}) []interface{} {
 			klog.Infof("volume limit: %s held at %.1f dB, %.1f dB asked for", address, db, asked)
 			return []interface{}{db}
 		}
-	case "volumelin":
-		if db := totalMixOSCToDB(asked); limitOutput(db) != db {
-			return []interface{}{totalMixDBToOSC(limitOutput(db))}
+	case "faderlin":
+		if db := faderLinToDB(asked); limitOutput(db) != db {
+			return []interface{}{dbToFaderLin(limitOutput(db))}
 		}
 	}
 	return args

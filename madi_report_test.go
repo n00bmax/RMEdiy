@@ -104,7 +104,7 @@ func TestADI642Report(t *testing.T) {
 	expectFacts(t, f, map[string]string{"MADI input": "BNC, by redundancy", "MADI": "locked and synced",
 		"MADI in": "64ch, 48k frame", "clock": "MADI, Double Speed", "serial port": "115200 baud",
 		"route MADI out 1-8": "AES in 1-8", "route MADI out 9-64": "MADI in 9-64", "route AES out 1-8": "muted",
-		"route phones, left": "MADI in 10"})
+		"route phones": "MADI in 10-11"})
 }
 
 func TestADI648Report(t *testing.T) {
@@ -138,7 +138,7 @@ func TestMSeriesReportAndLevels(t *testing.T) {
 	if d.Model != "M-32 AD" {
 		t.Errorf("model %q", d.Model)
 	}
-	expectFacts(t, f, map[string]string{"MADI input": "Optical", "MADI channels from": "16", "clock": "MADI, Double Speed",
+	expectFacts(t, f, map[string]string{"MADI input": "Optical", "MADI channels from": "17", "clock": "MADI, Double Speed",
 		"analog level": "+19 dBu", "limiter": "on", "fan": "normal, speed 3 of 5", "temperature": "41 °C"})
 	if _, ok := d.Parameters[7]; ok {
 		t.Error("a level is stored as a setting, so every dump would look like a change")
@@ -176,7 +176,7 @@ func TestOctaMicReportAndLevels(t *testing.T) {
 	expectFacts(t, f, map[string]string{"clock": "MADI, 96 kHz", "word clock termination": "on", "MADI": "locked and synced",
 		"word clock": "locked, NOT synced", "delay comp": "Auto-ID, ID 3", "MADI format": "64ch, 96k frame",
 		"phones 1":       "0.5 dB, from MADI 61, high level, balance L 0.50, muted",
-		"route ADAT out": "Mic 1-8", "route ADAT 2 out": "MADI 1-8"})
+		"route ADAT out": "Mic 1-8", "route ADAT 2 out": "Mic 1-8, second half"})
 	if got := strings.Join(d.Report.Table.Rows[0], ","); got != "1,10 dB,on,pad off,inverted,on,off,2" {
 		t.Errorf("mic 1: %s", got)
 	}

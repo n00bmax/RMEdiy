@@ -11,7 +11,7 @@ import (
 // pictures. Flashing follows each manual: a lamp flashes when its input is
 // locked and not in sync, or when the chosen clock is missing.
 
-// MADISocket is one socket. State is "live" or "idle".
+// MADISocket is one socket. State is "live", "idle" or "unknown".
 type MADISocket struct {
 	State string `json:"state"`
 	Why   string `json:"why"`
@@ -40,6 +40,16 @@ func (r *MADIReport) oneOf(value int, ids ...string) {
 	}
 }
 
+// inputClockLamp is a clock lamp of a unit without separate sync lamps. On its
+// internal clock it flashes for an input that is locked and not in sync, and is
+// off when the input is in sync (Micstasy and DMC-842 manuals, 8.2).
+func (r *MADIReport) inputClockLamp(id string, chosen, internal, lock, sync bool) {
+	r.clockLamp(id, chosen, lock)
+	if internal && lock && !sync {
+		r.Panel[id] = lampFlash
+	}
+}
+
 // clockLamp is a clock source: steady with a signal, flashing without one.
 func (r *MADIReport) clockLamp(id string, chosen, lock bool) {
 	r.Panel[id] = either(chosen && !lock, lampFlash, either(chosen, lampOn, lampOff))
@@ -47,6 +57,19 @@ func (r *MADIReport) clockLamp(id string, chosen, lock bool) {
 
 func (r *MADIReport) socket(id string, live bool, why string) {
 	r.Sockets[id] = MADISocket{either(live, "live", "idle"), why}
+}
+
+// wordSocket is the word clock input. Every manual says it is only active while
+// word clock is chosen, so without that a missing lock says nothing.
+func (r *MADIReport) wordSocket(chosen, lock bool) {
+	switch {
+	case lock:
+		r.socket("word-in", true, "word clock locked")
+	case chosen:
+		r.socket("word-in", false, "the clock source, without a valid signal")
+	default:
+		r.Sockets["word-in"] = MADISocket{"unknown", "word clock is not the clock source"}
+	}
 }
 
 func (r *MADIReport) lockSocket(id string, lock, sync bool) {
@@ -69,13 +92,20 @@ func (r *MADIReport) madiInput(optical, redundancy, lock, sync bool) {
 	r.socket("madi-"+other+"-in", false, "the unit is using the "+either(chosen == "opt", "optical", "coaxial")+" input")
 }
 
-// remote is the lamps for the remote source. The DIN sockets are in use only
-// when it is on them.
-func (r *MADIReport) remote(source int) {
+// remote is the lamps for the remote source, and the DIN sockets. Those also
+// carry MIDI into and out of the MADI signal whatever the source is, except that
+// the ADI-642 takes nothing from its MIDI input on MADI remote (its manual, 11.3).
+func (r *MADIReport) remote(source int, inputOffOnMADI bool) {
 	r.oneOf(source, "", "remote-din", "remote-madi")
 	why := "MIDI remote is on " + pick(remoteNames, source)
-	r.socket("midi-in", source == 1, why)
-	r.socket("midi-out", source == 1, why)
+	in, out := why+"; MIDI fed in here goes out over MADI", why+"; MIDI from the MADI input comes out here"
+	if source == 1 {
+		in, out = "remote commands are taken here", "remote answers come out here"
+	} else if source == 2 && inputOffOnMADI {
+		in = why + ", which switches this input off"
+	}
+	r.socket("midi-in", source == 1, in)
+	r.socket("midi-out", source == 1, out)
 }
 
 func (r *MADIReport) lampRow(name string, on []bool) {
@@ -141,7 +171,7 @@ func (r *MADIReport) panelMSeries(p map[int]int) {
 		locks := []bool{adat, bit(i3, 4), bit(i3, 2), bit(i3, 0)}
 		syncs := []bool{bit(i2, 1), bit(i3, 5), bit(i3, 3), bit(i3, 1)}
 		r.syncRow("adat-sync", "adat-in", locks, syncs)
-		adat = locks[0] || locks[1] || locks[2] || locks[3]
+		// ADAT 1 is always the reference (manual, 8.5), so adat stays its lock.
 		if !bit(s1, 0) { // playing from MADI turns the four lamps off
 			r.lampRow("adat-sync", make([]bool, 4))
 		}
@@ -156,11 +186,10 @@ func (r *MADIReport) panelMSeries(p map[int]int) {
 	r.clockLamp("clock-adat", clock == 4, adat)
 	r.oneOf(s2&3, "", "speed-ds", "speed-qs")
 	hold := s3 >> 2 & 3
-	r.lamp("hold-on", hold != 0)
-	r.lamp("hold-ar", hold == 1)
-	r.remote(p[6] & 3)
+	r.oneOf(hold, "", "hold-ar", "hold-on") // ON holds for good, AR for 3 seconds
+	r.remote(p[6]&3, false)
 	r.lamp("keys", bit(s3, 0))
-	r.socket("word-in", bit(i2, 6), either(bit(i2, 6), "word clock locked", "no lock"))
+	r.wordSocket(clock == 2, bit(i2, 6))
 }
 
 // panelHost is the block on the right of the Micstasy and DMC-842.
@@ -168,13 +197,13 @@ func (r *MADIReport) panelHost(s1, locks int) {
 	r.oneOf(s1>>5&3, "level-13", "level-19", "level-24")
 	source := s1 >> 3 & 3
 	r.lamp("clock-int", source == 0)
-	r.clockLamp("clock-optn", source == 1, bit(locks, 0))
-	r.clockLamp("clock-aes", source == 2, bit(locks, 2))
-	r.clockLamp("clock-wck", source == 3, bit(locks, 4))
+	r.inputClockLamp("clock-optn", source == 1, source == 0, bit(locks, 0), bit(locks, 1))
+	r.inputClockLamp("clock-aes", source == 2, source == 0, bit(locks, 2), bit(locks, 3))
+	r.inputClockLamp("clock-wck", source == 3, source == 0, bit(locks, 4), bit(locks, 5))
 	r.lamp("clock-48", source == 0 && bit(s1, 0))
 	r.lamp("clock-441", source == 0 && !bit(s1, 0))
 	r.oneOf(s1>>1&3, "", "speed-ds", "speed-qs")
-	r.lockSocket("word-in", bit(locks, 4), bit(locks, 5))
+	r.wordSocket(source == 3, bit(locks, 4))
 	r.lockSocket("aes-io", bit(locks, 2), bit(locks, 3))
 }
 
@@ -187,7 +216,15 @@ func (r *MADIReport) panelMicstasy(ch, coarse, fine, set, pair int) {
 	front := bit(set, 0)
 	r.socket("inst"+n, front, either(front, "the front input is in use", "the rear input is in use"))
 	r.socket("in"+n, !front, either(front, "the front input is in use", "the rear input is in use"))
-	r.Displays = append(r.Displays, fmt.Sprintf("%04.1f", float64(coarse-9)+float64(fine&1)/2))
+	// Whole values read as the manual gives them, -09, 00 and 50.
+	gain := fmt.Sprintf("%02d", coarse-9)
+	if coarse < 9 {
+		gain = fmt.Sprintf("%03d", coarse-9)
+	}
+	if bit(fine, 0) {
+		gain = fmt.Sprintf("%04.1f", float64(coarse-9)+0.5)
+	}
+	r.Displays = append(r.Displays, gain)
 }
 
 func (r *MADIReport) panelDMC842(ch int, p map[int]int) {
@@ -229,8 +266,9 @@ func (r *MADIReport) panelADI642(p map[int]int) {
 	r.clockLamp("clock-madi", clock == 3, lock)
 	r.clockLamp("clock-wck", clock == 4, bit(i1, 5))
 	r.oneOf(s2>>4&3, "", "speed-ds", "speed-qs")
-	r.remote(i3 >> 2 & 3)
-	r.socket("word-in", bit(i1, 5), either(bit(i1, 5), "word clock locked", "no lock"))
+	r.remote(i3>>2&3, true)
+	r.wordSocket(clock == 4, bit(i1, 5))
+	r.lamp("adc", bit(s2, 0) || bit(s2, 1)) // lit on the master, dimly on the units behind it
 }
 
 func (r *MADIReport) panelADI648(p map[int]int) {
@@ -260,7 +298,7 @@ func (r *MADIReport) panelADI648(p map[int]int) {
 		r.clockLamp("clock-adat", clock == 5, slices.Contains(locks, true))
 	}
 	r.lamp("matrix-on", p[0x30] == 1)
-	r.socket("word-in", p[6] == 1, either(p[6] == 1, "word clock locked", "no lock"))
+	r.wordSocket(clock == 3, p[6] == 1)
 }
 
 func (r *MADIReport) panelOctaMic(p map[int]int) {
@@ -268,11 +306,15 @@ func (r *MADIReport) panelOctaMic(p map[int]int) {
 	for id, b := range map[string]int{"wc": 0, "madi": 5, "adat": 6} {
 		r.syncLamp("lock-"+id, bit(lock, b), bit(sync, b))
 	}
+	word := lowByte(p[21])&15 == 1
+	if word && !bit(lock, 0) { // chosen without a signal, manual 14.1
+		r.Panel["lock-wc"] = lampFlash
+	}
 	// One lamp for the four AES inputs, which share one connector.
 	aes, aesSync := lock>>1&15, sync>>1&15
 	r.syncLamp("lock-aes", aes != 0, aes&^aesSync == 0)
 	r.lockSocket("aes-io", aes != 0, aes&^aesSync == 0)
-	r.lockSocket("word-in", bit(lock, 0), bit(sync, 0))
+	r.wordSocket(word, bit(lock, 0))
 	r.lockSocket("madi-opt-in", bit(lock, 5), bit(sync, 5))
 	r.lockSocket("adat-in-1", bit(lock, 6), bit(sync, 6))
 	for ch := 0; ch < 8; ch++ {

@@ -2,14 +2,15 @@
  * readout: Enter sets it, Escape or clicking away leaves it as it was. */
 let typing = null;
 const typingOpen = () => typing !== null;
-/* What was typed, as dB. A comma is a decimal point, and "off" is the bottom. */
-function readLevel(text, min, max) {
+/* What was typed, as dB. A comma is a decimal point, and "off" is the bottom
+ * where the bottom is silence. An ADI-2's lowest volume is not. */
+function readLevel(text, min, max, off = true) {
   const t = String(text).trim().toLowerCase().replace(/[−–]/g, "-").replace(",", ".").replace(/\s*db$/, "");
-  if (/^(off|-?inf|-?∞)$/.test(t)) return min;
+  if (/^(off|-?inf|-?∞)$/.test(t)) return off ? min : null;
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
   return clamp(Number(t), min, max);
 }
-/* spec: { value, min, max, label, key, apply }. `key` names the control for the
+/* spec: { value, min, max, off, label, key, apply }. `key` names the control for the
  * check on large rises; without it there is none. */
 function typeLevel(node, spec) {
   if (typing || !state.canWrite) return;
@@ -17,7 +18,7 @@ function typeLevel(node, spec) {
   input.className = "typed-value";
   input.type = "text";
   input.inputMode = "text";
-  input.value = spec.value > spec.min ? spec.value.toFixed(1) : "off";
+  input.value = spec.value > spec.min || spec.off === false ? spec.value.toFixed(1) : "off";
   input.setAttribute("aria-label", `${spec.label}, dB`);
   typing = input;
   const close = () => {
@@ -31,10 +32,10 @@ function typeLevel(node, spec) {
     if (event.key === "Escape") { close(); return; }
     if (event.key !== "Enter") return;
     event.preventDefault();
-    const level = readLevel(input.value, spec.min, spec.max);
+    const level = readLevel(input.value, spec.min, spec.max, spec.off);
     input.setAttribute("aria-invalid", level === null ? "true" : "false");
     if (level === null) return;
-    if (spec.key && !riseAllowed(spec.key, spec.value, level)) return;
+    if (spec.key && !riseAllowed(spec.key, spec.value, level, spec.min)) return;
     close();
     spec.apply(level);
   });

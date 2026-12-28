@@ -119,7 +119,7 @@ Meters belong in a Webpage card, not in entities:
 
 ```yaml
 type: iframe
-url: http://10.0.0.50:3333/?panels=scope,faces&embed=1#dash
+url: http://192.168.1.50:3333/?panels=scope,faces&embed=1#dash
 aspect_ratio: 75%
 ```
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
@@ -78,6 +79,8 @@ func madiModelName(id byte) string {
 
 // MADIDevice is one unit that answered a status request.
 type MADIDevice struct {
+	// Key names this unit in meters and device ids. See unitKey.
+	Key       string    `json:"key,omitempty"`
 	Model     string    `json:"model"`
 	ModelID   int       `json:"model_id"`
 	DeviceID  int       `json:"device_id"`
@@ -146,7 +149,7 @@ var (
  * values for a device the scan already found, never a discovery. A
  * device the scan has not seen is ignored here and left to the scan,
  * which is the thing that knows how to pair ports by name. */
-func updateMADIDeviceState(model, device int, params map[int]int) bool {
+func updateMADIDeviceState(port string, model, device int, params map[int]int) bool {
 	if len(params) == 0 {
 		return false
 	}
@@ -154,7 +157,7 @@ func updateMADIDeviceState(model, device int, params map[int]int) bool {
 	defer lastMADIScanMu.Unlock()
 	for i := range lastMADIScan.Devices {
 		d := &lastMADIScan.Devices[i]
-		if d.ModelID != model || d.DeviceID != device {
+		if d.PortName != port || d.ModelID != model || d.DeviceID != device {
 			continue
 		}
 		before := d.Parameters
@@ -621,13 +624,13 @@ func mergeMADIScan(before, scan MADIScan) MADIScan {
 	}
 	seen := map[string]bool{}
 	for _, device := range scan.Devices {
-		seen[madiKey(device)] = true
+		seen[device.PortName+madiKey(device)] = true
 	}
 	carried := 0
 	for _, device := range before.Devices {
 		// Present again, or its port really was looked at and stayed quiet:
 		// either way this scan is authoritative for it.
-		if seen[madiKey(device)] || scanned[device.PortName] {
+		if seen[device.PortName+madiKey(device)] || scanned[device.PortName] {
 			continue
 		}
 		scan.Devices = append(scan.Devices, device)
@@ -640,7 +643,33 @@ func mergeMADIScan(before, scan MADIScan) MADIScan {
 	slices.SortFunc(scan.Devices, func(a, b MADIDevice) int {
 		return cmp.Or(cmp.Compare(a.PortName, b.PortName), cmp.Compare(a.ModelID, b.ModelID), cmp.Compare(a.DeviceID, b.DeviceID))
 	})
+	nameMADIUnits(scan.Devices)
 	return scan
 }
+
+// nameMADIUnits gives each unit its Key: model and device id, and the MIDI port
+// too for the second of two that agree in both. Two MADI lines can each hold,
+// say, an ADI-8 QS with ID 1, and they shared one set of meters and settings.
+// Most rigs have no such pair and keep the short key their dashboards use.
+func nameMADIUnits(devices []MADIDevice) {
+	taken := map[string]bool{}
+	for i := range devices {
+		d := &devices[i]
+		d.Key = madiKey(*d)
+		if taken[d.Key] {
+			d.Key += "@" + strings.Map(func(r rune) rune {
+				if unicode.IsLetter(r) || unicode.IsDigit(r) {
+					return r
+				}
+				return -1
+			}, normalizePortName(d.PortName))
+		}
+		taken[d.Key] = true
+	}
+}
+
+// unitKey is the unit's own key, which madiKey is not when two units share a
+// model and a device id.
+func (d MADIDevice) unitKey() string { return cmp.Or(d.Key, madiKey(d)) }
 
 func madiKey(d MADIDevice) string { return fmt.Sprintf("%d/%d", d.ModelID, d.DeviceID) }

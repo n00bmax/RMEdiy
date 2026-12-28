@@ -59,10 +59,10 @@ var (
 )
 
 // MADILevelsFor returns the last reading for a device, if there is one.
-func MADILevelsFor(modelID, deviceID int) (MADILevels, bool) {
+func MADILevelsFor(d MADIDevice) (MADILevels, bool) {
 	madiLevelMu.RLock()
 	defer madiLevelMu.RUnlock()
-	l, ok := madiLevels[fmt.Sprintf("%d/%d", modelID, deviceID)]
+	l, ok := madiLevels[d.unitKey()]
 	return l, ok
 }
 
@@ -329,9 +329,8 @@ func MADIStatusReplies() map[string]MADIStatusSeen {
 	return out
 }
 
-func noteMADIReply(model, device int, now time.Time) {
+func noteMADIReply(key string, now time.Time) {
 	madiHeardMu.Lock()
-	key := madiKey(MADIDevice{ModelID: model, DeviceID: device})
 	madiHeard[key] = now
 	madiReplies[key]++
 	madiHeardMu.Unlock()
@@ -343,7 +342,7 @@ func noteMADIReply(model, device int, now time.Time) {
 func madiAnswering(d MADIDevice, now time.Time) bool {
 	madiHeardMu.Lock()
 	defer madiHeardMu.Unlock()
-	last, ok := madiHeard[madiKey(d)]
+	last, ok := madiHeard[d.unitKey()]
 	return !ok || now.Sub(last) < 45*time.Second
 }
 
@@ -365,9 +364,9 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 	}
 	defer out.Close()
 
-	wanted := map[string]bool{}
+	units := map[string]string{} // the key of each unit polled, by the ids in its replies
 	for _, d := range devs {
-		wanted[fmt.Sprintf("%d/%d", d.ModelID, d.DeviceID)] = true
+		units[madiKey(d)] = d.unitKey()
 	}
 
 	answered := make(chan string, 1)
@@ -378,22 +377,25 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		}
 		// A reply can carry the settings, the levels or both.
 		if model, device, params, ok := parseMADIStatusReply(msg); ok {
-			noteMADIReply(model, device, time.Now())
+			ids := madiKey(MADIDevice{ModelID: model, DeviceID: device})
 			select {
-			case answered <- madiKey(MADIDevice{ModelID: model, DeviceID: device}):
+			case answered <- ids:
 			default:
 			}
-			if wanted[fmt.Sprintf("%d/%d", model, device)] &&
-				updateMADIDeviceState(model, device, params) {
-				hub.Invalidate(topicMADI)
+			if key, ours := units[ids]; ours {
+				noteMADIReply(key, time.Now())
+				if updateMADIDeviceState(port.PortName, model, device, params) {
+					hub.Invalidate(topicMADI)
+				}
 			}
 		}
 		model, device, reading, ok := parseMADILevels(msg)
-		if !ok || !wanted[fmt.Sprintf("%d/%d", model, device)] {
+		key, ours := units[madiKey(MADIDevice{ModelID: model, DeviceID: device})]
+		if !ok || !ours {
 			return
 		}
 		madiLevelMu.Lock()
-		madiLevels[fmt.Sprintf("%d/%d", model, device)] = reading
+		madiLevels[key] = reading
 		madiLevelMu.Unlock()
 		hub.Invalidate(topicMeters)
 	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
@@ -568,10 +570,10 @@ func StartMADILevelPolling(every time.Duration) {
 			// that turns up later gets a poller that knows about it.
 			want := map[string][]MADIDevice{}
 			for port, devs := range byPort {
-				sort.Slice(devs, func(i, j int) bool { return madiKey(devs[i]) < madiKey(devs[j]) })
+				sort.Slice(devs, func(i, j int) bool { return devs[i].unitKey() < devs[j].unitKey() })
 				key := port
 				for _, d := range devs {
-					key += " " + madiKey(d)
+					key += " " + d.unitKey()
 				}
 				want[key] = devs
 			}
@@ -596,7 +598,7 @@ func StartMADILevelPolling(every time.Duration) {
 					// so the next pass starts a fresh poller.
 					madiLevelMu.Lock()
 					for _, d := range devs {
-						delete(madiLevels, madiKey(d))
+						delete(madiLevels, d.unitKey())
 					}
 					madiLevelMu.Unlock()
 					mu.Lock()

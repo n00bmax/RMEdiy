@@ -27,7 +27,7 @@ function madiChannelsFromMeters() {
     // worked it out. Carrying it in the name is what lets somebody match a
     // converter input against the desk strip it arrives on - "ADI-8 QS In 1"
     // and "MADI 33" are the same signal, and nothing on screen said so.
-    const unit = madiUnitFor(Number(model), Number(device));
+    const unit = madiUnitFor(`${model}/${device}`);
     const first = unit?.madi_first || 0;
     const ch = Number(n) + 1;
     out.push({
@@ -47,10 +47,12 @@ function madiChannelsFromMeters() {
   out.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   return out;
 }
-function madiUnitFor(model, device) {
-  return (state.madi?.devices || []).find(
-    (d) => d.model_id === model && d.device_id === device) || null;
-}
+/* What names a converter in meter keys, and in the device list. The server adds
+ * the MIDI port when two units share a model and a device id. */
+const madiKeyOf = (unit) => unit?.key || `${unit?.model_id}/${unit?.device_id}`;
+const madiDeviceID = (unit) => `madi-${madiKeyOf(unit).replace("/", "-")}`;
+const madiUnitByID = (id) => (state.madi?.devices || []).find((m) => madiDeviceID(m) === id) || null;
+const madiUnitFor = (key) => (state.madi?.devices || []).find((d) => madiKeyOf(d) === key) || null;
 /* The one channel list: TotalMix's, plus any converter's. Everything that
  * lists, picks or resolves a channel reads this, so adding a transport adds
  * its channels everywhere at once instead of in each of the four places that

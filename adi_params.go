@@ -353,6 +353,10 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 			return p, ex
 		}
 	case 3, 6, 9:
+		// The DAC's IEM output has one fixed level, -3 dBu (its manual, 12.1).
+		if dac && p.Address == 9 && (p.Index == 2 || p.Index == 3) {
+			return p, false
+		}
 		switch p.Index {
 		case 1:
 			list(0, sourceOptionsFor()...)

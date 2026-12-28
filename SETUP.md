@@ -1040,7 +1040,7 @@ On the Linux box, point RMEdiy at the PC:
 ```yaml
 totalmix:
   enabled: true
-  host: 10.0.0.50       # the Windows PC
+  host: 192.168.1.50       # the Windows PC
   port: 7001            # the port TotalMix listens on
   listen_port: 9001     # the port RMEdiy listens on, on this box
 ```
@@ -1585,7 +1585,7 @@ database:
 
 ```yaml
 type: iframe
-url: http://10.0.0.50:3333/?panels=scope,faces&embed=1#dash
+url: http://192.168.1.50:3333/?panels=scope,faces&embed=1#dash
 aspect_ratio: 75%
 ```
 

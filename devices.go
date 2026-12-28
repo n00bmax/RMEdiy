@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -145,7 +146,7 @@ func Devices() []DeviceEntry {
 			label = "no reply"
 		}
 		entries = append(entries, DeviceEntry{
-			ID:        fmt.Sprintf("madi-%d-%d", device.ModelID, device.DeviceID),
+			ID:        "madi-" + strings.ReplaceAll(device.unitKey(), "/", "-"),
 			Kind:      "madi",
 			Name:      device.Model,
 			Model:     device.Model,

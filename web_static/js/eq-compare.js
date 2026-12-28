@@ -53,7 +53,9 @@ async function writeEQCurve(address, curve) {
     // Until the server's next frame the page still reads the old curve, and
     // a quick second press would keep that one as the new one.
     for (let i = 0; i < 20 && eqCurveChanges(address, curve).length; i++) await new Promise((r) => setTimeout(r, 100));
-    return true;
+    const left = eqCurveChanges(address, curve).length;
+    if (left) notify(`Written, but the ADI-2 has not confirmed ${left} ${left === 1 ? "setting" : "settings"}`, "error");
+    return left ? "unconfirmed" : "applied";
   } catch (err) {
     notify(`EQ not written: ${err.message}`, "error");
     return false;
@@ -77,7 +79,7 @@ async function loadEQCurve(address, curve, name) {
   const slots = eqSlots(address);
   // Kept before writing, so a load that stops half way can be undone too.
   slots.undo = eqCurveNow(address);
-  if (await writeEQCurve(address, curve)) notify(`Loaded ${name}`);
+  if (await writeEQCurve(address, curve) === "applied") notify(`Loaded ${name}`);
 }
 function savedEQCurves() {
   try {

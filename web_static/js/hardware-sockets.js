@@ -30,8 +30,8 @@ function rigLinkText(scan, allScans) {
  * evidence. The port number is not evidence: ScanMADI sweeps every RME port,
  * DIN ones included, so "answered on Midi Port 3" says nothing by itself.
  *
- * Two things do. A unit that reports its own remote source - the ADI-6432
- * has midi_remote in its dump - settles its own case. And a unit that cannot
+ * Two things do. A unit that reports its own remote source, as the ADI-6432
+ * does, settles its own case. And a unit that cannot
  * report it, like the ADI-8 QS, is still settled if another unit on the same
  * MIDI port says that port carries MADI-embedded MIDI, because one port
  * carries one transport.
@@ -40,7 +40,9 @@ function rigLinkText(scan, allScans) {
  * says optical when nobody measured optical is how today went. */
 function rigTransport(scan, allScans) {
   if (!scan) return { over: null, why: "no scan for this unit" };
-  const own = scan.state?.midi_remote;
+  const remoteOf = (s) => s.state?.midi_remote
+    || s.report?.facts?.find((f) => f.name === "MIDI remote")?.value;
+  const own = remoteOf(scan);
   if (own === "MADI") {
     return { over: "MADI", why: "the unit reports its remote source as MADI" };
   }
@@ -48,7 +50,7 @@ function rigTransport(scan, allScans) {
     return { over: "DIN", why: "the unit reports its remote source as the DIN sockets" };
   }
   const sibling = (allScans || []).find((o) =>
-    o !== scan && o.port_name === scan.port_name && o.state?.midi_remote === "MADI");
+    o !== scan && o.port_name === scan.port_name && remoteOf(o) === "MADI");
   if (sibling) {
     return {
       over: "MADI",
@@ -56,6 +58,29 @@ function rigTransport(scan, allScans) {
     };
   }
   return { over: null, why: "this unit does not report its remote source" };
+}
+/* The analogue outputs of an ADI-2 that its own switches keep silent, or "".
+ * The unit shows this only as a message on its screen, so without it a socket
+ * looks live and nothing comes out. */
+function adiPhonesOff(portID, status) {
+  if (portID !== "phones-12" || status.balanced) return "";
+  return Number(adiNamed("Dual Phones", 12)?.value) === 0 ? "off until Dual Phones is on" : "";
+}
+function adiLineOff(status) {
+  const is = (name) => Number(adiNamed(name, 12)?.value) === 1;
+  // Only a Pro uses both converters for balanced phones. The ADI-2/4 does not.
+  if (status.balanced && state.status.adi.id === 0x72) return "muted while the phones run balanced";
+  const io = status.io;
+  if (state.status.adi.id === 0x71) {
+    // One converter: Line Out, Phones and IEM take turns.
+    return (io.phones_1_plug || io.phones_2_plug) && adiNamed("Mute Line vs.", 12)?.value === "vs. Phones"
+      ? "muted while phones are plugged in" : "";
+  }
+  // With a toggle set, the big knob decides, and which way it stands is not reported.
+  if (adiNamed("Toggle Phones/Line", 12)?.value !== "OFF") return "";
+  if (io.phones_2_plug && is("Mute Line vs. PH 3/4")) return "muted while phones 3/4 are plugged in";
+  if (io.phones_1_plug && is("Dual Phones") && is("Mute Line vs. PH 1/2")) return "muted while phones 1/2 are plugged in";
+  return "";
 }
 /* What each marked socket is doing, from what the unit reports. Returns
  * {state, why} so the title can say why a dot is lit, which matters when
@@ -81,11 +106,10 @@ function rigTransport(scan, allScans) {
 function adi8qsMeterKeys(portID) {
   const sock = adi8qsLiveSocket(portID);
   if (!sock) return [];
-  const dev = (state.devices || []).find((d) => d.id?.startsWith("madi-65-"));
-  const ids = /madi-(\d+)-(\d+)/.exec(dev?.id || "madi-65-4");
+  const unit = madiKeyOf(rigScanFor("adi8qs"));
   const keys = [];
   for (let i = sock.from; i < sock.from + sock.count; i += 1) {
-    keys.push(`madi/${ids[1]}/${ids[2]}/${sock.side}/${i}`);
+    keys.push(`madi/${unit}/${sock.side}/${i}`);
   }
   return keys;
 }
@@ -102,7 +126,7 @@ function madiSocket(slug, portID) {
   m = slug === "octamicxtc" && /^phones(\d)$/.exec(portID);
   if (m) got = { side: "da", from: (Number(m[1]) - 1) * 2, count: 2 };
   if (!got) return null;
-  const key = `madi/${scan.model_id}/${scan.device_id}/${got.side}/${got.from}`;
+  const key = `madi/${madiKeyOf(scan)}/${got.side}/${got.from}`;
   return state.meters?.[key] === undefined ? null : got;
 }
 function madiSocketKeys(slug, portID) {
@@ -110,7 +134,7 @@ function madiSocketKeys(slug, portID) {
   const sock = madiSocket(slug, portID);
   const scan = sock && rigScanFor(slug);
   return sock ? Array.from({ length: sock.count },
-    (_, i) => `madi/${scan.model_id}/${scan.device_id}/${sock.side}/${sock.from + i}`) : [];
+    (_, i) => `madi/${madiKeyOf(scan)}/${sock.side}/${sock.from + i}`) : [];
 }
 function rigSocketKnown(slug, portID) {
   return rigSocketChannels(slug, portID).length > 0 || madiSocket(slug, portID) !== null
@@ -159,7 +183,10 @@ function adiSocketRows(portID) {
 
   if (/^out-/.test(portID)) {
     const rear = /^out-trs/.test(portID) && String(adiNamed("Rear TRS Source", 3)?.value ?? "").toLowerCase().startsWith("ph");
-    return [...set(rear ? 9 : 3, OUTPUT), ...clock];
+    const ref = !rear && adiNamed("Ref Level", 3)?.value;
+    const note = /^out-trs/.test(portID) && ref === "+24 dBu" ? [["At these jacks", "+19 dBu, their highest level"]]
+      : /^out-xlr/.test(portID) && ref && state.status.adi.id === 0x71 ? [["At the XLRs", "6 dB above the Ref Level"]] : [];
+    return [...set(rear ? 9 : 3, OUTPUT), ...note, ...clock];
   }
   const phones = { "phones-12": 6, phones: 6, "phones-34": 9, iem: 9 }[portID];
   if (phones) return [...set(phones, OUTPUT), ...set(12, ["Dual Phones", "Bal. TRS Phones Mode"]), ...clock];
@@ -200,6 +227,14 @@ function wordClockState(s) {
   if (!String(s.clock_source || "").startsWith("Word")) return { state: "unknown", why: "word clock is not the clock source" };
   return s.word_lock ? { state: "live", why: "the clock source, locked" }
     : { state: "idle", why: "the clock source, without a valid signal" };
+}
+/* The UFX+'s MIDI Port 3 is its optical MADI port and Port 4 the coaxial one
+ * (manual, 21.4), so the port a converter answers on names the socket pair. */
+function madiPortState(n, name) {
+  const all = state.madi?.devices || [];
+  const here = all.filter((d) => new RegExp(`Port ${n}\\b`).test(d.port_name || "") && rigTransport(d, all).over === "MADI");
+  return here.length ? { state: "live", why: `${here.map((d) => d.model).join(" and ")} on MIDI Port ${n}, the ${name} MADI port` }
+    : { state: "idle", why: `no converter answers on the ${name} MADI port` };
 }
 function rigPortState(slug, port, device, madi) {
   const s6432 = madi?.state;
@@ -300,6 +335,8 @@ function rigPortState(slug, port, device, madi) {
     if (plugged) {
       if (!io) return { state: "unknown" };
       if (!io[plugged[0]]) return { state: "idle", why: "nothing plugged in" };
+      const off = adiPhonesOff(port.id, a.device_status);
+      if (off) return { state: "idle", why: `plugged in \u00b7 ${off}` };
       const vol = adiNamed("Volume", plugged[1])?.value;
       return { state: "live", why: `plugged in${vol === undefined || vol === null ? "" : ` \u00b7 ${vol} dB`}` };
     }
@@ -336,6 +373,7 @@ function rigPortState(slug, port, device, madi) {
      *
      * Not read: the status message's "active output" and "active line
      * output". RME's table names the fields and not their values. */
+    const lineOff = () => (io ? adiLineOff(a.device_status) : "");
     const lineOutLabel = (what) => {
       const source = adiNamed("Source", 3)?.value;
       const vol = adiNamed("Volume", 3);
@@ -344,15 +382,17 @@ function rigPortState(slug, port, device, madi) {
       if (source) bits.push(`fed from ${source}`);
       if (vol && vol.value !== undefined && vol.value !== null) bits.push(`${vol.value} dB`);
       if (muted) bits.push("muted");
+      const off = lineOff();
+      if (off) bits.push(off);
       return bits.join(" \u00b7 ");
     };
 
     if (port.id === "out-xlr-l" || port.id === "out-xlr-r") {
-      const muted = Number(adiNamed("Mute", 3)?.value) === 1;
+      const muted = Number(adiNamed("Mute", 3)?.value) === 1 || lineOff();
       return { state: muted ? "idle" : "live", why: lineOutLabel("Line Out, on the XLRs") };
     }
     if (port.id === "out-rca-l" || port.id === "out-rca-r") {
-      const muted = Number(adiNamed("Mute", 3)?.value) === 1;
+      const muted = Number(adiNamed("Mute", 3)?.value) === 1 || lineOff();
       return { state: muted ? "idle" : "live", why: lineOutLabel("Line Out, on the RCAs") };
     }
     if (port.id === "out-trs-l" || port.id === "out-trs-r") {
@@ -368,7 +408,7 @@ function rigPortState(slug, port, device, madi) {
         if (vol && vol.value !== undefined && vol.value !== null) bits.push(`${vol.value} dB`);
         return { state: "live", why: bits.join(" \u00b7 ") };
       }
-      const muted = Number(adiNamed("Mute", 3)?.value) === 1;
+      const muted = Number(adiNamed("Mute", 3)?.value) === 1 || lineOff();
       return { state: muted ? "idle" : "live", why: lineOutLabel("Line Out, on the rear TRS jacks") };
     }
 
@@ -380,16 +420,22 @@ function rigPortState(slug, port, device, madi) {
         .filter(([addr]) => String(adiNamed("Source", addr)?.value ?? "").toLowerCase() === "analog")
         .map(([, name]) => name);
       if (!listeners.length) {
-        return { state: "idle", why: "no output is taking the analogue input" };
+        // An output on Auto takes it in Preamp mode, and USB records it in every
+        // mode, unless a loopback to 1/2 is there instead (manual, 17).
+        if (adiNamed("Basic Mode", 12)?.value === "Preamp") return { state: "live", why: "feeding Line Out, in Preamp mode" };
+        const loop = [3, 6, 9].some((addr) => / 1\/2/.test(adiNamed("Loopback to USB", addr)?.value ?? ""));
+        return loop ? { state: "idle", why: "no output is set to Analog, and a loopback takes its place on USB" }
+          : { state: "candidate", why: "available for recording over USB; no output is set to Analog" };
       }
       return { state: "live", why: `feeding ${listeners.join(" and ")}` };
     }
 
     if (port.id === "spdif-out") {
       const dig = adiNamed("Digital Out Source", 12)?.value;
-      return dig
-        ? { state: "live", why: `digital output carrying ${dig}` }
-        : { state: "unknown" };
+      if (!dig) return { state: "unknown" };
+      const rate = adiNamed("Sample Rate", 12)?.value ?? "";
+      if (/^(352|384|705|768)/.test(rate)) return { state: "idle", why: `the digital outputs stop at 192 kHz, and the unit runs at ${rate}` };
+      return { state: "live", why: dig === "Main Out" ? "carrying Line Out, with its EQ and volume" : "carrying what the Basic Mode sends to the digital outputs" };
     }
 
     /* Everything else - the mains inlet - has no reading, and an arm
@@ -415,20 +461,11 @@ function rigPortState(slug, port, device, madi) {
         : { state: "idle", why: "no host connection" };
     }
     if (port.id === "madi-opt-out" || port.id === "madi-opt-in") {
-      // A converter answering on this unit's MIDI port 3 is MIDI carried in
-      // the MADI stream's channel 56, so the optical MADI pair is carrying
-      // it. Which of the two physical sockets each end of the ring uses is
-      // not reported by anything, so both are marked as candidates rather
-      // than one being picked.
-      const viaMadi = (state.madi?.devices || []).some((d) => d.port_name);
-      if (viaMadi) {
-        return {
-          state: "candidate",
-          why: "a converter answers over MIDI-over-MADI, so the ring is up - "
-            + "nothing reports which of the two sockets each leg uses",
-        };
-      }
-      return { state: "idle", why: "no converter is answering over MADI" };
+      return madiPortState(3, "optical");
+    }
+    if (port.id === "word-madi-out" || port.id === "word-madi-in") {
+      const got = madiPortState(4, "coaxial");
+      return got.state === "live" ? got : { state: "unknown", why: "whether this BNC is set to word clock or MADI is not reported" };
     }
     if (/^midi1-/.test(port.id)) {
       return { state: "unknown", why: "RMEdiy cannot see what is plugged in here" };
@@ -439,18 +476,13 @@ function rigPortState(slug, port, device, madi) {
   }
 
   if (/^midi-/.test(port.id)) {
-    // A unit on MADI remote is not using its DIN sockets, and says so.
-    const remote = s6432?.midi_remote;
-    if (remote === "MADI") return { state: "idle", why: "remote is on MADI, so the DIN sockets are unused" };
-    if (remote === "DIN") return { state: "live", why: "remote is on the DIN sockets" };
-    // The ADI-8 QS's dump does not carry a remote field, but RMEdiy knows
-    // how it reached the unit: a converter answering on a MADI port is not
-    // being driven through its DIN sockets. That is evidence from this end
-    // of the link rather than a reading off the device, so it is phrased
-    // that way.
-    if (madi?.port_name) {
-      return { state: "idle", why: "RMEdiy reaches this unit over MADI, so the DIN sockets are not in use" };
-    }
+    // The unit converts between these sockets and MADI whatever the remote
+    // source is (ADI-6432 manual, 12.1), so they are never called unused.
+    const passes = out ? "MIDI from the MADI input comes out here" : "MIDI fed in here goes out over MADI";
+    if (!out && s6432?.midi_in_din) return { state: "live", why: "MIDI is arriving here" };
+    const { over } = rigTransport(madi, state.madi?.devices);
+    if (over === "DIN") return { state: "live", why: "remote is on the DIN sockets" };
+    if (over === "MADI") return { state: "idle", why: `remote control runs over MADI; ${passes}` };
     return { state: "unknown", why: "RMEdiy cannot see what is plugged in here" };
   }
 
@@ -465,6 +497,9 @@ function rigPortState(slug, port, device, madi) {
     const lock = (s6432 || s8qs).aes_lock || [];
     const first = Number(aesRange[1]) - 1;
     const last = Number(aesRange[2]) - 1;
+    // 9.2: 32 AES channels at double speed and 16 at quad, on the first ports.
+    const ports = { "Double Speed": 16, "Quad Speed": 8 }[s6432?.clock_range];
+    if (ports && first >= ports) return { state: "idle", why: `not used above 48 kHz: ${s6432.clock_range} has AES 1 to ${ports}` };
     const slice = lock.slice(first, last + 1);
     const n = slice.filter(Boolean).length;
     if (!slice.length) return { state: "unknown", why: "the unit reports no lock for these ports" };
@@ -599,6 +634,7 @@ function madiFacts(madi) {
         : "no lock"],
       ["AES in", aesLockText(s8.aes_lock, s8.aes_sync)],
       ["muted outputs", numbersOf(s8.mute_outputs) || "none"],
+      ...(s8.lock_keys ? [["keys", "locked"]] : []),
       ...(numbersOf(s8.trim_in) ? [["trimmed inputs", numbersOf(s8.trim_in)]] : []),
     ];
   }
@@ -614,6 +650,7 @@ function madiFacts(madi) {
       ["lock", s6.madi_lock
         ? `locked${s6.madi_sync ? " and synced" : ", NOT synced - check the clock source"}`
         : "no lock"],
+      ...(s6.lock_keys ? [["keys", "locked"]] : []),
     ];
   }
   // Every other model describes itself; see madi_report.go.
@@ -678,6 +715,7 @@ function adiInputKind(input) {
 }
 function adiInputText(input) {
   if (!input?.lock) return "no lock";
+  if (input.non_audio && !input.adat) return "locked, a bitstream, which the unit mutes";
   const bits = [{ src: "locked, SRC on", synced: "locked and synced", unsteady: "locked, sync drops out" }[input.sync_state] || "locked, NOT synced"];
   if (input.rate) bits.push(input.rate);
   bits.push(adiInputKind(input));
@@ -696,6 +734,12 @@ function adiIOFacts(status, dac) {
     [dac ? "phones socket" : "phones 1/2 socket", io.phones_1_plug ? "plugged in" : "empty"],
     // The DAC has one headphone amp to report and no AES input.
     ...(dac ? [] : [["phones 3/4 socket", io.phones_2_plug ? "plugged in" : "empty"]]),
+    ...(io.penta_plug ? [["Pentaconn socket", "plugged in"]] : []),
+    ...(status.balanced ? [["phones", "balanced"]] : []),
+    // The unit drops these by itself and shows them in brackets (8.8).
+    ...(status.dsd_decode ? [["effects", "off while DSD plays"]]
+      : /^(352|384|705|768)/.test(adiNamed("Sample Rate", 12)?.value ?? "")
+        ? [["effects", "Bass/Treble and Loudness off above 192 kHz"]] : []),
     ...(io.faults || []).map((f) => ["fault", f]),
   ];
 }

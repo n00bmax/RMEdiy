@@ -420,6 +420,53 @@ try {
   expect("ADI-6432 AES 1 locked, not synced", l("aes-sync-1"), "flash");
 }
 
+/* What the ADI-8 QS and ADI-6432 manuals add: patch mode flashes every input it
+ * wants, and AES stops at 16 and then 8 channels as the rate goes up. */
+{
+  const st = { digital_input: "Option card", option_lock: true, option_sync: true, aes_lock: [], clock_source: "MADI" };
+  const lamp = (s, id) => { const l = app.RIG_LEDS.adi8qs(s, null)[id]; return l.flash ? "flash" : l.lit ? "on" : "off"; };
+  if (lamp(st, "in-aes-1") !== "off") fail("an unused AES input flashes without patch mode");
+  if (lamp({ ...st, patch: ["AES 1"] }, "in-aes-1") !== "flash") fail("patch mode does not flash an input without a signal");
+  if (lamp({ ...st, patch: ["AES 1"] }, "in-optn") !== "on") fail("patch mode flashes an input that has its signal");
+  const scan = app.rigScanFor("adi6432");
+  const keep = { ...scan.state };
+  Object.assign(scan.state, { clock_range: "Quad Speed", aes_lock: new Array(32).fill(true) });
+  const dsub = app.RIG_PORTS.adi6432.filter((p) => /^aes/.test(p.id));
+  const now = dsub.map((p) => app.rigPortState("adi6432", p, app.rigDeviceFor("adi6432"), scan)).filter((s) => /not used above 48/.test(s.why || ""));
+  if (dsub.length && now.length < dsub.length / 2) fail(`at quad speed ${now.length} of ${dsub.length} AES sockets say they are not used`);
+  scan.state = keep;
+  for (const id of ["midi-in", "midi-out"]) {
+    const port = app.RIG_PORTS.adi6432.find((p) => p.id === id);
+    if (port && /unused|not in use/.test(app.rigPortState("adi6432", port, app.rigDeviceFor("adi6432"), scan).why || "")) fail(`${id} is called unused though it passes MIDI`);
+  }
+}
+
+/* The outputs an ADI-2 keeps silent by its own rules. */
+{
+  const keep = [app.state.status, app.state.adiModel, app.state.adiStatus];
+  const params = (set) => ({ 12: Object.entries(set).map(([name, value], i) => (
+    typeof value === "string" ? { address: 12, index: i, name, kind: "enum", options: [value], scale: 1 }
+      : { address: 12, index: i, name, kind: "toggle", scale: 1, on: value })) });
+  const at = (id, set, io, more = {}) => {
+    app.state.adiModel = { params: params(set) };
+    app.state.adiStatus = { 12: Object.fromEntries(app.state.adiModel.params[12].map((p) => [p.index, p.on ?? 0])) };
+    app.state.status = { adi: { id: 0x72, status_loaded: true, device_status: { seen: true, io, ...more } } };
+    const got = app.rigPortState("adi2", app.RIG_PORTS.adi2.find((p) => p.id === id), app.rigDeviceFor("adi2"), null);
+    return `${got.state}: ${got.why || ""}`;
+  };
+  const off = { "Toggle Phones/Line": "OFF" };
+  const expect = (what, got, want) => { if (!want.test(got)) fail(`${what}: ${got}`); };
+  expect("phones 1/2 with Dual Phones off", at("phones-12", { ...off, "Dual Phones": 0 }, { phones_1_plug: true }), /^idle: .*Dual Phones/);
+  expect("phones 1/2 with Dual Phones on", at("phones-12", { ...off, "Dual Phones": 1 }, { phones_1_plug: true }), /^live/);
+  const xlr = app.RIG_PORTS.adi2.find((p) => /^out-xlr/.test(p.id)).id;
+  const mute34 = { ...off, "Mute Line vs. PH 3/4": 1, "Dual Phones": 0 };
+  expect("Line Out with phones 3/4 plugged", at(xlr, mute34, { phones_2_plug: true }), /^idle: .*phones 3\/4/);
+  expect("Line Out with no phones", at(xlr, mute34, {}), /^live/);
+  expect("Line Out where a toggle decides", at(xlr, { ...mute34, "Toggle Phones/Line": "Ph 3/4" }, { phones_2_plug: true }), /^live/);
+  expect("Line Out with balanced phones", at(xlr, off, {}, { balanced: true }), /^idle: .*balanced/);
+  [app.state.status, app.state.adiModel, app.state.adiStatus] = keep;
+}
+
 // Two converters on one MADI port are one line; on two ports, or over DIN, two.
 {
   const on = (id, port, over = "MADI") => ({ conv: { id }, scan: { port_name: port }, link: [over] });

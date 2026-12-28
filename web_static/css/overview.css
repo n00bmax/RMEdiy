@@ -63,7 +63,7 @@
 #monitor-snapshot[data-mark="changed"]::before { background: var(--warn); }
 .monitor-context:not(:has(span:not([hidden]))) { display: none; }
 @media (max-width: 1160px) {
-  .monitor-context { display: none; }
+  .monitor-context { order: 1; flex-basis: 100%; margin-left: 0; }
 }
 #monitor-picker summary, .monitor-presets summary { cursor: pointer; color: var(--text-dim); font-size: var(--fs-base); }
 #monitor-choices, .monitor-presets .chip-row {

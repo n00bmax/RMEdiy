@@ -154,7 +154,8 @@ func decodeMSeries(p map[int]int) MADIReport {
 	r.lock("MADI", bit(i1, 5), bit(i1, 4))
 	r.fact("MADI in", either(bit(i1, 2), "64ch", "56ch")+", "+either(bit(i1, 3), "96k", "48k")+" frame")
 	r.fact("MADI out", either(bit(s1, 4), "64ch", "56ch")+", "+either(bit(s1, 5), "96k", "48k")+" frame")
-	r.fact("MADI channels from", pick([]string{"1", "16", "32", "48"}, s1>>2&3)) // as the table prints it
+	// The table prints 1, 16, 32 and 48; the blocks start at these (chapter 8.2).
+	r.fact("MADI channels from", pick([]string{"1", "17", "33", "49"}, s1>>2&3))
 	r.fact("clock", pick([]string{"Internal 44.1 kHz", "Internal 48 kHz", "Word clock", "MADI", "ADAT"}, s2>>4&7)+
 		", "+pick(speedNames, s2&3))
 	r.add("word clock", either(bit(i2, 6), "locked", "no lock"), either(bit(i2, 6), "good", ""))
@@ -218,6 +219,9 @@ func decodeMicstasy(p map[int]int) MADIReport {
 	r.fact("peak hold", onOff(bit(s2, 1)))
 	if bit(s2, 0) {
 		r.fact("keys", "locked")
+	}
+	if bit(p[1], 6) { // 11.13: the unit darkens its lamps 10 seconds after the last key
+		r.fact("display", "auto dark, the unit's own lamps may be off")
 	}
 	for ch := 0; ch < 8; ch++ {
 		coarse, fine, set := p[ch*3], p[ch*3+1], p[ch*3+2]
@@ -284,6 +288,17 @@ func decodeADI642(p map[int]int) MADIReport {
 	r.fact("AES in", either(bit(i3, 1), "192k", either(bit(i3, 0), "96k", "single speed")))
 	r.fact("MIDI remote", pick(remoteNames, i3>>2&3))
 	r.fact("serial port", strconv.Itoa(adi6432Baud[s2>>2&3])+" baud")
+	switch {
+	case bit(s2, 1):
+		r.fact("delay comp", fmt.Sprintf("follows the first unit, position %d", i3>>4&7+1))
+	case bit(s2, 0):
+		r.fact("delay comp", "on, first unit")
+	default:
+		r.fact("delay comp", "off")
+	}
+	if p[79] == 0x49 { // 7.6: it fixes the routing, and the matrix waits unused
+		r.fact("routing", "set by Auto Channel; the matrix below is not in use")
+	}
 	r.lamps("AES lock", "lock", bitsOf(i1, 0, 4)...)
 	r.lamps("AES sync", "lock", bitsOf(i2, 0, 4)...)
 	// One byte each for MADI 1-4 and 5-8. The table does not say how the
@@ -305,8 +320,13 @@ func decodeADI642(p map[int]int) MADIReport {
 	r.route(p, 0, 64, "MADI out", input)
 	r.route(p, 64, 8, "AES out", input)
 	if v, ok := p[72]; ok {
+		// The right side is always the next input (7.7).
 		name, n := input(v)
-		r.Routing = append(r.Routing, MADIReading{Name: "phones, left", Value: numbered(name, n, n)})
+		last := n
+		if n > 0 && v != 63 && v != 71 {
+			last++
+		}
+		r.Routing = append(r.Routing, MADIReading{Name: "phones", Value: numbered(name, n, last)})
 	}
 	return r
 }
@@ -464,6 +484,7 @@ func decodeOctaMic(p map[int]int) MADIReport {
 	r.lamps("AES lock", "lock", bitsOf(lock, 1, 4)...)
 	r.lamps("AES sync", "lock", bitsOf(sync, 1, 4)...)
 	r.lamps("group on", "audio", bitsOf(p[24], 0, 4)...)
+	r.lamps("group AutoSet", "audio", bitsOf(highByte(p[24]), 0, 4)...)
 
 	for i, names := range [][2]string{{"ADAT out", "ADAT 2 out"}, {"AES out", ""}, {"MADI out 1-8", "MADI out 9-16"},
 		{"MADI out 17-24", "MADI out 25-32"}, {"MADI out 33-40", "MADI out 41-48"}, {"MADI out 49-56", "MADI out 57-64"},
@@ -471,7 +492,11 @@ func decodeOctaMic(p map[int]int) MADIReport {
 		v := p[14+i]
 		r.Routing = append(r.Routing, MADIReading{Name: names[0], Value: octaMicRouting[lowByte(v)&15]})
 		if names[1] != "" {
-			r.Routing = append(r.Routing, MADIReading{Name: names[1], Value: octaMicRouting[highByte(v)&15]})
+			value := octaMicRouting[highByte(v)&15]
+			if i == 0 && highByte(clock)&15 >= 3 { // above 48 kHz it takes ADAT out's source (13.2)
+				value = octaMicRouting[lowByte(v)&15] + ", second half"
+			}
+			r.Routing = append(r.Routing, MADIReading{Name: names[1], Value: value})
 		}
 	}
 	for ch := 0; ch < 8; ch++ {

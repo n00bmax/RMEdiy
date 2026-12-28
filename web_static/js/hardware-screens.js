@@ -41,7 +41,7 @@ function drawLEDWindow(ctx, w, h, now, spec, scan) {
   const size = Math.max(1, Math.min(3, h * spec.dy * 0.55));
   const wide = spec.count === 1 ? size * 1.6 : size;
   for (let c = 0; c < spec.count; c += 1) {
-    const base = `madi/${scan?.model_id}/${scan?.device_id}`;
+    const base = `madi/${madiKeyOf(scan)}`;
     const lv = meterValues(`${base}/${spec.side}/${spec.from + c}`);
     const db = lv.length ? Math.max(...lv) : MIN_DB;
     const reduction = Number(state.meters?.[`${base}/gr/${spec.from + c}`]) || 0;

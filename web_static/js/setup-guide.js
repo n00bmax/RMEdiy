@@ -18,7 +18,7 @@ function guideTotalMix(tm) {
     ...(tm.mode === "classic" ? [guideRow("Number of faders per bank", "as under TotalMix on this page")] : [
       guideRow("Compatibility mode", "Global OSC"),
       guideRow("Details", "tick Send changes, Send all data on start and Send status cyclic. Leave Send faders in linear scale off"),
-    ])].join("")}</table><p>Each Remote Controller has its own ports: 1 has 7001 and 9001, 2 has 7002 and 9002, and so on. These are the ones RMEdiy is set to.</p><p>Then tick <b>Enable OSC Control</b> in the Options menu.</p>`;
+    ])].join("")}</table><p>Each Remote Controller has its own ports: 1 has 7001 and 9001, 2 has 7002 and 9002, and so on. These are the ones RMEdiy is set to.</p><p>Then tick <b>Enable OSC Control</b> in the Options menu. A channel with <b>Hide Channel in OSC Remote</b> set in TotalMix's Channel Layout is not sent, and so is not shown here.</p>`;
 }
 /* done is true, false, or null for a step that is a choice. */
 function guideSteps({ tm, adi, madi, config, rate }) {

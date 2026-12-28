@@ -93,6 +93,7 @@ type ADIIO struct {
 	Phones1     bool         `json:"phones_1_plug"`
 	Phones2     bool         `json:"phones_2_plug"`
 	DSDUSB      bool         `json:"dsd_usb"`
+	Penta       bool         `json:"penta_plug,omitempty"` // ADI-2/4 only
 	EightCh     bool         `json:"eight_channel"`
 	// Faults is empty on a healthy unit.
 	Faults []string `json:"faults,omitempty"`
@@ -126,6 +127,7 @@ func decodeADIIO(w1, w2 uint32, msg []byte) ADIIO {
 		Rate:    adiRate(w1 >> 16 & 0x1F),
 		Phones1: one(21), Phones2: one(27), DSDUSB: two(2),
 		EightCh: msg[15]&0x10 != 0,
+		Penta:   len(msg) > 16 && msg[16]&0x20 != 0 && msg[3] == byte(ADI24),
 	}
 	if one(4) {
 		io.SPDIFSource = "Optical"

@@ -64,7 +64,7 @@ function renderDeviceRail(server) {
     const device = devices[i];
     const photo = rigPhoto(device);
     if (photo && device.online && (device.kind !== "totalmix" || device.primary)) {
-      const scan = state.madi?.devices?.find((m) => `madi-${m.model_id}-${m.device_id}` === device.id);
+      const scan = madiUnitByID(device.id);
       card.prepend(rigPanel(photo, "front", device, scan, headerScreens));
     }
     if (device.id === focused) card.focus();
@@ -275,8 +275,7 @@ function adiBlocks() {
  * register dump stays underneath it for the indices the manual's table does
  * not name. Both models are decoded - see madiFacts. */
 function madiBlocks(device) {
-  const madi = state.madi?.devices?.find(
-    (d) => `madi-${d.model_id}-${d.device_id}` === device.id) || {};
+  const madi = madiUnitByID(device.id) || {};
   const params = madi.parameters || {};
   const entries = Object.entries(params).sort((a, b) => Number(a[0]) - Number(b[0]));
 
@@ -337,7 +336,7 @@ function updateCardFacts(devices) {
     const device = devices[i];
     const host = $(".card-facts", card);
     if (!device || !host) return;
-    const madi = state.madi?.devices?.find((m) => `madi-${m.model_id}-${m.device_id}` === device.id);
+    const madi = madiUnitByID(device.id);
     const rows = device.online === false ? []
       : rigFacts(device, madi).filter(([name, value]) => CARD_FACTS[device.kind]?.test(name) && value).slice(0, 3);
     const html = rows.map(([name, value]) => `<div title="${esc(`${name}: ${value}`)}"><dt>${esc(name.split(",")[0])}</dt><dd>${esc(shortFact(value))}</dd></div>`).join("");
@@ -355,8 +354,7 @@ function renderDeviceQuick() {
   const host = $("#device-quick");
   if (!host) return;
   const html = (state.devices || []).map((device) => {
-    const madi = device.kind === "madi" ? (state.madi?.devices || [])
-      .find((m) => `madi-${m.model_id}-${m.device_id}` === device.id) : null;
+    const madi = device.kind === "madi" ? madiUnitByID(device.id) : null;
     const want = QUICK_FACTS[device.kind];
     const rows = rigFacts(device, madi).filter(([name]) => want?.test(name)).slice(0, 6);
     if (device.online === false) rows.unshift(["status", "not answering", "bad"]);

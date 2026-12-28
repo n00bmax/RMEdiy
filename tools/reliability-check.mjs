@@ -6,7 +6,7 @@
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
-  "riseAllowed", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
+  "riseAllowed", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
   "mainOutKeys", "countOver"]);
 const fail = (m) => failures.push(m);
 
@@ -28,13 +28,17 @@ const fail = (m) => failures.push(m);
 }
 {
   const { riseAllowed } = app;
-  if (!riseAllowed("a", -20, -60, 0)) fail("going down was held back");
-  if (!riseAllowed("a", -20, -10, 0)) fail("a small step up was held back");
-  if (riseAllowed("a", -60, 0, 1000)) fail("60 dB up went straight out");
-  if (!riseAllowed("a", -60, 0, 2000)) fail("the second press was refused");
-  if (riseAllowed("a", -60, 0, 3000)) fail("one confirmation covered two jumps");
-  if (riseAllowed("b", -60, 0, 3500)) fail("a confirmation for one output covered another");
-  if (riseAllowed("b", -60, 0, 9000)) fail("an old confirmation still counts");
+  if (!riseAllowed("a", -20, -60, -65, 0)) fail("going down was held back");
+  if (!riseAllowed("a", -20, -10, -65, 0)) fail("a small step up was held back");
+  if (riseAllowed("a", -60, 0, -65, 1000)) fail("60 dB up went straight out");
+  if (!riseAllowed("a", -60, 0, -65, 2000)) fail("the second press was refused");
+  if (riseAllowed("a", -60, 0, -65, 3000)) fail("one confirmation covered two jumps");
+  if (riseAllowed("b", -60, 0, -65, 3500)) fail("a confirmation for one output covered another");
+  if (riseAllowed("b", -60, 0, -65, 9000)) fail("an old confirmation still counts");
+  if (riseAllowed("adi", -110, -60, -114.5, 20000)) fail("50 dB up on an ADI-2 was taken for 5");
+  if (!riseAllowed("tm", -300, -60, -65, 30000)) fail("a fader that was off counts as below its own range");
+  if (app.readLevel("off", -114.5, 6, false) !== null) fail("an ADI-2 was set to its lowest volume by typing off");
+  if (app.readLevel("off", -65, 6) !== -65) fail("off does not close a fader");
 }
 {
   const devices = [{ name: "UFX+", online: false, status: "no reply" }, { name: "ADI-2", online: true },

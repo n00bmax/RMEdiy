@@ -7,21 +7,29 @@
  * control the device does not have.
  */
 
-/* The reverb and echo rack. 21 addresses that had no UI at all. */
+/* Some reverb settings act only on some types (UFX+ manual, 25.6), and are shown
+ * only with those. A type this list does not know shows all of them. */
+const REVERB_SPACE = [12], REVERB_ENVELOPE = [13, 14];
+const REVERB_ROOMS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+function fxKnobActs(fx, knob) {
+  const type = Math.round(Number(ctlValue(fx.select.addr)));
+  return !knob.types || !(type >= 0 && type < fx.select.names.length) || knob.types.includes(type);
+}
+/* The reverb and echo rack. */
 const FX_RACK = [
   {
     id: "reverb", title: "Reverb", enable: "/reverb/enable",
     select: { addr: "/reverb/type", names: REVERB_TYPES, cap: "type" },
     knobs: [
       { addr: "/reverb/predelay", min: 0, max: 999, step: 1, cap: "pre delay", unit: "ms" },
-      { addr: "/reverb/roomscale", min: 0.5, max: 3, step: 0.01, cap: "room scale" },
+      { addr: "/reverb/roomscale", min: 0.5, max: 3, step: 0.01, cap: "room scale", types: REVERB_ROOMS },
       { addr: "/reverb/lowcut", min: 20, max: 500, step: 1, cap: "low cut", unit: "Hz" },
       { addr: "/reverb/highcut", min: 5000, max: 20000, step: 100, cap: "high cut", unit: "Hz" },
-      { addr: "/reverb/highdamp", min: 5000, max: 20000, step: 100, cap: "damping", unit: "Hz" },
-      { addr: "/reverb/attack", min: 5, max: 400, step: 1, cap: "attack", unit: "ms" },
-      { addr: "/reverb/hold", min: 5, max: 400, step: 1, cap: "hold", unit: "ms" },
-      { addr: "/reverb/release", min: 5, max: 400, step: 1, cap: "release", unit: "ms" },
-      { addr: "/reverb/time", min: 0.1, max: 4.9, step: 0.1, cap: "time", unit: "s" },
+      { addr: "/reverb/highdamp", min: 5000, max: 20000, step: 100, cap: "damping", unit: "Hz", types: REVERB_SPACE },
+      { addr: "/reverb/attack", min: 5, max: 400, step: 1, cap: "attack", unit: "ms", types: REVERB_ENVELOPE },
+      { addr: "/reverb/hold", min: 5, max: 400, step: 1, cap: "hold", unit: "ms", types: REVERB_ENVELOPE },
+      { addr: "/reverb/release", min: 5, max: 400, step: 1, cap: "release", unit: "ms", types: REVERB_ENVELOPE },
+      { addr: "/reverb/time", min: 0.1, max: 4.9, step: 0.1, cap: "time", unit: "s", types: REVERB_SPACE },
       { addr: "/reverb/smooth", min: 0, max: 100, step: 1, cap: "smooth" },
       { addr: "/reverb/width", min: 0, max: 1, step: 0.01, cap: "width" },
       { addr: "/reverb/volume", min: -65, max: 6, step: 0.1, zero: 0, cap: "volume",
@@ -53,7 +61,7 @@ const FX_RACK = [
  * part you are not using folds away. */
 function fxRackMarkup() {
   const cards = FX_RACK.filter((fx) => ctlHas(fx.enable)).map((fx) => {
-    const knobs = fx.knobs.filter((k) => ctlHas(k.addr))
+    const knobs = fx.knobs.filter((k) => ctlHas(k.addr) && fxKnobActs(fx, k))
       .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
     const selects = [fx.select, ...(fx.selects || [])]
       .filter((sel) => sel && ctlHas(sel.addr))

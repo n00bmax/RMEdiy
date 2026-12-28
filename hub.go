@@ -250,10 +250,8 @@ func (h *Hub) Clients() int {
 // The interval is a ceiling on how often a frame goes out, not a pace: a tick
 // with nothing dirty sends nothing. Its real cost is queuing delay - a level
 // that lands just after a tick waits for the next one - so the interval is
-// also the worst-case latency this end adds. Measured against a UFX+ the
-// source itself only manages about 4 Hz per channel with music playing, so
-// the flush rate is never the constraint; the interval is kept short purely
-// to keep that queuing delay small.
+// also the worst-case latency this end adds. A UFX+ sends
+// about 20 levels a second per channel, so a longer interval would drop some.
 func (h *Hub) flushLoop() {
 	ticker := time.NewTicker(h.interval)
 	defer ticker.Stop()

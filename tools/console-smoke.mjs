@@ -256,10 +256,11 @@ try {
 try {
   const { state, overviewMonitor } = app;
   const { model: monitor, update: updateMonitor, value: monitorValue, key: monitorKey } = overviewMonitor;
-  const original = { adiModel: state.adiModel, controls: state.controls };
+  const original = { adiModel: state.adiModel, controls: state.controls, channels: state.channels };
+  state.channels = [...state.channels, { ...state.channels.find((c) => c.key === "out/0"), id: 1001, key: "out/1", name: "Output 2", index: 1 }];
   state.adiModel = { sections: [{ address: 3, name: "Line Out" }],
     params: { 3: [{ address: 3, index: 12, name: "Volume", min: -114.5, max: 6, step: 0.5, scale: 10 }] } };
-  state.controls = [{ address: "/controlroom/mainout", value: 0 }];
+  state.controls = [{ address: "/controlroom/mainout", value: 0 }, { address: "/output/0/stereo", value: 1 }];
   updateMonitor();
   const [dac, desk] = monitor.cards;
   if (monitor.layout !== "grouped" || monitor.cards.length !== 2 ||

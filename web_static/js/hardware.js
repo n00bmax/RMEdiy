@@ -118,17 +118,14 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
  * renderRig had both to hand as locals, which was fine while it was the
  * only thing that read a socket's state. The frame loop now re-reads
  * every marker, and a marker knows only its slug, so the lookup has to
- * exist outside that one function. The registry's id for a MADI device
- * is madi-<model>-<device> in decimal, which is exactly what the scan
- * record carries. */
+ * exist outside that one function. */
 function rigDeviceFor(slug) {
   return (state.devices || []).find((d) => rigPhoto(d)?.slug === slug) || null;
 }
 function rigScanFor(slug) {
   const device = rigDeviceFor(slug);
   if (!device) return null;
-  return (state.madi?.devices || [])
-    .find((m) => `madi-${m.model_id}-${m.device_id}` === device.id) || null;
+  return madiUnitByID(device.id);
 }
 function rigPhoto(device) {
   const name = `${device.model || ""} ${device.name || ""}`.toLowerCase();
@@ -765,9 +762,7 @@ function renderRig() {
   // Two panels in one card need the width that is otherwise empty either
   // side; the CSS reads this rather than every card deciding for itself.
   host.dataset.faces = state.rigFace === "both" ? "2" : "1";
-  // The registry's id for a MADI device is madi-<model>-<device>, decimal,
-  // which is exactly what the scan record carries.
-  const scanFor = (d) => scans.find((m) => `madi-${m.model_id}-${m.device_id}` === d.id) || null;
+  const scanFor = (d) => madiUnitByID(d.id);
 
   host.replaceChildren();
   if (!devices.length) {

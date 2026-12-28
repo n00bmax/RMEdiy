@@ -2690,9 +2690,9 @@ back and the page looked like it had ignored the click.
 **A group is a switch, and pressing it does not touch its members.**
 Recorded with TotalMix's own buttons: pressing M1 on the desk sends
 `/mutegroup/1 1`, releasing it sends 0, and no member's mute address
-moves. Fader groups send theirs the same way; solo groups are assumed to,
-and RME's table puts their membership bits at 6-9 where this code reads
-7-10, so check both the first time a solo group is used. So a rail slot is a
+moves. Fader groups send theirs the same way.
+Solo groups are assumed to; their membership bits are 6-9 by RME's table and were
+read as 7-10 here before. Nobody has used a solo group on the live desk yet. So a rail slot is a
 plain toggle on that address, and a strip is muted when its own mute is
 on *or* a mute group it belongs to is on. `setStripSwitch` is the one
 function that draws M and S, from both; held by a group, the button is
@@ -3158,6 +3158,44 @@ frames per device first.
 The sheet behind `?` is drawn from the same table the keys are read from. A strip
 gone to by search or by `.` and `,` has its focus on the level button, not on the
 fader, so an arrow key pressed next does not move a level.
+
+**What the manuals say about single units**, checked in `tools/rig-check.mjs` and
+`madi_panel_test.go`. Most of it is one line in a chapter about something else, so
+read all of a manual before drawing its unit:
+
+- ADI-8 QS: digital patch mode uses every digital input at once, and each lamp
+  without a signal flashes (9.16). The dump does not say that only the chosen
+  input's lamps light, so all are drawn.
+- ADI-6432: AES has 32 channels at 48 kHz, 16 at double speed and 8 at quad (9.2).
+  MIDI passes between the DIN sockets and MADI whatever the remote source is (12.1),
+  so a DIN socket is never called unused.
+- Micstasy and DMC-842: a locked input flashes on the internal clock until it is in
+  sync. They do not report REMOTE either, so `remoteOnOptn` covers them too.
+- ADI-642: with Auto Channel on, the matrix in the dump is not in use.
+- ADI-2 Pro and 2/4: phones 1/2 are off until Dual Phones is on, plugged in or not.
+  "Mute Line vs." silences the rear outputs while phones are in, balanced phones do
+  so on a Pro only, and a Toggle Phones/Line hands it to the knob, whose position is
+  not reported. TRS stays at +19 dBu when the Ref Level is +24.
+- ADI-2 DAC: one converter, so Line, Phones and IEM take turns. The XLRs are 6 dB
+  above the Ref Level, and IEM is fixed at -3 dBu.
+- All ADI-2: digital outputs stop at 192 kHz, Bass/Treble and Loudness go off above
+  it, DSD turns every effect off, and a bitstream on SPDIF is muted.
+- UFX+: MIDI Port 3 is optical MADI and Port 4 coaxial (21.4). Some reverb controls
+  act only on some types (25.6). A channel hidden from OSC in Channel Layout is not
+  sent at all.
+
+**Two converters can agree in model and device id**, one on each MADI line. The
+second gets its MIDI port in its key (`nameMADIUnits`); everything that names a unit
+uses `unitKey` in Go and `madiKeyOf` in the page. The Hardware page finds a unit by
+its picture, so of two units of one model it still marks the first one's sockets on
+both.
+
+**A large volume rise is confirmed for one control, one mix and one level**, and is
+measured from the bottom of that control's own range: -114.5 dB on an ADI-2, not the
+-65 of a TotalMix fader.
+
+**`faderlin` is turned into dB where it arrives** (`inDB`), with RME's own curve, and
+stored at the dB address. So the page, scenes and the volume limit see one form.
 
 **One key and one lit key** are declared in `controls.css`. A button sets its size
 and, where the colour means something, `--lit`. It does not get a look of its own.

@@ -3,8 +3,10 @@
  * down is never held back. */
 const LARGE_RISE_DB = 12;
 let riseAsked = null;
-function riseAllowed(key, from, to, now = performance.now()) {
-  const rise = to - Math.max(from ?? MIN_DB, MIN_DB);
+/* `key` names the one control being changed, with the mix it goes into. `min` is
+ * the bottom of its own range: an ADI-2 goes far below a TotalMix fader. */
+function riseAllowed(key, from, to, min = MIN_DB, now = performance.now()) {
+  const rise = to - Math.max(from ?? min, min);
   const asked = riseAsked;
   riseAsked = null;
   if (rise <= LARGE_RISE_DB) return true;

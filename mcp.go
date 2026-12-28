@@ -803,7 +803,7 @@ func presentGroups(has func(string) bool) []string {
 }
 
 func (s *TotalMixService) groupOutputs(kind string, n int) []string {
-	base := map[string]int{"mute": 1, "solo": 7, "fader": 12}[kind]
+	base := map[string]int{"mute": 1, "solo": 6, "fader": 12}[kind]
 	names := []string{}
 	for _, ch := range s.mcpChannels() {
 		if ch.Type != "output" {

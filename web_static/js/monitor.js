@@ -4,7 +4,7 @@
 const overviewMonitor = (() => {
   // RMEdiy gets no levels from an ADI-2. Which channel feeds each of its
   // outputs is wiring that nothing reports, so it is asked and never guessed.
-  const monitor = { layout: "grouped", selected: null, feeds: {}, into: {}, pairs: {}, cards: [] };
+  const monitor = { layout: "grouped", selected: null, feeds: {}, feedOn: {}, into: {}, pairs: {}, cards: [] };
   try {
     if (localStorage.getItem("rmediy.monitorLayout") === "split") monitor.layout = "split";
     const saved = JSON.parse(localStorage.getItem("rmediy.monitors"));
@@ -14,6 +14,7 @@ const overviewMonitor = (() => {
       const index = /^(?!tm:|ch:).*:(\d+)$/.exec(feed)?.[1];
       if (index) monitor.feeds[id] = "ch:out/" + index;
     }
+    monitor.feedOn = JSON.parse(localStorage.getItem("rmediy.feedOn")) || {};
     monitor.into = JSON.parse(localStorage.getItem("rmediy.monitorInto")) || {};
   } catch { /* per-tab preferences */ }
 
@@ -62,6 +63,10 @@ const overviewMonitor = (() => {
   const chosen = () => monitor.selected || standard(known);
   let drawPicker = null;
 
+  // The interface a source was chosen on. The same channel number on another
+  // one is another signal.
+  const feedDevice = () => state.devices?.find((d) => d.kind === "totalmix" && d.primary)?.name || "";
+
   function updateMonitor() {
     updateContext();
     const targets = [];
@@ -87,7 +92,7 @@ const overviewMonitor = (() => {
       const label = device.name + " · " + (output?.name || "Main");
       const prefix = "monitor/" + encodeURIComponent(device.id);
       const keys = !online || !output ? [] : primary
-        ? [output.key, "out/" + (output.index + 1)]
+        ? mainOutKeys()
         : [prefix + "/left/" + output.index, prefix + "/right/" + output.index];
       const target = { id: "tm:" + device.id, group: "Main out", main: true, name: label, online, device, output, keys,
         dim: primary ? ctlValue("/controlroom/dim") : pair?.dim };
@@ -126,7 +131,13 @@ const overviewMonitor = (() => {
       const t = visible[i];
       card.target = t;
       const id = t.device ? t.id : monitor.feeds[t.id] || "";
-      const feed = t.device ? t : feeds.find((f) => f.id === id);
+      const on = feedDevice();
+      if (id && !t.device && on && !monitor.feedOn[t.id]) {
+        monitor.feedOn[t.id] = on; // chosen before this was kept
+        keep("rmediy.feedOn", monitor.feedOn);
+      }
+      const moved = !t.device && id.startsWith("ch:") && on && monitor.feedOn[t.id] !== on;
+      const feed = t.device ? t : moved ? null : feeds.find((f) => f.id === id);
       const options = (t.device ? [t] : feeds).map((f) => [f.id, t.device ? f.name : "Fed by " + f.name]);
       if (!t.device) options.unshift(["", "Choose what feeds it"]);
       if (t.device && monitor.layout === "grouped") {
@@ -135,7 +146,10 @@ const overviewMonitor = (() => {
         options[0][1] = index == null ? "Main unavailable"
           : t.keys.length > 1 ? `${kind}${kind === "Playback" ? "" : "s"} ${index + 1}/${index + 2}` : `${kind} ${index + 1}`;
       }
-      if (!feed && id) options.unshift([id, "Source not connected"]);
+      if (!feed && id) {
+        options.splice(0, options.length, [id, moved ? "Source was on " + monitor.feedOn[t.id] : "Source not connected"],
+          ...options.filter(([o]) => o !== id));
+      }
       card.unfed = !t.device && !id;
       monitorOptions(card.select, options, id);
       card.cells = (feed?.keys || []).map((key, j) => ({
@@ -179,7 +193,9 @@ const overviewMonitor = (() => {
     card.select.setAttribute("aria-label", target.name + " meter source");
     card.select.addEventListener("change", () => {
       monitor.feeds[target.id] = card.select.value;
+      monitor.feedOn[target.id] = feedDevice();
       keep("rmediy.feeds", monitor.feeds);
+      keep("rmediy.feedOn", monitor.feedOn);
       updateMonitor();
     });
     for (const field of ["mute", "dim"]) {
@@ -192,7 +208,7 @@ const overviewMonitor = (() => {
       const level = monitorValue(card.target, "volume");
       if (level == null) return;
       typeLevel(card.readout, { value: level, min: Number(card.input.min), max: Number(card.input.max),
-        label: target.name + " volume", key: target.id, apply: (db) => writeMonitor(card, "volume", db) });
+        label: target.name + " volume", key: monitorKey(card.target, "volume"), off: Boolean(card.target.device), apply: (db) => writeMonitor(card, "volume", db) });
     });
     for (const button of card.steps) {
       button.addEventListener("click", () => {
@@ -204,7 +220,7 @@ const overviewMonitor = (() => {
     for (const button of card.presets) {
       button.addEventListener("click", () => {
         const level = Number(button.dataset.level);
-        if (!riseAllowed(card.target.id, monitorValue(card.target, "volume"), level)) return;
+        if (!riseAllowed(monitorKey(card.target, "volume"), monitorValue(card.target, "volume"), level, Number(card.input.min))) return;
         writeMonitor(card, "volume", level);
         presets.open = false;
       });

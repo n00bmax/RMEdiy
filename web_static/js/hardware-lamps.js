@@ -32,6 +32,12 @@ function adi8qsDigitalInLeds(s, led) {
   for (let i = 0; i < 4; i++) led.sync(`in-aes-${i + 1}`, s.aes_lock?.[i], s.aes_sync?.[i], `AES ${i + 1}`);
   for (const n of [1, 2]) led.sync(`in-adat-${n}`, s[`adat${n}_lock`], s[`adat${n}_sync`], `ADAT ${n}`);
   led.sync("in-optn", s.option_lock, s.option_sync, "Option card");
+  // Digital patch mode uses all of them at once: a lamp is steady with a valid
+  // signal and flashes without one (manual, 9.16).
+  if (!s.patch?.length) return;
+  for (const id of Object.keys(led.on).filter((k) => k.startsWith("in-"))) {
+    if (!led.on[id].lit) led(id, true, `${led.on[id].why}, wanted by the digital patch`, true);
+  }
 }
 /* The unit's two meters: INPUT STATE on the left, OUTPUT STATE on the right.
  * Eight columns of seven lamps, and the scale printed beside them is the
@@ -80,16 +86,15 @@ function adi8qsMeterLeds(madi, s = {}, now = performance.now()) {
   // Keyed on the unit that is actually there, not on the ids this rig
   // happens to use: a second ADI-8 QS answers on a different device id and
   // would otherwise draw the first one's levels.
-  const model = madi?.model_id ?? 0x41;
-  const device = madi?.device_id ?? 0;
+  const unit = madiKeyOf(madi);
   const out = {};
   for (const [side, name] of [["ad", "In"], ["da", "Out"]]) {
     for (let ch = 0; ch < 8; ch++) {
-      const values = meterValues(`madi/${model}/${device}/${side}/${ch}`);
+      const values = meterValues(`madi/${unit}/${side}/${ch}`);
       const step = values.length ? adi8qsStep(Math.max(...values)) : 0;
-      const held = adi8qsHold(`${model}/${device}/${side}/${ch}`, step, s.peak_hold, now);
+      const held = adi8qsHold(`${unit}/${side}/${ch}`, step, s.peak_hold, now);
       const gr = side === "ad" && s.gr_auto
-        ? adi8qsGRLamps(state.meters[`madi/${model}/${device}/gr/${ch}`]) : 0;
+        ? adi8qsGRLamps(state.meters[`madi/${unit}/gr/${ch}`]) : 0;
       ADI8QS_STEPS.forEach((label, i) => {
         out[`meter-${side}-${ch + 1}-${i + 1}`] = {
           lit: gr ? i + 1 > 7 - gr : step > i || held === i + 1,
@@ -185,7 +190,7 @@ function interfaceLamp(slug, id, label) {
 function converterLamp(scan, id, label) {
   const sig = /^sig-(\d+)$/.exec(id);
   if (sig) {
-    const lv = meterValues(`madi/${scan?.model_id}/${scan?.device_id}/ad/${Number(sig[1]) - 1}`);
+    const lv = meterValues(`madi/${madiKeyOf(scan)}/ad/${Number(sig[1]) - 1}`);
     const db = lv.length ? Math.max(...lv) : null;
     const over = db !== null && db >= 0; // one lamp in two colours, manual 8.1
     return { lit: db !== null && db > -60, ...(over && { tone: "red" }), why: `${label}: ${db === null ? "not reported" : formatDB(db)}` };
@@ -207,6 +212,7 @@ function lampSet() {
     led(id, lock, name, lock && !sync);
     on[id].why = `${name}: ${lock ? (sync ? "locked and synced" : "locked, NOT synced") : "no lock"}`;
   };
+  led.on = on;
   return { on, led };
 }
 const RIG_LEDS = {
@@ -312,14 +318,14 @@ const RIG_LEDS = {
      *
      * Peak hold is in the dump - Off, Auto reset, Manual or Reset - so the
      * PH block is read rather than left to the photograph, and GR AUTO is
-     * Setup 4's display mode. REMOTE is not in the dump. adi8qsRemote says
+     * Setup 4's display mode. REMOTE is not in the dump. remoteOnOptn says
      * what can be known of it. */
     const ph = s.peak_hold || "";
     // Two modes, one lamp each (manual, 8.4): ON holds for good, AR for 3 seconds.
     led("hold-on", ph === "Manual", `peak hold: ${ph || "not reported"}`);
     led("hold-ar", ph === "Auto reset", "peak hold: auto reset");
     led("gr-auto", s.gr_auto === true, `gain-reduction meter, auto: ${s.gr_auto ? "on" : "off"}`);
-    const optn = adi8qsRemote();
+    const optn = remoteOnOptn("adi8qs");
     led("remote-optn", optn, optn ? "remote: OPTN. Not reported, but the unit answers requests that reach it over MADI"
       : "remote: OPTN: not reported");
     led("remote-midi", false, optn ? "remote: MIDI" : "remote: MIDI: not reported");
@@ -335,12 +341,13 @@ const RIG_LEDS = {
     return on;
   },
 };
-/* Whether the ADI-8 QS has REMOTE on OPTN. It does not report that key, but it
- * takes requests only from the source chosen there (manual, 10.2), and over MADI
- * only with OPTN alone. So a unit that keeps answering over MADI is on OPTN. */
-function adi8qsRemote() {
-  return Boolean(rigDeviceFor("adi8qs")?.online)
-    && rigTransport(rigScanFor("adi8qs"), state.madi?.devices).over === "MADI";
+/* Whether a unit has REMOTE on OPTN. The ADI-8 QS, Micstasy and DMC-842 do not
+ * report that key, but they take requests only from the source chosen there
+ * (ADI-8 QS manual, 10.2), and over MADI only with OPTN alone. So a unit that
+ * keeps answering over MADI is on OPTN. */
+function remoteOnOptn(slug) {
+  return Boolean(rigDeviceFor(slug)?.online)
+    && rigTransport(rigScanFor(slug), state.madi?.devices).over === "MADI";
 }
 /* Every lamp on a unit's map, with what it is doing. */
 function rigLedsFor(slug, madi) {
@@ -351,6 +358,9 @@ function rigLedsFor(slug, madi) {
   return (RIG_PANELS[slug]?.lamps || []).map((lamp) => {
     const { id, label } = lamp;
     if (own) return { ...lamp, ...(own[id] || { lit: false, why: `${label}: not reported` }) };
+    if (id === "remote-optn" && remoteOnOptn(slug)) {
+      return { ...lamp, lit: true, why: "OPTN, because the unit answers over MADI; the key itself is not reported" };
+    }
     return { ...lamp, ...(RIG_INTERFACES[slug] ? interfaceLamp(slug, id, label) : converterLamp(madi, id, label)) };
   });
 }

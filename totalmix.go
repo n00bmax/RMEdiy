@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"reflect"
 	"sort"
@@ -674,7 +675,9 @@ func (s *TotalMixService) monitorPair() monitorPair {
 	if v, ok := s.meters[ch.Key]; ok {
 		p.Left = &v
 	}
-	if v, ok := s.meters[fmt.Sprintf("out/%d", ch.Index+1)]; ok {
+	// A mono output has no right half: the next one is another speaker.
+	stereo, known := mirroredNumber(s.controls[fmt.Sprintf("/output/%d/stereo", ch.Index)])
+	if v, ok := s.meters[fmt.Sprintf("out/%d", ch.Index+1)]; ok && (!known || stereo > 0.5) {
 		p.Right = &v
 	}
 	return p
@@ -1146,6 +1149,7 @@ func (s *TotalMixService) reflectWrite(address string, args []interface{}) {
 	if s.cfg.Mode != TotalMixModeGlobal {
 		return
 	}
+	address, args = inDB(address, args)
 	s.mu.RLock()
 	_, known := s.controls[address]
 	s.mu.RUnlock()
@@ -1232,6 +1236,7 @@ func readUDP(conn *net.UDPConn, handle func([]byte)) {
 // "unmatched" is either noise or an address this build does not know yet.
 func (s *TotalMixService) recordOSC(address string, args []interface{}) {
 	s.messages.Add(1)
+	address, args = inDB(address, args)
 	matched := s.applyOSC(address, args)
 	s.rememberControl(address, args, matched)
 	// Meters would fill the ring in a second and push everything useful out,
@@ -2057,6 +2062,48 @@ func clampUnit(value float32) float32 {
 
 // totalMixDBToOSC maps dB onto the classic layout's 0..1 control range, where
 // unity sits at 0.75 of travel.
+// inDB turns a linear fader position into the level it stands for, at the
+// address that carries dB. TotalMix sends these instead when "Send faders in
+// linear scale" is ticked, and everything here works in dB.
+func inDB(address string, args []interface{}) (string, []interface{}) {
+	base, linear := strings.CutSuffix(address, "/faderlin")
+	if !linear || len(args) == 0 {
+		return address, args
+	}
+	pos, ok := firstOSCFloat(args)
+	switch {
+	case !ok:
+		return address, args
+	case strings.HasPrefix(base, "/output/"):
+		return base + "/volume", []interface{}{faderLinToDB(pos)}
+	case strings.HasPrefix(base, "/mix/"):
+		return base + "/fader", []interface{}{faderLinToDB(pos)}
+	}
+	return address, args
+}
+
+// faderLinToDB and dbToFaderLin are the curve RME gives for faderlin, on the
+// "Fader curve" sheet of the Global OSC table.
+func faderLinToDB(pos float32) float32 {
+	p := float64(pos) * 1023
+	db := p*0.0320855615 - 26.8235294118
+	if p < 649 {
+		db = -p*p/11033 + p*0.1497326203 - 65
+	}
+	if db < -64.9 {
+		return totalMixOffDB
+	}
+	return float32(db)
+}
+
+func dbToFaderLin(db float32) float32 {
+	p := (float64(db) + 26.8235294118) / 0.0320855615
+	if db < -6 {
+		p = 826 - math.Sqrt(max(0, -34869-11033*float64(db)))
+	}
+	return float32(min(1, max(0, p/1023)))
+}
+
 func totalMixDBToOSC(db float32) float32 {
 	switch {
 	case db <= totalMixMinDB:
