@@ -935,3 +935,14 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 }
 .matrix td button:hover { border-color: var(--text-dim); }
 .matrix tbody tr:hover th { color: var(--text); }
+
+/* What a scene would change. */
+.scene-changes { max-height: 52vh; overflow: auto; margin: 10px 0 12px; border: 1px solid var(--line); border-radius: 4px; }
+.scene-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.scene-table :is(th, td) { padding: 4px 10px; text-align: left; font-weight: 400; }
+.scene-table thead th { position: sticky; top: 0; background: var(--panel-2); color: var(--text-dim); font-size: 12px; }
+.scene-table tbody th { font-weight: 500; }
+.scene-table .first > * { border-top: 1px solid var(--line); }
+.scene-table td:nth-child(3) { color: var(--text-dim); }
+.scene-table td:nth-child(4) { color: var(--neon); }
+.scene-table td::first-letter { text-transform: uppercase; }

@@ -80,6 +80,13 @@ func TestRecallWritesTheDifferenceAndCanBeUndone(t *testing.T) {
 	set("/output/0/roomeq/band1gain", 0)
 	set("/input/8/48v", 0)
 
+	listed := call(APISceneChanges, saved["id"].(string), "")["changes"].([]interface{})
+	if len(listed) != 2 || get("/output/0/volume") != -5 {
+		t.Errorf("the comparison lists %v, want the 2 that differ and no write", listed)
+	}
+	if last := listed[1].(map[string]interface{}); last["address"] != "/output/0/volume" || last["now"] != float64(-5) || last["scene"] != float64(-20) {
+		t.Errorf("the level is listed as %v", last)
+	}
 	if n := call(APISceneRecall, saved["id"].(string), "")["applied"]; n != float64(2) {
 		t.Errorf("recall wrote %v values, want the 2 that differ", n)
 	}

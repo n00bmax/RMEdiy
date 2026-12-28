@@ -26,7 +26,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
-  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "addDashFromTemplate",
+  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "sceneSetting", "sceneValue", "addDashFromTemplate",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
@@ -489,6 +489,13 @@ if (fire("opt-reset", "click")) {
     fail(`dash: the saved layout should survive a reload, got ${JSON.stringify(dashLayout())}`);
   }
   // The single-board form this replaced has to keep loading.
+  for (const [address, v, setting, value] of [
+    ["/output/90/roomeq/band4gain", -3.5, "Room EQ band 4 gain", "-3.5"], ["/output/90/volume", -12, "level", "-12.0 dB"],
+    ["/output/90/mute", 1, "mute", "on"], ["/mix/pb/90/91/balpan", -0.4, "pan", "L40"]]) {
+    const got = [app.sceneSetting(address).setting, app.sceneValue(address, v)].join();
+    if (got !== [setting, value].join()) fail(`scene: ${address} reads ${got}`);
+  }
+  if (app.sceneSetting("/mix/pb/90/91/fader").channel !== "pb 90 to output 91") fail("scene: a send must name both ends");
   const places = [["Page", "Mixer"], ["Output", "Subwoofer Main"], ["Output", "Main"], ["Input", "MA 1/2"]].map(([kind, name]) => ({ kind, name }));
   const found = (text) => app.findMatches(places, text).map((i) => i.name).join();
   if (found("ma") !== "Main,MA 1/2,Subwoofer Main") fail(`search: "ma" gave ${found("ma")}`);

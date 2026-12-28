@@ -332,6 +332,40 @@ func (device *TotalMixService) recallScene(id string) (int, int, error) {
 	return len(writes), http.StatusOK, nil
 }
 
+// SceneChange is one setting a recall would write.
+type SceneChange struct {
+	Address string  `json:"address"`
+	Now     float32 `json:"now"`
+	Scene   float32 `json:"scene"`
+}
+
+// APISceneChanges lists what recalling a scene would change. It writes nothing.
+func APISceneChanges(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
+	device := sceneDevice(w, r)
+	if device == nil {
+		return
+	}
+	scene, ok, err := findScene(device.cfg.ID, p.ByName("id"))
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !ok {
+		writeAPIError(w, http.StatusNotFound, "no such scene")
+		return
+	}
+	now := device.captureScene(scene.Parts)
+	changes := []SceneChange{}
+	for _, one := range device.sceneWrites(scene) {
+		changes = append(changes, SceneChange{one.Address, now[one.Address], one.Value})
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"name": scene.Name, "changes": changes,
+		// After a snapshot the mirror no longer says what the desk is set to.
+		"uncertain": device.snapshotLoaded.Load(),
+	})
+}
+
 // APISceneDelete forgets a scene. It changes nothing on the desk.
 func APISceneDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 	if !requireAPIKey(w, r) {

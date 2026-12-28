@@ -553,6 +553,15 @@
         <div id="dash-grid" class="dash-grid"></div>
       </section>
 
+      <dialog id="scene-sheet" class="sheet">
+        <form method="dialog">
+          <header><h2 id="scene-title"></h2><button class="chip" value="">Close</button></header>
+          <p class="hint" id="scene-note"></p>
+          <div id="scene-changes" class="scene-changes"></div>
+          <button class="primary" value="recall">Recall</button>
+        </form>
+      </dialog>
+
       <dialog id="finder" class="sheet finder" aria-label="Search">
         <input id="finder-text" type="search" placeholder="Page, channel, dashboard or device" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="Go to">
         <ul id="finder-list" role="listbox"></ul>
@@ -1191,6 +1200,7 @@
   <script src="/js/mixer-layout.js" defer></script>
   <script src="/js/mixer-meters.js" defer></script>
   <script src="/js/mixer-rail.js" defer></script>
+  <script src="/js/scene-compare.js" defer></script>
   <script src="/js/submix.js" defer></script>
   <script src="/js/channel-marks.js" defer></script>
   <script src="/js/mixer-matrix.js" defer></script>

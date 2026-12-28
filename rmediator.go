@@ -1040,6 +1040,7 @@ func initRmediator() {
 	router.GET("/api/rew/room", readGate(APIREWRoom))
 	router.POST("/api/rew/measurements/:id/correct", APIREWCorrect)
 	router.GET("/api/scenes", readGate(APIScenes))
+	router.GET("/api/scenes/:id/changes", readGate(APISceneChanges))
 	router.POST("/api/scenes", APISceneSave)
 	router.POST("/api/scenes/:id/recall", APISceneRecall)
 	router.DELETE("/api/scenes/:id", APISceneDelete)

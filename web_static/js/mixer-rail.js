@@ -328,14 +328,9 @@ async function sceneAction(act, id) {
       });
       notify(`Saved ${saved.name}: ${saved.values} values`);
     } else if (act === "recall" && scene) {
-      // Asked fresh, because the desk has moved since the list was drawn.
-      const now = (await request("/api/scenes")).scenes.find((s) => s.id === id);
-      if (!now) { notify("That scene is gone", "error"); await loadScenes(); return; }
-      if (!now.changes) { notify(`The desk already matches ${now.name}`); return; }
-      if (!confirm(`Recall ${now.name}? This changes ${now.changes} values on the desk,`
-        + ` levels included.\n\nThe current state is kept as a scene, so you can go back.`)) return;
+      if (!await askSceneRecall(scene)) return;
       const done = await request(`/api/scenes/${encodeURIComponent(id)}/recall`, { method: "POST" });
-      notify(`Recalled ${now.name}: ${done.applied} values`);
+      notify(`Recalled ${scene.name}: ${done.applied} values`);
     } else if (act === "delete" && scene) {
       if (!confirm(`Delete the scene ${scene.name}?`)) return;
       await request(`/api/scenes/${encodeURIComponent(id)}`, { method: "DELETE" });
