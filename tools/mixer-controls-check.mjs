@@ -26,7 +26,7 @@ const { app, sandbox, document, byId, makeElement } = makeSandbox(
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
-    "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
+    "setRowNarrow", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
 /* Stable strip elements. The shared stub hands back a fresh element for
  * every selector it does not know, which is right for most of the page
@@ -500,6 +500,15 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (flat(app.submixUndoFor(copy)) !== undo) {
     fail(`undoing it would write [${flat(app.submixUndoFor(copy))}], want [${undo}]`);
   }
+}
+
+// --- the meters learn that a row's strips changed width
+{
+  app.setRowNarrow("input", true);
+  const told = [...app.stripNodes.values()].filter((n) => n.bus === "input");
+  if (!told.length || told.some((n) => !n.narrow)) fail("narrowing a row leaves its meters at the wide size");
+  app.setRowNarrow("input", false);
+  if (told.some((n) => n.narrow)) fail("widening a row leaves its meters at the narrow size");
 }
 
 // --- the matrix lists what is routed and shows each send's own level

@@ -276,11 +276,13 @@ function applyRowWidths() {
       setPressed(button, narrow);
     }
   });
+  dropLanes();
   for (const [key, nodes] of stripNodes) {
     const ch = state.channelsByKey.get(key);
     if (!ch) continue;
     const narrow = stripIsNarrow(ch);
     nodes.root.dataset.narrow = narrow ? "1" : "0";
+    nodes.narrow = narrow;
     if (nodes.width) {
       setText(nodes.width, narrow ? "+" : "\u2212");
       nodes.width.title = stripWidthLabel(ch, narrow);

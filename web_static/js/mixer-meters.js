@@ -26,6 +26,10 @@ function measureLanes() {
     const host = $(row.host);
     const strips = [...stripNodes.values()].filter((n) => n.bus === row.bus);
     if (!host || !host.clientWidth || !strips.length) return null;
+    /* The canvas is as wide as the strips were, and a row that got shorter would
+       stay scrolled past the last of them, with nothing in view to measure. */
+    let canvas = host.querySelector("canvas.lanes");
+    if (canvas) canvas.style.width = "0";
     const view = host.getBoundingClientRect();
     const columns = {};
     const cells = strips.map((nodes) => {
@@ -47,7 +51,6 @@ function measureLanes() {
     });
     const some = columns.wide || columns.narrow;
     if (!some) return null;
-    let canvas = host.querySelector("canvas.lanes");
     if (!canvas) {
       canvas = document.createElement("canvas");
       canvas.className = "lanes";
