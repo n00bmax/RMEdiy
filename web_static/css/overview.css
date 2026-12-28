@@ -29,7 +29,17 @@
 }
 .device-card:first-child { border-left: none; }
 .device-card:focus-visible { outline: 2px solid var(--neon); }
-.device-card .rig-frame { flex: 1 1 60%; min-width: 0; max-width: 300px; }
+.device-card .rig-frame { flex: 1 1 56%; min-width: 0; max-width: 560px; }
+.card-facts { display: none; }
+/* With room for them, the readings go under the name. */
+@media (min-width: 1900px) {
+  .card-text { flex: 1 1 230px; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; }
+  .card-facts { grid-column: 1 / -1; margin: 6px 0 0; display: block; font-size: 12px; }
+  .card-facts div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; padding: 1px 0; }
+  .card-facts dt { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-facts dt::first-letter { text-transform: uppercase; }
+  .card-facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 .device-card[data-state="bad"] .rig-frame { opacity: 0.4; filter: grayscale(1); }
 .device-card .name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .device-card .state { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 12px; color: var(--text-dim); }

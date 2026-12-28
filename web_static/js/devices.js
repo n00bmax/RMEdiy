@@ -55,7 +55,7 @@ function renderDeviceRail(server) {
   // Keep the LCD canvases mounted across status ticks and channel count changes.
   const signature = JSON.stringify([Object.keys(RIG_PANELS), devices.map((d) =>
     [d.id, d.name, d.model, d.online, d.status, d.transport])]);
-  if (rail.dataset.signature === signature) return;
+  if (rail.dataset.signature === signature) { updateCardFacts(devices); return; }
   rail.dataset.signature = signature;
   const focused = document.activeElement?.closest?.("#device-rail .device-card")?.dataset.device;
   headerScreens.length = 0;
@@ -70,6 +70,7 @@ function renderDeviceRail(server) {
     if (device.id === focused) card.focus();
   });
   headerLamps = $$(".rig-led[data-lamp]", rail);
+  updateCardFacts(devices);
   if (rail.dataset.wired === "1") return;
   rail.dataset.wired = "1";
   const open = (event) => {
@@ -315,8 +316,27 @@ function deviceCard(device) {
   const level = device.status === "dialect!" ? "warn" : device.online ? "good" : "bad";
   return `<article class="device-card" role="button" tabindex="0" data-state="${level}"
     data-device="${esc(device.id)}" title="${esc(device.transport)}">
-    <div><span class="name">${esc(device.name)}</span>
-    <span class="state">${esc(device.online ? device.status : "Offline")}</span></div></article>`;
+    <div class="card-text"><span class="name">${esc(device.name)}</span>
+    <span class="state">${esc(device.online ? device.status : "Offline")}</span>
+    <dl class="card-facts"></dl></div></article>`;
+}
+/* The few readings beside each picture in the header. Only what the device
+ * reported, so a card can hold fewer. */
+const CARD_FACTS = {
+  adi2: /^(clock|SPDIF in|AES in)/, totalmix: /^(DSP load|channels|mode)$/,
+  madi: /^(clock|MADI block|digital in|format|lock|MADI input)$/,
+};
+function updateCardFacts(devices) {
+  $$("#device-rail .device-card").forEach((card, i) => {
+    const device = devices[i];
+    const host = $(".card-facts", card);
+    if (!device || !host) return;
+    const madi = state.madi?.devices?.find((m) => `madi-${m.model_id}-${m.device_id}` === device.id);
+    const rows = device.online === false ? []
+      : rigFacts(device, madi).filter(([name, value]) => CARD_FACTS[device.kind]?.test(name) && value).slice(0, 3);
+    const html = rows.map(([name, value]) => `<div><dt title="${esc(name)}">${esc(name)}</dt><dd title="${esc(value)}">${esc(value)}</dd></div>`).join("");
+    if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
+  });
 }
 /* Every connected device in a few lines, on the overview. The rows are picked
  * from the ones the Hardware page shows, so the two cannot disagree. */
