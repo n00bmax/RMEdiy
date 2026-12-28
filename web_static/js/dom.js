@@ -123,3 +123,10 @@ function restoreFocus(at) {
   if (at.start === null) return;
   try { el.setSelectionRange(at.start, at.end); } catch { /* no caret */ }
 }
+/* Open a popover under a button, or at a point, and keep it inside the window. */
+function openMenuAt(menu, at) {
+  const box = at.getBoundingClientRect ? at.getBoundingClientRect() : { left: at.x, bottom: at.y - 4 };
+  menu.showPopover();
+  menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(box.bottom + 4, window.innerHeight - menu.offsetHeight - 8))}px`;
+}

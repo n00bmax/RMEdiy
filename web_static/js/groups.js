@@ -92,15 +92,12 @@ function stripDestMarkup(ch) {
   if (ch.type === "output") {
     return `<div class="strip-send" data-self="1">out</div>`;
   }
-  const dest = state.submix;
-  if (dest === null || dest === undefined) {
-    return `<div class="strip-send" data-none="1" title="No submix is selected`
-      + ` - the fader is writing the main destination">main</div>`;
-  }
-  const name = outputNameAt(dest) || `Out ${dest + 1}`;
-  return `<button class="strip-send" data-dest="${dest}"`
-    + ` title="${esc(`This fader is the send into ${name} - click to show it`)}">`
-    + `${esc(shortDest(name))}</button>`;
+  return `<button class="strip-send" aria-haspopup="menu">${esc(stripDestLabel())}</button>`;
+}
+/* The output this row's faders are writing into. */
+function stripDestLabel() {
+  const dest = stripDestination();
+  return dest === undefined ? "Route" : shortDest(outputNameAt(dest) || `Out ${dest + 1}`);
 }
 /* Trim a destination name to what fits the foot of a 88px strip. The
  * tail is what distinguishes "ADAT 5/6" from "ADAT 7/8", so a long

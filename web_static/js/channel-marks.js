@@ -34,27 +34,24 @@ function wireStripMenu(rows) {
   const menu = $("#strip-menu");
   let ch = null;
   const draw = () => { menu.innerHTML = stripMenuMarkup(ch); };
-  function open(strip, x, y) {
+  function open(strip, at) {
     ch = state.channelsByKey.get(strip.dataset.key);
     if (!ch) return;
     draw();
-    menu.showPopover();
-    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - menu.offsetHeight - 8))}px`;
+    openMenuAt(menu, at);
   }
   rows.addEventListener("click", (event) => {
     const button = event.target.closest(".strip-more");
     if (!button) return;
     // The rows also listen for a click on an output, to choose its submix.
     event.stopImmediatePropagation();
-    const box = button.getBoundingClientRect();
-    open(button.closest(".strip"), box.left, box.bottom + 4);
+    open(button.closest(".strip"), button);
   });
   rows.addEventListener("contextmenu", (event) => {
     const head = event.target.closest(".strip-head");
     if (!head) return;
     event.preventDefault();
-    open(head.closest(".strip"), event.clientX, event.clientY);
+    open(head.closest(".strip"), { x: event.clientX, y: event.clientY });
   });
   menu.addEventListener("click", (event) => {
     const button = event.target.closest("button");

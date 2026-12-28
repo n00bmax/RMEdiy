@@ -26,7 +26,7 @@ const { app, sandbox, document, byId, makeElement } = makeSandbox(
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
-    "setRowNarrow", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
+    "setRowNarrow", "routeMenuMarkup", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
 /* Stable strip elements. The shared stub hands back a fresh element for
  * every selector it does not know, which is right for most of the page
@@ -526,6 +526,20 @@ for (let db = -60; db <= 6; db += 0.5) {
   app.paintMatrixCell(cell, -300);
   if (cell.textContent !== "" || cell.dataset.on !== "0") fail("a closed send is shown as open");
   app.state.sends = kept;
+}
+
+// --- a strip's routing menu ticks the outputs it feeds and marks the one shown
+{
+  const kept = [app.state.sends, app.state.submix];
+  app.state.sends = [{ bus: "in", source: 0, destination: 0, level: -6 }, { bus: "in", source: 0, destination: 1, level: -300 }];
+  app.state.submix = 1;
+  const items = app.routeMenuMarkup(app.state.channelsByKey.get("in/0")).split("<li ").slice(1);
+  const at = (i) => items.find((h) => h.includes(`data-route="${i}"`)) || "";
+  if (!at(0).includes('data-open="1"') || !at(0).includes("-6.0")) fail("the routing menu does not tick an output the channel feeds");
+  if (at(0).includes("aria-current") || at(1) && (!at(1).includes("aria-current") || at(1).includes('data-open="1"'))) {
+    fail("the routing menu marks the wrong output as the one shown");
+  }
+  [app.state.sends, app.state.submix] = kept;
 }
 
 // --- favourites and own colours are this browser's, and change no other channel

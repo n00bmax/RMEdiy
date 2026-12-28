@@ -295,18 +295,27 @@ code, pre, kbd, textarea, #osc table, #osc input { font-family: var(--mono); }
    second colour UI to keep in step with the theme. */
 .strip-sw { flex: 1 1 0; min-width: 0; font-size: 9px; line-height: 1; padding: 0; --lit: var(--warn); }
 
-/* The foot names the submix this fader is writing. A plain div when
-   there is nothing to go to, a button when there is. */
+/* The output the fader is writing into. It opens the routing menu. */
 button.strip-send {
-  border: 1px solid var(--line); background: var(--panel-2);
-  color: var(--neon-2); cursor: pointer; border-radius: 2px;
-  font-size: 9px; padding: 0 2px; width: 100%;
+  appearance: none; border: 0; background: none; padding: 0; cursor: pointer; font: inherit;
+  font-size: 10px; line-height: 20px; color: var(--text-dim); max-width: 50px;
+  position: relative; padding-right: 9px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-button.strip-send:hover { border-color: var(--neon-2); }
-.strip-send[data-none="1"], .strip-send[data-self="1"] {
-  color: var(--text-faint); font-size: 9px;
-}
+button.strip-send::after { content: ""; position: absolute; right: 1px; top: 6px; width: 4px; height: 4px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+button.strip-send:hover { color: var(--neon); }
+.route-menu { width: 260px; max-height: min(620px, calc(100vh - 32px)); box-sizing: border-box; grid-template-rows: auto minmax(0, 1fr); }
+.route-list { list-style: none; margin: 0 -6px; padding: 0; overflow-y: auto; }
+.route-list li { display: flex; align-items: center; gap: 6px; border-radius: var(--radius); }
+.route-list li:hover { background: var(--key-hot); }
+.route-list button { appearance: none; border: 0; background: none; font: inherit; color: var(--text-dim); cursor: pointer; padding: 4px 6px; }
+.route-list [data-route] { flex: 1; min-width: 0; text-align: left; }
+.route-list i { display: inline-block; width: 18px; font-style: normal; color: var(--neon); }
+.route-list li[data-open="1"] [data-route] { color: var(--text); }
+.route-list [aria-current="true"] { font-weight: 700; color: var(--text); }
+.route-list .route-level, .route-list .typed-value { width: 58px; flex: none; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+.route-list .route-level:empty::before { content: "off"; color: var(--text-faint); }
+.route-list .route-level:hover { color: var(--neon); }
 
 /* CUE is a destination, not a per-channel switch, so it is lit in the
    submix colour rather than the solo yellow - clicking it sends that
@@ -779,9 +788,8 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   align-items: center; padding: 3px 6px 4px; height: var(--strip-foot-h); box-sizing: border-box;
   border-top: 1px solid var(--line);
 }
-/* Only a chosen submix is worth naming; otherwise the value has the width. */
-.strip-foot:has(.strip-send[data-none="1"], .strip-send[data-self="1"]) { grid-template-columns: 1fr; }
-.strip-foot .strip-send[data-none="1"], .strip-foot .strip-send[data-self="1"] { display: none; }
+.strip-foot:has(.strip-send[data-self="1"]) { grid-template-columns: 1fr; }
+.strip-foot .strip-send[data-self="1"] { display: none; }
 .mix-rows[data-short="1"] :is(.strip-scale span, .fader-ticks i)[data-minor="1"] { display: none; }
 .strip-readout {
   appearance: none; border: 0; background: none; padding: 0; cursor: text;

@@ -3035,6 +3035,11 @@ nothing reports, so the card asks, and names the source once it is chosen. The
 controls on that page are any channel (`monitor-targets.js`); an input or playback
 is a send, so its card also has the output it is heard on.
 
+**Which submix is on screen is separate from what a channel feeds.** The name at a
+strip's foot opens TotalMix's routing menu (`strip-routes.js`): ticks are the outputs
+the channel feeds, bold is the one shown. A width change must call `dropLanes`, or the
+meter canvas keeps its old width and holds a scrolled row past its last strip.
+
 **The mixer has two faces, strips and a routing matrix** (`mixer-matrix.js`). Both take
 the same filters and set a level through `typeLevel`. Favourites, own channel colours
 and strip order are display choices in this browser (`channel-marks.js`).

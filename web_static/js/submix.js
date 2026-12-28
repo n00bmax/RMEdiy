@@ -232,7 +232,6 @@ function applySubmixHighlight() {
 
   for (const [key, nodes] of stripNodes) {
     const isOutput = nodes.root.dataset.bus === "output";
-    if (nodes.send && !isOutput) nodes.send.dataset.none = active ? "" : "1";
     if (isOutput) {
       // An output is never "routed into the submix" - it *is* the submix, or
       // it is one of the others.
@@ -248,26 +247,12 @@ function applySubmixHighlight() {
     // A send at the floor is routed but closed; treat it as not feeding.
     const routed = sendIsOpen(send);
     nodes.root.dataset.routed = routed ? "1" : "0";
-    /* The foot names the destination this fader is writing, which is
-     * the fact that changes underneath you: the same strip at the same
-     * position is a different send depending on which output is
-     * selected, and nothing else on the strip said which. It had
-     * printed the send's level, which the readout above it already
-     * carries once a submix is chosen - and "--" otherwise, on every
-     * strip, which is no information at all. */
     if (nodes.send) {
-      const dest = state.submix;
-      if (dest === null || dest === undefined) {
-        nodes.send.textContent = "main";
-        nodes.send.title = "No submix is selected - the fader writes the"
-          + " main destination";
-      } else {
-        const name = outputNameAt(dest) || `Out ${dest + 1}`;
-        nodes.send.textContent = shortDest(name);
-        nodes.send.title = routed
-          ? `Sending ${send.level.toFixed(1)} dB into ${name}`
-          : `Not feeding ${name} - this send is closed`;
-      }
+      const name = stripDestLabel();
+      setText(nodes.send, name);
+      nodes.send.title = !active ? "Show what this channel feeds"
+        : routed ? `Sending ${send.level.toFixed(1)} dB into ${name}. Click for every output it feeds`
+          : `Not feeding ${name}. Click for every output it feeds`;
     }
   }
   updateStripValues();

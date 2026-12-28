@@ -90,6 +90,7 @@ function wireMixer() {
    * strip would not. */
   const strips = $("#mix-rows");
   wireStripMenu(strips);
+  wireRouteMenu(strips);
   wireMatrix();
   wireDragOnly(strips);
   /* One position is 0.03 dB, so the arrow keys step half a dB instead. */
