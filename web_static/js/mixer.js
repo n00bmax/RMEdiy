@@ -182,6 +182,7 @@ function buildStrips() {
   // A rename in progress owns the markup; rebuilding would delete the input
   // the user is typing into, which reads as the field refusing keystrokes.
   if (renamingKey !== null || movingStrip) return;
+  if (meterOpts.mixerMatrix) { drawMatrix(); return; }
   const channels = [];
   for (const row of MIX_ROWS) {
     const host = $(row.host);
@@ -579,6 +580,7 @@ function setPanAngle(knob, pan) {
 const panLabel = (pan) =>
   Math.abs(pan) < 0.02 ? "C" : `${pan < 0 ? "L" : "R"}${Math.round(Math.abs(pan) * 100)}`;
 function updateStripValues() {
+  if (meterOpts.mixerMatrix) { refreshMatrix(); return; }
   for (const [key, nodes] of stripNodes) {
     const ch = state.channelsByKey.get(key);
     if (!ch) continue;

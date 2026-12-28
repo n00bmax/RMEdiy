@@ -26,7 +26,7 @@ const { app, sandbox, document, byId, makeElement } = makeSandbox(
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
-    "stripColour", "setFavourite", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
+    "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
 /* Stable strip elements. The shared stub hands back a fresh element for
  * every selector it does not know, which is right for most of the page
@@ -500,6 +500,23 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (flat(app.submixUndoFor(copy)) !== undo) {
     fail(`undoing it would write [${flat(app.submixUndoFor(copy))}], want [${undo}]`);
   }
+}
+
+// --- the matrix lists what is routed and shows each send's own level
+{
+  const kept = app.state.sends;
+  app.state.sends = [{ bus: "in", source: 0, destination: 0, level: -6 }, { bus: "pb", source: 0, destination: 0, level: -300 }];
+  const { sources, outputs } = app.matrixChannels();
+  if (sources.map((c) => c.key).join() !== "in/0" || outputs.map((c) => c.key).join() !== "out/0") {
+    fail(`the matrix lists [${sources.map((c) => c.key)}] into [${outputs.map((c) => c.key)}], want in/0 into out/0`);
+  }
+  if (!app.matrixMarkup({ sources, outputs }).includes('data-send="in/0/0"')) fail("the matrix has no cell for in/0 into out/0");
+  const cell = makeElement();
+  app.paintMatrixCell(cell, -6);
+  if (cell.textContent !== "-6.0" || cell.dataset.on !== "1") fail("an open send is not shown in the matrix");
+  app.paintMatrixCell(cell, -300);
+  if (cell.textContent !== "" || cell.dataset.on !== "0") fail("a closed send is shown as open");
+  app.state.sends = kept;
 }
 
 // --- favourites and own colours are this browser's, and change no other channel

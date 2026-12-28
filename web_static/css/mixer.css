@@ -898,3 +898,35 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .scene-row i { font-style: normal; color: var(--text-faint); }
 .scene-row[data-undo="1"] .rail-slot { color: var(--warn); }
 .rail-body > .rail-grid + .rail-slot, .rail-body > .rail-grid + .rail-sw { margin-top: 3px; }
+
+/* ---- the routing matrix --------------------------------------------- */
+.mix-matrix { display: flex; flex-direction: column; box-sizing: border-box; max-height: calc(100vh - 78px); }
+.mix-matrix .field--check { font-weight: 400; font-size: 12px; }
+.mix-stage:has(> .mix-matrix:not([hidden])) .mix-rail { max-height: calc(100vh - 78px) !important; }
+#mix-face button { flex: 1; }
+/* These choose among the three rows, which are not on screen. */
+.mix-stage:has(> .mix-matrix:not([hidden])) :is(#bus-filter, .field:has(#mixer-feeds)) { display: none; }
+.matrix-body { overflow: auto; min-height: 0; }
+/* Not collapsed: a collapsed border does not travel with a sticky cell. */
+.matrix { border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.matrix th { font-weight: 500; color: var(--text-dim); background: var(--panel); text-align: left; white-space: nowrap; }
+.matrix th span { box-shadow: -3px 0 0 var(--strip-colour, transparent); padding-left: 6px; }
+.matrix thead th { position: sticky; top: 0; z-index: 2; height: 108px; vertical-align: bottom; padding: 0 0 6px; }
+.matrix thead th span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; max-height: 100px; overflow: hidden; padding: 0; box-shadow: none; }
+.matrix thead th { text-align: center; }
+.matrix tbody th { position: sticky; left: 0; z-index: 1; padding: 0 12px 0 4px; height: 25px; }
+.matrix thead th:first-child { left: 0; z-index: 3; }
+.matrix tr[data-bus="playback"] { --hue: var(--meter-peak); }
+.matrix tr[data-first="1"]:not(:first-child) > * { border-top: 1px solid var(--line-hot); }
+.matrix td { padding: 1px; }
+.matrix td button, .matrix .typed-value {
+  display: block; width: 44px; height: 23px; padding: 0; font: inherit; font-size: 11px; cursor: pointer;
+  color: var(--text); border: 1px solid var(--line); border-radius: 3px; background: var(--sunken);
+}
+.matrix .typed-value { border-color: var(--neon); cursor: text; }
+.matrix td button[data-on="1"] {
+  border-color: color-mix(in srgb, var(--hue) 55%, var(--line)); font-weight: 600;
+  background: color-mix(in srgb, var(--hue) calc(8% + var(--fill, 0) * 30%), var(--panel));
+}
+.matrix td button:hover { border-color: var(--text-dim); }
+.matrix tbody tr:hover th { color: var(--text); }

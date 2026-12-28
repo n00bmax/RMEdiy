@@ -3035,6 +3035,10 @@ nothing reports, so the card asks, and names the source once it is chosen. The
 controls on that page are any channel (`monitor-targets.js`); an input or playback
 is a send, so its card also has the output it is heard on.
 
+**The mixer has two faces, strips and a routing matrix** (`mixer-matrix.js`). Both take
+the same filters and set a level through `typeLevel`. Favourites, own channel colours
+and strip order are display choices in this browser (`channel-marks.js`).
+
 **One key and one lit key** are declared in `controls.css`. A button sets its size
 and, where the colour means something, `--lit`. It does not get a look of its own.
 

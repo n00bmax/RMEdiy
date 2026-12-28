@@ -260,6 +260,12 @@
             <div class="strips" id="strips-output"></div>
           </section>
         </div>
+        <section class="mix-row mix-matrix" id="mix-matrix" hidden>
+          <h3 class="mix-row-head">Routing matrix <span class="hint" id="matrix-count"></span>
+            <span class="row-info">Click a cell and type a level, or "off"</span>
+            <label class="field field--check"><input id="matrix-unused" type="checkbox"><span>Show unused channels</span></label></h3>
+          <div class="matrix-body" id="matrix-body"></div>
+        </section>
         <!-- The mixer's own controls live here, not in a bar across the
              top of the page. A full-width band spent about 60px of height
              on four small controls, and height is the one thing the strips
@@ -275,6 +281,10 @@
         <div id="strip-menu" class="strip-menu" popover aria-label="Channel options"></div>
         <aside class="mix-rail" id="mix-rail">
         <div class="toolbar toolbar--rail">
+          <div class="segmented" id="mix-face" role="group" aria-label="Mixer view">
+            <button data-face="strips">Strips</button>
+            <button data-face="matrix">Matrix</button>
+          </div>
           <div class="segmented" id="bus-filter" role="tablist" title="Which rows to show">
             <button class="is-active" data-bus="all">All</button>
             <button data-bus="input">In</button>
@@ -1133,6 +1143,7 @@
   <script src="/js/mixer-rail.js" defer></script>
   <script src="/js/submix.js" defer></script>
   <script src="/js/channel-marks.js" defer></script>
+  <script src="/js/mixer-matrix.js" defer></script>
   <script src="/js/mixer-wire.js" defer></script>
   <script src="/js/channel.js" defer></script>
   <script src="/js/level-guard.js" defer></script>
