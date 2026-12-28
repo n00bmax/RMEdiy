@@ -68,9 +68,6 @@ function fxRackMarkup() {
   }).join("");
   return cards ? railBlock("FX", cards, "fx") : "";
 }
-/* Kept as a name because buildStrips and the controls frame both ask
- * for it; the rail is what actually renders now. */
-
 /* The control rail: device, global switches, snapshots, groups and the
  * control room. All of it is addresses we already mirror and none of it
  * had a home. */
@@ -149,8 +146,7 @@ function applyGroupColours() {
  * would be a second colour UI to keep in step with the theme. */
 function railGroupColours() {
   const row = [1, 2, 3, 4].map((n) => {
-    const hex = (meterOpts.groupColours || [])[n - 1]
-      || cssVar(`--group-${n}`, "") || groupFallbackHex(n);
+    const hex = (meterOpts.groupColours || [])[n - 1] || groupFallbackHex(n);
     return `<label class="gcolour" title="Colour for group ${n}">`
       + `<input type="color" data-gcolour="${n}" value="${esc(hex)}">`
       + `<span>${n}</span></label>`;

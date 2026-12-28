@@ -24,19 +24,6 @@ function formatValue(meta, value) {
   const text = value.toFixed(decimals);
   return meta.unit ? `${text} ${meta.unit}` : text;
 }
-/* Writing a style is cheap; writing one that changes nothing still dirties
- * the element. On a desk where most channels sit at the floor, skipping the
- * unchanged ones removes the great majority of the per-frame writes - and
- * the rounding is what makes the comparison bite, since a ballistic produces
- * a slightly different float every frame forever. A thousandth of the track
- * is well under a pixel at any size a meter is drawn.
- */
-function setMask(node, fraction) {
-  const q = Math.round(Math.min(1, Math.max(0, fraction)) * 1000);
-  if (node._q === q) return;
-  node._q = q;
-  node.style.transform = `scaleY(${q / 1000})`;
-}
 /* A text change re-measures the box and relayouts, and that is not a cheap
  * write: profiled on the mixer with 196 strips, textContent was 100% of the
  * layout cost - 37% of wall time, 12ms a frame - and suppressing every text
@@ -72,23 +59,6 @@ let textFrame = true;
 function openTextWindow(now) {
   textFrame = now - textAt >= 100;
   if (textFrame) textAt = now;
-}
-function setPeak(node, percent) {
-  if (percent === null) {
-    if (node._p === null) return;
-    node._p = null;
-    node.style.opacity = "0";
-    return;
-  }
-  const q = Math.round(percent * 10);
-  if (node._p === q) return;
-  const wasHidden = node._p === null || node._p === undefined;
-  node._p = q;
-  // translateY of its own height, which .meter-peak sizes to the full track
-  // for exactly this reason. A `bottom` write dirties layout; a transform
-  // does not, and there are 392 of these on the mixer page.
-  node.style.transform = `translateY(${-q / 10}%)`;
-  if (wasHidden) node.style.opacity = "0.9";
 }
 function clearCanvas(canvas) {
   const ctx = canvas.getContext("2d");

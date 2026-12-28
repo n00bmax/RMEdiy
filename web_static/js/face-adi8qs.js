@@ -1,17 +1,3 @@
-/* A moving-coil VU face: the arc, the scale, and a needle. */
-/* Dorrough-style loudness meter.
- *
- * The thing a Dorrough 40-A does that a VU and a PPM cannot do separately is
- * show both at once on one scale: a solid bar for the average, and a single
- * floating segment running ahead of it for the peak. The gap between the two
- * is the crest factor, read at a glance - a wide gap is a peaky, dynamic
- * signal, a narrow one is something squashed.
- *
- * So the bar uses the VU integration and the floating segment uses the peak
- * ballistics with a hold, which is exactly the pairing the hardware makes.
- * The scale is the 40-A's: -40 to +14 around a 0 reference, with 0 VU at
- * -18 dBFS like the rest of this console. */
-
 /* The ADI-8 QS does not report a level. It reports which of eight bands a
  * channel is in, and drawing that on a continuous scale misrepresents it
  * twice over: the bar lands on an exact number the converter never sent,

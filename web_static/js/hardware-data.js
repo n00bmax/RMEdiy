@@ -121,9 +121,8 @@ const RIG_SOCKET_CHANNELS = {
    * outputs are the desk's MADI sends and the AES inputs are its MADI
    * returns.
    *
-   * One caveat is real and is stated on the socket rather than hidden:
-   * MADI 33-40 is also the ADI-8 QS's block, so on that one connector
-   * whichever converter is last in the ring owns the return half. */
+   * An ADI-8 QS on the same line replaces one block of eight. The socket
+   * that carries it says so. */
   adi6432: {
     "aes-1-4": [["out", 30, 8], ["in", 30, 8]],
     "aes-5-8": [["out", 38, 8], ["in", 38, 8]],
@@ -135,39 +134,30 @@ const RIG_SOCKET_CHANNELS = {
     "aes-29-32": [["out", 86, 8], ["in", 86, 8]],
   },
 };
-// The one connector whose return half the ADI-8 QS takes over.
-const RIG_6432_QS_OVERLAP = "aes-17-20";
-/* The ADI-8 QS's sockets, which resolve to two different things.
- *
- * It has no TotalMix channels of its own - it is on the far end of a
- * MADI cable, and TotalMix has never heard of it. So a socket here maps
- * to the converter's own A/D or D/A meter, which it reports over SysEx
- * in reply to 11h, *and* to the UFX+ MADI channel the same audio lands
- * on, which is where you would reach for it in the mixer.
- *
- * The block is channels 33-40, worked out from the panel ID (19.1: the
- * low nibble is the device ID, 9.5 numbers the panel from 1, 12.3 says
- * one block of eight is replaced; wire nibble 4 means panel ID 5 means
- * 33-40). The UFX+ numbers MADI from in/30, so channel 33 is in/62 -
- * and TotalMix names that channel "MA 33/34" itself, which is what
- * checked the arithmetic rather than being where it came from.
- *
- * Both halves are worth showing. The converter's meter says what its
- * A/D actually sees; the desk channel says where that signal is. A
- * socket that is silent on one and not the other is the useful case. */
-const ADI8QS_MADI_FIRST = 33;
-const UFX_MADI_IN_BASE = 30; // MADI channel 1 is in/30 and out/30
-/* The desk strips the QS's MADI block lands on, named the way TotalMix
- * names them. A stereo pair is addressed only at its even index, so the
- * block is four strips rather than eight channels. */
+/* The ADI-8 QS has no TotalMix channels: it sits at the far end of a MADI
+ * cable. A socket here has the converter's own A/D or D/A meter, which it sends
+ * in reply to 11h. The MADI block it fills follows from its panel ID, which the
+ * server works out (madi_first). */
+const adi8qsFirst = () => rigScanFor("adi8qs")?.madi_first || 0;
+const UFX_MADI_BASE = 30; // on a UFX+, MADI channel 1 is in/30 and out/30
+/* Whether a converter hangs off a UFX+. Other interfaces number MADI otherwise. */
+function onUFXPlus(slug) {
+  const carrier = rigCarrier(rigScanFor(slug)?.port_name, state.devices || []);
+  return Boolean(carrier) && rigPhoto(carrier)?.slug === "ufx";
+}
+/* Whether an AES connector of the ADI-6432 carries the ADI-8 QS's block. */
+const sharedWithQS = (firstPort) => adi8qsFirst() > 0 && (firstPort - 1) * 2 + 1 === adi8qsFirst();
+/* The desk strips that block lands on, by TotalMix's names. A stereo pair is
+ * addressed only at its even index, so it is up to four strips. */
 function adi8qsDeskStrips() {
-  const first = UFX_MADI_IN_BASE + ADI8QS_MADI_FIRST - 1;
+  if (!adi8qsFirst() || !onUFXPlus("adi8qs")) return "";
+  const first = UFX_MADI_BASE + adi8qsFirst() - 1;
   const names = [];
   for (let i = first; i < first + 8; i += 2) {
     const ch = state.channelsByKey?.get(`in/${i}`);
     if (ch) names.push(ch.name);
   }
-  return names.length ? names.join(", ") : `in/${first}\u2013${first + 7}`;
+  return names.join(", ");
 }
 function adi8qsSocket(portID) {
   let m = /^(in|out)-([1-8])$/.exec(portID);
@@ -213,7 +203,7 @@ function rigSocketChannels(slug, portID) {
     const count = (state.channels || []).filter((c) => c.bus === "out").length;
     if (count === RIG_DIGITAL[slug].total) spec = digital;
   }
-  if (!spec) return [];
+  if (!spec || (slug === "adi6432" && !onUFXPlus(slug))) return [];
   // One block, or several: an AES breakout carries a send block and a
   // return block on the same connector.
   const blocks = Array.isArray(spec[0]) ? spec : [spec];

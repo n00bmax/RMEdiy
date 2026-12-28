@@ -195,10 +195,21 @@ function refreshRigInfo() {
   const html = info ? rigInfoHTML(info) : "";
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
 }
+/* A converter looks at its word clock input only while that is its clock. */
+function wordClockState(s) {
+  if (!String(s.clock_source || "").startsWith("Word")) return { state: "unknown", why: "word clock is not the clock source" };
+  return s.word_lock ? { state: "live", why: "the clock source, locked" }
+    : { state: "idle", why: "the clock source, without a valid signal" };
+}
 function rigPortState(slug, port, device, madi) {
   const s6432 = madi?.state;
   const s8qs = madi?.state_8qs;
   const out = /-out$/.test(port.id);
+  // What a unit said before it stopped answering says nothing about now.
+  if (device?.online === false && device.kind !== "totalmix") {
+    return port.id === "usb" ? { state: "idle", why: "the unit does not answer" }
+      : { state: "unknown", why: "the unit does not answer" };
+  }
 
   /* A socket with TotalMix channels on it is never unknown.
    *
@@ -400,7 +411,8 @@ function rigPortState(slug, port, device, madi) {
 
   if (slug === "ufx") {
     if (port.id === "usb") {
-      return { state: "live", why: "TotalMix is reachable, so the host link is up" };
+      return rigHostUp(slug) ? { state: "live", why: "a host is connected" }
+        : { state: "idle", why: "no host connection" };
     }
     if (port.id === "madi-opt-out" || port.id === "madi-opt-in") {
       // A converter answering on this unit's MIDI port 3 is MIDI carried in
@@ -482,18 +494,7 @@ function rigPortState(slug, port, device, madi) {
     if (port.id === "word-in") {
       // The clock section says whether word clock is the reference; it
       // does not say whether a cable is in the socket when it is not.
-      return String(s8qs.clock_source || "").toLowerCase().includes("word")
-        ? { state: "live", why: "word clock is the clock source" }
-        : { state: "unknown", why: "word clock is not the clock source" };
-    }
-    if (/^madi-(opt|bnc)-in$/.test(port.id)) {
-      const optical = String(s8qs.digital_input || "").toLowerCase().includes("option");
-      if (!optical) return { state: "idle", why: "the option card is not the selected input" };
-      // Which of the card's two sockets carries it is not reported.
-      return {
-        state: "candidate",
-        why: "the option card is the selected input; the unit does not say which of its two sockets",
-      };
+      return wordClockState(s8qs);
     }
   }
 
@@ -505,6 +506,7 @@ function rigPortState(slug, port, device, madi) {
    * being printed, in an idle ring, on a photograph. Each of those got
    * a mark asserting something the dump says nothing about. A reading
    * that is about one socket has to be tested against that socket. */
+  if (slug === "adi6432" && s6432 && port.id === "word-in") return wordClockState(s6432);
   if (slug === "adi6432" && s6432 && /^madi-(opt|bnc)-(in|out)$/.test(port.id)) {
     if (out) {
       // The dump has nothing about the outputs. A downstream unit reporting
@@ -670,7 +672,6 @@ function rigDuration(secs) {
   const h = Math.floor(m / 60);
   return h < 48 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
-const KIND_NAMES = { adi2: "ADI-2", totalmix: "TotalMix", madi: "MADI" };
 /* One digital input of the ADI-2, as the unit reports it. */
 function adiInputKind(input) {
   return input.adat ? "ADAT" : input.dsd ? "DSD" : input.non_audio ? "bitstream" : "PCM";

@@ -55,7 +55,7 @@ function wireAPIDocs() {
     if (event.target.closest("[data-run]")) runRoute(row);
     if (event.target.closest("[data-copy]")) {
       navigator.clipboard.writeText(row.querySelector(".api-run code").textContent)
-        .then(() => toast("Copied"), () => toast("The browser did not allow copying", true));
+        .then(() => notify("Copied"), () => notify("The browser did not allow copying", "error"));
     }
   });
 }

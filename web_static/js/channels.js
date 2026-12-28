@@ -69,7 +69,7 @@ function shortName(ch) {
 /* TotalMix does tell us which channels are stereo - in the matrix, not in a
  * flag.
  *
- * There is no `/stereo` address and `groupflags` is 0 on every send, so the
+ * TotalMix sends `/stereo` for each channel. Until it has arrived the
  * first version of this guessed from channel names and got two of them
  * wrong. The real signal is how TotalMix *addresses* a channel: a stereo
  * pair is one strip, so it appears only at its even index, while two mono

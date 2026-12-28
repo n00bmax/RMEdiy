@@ -48,7 +48,7 @@
 .rig-node--host { background: var(--panel-2); }
 .rig-node.rig-node--host header { margin: 0; }
 .rig-node header {
-  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap;
   margin-bottom: 10px;
 }
 .rig-node h3 {
@@ -59,7 +59,7 @@
 .rig-shot {
   display: grid; place-items: center;
   background: var(--sunken); border: 1px solid var(--line);
-  border-radius: 4px; padding: 10px;
+  padding: 10px;
 }
 .rig-shot img { display: block; width: 100%; height: auto; }
 .rig-shot[data-empty="1"] {
@@ -111,9 +111,8 @@
 .rig-lamps { display: grid; grid-template-columns: 78px minmax(0, 620px) 24px; align-items: center; gap: 8px; }
 .rig-lamps-name,
 .rig-lamps-count {
-  font-size: var(--fs-tiny); font-family: var(--ui); color: var(--text-faint);
+  font-size: var(--fs-tiny); font-family: var(--ui); color: var(--text-dim); text-align: right;
 }
-.rig-lamps-count { text-align: right; color: var(--text-dim); }
 .rig-lamp-strip { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; }
 .rig-lamp-strip i {
   height: 9px; border-radius: 1px;
@@ -229,7 +228,7 @@
 .rig-port[data-shape="rect"] {
   aspect-ratio: auto;
   border: 0;
-  border-radius: 0;
+  border-radius: 3px;
   box-shadow: none;
   background: color-mix(in srgb, var(--neon) 34%, transparent);
   filter:
@@ -353,60 +352,13 @@
  * Below 1100px they go back underneath: a side column narrower than about
  * 230px cannot hold a fact tile, and a panel squeezed to make room for one
  * stops being legible. */
-.rig-pair[data-side="1"] { }
+/* The pair is exactly as wide as the card in it, or the card sits off centre
+   against the lines between the units. */
 .rig-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* The photograph keeps the width it needs and the readings are added
-     beside it, rather than the two sharing what one of them needed. A
-     first attempt used 1fr for the picture, which squeezed an 860px panel
-     to about 500 and made the sockets unreadable - the card is what grows,
-     not the thing you are trying to look at. */
-  /* Readings on the left, photograph on the right. The readings are the
-     thing you check, and the photograph is 860px of picture: with the
-     column on the right the eye crossed the whole panel to reach it. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  /* Equal height. This only works once the readings are short: stretching
-     a 600px column of boxes against a 130px photograph just moved the
-     empty space from one side to the other, which is what the first two
-     attempts did. With the short readings moved into the header as chips
-     the panel is a handful of rows, so stretching it to the photograph's
-     height squares the pair off instead of stranding one of them. */
-  align-items: stretch;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+  width: min(100%, 860px);
 }
-/* One column of tiles in the side, not the auto-fill grid the full width
-   wants - two 196px tiles will not fit 230px and the grid would overflow
-   rather than wrap. */
-/* Two columns of one-line readings where the width allows, which halves
-   the panel's height: 14 rows become 7. One column below about 400px. */
-/* One column. Two were needed only because the panel was repeating the
-   header's chips as rows; with each reading appearing once there are four
-   to seven of them, which is a short list, and a single column keeps the
-   values aligned down one edge where they can be compared. Two columns
-   also had the left column's value butting against the right column's
-   label - "ADI-2 PRO MIDI PORTS" read as one row saying nothing. */
-
-@media (max-width: 1100px) {
-  .rig-pair { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* The card is the photograph's width plus the side column and the gap.
-   860 + 12 + 320 for one face; the two-face card keeps the 1678 its own
-   rule sets for the pair of panels and adds the same column. */
-/* The pair is exactly as wide as the card in it.
- *
- * It was 1172px to leave room for a readings column beside the
- * photograph. That column is gone - every reading is a chip in the
- * header now - so the 860px card sat at the left of a 1172px box with
- * 312px of nothing to its right, which put it off centre against the
- * link lines between the cards, and let the full-width lamp panel
- * overhang the card it belongs to. A wrapper wider than its contents is
- * invisible until something stretches to fill it. */
-.rig-pair { width: min(100%, 860px); }
 #rig-chain[data-faces="2"] .rig-pair { width: min(100%, 1678px); }
-.rig-pair:has(.rig-shot[data-faces="2"]) { --rig-shot-w: 1678px; }
-#rig-chain[data-faces="2"] .rig-pair { --rig-shot-w: 1678px; }
 
 /* A block too wide for the side column spans the pair and sits below it. */
 .rig-panel--wide {
@@ -417,22 +369,8 @@
   padding: 10px 12px;
 }
 
-/* In the side panel a fact is one line, not a stacked tile.
- *
- * Stacked, each reading was two lines plus 14px of padding and its own
- * border, so seven of them made a card twice the height of the photograph
- * beside it - a column of boxes down one side of a mostly empty page. The
- * label and the value fit on one line at this width, and the border goes
- * with them: the panel is already a box, and a box per row inside a box is
- * the thing that made it read as a list of cards rather than a readout. */
-
 /* The liveness chip rides in the header, which had empty space to spare. */
 .rig-node header > .rig-pill { margin-left: auto; }
-
-/* Two columns only when there is a readings panel to put in the first. */
-.rig-pair[data-side="1"] {
-  grid-template-columns: minmax(210px, 300px) minmax(0, var(--rig-shot-w, 860px));
-}
 
 /* The chips run on from the title, filling the header line rather than
    starting a row of their own under it. The ADI-6432 has eight readings
@@ -444,7 +382,6 @@
   flex: 1 1 auto;
   align-items: center;
 }
-.rig-node header { align-items: center; row-gap: 6px; }
 .rig-node header h3 { flex: 0 0 auto; }
 .rig-node header .hint { flex: 0 0 auto; }
 
@@ -522,31 +459,8 @@
   padding: 12px 14px;
 }
 
-/* The pair grows for the panel; the photograph keeps its width.
- *
- * Without the width rule the pair stayed at the 860px it is when there
- * is only a photograph in it, and the two columns divided that - so
- * opening a socket shrank the panel it was opened from to about 500px
- * and still clipped the readings off the right edge. The card is what
- * grows, which is the same rule the two-face view follows. */
-.rig-pair[data-side="1"] {
-  grid-template-columns: minmax(0, var(--rig-shot-w, 860px)) minmax(280px, 340px);
-  width: min(100%, calc(var(--rig-shot-w, 860px) + 364px));
-  /* The panel does not set the card's height.
-   *
-   * A rear panel photograph is wide and short - the UFX+ is about 200px
-   * tall at full width - and a socket feeding six sources is 450. With
-   * the pair stretching both columns to the taller one, opening a
-   * socket doubled the height of the card and pushed everything below
-   * it down the page, so clicking a socket moved the thing you clicked.
-   * The panel scrolls inside the height the photograph already needed
-   * instead. */
-  align-items: start;
-}
 .rig-panel--port {
   align-self: start;
-  max-height: var(--rig-shot-h, 420px);
-  overflow-y: auto;
   /* A panel inside a page that already scrolls gets a second bar, and
      two full-weight bars side by side read as a broken layout. The
      panel's is thin and takes the panel's own colours, so it reads as
@@ -583,7 +497,6 @@
 
 /* A socket RMEdiy can say something about is clickable and says so. */
 .rig-port[data-has="1"] { cursor: pointer; }
-.rig-port[data-shape="rect"] { border-radius: 3px; aspect-ratio: auto; }
 .rig-port[data-open="1"] {
   box-shadow: 0 0 0 2px var(--neon-2), 0 0 10px var(--neon-2);
 }

@@ -47,10 +47,6 @@ function wire() {
   wireShortcuts();
   const rigConns = $("#rig-conns");
   if (rigConns) {
-    // Not disabled on the front any more. It was, back when connections
-    // meant rear sockets only and there was nothing to show on the front -
-    // but the front lamps are part of the same idea now, and a control that
-    // is dead on one of three views is a control nobody finds.
     state.rigConns = savedChoice("rmediy.rigConns") !== "0"; // on until turned off
     rigConns.classList.toggle("is-on", state.rigConns);
     rigConns.addEventListener("click", () => {
@@ -101,9 +97,6 @@ function wire() {
       rigFace.textContent = { front: "Rear panels", back: "Both panels",
         both: "Front panels" }[state.rigFace];
       rigFace.classList.toggle("is-on", state.rigFace !== "front");
-      // The connections toggle only means anything on a rear panel.
-      const cb = $("#rig-conns");
-      if (cb) cb.disabled = state.rigFace === "front";
       renderRig();
     });
   }
@@ -119,7 +112,7 @@ function wire() {
         state.madi = await request("/api/midi/madi/scan", { method: "POST" });
         renderRig();
       } catch (error) {
-        reportError("rig-rescan", error);
+        notify(`Scan failed: ${error.message}`, "error");
       } finally {
         rigRescan.disabled = false;
         rigRescan.textContent = "Rescan MADI";
@@ -140,7 +133,7 @@ function wire() {
     loadIdentity();
   });
 
-  wireSettingsSync();
+  wireSettingsSync(() => { applyPeakHold(state.peakHold); syncOptForm(); });
   wireMixer();
   wireSession();
   wireOSCReceived();
@@ -428,30 +421,13 @@ function wire() {
       surroundGear.addEventListener("click", openTheSheet);
     }
 
-    // Reported once at boot so "the button does nothing" can be told apart
-    // from "the button is 4px wide behind an overflow".
-    setTimeout(() => {
-      try {
-        const r = openSheet.getBoundingClientRect();
-        const cs = getComputedStyle(openSheet);
-        const atPoint = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        reportError("wiring",
-          `gear w=${Math.round(r.width)} h=${Math.round(r.height)} ` +
-          `x=${Math.round(r.left)} y=${Math.round(r.top)} ` +
-          `display=${cs.display} visibility=${cs.visibility} pointer=${cs.pointerEvents} ` +
-          `topmost=${atPoint ? (atPoint.id || atPoint.className || atPoint.tagName) : "none"} ` +
-          `dialog=${!!sheet} tag=${sheet && sheet.tagName} ` +
-          `showModal=${!!(sheet && sheet.showModal)}`);
-      } catch (err) { reportError("wiring", `probe failed: ${err && err.message}`); }
-    }, 1200);
-
     const reset = $("#opt-reset");
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
           orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "level", holdSource: "device", holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
-          stereo: true, pairOverrides: {}, lfeTrim: 10, foldedRows: [],
+          stereo: true, pairOverrides: {}, lfeTrim: 10, floorPerFace: false, floorBy: {},
           ...BALLISTIC_DEFAULTS,
         });
         pairCache.signature = "";
@@ -466,11 +442,11 @@ function wire() {
 
   $("#meter-scale").addEventListener("change", (e) => applyFloor(e.target.value));
   $("#overview-scale")?.addEventListener("change", (e) => applyFloor(e.target.value));
-  $("#overview-peak-hold")?.addEventListener("change", (e) => applyPeakHold(e.target.checked));
+  $("#overview-peak-hold")?.addEventListener("change", (e) => { applyPeakHold(e.target.checked); saveMeterOpts(); });
   for (const button of $$("#overview-style button")) {
     button.addEventListener("click", () => setMeterStyle(button.dataset.style));
   }
-  $("#peak-hold").addEventListener("change", (e) => applyPeakHold(e.target.checked));
+  $("#peak-hold").addEventListener("change", (e) => { applyPeakHold(e.target.checked); saveMeterOpts(); });
   $("#hide-idle").addEventListener("change", (e) => { state.hideIdle = e.target.checked; state.dirty.bridge = true; });
   $("#reset-peaks").addEventListener("click", () => {
     displayedLevels.clear();

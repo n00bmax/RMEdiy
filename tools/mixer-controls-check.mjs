@@ -213,17 +213,19 @@ for (const control of ["mute", "solo"]) {
 // --- 3. a strip switch does not throw ------------------------------------
 calls.length = 0;
 // Set here rather than at the top: wire()'s first refresh replaces it.
-app.state.controls = [{ address: "/input/0/phase", value: 0 }];
+app.state.controls = [{ address: "/input/0/phase", value: 0 }, { address: "/input/1/phase", value: 0 },
+  { address: "/input/0/stereo", value: 1 }];
 const toggle = makeElement();
-toggle.dataset.toggle = "/input/0/phase";
+toggle.dataset.ctl = "/input/0/phase";
 toggle.dataset.on = "";
-toggle.closest = (q) => (q === "button[data-toggle]" ? toggle : q === ".strip" ? strip("in/0").root : null);
+toggle.closest = (q) => (q.includes("strip-sw[data-ctl]") ? toggle : q === ".strip" ? strip("in/0").root : null);
 send("click", toggle);
 await settle();
 if (writes("/api/console/error").length) {
   fail(`a strip switch reported an error: ${JSON.stringify(writes("/api/console/error")[0].body)}`);
 }
 if (app.state.controls[0].value !== 1) fail("a strip switch did not reach the mirror");
+if (app.state.controls[1].value !== 1) fail("phase on a stereo strip left its right half as it was");
 
 // --- 4. a fader is the chosen submix's send ------------------------------
 const drag = (key, value) => {

@@ -97,10 +97,6 @@ const METER_SOURCES = {
 };
 // The cells a source resolves to, by name. Exported in effect: anything that
 // wants a wall asks for one of these rather than knowing how it is built.
-function meterCells(source, o = {}, now = performance.now()) {
-  const spec = METER_SOURCES[source];
-  return spec ? spec.cells(o, now) : [];
-}
 /* One entry per meter wall, generated from METER_SOURCES rather than written
  * four times. Every one of them was the same three steps - resolve a channel
  * list, say something useful if it is empty, hand it to the wall - differing
@@ -165,13 +161,15 @@ const ELEMENTS = {
           : "No channel chosen yet - open Options.");
         return;
       }
-      const bands = tmixBands(chanPrefix(ch), 3);
+      const prefix = chanPrefix(ch);
+      const bands = tmixBands(prefix, 3);
       if (!bands.length) {
         dashPlaceholder(canvas, `${ch.name || ch.key} has no EQ.`);
         return;
       }
       dashPlaceholder(canvas, null);
-      drawEQCurve(canvas, bands, { compact: true, height: 150 });
+      drawEQCurve(canvas, bands, { compact: true, height: 150, range: 20,
+        enabled: ctlOn(`${prefix}/eq/enable`), lowCut: lowCutOf(prefix) });
     },
   },
   ...DASH_CONTROLS,

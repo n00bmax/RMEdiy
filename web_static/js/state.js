@@ -134,6 +134,11 @@ function ballisticPresetName() {
 function loadMeterOpts() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(METER_OPTS_KEY) || "null"); } catch { /* private mode */ }
+  takeMeterOpts(saved);
+}
+
+/* Only what this build knows, and of the right type: another build may have saved it. */
+function takeMeterOpts(saved) {
   if (saved && typeof saved === "object") {
     for (const key of Object.keys(meterOpts)) {
       if (saved[key] === undefined) continue;
@@ -184,20 +189,20 @@ let meterOptsWroteAt = 0;
  * `storage` only fires in the *other* tabs, never the one that wrote,
  * so this cannot loop; the timestamp guard is belt and braces for
  * browsers that have been known to fire it locally. */
-function wireSettingsSync() {
+function wireSettingsSync(redraw) {
   window.addEventListener("storage", (event) => {
     if (event.key !== METER_OPTS_KEY || !event.newValue) return;
     if (Date.now() - meterOptsWroteAt < 150) return;
     let next;
     try { next = JSON.parse(event.newValue); } catch { return; }
     if (!next || typeof next !== "object") return;
-    Object.assign(meterOpts, next);
+    takeMeterOpts(next);
     // The two with a header control are mirrored into state, as on load.
     if (next.floor !== undefined) state.meterFloor = Math.abs(next.floor);
     if (next.peakHold !== undefined) state.peakHold = !!next.peakHold;
-    if (typeof syncOptForm === "function") syncOptForm();
-    if (typeof applyGroupColours === "function") applyGroupColours();
-    if (typeof applyRowWidths === "function") applyRowWidths();
+    redraw();
+    applyGroupColours();
+    applyRowWidths();
     invalidateWidths();
     buildStrips();
   });
@@ -226,10 +231,6 @@ const state = {
   // Rig view: the last MADI scan, and which side of the units to show.
   madi: null,
   rigFace: "both",
-  // Port markers are off by default. A photograph with a dozen rings
-  // drawn on it is harder to read than the photograph, and most of the
-  // time the question is "what is this unit" rather than "what is
-  // plugged into it". The toggle is for the second question.
   rigConns: false,
   /* Kept only as the floor's lower bound. "Active" used to be a second,
    * independent floor at -80 dB while the meters drew to -60, so a channel

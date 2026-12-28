@@ -39,7 +39,7 @@ const EXPORTS = ["usePanelMap", "rigMark", "cablesAt", "setCables", "madiLines",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
   "madiFacts", "madiReportHTML", "rigDeviceCard", "usePanelMap", "RIG_PANELS",
   "RIG_SCREENS", "madiSocket", "rigSocketInfo", "RIG_PHOTOS", "rigLedsFor", "interfaceLamp", "drawLEDWindow", "handleFrame",
-  "adi8qsMeterLeds", "panelLampsMarkup", "RIG_LEDS"];
+  "adi8qsFirst", "sharedWithQS", "onUFXPlus", "adi8qsMeterLeds", "panelLampsMarkup", "RIG_LEDS"];
 const { app } = makeSandbox(EXPORTS);
 const mapOf = (slug, face) => readFileSync(new URL(`../web_static/img/${slug}-${face}.svg`, import.meta.url), "utf8");
 for (const { slug } of app.RIG_PHOTOS) app.usePanelMap(slug, mapOf(slug, "front"), mapOf(slug, "back"));
@@ -63,7 +63,7 @@ const MADI = {
     },
   },
   "adi8qs": {
-    port_name: "UFX+ Midi Port 3",
+    port_name: "UFX+ Midi Port 3", madi_first: 33,
     state_8qs: {
       option_lock: true, option_sync: true, adat1_lock: false, adat2_lock: false,
       aes_lock: [false, false, false, false], digital_input: "Option card",
@@ -222,6 +222,33 @@ if (!app.rigLedsFor("dmc842", MADI.dmc842)[0].flash) fail("a flashing lamp does 
   if (optn()) fail("OPTN is lit where nothing says the port is MADI");
   MADI.adi6432.state.midi_remote = port;
   delete unit.online;
+}
+/* A unit that stopped answering shows nothing it said before. */
+{
+  const unit = app.state.devices.find((d) => d.id === "madi-99-0");
+  const lit = () => app.rigLedsFor("adi6432", MADI.adi6432).filter((l) => l.lit).length;
+  if (!lit()) fail("the ADI-6432 has no lit lamp to test with");
+  unit.online = false;
+  if (lit()) fail("lamps stay lit on a unit that does not answer");
+  if (app.rigPortState("adi6432", { id: "madi-opt-in" }, unit, MADI.adi6432).state !== "unknown") fail("a socket keeps its mark on a unit that does not answer");
+  delete unit.online;
+}
+/* Word clock is read only while it is the clock, and then by its lock. */
+{
+  const at = (st) => app.rigPortState("adi8qs", { id: "word-in" }, null, { state_8qs: { ...MADI.adi8qs.state_8qs, ...st } }).state;
+  if (at({}) !== "unknown" || at({ clock_source: "Word clock", word_lock: false }) !== "idle"
+    || at({ clock_source: "Word clock", word_lock: true }) !== "live") fail("the word clock socket does not follow the lock");
+}
+/* The converter's own block, and MADI numbers only where they are known. */
+{
+  if (app.adi8qsFirst() !== 33 || !app.sharedWithQS(17)) fail("the ADI-8 QS block does not follow its panel ID");
+  MADI.adi8qs.madi_first = app.state.madi.devices.at(-1).madi_first = 1;
+  if (!app.sharedWithQS(1) || app.sharedWithQS(17)) fail("the ADI-8 QS block is fixed at 33");
+  MADI.adi8qs.madi_first = app.state.madi.devices.at(-1).madi_first = 33;
+  if (!app.onUFXPlus("adi6432")) fail("the ADI-6432 is not found behind the UFX+");
+  app.state.madi.devices.find((d) => d.model_id === 99).port_name = "MADIface XT Midi Port 1";
+  if (app.onUFXPlus("adi6432")) fail("UFX+ channel numbers are used behind another interface");
+  app.state.madi.devices.find((d) => d.model_id === 99).port_name = "UFX+ Midi Port 3";
 }
 if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp ignores the level");
 { // Micstasy: input 1 is metered, input 2 is reported idle, so only one has a meter.

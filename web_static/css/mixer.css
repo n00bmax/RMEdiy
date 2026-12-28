@@ -412,12 +412,6 @@ button.strip-send:hover { color: var(--neon); }
 .strip-switches button[data-g="2"] { --ghue: var(--group-2, var(--group-def-2)); }
 .strip-switches button[data-g="3"] { --ghue: var(--group-3, var(--group-def-3)); }
 .strip-switches button[data-g="4"] { --ghue: var(--group-4, var(--group-def-4)); }
-/* The spine behind a grouped fader takes the same hue as its badge. */
-.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--group-def-1)); }
-.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--group-def-2)); }
-.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--group-def-3)); }
-.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--group-def-4)); }
-
 /* A rail slot that has members carries its group's colour even when the
    group is switched off - TotalMix draws exactly this distinction, an
    underline for "has members" and a fill for "engaged". */
@@ -527,35 +521,6 @@ button.strip-send:hover { color: var(--neon); }
 /* The bars themselves: see drawLanes. In front of the digits, behind nothing. */
 .strips { position: relative; }
 .strips > canvas.lanes { position: absolute; left: 0; pointer-events: none; }
-/* The colour ramp belongs to the track, at full height, so a level is drawn
-   in the colour that level deserves. It used to be on the lit bar, whose
-   height is the level - so the whole ramp was compressed into however tall
-   the bar happened to be and a channel at -40 dB got a red tip. */
-.meter-bar {
-  position: relative; flex: 1; overflow: hidden;
-  background: linear-gradient(to top,
-    var(--meter-low) 0%, var(--meter-low) 52%,
-    var(--meter-mid) 72%, var(--meter-high) 88%, var(--meter-clip) 100%);
-}
-/* The mask covers the unlit part of the track from the top down, so its
-   height is 100% minus the level. It is fully opaque: at 93% the ramp
-   showed through and a silent channel came out with a red column top to
-   bottom, which is worse than one that looks empty.
-
-   scaleY from the top rather than a height, so a level change is a
-   composited transform instead of a layout invalidation. With 196 channels
-   the mixer was writing ~800 heights a frame and relaying out the whole
-   scroller for each one. */
-/* The mask is what covers the unlit part of the bar, so it is the
-   meter's background and has to be the panel's own darkness rather
-   than a lighter track colour - otherwise the lit part is
-   distinguished only by being brighter, and the eye has to find a
-   brightness edge instead of the end of a shape. */
-.meter-mask {
-  position: absolute; left: 0; right: 0; top: 0; height: 100%;
-  background: var(--void);
-  transform-origin: top;
-}
 /* Full height of the track with the visible line on its bottom border, so
    the marker moves with translateY as a percentage of its OWN height.
    Writing `bottom` instead dirties layout: with 196 strips that cost a
@@ -867,8 +832,6 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .toolbar--rail .field { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .toolbar--rail .field--check { flex-direction: row; align-items: center; gap: 6px; }
 .toolbar--rail .field > span { text-transform: none; font-size: var(--fs-small); color: var(--text-dim); }
-.toolbar--rail .field--row { flex-direction: row; align-items: center; justify-content: space-between; }
-.toolbar--rail .field--row select { width: 92px; }
 .toolbar--rail input:not([type="checkbox"]), .toolbar--rail select { width: 100%; min-width: 0; }
 .toolbar--rail #channel-search { font-size: var(--fs-small); padding: 6px 8px; }
 .toolbar--rail .spacer { display: none; }

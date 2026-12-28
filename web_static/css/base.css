@@ -87,9 +87,6 @@ h1, h2 {
 p { margin: 0; }
 
 main { padding: 12px; max-width: none; margin: 0; }
-/* The mixer is a width-hungry view: three rows that scroll sideways. Giving
-   it the window's full width is worth more than a centred column. */
-#view-mixer { margin: 0; }
 .view { display: none; }
 .view.is-active { display: block; }
 
@@ -106,28 +103,6 @@ main { padding: 12px; max-width: none; margin: 0; }
 
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
 
-.tile {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  border-left: 2px solid var(--line-hot);
-  padding: 10px 12px;
-  display: flex; flex-direction: column; gap: 1px;
-}
-.tile header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.tile header span { font-size: var(--fs-small); color: var(--text-faint); }
-.tile header em {
-  font-style: normal; font-size: var(--fs-tiny);
-  padding: 2px 6px; border: 1px solid var(--line-hot); color: var(--text-dim);
-}
-.tile strong { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.tile small { font-size: var(--fs-small); color: var(--text-faint); }
-.tile[data-state="good"] { border-left-color: var(--ok); }
-.tile[data-state="good"] header em { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
-.tile[data-state="warn"] { border-left-color: var(--warn); }
-.tile[data-state="warn"] header em { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
-.tile[data-state="bad"] { border-left-color: var(--bad); }
-.tile[data-state="bad"] header em { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 
 .rows { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
 .rows th {

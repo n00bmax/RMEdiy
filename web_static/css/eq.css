@@ -36,8 +36,6 @@
    control keeps its keyboard, its value and the write path it always had.
    A knob built as a bare div would have had to reinvent all three. */
 /* An EQ band is a row: its number, its three knobs, its type. */
-.eq-row:last-child { border-bottom: 0; }
-.eq-row select { font-size: var(--fs-tiny); padding: 1px 2px; max-width: 72px; }
 
 /* A band is a row: frequency, gain, Q and type side by side, with one
  * header above them all. The shared .dev-grid flows items down each column

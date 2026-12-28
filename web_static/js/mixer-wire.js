@@ -119,6 +119,11 @@ function wireMixer() {
     const next = ctlOn(el.dataset.ctl) ? 0 : 1;
     el.dataset.on = next ? "1" : "0";
     sendControl(el.dataset.ctl, next, buildStrips);
+    // Phase is stored per side, and one button on the strip means both.
+    const half = el.dataset.ctl.match(/^\/(\w+)\/(\d+)\/phase$/);
+    if (half && ctlOn(`/${half[1]}/${half[2]}/stereo`)) {
+      sendControl(`/${half[1]}/${Number(half[2]) + 1}/phase`, next, buildStrips);
+    }
   });
   document.querySelectorAll("[data-narrow-row]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -194,26 +199,6 @@ function wireMixer() {
       event.stopPropagation();
       const ch = state.channelsByKey.get(pair.closest(".strip").dataset.key);
       if (ch) { togglePair(pairKey(ch)); buildStrips(); }
-      return;
-    }
-    // A switch goes out as a raw OSC write, not through the channel REST
-    // route, because those three verbs are mute, solo and fader and these
-    // are a different set per channel. It is applied optimistically for the
-    // usual reason: TotalMix does not echo a write back to its author.
-    const toggle = event.target.closest("button[data-toggle]");
-    if (toggle) {
-      event.stopPropagation();
-      const next = toggle.dataset.on === "1" ? 0 : 1;
-      toggle.dataset.on = next ? "1" : "";
-      // The redraw is the strips' own value writer. This passed `false`,
-      // and sendControl calls it: every switch threw "redraw is not a
-      // function" after the write had gone out.
-      sendControl(toggle.dataset.toggle, next, updateStripValues);
-      // Phase is stored per side, and one button on the strip means both.
-      const half = toggle.dataset.toggle.match(/^\/(\w+)\/(\d+)\/phase$/);
-      if (half && ctlOn(`/${half[1]}/${half[2]}/stereo`)) {
-        sendControl(`/${half[1]}/${Number(half[2]) + 1}/phase`, next, false);
-      }
       return;
     }
     const width = event.target.closest("button[data-strip-width]");

@@ -50,10 +50,6 @@ function autoFloor(now) {
   const wanted = AUTO_FLOORS.find((f) => quietest > -f + AUTO_DEADBAND_DB)
     ?? AUTO_FLOORS[AUTO_FLOORS.length - 1];
   if (wanted !== autoScaleState.floor) {
-    // The strips' printed scale is baked into their markup, so it has to be
-    // reprinted when the floor moves under it.
-    state.dirty.strips = true;
-    buildStrips();
     // Only widen on demand; narrowing needs the signal to clear the deadband
     // at the narrower floor too, which the find() above already enforces.
     autoScaleState.floor = wanted;
@@ -92,20 +88,7 @@ function activeFloor() {
   }
   return Math.abs(state.meterFloor || 60);
 }
-/* The mixer page's floor, and the only meter setting it reads.
- *
- * The mixer is deliberately *pure*: a desk strip shows the level the
- * device reported, drawn to a scale you choose on that page, and
- * nothing else. None of the meter-face settings reach it - not auto
- * scale, not the per-face floors, not the LFE display trim, not the
- * hold colour, not the ballistics presets. Those exist to make the
- * Signal, Surround and dash faces readable as *displays*; a mixer
- * strip is an instrument, and an instrument that quietly rescales
- * itself, or trims one channel by 10 dB, is lying about the desk.
- *
- * This is also why the floor select lives in the mixer toolbar rather
- * than in the Meters settings sheet. It governs this page only, and
- * changing it changes nothing anywhere else. */
+/* The mixer reads none of these meter settings; see drawLanes. */
 function meterPercent(db, floor) {
   if (db === undefined || db === null) return 0;
   const base = meterCurve(-Math.abs(floor));

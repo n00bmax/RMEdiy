@@ -19,7 +19,7 @@ async function request(path, options = {}) {
     },
   });
   const text = await res.text();
-  let body = null;
+  let body;
   try { body = text ? JSON.parse(text) : null; } catch { body = { error: text }; }
   if (!res.ok) throw new Error(body?.error || res.statusText);
   return body;

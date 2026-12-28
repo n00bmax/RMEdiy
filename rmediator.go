@@ -76,6 +76,7 @@ func apiStatusPayload() map[string]interface{} {
 			"last_update":    lastStatusUpdate,
 			"last_change":    lastStatusChange,
 			"status_loaded":  statusLoaded(),
+			"online":         statusLoaded() && !adiListenerLooksDeaf(adiNow(), adiDeafAfter()),
 			"parameter_sets": len(adiParameters()),
 			// The once-per-second status message. parseADIStatus has
 			// decoded it since it was written and nothing ever read the

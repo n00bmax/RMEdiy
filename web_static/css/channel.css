@@ -78,7 +78,6 @@
    band is. */
 .chan-panel-body select,
 .chan-panel-body input { min-width: 0; max-width: 100%; }
-.chan-panel-body .chan-panel-body .eq-row select { font-size: var(--fs-tiny); padding: 1px 2px; }
 .chan-panel-body .chan-curve { width: 100%; display: block; margin-bottom: 4px; }
 #channel-editor { width: min(1340px, 96vw); }
 #channel-editor :is(#channel-editor-title, .hint, menu) { margin-inline: 18px; padding-inline: 0; }

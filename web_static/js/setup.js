@@ -1,13 +1,5 @@
 /* The Setup page. */
 
-function flatten(config, prefix = "", out = {}) {
-  for (const [key, value] of Object.entries(config || {})) {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (value && typeof value === "object" && !Array.isArray(value)) flatten(value, path, out);
-    else out[path] = value;
-  }
-  return out;
-}
 /* The config's `totalmix` key is a list - one entry per mixer host - but the
  * setup form only edits the first. A form field named `totalmix.port` has to
  * land on `totalmix[0].port`, or the value is written onto the array object

@@ -6,7 +6,8 @@
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
-  "riseAllowed", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor"]);
+  "riseAllowed", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
+  "mainOutKeys", "countOver"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -71,6 +72,19 @@ const fail = (m) => failures.push(m);
   noteSession({ "out/901": -10 }, 8000);
   const past = app.historyOf("out/901", 5, 8000).join();
   if (past !== "-Infinity,-25,-Infinity,-Infinity,-10") fail(`the peak history reads [${past}]`);
+}
+{ // The Main Out card meters what the control room calls Main.
+  const { state } = app;
+  state.channels = [0, 1, 6, 7].map((index) => ({ key: `out/${index}`, bus: "out", type: "output", index, name: `Out ${index}` }));
+  state.channelsByKey = new Map(state.channels.map((c) => [c.key, c]));
+  state.mainDestination = 0;
+  state.controls = [{ address: "/output/6/stereo", value: 1 }, { address: "/output/0/stereo", value: 0 }];
+  if (app.mainOutKeys().join() !== "out/0") fail(`before the control room is known, Main Out is [${app.mainOutKeys()}]`);
+  state.controls = [...state.controls, { address: "/controlroom/mainout", value: 6 }];
+  if (app.mainOutKeys().join() !== "out/6,out/7") fail(`Main Out is [${app.mainOutKeys()}], want out/6,out/7`);
+  // One over is one, however many frames it lasts.
+  const overs = [0, 0, 0, -20, 0, 0].map((db) => app.countOver("out/0", db)).at(-1);
+  if (overs !== 2) fail(`two overs were counted as ${overs}`);
 }
 if (failures.length) { console.error(failures.map((f) => "FAIL " + f).join("\n")); process.exit(1); }
 console.log("ok   settings, levels and connections read the same everywhere");

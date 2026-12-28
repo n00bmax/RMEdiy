@@ -48,8 +48,8 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
       // A marker that says "RMEdiy cannot tell" on every socket is clutter,
       // not information - it was 17 of 18 on this rig. Only a port RMEdiy
       // can say something definite about is drawn.
-      if (tone === "unknown") continue;
       const dot = document.createElement("span");
+      dot.hidden = tone === "unknown"; // refreshRigTones shows it once it is known
       dot.className = "rig-port";
       dot.dataset.tone = tone;
       dot.style.left = `${port.x * 100}%`;
@@ -141,12 +141,12 @@ function rigPhoto(device) {
 function rigCarrier(portName, devices) {
   const port = (portName || "").toLowerCase();
   if (!port) return null;
-  return devices.find((d) => {
-    if (d.kind === "madi") return false;
-    const words = `${d.model || ""} ${d.name || ""}`.toLowerCase()
-      .split(/[^a-z0-9+]+/).filter((w) => w.length >= 3);
-    return words.some((w) => port.includes(w));
-  }) || null;
+  // The longest word wins: "ufx" is in the name of a UFX+ port too.
+  const fit = (d) => Math.max(0, ...`${d.model || ""} ${d.name || ""}`.toLowerCase()
+    .split(/[^a-z0-9+]+/).filter((w) => w.length >= 3 && port.includes(w)).map((w) => w.length));
+  let best = null;
+  for (const d of devices) if (d.kind !== "madi" && fit(d) > (best ? fit(best) : 0)) best = d;
+  return best;
 }
 /* gomidi appends the port index to every name, so the UFX+'s third port
  * arrives as "UFX+ Midi Port 3 2". discovery.go strips it before comparing
@@ -219,8 +219,8 @@ function rigStatePills(device, madi) {
   if (device.kind === "adi2") {
     const adi = state.status?.adi;
     if (!adi) { out.push(rigPill("MIDI", "waiting", "warn")); return out; }
-    out.push(rigPill("MIDI", adi.status_loaded ? "answering" : "silent",
-      adi.status_loaded ? "ok" : "bad"));
+    const answers = adi.status_loaded && device.online !== false;
+    out.push(rigPill("MIDI", answers ? "answering" : "silent", answers ? "ok" : "bad"));
     if (adi.midi_port_in !== undefined) {
       out.push(rigPill("ports", `in ${adi.midi_port_in} / out ${adi.midi_port_out}`));
     }
@@ -299,8 +299,8 @@ function rigPortPanel(slug, portID) {
       label: `${qs.side === "ad" ? "A/D" : "D/A"} ${qs.from + n + 1}`,
     }));
     /* Which MADI channel an analogue socket lands on is deliberately not
-     * stated. The block is 33-40 - that much is read off the panel ID
-     * and confirmed by TotalMix naming in/62 "MA 33/34" - but which
+     * stated. The block is known, from the panel ID
+     * - but which
      * socket sits on which channel inside the block is a routing
      * question, not an arithmetic one. Socket 1 to channel 33 in order
      * is the obvious guess and it is wrong on this rig, and it would in
@@ -315,8 +315,8 @@ function rigPortPanel(slug, portID) {
       ? "The converter's own A/D meter. Eight steps, not a continuous "
         + "reading - it is the front panel's ladder, so it moves in bands. "
       : "The converter's own D/A meter. ")
-      + `The unit fills MADI channels ${ADI8QS_MADI_FIRST}-${ADI8QS_MADI_FIRST + 7}`
-      + ` (${adi8qsDeskStrips()}); which socket is on which of them is not reported.`;
+      + (adi8qsFirst() ? `The unit fills MADI channels ${adi8qsFirst()}-${adi8qsFirst() + 7}`
+        + `${adi8qsDeskStrips() ? ` (${adi8qsDeskStrips()})` : ""}; which socket is on which of them is not reported.` : "");
     panel.append(note);
     const canvas = document.createElement("canvas");
     canvas.className = "rig-portmeter";
@@ -383,7 +383,7 @@ function rigPortPanel(slug, portID) {
     }
     bits.push("A 1:1 breakout - the panel prints this connector's MADI block, "
       + "and the desk numbers MADI from in/30, so these are its strips.");
-    if (portID === RIG_6432_QS_OVERLAP) {
+    if (sharedWithQS(Number(aesRange[1]))) {
       bits.push("These are also the ADI-8 QS's channels: whichever converter "
         + "is last in the MADI ring owns the return half.");
     }

@@ -16,9 +16,6 @@ fieldset label, label.stack {
 }
 fieldset label input, fieldset label select, label.stack input { text-transform: none; letter-spacing: 0; }
 .actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.checklist { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: var(--fs-small); }
-.checklist li { margin-bottom: 4px; }
-.checklist strong { color: var(--text); }
 details.panel summary { cursor: pointer; font-size: var(--fs-small); color: var(--text-dim); }
 details.panel { display: block; padding: 9px 14px; margin-bottom: 12px; }
 details.panel[open] > summary { margin-bottom: 10px; }

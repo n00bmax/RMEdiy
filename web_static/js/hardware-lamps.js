@@ -344,6 +344,9 @@ function adi8qsRemote() {
 }
 /* Every lamp on a unit's map, with what it is doing. */
 function rigLedsFor(slug, madi) {
+  if (rigDeviceFor(slug)?.online === false && !RIG_INTERFACES[slug]) {
+    return (RIG_PANELS[slug]?.lamps || []).map((lamp) => ({ ...lamp, lit: false, why: `${lamp.label}: the unit does not answer` }));
+  }
   const own = RIG_LEDS[slug]?.(slug === "adi8qs" ? madi?.state_8qs : madi?.state, madi);
   return (RIG_PANELS[slug]?.lamps || []).map((lamp) => {
     const { id, label } = lamp;

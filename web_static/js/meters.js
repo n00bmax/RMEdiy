@@ -112,13 +112,13 @@ function paintBridge(now) {
     ctx.restore();
   });
 }
-/* The main output pair, metered. In Global OSC the physical main out is the
- * submix destination RMEdiy mirrors, so its two output channels are the
- * meters that matter most. */
+/* The channels of the main output: the one the control room calls Main, or
+ * until TotalMix has said, the first it routes to. */
 function mainOutKeys() {
-  const dest = state.mainDestination;
-  if (dest === undefined || dest === null) return [];
-  return [`out/${dest}`, `out/${dest + 1}`];
+  const main = ctlValue("/controlroom/mainout");
+  const at = main !== null && main >= 0 ? main : state.mainDestination;
+  if (at === undefined || at === null) return [];
+  return channelGroups().byKey.get(`out/${at}`)?.members.map((ch) => ch.key) || [];
 }
 /* The Signal list as a wall of VU dials.
  *
@@ -347,6 +347,16 @@ function paintSignalVU(now, canvas, channels, style = state.meterStyle, forceCol
 const SIGNAL_TICKS = [-60, -50, -40, -30, -20, -12, -6, 0];
 const OVER_DB = -0.2;
 const overCounts = new Map();
+const oversNow = new Set();
+/* Counts once for each time a level goes over, not once a frame. */
+function countOver(key, peak) {
+  if (peak < OVER_DB) oversNow.delete(key);
+  else if (!oversNow.has(key)) {
+    oversNow.add(key);
+    overCounts.set(key, (overCounts.get(key) || 0) + 1);
+  }
+  return overCounts.get(key) || 0;
+}
 /* Which channels the Signal panel shows.
  *
  * The values change constantly but the *set* barely does, so this is cached
@@ -432,8 +442,8 @@ function renderOverviewMeters(now = performance.now()) {
     strips.push(group);
   }
 
-  const wanted = strips.length + ":" + (strips[0]?.key || "") + ":" + (strips[strips.length - 1]?.key || "")
-    + ":" + (meterOpts.stereo ? "st" : "mo");
+  // The ruler is in the markup, so the floor counts too.
+  const wanted = `${floor}:${strips.map((g) => g.members.map((m) => m.key).join("+") + g.name).join()}`;
   if (host._keys !== wanted || host._labels !== meterOpts.meterLabels) {
     host._labels = meterOpts.meterLabels;
     host._keys = wanted;
@@ -518,8 +528,7 @@ function renderOverviewMeters(now = performance.now()) {
     if (textFrame) setText(row.db, peak <= -99 ? "-∞" : peak.toFixed(1));
 
     // OVER latches until reset, the way a real meter bridge behaves.
-    if (peak >= OVER_DB) overCounts.set(row.key, (overCounts.get(row.key) || 0) + 1);
-    const over = overCounts.get(row.key) || 0;
+    const over = countOver(row.key, peak);
     const flag = over ? "1" : "0";
     // Written on change only: setting an attribute restyles the row even
     // when the value is the one it already had.

@@ -103,7 +103,8 @@ function tellPassed(events, at) {
   const text = `${name} ${first.clip ? "reached full scale" : `passed ${alarmName(first.limit)}, at ${formatDB(first.db)}`}`
     + (events.length > 1 ? `, and ${events.length - 1} more` : "");
   if (meterOpts.alarmTell === "browser" && document.hidden && window.Notification?.permission === "granted") {
-    new Notification("RMEdiy", { body: text, tag: "rmediy-level" });
+    // Chrome on Android has the class and refuses to make one from a page.
+    try { new Notification("RMEdiy", { body: text, tag: "rmediy-level" }); } catch { notify(text, first.clip ? "error" : "info"); }
   } else notify(text, first.clip ? "error" : "info");
 }
 async function chooseAlarmTell(select) {

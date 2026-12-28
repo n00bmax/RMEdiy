@@ -199,7 +199,7 @@ function chanRoomEQBlocks(ch, prefix) {
   return sides.map(([p, side], i) => {
     const bands = tmixBands(p, 9, "roomeq");
     if (!bands.length) return "";
-    return chanBlock(`Room EQ${side}`, [], eqCanvas("roomeq", p) + eqColumns(bands, 0.1)
+    return chanBlock(`Room EQ${side}`, [], eqCanvas("roomeq", p, prefix) + eqColumns(bands, 0.1)
       + `<div class="eq-foot">`
       + ctlKnobRow([
         { addr: `${p}/delay`, min: 0, max: 42, step: 0.01, cap: "delay", unit: "ms" },
@@ -215,9 +215,10 @@ function chanRoomEQBlocks(ch, prefix) {
 function eqSplit(kind, prefix, bands, gainStep) {
   return `<div class="eq-split">${eqCanvas(kind, prefix)}${eqRows(bands, gainStep)}</div>`;
 }
-function eqCanvas(kind, prefix) {
+/* A pair has one switch, on its left half. */
+function eqCanvas(kind, prefix, switchAt = prefix) {
   return `<div class="eq-graph"><canvas class="chan-curve" data-eq="${kind}"`
-    + ` data-prefix="${esc(prefix)}"></canvas></div>`;
+    + ` data-prefix="${esc(prefix)}" data-enable="${esc(`${switchAt}/${kind}/enable`)}"></canvas></div>`;
 }
 /* The editor's three pages, as TotalMix divides them: the gear, EQ and D
  * chips on the strip each open their own. One scroll holding every block
@@ -364,7 +365,7 @@ function paintChannelCurves(host, force) {
     const group = canvas.dataset.eq;
     const prefix = canvas.dataset.prefix;
     const bands = tmixBands(prefix, group === "roomeq" ? 9 : 3, group);
-    const enabled = ctlOn(`${prefix}/${group}/enable`);
+    const enabled = ctlOn(canvas.dataset.enable);
     const lowCut = group === "eq" ? lowCutOf(prefix) : null;
     const sig = JSON.stringify([bands, enabled, lowCut]);
     if (!force && canvas.dataset.sig === sig) continue;

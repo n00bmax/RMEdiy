@@ -8,8 +8,7 @@
  * it made the whole page sluggish - including the buttons, which is why the
  * colour sync toggle felt dead when the server side was working perfectly.
  *
- * 30 fps is smoother than the ~10 fps the device reports at, and half the
- * work. The EQ is not metered, so it still paints only when marked dirty. */
+ * The EQ is not metered, so it is painted only when marked dirty. */
 /* TotalMix sends about 20 level messages a second per channel - measured on
  * the wire, and it is the ceiling, not something this end can raise.
  * Painting at 60 rather than 30 does not invent data; it gives the

@@ -176,12 +176,10 @@ function setSurroundPatch(speakerID, key) {
   if (Object.keys(patch).length) meterOpts.surroundPatch[layout] = patch;
   else delete meterOpts.surroundPatch[layout];
   saveMeterOpts();
-  state.dirty.meters = true;
 }
 function clearSurroundPatch() {
   if (meterOpts.surroundPatch) delete meterOpts.surroundPatch[surroundState.layout];
   saveMeterOpts();
-  state.dirty.meters = true;
 }
 /* Which channel a speaker reads.
  *

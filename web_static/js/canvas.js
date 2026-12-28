@@ -115,9 +115,12 @@ function hidpi(canvas, cssWidth, cssHeight) {
   const dpr = window.devicePixelRatio || 1;
   const w = Math.max(1, Math.round(cssWidth));
   const h = Math.max(1, Math.round(cssHeight));
-  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
+  // Whole pixels, or at 125% scaling the sizes never match and every frame
+  // allocates the bitmap again.
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
   }
   // Both dimensions, or CSS stretches the bitmap: the square scope became an
   // ellipse and the meter grid was drawn at one width and displayed at
@@ -164,7 +167,9 @@ function invalidateTheme() {
   for (const drop of coloured) drop();
 }
 function cssVar(name, fallback) {
-  const value = theme()[name];
+  const known = theme();
+  if (known[name] === undefined) known[name] = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const value = known[name];
   return value && value !== "#888" ? value : fallback;
 }
 /* Segments are drawn one fillRect at a time, and that is the fast way.
