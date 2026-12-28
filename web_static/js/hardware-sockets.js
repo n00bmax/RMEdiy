@@ -22,7 +22,8 @@ function rigLinkText(scan, allScans) {
   if (scan?.port_name) bits.push(rigPortName(scan.port_name));
 
   // Lock is only known for a unit that reports it. No report is not "dead".
-  const tone = s ? (s.madi_lock ? "live" : "dead") : null;
+  const lock = s ? s.madi_lock : scan?.state_8qs?.option_lock;
+  const tone = lock === undefined ? null : lock ? "live" : "dead";
   return [t.over === "MADI" ? "MADI" : "MIDI", bits.join(" \u00b7 "), tone];
 }
 /* Whether a converter is reached over MADI or over a DIN cable, and on what

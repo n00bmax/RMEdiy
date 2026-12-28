@@ -793,6 +793,17 @@ function renderRig() {
     carrier.set(c, scan ? rigCarrier(scan.port_name, devices) : null);
   }
 
+  host.dataset.view = rigView();
+  if (rigView() === "connections") {
+    const hanging = (at) => converters.filter((conv) => carrier.get(conv) === at)
+      .map((conv) => ({ conv, scan: scanFor(conv), link: rigLinkText(scanFor(conv), scans) }));
+    const branches = direct.map((device) => ({ device, converters: hanging(device) }));
+    if (hanging(null).length) branches.push({ device: null, converters: hanging(null) });
+    host.append(rigConnections(branches));
+    showRigHint(devices);
+    return;
+  }
+
   host.append(rigHostCard());
 
   for (const device of direct) {
@@ -822,6 +833,9 @@ function renderRig() {
     host.append(branch);
   }
 
+  showRigHint(devices);
+}
+function showRigHint(devices) {
   const hint = $("#rig-hint");
   if (hint) {
     hint.textContent = `${devices.length} device${devices.length === 1 ? "" : "s"}`

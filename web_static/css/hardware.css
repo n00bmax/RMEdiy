@@ -581,3 +581,36 @@
   box-shadow: 0 0 0 2px var(--neon-2), 0 0 10px var(--neon-2);
 }
 .rig-pair > .rig-panel { margin-top: 0; }
+
+/* The units alone, close together as in a rack. */
+#rig-chain[data-view="rack"] :is(.rig-node--host, .rig-link, .rig-pills, .rig-panel--wide, .rig-node header) { display: none; }
+#rig-chain[data-view="rack"] :is(.rig-node, .rig-shot) { background: none; border: 0; padding: 0; }
+#rig-chain[data-view="rack"] .rig-pair { margin-bottom: 6px; }
+
+/* What is connected to what. A wire is a line with its name on it. */
+.rig-map { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; gap: 14px 0; width: min(100%, 1678px); }
+.rig-map > .hint { grid-column: 2; margin: 0; }
+.rig-lines { display: grid; gap: 14px; border-left: 2px solid var(--line-hot); }
+.rig-line { display: grid; grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; }
+.rig-far { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; row-gap: 14px; grid-column: 3; border-left: 2px solid var(--line-hot); }
+.rig-unit { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; min-width: 0; }
+.rig-unit[data-online="0"] { border-color: var(--bad); }
+.rig-unit header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.rig-unit h3 { margin: 0; font-size: 14px; }
+.rig-unit p { margin: 0; }
+.rig-unit dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin: 10px 0 0; font-size: 12px; }
+.rig-unit dt { color: var(--text-dim); }
+.rig-unit dt::first-letter { text-transform: uppercase; }
+.rig-unit dd { margin: 0; text-align: right; }
+.rig-unit dd[data-tone="bad"] { color: var(--bad); }
+.rig-wire { position: relative; height: 2px; background: var(--line-hot); text-align: center; }
+.rig-wire span { position: absolute; inset: auto 0 5px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.rig-wire[data-tone="live"] { background: var(--ok); }
+.rig-wire[data-tone="dead"] { background: var(--bad); }
+@media (max-width: 1000px) {
+  .rig-map, .rig-line, .rig-far { grid-template-columns: minmax(0, 1fr); }
+  .rig-map > .hint, .rig-far { grid-column: 1; }
+  .rig-lines, .rig-far { border: 0; }
+  .rig-wire { width: 2px; height: 28px; margin: 0 auto; }
+  .rig-wire span { inset: 6px auto auto 10px; }
+}

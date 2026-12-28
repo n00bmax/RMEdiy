@@ -572,12 +572,15 @@
       <!-- Hardware: what is plugged into what, and what each unit reports ---- -->
       <section id="hardware" class="view">
         <div class="toolbar">
+          <div class="segmented" id="rig-view" aria-label="View">
+            <button data-view="details">Details</button><button data-view="rack">Rack</button><button data-view="connections">Connections</button>
+          </div>
           <span class="hint" id="rig-hint"></span>
           <span class="spacer"></span>
           <button class="chip" id="rig-face">Rear panels</button>
           <!-- Off by default: a photograph with a dozen rings drawn on it is
                harder to read than the photograph. -->
-          <button class="chip" id="rig-conns" title="Outline the sockets that are carrying something">Show connections</button>
+          <button class="chip" id="rig-conns" title="Outline the sockets that are carrying something">Show sockets in use</button>
           <button class="chip" id="rig-rescan">Rescan MADI</button>
         </div>
         <div id="rig-split">
@@ -1184,6 +1187,7 @@
   <script src="/js/hardware-lamps.js" defer></script>
   <script src="/js/hardware-screens.js" defer></script>
   <script src="/js/hardware.js" defer></script>
+  <script src="/js/hardware-views.js" defer></script>
   <script src="/js/devices.js" defer></script>
   <script src="/js/navigation.js" defer></script>
   <script src="/js/link.js" defer></script>

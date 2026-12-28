@@ -3061,6 +3061,9 @@ meter canvas keeps its old width and holds a scrolled row past its last strip.
 the same filters and set a level through `typeLevel`. Favourites, own channel colours
 and strip order are display choices in this browser (`channel-marks.js`).
 
+**The strip's foot is TotalMix's**: the level with a faint "-" beside it, which narrows the
+strip, and the routing on a row of its own. `--strip-dest-h` is that row; it is 0 on outputs.
+
 **One key and one lit key** are declared in `controls.css`. A button sets its size
 and, where the colour means something, `--lit`. It does not get a look of its own.
 
