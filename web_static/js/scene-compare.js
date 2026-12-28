@@ -1,32 +1,7 @@
 /* What a scene would change, setting by setting, before it is recalled. */
-const SCENE_LEAVES = {
-  volume: "level", fader: "level", balpan: "pan", fxreturn: "FX return", enable: "on", crossfeed: "crossfeed",
-};
-const SCENE_BLOCKS = { eq: "EQ", roomeq: "Room EQ", lowcut: "Low cut", dynamics: "Dynamics", autolevel: "Auto level" };
 const SCENE_ROWS = 200;
-function sceneChannel(key, fallback) {
-  return (state.channels || []).find((c) => c.key === key)?.name || fallback;
-}
-/* An address as the channel and the setting a person would name. */
-function sceneSetting(address) {
-  const [, bus, n, a, b] = address.split("/");
-  if (bus === "mix") {
-    const [, , , src, dst, leaf] = address.split("/");
-    return { channel: `${sceneChannel(`${n}/${src}`, `${n} ${src}`)} to ${sceneChannel(`out/${dst}`, `output ${dst}`)}`, setting: SCENE_LEAVES[leaf] || leaf };
-  }
-  const leaf = b || a;
-  const words = SCENE_LEAVES[leaf] || leaf.replace(/^band(\d)(\w+)$/, "band $1 $2");
-  return { channel: sceneChannel(`out/${n}`, `Output ${Number(n) + 1}`), setting: b ? `${SCENE_BLOCKS[a] || a} ${words}` : words };
-}
-function sceneValue(address, v) {
-  const leaf = address.split("/").pop();
-  if (/^(volume|fader|fxreturn)$/.test(leaf)) return `${formatDB(v)} dB`;
-  if (/^(mute|enable|phase)$/.test(leaf)) return v > 0.5 ? "on" : "off";
-  if (leaf === "balpan") return Math.abs(v) < 0.005 ? "C" : `${v < 0 ? "L" : "R"}${Math.round(Math.abs(v) * 100)}`;
-  return String(Math.round(v * 100) / 100);
-}
 function sceneRows(changes) {
-  return changes.map((c) => ({ ...sceneSetting(c.address), now: sceneValue(c.address, c.now), then: sceneValue(c.address, c.scene) }))
+  return changes.map((c) => ({ ...settingName(c.address), now: settingValue(c.address, c.now), then: settingValue(c.address, c.scene) }))
     .sort((a, b) => a.channel.localeCompare(b.channel, undefined, { numeric: true }));
 }
 function sceneTable(changes) {

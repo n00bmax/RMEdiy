@@ -105,6 +105,7 @@ function renderMixRail() {
       saveMeterOpts();
     });
     host.addEventListener("click", (event) => {
+      if (event.target.closest("[data-history]")) { openHistory(); return; }
       const scene = event.target.closest("[data-scene-act]");
       if (scene) { sceneAction(scene.dataset.sceneAct, scene.dataset.scene); return; }
       const fold = event.target.closest("[data-railfold]");
@@ -278,7 +279,8 @@ function railGlobals() {
   ].join("") : "";
   return rows || desk ? `<section class="rail-block">`
     + (rows ? `<div class="rail-switches">${rows}</div>` : "")
-    + (desk ? `<div class="rail-switches">${desk}</div>` : "") + `</section>` : "";
+    + (desk ? `<div class="rail-switches">${desk}</div>` : "")
+    + `<button class="rail-sw rail-history" data-history="1">Last changes</button></section>` : "";
 }
 function railAction(address, label, title, confirmText = "") {
   return `<button class="rail-sw" data-ctl="${esc(address)}" data-ctl-kind="action"`

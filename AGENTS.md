@@ -564,6 +564,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `rew_setup.go` | REW's microphone, calibration file and output |
 | `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
+| `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
 | `tui*.go`, `radio_button.go`, `rgb.go` | terminal UI and meter colour sync |
 | `home_assistant_rmediy/` | the Home Assistant custom integration |

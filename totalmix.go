@@ -136,6 +136,8 @@ type TotalMixService struct {
 	// during that window has no answer from the level counter alone.
 	messages atomic.Uint64
 
+	history deskHistory
+
 	// controlsDropped counts addresses refused because the mirror is full.
 	// Anything above zero means either a genuinely enormous device or
 	// someone putting junk on the OSC port, and both need to be visible.
@@ -1153,7 +1155,7 @@ func (s *TotalMixService) reflectWrite(address string, args []interface{}) {
 		return
 	}
 	matched := s.applyOSC(address, args)
-	s.rememberControl(address, args, matched)
+	s.rememberFrom("RMEdiy", address, args, matched)
 }
 
 func (s *TotalMixService) updateChannel(id int, apply func(*TotalMixChannel)) {
@@ -1230,6 +1232,10 @@ func (s *TotalMixService) recordOSC(address string, args []interface{}) {
 // rememberControl keeps the latest value for every address the device reports.
 // Meters are excluded: they change constantly and already have their own store.
 func (s *TotalMixService) rememberControl(address string, args []interface{}, matched string) {
+	s.rememberFrom("TotalMix", address, args, matched)
+}
+
+func (s *TotalMixService) rememberFrom(by, address string, args []interface{}, matched string) {
 	if strings.HasPrefix(matched, "meter ") || address == "/" {
 		return
 	}
@@ -1267,6 +1273,12 @@ func (s *TotalMixService) rememberControl(address string, args []interface{}, ma
 	}
 	previous := s.controls[address]
 	s.noteSnapshot(address, args, previous)
+	if previous != nil {
+		before, had := firstOSCFloat(previous.Args)
+		if now, ok := firstOSCFloat(args); ok && had {
+			s.history.note(address, before, now, by, time.Now())
+		}
+	}
 	s.controls[address] = &TotalMixControl{
 		Address: address, Value: value, Type: kind,
 		Args: args, Updated: time.Now(), Matched: matched,

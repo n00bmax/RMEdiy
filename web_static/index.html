@@ -562,6 +562,13 @@
         </form>
       </dialog>
 
+      <dialog id="history-sheet" class="sheet sheet--wide">
+        <form method="dialog">
+          <header><h2>Last changes</h2><button class="chip" value="">Close</button></header>
+          <div id="history-list" class="scene-changes"></div>
+        </form>
+      </dialog>
+
       <dialog id="finder" class="sheet finder" aria-label="Search">
         <input id="finder-text" type="search" placeholder="Page, channel, dashboard or device" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="Go to">
         <ul id="finder-list" role="listbox"></ul>
@@ -1200,7 +1207,9 @@
   <script src="/js/mixer-layout.js" defer></script>
   <script src="/js/mixer-meters.js" defer></script>
   <script src="/js/mixer-rail.js" defer></script>
+  <script src="/js/setting-names.js" defer></script>
   <script src="/js/scene-compare.js" defer></script>
+  <script src="/js/history.js" defer></script>
   <script src="/js/submix.js" defer></script>
   <script src="/js/channel-marks.js" defer></script>
   <script src="/js/mixer-matrix.js" defer></script>
