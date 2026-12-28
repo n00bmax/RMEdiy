@@ -629,6 +629,13 @@ if (fire("opt-reset", "click")) {
   if (keys[2] !== surroundKeyFor(sp[2], 2)) fail(`surround card: an unset speaker should fall back to the page, got ${keys[2]}`);
   if (surroundKeyFor(sp[0], 0) !== "out/0") fail("surround card: a card's choice leaked into the page");
 
+  // One card on the inputs, one on the outputs, whatever the page is patched to.
+  meterOpts.surroundPatch = { "5.1": { L: "pb/62" } };
+  const at = (o) => { const c = dashSurroundCfg(o); return surroundSpeakers(c).map((s, i) => surroundKeyFor(s, i, c)).join(); };
+  if (at({ src: "in", from: "8" }) !== "in/8,in/9,in/10,in/11,in/12,in/13") fail(`surround card: inputs from 9 gave ${at({ src: "in", from: "8" })}`);
+  if (at({ src: "out", spk: "C:pb/2" }) !== "out/0,out/1,pb/2,out/3,out/4,out/5") fail(`surround card: outputs gave ${at({ src: "out", spk: "C:pb/2" })}`);
+  meterOpts.surroundPatch = {};
+
   meterOpts.surroundLayout = "7.1"; meterOpts.surroundBus = "in"; meterOpts.surroundBase = 8;
   surroundState.layout = "5.1"; surroundState.bus = "out"; surroundState.base = 0;
   restoreSurroundPage();

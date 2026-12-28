@@ -94,6 +94,10 @@ body[data-dash-edit="1"] .dash-card {
 
 /* The channel picker is the long one, so it scrolls inside the sheet rather
    than pushing Done off the bottom of the screen. */
+#dash-card-body { margin-bottom: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+#dash-card-body > :not(label) { grid-column: 1 / -1; margin: 0; }
+#dash-card-body > label { display: grid; gap: 4px; }
+#dash-card-body > label :is(select, input) { width: 100%; min-width: 0; }
 .dash-chans {
   max-height: min(46vh, 420px);
   overflow: auto;

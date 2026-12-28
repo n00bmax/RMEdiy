@@ -200,6 +200,8 @@ function surroundKeyFor(speaker, index, cfg = surroundState) {
   // layout, then the page's bus and first channel in layout order.
   const own = cfg.patch?.[speaker.id];
   if (own) return own;
+  // A card with a source of its own owes nothing to the page.
+  if (cfg.src) return `${cfg.src}/${cfg.from + index}`;
   const mapped = meterOpts.surroundPatch?.[cfg.layout || surroundState.layout]?.[speaker.id];
   if (mapped) return mapped;
   return `${surroundState.bus}/${surroundState.base + index}`;

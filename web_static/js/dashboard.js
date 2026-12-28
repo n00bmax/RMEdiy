@@ -426,7 +426,7 @@ function buildDash(items = dashLayout()) {
 
   host.innerHTML = items.map((item, i) => {
     const spec = DASH_ELEMENTS[item.t];
-    const title = item.t === "note" ? (item.o.title || spec.name) : spec.name;
+    const title = item.o.title || spec.name;
     const body = spec.html
       ? `<div class="dash-body">${spec.html(item.o)}</div>`
       : `<div class="dash-canvas"><canvas data-dash="${i}"></canvas></div>`;
@@ -436,7 +436,7 @@ function buildDash(items = dashLayout()) {
       `<h2 data-dash-grab="1">${esc(title)} <span class="hint" data-dash-sub="${i}">` +
         `${esc(dashSubText(item))}</span></h2>` +
       `<div class="dash-tools">` +
-        (spec.opts.length ? `<button class="chip" data-dash-act="opts">Options</button>` : "") +
+        `<button class="chip" data-dash-act="opts">Options</button>` +
         `<button class="chip danger" data-dash-act="remove" title="Remove">&times;</button>` +
       `</div>${body}` +
       `<span class="dash-grip" data-dash-resize="1" title="Drag to resize"></span>` +
@@ -584,16 +584,21 @@ let chanOrder = [];   // the picker's display order, frozen while it is open
  * assignments, "L:out/0,R:out/1"; both are optional, and whatever is left
  * unset does exactly what the Surround page does. So a new card is the page,
  * and a second card can be an input scope by choosing different channels
- * for the same speakers. Null means nothing is set: draw the page's own. */
+ * for the same speakers. `src` and `from` do that in one step: a bus and its
+ * first channel, after which nothing follows the page but the layout. Null
+ * means nothing is set: draw the page's own. */
+const SURROUND_SOURCES = [["in", "Hardware inputs", "input"], ["pb", "Software playback", "playback"], ["out", "Hardware outputs", "output"]];
 function dashSurroundCfg(o = {}) {
-  if (!o.lay && !o.spk) return null;
+  const src = SURROUND_SOURCES.some(([v]) => v === o.src) ? o.src : "";
+  if (!o.lay && !o.spk && !src) return null;
   const layout = SURROUND_LAYOUTS[o.lay] ? o.lay : surroundState.layout;
   const patch = {};
   for (const pair of String(o.spk || "").split(",")) {
     const at = pair.indexOf(":");
     if (at > 0) patch[pair.slice(0, at)] = pair.slice(at + 1);
   }
-  return { layout, patch, sig: `${layout}|${o.spk || ""}` };
+  const from = Math.max(0, Number(o.from) || 0);
+  return { layout, patch, src, from, sig: `${layout}|${o.spk || ""}|${src}${src ? from : ""}` };
 }
 function surroundCardField(o) {
   const cfg = dashSurroundCfg(o) || { layout: surroundState.layout, patch: {} };
@@ -604,12 +609,19 @@ function surroundCardField(o) {
     `<option value="">Follow the page (${esc(surroundState.layout)})</option>` +
     layouts.map((l) => `<option value="${l}"${o.lay === l ? " selected" : ""}>${esc(l)}</option>`).join("") +
     `</select></label>`;
-  html += `<p class="hint">Each speaker follows the Surround page unless you choose its channel here.</p>`;
+  html += `<label class="field"><span>Channels</span><select data-dopt="src"><option value="">Follow the Surround page</option>`
+    + SURROUND_SOURCES.map(([v, n]) => `<option value="${v}"${cfg.src === v ? " selected" : ""}>${n}</option>`).join("") + "</select></label>";
+  if (cfg.src) {
+    const type = SURROUND_SOURCES.find(([v]) => v === cfg.src)[2];
+    html += `<label class="field"><span>First channel</span><select data-dopt="from">`
+      + list.filter((c) => c.type === type).map((c) => `<option value="${c.index}"${c.index === cfg.from ? " selected" : ""}>${esc(c.name || c.key)}</option>`).join("") + "</select></label>";
+  }
+  html += `<p class="hint">${cfg.src ? "The speakers take the channels from there on, in this order." : "Each speaker follows the Surround page."} Any speaker can have another channel.</p>`;
   surroundSpeakers(cfg).forEach((speaker, i) => {
     const own = cfg.patch[speaker.id] || "";
-    const fallback = surroundKeyFor(speaker, i, { layout: cfg.layout });
+    const fallback = surroundKeyFor(speaker, i, { ...cfg, patch: null });
     html += `<label class="field"><span>${esc(speaker.label)}</span><select data-dspk="${esc(speaker.id)}">` +
-      `<option value="">As the page: ${esc(nameOf(fallback))}</option>` +
+      `<option value="">${cfg.src ? "In order" : "As the page"}: ${esc(nameOf(fallback))}</option>` +
       list.map((c) => `<option value="${esc(c.key)}"${own === c.key ? " selected" : ""}>` +
         `${esc(c.name || c.key)}</option>`).join("") +
       `</select></label>`;
@@ -709,7 +721,8 @@ function openCardOptions(i) {
   const search = sheet.open ? $("#dash-chan-filter")?.value || "" : "";
   const scrolled = sheet.open ? $("#dash-card-body .dash-chans")?.scrollTop || 0 : 0;
   $("#dash-card-title").textContent = spec.name;
-  $("#dash-card-body").innerHTML = spec.opts.map((k) => dashOptField(k, item)).join("");
+  $("#dash-card-body").innerHTML = (item.t === "note" ? "" : `<label class="field"><span>Name</span><input type="text" data-dopt="title" maxlength="60"`
+    + ` value="${esc(item.o.title || "")}" placeholder="${esc(spec.name)}"></label>`) + spec.opts.map((k) => dashOptField(k, item)).join("");
   if (search) {
     $("#dash-chan-filter").value = search;
     filterChanRows(search);
@@ -939,7 +952,8 @@ function wireDash() {
     // rewrites it - and that is wanted, because the numbering has moved.
     if (event.target.dataset.dchan !== undefined) openCardOptions(optsIndex);
     // A new layout has different speakers, so their rows have to be redrawn.
-    if (event.target.dataset.dopt === "lay") openCardOptions(optsIndex);
+    // Another bus numbers its channels anew.
+    if (["lay", "src", "from"].includes(event.target.dataset.dopt)) openCardOptions(optsIndex);
   });
   cardSheet?.addEventListener("input", (event) => {
     if (event.target.id === "dash-chan-filter") filterChanRows(event.target.value);

@@ -9,6 +9,8 @@ const DASH_TEMPLATES = [
     { t: "main", x: 0, y: 0, w: 12, h: 4 }, { t: "signal", x: 0, y: 4, w: 12, h: 11, o: { bus: "out" } }] },
   { name: "Inputs and playback", note: "What comes in beside what the computer plays", items: [
     { t: "signal", x: 0, y: 0, w: 6, h: 14, o: { bus: "in" } }, { t: "signal", x: 6, y: 0, w: 6, h: 14, o: { bus: "pb" } }] },
+  { name: "Two scopes", note: "What comes in beside what goes out", items: [
+    { t: "scope", x: 0, y: 0, w: 6, h: 14, o: { src: "in", title: "Inputs" } }, { t: "scope", x: 6, y: 0, w: 6, h: 14, o: { src: "out", title: "Outputs" } }] },
   { name: "Blank", note: "Add elements one at a time", items: [] },
 ];
 /* The layout as small boxes: the grid's own numbers, scaled. */
