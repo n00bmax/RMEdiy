@@ -568,6 +568,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `rew_setup.go` | REW's microphone, calibration file and output |
 | `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
 | `adi_backups.go` | named ADI-2 backups, `rmediy-adi-backups.json` |
+| `api_docs.go` | the list of API calls. A test compares it with the router |
 | `cables.go` | cables the user noted, `rmediy-cables.json` |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `connections.go` | when each device started and stopped answering, and when this computer slept |
@@ -3140,6 +3141,18 @@ mixer shows TotalMix's names.
 every frame. A mounted one (`dash-controls.js`) builds its nodes once and returns a
 function that updates them, so a button is not replaced while it is pressed. Its
 volume is the Overview's own (`overviewMonitor.mount`).
+
+**The ADI-8 QS does not report its REMOTE key**, so the OPTN lamp is the one lamp lit
+from evidence and not from a reading (`adi8qsRemote`): the unit takes requests only
+from the source chosen there, so one that answers over MADI is on OPTN. The lamp's
+text says so. It goes dark when the unit stops answering.
+
+**The setup guide reads what the connection check reads** (`setup-guide.js`), so the
+two cannot disagree. The API list shows changes as a command and never sends them.
+
+**The console shows one TotalMix host.** The server runs several and takes
+`?device=`, but the websocket carries only the first, so a selector would need
+frames per device first.
 
 **A shortcut that changes the desk needs a strip with the focus** (`shortcuts.js`).
 The sheet behind `?` is drawn from the same table the keys are read from. A strip

@@ -299,8 +299,8 @@ totalmix:
   name: "Fireface UFX+"
   mode: "global"
   host: "127.0.0.1"
-  port: 7002
-  listen_port: 9002
+  port: 7001
+  listen_port: 9001
   hold_listen_port: 0   # optional, see "TotalMix's own held peaks"
   channel_base: 0
   meters: true
@@ -557,10 +557,15 @@ Options › Settings › OSC. Pick a Remote Controller slot and tick **In Use**,
 | | Global OSC (2.1+) | Classic (1.96–2.0) |
 | --- | --- | --- |
 | RMEdiy `mode` | `global` | `classic` |
-| Port incoming (`port`) | 7002 | 7001 |
-| Port outgoing (`listen_port`) | 9002 | 9001 |
+| Port incoming (`port`) | 7001 | 7001 |
+| Port outgoing (`listen_port`) | 9001 | 9001 |
 | Submix linked to OSC Controller | off | on |
 | Number of faders per bank | n/a | must match `faders_per_bank` |
+
+The ports belong to the Remote Controller, not to the mode. Remote Controller 1
+has 7001 and 9001 by default, 2 has 7002 and 9002, up to 4. The table is for
+Remote Controller 1. If RMEdiy's configuration names no ports, it uses 7002 and
+9002 in Global OSC, which is Remote Controller 2.
 
 Then, for both:
 
@@ -574,7 +579,7 @@ Peak Hold is set per Remote Controller slot, so a second slot can send
 TotalMix's held peaks while the first stays fast. Leave Peak Hold **off** on
 the slot above - with it on, levels drop to 2-3 updates a second. Then pick a
 second slot, tick **In Use** and **Peak Hold**, give it a free Port outgoing
-(for example 9003), set its Remote Controller Address to the machine running
+(Remote Controller 2 has 9002), set its Remote Controller Address to the machine running
 RMEdiy, and in Details keep **Send status cyclic** ticked and Bandwidth
 limitation at **None**. Set `hold_listen_port` to that port and restart.
 
@@ -860,7 +865,8 @@ the blame.
 button selects where the unit listens for remote control: AES, MIDI or OPTN
 (the Option slot - the I64 MADI card on this rig). With more than one selected
 the unit does not answer over MADI. Setting it to OPTN only is what finally
-brought it up. Nothing on the panel suggests the combination is a problem.
+brought it up. The unit does not report this key, so the OPTN lamp on the
+Hardware page is lit when the unit answers over MADI. Nothing on the panel suggests the combination is a problem.
 
 Once both were right, a single scan found both converters on `UFX+ MIDI Port
 3`: the ADI-6432 at model `0x63` device 0, and the ADI-8 QS at model `0x41`
@@ -1523,6 +1529,22 @@ It cannot put channels into groups, because TotalMix does not accept that over
 OSC here, and it does not control DURec, change converter settings, or touch
 RMEdiy's own configuration and login.
 
+## Finding out what is wrong
+
+The Setup page has what is needed:
+
+- **Connection check** tests each link and names the one that failed.
+- **Step by step** goes through the first setup. Each step is marked when it
+  works. It opens by itself once if nothing has answered.
+- **Events** lists changes to the desk, devices that stopped or came back, and
+  levels that passed an alert. The search needs every word you type.
+- **This browser** chooses which parts the Overview shows.
+- **API** lists every call. Readings can be run there. Changes are only shown as
+  a command to copy.
+
+Under the meters on the Meters page, **Levels as text** has the same levels as a
+table, for a screen reader or for copying.
+
 ## Home Assistant
 
 Copy `home_assistant_rmediy` to `config/custom_components/rmediy`, restart Home
@@ -1543,6 +1565,9 @@ with:
 TotalMix entities report unavailable while the mixer is offline, so an
 automation can check "TotalMix Online" before trying to set a fader on a
 sleeping host.
+
+Cards to paste are in the
+[integration's README](./home_assistant_rmediy/README.md#dashboard-examples).
 
 ### Meters in Home Assistant: embed the console, do not make them entities
 

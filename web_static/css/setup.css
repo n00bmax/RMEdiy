@@ -54,10 +54,46 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 .check-list li[data-state="bad"] span { color: var(--bad); }
 .check-list b { font-weight: 500; color: var(--text-dim); }
 .check-list p { grid-column: 3; margin: 2px 0 0; font-size: var(--fs-base); color: var(--text-dim); }
-#link-history { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: var(--fs-body); }
-#link-history summary { cursor: pointer; }
-#link-history-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow: auto; }
-#link-history-list li { display: grid; grid-template-columns: minmax(80px, max-content) 140px minmax(0, 1fr); gap: 12px; padding: 3px 0; }
-#link-history-list time { color: var(--text-dim); }
-#link-history-list b { font-weight: 500; }
-#link-history-list li[data-up="0"] span { color: var(--bad); }
+
+/* Everything that happened, newest first. */
+.events { margin-bottom: 12px; }
+.events header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.events header h2 { margin: 0; flex: 1; }
+.events header input { width: 240px; }
+.event-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 300px; overflow: auto; font-size: var(--fs-body); }
+.event-list li { display: grid; grid-template-columns: minmax(72px, max-content) 84px 170px minmax(0, 1fr); gap: 12px; padding: 3px 0; }
+.event-list li.hint { display: block; }
+.event-list :is(time, small) { color: var(--text-dim); font-size: inherit; }
+.event-list b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-list li[data-bad="1"] span { color: var(--bad); }
+@media (max-width: 700px) { .event-list li { grid-template-columns: auto 1fr; gap: 2px 10px; } .event-list span { grid-column: 1 / -1; } }
+.guide-steps { list-style: none; margin: 0; padding: 14px; display: grid; gap: 8px; font-size: var(--fs-body); }
+.guide-steps li { border: 1px solid var(--line); border-left: 3px solid var(--line-hot); border-radius: var(--radius); padding: 10px 12px; }
+.guide-steps li[data-state="ok"] { border-left-color: var(--ok); }
+.guide-steps li[data-state="bad"] { border-left-color: var(--bad); }
+.guide-steps summary { cursor: pointer; font-weight: 500; }
+.guide-steps summary span { float: right; font-weight: 400; color: var(--text-dim); }
+.guide-steps table { border-collapse: collapse; }
+.guide-steps th { text-align: left; font-weight: 400; color: var(--text-dim); padding: 3px 18px 3px 0; vertical-align: top; }
+.guide-steps p { margin: 8px 0; }
+.overview-parts { display: grid; gap: 4px; }
+#setup .overview-parts label { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+.checks > header h2 { flex: 1; }
+.is-off { display: none !important; }
+.meters-text { margin-top: 12px; }
+.meters-text table { margin-top: 8px; border-collapse: collapse; font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+.meters-text :is(td, th) { text-align: left; font-weight: 400; padding: 2px 24px 2px 0; }
+/* The API list. */
+#api-docs { margin-bottom: 12px; }
+.api-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 10px 0; }
+.api-top input { width: 240px; }
+.api-list > details { border-top: 1px solid var(--line); padding: 5px 0; font-size: var(--fs-body); }
+.api-list summary { cursor: pointer; display: grid; grid-template-columns: 56px minmax(0, 340px) minmax(0, 1fr); gap: 12px; }
+.api-list summary code { overflow-wrap: anywhere; }
+.api-list summary b { font-weight: 500; color: var(--text-dim); }
+.api-list summary span { color: var(--text-dim); }
+.api-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.api-run code { flex: 0 1 auto; overflow-wrap: anywhere; }
+.api-run input { width: 130px; }
+.api-list pre { max-height: 320px; overflow: auto; margin: 0 0 8px; padding: 10px; background: var(--sunken); border-radius: 4px; font-size: var(--fs-small); }
+@media (max-width: 700px) { .api-list summary { grid-template-columns: 48px minmax(0, 1fr); } .api-list summary span { grid-column: 1 / -1; } }

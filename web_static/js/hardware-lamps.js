@@ -312,21 +312,17 @@ const RIG_LEDS = {
      *
      * Peak hold is in the dump - Off, Auto reset, Manual or Reset - so the
      * PH block is read rather than left to the photograph, and GR AUTO is
-     * Setup 4's display mode. The three REMOTE lamps are not: nothing in the parameter
-     * dump says which remote source the unit is listening to, which is
-     * awkward because that setting is the whole reason this unit answers
-     * at all (it has to be OPTN alone). They are still drawn, knocked back
-     * and labelled "not reported", because the press photograph has
-     * some of them lit and leaving them uncovered would have the page
-     * assert a setting nobody read. An unknown shown as unknown is the
-     * only honest option. */
+     * Setup 4's display mode. REMOTE is not in the dump. adi8qsRemote says
+     * what can be known of it. */
     const ph = s.peak_hold || "";
     // Two modes, one lamp each (manual, 8.4): ON holds for good, AR for 3 seconds.
     led("hold-on", ph === "Manual", `peak hold: ${ph || "not reported"}`);
     led("hold-ar", ph === "Auto reset", "peak hold: auto reset");
     led("gr-auto", s.gr_auto === true, `gain-reduction meter, auto: ${s.gr_auto ? "on" : "off"}`);
-    led("remote-midi", false, "remote: MIDI: not reported");
-    led("remote-optn", false, "remote: Option card: not reported");
+    const optn = adi8qsRemote();
+    led("remote-optn", optn, optn ? "remote: OPTN. Not reported, but the unit answers requests that reach it over MADI"
+      : "remote: OPTN: not reported");
+    led("remote-midi", false, optn ? "remote: MIDI" : "remote: MIDI: not reported");
 
     // OUTPUT reference
     const aout = s.analog_output;
@@ -339,6 +335,13 @@ const RIG_LEDS = {
     return on;
   },
 };
+/* Whether the ADI-8 QS has REMOTE on OPTN. It does not report that key, but it
+ * takes requests only from the source chosen there (manual, 10.2), and over MADI
+ * only with OPTN alone. So a unit that keeps answering over MADI is on OPTN. */
+function adi8qsRemote() {
+  return Boolean(rigDeviceFor("adi8qs")?.online)
+    && rigTransport(rigScanFor("adi8qs"), state.madi?.devices).over === "MADI";
+}
 /* Every lamp on a unit's map, with what it is doing. */
 function rigLedsFor(slug, madi) {
   const own = RIG_LEDS[slug]?.(slug === "adi8qs" ? madi?.state_8qs : madi?.state, madi);

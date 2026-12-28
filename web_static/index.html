@@ -82,9 +82,9 @@
     <main>
       <!-- Overview ------------------------------------------------------ -->
       <section id="overview" class="view is-active">
-        <div class="device-rail" id="device-rail"></div>
+        <div class="device-rail" id="device-rail" data-part="devices"></div>
 
-        <div class="monitor-bar">
+        <div class="monitor-bar" data-part="monitor">
           <h2>Monitor control</h2>
           <details id="monitor-picker">
             <summary class="chip">Choose controls</summary>
@@ -110,7 +110,7 @@
           </div>
         </div>
         <div class="monitor-workspace">
-          <div class="over-grid" id="monitor-grid"></div>
+          <div class="over-grid" id="monitor-grid" data-part="monitor"></div>
         <template id="monitor-template">
           <section class="panel monitor-card">
             <div class="monitor-section">
@@ -151,7 +151,7 @@
           </section>
         </template>
 
-        <section class="panel overview-signals">
+        <section class="panel overview-signals" data-part="signals">
           <div class="lvl-head">
             <h2>Active signals <span class="hint" id="signal-count"></span></h2>
             <span class="spacer"></span>
@@ -179,7 +179,7 @@
         </section>
         </div>
 
-        <div class="overview-tools">
+        <div class="overview-tools" data-part="tools">
           <details class="panel over-colour">
             <summary>Lighting</summary>
             <div class="sync-row">
@@ -385,6 +385,10 @@
             <div class="session-list" id="session-events"></div>
           </aside>
         </div>
+        <details class="panel meters-text" id="meters-text">
+          <summary>Levels as text</summary>
+          <table id="meters-table"></table>
+        </details>
         <p class="empty" id="meters-empty" hidden>
           No level messages. In TotalMix FX &rsaquo; Options &rsaquo; Settings &rsaquo; OSC, tick
           <strong>Send Peak Level Data</strong>.
@@ -769,12 +773,15 @@
       <section id="setup" class="view">
         <section class="panel checks">
           <header><h2>Connection check <span class="hint" id="check-summary"></span></h2>
+            <button type="button" id="guide-open" class="chip">Step by step</button>
             <button type="button" id="check-copy" class="chip" title="As text, for a bug report. No addresses or keys.">Copy report</button></header>
           <ul id="check-list" class="check-list"></ul>
-          <details id="link-history">
-            <summary>Lost and found <span class="hint" id="link-history-count"></span></summary>
-            <ul id="link-history-list"></ul>
-          </details>
+        </section>
+        <section class="panel events">
+          <header><h2>Events <span class="hint" id="event-count"></span></h2>
+            <select id="event-kind" aria-label="Kind of event"><option value="">All</option><option value="desk">Desk</option><option value="link">Connections</option><option value="level">Levels</option></select>
+            <input id="event-find" type="search" placeholder="Find, such as mute main" aria-label="Find an event" autocomplete="off"></header>
+          <ul id="event-list" class="event-list"></ul>
         </section>
         <form id="setup-form" class="setup-grid">
           <fieldset>
@@ -822,6 +829,7 @@
                 <option value="classic">Classic paged (1.96-2.0)</option>
               </select>
             </label>
+            <p class="hint" id="classic-note" hidden>Classic is for older versions. It shows levels and faders for the bank in view only. Routing, EQ, Room EQ, dynamics, effects, the control room, groups and scenes need Global OSC.</p>
             <label>Host <input name="totalmix.host"></label>
             <label>Port incoming <input name="totalmix.port" type="number"></label>
             <label>Port outgoing <input name="totalmix.listen_port" type="number"></label>
@@ -858,6 +866,13 @@
               <select id="text-size"><option value="">Normal</option><option value="large">Larger</option></select>
             </label>
             <label class="field--check"><input type="checkbox" id="keep-awake"> Keep the screen on</label>
+            <div class="overview-parts" id="overview-parts" role="group" aria-label="Shown on the Overview">
+              <span>On the Overview</span>
+              <label><input type="checkbox" value="devices"> Devices</label>
+              <label><input type="checkbox" value="monitor"> Monitor control</label>
+              <label><input type="checkbox" value="signals"> Active signals</label>
+              <label><input type="checkbox" value="tools"> Lighting and status</label>
+            </div>
             <p class="hint">Applies at once and is kept here only. The mixer's strips keep their size.</p>
             <p class="hint" id="keep-awake-note" hidden>The browser allows keeping the screen on only over https, or on the computer that runs RMEdiy.</p>
           </fieldset>
@@ -870,21 +885,12 @@
           </div>
         </form>
 
-        <details class="panel">
-          <summary>TotalMix FX checklist</summary>
-          <ol class="checklist">
-            <li>Options &rsaquo; Settings &rsaquo; OSC: pick a Remote Controller slot, tick <strong>In Use</strong>.</li>
-            <li><strong>Remote Controller Address</strong> = the machine running RMEdiy.</li>
-            <li>Note the ports shown there; they belong to the slot, not to the mode.</li>
-            <li>Tick <strong>Send Peak Level Data</strong> for meters. Untick <strong>Peak Hold</strong> and set <strong>Bandwidth limitation</strong> to none, or they update only two or three times a second.</li>
-            <li>Global OSC: set Compatibility (Mode) to <strong>Global OSC</strong>, then in
-              <strong>Details</strong> tick Send changes, Send all data on start and Send status
-              cyclic, and <em>untick</em> Send faders in linear scale so faders arrive in dB.</li>
-            <li>Classic: set faders per bank to match the value above.</li>
-            <li>Enable <strong>OSC Control</strong> in the Options menu.</li>
-          </ol>
+        <details class="panel" id="api-docs">
+          <summary>API</summary>
+          <div class="api-top"><input id="api-find" type="search" placeholder="Find, such as scenes" aria-label="Find a call" autocomplete="off">
+            <span class="hint">Readings can be run here. Changes are only shown as a command.</span></div>
+          <div id="api-list" class="api-list"></div>
         </details>
-
         <details class="panel">
           <summary>Raw config JSON</summary>
           <textarea id="config-editor" aria-label="Raw configuration (YAML)" spellcheck="false"></textarea>
@@ -915,6 +921,16 @@
         <button type="button" class="chip" id="adi-restore-undo" hidden>Undo</button>
         <button type="button" class="primary" id="adi-restore-apply" disabled>Restore</button>
       </footer>
+    </form>
+  </dialog>
+
+  <dialog id="setup-guide" class="sheet" aria-labelledby="setup-guide-title">
+    <form method="dialog" class="sheet-body">
+      <header class="sheet-head">
+        <h2 id="setup-guide-title">Set up RMEdiy</h2>
+        <button class="chip" value="close" aria-label="Close">&times;</button>
+      </header>
+      <ol id="guide-steps" class="guide-steps"></ol>
     </form>
   </dialog>
 
@@ -1334,6 +1350,9 @@
   <script src="/js/osc.js" defer></script>
   <script src="/js/setup.js" defer></script>
   <script src="/js/diagnostics.js" defer></script>
+  <script src="/js/events.js" defer></script>
+  <script src="/js/setup-guide.js" defer></script>
+  <script src="/js/api-docs.js" defer></script>
   <script src="/js/panel-map.js" defer></script>
   <script src="/js/hardware-data.js" defer></script>
   <script src="/js/hardware-sockets.js" defer></script>
@@ -1350,6 +1369,7 @@
   <script src="/js/link.js" defer></script>
   <script src="/js/meter-channel.js" defer></script>
   <script src="/js/meter-session.js" defer></script>
+  <script src="/js/meter-text.js" defer></script>
   <script src="/js/connection.js" defer></script>
   <script src="/js/paint.js" defer></script>
   <script src="/app.js" defer></script>

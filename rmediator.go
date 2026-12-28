@@ -1021,6 +1021,7 @@ func initRmediator() {
 	router.GET("/metercolor/:color", readGate(RmediyColor))
 	router.GET("/settings/:setting", readGate(RmediySettings))
 	router.GET("/api/status", readGate(APIStatus))
+	router.GET("/api/docs", readGate(APIDocs))
 	router.GET("/api/devices", readGate(APIDevices))
 	router.GET("/api/connections", readGate(APIConnections))
 	router.GET("/api/config", readGate(APIConfig))

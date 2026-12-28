@@ -210,6 +210,19 @@ for (const { slug } of app.RIG_PHOTOS) {
   }
 }
 if (!app.rigLedsFor("dmc842", MADI.dmc842)[0].flash) fail("a flashing lamp does not flash");
+/* OPTN is lit by the unit's answers over MADI, and by nothing else. */
+{
+  const unit = app.state.devices.find((d) => d.id === "madi-65-4");
+  const optn = () => app.rigLedsFor("adi8qs", MADI.adi8qs).find((l) => l.id === "remote-optn").lit;
+  if (optn()) fail("OPTN is lit on a unit that does not answer");
+  unit.online = true;
+  if (!optn()) fail("OPTN is dark on a unit that answers over MADI");
+  const port = MADI.adi6432.state.midi_remote;
+  MADI.adi6432.state.midi_remote = "Off";
+  if (optn()) fail("OPTN is lit where nothing says the port is MADI");
+  MADI.adi6432.state.midi_remote = port;
+  delete unit.online;
+}
 if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp ignores the level");
 { // Micstasy: input 1 is metered, input 2 is reported idle, so only one has a meter.
   const metered = (id) => app.madiSocket("micstasy", id) !== null;

@@ -38,6 +38,10 @@ function wire() {
   wireRigViews();
   wireCables();
   wireChecks();
+  wireEvents();
+  wireGuide();
+  wireAPIDocs();
+  wireMeterText();
   wireFinder();
   wireHistory();
   wireShortcuts();
@@ -740,5 +744,6 @@ async function boot() {
     buildSubmixOptions();
   } catch { /* optional */ }
   renderStatus();
+  setTimeout(offerGuide, 8000); // time for the devices to answer
 }
 boot();

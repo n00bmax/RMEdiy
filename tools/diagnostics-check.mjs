@@ -9,7 +9,7 @@ const same = (got, want, what) => {
     sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["connectionChecks", "checksText", "linkEventText"]);
+const { app } = makeSandbox(["connectionChecks", "checksText", "linkEventText", "state", "collectEvents", "findEvents", "guideSteps", "guideTotalMix", "findRoutes", "apiCommand"]);
 const good = {
   tm: { enabled: true, online: true, device: "Fireface UFX+", mode: "global", observed_mode: "global", mode_mismatch: false, meters: true,
     hold_feed: { port: 9002, live: true, channels: 46 } },
@@ -34,6 +34,33 @@ same(app.checksText(failed, "abc").includes("PROBLEM  Levels: 0 messages a secon
 
 same([{ up: true }, { up: false, seconds: 7200 }, { up: true, seconds: 40 }, { up: true, slept: true, seconds: 3600 }].map(app.linkEventText),
   ["answered for the first time", "stopped answering after 2h 0m", "back after 40s", "slept for 60m"], "a connection's history in words");
+
+// One list of everything, newest first, found by any words in a row.
+app.state.channelsByKey = new Map([["out/6", { name: "Main" }]]);
+const rows = app.collectEvents({
+  changes: [{ at: "2026-01-01T10:00:00Z", address: "/output/6/mute", from: 0, to: 1, by: "RMEdiy" }],
+  links: [{ at: "2026-01-01T12:00:00Z", name: "ADI-2 PRO", up: false, seconds: 60 }],
+  levels: [{ at: Date.parse("2026-01-01T11:00:00Z"), key: "out/6", db: -2, limit: -6 }],
+});
+same(rows.map((e) => e.kind), ["link", "level", "desk"], "events in order of time");
+same(app.findEvents(rows, "", "main passed").map((e) => e.kind), ["level"], "words in any part of the row");
+same(app.findEvents(rows, "link", "").length, 1, "one kind only");
+
+// The guide marks what works, what does not and what is a choice.
+const steps = (change) => app.guideSteps({ ...good, config: { device: { server: { ip: "0.0.0.0", api_key: "configured" } } }, ...change }).map((s) => s.done);
+same(steps({}), [true, true, true, true, true, null], "a finished setup");
+same(steps({ tm: { ...good.tm, online: false }, rate: 0, adi: null, madi: [], config: { device: { server: { ip: "0.0.0.0" } } } }),
+  [false, false, null, null, false, null], "a new one, open to the network");
+same(steps({ config: { device: { server: { ip: "127.0.0.1" } } } })[4], null, "without a key on this computer only");
+
+// The guide names the Remote Controller whose ports are in use.
+same(/Remote Controller 1 and set/.test(app.guideTotalMix({ port: 7001, listen_port: 9001 })), true, "ports of the first remote");
+same(/Remote Controller 2 and set/.test(app.guideTotalMix({ port: 7002, listen_port: 9002 })), true, "ports of the second remote");
+same(/a Remote Controller and set/.test(app.guideTotalMix({ port: 7001, listen_port: 9100 })), true, "ports of no remote's own");
+// A change needs a key and a body in quotes a shell can read.
+const set = { method: "POST", path: "/api/x", does: "Sets x", body: '{"a":1}', changes: true };
+same(app.findRoutes([set], "post SETS").length, 1, "search in method and text");
+same(/-X POST .*X-RMEdiy-Key.*\{\\"a\\":1\}/.test(app.apiCommand(set)), true, "command: " + app.apiCommand(set));
 
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));

@@ -68,6 +68,61 @@ of thousands of cells. These are for scripts and automations:
   data: { bus: in, source: 0, destination: 52, level: -300 }
 ```
 
+## Dashboard examples
+
+Paste these with **Edit dashboard › Add card › Manual**. Entity ids come from the
+names of your devices. These are for an ADI-2 and a Fireface UFX+, so check yours
+under Settings › Devices & services › RMEdiY.
+
+Volume and mute of the ADI-2:
+
+```yaml
+type: vertical-stack
+cards:
+  - type: tile
+    entity: number.rme_adi_2_line_out_volume
+    features:
+      - type: numeric-input
+        style: slider
+  - type: tile
+    entity: switch.rme_adi_2_line_out_mute
+```
+
+The mixer, shown only while TotalMix answers, with a button for snapshot 1. A
+snapshot changes the whole desk, so the button asks first:
+
+```yaml
+type: conditional
+conditions:
+  - condition: state
+    entity: binary_sensor.fireface_ufx_online
+    state: "on"
+card:
+  type: vertical-stack
+  cards:
+    - type: tile
+      entity: number.fireface_ufx_main_out_level
+      features:
+        - type: numeric-input
+          style: slider
+    - type: button
+      name: Snapshot 1
+      icon: mdi:numeric-1-box
+      tap_action:
+        action: perform-action
+        perform_action: rmediy.set_control
+        data: { address: /snapshot/load/1, value: 1 }
+        confirmation: true
+```
+
+Meters belong in a Webpage card, not in entities:
+
+```yaml
+type: iframe
+url: http://10.0.0.50:3333/?panels=scope,faces&embed=1#dash
+aspect_ratio: 75%
+```
+
 ## Install
 
 Copy this directory to:

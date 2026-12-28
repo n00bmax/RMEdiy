@@ -34,6 +34,24 @@ function wireKeepAwake() {
   document.addEventListener("visibilitychange", apply);
   apply();
 }
+/* Which parts of the Overview this browser shows. */
+function wireOverviewParts() {
+  const off = new Set(savedChoice("rmediy.overviewOff").split(" ").filter(Boolean));
+  const apply = () => {
+    for (const part of $$("#overview [data-part]")) part.classList.toggle("is-off", off.has(part.dataset.part));
+    invalidateWidths();
+    state.dirty.overview = true;
+  };
+  for (const box of $$("#overview-parts input")) {
+    box.checked = !off.has(box.value);
+    box.addEventListener("change", () => {
+      if (box.checked) off.delete(box.value); else off.add(box.value);
+      saveChoice("rmediy.overviewOff", [...off].join(" "));
+      apply();
+    });
+  }
+  apply();
+}
 function wireDisplay() {
   const root = document.documentElement;
   const theme = savedChoice("rmediy.theme");
@@ -46,6 +64,7 @@ function wireDisplay() {
     state.dirty.bridge = state.dirty.eq = true;
   });
   wireKeepAwake();
+  wireOverviewParts();
   const size = $("#text-size");
   size.value = savedChoice("rmediy.text");
   setTextSize(size.value);

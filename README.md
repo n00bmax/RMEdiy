@@ -338,7 +338,7 @@ In TotalMix FX, Options › Settings › OSC:
 1. Pick a Remote Controller slot and tick **In Use**.
 2. Set **Remote Controller Address** to the machine running RMEdiy.
 3. **Global OSC** (TotalMix FX 2.1+, recommended): set Mode to Global OSC, ports
-   `7002` incoming / `9002` outgoing, and untick **Submix linked to OSC Controller**.
+   `7002` incoming / `9002` outgoing (Remote Controller 2; 1 has `7001`/`9001`), and untick **Submix linked to OSC Controller**.
 4. Tick **Send changes**, **Send status** and **Send Level Messages** — the last
    one is what makes the meters move.
 5. Enable **OSC Control** in the Options menu.
@@ -388,6 +388,8 @@ through banks and only meters the visible one.
 State arrives over one websocket; control goes back over the REST API.
 
 ## API
+
+The Setup page has the full list under **API**, and `GET /api/docs` returns it.
 
 Anything that changes the device needs `device.server.api_key`, sent as an
 `X-RMEdiy-Key: <key>` header or `Authorization: Bearer <key>`. Note that

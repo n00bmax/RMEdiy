@@ -46,8 +46,12 @@ async function loadConfig() {
       if (value === undefined || value === null) continue;
       field.value = typeof value === "boolean" ? String(value) : value;
     }
+    showClassicNote();
     await loadMIDIPorts();
   } catch (err) { notify(`Config: ${err.message}`, "error"); }
+}
+function showClassicNote() {
+  $("#classic-note").hidden = $('[name="totalmix.mode"]').value !== "classic";
 }
 async function loadMIDIPorts() {
   try {

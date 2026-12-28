@@ -654,6 +654,8 @@
   .rig-loop span:first-child { inset: 6px auto auto 10px; white-space: nowrap; }
   .rig-loop span:last-child, .rig-loop::before, .rig-loop::after { display: none; }
   .rig-back { display: block; text-align: center; font-size: var(--fs-small); font-weight: 600; color: var(--text-dim); }
+  .rig-map span small { display: inline; margin-left: 6px; }
+  .rig-wire span { white-space: nowrap; }
   .rig-wire { width: 2px; height: 28px; margin: 0 auto; }
   .rig-wire span { inset: 6px auto auto 10px; }
 }

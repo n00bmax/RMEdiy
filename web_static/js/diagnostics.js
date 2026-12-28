@@ -57,12 +57,6 @@ function linkEventTime(at) {
   const time = when.toLocaleTimeString();
   return when.toDateString() === new Date().toDateString() ? time : `${when.toLocaleDateString()} ${time}`;
 }
-function renderLinkHistory(events) {
-  const losses = events.filter((e) => !e.up).length;
-  setText($("#link-history-count"), losses ? `${losses} lost since RMEdiy started` : "nothing lost since RMEdiy started");
-  $("#link-history-list").innerHTML = events.map((e) =>
-    `<li data-up="${e.up ? 1 : 0}"><time>${esc(linkEventTime(e.at))}</time><b>${esc(e.name)}</b><span>${esc(linkEventText(e))}</span></li>`).join("");
-}
 function checksText(checks, version, events = []) {
   return [`RMEdiy ${version || ""}`.trim(), ...checks.map((c) => `${c.state === "bad" ? "PROBLEM" : c.state === "ok" ? "ok" : "-"}  ${c.name}: ${c.says}`),
     ...events.slice(0, 40).map((e) => `${linkEventTime(e.at)}  ${e.name} ${linkEventText(e)}`)].join("\n");
@@ -70,7 +64,7 @@ function checksText(checks, version, events = []) {
 /* One line a check, with what to do under one that fails. */
 const checkItems = (checks) => checks.map((c) => `<li data-state="${c.state}"><b>${esc(c.name)}</b><span>${esc(c.says)}</span>`
   + `${c.fix ? `<p>${esc(c.fix)}</p>` : ""}</li>`).join("");
-let shownChecks = { list: [], version: "", events: [] };
+let shownChecks = { list: [], version: "", events: [], sample: { tm: {}, madi: [] } };
 async function runChecks() {
   try {
     const [tm, stats, links] = await Promise.all(["/api/totalmix/status", "/api/console/stats", "/api/connections"].map((path) => request(path)));
@@ -80,18 +74,16 @@ async function runChecks() {
     checkSample = { count, at: now };
     const devices = state.devices || [];
     const adiDevice = devices.find((d) => d.kind === "adi2" && d.status !== "absent");
-    shownChecks = {
-      version: stats.asset_version,
-      events: links.events,
-      list: connectionChecks({
-        tm, stats, rate, madi: devices.filter((d) => d.kind === "madi"),
-        adi: adiDevice ? { name: adiDevice.name, online: adiDevice.online } : null,
-      }),
+    const sample = {
+      tm, stats, rate, madi: devices.filter((d) => d.kind === "madi"),
+      adi: adiDevice ? { name: adiDevice.name, online: adiDevice.online } : null,
     };
+    shownChecks = { version: stats.asset_version, events: links.events, list: connectionChecks(sample), sample };
   } catch (err) {
-    shownChecks = { version: "", events: shownChecks.events, list: [{ name: "RMEdiy server", state: "bad", says: err.message, fix: "Check that RMEdiy is running." }] };
+    shownChecks = { ...shownChecks, version: "", list: [{ name: "RMEdiy server", state: "bad", says: err.message, fix: "Check that RMEdiy is running." }] };
   }
-  renderLinkHistory(shownChecks.events);
+  refreshEvents(shownChecks.events);
+  paintGuide();
   const problems = shownChecks.list.filter((c) => c.state === "bad").length;
   setText($("#check-summary"), problems ? `${problems} ${problems === 1 ? "problem" : "problems"}` : "everything answers");
   $("#check-list").innerHTML = checkItems(shownChecks.list);
