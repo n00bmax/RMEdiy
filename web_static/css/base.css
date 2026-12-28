@@ -19,7 +19,8 @@
   --strip-head-h: 22px;
   --strip-peak-h: 15px;
   --strip-sw-h: 20px;
-  --strip-foot-h: 28px;
+  --strip-foot-h: 26px;
+  --strip-dest-h: 20px;     /* the routing under it, on inputs and playbacks */
   --strip-body-h: 248px;   /* fader travel, and the meter's height with
                               it. This is the number that decides how
                               finely a level can be set by hand and how
@@ -43,7 +44,7 @@
      estimate that is short makes the scrollbar jump as strips scroll
      in, and one that is long leaves the editor stretching its row. */
   --strip-total-h: calc(var(--strip-head-h) + var(--knob-size) + 7px + var(--strip-sw-h) + 3px
-    + var(--strip-peak-h) + var(--strip-body-h) + var(--strip-foot-h) + 2px);
+    + var(--strip-peak-h) + var(--strip-body-h) + var(--strip-foot-h) + var(--strip-dest-h) + 2px);
 }
 
 * { box-sizing: border-box; }

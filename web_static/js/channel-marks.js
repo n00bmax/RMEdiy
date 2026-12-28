@@ -28,7 +28,6 @@ function stripMenuMarkup(ch) {
     <div class="strip-swatches" role="group" aria-label="Channel colour">${STRIP_COLOURS.filter(Boolean).map(swatch).join("")}
       <input type="color" value="${mine || "#4a94ff"}" aria-label="Another colour" title="Another colour"></div>
     <button class="chip" data-act="desk-colour"${mine ? "" : " disabled"}>Use TotalMix's colour</button>
-    <button class="chip" data-act="width">${stripIsNarrow(ch) ? "Widen" : "Narrow"} this strip</button>
     <button class="chip" data-act="rename"${state.canWrite ? "" : " disabled"}>Rename</button>`;
 }
 function wireStripMenu(rows) {
@@ -60,7 +59,6 @@ function wireStripMenu(rows) {
     if (button.dataset.colour) setOwnColour(ch, button.dataset.colour);
     else if (button.dataset.act === "favourite") setFavourite(ch, !isFavourite(ch));
     else if (button.dataset.act === "desk-colour") setOwnColour(ch, "");
-    else if (button.dataset.act === "width") toggleStripWidth(ch.key);
     else {
       menu.hidePopover();
       const name = $(`.strip[data-key="${CSS.escape(ch.key)}"] .strip-name`);

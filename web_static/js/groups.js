@@ -97,14 +97,7 @@ function stripDestMarkup(ch) {
 /* The output this row's faders are writing into. */
 function stripDestLabel() {
   const dest = stripDestination();
-  return dest === undefined ? "Route" : shortDest(outputNameAt(dest) || `Out ${dest + 1}`);
-}
-/* Trim a destination name to what fits the foot of a 88px strip. The
- * tail is what distinguishes "ADAT 5/6" from "ADAT 7/8", so a long
- * name loses its middle rather than its end. */
-function shortDest(name) {
-  if (name.length <= 9) return name;
-  return `${name.slice(0, 5)}\u2026${name.slice(-3)}`;
+  return dest === undefined ? "Route" : outputNameAt(dest) || `Out ${dest + 1}`;
 }
 /* 48 V, instrument and auto set, which only the combo inputs have. They head
  * the button column; a row of their own left a gap on every other strip. */

@@ -38,15 +38,14 @@
 .mix-row[hidden] { display: none !important; }
 /* A short window drops the numbers the meter already shows. */
 .mix-rows[data-compact="1"] {
-  --knob-size: 24px; --strip-peak-h: 0px; --strip-head-h: 19px; --strip-sw-h: 17px; --strip-foot-h: 22px;
+  --knob-size: 24px; --strip-peak-h: 0px; --strip-head-h: 19px; --strip-sw-h: 17px; --strip-foot-h: 21px; --strip-dest-h: 17px;
 }
 .mix-rows[data-compact="1"] .strip-chips { gap: 1px; }
 .mix-rows[data-compact="1"] .strip-chips > * { flex-basis: 14px; }
 /* Seven buttons do not fit a short strip. These two are on the settings page
    as well, and one that is lit always stays. */
 .mix-rows[data-short="1"] .strip-chips:has(> :nth-child(6)) .strip-sw:is([data-ctl$="/autoset"], [data-ctl$="/phase"]):not([data-on="1"]) { display: none; }
-.mix-rows[data-compact="1"] .strip-foot { padding-block: 0 2px; }
-.mix-rows[data-compact="1"] .strip-readout { line-height: 18px; }
+.mix-row--out, .mix-rows[data-feeds="off"] .mix-row { --strip-dest-h: 0px; }
 .mix-rows[data-compact="1"] .strip-peaks { display: none; }
 .mix-row-head {
   margin: 0 0 7px;
@@ -298,12 +297,14 @@ code, pre, kbd, textarea, #osc table, #osc input { font-family: var(--mono); }
 
 /* The output the fader is writing into. It opens the routing menu. */
 button.strip-send {
-  appearance: none; border: 0; background: none; padding: 0; cursor: pointer; font: inherit;
-  font-size: 10px; line-height: 20px; color: var(--text-dim); max-width: 50px;
-  position: relative; padding-right: 9px;
+  appearance: none; background: none; cursor: pointer; font: inherit;
+  grid-column: 1 / -1; align-self: stretch; margin: 0 -5px; padding: 0 16px 0 6px;
+  border: 0; border-top: 1px solid var(--line);
+  font-size: 11px; line-height: calc(var(--strip-dest-h) - 2px); color: var(--text-dim);
+  position: relative; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-button.strip-send::after { content: ""; position: absolute; right: 1px; top: 6px; width: 4px; height: 4px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
+button.strip-send::after { content: ""; position: absolute; right: 7px; top: calc(50% - 4px); width: 4px; height: 4px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
 button.strip-send:hover { color: var(--neon); }
 .route-menu { width: 260px; max-height: min(620px, calc(100vh - 32px)); box-sizing: border-box; grid-template-rows: auto minmax(0, 1fr); }
 .route-list { list-style: none; margin: 0 -6px; padding: 0; overflow-y: auto; }
@@ -624,16 +625,15 @@ button.strip-send:hover { color: var(--neon); }
 .strip[data-narrow="1"] .strip-switches { grid-template-columns: 1fr; gap: 1px; padding: 0 3px 3px; }
 .strip[data-narrow="1"] .strip-switches button[data-control="cue"] { font-size: 8px; }
 .strip[data-narrow="1"] .strip-body { grid-template-columns: 10px minmax(0, 1fr); padding: 2px; }
-.strip[data-narrow="1"] .strip-foot { grid-template-columns: 1fr; padding: 1px 2px; }
+.strip[data-narrow="1"] .strip-foot { grid-template: 1fr / 1fr; padding: 1px 2px; }
+/* Beside the level, as in TotalMix, clear of the routing menu under it. */
 .strip-width {
-  appearance: none; background: none; border: 0; border-radius: 2px;
-  color: var(--text-dim); font: inherit; font-size: 12px; line-height: 1;
-  min-width: 14px; min-height: 19px; padding: 0; cursor: pointer;
+  appearance: none; border: 0; border-radius: 9px; cursor: pointer; padding: 0;
+  background: var(--sunken); color: var(--text-dim); font: inherit; font-size: 12px; line-height: 1;
+  width: 24px; height: 17px;
 }
-.strip-width:hover { color: var(--neon); background: var(--sunken); }
-/* Only on a narrow strip, to widen it. A wide strip has the routing menu in that
-   corner, and is narrowed from its own menu. */
-.strip:not([data-narrow="1"]) .strip-width { display: none; }
+.strip-width:hover { color: var(--neon); }
+.strip[data-narrow="1"] .strip-width { width: 100%; }
 /* Moving a strip: the one in hand, and the edge it will land on. */
 @media (hover: hover) { .strip-head { cursor: grab; } }
 .strip[data-moving="1"] { opacity: 0.45; cursor: grabbing; }
@@ -780,11 +780,10 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 
 .strip-foot {
   position: relative;
-  display: grid; grid-template-columns: 1fr auto; gap: 3px;
-  align-items: center; padding: 3px 6px 4px; height: var(--strip-foot-h); box-sizing: border-box;
+  display: grid; grid-template: minmax(0, 1fr) var(--strip-dest-h) / minmax(0, 1fr) 24px; column-gap: 2px;
+  align-items: center; padding: 0 5px; height: calc(var(--strip-foot-h) + var(--strip-dest-h)); box-sizing: border-box;
   border-top: 1px solid var(--line);
 }
-.strip-foot:has(.strip-send[data-self="1"]) { grid-template-columns: 1fr; }
 .strip-foot .strip-send[data-self="1"] { display: none; }
 .mix-rows[data-short="1"] :is(.strip-scale span, .fader-ticks i)[data-minor="1"] { display: none; }
 .strip-readout {
