@@ -1,0 +1,248 @@
+/* RMEdiy console — cyberpunk control surface.
+ *
+ * Discipline over decoration: void-black surfaces, two neon accents carrying
+ * meaning (cyan = signal/active, magenta = output/alternate bus), amber and
+ * red reserved for warning and clip. Glow is spent only on interactive
+ * elements and live data, never on static chrome. Everything is a token so
+ * the whole surface can be retuned from one block.
+ *
+ * No webfonts: this runs on a studio LAN that may be offline, so the type
+ * stack is local. The cyberpunk read comes from case, tracking and tabular
+ * numerals rather than from a downloaded face. */
+
+:root {
+  color-scheme: dark;
+
+  --void: #04060a;
+  --bg: #070b11;
+  --panel: #0b111a;
+  --panel-2: #0e1621;
+  --sunken: #05080d;
+  --line: #16212f;
+  --line-hot: #22384f;
+
+  --text: #d8e6f2;
+  --text-dim: #9bb0c4;
+  /* 4.9:1 on a panel. It was 2.9:1, and it carries every caption. */
+  --text-faint: #7489a0;
+
+  --neon: #00e5ff;
+  --neon-ink: #00252b;
+  --neon-2: #ff2e88;
+  --ok: #27e67a;
+  --warn: #ffb020;
+  --bad: #ff3b30;
+
+  /* A meter ramp has to stay saturated the whole way across, or the blend
+   * between two hues passes through grey. Green to pink did exactly that -
+   * saturation fell to 0.12 at half scale, which is the washed-out band in
+   * the middle of every bar. Cyan to violet to pink never drops below 0.58. */
+  /* The four group hues sit outside the meter ramp on purpose. They
+     used to be --neon, --neon-2, --warn and --meter-mid, and three of
+     those four are the meter gradient itself: --neon is --meter-low,
+     --neon-2 is --meter-high and --meter-mid is a meter token by name.
+     So an armed group painted its members' fader tracks in the exact
+     cyan the bars beside them use, and a full-height lit spine next to
+     a meter reads as a meter pegged at 0 dB - which is what a desk of
+     grouped outputs looked like. Green, blue, orange and lime are
+     clear of the cyan-violet-pink-red ramp, of the loopback amber and
+     of the white a held peak uses. */
+  --group-def-1: #2ee88a;
+  --group-def-2: #4d9fff;
+  --group-def-3: #ff7a1a;
+  --group-def-4: #c9f23f;
+  --meter-low: #00e5ff;
+  --meter-mid: #7a5cff;
+  --meter-high: #ff2e88;
+  --meter-clip: #ff3b30;
+  --meter-track: #070c12;
+  /* A held peak is amber, not white.
+   *
+   * White was the one colour in the meter faces that belonged to no part of
+   * the palette, so it read as a system mark - a selection, a cursor - laid
+   * over the picture rather than as a reading taken from it. It is also the
+   * brightest thing available, which gave the least important number on a
+   * meter the most emphasis.
+   *
+   * Amber was tried and is wrong here - it sits too close to the warning
+   * and clip colours to read as an ordinary reading. Violet belongs to the
+   * palette, which white and amber both do not: it is the ramp's own mid
+   * colour lifted in brightness, so a peak marker stays legible against the
+   * cyan at one end of a bar and the pink at the other without introducing
+   * a hue the design does not already use. It is a separate token from
+   * --meter-mid rather than the same value, because a marker that matches
+   * the bar it rides on disappears into it. --meter-clip stays red, and
+   * drawDigital still switches to it above -0.2 dB, so a real overload is
+   * the only red thing on the face. */
+  --meter-peak: #b388ff;
+  --slot: linear-gradient(90deg, #05080c, #0d1824 50%, #1a2838);
+  --meter-well: rgba(0, 0, 0, 0.32);
+
+  /* The mixer's labels. A code font on every button made the page read as a
+     terminal; figures keep their column with tabular-nums. */
+  --ui: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system,
+    Roboto, "Helvetica Neue", sans-serif;
+  /* A key: the one look for everything on the mixer that can be pressed. */
+  --key: linear-gradient(180deg, #1b2736, #121b27);
+  --key-hot: linear-gradient(180deg, #25354a, #182434);
+  --key-line: #2a3b50;
+  --key-edge: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 1px rgba(0, 0, 0, 0.45);
+
+  --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas,
+    "Liberation Mono", monospace;
+  --radius: 4px;
+  --glow: 0 0 12px color-mix(in srgb, var(--neon) 45%, transparent);
+  --glow-2: 0 0 12px color-mix(in srgb, var(--neon-2) 45%, transparent);
+}
+
+/* A deliberately restrained light mode. The neons stay semantic but drop to
+ * ink-safe equivalents so the surface is readable in daylight. */
+:root[data-theme="light"] {
+  --key: linear-gradient(180deg, #ffffff, #edf2f7);
+  --key-hot: linear-gradient(180deg, #ffffff, #dfe8f1);
+  --key-line: #b9c8d8;
+  --key-edge: 0 1px 1px rgba(20, 40, 60, 0.12);
+  color-scheme: light;
+  --void: #e7ecf2;
+  --bg: #eef2f7;
+  --panel: #ffffff;
+  --panel-2: #f5f8fb;
+  --sunken: #e3e9f0;
+  --line: #cdd8e4;
+  --line-hot: #a9bcd0;
+
+  --text: #0b1420;
+  --text-dim: #44586d;
+  --text-faint: #4d5f73;
+
+  --neon: #005f88;
+  --neon-ink: #ffffff;
+  --neon-2: #b3005f;
+  --ok: #076a35;
+  --warn: #7d4e00;
+  --bad: #a81f16;
+
+  --group-def-1: #0e6d43;
+  --group-def-2: #1457b8;
+  --group-def-3: #a85000;
+  --group-def-4: #526a00;
+  --meter-low: #0077a8;
+  --meter-mid: #5236b8;
+  --meter-high: #c01d6b;
+  --meter-clip: #c2271d;
+  --meter-track: #d7dfe8;
+  /* Deeper for the light theme, where #b388ff on a pale track has almost
+     no contrast. */
+  --meter-peak: #5a2ec4;
+  --slot: linear-gradient(90deg, #8fa2b6, #b7c5d3 50%, #cdd8e4);
+  --meter-well: rgba(30, 60, 95, 0.09);
+  --glow: none;
+  --glow-2: none;
+}
+
+/* ---------------------------------------------------------------- topbar */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 9px 16px;
+  background: color-mix(in srgb, var(--void) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand p { font-size: 11px; color: var(--text-faint); }
+/* The RME wordmark is drawn as a mask rather than an <img>, so it takes the
+   theme colour instead of staying a flat blue bitmap, and stays crisp on any
+   display. Alpha comes from the source PNG. */
+.brand .logo {
+  display: block;
+  width: 72px;
+  height: 20px;
+  background: var(--neon);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--neon) 55%, transparent));
+  -webkit-mask: url("/rme-logo.png") no-repeat center / contain;
+  mask: url("/rme-logo.png") no-repeat center / contain;
+}
+:root[data-theme="light"] .brand .logo { filter: none; }
+
+.brand .mark {
+  width: 2px; height: 20px;
+  background: linear-gradient(180deg, var(--neon), var(--neon-2));
+  box-shadow: var(--glow);
+}
+.brand h1 { font-size: 13px; }
+
+.view-nav { display: flex; flex: 1 1 260px; min-width: 0; align-items: stretch; }
+.tabs {
+  display: flex; gap: 1px; flex: 1; min-width: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.view-nav:has(#tabs-prev:enabled) { --fade-left: 22px; }
+.view-nav:has(#tabs-next:enabled) { --fade-right: 22px; }
+.tabs {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px),
+    black calc(100% - var(--fade-right, 0px)), transparent);
+}
+.tab-scroll {
+  flex: none; width: 36px; border: 0; background: transparent;
+  color: var(--neon); font: 22px/1 var(--ui); cursor: pointer;
+}
+.tab-scroll:disabled { color: var(--text-faint); opacity: .5; cursor: default; }
+.view-nav button:focus-visible { outline: 2px solid var(--neon); outline-offset: -3px; }
+.tab {
+  flex: none; white-space: nowrap;
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  border-radius: var(--radius);
+  padding: 5px 11px;
+  cursor: pointer;
+  transition: color 120ms, border-color 120ms, background 120ms;
+}
+.tab:hover { color: var(--text); border-color: var(--line-hot); }
+.tab.is-active {
+  color: var(--neon);
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -2px var(--neon);
+}
+
+.topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
+.link-state {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 11px;
+  color: var(--text-faint);
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+}
+.link-state .dot { width: 6px; height: 6px; background: var(--text-faint); }
+.link-state[data-state="live"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.link-state[data-state="live"] .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.link-state[data-state="connecting"] { color: var(--warn); }
+.link-state[data-state="connecting"] .dot { background: var(--warn); animation: blink 1s steps(2) infinite; }
+.link-state[data-state="down"] { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.link-state[data-state="down"] .dot { background: var(--bad); }
+@keyframes blink { 50% { opacity: 0.15; } }
+
+@media (max-width: 1050px) {
+  .topbar { gap: 8px 12px; padding: 7px 10px; }
+  .topbar-right { max-width: 100%; flex-wrap: wrap; }
+  .view-nav { order: 3; flex-basis: 100%; }
+  .tab { min-height: 40px; }
+}
+@media (max-width: 760px) {
+  .topbar .brand p { display: none; }
+}

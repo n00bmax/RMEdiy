@@ -14095,8 +14095,8 @@ function switchView(view) {
     const on = tab.dataset.view === view;
     tab.classList.toggle("is-active", on);
     tab.setAttribute("aria-selected", String(on));
-    // On a phone the tabs are one scrolling line, and the active one can be off it.
-    if (on && window.innerWidth <= 760) tab.scrollIntoView?.({ inline: "center", block: "nearest" });
+    tab.tabIndex = on ? 0 : -1;
+    if (on) tab.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }
   for (const section of $$(".view")) section.classList.toggle("is-active", section.id === view);
   // A hidden panel measures 0, so every cached width is stale after a switch.
@@ -14114,6 +14114,52 @@ function switchView(view) {
   if (view === "mixer") { loadScenes(); fitMixerHeight(); }
 }
 
+function wireViewNavigation() {
+  const nav = $(".view-nav");
+  const list = $(".tabs");
+  const prev = $("#tabs-prev"), next = $("#tabs-next");
+  const tabs = $$(".tab");
+  for (const tab of tabs) tab.addEventListener("click", () => switchView(tab.dataset.view));
+  list.addEventListener("keydown", (event) => {
+    const visible = tabs.filter(tab => !tab.hidden);
+    const i = visible.indexOf(event.target);
+    if (i < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+    let index;
+    switch (event.key) {
+      case "Home": index = 0; break;
+      case "End": index = visible.length - 1; break;
+      case "ArrowLeft": index = (i + visible.length - 1) % visible.length; break;
+      case "ArrowRight": index = (i + 1) % visible.length; break;
+      default: return;
+    }
+    event.preventDefault();
+    visible[index].focus();
+    visible[index].click();
+  });
+  function updateEdges() {
+    prev.disabled = list.scrollLeft <= 1;
+    next.disabled = list.scrollLeft + list.clientWidth >= list.scrollWidth - 1;
+  }
+  function fitTabs() {
+    // Compare against the whole row so showing the arrows cannot keep them visible.
+    prev.hidden = next.hidden = list.scrollWidth <= nav.clientWidth;
+    $(".tab.is-active", list)?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+    updateEdges();
+  }
+  for (const button of [prev, next]) {
+    button.addEventListener("click", () => {
+      list.scrollLeft += (button === prev ? -1 : 1) * Math.max(60, list.clientWidth - 80);
+    });
+  }
+  list.addEventListener("scroll", updateEdges, { passive: true });
+  if (typeof ResizeObserver === "function") {
+    const observer = new ResizeObserver(fitTabs);
+    observer.observe(nav);
+    for (const tab of tabs) observer.observe(tab);
+  }
+  fitTabs();
+}
+
 function wire() {
   $("#device-quick")?.addEventListener("click", (event) => {
     const block = event.target.closest("[data-device]");
@@ -14122,7 +14168,7 @@ function wire() {
   wireEQImport();
   wireRoomCorr();
   wireADIBackup();
-  for (const tab of $$(".tab")) tab.addEventListener("click", () => switchView(tab.dataset.view));
+  wireViewNavigation();
 
   const rigConns = $("#rig-conns");
   if (rigConns) {

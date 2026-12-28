@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>RMEdiy Console</title>
+    <link rel="stylesheet" href="/theme.css">
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
@@ -17,18 +18,22 @@
         </div>
       </div>
 
-      <nav class="tabs" role="tablist">
-        <button class="tab is-active" role="tab" data-view="overview">Overview</button>
-        <button class="tab" role="tab" data-view="mixer">Mixer</button>
-        <button class="tab" role="tab" data-view="meters">Meters</button>
-        <button class="tab" role="tab" data-view="surround">Surround</button>
-        <button class="tab" role="tab" data-view="adi">ADI-2</button>
-        <button class="tab" role="tab" data-view="eq">EQ</button>
-        <button class="tab" role="tab" data-view="osc">OSC</button>
-        <button class="tab" role="tab" data-view="dash">Dash</button>
-        <button class="tab" role="tab" data-view="hardware">Hardware</button>
-        <button class="tab" role="tab" data-view="device" hidden>Device</button>
-        <button class="tab" role="tab" data-view="setup">Setup</button>
+      <nav class="view-nav" aria-label="Console views">
+        <button class="tab-scroll" id="tabs-prev" aria-label="Scroll views left" hidden>‹</button>
+        <div class="tabs" role="tablist" aria-label="Views">
+          <button class="tab is-active" role="tab" data-view="overview">Overview</button>
+          <button class="tab" role="tab" data-view="mixer">Mixer</button>
+          <button class="tab" role="tab" data-view="meters">Meters</button>
+          <button class="tab" role="tab" data-view="surround">Surround</button>
+          <button class="tab" role="tab" data-view="adi">ADI-2</button>
+          <button class="tab" role="tab" data-view="eq">EQ</button>
+          <button class="tab" role="tab" data-view="osc">OSC</button>
+          <button class="tab" role="tab" data-view="dash">Dash</button>
+          <button class="tab" role="tab" data-view="hardware">Hardware</button>
+          <button class="tab" role="tab" data-view="device" hidden>Device</button>
+          <button class="tab" role="tab" data-view="setup">Setup</button>
+        </div>
+        <button class="tab-scroll" id="tabs-next" aria-label="Scroll views right" hidden>›</button>
       </nav>
 
       <div class="topbar-right">
