@@ -3073,6 +3073,10 @@ and strip order are display choices in this browser (`channel-marks.js`).
 **The strip's foot is TotalMix's**: the level with a faint "-" beside it, which narrows the
 strip, and the routing on a row of its own. `--strip-dest-h` is that row; it is 0 on outputs.
 
+**The header shows seven tabs.** One with `data-under` appears only while its group is
+open: Surround under Meters, EQ under ADI-2, OSC under Setup. Ctrl+K (`finder.js`)
+goes to any page, channel, dashboard or device. It never changes the desk.
+
 **One key and one lit key** are declared in `controls.css`. A button sets its size
 and, where the colour means something, `--lit`. It does not get a look of its own.
 

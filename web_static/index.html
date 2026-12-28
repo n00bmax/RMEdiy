@@ -36,17 +36,18 @@
       <nav class="view-nav" aria-label="Console views">
         <button class="tab-scroll" id="tabs-prev" aria-label="Scroll views left" hidden>‹</button>
         <div class="tabs" role="tablist" aria-label="Views">
+          <!-- A tab with data-under shows only while its own group is open. -->
           <button class="tab is-active" role="tab" data-view="overview">Overview</button>
           <button class="tab" role="tab" data-view="mixer">Mixer</button>
           <button class="tab" role="tab" data-view="meters">Meters</button>
-          <button class="tab" role="tab" data-view="surround">Surround</button>
+          <button class="tab" role="tab" data-view="surround" data-under="meters" hidden>Surround</button>
           <button class="tab" role="tab" data-view="adi">ADI-2</button>
-          <button class="tab" role="tab" data-view="eq">EQ</button>
-          <button class="tab" role="tab" data-view="osc">OSC</button>
-          <button class="tab" role="tab" data-view="dash">Dash</button>
+          <button class="tab" role="tab" data-view="eq" data-under="adi" hidden>EQ</button>
+          <button class="tab" role="tab" data-view="dash">Dashboards</button>
           <button class="tab" role="tab" data-view="hardware">Hardware</button>
-          <button class="tab" role="tab" data-view="device" hidden>Device</button>
+          <button class="tab" role="tab" data-view="device" data-under="hardware" hidden>Device</button>
           <button class="tab" role="tab" data-view="setup">Setup</button>
+          <button class="tab" role="tab" data-view="osc" data-under="setup" hidden>OSC</button>
         </div>
         <button class="tab-scroll" id="tabs-next" aria-label="Scroll views right" hidden>›</button>
       </nav>
@@ -62,6 +63,7 @@
           <a class="chip" id="login-link" href="/auth/login" hidden>Sign in</a>
           <button class="chip" id="logout-button" hidden>Sign out</button>
         </div>
+        <button id="finder-open" class="icon-button" title="Go to a page, channel or device (Ctrl+K)" aria-label="Search">&#8981;</button>
         <button id="theme-toggle" class="icon-button" title="Toggle theme" aria-label="Toggle theme">◐</button>
         <details class="link-state" id="link-state" data-state="connecting">
           <summary><span class="dot" aria-hidden="true"></span><span id="link-label">connecting</span></summary>
@@ -550,6 +552,11 @@
         </div>
         <div id="dash-grid" class="dash-grid"></div>
       </section>
+
+      <dialog id="finder" class="sheet finder" aria-label="Search">
+        <input id="finder-text" type="search" placeholder="Page, channel, dashboard or device" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="Go to">
+        <ul id="finder-list" role="listbox"></ul>
+      </dialog>
 
       <dialog id="dash-new-sheet" class="sheet">
         <form method="dialog">
@@ -1207,6 +1214,7 @@
   <script src="/js/hardware-views.js" defer></script>
   <script src="/js/devices.js" defer></script>
   <script src="/js/navigation.js" defer></script>
+  <script src="/js/finder.js" defer></script>
   <script src="/js/link.js" defer></script>
   <script src="/js/meter-session.js" defer></script>
   <script src="/js/connection.js" defer></script>

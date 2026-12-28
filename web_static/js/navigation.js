@@ -23,8 +23,12 @@ function switchView(view) {
   // Guarded, because assigning the hash fires hashchange, which calls back
   // into here.
   if (viewFromHash() !== view) location.hash = view;
-  for (const tab of $$(".tab")) {
+  const tabs = $$(".tab");
+  const group = tabs.find((t) => t.dataset.view === view)?.dataset.under || view;
+  for (const tab of tabs) {
     const on = tab.dataset.view === view;
+    // The device page needs a device, so it shows only once one is open.
+    if (tab.dataset.under) tab.hidden = tab.dataset.under !== group || (tab.dataset.view === "device" && !on && !state.deviceId);
     tab.classList.toggle("is-active", on);
     tab.setAttribute("aria-selected", String(on));
     tab.tabIndex = on ? 0 : -1;

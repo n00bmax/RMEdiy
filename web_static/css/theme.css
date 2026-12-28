@@ -210,6 +210,9 @@
   transition: color 120ms, border-color 120ms, background 120ms;
 }
 .tab:hover { color: var(--text); border-color: var(--line-hot); }
+/* The pages of the open group, after a short rule. */
+.tab[data-under] { position: relative; }
+.tab[data-under]::before { content: ""; position: absolute; left: 0; top: 32%; height: 36%; width: 1px; background: var(--line-hot); }
 .tab.is-active {
   color: var(--neon);
   border-color: transparent;

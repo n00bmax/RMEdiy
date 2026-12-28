@@ -26,7 +26,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
-  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "addDashFromTemplate",
+  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "addDashFromTemplate",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
@@ -489,6 +489,11 @@ if (fire("opt-reset", "click")) {
     fail(`dash: the saved layout should survive a reload, got ${JSON.stringify(dashLayout())}`);
   }
   // The single-board form this replaced has to keep loading.
+  const places = [["Page", "Mixer"], ["Output", "Subwoofer Main"], ["Output", "Main"], ["Input", "MA 1/2"]].map(([kind, name]) => ({ kind, name }));
+  const found = (text) => app.findMatches(places, text).map((i) => i.name).join();
+  if (found("ma") !== "Main,MA 1/2,Subwoofer Main") fail(`search: "ma" gave ${found("ma")}`);
+  if (found("main out") !== "Main,Subwoofer Main") fail(`search: "main out" gave ${found("main out")}`);
+  if (found("") !== "Mixer") fail(`search: nothing typed should list the pages, got ${found("")}`);
   // Every layout on offer fits the grid as written, so the picture of it is true.
   for (const t of app.DASH_TEMPLATES) {
     const board = app.addDashFromTemplate(t);
