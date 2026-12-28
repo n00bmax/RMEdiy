@@ -4,6 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>RMEdiy Console</title>
+    <meta name="theme-color" content="#05070c">
+    <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/img/icon-192.png">
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/base.css">
     <link rel="stylesheet" href="/css/controls.css">
@@ -44,14 +48,15 @@
           <button class="tab" role="tab" data-view="surround" data-under="meters" hidden>Surround</button>
           <button class="tab" role="tab" data-view="adi">ADI-2</button>
           <button class="tab" role="tab" data-view="eq" data-under="adi" hidden>EQ</button>
-          <button class="tab" role="tab" data-view="room">Room correction</button>
+          <button class="tab" role="tab" data-view="room" data-more>Room correction</button>
           <button class="tab" role="tab" data-view="dash">Dashboards</button>
-          <button class="tab" role="tab" data-view="hardware">Hardware</button>
+          <button class="tab" role="tab" data-view="hardware" data-more>Hardware</button>
           <button class="tab" role="tab" data-view="device" data-under="hardware" hidden>Device</button>
-          <button class="tab" role="tab" data-view="setup">Setup</button>
+          <button class="tab" role="tab" data-view="setup" data-more>Setup</button>
           <button class="tab" role="tab" data-view="osc" data-under="setup" hidden>OSC</button>
         </div>
         <button class="tab-scroll" id="tabs-next" aria-label="Scroll views right" hidden>›</button>
+        <button class="tab-more" id="tabs-more">More</button>
       </nav>
 
       <div class="topbar-right">
@@ -130,6 +135,10 @@
                   <div class="monitor-buttons">
                     <button class="chip monitor-mute" aria-pressed="false" disabled>Mute</button>
                     <button class="chip monitor-dim" aria-pressed="false" disabled>Dim</button>
+                  </div>
+                  <div class="monitor-steps">
+                    <button class="chip" data-step="-1" aria-label="1 dB down">−1</button>
+                    <button class="chip" data-step="1" aria-label="1 dB up">+1</button>
                   </div>
                 </div>
               </div>
@@ -816,7 +825,9 @@
             <label>Text size
               <select id="text-size"><option value="">Normal</option><option value="large">Larger</option></select>
             </label>
+            <label class="field--check"><input type="checkbox" id="keep-awake"> Keep the screen on</label>
             <p class="hint">Applies at once and is kept here only. The mixer's strips keep their size.</p>
+            <p class="hint" id="keep-awake-note" hidden>The browser allows keeping the screen on only over https, or on the computer that runs RMEdiy.</p>
           </fieldset>
 
 

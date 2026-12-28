@@ -147,7 +147,7 @@ const overviewMonitor = (() => {
     const dial = $(".monitor-dial", root);
     dial.innerHTML = knobMarkup({ ...spec, addr: target.id, cap: target.name + " volume" }, spec.min);
     const card = { target, dial: $(".knob", dial), input: $("input", dial),
-      readout: $(".big-readout span", root), presets: $$("[data-level]", root),
+      readout: $(".big-readout span", root), presets: $$("[data-level]", root), steps: $$("[data-step]", root),
       mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
       canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $(".monitor-signal select", root) };
     const presets = $(".monitor-presets", root);
@@ -196,6 +196,13 @@ const overviewMonitor = (() => {
       typeLevel(card.readout, { value: level, min: Number(card.input.min), max: Number(card.input.max),
         label: target.name + " volume", key: target.id, apply: (db) => writeMonitor(card, "volume", db) });
     });
+    for (const button of card.steps) {
+      button.addEventListener("click", () => {
+        const level = monitorValue(card.target, "volume");
+        const min = Number(card.input.min), max = Number(card.input.max);
+        if (level != null) writeMonitor(card, "volume", clamp(Math.max(level, min) + Number(button.dataset.step), min, max));
+      });
+    }
     for (const button of card.presets) {
       button.addEventListener("click", () => {
         const level = Number(button.dataset.level);
@@ -236,7 +243,7 @@ const overviewMonitor = (() => {
       if (button.disabled !== locked) button.disabled = locked;
       setPressed(button, Boolean(value));
     }
-    for (const button of card.presets) if (button.disabled !== disabled) button.disabled = disabled;
+    for (const button of [...card.presets, ...card.steps]) if (button.disabled !== disabled) button.disabled = disabled;
   }
 
   function writeMonitor(card, field, value) {

@@ -1015,6 +1015,7 @@ func initRmediator() {
 	router.GET("/js/:file", readGatePage(WebScript))
 	router.GET("/css/:file", readGatePage(WebStyle))
 	router.GET("/rme-logo.png", readGatePage(WebAsset))
+	router.GET("/manifest.webmanifest", readGatePage(WebAsset))
 	router.GET("/img/:name", readGate(WebImage))
 	router.GET("/status", readGate(RmediyStatus))
 	router.GET("/metercolor/:color", readGate(RmediyColor))

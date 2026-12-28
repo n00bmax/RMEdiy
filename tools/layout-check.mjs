@@ -126,7 +126,7 @@ const sandbox = {
    * that is how the two stubs came to disagree in the first place. */
   getComputedStyle: () => ({ getPropertyValue: tokenColour }),
   addEventListener: () => {},
-  localStorage: { getItem: () => null, setItem: () => {} },
+  navigator: {}, localStorage: { getItem: () => null, setItem: () => {} },
   fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }),
 };
 sandbox.window = sandbox;

@@ -155,6 +155,8 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request, name string) {
 		w.Header().Set("Content-Type", "image/png")
 	case strings.HasSuffix(name, ".webp"):
 		w.Header().Set("Content-Type", "image/webp")
+	case strings.HasSuffix(name, ".webmanifest"):
+		w.Header().Set("Content-Type", "application/manifest+json")
 	case strings.HasSuffix(name, ".json"):
 		w.Header().Set("Content-Type", "application/json")
 	case strings.HasSuffix(name, ".svg"):

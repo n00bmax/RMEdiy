@@ -20,12 +20,53 @@
   .device-rail .kind { display: none; }
 }
 
+/* The buttons a phone gets and a desktop does not need. */
+.tab-more, .monitor-steps { display: none; }
+
+@media (max-width: 760px) {
+  /* The pages go to the bottom, within reach of a thumb. The rest is behind More. */
+  .topbar { backdrop-filter: none; }
+  .view-nav {
+    position: fixed; inset: auto 0 0; z-index: 30; background: var(--panel);
+    border-top: 1px solid var(--line-hot); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .view-nav .tab-scroll { display: none; }
+  .tabs { mask-image: none; }
+  .tab, .tab-more { flex: 1 0 auto; min-height: 52px; padding: 0 6px; font-size: var(--fs-base); }
+  .tab.is-active { box-shadow: inset 0 2px var(--neon); }
+  .tab[data-more]:not(.is-active) { display: none; }
+  .tab-more { display: block; flex: none; padding: 0 14px; appearance: none; border: 0; background: none; font-family: inherit; font-weight: 500; color: var(--text-dim); }
+  body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+  body[data-embed="1"] { padding-bottom: 0; }
+  #toast { bottom: calc(68px + env(safe-area-inset-bottom)); }
+
+  /* The Overview starts with one large volume. The next one shows at the edge. */
+  #overview.is-active { display: flex; flex-direction: column; }
+  #overview > .device-rail { order: 1; margin-top: 12px; }
+  .monitor-bar > h2, #monitor-layout { display: none; }
+  .over-grid[data-layout="grouped"] .monitor-bank {
+    display: flex; flex-flow: row; gap: 0; padding: 14px 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  }
+  .monitor-bank .monitor-section { flex: 0 0 86%; scroll-snap-align: center; }
+  .monitor-bank .monitor-section:only-child { flex-basis: 100%; }
+  .monitor-bank .monitor-section .monitor-body, .monitor-bank .monitor-section:only-child .monitor-body { flex-flow: column; }
+  .monitor-bank .monitor-dial .knob { --knob-d: min(58vw, 240px, 32vh); }
+  .monitor-bank .big-readout span { font-size: 52px; }
+  .monitor-bank .monitor-buttons button { min-width: 112px; min-height: 48px; }
+  .monitor-steps { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+  .monitor-steps button { min-width: 112px; min-height: 48px; font-size: var(--fs-title); }
+
+  /* A swipe along a mixer row stops on a whole strip. */
+  .strips { scroll-snap-type: x proximity; }
+  .strips > .strip { scroll-snap-align: start; }
+}
+
 /* A drag up or down moves the control, sideways swipes the row. Chrome does this
    without being told; it is written down for the other browsers. */
 .fader, .strip-pan input, .knob input { touch-action: pan-x; }
 
 /* Fingers need more than a pointer does. */
 @media (pointer: coarse) {
-  .chip, .segmented button, .rail-slot, .rail-sw, .strip-switches button { min-height: 34px; }
+  .chip, .segmented button, .rail-slot, .rail-sw, .strip-switches button { min-height: 40px; }
   input[type="checkbox"] { width: 20px; height: 20px; }
 }

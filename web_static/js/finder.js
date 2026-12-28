@@ -67,7 +67,8 @@ function wireFinder() {
     text.value = "";
     renderFinder();
     sheet.showModal();
-    text.focus();
+    // On a touch screen the keyboard would cover the list of pages.
+    if (!matchMedia("(pointer: coarse)").matches) text.focus();
   };
   const choose = (i) => {
     const item = finderShown[i];
@@ -76,6 +77,7 @@ function wireFinder() {
     item.go();
   };
   $("#finder-open").addEventListener("click", open);
+  $("#tabs-more").addEventListener("click", open);
   document.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
       event.preventDefault();

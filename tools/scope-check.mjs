@@ -117,7 +117,7 @@ const sandbox = {
   location: { protocol: "http:", host: "localhost", hash: "" },
   getComputedStyle: () => ({ getPropertyValue: () => "" }),
   addEventListener: () => {},
-  localStorage: { getItem: () => null, setItem: () => {} },
+  navigator: {}, localStorage: { getItem: () => null, setItem: () => {} },
   fetch: () => Promise.resolve({ ok: true, json: async () => ({}) }),
   devicePixelRatio: 1,
 };

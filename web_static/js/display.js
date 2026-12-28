@@ -1,4 +1,5 @@
-/* How this browser shows the page: light or dark, and the size of the text. */
+/* How this browser shows the page: light or dark, the size of the text, and
+ * whether the screen may switch off. */
 function savedChoice(key) {
   try { return localStorage.getItem(key) || ""; } catch { return ""; }
 }
@@ -13,6 +14,26 @@ function setTextSize(size) {
   invalidateWidths();
   if (state.view === "mixer") fitMixerHeight();
 }
+/* The browser drops the lock whenever the page is hidden, so it is asked for
+ * again each time the page comes back. */
+function wireKeepAwake() {
+  const box = $("#keep-awake");
+  const possible = Boolean(navigator.wakeLock);
+  box.disabled = !possible;
+  $("#keep-awake-note").hidden = possible;
+  if (!possible) return;
+  let lock = null;
+  const apply = async () => {
+    try {
+      if (!box.checked) { await lock?.release(); lock = null; }
+      else if (!document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock.request("screen");
+    } catch (err) { notify(`The screen cannot be kept on: ${err.message}`, "warn"); }
+  };
+  box.checked = savedChoice("rmediy.awake") === "1";
+  box.addEventListener("change", () => { saveChoice("rmediy.awake", box.checked ? "1" : ""); apply(); });
+  document.addEventListener("visibilitychange", apply);
+  apply();
+}
 function wireDisplay() {
   const root = document.documentElement;
   const theme = savedChoice("rmediy.theme");
@@ -24,6 +45,7 @@ function wireDisplay() {
     invalidateWidths();
     state.dirty.bridge = state.dirty.eq = true;
   });
+  wireKeepAwake();
   const size = $("#text-size");
   size.value = savedChoice("rmediy.text");
   setTextSize(size.value);

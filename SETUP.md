@@ -1198,6 +1198,17 @@ is at the foot of the page, with the same controls as in the mixer.
 The room simulator's curve uses the room size and positions entered in REW. It is
 moved to the measured level, so compare its shape and not its height.
 
+### On a phone
+
+The pages are in a bar at the bottom; **More** lists the rest, and every channel.
+The Overview begins with one large volume, with mute, dim and 1 dB steps. Swipe it
+sideways for the next one, and choose which ones there are under Choose controls.
+A swipe along a mixer row stops on a whole strip.
+
+Use the browser's **Add to Home Screen** to open RMEdiy like an app. On Android a
+full app install needs https; over plain http you get a shortcut. **Setup, This
+browser, Keep the screen on** also needs https, or the computer RMEdiy runs on.
+
 ## Dashboards: build a page per job
 
 The **Dash** tab is a layout editor, not a fixed page. You can keep several

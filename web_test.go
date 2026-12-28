@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -37,6 +39,28 @@ func TestConsoleAssets(t *testing.T) {
 		serve(res, httptest.NewRequest("GET", url, nil), nil)
 		if res.Code != 200 || res.Body.Len() == 0 || !strings.HasPrefix(res.Header().Get("Content-Type"), mime) {
 			t.Fatalf("failed to serve asset %s", url)
+		}
+	}
+}
+
+// A home screen shortcut needs the manifest and every icon it names.
+func TestTheManifestAndItsIconsAreServed(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	WebAsset(recorder, httptest.NewRequest(http.MethodGet, "/manifest.webmanifest", nil), nil)
+	if got := recorder.Header().Get("Content-Type"); recorder.Code != http.StatusOK || got != "application/manifest+json" {
+		t.Fatalf("manifest: status %d, type %q", recorder.Code, got)
+	}
+	var manifest struct {
+		Icons []struct{ Src, Type string }
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &manifest); err != nil || len(manifest.Icons) == 0 {
+		t.Fatalf("manifest icons: %v, %v", manifest.Icons, err)
+	}
+	for _, icon := range manifest.Icons {
+		recorder := httptest.NewRecorder()
+		WebImage(recorder, httptest.NewRequest(http.MethodGet, icon.Src, nil), nil)
+		if got := recorder.Header().Get("Content-Type"); recorder.Code != http.StatusOK || got != icon.Type {
+			t.Errorf("%s: status %d, type %q, want %q", icon.Src, recorder.Code, got, icon.Type)
 		}
 	}
 }
