@@ -264,7 +264,9 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
    * pixel the stretch adds is blank panel between one channel and the
    * next, which is the same "a control that only pads" fault the dash's
    * height buttons were removed for. */
-  if (opts.fillHeight > 0 && style !== "adi8qs") {
+  /* Nor does a bar lying down: its thickness is fixed, so the extra height
+   * was a black box under every meter in a socket's panel. */
+  if (opts.fillHeight > 0 && (uprightFace(style) || style === "analogue")) {
     const want = (opts.fillHeight - (rows - 1) * gap) / rows;
     cellH = Math.max(cellH, Math.min(want, cellH * (opts.fillMax || 2.6)));
   }

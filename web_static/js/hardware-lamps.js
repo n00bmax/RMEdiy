@@ -164,7 +164,26 @@ function adi8qsStep(db) {
   if (db >= -60) return 1;
   return 0;
 }
-function adi8qsMeterLeds(madi) {
+/* The unit's two meter settings, done here as its manual describes them (8.3
+ * and 8.4), because it sends the levels and the settings but not which lamps
+ * are lit. Peak hold keeps the highest lamp on, for good or for three seconds.
+ * GR auto shows gain reduction from the top down while the limiter works. The
+ * holds start when the page does, so an older one on the unit is not here. */
+const adi8qsHeld = new Map();
+const ADI8QS_AUTO_RESET_MS = 3000;
+function adi8qsHold(key, step, mode, now) {
+  if (mode !== "Auto reset" && mode !== "Manual") { adi8qsHeld.delete(key); return 0; }
+  const held = adi8qsHeld.get(key);
+  if (!held || step >= held.step || (mode === "Auto reset" && now - held.at > ADI8QS_AUTO_RESET_MS)) {
+    adi8qsHeld.set(key, { step, at: now });
+    return step;
+  }
+  return held.step;
+}
+/* Lamps lit by gain reduction. The server sends each step's lower edge in dB. */
+const ADI8QS_GR = [1, 3, 6, 9, 12, 15];
+const adi8qsGRLamps = (db) => (db > 0 ? 1 + ADI8QS_GR.filter((edge) => db >= edge).length : 0);
+function adi8qsMeterLeds(madi, s = {}, now = performance.now()) {
   // Keyed on the unit that is actually there, not on the ids this rig
   // happens to use: a second ADI-8 QS answers on a different device id and
   // would otherwise draw the first one's levels.
@@ -175,12 +194,15 @@ function adi8qsMeterLeds(madi) {
     for (let ch = 0; ch < 8; ch++) {
       const values = meterValues(`madi/${model}/${device}/${block.side}/${ch}`);
       const step = values.length ? adi8qsStep(Math.max(...values)) : 0;
+      const held = adi8qsHold(`${model}/${device}/${block.side}/${ch}`, step, s.peak_hold, now);
+      const gr = block.side === "ad" && s.gr_auto
+        ? adi8qsGRLamps(state.meters[`madi/${model}/${device}/gr/${ch}`]) : 0;
       for (const row of block.rows) {
         out.push({
           x: block.x0 + ch * block.dx, y: row.y, r: 0.0030, tone: row.tone,
           dark: true,
-          lit: step >= row.step,
-          why: `${block.side === "ad" ? "In" : "Out"} ${ch + 1} ${row.label}`,
+          lit: gr ? row.step > 7 - gr : step >= row.step || held === row.step,
+          why: `${block.side === "ad" ? "In" : "Out"} ${ch + 1} ${gr ? "gain reduction" : row.label}`,
         });
       }
     }
@@ -364,7 +386,7 @@ const RIG_LEDS = {
     if (!s) return [];
     const on = [];
     on.push(...adi8qsDigitalInLeds(s));
-    on.push(...adi8qsMeterLeds(madi));
+    on.push(...adi8qsMeterLeds(madi, s));
     // Every lamp, lit or not. These are RME press photographs and a press
     // photograph has the whole panel lit at once, so drawing only what is
     // on leaves every lamp RMEdiy reports as OFF still glowing underneath -
@@ -521,6 +543,13 @@ function refreshRigTones() {
 /* The front lamps, from the reading that is in now. Some of them are meters,
  * so this runs with every meter frame and not with the sockets above. */
 let rigLampsFrame = null;
+/* A converter's settings changed. The lamps follow at once; the page around
+ * them only while it is the one on screen. */
+function madiChanged() {
+  rigLampsFrame = null;
+  state.dirty.overview = true;
+  if (state.view === "hardware") renderRig();
+}
 function refreshRigLamps() {
   if (!state.rigConns || rigLampsFrame === state.meters) return;
   rigLampsFrame = state.meters;

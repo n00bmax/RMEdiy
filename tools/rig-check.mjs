@@ -38,7 +38,8 @@ const EXPORTS = ["state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
   "madiFacts", "madiReportHTML", "rigDeviceCard", "useRigPanels", "RIG_PANELS",
-  "RIG_SCREENS", "madiSocket", "rigSocketInfo", "RIG_PHOTOS", "rigLedsFor", "interfaceLamp", "drawLEDWindow"];
+  "RIG_SCREENS", "madiSocket", "rigSocketInfo", "RIG_PHOTOS", "rigLedsFor", "interfaceLamp", "drawLEDWindow", "handleFrame",
+  "adi8qsMeterLeds"];
 const { app } = makeSandbox(EXPORTS);
 app.useRigPanels(JSON.parse(readFileSync(new URL("../web_static/img/panels.json", import.meta.url), "utf8")));
 
@@ -240,6 +241,37 @@ if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp 
   [app.state.status, app.state.adiModel] = keep;
 }
 // Every lamp needs an id: one without is drawn once and never refreshed.
+/* The unit's settings arrive as a frame, and the lamps have to follow it. They
+ * were read once when the page opened, so a key pressed on the unit changed
+ * nothing on its picture. */
+{
+  const { state, handleFrame, rigLedsFor, rigScanFor, adi8qsMeterLeds } = app;
+  const before = state.madi;
+  const lit = (why) => rigLedsFor("adi8qs", rigScanFor("adi8qs")).some((l) => l.lit && l.why.startsWith(why));
+  const send = (over) => handleFrame({ type: "madi", data: { ...before, devices: before.devices.map((d) =>
+    (d.model_id === 65 ? { ...d, state_8qs: { ...d.state_8qs, ...over } } : d)) } });
+  for (const ref of ["+4 dBu", "+13 dBu", "+24 dBu"]) {
+    send({ analog_input: ref });
+    if (!lit(`input ${ref}`)) fail(`the ADI-8 QS was set to ${ref} and its picture does not show it`);
+  }
+  const unit = { model_id: 65, device_id: 4 };
+  const column = (s, now) => adi8qsMeterLeds(unit, s, now).filter((l) => /^In 1 /.test(l.why) && l.lit).length;
+  const meters = state.meters;
+  const at = (db, gr = 0) => { state.meters = { "madi/65/4/ad/0": db, "madi/65/4/gr/0": gr }; };
+  at(-3); column({ peak_hold: "Manual" }, 1000);
+  at(-60);
+  if (column({ peak_hold: "Manual" }, 60000) !== 2) fail("peak hold ON lost the held lamp");
+  if (column({ peak_hold: "Off" }, 60001) !== 1) fail("peak hold off still holds a lamp");
+  at(-3); column({ peak_hold: "Auto reset" }, 70000);
+  at(-60);
+  if (column({ peak_hold: "Auto reset" }, 72000) !== 2) fail("auto reset let go early");
+  if (column({ peak_hold: "Auto reset" }, 73500) !== 1) fail("auto reset never let go");
+  at(-3, 3);
+  if (column({ gr_auto: true }, 80000) !== 3) fail("GR auto does not show the gain reduction");
+  if (column({ gr_auto: false }, 80000) !== 5) fail("the level is not shown with GR auto off");
+  state.meters = meters;
+  handleFrame({ type: "madi", data: before });
+}
 for (const slug of ["adi8qs", "adi6432"]) {
   const lamps = app.rigLedsFor(slug, app.rigScanFor(slug));
   if (!lamps.length || new Set(lamps.map((l) => l.id)).size !== lamps.length || lamps.some((l) => !l.id)) fail(`${slug} has a lamp that cannot be refreshed`);

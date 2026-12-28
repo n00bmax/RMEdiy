@@ -194,6 +194,10 @@ function handleFrame(frame) {
       if (tmStatus().full_refresh !== could) renderMixRail();
       break;
     }
+    case "madi":
+      state.madi = frame.data;
+      madiChanged();
+      break;
     case "channels":
       setChannels(frame.data || []);
       break;

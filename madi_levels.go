@@ -332,7 +332,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		if model, device, params, ok := parseMADIStatusReply(msg); ok {
 			if wanted[fmt.Sprintf("%d/%d", model, device)] &&
 				updateMADIDeviceState(model, device, params) {
-				hub.Invalidate(topicStatus)
+				hub.Invalidate(topicMADI)
 			}
 		}
 		model, device, reading, ok := parseMADILevels(msg)

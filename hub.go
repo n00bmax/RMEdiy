@@ -160,6 +160,8 @@ const (
 	topicControls = "controls"
 	topicADI      = "adi"
 	topicStatus   = "status"
+	// The converters on the MADI ports: their settings, not their levels.
+	topicMADI = "madi"
 	// TotalMix's own held peaks, from a second remote slot with Peak Hold
 	// on. Empty when that slot is not configured or has gone quiet.
 	topicHolds = "holds"
@@ -168,7 +170,7 @@ const (
 // topicOrder is the order topics go out in. Meters lead because they are the
 // only ones where a few milliseconds show.
 var topicOrder = []string{
-	topicMeters, topicHolds, topicStatus, topicChannels, topicSends, topicControls, topicADI,
+	topicMeters, topicHolds, topicStatus, topicMADI, topicChannels, topicSends, topicControls, topicADI,
 }
 
 // Keyed topics are too big to send whole on every change. On a UFX+ the
@@ -388,6 +390,8 @@ func (h *Hub) snapshot(topic string) (interface{}, bool) {
 		return statusSnapshot(), true
 	case topicStatus:
 		return apiStatusPayload(), true
+	case topicMADI:
+		return LastMADIScan(), true
 	default:
 		return nil, false
 	}

@@ -222,7 +222,10 @@ var madiScanRun sync.Mutex
 func LastMADIScan() MADIScan {
 	lastMADIScanMu.RLock()
 	defer lastMADIScanMu.RUnlock()
-	return lastMADIScan
+	// A copy of the list: a status reply writes into it in place.
+	scan := lastMADIScan
+	scan.Devices = slices.Clone(scan.Devices)
+	return scan
 }
 
 // madiSearches says whether a MIDI port may have converters behind it.
@@ -605,6 +608,7 @@ func rescanMADI() {
 		lastMADIScan = merged
 		lastMADIScanMu.Unlock()
 	}
+	hub.Invalidate(topicMADI)
 	if len(merged.Devices) != len(before.Devices) {
 		klog.Infof("MADI rescan: %s (was %d device(s))", merged.Detail, len(before.Devices))
 		MarkStateDirty()
