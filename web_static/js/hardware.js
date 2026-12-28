@@ -361,6 +361,15 @@ function rigPortPanel(slug, portID) {
    * half is not this unit's. Both belong here rather than in the ring's
    * tooltip, because this is where somebody stands when a channel has
    * gone missing and they are deciding which cable to pull. */
+  const strips = [...new Map(chans.map((c) => state.channelsByKey.get(c.key) || c).map((c) => [chanStrip(c).key, chanStrip(c)])).values()];
+  const links = document.createElement("div");
+  links.className = "rig-strips";
+  for (const ch of strips) {
+    const go = Object.assign(document.createElement("button"), { type: "button", className: "chip", textContent: ch.name, title: "Show this strip in the mixer" });
+    go.addEventListener("click", () => goToStrip(ch));
+    links.append(go);
+  }
+  panel.append(links);
   const aesRange = slug === "adi6432" ? /^aes-(\d+)-(\d+)$/.exec(portID) : null;
   if (aesRange) {
     const st = (state.madi?.devices || []).find((d) => d.state)?.state;

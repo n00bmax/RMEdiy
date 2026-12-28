@@ -17,6 +17,11 @@
  */
 
 function wire() {
+  $("#quick-scene").addEventListener("change", (event) => {
+    const id = event.target.value;
+    event.target.value = "";
+    if (id) sceneAction("recall", id);
+  });
   $("#device-quick")?.addEventListener("click", (event) => {
     const block = event.target.closest("[data-device]");
     if (block) openDevice(block.dataset.device);

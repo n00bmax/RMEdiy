@@ -300,6 +300,10 @@ let scenes = null;   // null until the first answer
 async function loadScenes() {
   try { scenes = (await request("/api/scenes")).scenes || []; } catch { scenes = scenes || []; }
   renderMixRail();
+  const quick = $("#quick-scene");
+  quick.hidden = !scenes.length;
+  quick.innerHTML = `<option value="">Recall a scene</option>`
+    + scenes.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
 }
 function railScenes() {
   if (scenes === null || !ctlHas("/output/0/volume")) return "";

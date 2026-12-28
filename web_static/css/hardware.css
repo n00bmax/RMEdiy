@@ -638,3 +638,6 @@
   .rig-wire { width: 2px; height: 28px; margin: 0 auto; }
   .rig-wire span { inset: 6px auto auto 10px; }
 }
+
+/* From a socket to its strips in the mixer. */
+.rig-strips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }

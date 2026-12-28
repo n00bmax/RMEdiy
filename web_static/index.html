@@ -93,6 +93,7 @@
             <button data-face="knobs" aria-pressed="true" class="is-active">Knobs</button>
             <button data-face="faders" aria-pressed="false">Faders</button>
           </div>
+          <select id="quick-scene" aria-label="Recall a scene" hidden></select>
           <div class="monitor-context">
             <span id="monitor-clock" hidden></span>
             <span id="monitor-snapshot" hidden></span>
@@ -642,7 +643,7 @@
           <header><h2 id="scene-title"></h2><button class="chip" value="">Close</button></header>
           <p class="hint" id="scene-note"></p>
           <div id="scene-changes" class="scene-changes"></div>
-          <button class="primary" value="recall">Recall</button>
+          <button class="primary" id="scene-go" value="go">Recall</button>
         </form>
       </dialog>
 

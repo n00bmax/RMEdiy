@@ -45,6 +45,7 @@ function switchView(view) {
   if (view === "osc") renderControls();
   if (view === "hardware") loadRig();
   if (view === "room") enterRoom();
+  if (view === "overview") loadScenes();
   /* The strips are sized from where they sit in the window, which
      cannot be measured while the view is hidden - a hidden section's
      getBoundingClientRect is all zeros, so a fit done before the switch

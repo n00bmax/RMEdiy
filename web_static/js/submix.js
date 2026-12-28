@@ -130,8 +130,14 @@ async function runSubmixCopy() {
     notify(`${nameOf(from)} has no sends to copy`, "error");
     return;
   }
-  if (!confirm(`Replace every send into ${nameOf(into)} with ${nameOf(from)}'s?`
-    + `\n\n${writes.length} values. Undo is available until this page reloads.`)) return;
+  // Below the fader's end every level is off, whatever number it has.
+  const same = (a, b) => a === b || Math.abs(a - b) < 0.005 || (a <= MIN_DB && b <= MIN_DB);
+  const changes = writes.map((w) => ({ address: w.address, now: ctlValue(w.address), scene: w.value })).filter((c) => !same(c.now, c.scene));
+  if (!changes.length) { notify(`${nameOf(into)} already has the same mix as ${nameOf(from)}`); return; }
+  if (!await askChanges({
+    title: `Copy ${nameOf(from)} into ${nameOf(into)}`, changes, column: "After", action: "Copy",
+    note: `${changes.length} ${changes.length === 1 ? "send changes" : "sends change"}. Undo is available until this page reloads.`,
+  }) || state.submix !== into) return;
   // Taken before the request, and kept if it fails: a copy that stopped
   // part way is the one that most needs putting back.
   submixUndo = { writes: submixUndoFor(writes), name: nameOf(into) };
