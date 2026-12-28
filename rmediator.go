@@ -207,7 +207,9 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 // bytes alongside the decode, so a decode that looks wrong can be
 // checked against what the unit actually sent rather than argued about.
 func APIMADILevels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{"levels": AllMADILevels()})
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"levels": AllMADILevels(), "status_replies": MADIStatusReplies(),
+	})
 }
 
 func APIMADIScan(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {

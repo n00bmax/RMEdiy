@@ -308,11 +308,32 @@ const madiStatusEvery = time.Second
 var (
 	madiHeardMu sync.Mutex
 	madiHeard   = map[string]time.Time{}
+	madiReplies = map[string]int{}
 )
+
+// MADIStatusSeen is how the status poll of one converter is doing.
+type MADIStatusSeen struct {
+	Replies int       `json:"replies"`
+	Last    time.Time `json:"last"`
+}
+
+// MADIStatusReplies counts each converter's answers to the status poll. Without
+// them its settings would only follow the slow rescan, and look frozen.
+func MADIStatusReplies() map[string]MADIStatusSeen {
+	madiHeardMu.Lock()
+	defer madiHeardMu.Unlock()
+	out := map[string]MADIStatusSeen{}
+	for key, at := range madiHeard {
+		out[key] = MADIStatusSeen{Replies: madiReplies[key], Last: at}
+	}
+	return out
+}
 
 func noteMADIReply(model, device int, now time.Time) {
 	madiHeardMu.Lock()
-	madiHeard[madiKey(MADIDevice{ModelID: model, DeviceID: device})] = now
+	key := madiKey(MADIDevice{ModelID: model, DeviceID: device})
+	madiHeard[key] = now
+	madiReplies[key]++
 	madiHeardMu.Unlock()
 }
 
@@ -349,10 +370,15 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		wanted[fmt.Sprintf("%d/%d", d.ModelID, d.DeviceID)] = true
 	}
 
+	answered := make(chan string, 1)
 	listen, err := in.Listen(func(msg []byte, _ int32) {
 		// A reply can carry the settings, the levels or both.
 		if model, device, params, ok := parseMADIStatusReply(msg); ok {
 			noteMADIReply(model, device, time.Now())
+			select {
+			case answered <- madiKey(MADIDevice{ModelID: model, DeviceID: device}):
+			default:
+			}
 			if wanted[fmt.Sprintf("%d/%d", model, device)] &&
 				updateMADIDeviceState(model, device, params) {
 				hub.Invalidate(topicMADI)
@@ -378,22 +404,33 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
-	status := time.NewTicker(madiStatusEvery)
-	defer status.Stop()
+	turn := madiStatusTurn{devs: devs, gap: madiStatusEvery / time.Duration(len(devs))}
 	for {
 		// A scan is waiting for this port. Close and let it have it; the
 		// outer loop reopens once the scan is done.
 		if madiScanWanted.Load() > 0 {
 			return false
 		}
+		if d, due := turn.next(time.Now()); due {
+			select { // an answer that came too late for its own turn
+			case <-answered:
+			default:
+			}
+			if err := out.Send(madiRequest(d, rmeStatusRequest)); err != nil {
+				klog.V(2).Infof("MADI poll: status send failed on %s: %v", d.PortName, err)
+				return true
+			}
+			if !waitForMADIStatus(answered, madiKey(d), stop) {
+				return true
+			}
+			ticker.Reset(every)
+		}
 		for _, d := range devs {
 			request, ok := madiLevelRequest[d.ModelID]
 			if !ok {
 				continue
 			}
-			q := []byte{0xF0, 0x00, 0x20, 0x0D, byte(d.ModelID), byte(d.DeviceID),
-				request, 0xF7}
-			if err := out.Send(q); err != nil {
+			if err := out.Send(madiRequest(d, request)); err != nil {
 				klog.V(2).Infof("MADI poll: level send failed on %s: %v", d.PortName, err)
 				return true
 			}
@@ -401,16 +438,52 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		select {
 		case <-stop:
 			return true
-		case <-status.C:
-			for _, d := range devs {
-				q := []byte{0xF0, 0x00, 0x20, 0x0D, byte(d.ModelID), byte(d.DeviceID),
-					rmeStatusRequest, 0xF7}
-				if err := out.Send(q); err != nil {
-					klog.V(2).Infof("MADI poll: status send failed on %s: %v", d.PortName, err)
-					return true
-				}
-			}
 		case <-ticker.C:
+		}
+	}
+}
+
+func madiRequest(d MADIDevice, command byte) []byte {
+	return []byte{0xF0, 0x00, 0x20, 0x0D, byte(d.ModelID), byte(d.DeviceID), command, 0xF7}
+}
+
+// madiStatusTurn asks one converter at a time for its settings.
+//
+// The ADI-8 QS does not answer a status request that has a level request right
+// behind it. Sent that way it answered none, its settings followed only the
+// rescan every five minutes, and turning a control on the unit did nothing here.
+type madiStatusTurn struct {
+	devs []MADIDevice
+	gap  time.Duration
+	at   time.Time
+	i    int
+}
+
+func (t *madiStatusTurn) next(now time.Time) (MADIDevice, bool) {
+	if len(t.devs) == 0 || now.Sub(t.at) < t.gap {
+		return MADIDevice{}, false
+	}
+	t.at = now
+	d := t.devs[t.i%len(t.devs)]
+	t.i++
+	return d, true
+}
+
+// waitForMADIStatus holds the level requests back until the converter has
+// answered, or for a quarter of a second. It returns false when told to stop.
+func waitForMADIStatus(answered <-chan string, key string, stop <-chan struct{}) bool {
+	limit := time.NewTimer(250 * time.Millisecond)
+	defer limit.Stop()
+	for {
+		select {
+		case <-stop:
+			return false
+		case got := <-answered:
+			if got == key {
+				return true
+			}
+		case <-limit.C:
+			return true
 		}
 	}
 }
