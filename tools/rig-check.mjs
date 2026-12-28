@@ -353,6 +353,33 @@ try {
   fail(`rigDeviceCard threw on a report: ${error.message}`);
 }
 
+// Lamps that light together, flash, or depend on another setting, by the manuals.
+{
+  const lamps = (slug, st) => {
+    const all = app.RIG_LEDS[slug](st, null);
+    return (id) => (all[id].flash ? "flash" : all[id].lit ? "on" : "off");
+  };
+  const expect = (what, got, want) => { if (got !== want) fail(`${what} is ${got}, not ${want}`); };
+  let l = lamps("adi8qs", { analog_input: "+24 dBu", analog_output: "+24 dBu", clock_source: "Word clock", aes_lock: [true], aes_sync: [false] });
+  expect("ADI-8 QS output +19 at +24", l("level-out-19"), "on");
+  expect("ADI-8 QS output +24 at +24", l("level-out-24"), "on");
+  expect("ADI-8 QS input +19 at +24", l("level-in-19"), "off");
+  expect("ADI-8 QS word clock lamp without a clock", l("clock-wck"), "flash");
+  expect("ADI-8 QS AES 1 locked, not synced", l("in-aes-1"), "flash");
+  const none = new Array(32).fill(false);
+  l = lamps("adi6432", { clock_source: "MADI", madi_input: "Optical", redundancy: true, madi_lock: true, madi_sync: true, word_96k: true, aes_lock: none, aes_sync: none });
+  expect("ADI-6432 AES error with no AES input", l("aes-error"), "on");
+  expect("ADI-6432 MADI error with MADI locked", l("in-error"), "off");
+  expect("ADI-6432 word clock error on MADI clock", l("word-error"), "off");
+  expect("ADI-6432 word clock DS on MADI clock", l("word-ds"), "off");
+  expect("ADI-6432 chosen input in redundancy mode", l("in-opt"), "flash");
+  expect("ADI-6432 input in use in redundancy mode", l("in-bnc"), "on");
+  l = lamps("adi6432", { clock_source: "AES", madi_lock: false, aes_lock: [true, ...none.slice(1)], aes_sync: none });
+  expect("ADI-6432 AES error with one input locked", l("aes-error"), "off");
+  expect("ADI-6432 MADI error without a signal", l("in-error"), "on");
+  expect("ADI-6432 AES 1 locked, not synced", l("aes-sync-1"), "flash");
+}
+
 // Two converters on one MADI port are one line; on two ports, or over DIN, two.
 {
   const on = (id, port, over = "MADI") => ({ conv: { id }, scan: { port_name: port }, link: [over] });

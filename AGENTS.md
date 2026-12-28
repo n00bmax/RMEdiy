@@ -2118,12 +2118,19 @@ had been mapped as "which input is selected", one lamp driven from
 dot with the photograph's four lit lamps around it. Every one of them was
 already in the dump.
 
-**An ERROR lamp is about the input the unit is using.** `!word_lock` alone
+**The word clock ERROR lamp works only while word clock is chosen.** `!word_lock` alone
 lit a bright red ERROR on the 6432's WORD INPUT, on a unit clocked
 perfectly well from MADI with nothing plugged into its word clock socket.
 That is the same false alarm the block was written to remove, arriving by
 the other door; the condition is now `clock_source` selects that input
-*and* it has no lock.
+*and* it has no lock. MADI and AES ERROR are different: by chapters 4.1 and 8.1 of the manual
+they light whenever no valid signal is there, whatever the clock.
+
+**One setting can light two lamps, and a lamp can flash.** On the ADI-8 QS and the
+M-32 DA an output level of +24 dBu lights +19 as well, because the TRS sockets stay at
++19. A chosen clock without a signal flashes, a locked input out of sync flashes, and
+in redundancy mode the failed input flashes. `lampSet` and `clockLamp` do this for all
+units. Read the front panel chapter for such cases when adding one.
 
 **What an unlit lamp looks like is a property of the photograph, and
 sometimes of where on it the lamp sits.** One flat off-colour served
@@ -3105,6 +3112,10 @@ speakers. With the scope gone they use their own again.
 **The header shows eight tabs.** One with `data-under` appears only while its group is
 open: Surround under Meters, EQ under ADI-2, OSC under Setup. Ctrl+K (`finder.js`)
 goes to any page, channel, dashboard or device. It never changes the desk.
+
+**Pinned strips have their own container** beside the row (`STRIP_HOSTS`), with
+their own meter canvas. Held in place inside the scrolling row, their bars would lag
+a frame behind it. A pinned strip is shown whatever the filters hide.
 
 **A dashboard card is drawn or mounted.** A drawn one has `paint` and gets a canvas
 every frame. A mounted one (`dash-controls.js`) builds its nodes once and returns a

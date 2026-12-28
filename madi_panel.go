@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 )
 
@@ -223,7 +224,8 @@ func (r *MADIReport) panelADI642(p map[int]int) {
 	r.syncRow("aes-sync", "aes-in", bitsOf(i1, 0, 4), bitsOf(i2, 0, 4))
 	r.lampRow("aes-audio", bitsOf(p[84], 0, 4))
 	clock := s1 & 7
-	r.oneOf(clock, "clock-441", "clock-48", "clock-aes")
+	r.oneOf(clock, "clock-441", "clock-48")
+	r.clockLamp("clock-aes", clock == 2, i1&15 != 0)
 	r.clockLamp("clock-madi", clock == 3, lock)
 	r.clockLamp("clock-wck", clock == 4, bit(i1, 5))
 	r.oneOf(s2>>4&3, "", "speed-ds", "speed-qs")
@@ -254,8 +256,8 @@ func (r *MADIReport) panelADI648(p map[int]int) {
 	r.clockLamp("clock-ext", clock == 3, p[6] == 1)
 	r.lamp("clock-input", clock == 4 || clock == 5)
 	if clock == 4 || clock == 5 { // which input it would be is only sent when it is one
-		r.lamp("clock-madi", clock == 4)
-		r.lamp("clock-adat", clock == 5)
+		r.clockLamp("clock-madi", clock == 4, lock)
+		r.clockLamp("clock-adat", clock == 5, slices.Contains(locks, true))
 	}
 	r.lamp("matrix-on", p[0x30] == 1)
 	r.socket("word-in", p[6] == 1, either(p[6] == 1, "word clock locked", "no lock"))

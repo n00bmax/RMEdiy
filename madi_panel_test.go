@@ -100,6 +100,18 @@ func expectPanel(t *testing.T, r *MADIReport, want map[string]string) {
 	}
 }
 
+// A chosen clock without a signal flashes, on every unit.
+func TestAMissingClockSourceFlashes(t *testing.T) {
+	d, _ := reportOf(t, madiDump(modelADI642, 0, map[int]int{80: 2}, 88))
+	expectPanel(t, d.Report, map[string]string{"clock-aes": "flash", "clock-madi": "off"})
+	d, _ = reportOf(t, madiDump(modelADI642, 0, map[int]int{80: 2, 85: 4}, 88))
+	expectPanel(t, d.Report, map[string]string{"clock-aes": "on"})
+	d, _ = reportOf(t, madiDump(modelADI648, 0, map[int]int{0x20: 5}, 0x40))
+	expectPanel(t, d.Report, map[string]string{"clock-adat": "flash", "clock-madi": "off"})
+	d, _ = reportOf(t, madiDump(modelADI648, 0, map[int]int{0x20: 4, 2: 2}, 0x40))
+	expectPanel(t, d.Report, map[string]string{"clock-madi": "on"})
+}
+
 func TestPanelLampsFollowTheManuals(t *testing.T) {
 	// M-32 DA: +24 dBu, optical chosen and redundancy on coax, locked and not
 	// synced, word clock chosen with none there, quad speed, MADI remote.

@@ -7,14 +7,15 @@
 /* The ADI-6432's input state matrix: AES sync, AES audio, MADI sync and MADI
  * audio. A lamp is a pair of channels, so 32 of them cover 64. MADI sync is one
  * lamp, because the unit reports one state for the whole stream. */
-function adi6432MatrixLeds(st) {
-  const out = { "madi-sync": { lit: !!st.madi_sync, why: "MADI sync" } };
-  for (const [row, label] of [["aes_sync", "AES sync"], ["aes_audio", "AES audio"], ["madi_audio", "MADI audio"]]) {
-    (st[row] || []).slice(0, 32).forEach((on, i) => {
-      out[`${row.replace("_", "-")}-${i + 1}`] = { lit: !!on, why: `${label} ${i * 2 + 1}/${i * 2 + 2}${on ? "" : ": none"}` };
+function adi6432MatrixLeds(st, on, led) {
+  led.sync("madi-sync", st.madi_lock ?? st.madi_sync, st.madi_sync, "MADI sync");
+  (st.aes_sync || []).slice(0, 32).forEach((sync, i) =>
+    led.sync(`aes-sync-${i + 1}`, st.aes_lock?.[i] ?? sync, sync, `AES ${i * 2 + 1}/${i * 2 + 2}`));
+  for (const [row, label] of [["aes_audio", "AES audio"], ["madi_audio", "MADI audio"]]) {
+    (st[row] || []).slice(0, 32).forEach((lit, i) => {
+      on[`${row.replace("_", "-")}-${i + 1}`] = { lit: !!lit, why: `${label} ${i * 2 + 1}/${i * 2 + 2}${lit ? "" : ": none"}` };
     });
   }
-  return out;
 }
 /* The ADI-8 QS's DIGITAL INPUT STATE block: four AES lamps, two ADAT and
  * one OPTN. The four AES lamps were missing while the dump has carried all
@@ -27,18 +28,10 @@ function adi6432MatrixLeds(st) {
  * - the signal is there and the clock is wrong - so it is drawn amber
  * rather than green instead of being hidden in the tooltip.
  */
-function adi8qsDigitalInLeds(s) {
-  const out = {};
-  for (let i = 0; i < 4; i++) {
-    const lock = !!(s.aes_lock || [])[i];
-    const sync = !!(s.aes_sync || [])[i];
-    out[`in-aes-${i + 1}`] = { lit: lock, tone: lock && !sync ? "amber" : "green",
-      why: `AES ${i + 1}: ` + (lock ? (sync ? "locked and synced" : "locked, NOT synced") : "no lock") };
-  }
-  for (const n of [1, 2]) out[`in-adat-${n}`] = { lit: !!s[`adat${n}_lock`], why: `ADAT ${n}: ${s[`adat${n}_lock`] ? "locked" : "no lock"}` };
-  out["in-optn"] = { lit: !!s.option_lock,
-    why: `Option card: ${s.option_lock ? (s.option_sync ? "locked and synced" : "locked, NOT synced") : "no lock"}` };
-  return out;
+function adi8qsDigitalInLeds(s, led) {
+  for (let i = 0; i < 4; i++) led.sync(`in-aes-${i + 1}`, s.aes_lock?.[i], s.aes_sync?.[i], `AES ${i + 1}`);
+  for (const n of [1, 2]) led.sync(`in-adat-${n}`, s[`adat${n}_lock`], s[`adat${n}_sync`], `ADAT ${n}`);
+  led.sync("in-optn", s.option_lock, s.option_sync, "Option card");
 }
 /* The unit's two meters: INPUT STATE on the left, OUTPUT STATE on the right.
  * Eight columns of seven lamps, and the scale printed beside them is the
@@ -150,7 +143,7 @@ function rigHostUp(slug) {
 /* One lamp on an interface: {lit, why}. A lamp TotalMix has no address for is
  * dark and says so, because the picture shows most of them lit. */
 function interfaceLamp(slug, id, label) {
-  const channel = /^(sig|clip|48v)-(\d+)$/.exec(id);
+  const channel = /^(sig|clip|48v|trs)-(\d+)$/.exec(id);
   if (channel) {
     const [, kind, number] = channel;
     const src = Number(number) - 1;
@@ -161,10 +154,16 @@ function interfaceLamp(slug, id, label) {
       if (on !== 1 && inst === 1) return { lit: true, why: `channel ${number}: instrument` };
       return { lit: on === 1, why: `${label} ${on === 1 ? "on" : "off"}` };
     }
+    if (kind === "trs") {
+      const inst = ctlValue(`/input/${src}/instrument`);
+      return { lit: inst === 1, why: `${label}: ${inst === null || inst === undefined ? "not reported" : inst === 1 ? "in use" : "off"}` };
+    }
     const lv = meterValues(`in/${src}`);
     const db = lv.length ? Math.max(...lv) : MIN_DB;
     const lit = kind === "clip" ? db >= 0 : db > -60;
-    return { lit, why: `${label}: ${lit ? `${db.toFixed(1)} dB` : "off"}` };
+    // The UFX+ has one lamp for both: green for signal, red for overload.
+    const over = slug === "ufx" && kind === "sig" && db >= 0;
+    return { lit, ...(over && { tone: "red" }), why: `${label}: ${lit ? `${db.toFixed(1)} dB${over ? ", overload" : ""}` : "off"}` };
   }
   if (id.startsWith("host-")) {
     const up = rigHostUp(slug);
@@ -188,49 +187,55 @@ function converterLamp(scan, id, label) {
   if (sig) {
     const lv = meterValues(`madi/${scan?.model_id}/${scan?.device_id}/ad/${Number(sig[1]) - 1}`);
     const db = lv.length ? Math.max(...lv) : null;
-    return { lit: db !== null && db > -60, why: `${label}: ${db === null ? "not reported" : formatDB(db)}` };
+    const over = db !== null && db >= 0; // one lamp in two colours, manual 8.1
+    return { lit: db !== null && db > -60, ...(over && { tone: "red" }), why: `${label}: ${db === null ? "not reported" : formatDB(db)}` };
   }
   const got = scan?.report?.panel?.[id];
   if (!got) return { lit: false, why: `${label}: not reported` };
   return { lit: got !== "off", flash: got === "flash", why: `${label}: ${got === "flash" ? "flashing" : got}` };
 }
+/* Collects a unit's lamps. A flashing lamp is lit too. */
+function lampSet() {
+  const on = {};
+  const led = (id, lit, why, flash) => {
+    on[id] = { lit: !!(lit || flash), flash: !!flash, why: lit || flash || /not reported/.test(why) ? why : `${why}: off` };
+  };
+  // Every RME converter does these two alike: a clock lamp flashes while its
+  // source is missing, a sync lamp while its input is locked and not in sync.
+  led.clock = (id, chosen, lock, why) => led(id, chosen, chosen && !lock ? `${why}, no valid signal` : why, chosen && !lock);
+  led.sync = (id, lock, sync, name) => {
+    led(id, lock, name, lock && !sync);
+    on[id].why = `${name}: ${lock ? (sync ? "locked and synced" : "locked, NOT synced") : "no lock"}`;
+  };
+  return { on, led };
+}
 const RIG_LEDS = {
-  /* The status lamps along the bottom of the ADI-6432, plus its matrix.
-   * Only lamps the dump can drive are here - there is no ERROR field in it,
-   * so the ERROR lamps in each group are absent rather than drawn dark,
-   * which would be a claim that there is no error. */
+  /* The ADI-6432, by chapters 4.1, 8 and 9.1 of its manual. */
   adi6432: (st) => {
     if (!st) return {};
-    const on = {};
-    const led = (id, lit, why) => { on[id] = { lit: !!lit, why: lit || /not reported/.test(why) ? why : `${why}: off` }; };
-    Object.assign(on, adi6432MatrixLeds(st));
+    const { on, led } = lampSet();
+    adi6432MatrixLeds(st, on, led);
     // MADI INPUT: which socket, and what the stream looks like
-    led("in-bnc", st.madi_input === "BNC", "MADI input: BNC");
-    led("in-opt", st.madi_input === "Optical", "MADI input: optical");
+    // In redundancy mode the chosen input flashes and the one in use is steady.
+    for (const [id, name] of [["in-bnc", "BNC"], ["in-opt", "Optical"]]) {
+      const chosen = st.madi_input === name;
+      led(id, chosen !== !!st.redundancy, `MADI input: ${name}${st.redundancy ? (chosen ? ", failed" : ", in use instead") : ""}`,
+        chosen && st.redundancy);
+    }
     led("in-64ch", st.madi_in_64ch, "MADI in: 64 channel");
     led("in-96k", st.madi_in_96k_frame, "MADI in: 96k frame");
-    /* The STATE columns. These were left undrawn, so each showed whatever
-     * the press photograph had lit - which included a bright red ERROR on
-     * WORD INPUT, on a unit reporting no error at all. A false alarm is the
-     * worst thing a status panel can show, so every lamp in these columns
-     * is drawn even where the dump has no field for it: an ERROR we cannot
-     * read is knocked back and says so, which suppresses the photograph's
-     * claim without making one of our own. */
-    /* An ERROR lamp is about the input the unit is *using*. A desk with
-     * nothing in its word clock socket is not in error, it simply is not
-     * clocked from word clock - and `!word_lock` alone said it was, which
-     * put a bright red ERROR on a healthy unit. That is the same false
-     * alarm this block was written to remove, arriving by the other door.
-     * So a missing lock is only an error on the input the clock section
-     * has selected. */
-    const ref = String(st.clock_source || "");
-    led("in-error", ref === "MADI" && st.madi_lock === false, "MADI in: no lock on the selected clock source");
-    led("aes-error", false, "AES in error: not reported");
+    /* MADI and AES INPUT show ERROR while no valid signal is there, whatever
+     * the clock is. The word clock lamps work only while it is the clock. */
+    const clk = String(st.clock_source || "");
+    const word = clk.startsWith("Word");
+    const aes = (st.aes_lock || []).some(Boolean);
+    led("in-error", st.madi_lock === false, "MADI in: no valid signal");
+    led("aes-error", st.aes_lock && !aes, "AES in: no valid signal on any input");
     led("aes-qs", st.aes_in_192k, "AES in: quad speed");
     led("aes-ds", st.aes_in_96k, "AES in: double speed");
-    led("word-error", ref.startsWith("Word") && !st.word_lock, "word clock: selected as the clock source, no lock");
-    led("word-qs", st.word_192k, "word clock: quad speed");
-    led("word-ds", st.word_96k, "word clock: double speed");
+    led("word-error", word && !st.word_lock, "word clock: no valid signal");
+    led("word-qs", word && st.word_192k, "word clock: quad speed");
+    led("word-ds", word && st.word_96k, "word clock: double speed");
     // CLOCK SECTION
     /* The clock section is three choices, not five lamps.
      *
@@ -242,13 +247,12 @@ const RIG_LEDS = {
      * five were dark whatever the unit said, and 48 and 44.1 were not drawn
      * at all, which left the photograph's own lamps showing: both rates lit
      * at once, which the hardware cannot do. */
-    const clk = String(st.clock_source || "");
     const internal = clk.startsWith("Internal");
     const fromInput = clk === "AES" || clk === "MADI";
-    led("clock-aes", clk === "AES", "clock reference: AES");
-    led("clock-madi", clk === "MADI", "clock reference: MADI");
+    led.clock("clock-aes", clk === "AES", aes, "clock reference: AES");
+    led.clock("clock-madi", clk === "MADI", st.madi_lock, "clock reference: MADI");
     led("clock-input", fromInput, "clock: from a digital input");
-    led("clock-wck", clk.startsWith("Word"), "clock: word clock");
+    led.clock("clock-wck", word, st.word_lock, "clock: word clock");
     led("clock-int", internal, "clock: internal");
     led("clock-48", internal && clk.includes("48"), "internal rate: 48 kHz");
     led("clock-441", internal && clk.includes("44.1"), "internal rate: 44.1 kHz");
@@ -272,16 +276,16 @@ const RIG_LEDS = {
 
   adi8qs: (s, madi) => {
     if (!s) return {};
-    const on = {};
-    Object.assign(on, adi8qsDigitalInLeds(s), adi8qsMeterLeds(madi, s));
-    const led = (id, lit, why) => { on[id] = { lit: !!lit, why: lit || /not reported/.test(why) ? why : `${why}: off` }; };
+    const { on, led } = lampSet();
+    Object.assign(on, adi8qsMeterLeds(madi, s));
+    adi8qsDigitalInLeds(s, led);
 
     // CLOCK - exactly one of six, from clock_source.
     const clk = s.clock_source;
-    led("clock-optn", clk === "Option card", "clock: Option card");
-    led("clock-aes", clk === "AES", "clock: AES");
-    led("clock-adat", clk === "ADAT", "clock: ADAT");
-    led("clock-wck", clk === "Word clock", "clock: word clock");
+    led.clock("clock-optn", clk === "Option card", s.option_lock, "clock: Option card");
+    led.clock("clock-aes", clk === "AES", (s.aes_lock || []).some(Boolean), "clock: AES");
+    led.clock("clock-adat", clk === "ADAT", s.adat1_lock || s.adat2_lock, "clock: ADAT");
+    led.clock("clock-wck", clk === "Word clock", s.word_lock, "clock: word clock");
     led("clock-48", clk === "Internal 48 kHz", "clock: internal 48 kHz");
     led("clock-441", clk === "Internal 44.1 kHz", "clock: internal 44.1 kHz");
 
@@ -327,7 +331,9 @@ const RIG_LEDS = {
     // OUTPUT reference
     const aout = s.analog_output;
     led("level-out-24", aout === "+24 dBu", "output +24 dBu");
-    led("level-out-19", aout === "+19 dBu", "output +19 dBu");
+    // Manual 11.2: +24 lights both, because the TRS sockets stay at +19.
+    led("level-out-19", aout === "+19 dBu" || aout === "+24 dBu",
+      aout === "+24 dBu" ? "output +19 dBu on the TRS sockets, +24 dBu on the D-sub" : "output +19 dBu");
     led("level-out-13", aout === "+13 dBu", "output +13 dBu");
     led("level-out-4", aout === "+4 dBu", "output +4 dBu");
     return on;

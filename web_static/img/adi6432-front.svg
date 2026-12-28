@@ -33,8 +33,8 @@
 <circle id="format-56" cx="831.46" cy="193.99" r="4.97" data-tone="green"><title>MADI output: 56 channel</title></circle>
 <circle id="remote-din" cx="914.2" cy="179.37" r="4.97" data-tone="green"><title>remote: DIN</title></circle>
 <circle id="remote-madi" cx="914.2" cy="193.99" r="4.97" data-tone="green"><title>remote: MADI</title></circle>
-<circle id="midi-din" cx="1000.02" cy="179.37" r="4.97" data-tone="green"><title>MIDI in: DIN</title></circle>
-<circle id="midi-madi" cx="1000.02" cy="193.99" r="4.97" data-tone="green"><title>MIDI in: MADI</title></circle>
+<circle id="midi-din" cx="1000.02" cy="179.37" r="4.97" data-tone="amber"><title>MIDI in: DIN</title></circle>
+<circle id="midi-madi" cx="1000.02" cy="193.99" r="4.97" data-tone="amber"><title>MIDI in: MADI</title></circle>
 <circle id="com-rx" cx="1088.22" cy="179.37" r="4.97" data-tone="amber"><title>COM: RX</title></circle>
 <circle id="com-tx" cx="1088.22" cy="193.99" r="4.97" data-tone="amber"><title>COM: TX</title></circle>
 <circle id="lock-keys" cx="1174.04" cy="186.55" r="4.97" data-tone="red"><title>keys locked</title></circle>
