@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "buildStrips",
+  ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "buildStrips",
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -540,6 +540,22 @@ for (let db = -60; db <= 6; db += 0.5) {
     fail("the routing menu marks the wrong output as the one shown");
   }
   [app.state.sends, app.state.submix] = kept;
+}
+
+// --- a named group is muted when all of it is, and M mutes the rest first --
+{
+  const two = app.state.channels.slice(0, 2);
+  const was = two.map((ch) => ch.mute);
+  const g = { members: [...two.map((ch) => ch.key), "out/999"] };
+  const says = (...mutes) => {
+    two.forEach((ch, i) => { ch.mute = mutes[i]; });
+    return `${app.ownGroupMute(g)} ${app.groupRequest(g, "mute").mute}`;
+  };
+  for (const [mutes, want] of [[[false, false], "none true"], [[true, false], "some true"], [[true, true], "all false"]]) {
+    if (says(...mutes) !== want) fail(`a group with mutes ${mutes} reads "${says(...mutes)}", want "${want}"`);
+  }
+  if (app.groupRequest(g, "down").db !== -1) fail("a group's minus does not lower it");
+  two.forEach((ch, i) => { ch.mute = was[i]; });
 }
 
 // --- favourites and own colours are this browser's, and change no other channel

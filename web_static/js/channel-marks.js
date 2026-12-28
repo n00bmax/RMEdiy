@@ -28,6 +28,7 @@ function stripMenuMarkup(ch) {
     <div class="strip-swatches" role="group" aria-label="Channel colour">${STRIP_COLOURS.filter(Boolean).map(swatch).join("")}
       <input type="color" value="${mine || "#4a94ff"}" aria-label="Another colour" title="Another colour"></div>
     <button class="chip" data-act="desk-colour"${mine ? "" : " disabled"}>Use TotalMix's colour</button>
+    ${groupMenuMarkup(ch)}
     <button class="chip" data-act="rename"${state.canWrite ? "" : " disabled"}>Rename</button>`;
 }
 function wireStripMenu(rows) {
@@ -56,6 +57,7 @@ function wireStripMenu(rows) {
   menu.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button || !ch) return;
+    if (button.dataset.inGroup !== undefined) { toggleGroupMember(ch, button.dataset.inGroup).then(draw); return; }
     if (button.dataset.colour) setOwnColour(ch, button.dataset.colour);
     else if (button.dataset.act === "favourite") setFavourite(ch, !isFavourite(ch));
     else if (button.dataset.act === "desk-colour") setOwnColour(ch, "");

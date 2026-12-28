@@ -47,7 +47,7 @@ function switchView(view) {
      cannot be measured while the view is hidden - a hidden section's
      getBoundingClientRect is all zeros, so a fit done before the switch
      would size every strip to the minimum. */
-  if (view === "mixer") { loadScenes(); fitMixerHeight(); }
+  if (view === "mixer") { loadScenes(); loadChannelGroups(); fitMixerHeight(); }
 }
 function wireViewNavigation() {
   const nav = $(".view-nav");

@@ -1368,6 +1368,22 @@ merged by `bus/source/destination` and by `address`. A complete frame replaces
 what you hold whenever one arrives. Without the parameter, changes to those two
 topics are sent whole, at most every two seconds.
 
+## Named groups
+
+Beside TotalMix's own groups, RMEdiy keeps named ones in `rmediy-groups.json`. Make
+one in the mixer's right-hand column and add channels from the ⋯ menu on a strip.
+
+```bash
+curl http://localhost:3333/api/groups
+curl -X POST http://localhost:3333/api/groups/<id>/act \
+  -H "Content-Type: application/json" -H "X-RMEdiy-Key: change-me" -d '{"mute":true}'
+```
+
+`{"db":-1,"submix":6}` moves the levels instead, by up to 6 dB at a time. Outputs move
+their own level. Inputs and playbacks move their send into the output numbered in
+`submix`, counted from 0, and stay where they are without it. When one member
+reaches the top the others stop with it, so the balance is kept.
+
 ## Scenes
 
 A scene is a copy of the desk's settings held by RMEdiy, in

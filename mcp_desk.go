@@ -110,18 +110,13 @@ func (s *TotalMixService) planControl(a, one mcpArgs) (controlChange, error) {
 	return change, nil
 }
 
-// writeAll sends writes in order. OSC over UDP has no flow control, so they
-// are not sent all at once.
-func (s *TotalMixService) writeAll(writes []controlChange) error {
-	for i, w := range writes {
-		if err := s.SetControl(w.Address, w.Value); err != nil {
-			return fmt.Errorf("stopped after %d of %d, at %s: %w", i, len(writes), w.Address, err)
-		}
-		if i%16 == 15 {
-			time.Sleep(5 * time.Millisecond)
-		}
+// asWrites is the changes without what they replace.
+func asWrites(changes []controlChange) []sceneWrite {
+	writes := make([]sceneWrite, len(changes))
+	for i, c := range changes {
+		writes[i] = sceneWrite{c.Address, float32(c.Value)}
 	}
-	return nil
+	return writes
 }
 
 // submixCopy is what makes one output hear the same mix as another: level and
@@ -203,7 +198,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if len(asks) > 0 {
 				return nil, needsConfirm(strings.Join(asks, " "))
 			}
-			if err := s.writeAll(writes); err != nil {
+			if _, err := s.writeAll(asWrites(writes)); err != nil {
 				return nil, err
 			}
 			out := []string{}
@@ -270,7 +265,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if err := putScene(undo); err != nil {
 				return nil, fmt.Errorf("nothing was changed, the undo could not be saved: %w", err)
 			}
-			if err := s.writeAll(writes); err != nil {
+			if _, err := s.writeAll(asWrites(writes)); err != nil {
 				return nil, err
 			}
 			return fmt.Sprintf("%s now has the mix of %s. The scene %q puts it back.", to.Name, from.Name, undo.Name), nil

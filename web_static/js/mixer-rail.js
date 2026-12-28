@@ -84,7 +84,7 @@ function renderMixRail() {
      publishes no FX, snapshots or groups. */
   const slot = $("#mix-rail-blocks") || host;
   // What is reached for while mixing comes first; FX is the longest and last.
-  const blocks = [railDesk(), railGlobals(), railGroups(), railControlRoom(), railSnapshots(), railScenes(),
+  const blocks = [railDesk(), railGlobals(), railGroups(), railOwnGroups(), railControlRoom(), railSnapshots(), railScenes(),
     fxRackMarkup()].filter(Boolean).join("");
   slot.innerHTML = blocks;
   slot.hidden = !blocks;
@@ -92,6 +92,7 @@ function renderMixRail() {
   wireControlHost(host, () => { renderMixRail(); updateStripValues(); });
   if (host.dataset.gWired !== "1") {
     host.dataset.gWired = "1";
+    wireChannelGroups(host);
     /* On input, not change: a colour picker streams while you drag
        through it, and watching the strips follow is the whole point. */
     host.addEventListener("input", (event) => {
@@ -177,6 +178,7 @@ function updateRackAndRail() {
   const desk = $(".rail-desk");
   const facts = railDeskFacts();
   if (desk && desk.innerHTML !== facts) desk.innerHTML = facts;
+  updateOwnGroups();
   const panel = $(".chan-panel");
   for (const host of [document.getElementById("mix-rail"), panel]) {
     if (!host || host.hidden) continue;

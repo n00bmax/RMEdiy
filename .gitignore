@@ -28,6 +28,8 @@ rmediy-state.json.tmp
 config.yaml.tmp
 rmediy-scenes.json
 rmediy-scenes.json.tmp
+rmediy-groups.json
+rmediy-groups.json.tmp
 rmediy-measure.json
 rmediy-measure.json.tmp
 dist/

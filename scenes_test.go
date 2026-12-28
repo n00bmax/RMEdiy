@@ -30,26 +30,32 @@ func TestASceneHoldsOnlyWhatIsAllowed(t *testing.T) {
 	}
 }
 
-func TestRecallWritesTheDifferenceAndCanBeUndone(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
-	defer withStateFile(t)()
-
+// withTestDesk makes a desk that sends to nobody the first device, for one test.
+func withTestDesk(t *testing.T) *TotalMixService {
+	t.Helper()
 	sink, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer sink.Close()
 	conn, err := net.DialUDP("udp", nil, sink.LocalAddr().(*net.UDPAddr))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
-	s := testService(TotalMixModeGlobal)
-	s.conn = conn
-	was := totalMix
-	totalMix = s
-	defer func() { totalMix = was }()
+	s, was := testService(TotalMixModeGlobal), totalMix
+	s.conn, totalMix = conn, s
+	t.Cleanup(func() {
+		totalMix = was
+		conn.Close()
+		sink.Close()
+	})
+	return s
+}
 
+func TestRecallWritesTheDifferenceAndCanBeUndone(t *testing.T) {
+	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
+	defer withStateFile(t)()
+
+	s := withTestDesk(t)
 	set := func(address string, v float32) { s.recordOSC(address, []interface{}{v}) }
 	get := func(address string) float32 {
 		v, _ := mirroredNumber(s.controls[address])

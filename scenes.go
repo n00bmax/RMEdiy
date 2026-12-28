@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -53,34 +52,9 @@ func scenePath() string {
 	return filepath.Join(filepath.Dir(statePath), "rmediy-scenes.json")
 }
 
-// loadScenes reports a file it cannot read rather than returning nothing:
-// treating it as empty would let the next save overwrite somebody's scenes.
-func loadScenes() ([]Scene, error) {
-	data, err := os.ReadFile(scenePath())
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var scenes []Scene
-	if err := json.Unmarshal(data, &scenes); err != nil {
-		return nil, fmt.Errorf("%s is not readable: %w", scenePath(), err)
-	}
-	return scenes, nil
-}
+func loadScenes() ([]Scene, error) { return readJSONList[Scene](scenePath()) }
 
-func saveScenes(scenes []Scene) error {
-	data, err := json.Marshal(scenes)
-	if err != nil {
-		return err
-	}
-	temp := scenePath() + ".tmp"
-	if err := os.WriteFile(temp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(temp, scenePath())
-}
+func saveScenes(scenes []Scene) error { return writeJSONList(scenePath(), scenes) }
 
 func putScene(scene Scene) error {
 	sceneMu.Lock()
@@ -320,16 +294,24 @@ func (device *TotalMixService) recallScene(id string) (int, int, error) {
 			return 0, http.StatusInternalServerError, fmt.Errorf("nothing was changed, the undo could not be saved: %w", err)
 		}
 	}
+	if n, err := device.writeAll(writes); err != nil {
+		return n, http.StatusBadGateway, err
+	}
+	return len(writes), http.StatusOK, nil
+}
+
+// writeAll sends a list of settings and says how many went out.
+func (device *TotalMixService) writeAll(writes []sceneWrite) (int, error) {
 	for i, one := range writes {
 		if err := device.SetControl(one.Address, one.Value); err != nil {
-			return i, http.StatusBadGateway, fmt.Errorf("stopped after %d of %d, at %s: %w", i, len(writes), one.Address, err)
+			return i, fmt.Errorf("stopped after %d of %d, at %s: %w", i, len(writes), one.Address, err)
 		}
 		// OSC over UDP has no flow control, so do not send it all at once.
 		if i%16 == 15 {
 			time.Sleep(5 * time.Millisecond)
 		}
 	}
-	return len(writes), http.StatusOK, nil
+	return len(writes), nil
 }
 
 // SceneChange is one setting a recall would write.
