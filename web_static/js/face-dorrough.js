@@ -459,14 +459,13 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
 
   ctx.save();
   dorroughPanel(ctx, t, x, y, w, h);
-  const large = speaker.overview;
-  const pad = large ? 16 : 10;
+  const pad = 10;
   const left = x + pad;
   const right = x + w - pad;
   const segW = Math.max(1, right - left) / (DORROUGH_HI - lo + 1);
   const posFor = (db) => left + (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segW;
 
-  ctx.font = large ? `600 14px ${CANVAS_FONT}` : `10px ${CANVAS_FONT}`;
+  ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   /* No PHASE lamp. The hardware carries one in the upper left of a stereo
@@ -474,11 +473,10 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
    * correlator needs the two waveforms, and Global OSC sends one level
    * number per channel. */
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
-  const labelY = y + (large ? 18 : 12);
-  if (large) ctx.fillText(speaker.label, left, labelY, w * 0.48);
-  else ctx.fillText(speaker.label, left, labelY);
+  const labelY = y + 12;
+  ctx.fillText(speaker.label, left, labelY);
   ctx.textAlign = "right";
-  ctx.font = large ? `12px ${CANVAS_FONT}` : `9px ${CANVAS_FONT}`;
+  ctx.font = `9px ${CANVAS_FONT}`;
   ctx.fillStyle = t["--text-dim"];
   const figure = (v) => (v <= lo ? "--" : printedLevel(v, speaker).toFixed(1));
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
@@ -486,16 +484,15 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
     // nobody measured. These two are what TotalMix sent.
     : `pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
 
-  const barH = large ? Math.min(h - 62, clamp(Math.round(segW * 2.5), 12, 26) * lanes.length + centre)
-    : centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
-  const barY = y + (large ? 34 + Math.floor((h - 62 - barH) / 2) : 22);
+  const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
+  const barY = y + 22;
   const lane = barLanes(barY, barH, lanes.length, centre || 1);
-  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now, large));
+  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now));
 
-  ctx.font = large ? `11px ${CANVAS_FONT}` : `8px ${CANVAS_FONT}`;
+  ctx.font = `8px ${CANVAS_FONT}`;
   ctx.textAlign = "center";
   const half = (label) => textWidth(ctx, label) / 2 + 2;
-  if (centre && (!large || dorroughIsFine())) {
+  if (centre) {
     ctx.fillStyle = dorroughIsFine() ? t["--text"] : t["--text-faint"];
     for (const m of dorroughFit(dorroughFineMarks(), posFor, half)) {
       ctx.fillText(m.label, posFor(m.db), barY + barH / 2);

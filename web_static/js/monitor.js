@@ -2,14 +2,19 @@
  * The console supplies shared state, REST writes and canvas helpers at call time.
  * The existing animation frame owns painting and the text refresh cadence. */
 const overviewMonitor = (() => {
-  // Each room can monitor a different endpoint. An ADI-2 reports gain, but
-  // no audio samples, so remember its upstream meter pair separately.
-  const monitor = { layout: "grouped", selected: null, feeds: {}, pairs: {}, cards: [] };
+  // RMEdiy gets no levels from an ADI-2. Which channel feeds each of its
+  // outputs is wiring that nothing reports, so it is asked and never guessed.
+  const monitor = { layout: "grouped", selected: null, feeds: {}, into: {}, pairs: {}, cards: [] };
   try {
     if (localStorage.getItem("rmediy.monitorLayout") === "split") monitor.layout = "split";
     const saved = JSON.parse(localStorage.getItem("rmediy.monitors"));
     if (Array.isArray(saved)) monitor.selected = saved;
     monitor.feeds = JSON.parse(localStorage.getItem("rmediy.feeds")) || {};
+    for (const [id, feed] of Object.entries(monitor.feeds)) { // saved as "device:index" before 0.5
+      const index = /^(?!tm:|ch:).*:(\d+)$/.exec(feed)?.[1];
+      if (index) monitor.feeds[id] = "ch:out/" + index;
+    }
+    monitor.into = JSON.parse(localStorage.getItem("rmediy.monitorInto")) || {};
   } catch { /* per-tab preferences */ }
 
   function monitorOptions(node, entries, value) {
@@ -48,6 +53,15 @@ const overviewMonitor = (() => {
     setHidden(snapshot, !slot);
   }
 
+  const keep = (name, value) => {
+    try { localStorage.setItem(name, JSON.stringify(value)); } catch { /* private mode */ }
+  };
+  const standard = (targets) =>
+    targets.filter((t) => t.main || t.id === "adi:3").map((t) => t.id);
+  let known = [];
+  const chosen = () => monitor.selected || standard(known);
+  let drawPicker = null;
+
   function updateMonitor() {
     updateContext();
     const targets = [];
@@ -60,7 +74,7 @@ const overviewMonitor = (() => {
           const find = (name) => params.find((p) => p.name === name);
           const volume = find("Volume");
           if (!volume || ![3, 6, 9].includes(section.address)) continue;
-          targets.push({ id: "adi:" + section.address, name: device.name + " · " + section.name,
+          targets.push({ id: "adi:" + section.address, group: device.name, name: device.name + " · " + section.name,
             online: device.online && state.status?.adi?.status_loaded, volume, mute: find("Mute"), dim: find("Dim") });
         }
       }
@@ -75,35 +89,26 @@ const overviewMonitor = (() => {
       const keys = !online || !output ? [] : primary
         ? [output.key, "out/" + (output.index + 1)]
         : [prefix + "/left/" + output.index, prefix + "/right/" + output.index];
-      const target = { id: "tm:" + device.id, name: label, online, device, output, keys,
+      const target = { id: "tm:" + device.id, group: "Main out", main: true, name: label, online, device, output, keys,
         dim: primary ? ctlValue("/controlroom/dim") : pair?.dim };
       targets.push(target);
       feeds.push(target);
       if (primary) {
-        for (const ch of state.channels) {
-          if (ch.type !== "output" || ch.index % 2) continue;
-          feeds.push({ id: device.id + ":" + ch.index,
-            name: device.name + " · " + ch.name + " (" + (ch.index + 1) + "/" + (ch.index + 2) + ")",
-            keys: online ? [ch.key, "out/" + (ch.index + 1)] : [] });
-        }
+        const channels = channelTargets(device, monitor.into);
+        targets.push(...channels);
+        const side = { output: "out", input: "in", playback: "playback" };
+        feeds.push(...channels.map((t) => ({ ...t, name: `${t.name} (${side[t.output.type]} ${t.output.index + 1})` })));
       }
     }
-    const selected = monitor.selected || targets.filter((t) => t.device || t.id === "adi:3").map((t) => t.id);
-    const picker = $("#monitor-choices");
-    const choices = targets.map((t) => `<label><input type="checkbox" value="${esc(t.id)}"> ${esc(t.name)}</label>`).join("")
-      || '<span class="hint">No controllable outputs found</span>';
-    if (picker.dataset.choices !== choices) {
-      picker.dataset.choices = choices;
-      picker.innerHTML = choices;
-      for (const input of $$("input", picker)) input.checked = selected.includes(input.value);
-    }
-    const visible = targets.filter((t) => selected.includes(t.id));
+    known = targets;
+    const byId = new Map(targets.map((t) => [t.id, t]));
+    const visible = chosen().map((id) => byId.get(id)).filter(Boolean);
     const grid = $("#monitor-grid");
-    const signature = JSON.stringify(visible.map((t) => [t.id, t.name, t.output?.id, t.volume]));
+    const signature = JSON.stringify(visible.map((t) => [t.id, t.name, t.output?.id, t.volume, t.into]));
     if (grid.dataset.signature !== signature || grid.dataset.layout !== monitor.layout) {
       grid.dataset.signature = signature;
       grid.dataset.layout = monitor.layout;
-      grid.innerHTML = visible.length ? "" : '<p class="hint">Choose a monitor in Outputs when a device is available.</p>';
+      grid.innerHTML = visible.length ? "" : '<p class="hint">Nothing to show. Choose controls with the button above.</p>';
       if (visible.length && monitor.layout === "grouped") {
         grid.innerHTML = '<section class="panel monitor-bank" aria-label="Controls"></section>'
           + '<section class="panel meter-bank" aria-label="Meters"></section>';
@@ -114,17 +119,21 @@ const overviewMonitor = (() => {
     monitor.cards.forEach((card, i) => {
       const t = visible[i];
       card.target = t;
-      const id = t.device ? t.id : monitor.feeds[t.id] || feeds[0]?.id || "";
-      const feed = feeds.find((f) => f.id === id);
-      const options = (t.device ? [t] : feeds).map((f) => [f.id, f.name]);
+      const id = t.device ? t.id : monitor.feeds[t.id] || "";
+      const feed = t.device ? t : feeds.find((f) => f.id === id);
+      const options = (t.device ? [t] : feeds).map((f) => [f.id, t.device ? f.name : "Fed by " + f.name]);
+      if (!t.device) options.unshift(["", "Choose what feeds it"]);
       if (t.device && monitor.layout === "grouped") {
         const index = t.output?.index;
-        options[0][1] = index == null ? "Main unavailable" : `Outputs ${index + 1}/${index + 2}`;
+        const kind = { input: "Input", playback: "Playback" }[t.output?.type] || "Output";
+        options[0][1] = index == null ? "Main unavailable"
+          : t.keys.length > 1 ? `${kind}${kind === "Playback" ? "" : "s"} ${index + 1}/${index + 2}` : `${kind} ${index + 1}`;
       }
-      if (!feed) options.unshift([id, "No meter source"]);
+      if (!feed && id) options.unshift([id, "Source not connected"]);
+      card.unfed = !t.device && !id;
       monitorOptions(card.select, options, id);
       card.cells = (feed?.keys || []).map((key, j) => ({
-        key: t.id + ":" + key, keys: [key], label: j ? "R" : "L",
+        key: t.id + ":" + key, keys: [key], label: j ? "R" : feed.keys.length > 1 ? "L" : "",
       }));
       paintMonitor(card);
     });
@@ -140,8 +149,22 @@ const overviewMonitor = (() => {
     const card = { target, dial: $(".knob", dial), input: $("input", dial),
       readout: $(".big-readout span", root), presets: $$("[data-level]", root),
       mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
-      canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $("select", root) };
+      canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $(".monitor-signal select", root) };
     const presets = $(".monitor-presets", root);
+    card.dim.hidden = target.device ? !target.main : !target.dim;
+    const into = $(".monitor-into", root);
+    into.hidden = target.into === undefined;
+    if (!into.hidden) {
+      into.innerHTML = stripLeaders(state.channels.filter((c) => c.type === "output"))
+        .map((c) => `<option value="${c.index}">into ${esc(c.name)}</option>`).join("");
+      into.value = String(target.into);
+      into.setAttribute("aria-label", target.name + " is heard on");
+      into.addEventListener("change", () => {
+        monitor.into[target.id] = Number(into.value);
+        keep("rmediy.monitorInto", monitor.into);
+        updateMonitor();
+      });
+    }
     if (monitor.layout === "grouped") {
       const controls = $(".monitor-section", root);
       const signal = $(".monitor-signal", root);
@@ -158,7 +181,7 @@ const overviewMonitor = (() => {
     card.select.setAttribute("aria-label", target.name + " meter source");
     card.select.addEventListener("change", () => {
       monitor.feeds[target.id] = card.select.value;
-      try { localStorage.setItem("rmediy.feeds", JSON.stringify(monitor.feeds)); } catch { /* private mode */ }
+      keep("rmediy.feeds", monitor.feeds);
       updateMonitor();
     });
     for (const field of ["mute", "dim"]) {
@@ -167,6 +190,12 @@ const overviewMonitor = (() => {
       button.addEventListener("click", () =>
         writeMonitor(card, field, monitorValue(card.target, field) ? 0 : 1));
     }
+    card.readout.addEventListener("click", () => {
+      const level = monitorValue(card.target, "volume");
+      if (level == null) return;
+      typeLevel(card.readout, { value: level, min: Number(card.input.min), max: Number(card.input.max),
+        label: target.name + " volume", key: target.id, apply: (db) => writeMonitor(card, "volume", db) });
+    });
     for (const button of card.presets) {
       button.addEventListener("click", () => {
         const level = Number(button.dataset.level);
@@ -180,7 +209,7 @@ const overviewMonitor = (() => {
 
   function monitorKey(t, field) {
     const param = t[field];
-    return t.device ? "monitor:" + t.id + ":" + t.output?.id + ":" + field : param.address + "." + param.index;
+    return t.device ? "monitor:" + t.id + ":" + t.output?.id + ":" + (t.into ?? "") + ":" + field : param.address + "." + param.index;
   }
 
   function monitorValue(t, field) {
@@ -188,7 +217,7 @@ const overviewMonitor = (() => {
     if (!t.device) return t[field] ? displayValue(t[field]) : undefined;
     if (!t.output) return;
     return state.pending.get(monitorKey(t, field)) ??
-      (field === "dim" ? t.dim : field === "volume" ? t.output.level : t.output.mute);
+      (field === "dim" ? t.dim : field === "volume" ? (t.into === undefined ? t.output.level : targetSend(t).level) : t.output.mute);
   }
 
   function paintMonitor(card) {
@@ -220,7 +249,11 @@ const overviewMonitor = (() => {
       queueWrite(key, "/api/adi/value", { address, index, value }, field);
     } else {
       const query = "?device=" + encodeURIComponent(t.device.id);
-      if (field === "dim") {
+      if (field === "volume" && t.into !== undefined) {
+        const send = targetSend(t);
+        if (!send.missing) send.level = value;
+        queueWrite(key, `/api/totalmix/mix/${send.bus}/${send.source}/${send.destination}${query}`, { value }, "Send");
+      } else if (field === "dim") {
         queueWrite(key, "/api/totalmix/control" + query, { address: "/controlroom/dim", value }, "Dim");
       } else {
         const action = field === "volume" ? "level" : "mute";
@@ -271,11 +304,9 @@ const overviewMonitor = (() => {
       });
     }
     const picker = $("#monitor-picker");
-    $("#monitor-choices").addEventListener("change", () => {
-      monitor.selected = $$("#monitor-choices input:checked").map((node) => node.value);
-      try { localStorage.setItem("rmediy.monitors", JSON.stringify(monitor.selected)); } catch { /* private mode */ }
-      updateMonitor();
-    });
+    drawPicker = wireMonitorPicker($("#monitor-choices"), { targets: () => known, chosen,
+      choose: (ids) => { monitor.selected = ids; keep("rmediy.monitors", ids); updateMonitor(); } });
+    picker.addEventListener("toggle", () => { if (picker.open) drawPicker(); });
     document.addEventListener("click", (event) => {
       if (picker.open && !picker.contains(event.target)) picker.open = false;
     });
@@ -287,6 +318,12 @@ const overviewMonitor = (() => {
   function paintMainVU(now, card) {
     const { cells, canvas, label } = card;
     const style = state.meterStyle;
+    setHidden(canvas, Boolean(card.unfed));
+    if (card.unfed) {
+      setHidden(label, false);
+      setText(label, "RMEdiy gets no level from this output. Choose the channel that feeds it to see one.");
+      return;
+    }
     const loudest = paintMeterCells(now, canvas, cells, style, {
       minWidth: 200, fallbackWidth: 260, stackDorrough: true,
       forceCols: style === "digital" && !isVertical() ? 1 : 2,
@@ -300,7 +337,9 @@ const overviewMonitor = (() => {
   function paint(now) {
     for (const card of monitor.cards) {
       const t = card.target;
-      if (textFrame && t.device) {
+      if (textFrame && t.channel) {
+        t.output = state.channelsByKey.get(t.channel) || t.output;
+      } else if (textFrame && t.device) {
         const pair = monitor.pairs[t.device.id];
         const next = t.device.primary ? state.channelsByKey.get("out/" + ctlValue("/controlroom/mainout")) : pair?.output;
         if (next?.id !== t.output?.id) { updateMonitor(); break; }

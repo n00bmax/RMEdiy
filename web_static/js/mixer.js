@@ -440,7 +440,7 @@ function stripMarkup(ch) {
         ${stripChipsMarkup(ch)}
       </div>
       <div class="strip-foot">
-        <div class="strip-readout">${formatDB(ch.level)}</div>
+        <button class="strip-readout" title="Type a level" aria-label="${esc(ch.name)} level, dB">${formatDB(ch.level)}</button>
         ${stripDestMarkup(ch)}
         <button class="strip-width" data-strip-width="1" title="${esc(stripWidthLabel(ch, stripIsNarrow(ch)))}"
                 aria-label="${esc(stripWidthLabel(ch, stripIsNarrow(ch)))}">${stripIsNarrow(ch) ? "+" : "\u2212"}</button>

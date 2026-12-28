@@ -143,6 +143,7 @@ function paintStripMeters(now) {
   // Pure: none of the meter-face settings reach the mixer.
   if (movingStrip) laneGeometry = null;
   const scrolled = laneScroll();
+  const rows = {};
   for (const [key, nodes] of stripNodes) {
     /* One value per lane, read from the group's own member keys. Reading
      * the leader's key alone and letting the painter copy it across is
@@ -192,6 +193,12 @@ function paintStripMeters(now) {
       });
     }
     nodes.meter.classList.toggle("is-clipped", clipped);
+    if (textFrame) {
+      const row = rows[nodes.bus] ??= { live: 0, best: MIN_DB, key: null };
+      const top = Math.max(...values.map((v) => v ?? MIN_DB));
+      if (nodes.levels.slice(0, nodes.lanes * 2).some((q, i) => i % 2 === 0 && q > 0)) row.live += 1;
+      if (top > row.best) { row.best = top; row.key = key; }
+    }
 
     // One peak number per lane, as TotalMix prints them. A stereo strip
     // shows its two sides separately: the whole point of a pair on one
@@ -207,4 +214,14 @@ function paintStripMeters(now) {
     }
   }
   drawLanes(scrolled);
+  if (textFrame) paintRowInfo(rows);
+}
+/* How many strips in a row show a level, and which is the loudest now. */
+function paintRowInfo(rows) {
+  for (const { bus } of MIX_ROWS) {
+    const row = rows[bus];
+    const name = row?.key ? state.channelsByKey.get(row.key)?.name : "";
+    setText($(`#mix-info-${bus}`), !row ? "" : `${row.live} with signal`
+      + (name ? ` · loudest ${name} ${row.best.toFixed(1)} dBFS` : ""));
+  }
 }

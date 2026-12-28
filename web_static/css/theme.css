@@ -83,10 +83,9 @@
   --ui: "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, -apple-system,
     Roboto, "Helvetica Neue", sans-serif;
   /* A key: the one look for everything on the mixer that can be pressed. */
-  --key: linear-gradient(180deg, #1b2736, #121b27);
-  --key-hot: linear-gradient(180deg, #25354a, #182434);
+  --key: #141e2b;
+  --key-hot: #1c2a3b;
   --key-line: #2a3b50;
-  --key-edge: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 1px rgba(0, 0, 0, 0.45);
 
   --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas,
     "Liberation Mono", monospace;
@@ -98,10 +97,9 @@
 /* A deliberately restrained light mode. The neons stay semantic but drop to
  * ink-safe equivalents so the surface is readable in daylight. */
 :root[data-theme="light"] {
-  --key: linear-gradient(180deg, #ffffff, #edf2f7);
-  --key-hot: linear-gradient(180deg, #ffffff, #dfe8f1);
+  --key: #f8fafc;
+  --key-hot: #e6edf5;
   --key-line: #b9c8d8;
-  --key-edge: 0 1px 1px rgba(20, 40, 60, 0.12);
   color-scheme: light;
   --void: #e7ecf2;
   --bg: #eef2f7;

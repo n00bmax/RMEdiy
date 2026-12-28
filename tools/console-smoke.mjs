@@ -263,11 +263,15 @@ try {
   updateMonitor();
   const [dac, desk] = monitor.cards;
   if (monitor.layout !== "grouped" || monitor.cards.length !== 2 ||
-      dac.cells.length !== 2 || desk.cells.length !== 2 || dac.canvas === desk.canvas ||
+      dac.cells.length !== 0 || !dac.unfed || desk.cells.length !== 2 || dac.canvas === desk.canvas ||
       monitorValue(dac.target, "volume") !== -14.5 ||
       monitorValue(desk.target, "volume") !== -6 || monitorKey(dac.target, "volume") === monitorKey(desk.target, "volume")) {
     throw Error("independent monitor readouts");
   }
+  // Wiring is asked, never guessed: a DAC shows a level only once told its source.
+  monitor.feeds[dac.target.id] = "ch:out/0";
+  updateMonitor();
+  if (!dac.cells.length || dac.unfed || dac.cells[0].keys[0] !== "out/0") throw Error("chosen meter source not used");
   monitor.feeds[dac.target.id] = "removed";
   updateMonitor();
   if (dac.cells.length || desk.cells.map(c => c.keys[0]).join() !== "out/0,out/1") {
@@ -282,6 +286,13 @@ try {
   monitor.selected = [desk.target.id];
   updateMonitor();
   if (monitor.cards.length !== 1 || monitor.cards[0].target.output.id !== 1000) throw Error("wrong pinned output");
+  // Any channel can have a control, and it shows and names itself.
+  monitor.selected = state.channels.map((c) => "ch:" + c.key);
+  updateMonitor();
+  if (!monitor.cards.length) throw Error("no channel controls");
+  for (const { target, cells } of monitor.cards) {
+    if (cells[0]?.keys[0] !== target.channel) throw Error(target.channel + " shows another channel's level");
+  }
   Object.assign(state, original);
   monitor.selected = null;
   monitor.feeds = {};

@@ -84,7 +84,7 @@ function renderMixRail() {
      publishes no FX, snapshots or groups. */
   const slot = $("#mix-rail-blocks") || host;
   // What is reached for while mixing comes first; FX is the longest and last.
-  const blocks = [railGlobals(), railGroups(), railControlRoom(), railSnapshots(), railScenes(),
+  const blocks = [railDesk(), railGlobals(), railGroups(), railControlRoom(), railSnapshots(), railScenes(),
     fxRackMarkup()].filter(Boolean).join("");
   slot.innerHTML = blocks;
   slot.hidden = !blocks;
@@ -120,6 +120,13 @@ function renderMixRail() {
      the fit has to run again against the finished page. Without this
      the last measurement is of a layout the rail had not been added to,
      and the page kept a few pixels of scroll that nothing corrected. */
+  for (const more of $$("[data-railmore]", slot)) {
+    more.addEventListener("toggle", () => {
+      const rest = meterOpts.railOpen.filter((id) => id !== more.dataset.railmore);
+      meterOpts.railOpen = more.open ? [...rest, more.dataset.railmore] : rest;
+      saveMeterOpts();
+    });
+  }
   fitMixerHeight();
 }
 /* Push the chosen group colours onto :root, so every mark that uses a
@@ -166,6 +173,9 @@ function groupFallbackHex(n) {
  * the drag - the same fault the strips were fixed for. A control the
  * user is holding is skipped for the same reason. */
 function updateRackAndRail() {
+  const desk = $(".rail-desk");
+  const facts = railDeskFacts();
+  if (desk && desk.innerHTML !== facts) desk.innerHTML = facts;
   const panel = $(".chan-panel");
   for (const host of [document.getElementById("mix-rail"), panel]) {
     if (!host || host.hidden) continue;
@@ -236,6 +246,22 @@ function toggleRailBlock(id) {
   meterOpts.railShut = [...shut];
   saveMeterOpts();
   renderMixRail();
+}
+/* The desk's own state. RME's table gives no unit for the DSP figure. */
+function railDeskFacts() {
+  const parts = [];
+  for (let i = 1; i <= 8; i += 1) {
+    const mark = snapshotMark(`/snapshot/load/${i}`);
+    if (mark) parts.push(["Snapshot", `${i}${mark === "changed" ? ", changed since" : ""}`]);
+  }
+  if (ctlHas("/status/dsp")) parts.push(["DSP load", ctlValue("/status/dsp")]);
+  const limit = state.status?.limits;
+  if (limit?.enabled) parts.push(["Volume limit", `${limit.outputs_db} dB`]);
+  return parts.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(String(v))}</b>`).join("");
+}
+function railDesk() {
+  const facts = railDeskFacts();
+  return facts ? `<section class="rail-block rail-desk">${facts}</section>` : "";
 }
 function railGlobals() {
   const rows = [
@@ -381,6 +407,8 @@ function railControlRoom() {
     .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
   const rows = ROOM_ASSIGN.map(ctlChannel).join("");
   const body = (sw ? `<div class="rail-switches">${sw}</div>` : "")
-    + (knobs ? `<div class="rail-knobs">${knobs}</div>` : "") + rows;
+    + (knobs ? `<div class="rail-knobs">${knobs}</div>` : "")
+    + (rows ? `<details class="rail-more" data-railmore="assign"${meterOpts.railOpen.includes("assign") ? " open" : ""}>`
+      + `<summary>Assignments</summary>${rows}</details>` : "");
   return railBlockCR(body);
 }

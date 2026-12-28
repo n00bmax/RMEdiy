@@ -62,8 +62,17 @@
   border: 1px solid var(--line-hot); box-shadow: 0 8px 24px #0006;
   max-width: 95%; z-index: 4; padding: 12px; border-radius: 6px;
 }
-#monitor-choices { max-height: 50vh; overflow-y: auto; }
-#monitor-choices label { cursor: pointer; display: flex; gap: 10px; align-items: center; font-size: 13px; }
+#monitor-choices { max-height: 60vh; overflow-y: auto; width: min(560px, 92vw); gap: 8px; }
+#monitor-choices h4 { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--text-dim); }
+.pick-shown { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.pick-shown li { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+.pick-shown span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-shown button, .pick-add {
+  appearance: none; font: inherit; font-size: 12px; cursor: pointer; padding: 3px 8px; min-height: 26px;
+  color: var(--text-dim); background: var(--key); border: 1px solid var(--key-line); border-radius: var(--radius);
+}
+.pick-shown button:hover, .pick-add:hover { color: var(--text); background: var(--key-hot); }
+.pick-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0 8px; }
 .monitor-presets .chip-row { right: 0; }
 .monitor-section header { justify-content: space-between; position: relative; }
 .monitor-section h3 { font-size: 15px; margin: 0; color: var(--text); }
@@ -81,6 +90,8 @@
   gap: 22px 12px; padding: 20px 12px; align-content: space-evenly;
 }
 .monitor-bank .monitor-section header { justify-content: center; padding: 0 22px; min-height: 26px; }
+.monitor-section header { row-gap: 2px; }
+.over-grid .monitor-into { flex: 1 0 100%; margin: 0; font-size: 12px; text-align: center; }
 .monitor-bank h3 { text-align: center; overflow-wrap: anywhere; }
 .monitor-bank .monitor-presets { position: absolute; right: 0; }
 .monitor-bank .monitor-presets summary { font-size: 0; padding: 6px 3px; }
@@ -174,20 +185,19 @@
 .monitor-dial .knob:focus-within .knob-dial { outline: 2px solid var(--meter-mid); outline-offset: 3px; }
 .monitor-dial:has(input:disabled) { opacity: 0.5; pointer-events: none; }
 .big-readout { align-items: baseline; gap: 7px; color: var(--dial); margin-bottom: 22px; }
+.big-readout > span { cursor: text; }
+.big-readout .typed-value { width: 5ch; font-size: clamp(26px, 2.4vw, 40px); color: inherit; }
 .big-readout span { font-size: clamp(40px, 4vw, 64px); font-weight: 600; line-height: 1; }
 .big-readout small { font-size: 19px; font-weight: 500; }
-.monitor-buttons button { min-width: 92px; min-height: 38px; font-size: 14px; background: var(--sunken); }
+.monitor-buttons button { min-width: 92px; min-height: 38px; font-size: 14px; }
 .monitor-buttons button::before { content: ""; width: 6px; height: 6px; display: inline-block; margin-right: 9px; border-radius: 50%; background: currentColor; }
-.monitor-mute { --accent: #ff4968; }
-.monitor-dim { --accent: #b287ff; }
-.monitor-buttons button::before { color: var(--accent); }
-.monitor-buttons button[aria-pressed="true"] {
-  color: var(--accent); border-color: currentColor; background: color-mix(in srgb, currentColor 14%, var(--panel));
-}
+.monitor-mute { --lit: var(--bad); }
+.monitor-dim { --lit: var(--meter-peak); }
+.monitor-buttons button::before { color: var(--lit); }
 .main-out-meter { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; overflow: hidden; }
 
 .meter { display: flex; gap: 2px; }
-.meter-scale-label { text-align: right; margin-top: -8px; font-size: 12px; color: var(--text-dim); }
+.meter-scale-label { text-align: right; margin-top: 0; font-size: 12px; color: var(--text-dim); }
 .overview-signals { align-self: start; }
 #overview .lvl-head { gap: 12px; }
 #overview .segmented button, #overview .lvl-head .chip { font-size: 12px; min-height: 30px; }

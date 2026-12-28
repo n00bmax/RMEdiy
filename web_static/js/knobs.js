@@ -4,8 +4,11 @@ let draggingControl = false;
 let stripsStale = false;
 /* A rebuild would replace the control being dragged, so it waits for the end. */
 function stripsMustWait() {
-  stripsStale = Boolean(draggingControl);
+  stripsStale = Boolean(draggingControl) || typingOpen();
   return stripsStale;
+}
+function releaseStrips() {
+  if (stripsStale) buildStrips();
 }
 function wireDragOnly(host) {
   /* Double-click centres anything with a centre: pan, balance, width, a band's
@@ -51,7 +54,7 @@ function wireDragOnly(host) {
       draggingControl = false;
       // What changed on the desk meanwhile waited, so as not to replace the
       // control under the pointer.
-      if (stripsStale) buildStrips();
+      releaseStrips();
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);

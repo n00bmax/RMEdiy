@@ -78,7 +78,7 @@
         <div class="monitor-bar">
           <h2>Monitor control</h2>
           <details id="monitor-picker">
-            <summary class="chip">Outputs</summary>
+            <summary class="chip">Choose controls</summary>
             <div id="monitor-choices" class="panel"></div>
           </details>
           <div class="segmented" id="monitor-layout" role="group" aria-label="Monitor layout">
@@ -106,6 +106,7 @@
             <div class="monitor-section">
               <header>
                 <h3></h3>
+                <select class="monitor-into" hidden></select>
                 <details class="monitor-presets">
                   <summary>Presets</summary>
                   <div class="chip-row">
@@ -245,17 +246,17 @@
         <div class="mix-stage">
         <div class="mix-rows" id="mix-rows">
           <section class="mix-row" data-bus="input">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button><span class="row-info" id="mix-info-input"></span><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips" id="strips-input"></div>
           </section>
           <section class="mix-row" data-bus="playback">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button><span class="row-info" id="mix-info-playback"></span><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips" id="strips-playback"></div>
           </section>
           <section class="mix-row mix-row--out" data-bus="output">
             <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button>Hardware Outputs
               <span class="hint" id="mix-count-output"></span><button class="mix-reset" data-order-reset="output" title="Put this row back in TotalMix's order" hidden>Reset order</button>
-              <span class="hint mix-submix-hint" id="submix-hint">click an output to see what feeds it</span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
+              <span class="submix-bar" id="submix-bar"><span id="submix-hint">Click an output to show and set what feeds it</span><button id="submix-clear" hidden>Done</button></span><span class="row-info" id="mix-info-output"></span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips" id="strips-output"></div>
           </section>
         </div>
@@ -291,7 +292,6 @@
           </label>
           <span class="spacer"></span>
           <span class="hint" id="mixer-hint"></span>
-          <button class="chip" id="submix-clear" hidden>Clear submix</button>
           <!-- Copy one output's whole mix into another. RME agreed a
                "main out clone" was useful on their forum in 2013 and
                TotalMix still has no way to do it; every send is an
@@ -1130,8 +1130,11 @@
   <script src="/js/mixer-meters.js" defer></script>
   <script src="/js/mixer-rail.js" defer></script>
   <script src="/js/submix.js" defer></script>
+  <script src="/js/mixer-wire.js" defer></script>
   <script src="/js/channel.js" defer></script>
   <script src="/js/level-guard.js" defer></script>
+  <script src="/js/typed-value.js" defer></script>
+  <script src="/js/monitor-targets.js" defer></script>
   <script src="/js/monitor.js" defer></script>
   <script src="/js/lighting.js" defer></script>
   <script src="/js/osc.js" defer></script>

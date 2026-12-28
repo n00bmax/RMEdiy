@@ -193,6 +193,16 @@ function buildSubmixOptions() {
  * the two rows above it show what they are sending into it; the output you
  * picked is the one that looks selected, and the others are simply other
  * outputs, not unrouted sources. */
+function submixFeeders(sends) {
+  const names = [];
+  for (const bus of ["input", "playback"]) {
+    for (const ch of stripLeaders(state.channels.filter((c) => c.type === bus))) {
+      if (sendIsOpen(sends.get(ch.key))) names.push(ch.name);
+    }
+  }
+  if (!names.length) return "nothing";
+  return names.slice(0, 3).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
+}
 function applySubmixHighlight() {
   const rows = $("#mix-rows");
   const chosen = state.submix;
@@ -214,9 +224,10 @@ function applySubmixHighlight() {
   const hint = $("#submix-hint");
   if (hint) {
     const name = chosenKey ? state.channelsByKey.get(chosenKey)?.name : null;
-    hint.textContent = active
-      ? `faders show and set the sends into ${name || `output ${chosen}`}`
-      : "click an output to show and set what feeds it";
+    $("#submix-bar").dataset.on = active ? "1" : "0";
+    hint.innerHTML = active
+      ? `Submix <b>${esc(name || `output ${chosen + 1}`)}</b> · fed by <b>${esc(submixFeeders(sends))}</b>`
+      : "Click an output to show and set what feeds it";
   }
 
   for (const [key, nodes] of stripNodes) {

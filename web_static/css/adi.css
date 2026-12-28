@@ -79,17 +79,7 @@
    a value; these rows carry a control instead, so the right-hand side needs
    to be interactive without the row changing shape. */
 .dev-field--act { align-items: center; }
-.ctl-toggle {
-  min-width: 52px; padding: 3px 10px;
-  font: 600 10px/1.6 var(--ui);
-  color: var(--text-faint);
-  background: var(--panel-2); border: 1px solid var(--line);
-  border-radius: 4px; cursor: pointer;
-}
-.ctl-toggle[aria-pressed="true"] {
-  color: var(--bg); background: var(--neon); border-color: var(--neon);
-}
-.ctl-toggle:disabled { opacity: 0.4; cursor: not-allowed; }
+.ctl-toggle { min-width: 52px; padding: 3px 10px; font-size: 11px; }
 .ctl-num { display: inline-flex; align-items: baseline; gap: 4px; }
 .ctl-num input {
   width: 72px; padding: 2px 6px; text-align: right;

@@ -286,13 +286,10 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     drawMonitorPair(canvas, width, levels, now);
     return;
   }
-  const overviewFace = horizontal && cellW >= 280 && canvas.id === "overview-vu";
-  if (overviewFace) cellH = pairs ? 108 : 90;
   const height = rows * cellH + (rows - 1) * gap;
   const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
   ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
   levels.forEach((level, i) => {
-    if (overviewFace) level.overview = true;
     drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
       cellW, cellH, level, now, qs[i] ? "adi8qs" : style);
   });
@@ -386,9 +383,7 @@ function renderOverviewMeters(now = performance.now()) {
     setHidden(vu, !drawn || !channels.length);
     setHidden(host, drawn && channels.length > 0);
     if (drawn && channels.length) {
-      const cols = style === "dorrough" && !isVertical() && !meterOpts.columns
-        ? clamp(Math.floor(hostWidth(vu, 640) / 365), 1, 3) : 0;
-      paintSignalVU(now, vu, channels, style, cols);
+      paintSignalVU(now, vu, channels, style);
       return;
     }
   }

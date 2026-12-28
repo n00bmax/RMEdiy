@@ -38,6 +38,7 @@ const meterOpts = {
   mixerFeeds: "mark",
   /* Which rail blocks are folded shut, by id. */
   railShut: [],
+  railOpen: [],              // parts of a rail block that start closed
   activeHold: 8,             // seconds a channel stays "active" after it goes quiet
   /* How often the meter faces repaint. The source is about 20 Hz, so the
    * frames between samples are showing the ballistics interpolating -

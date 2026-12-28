@@ -3028,6 +3028,16 @@ none, so they changed only when the page was rebuilt. Lamps now follow every met
 frame and sockets every half second. The converter is asked for levels every 50 ms
 and answers about 19 times a second.
 
+**An ADI-2 has no meter until its source is chosen.** RMEdiy gets no level from it.
+The Overview used to fall back to the Fireface's main output, so an ADI-2 output
+showed another device's level under its own name. What feeds it is wiring, which
+nothing reports, so the card asks, and names the source once it is chosen. The
+controls on that page are any channel (`monitor-targets.js`); an input or playback
+is a send, so its card also has the output it is heard on.
+
+**One key and one lit key** are declared in `controls.css`. A button sets its size
+and, where the colour means something, `--lit`. It does not get a look of its own.
+
 **How the console is laid out**, so new parts match:
 
 - Text is sentence case with no tracking, 11px or more outside the strips.
