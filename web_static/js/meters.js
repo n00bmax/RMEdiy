@@ -1,0 +1,565 @@
+/* Walls of meters: the Meters page and the Overview list. */
+
+function bridgeChannels() {
+  return state.channels.filter((ch) => {
+    if (state.meterBus !== "all" && ch.type !== state.meterBus) return false;
+    if (state.hideIdle && !meterValues(ch.key).length) return false;
+    return true;
+  });
+}
+let bridgeHeight = 0;   // measured once per layout, see invalidateWidths
+measured.push(() => { bridgeHeight = 0; });
+function paintBridge(now) {
+  const canvas = $("#bridge");
+  const channels = bridgeChannels();
+  const wide = hostWidth(canvas, 800) - 20;
+  const slot = Math.max(22, Math.min(60, (wide - 34) / Math.max(1, channels.length)));
+  const cssW = Math.max(wide, channels.length * slot + 34);
+  if (!bridgeHeight) {
+    const above = canvas.getBoundingClientRect().top + (window.scrollY || 0);
+    bridgeHeight = clamp(window.innerHeight - above - 36, 320, 900) || 360;
+  }
+  const cssH = bridgeHeight;
+  const ctx = hidpi(canvas, cssW, cssH);
+  const t = theme();
+  const colour = (n) => t[n] || "#888";
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const top = 12;
+  const bottom = cssH - 92;   // room for a rotated name
+  const height = bottom - top;
+  const floor = meterFloor(now);
+
+  ctx.font = `11px ${CANVAS_FONT}`;
+  ctx.strokeStyle = colour("--line");
+  ctx.fillStyle = colour("--text-faint");
+  const marks = floor >= 90 ? [0, -12, -24, -36, -48, -60, -72, -84]
+    : floor >= 60 ? [0, -6, -12, -18, -24, -30, -40, -50, -60]
+      : [0, -3, -6, -9, -12, -18, -24, -30, -40];
+  for (const db of marks) {
+    if (-db > floor) continue;
+    const y = top + height - (meterPercent(db, floor) / 100) * height;
+    ctx.globalAlpha = db === 0 ? 0.8 : 0.35;
+    ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(cssW, y); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "left";
+    ctx.fillText(String(db), 2, y + 4);
+  }
+
+  if (!channels.length) {
+    ctx.fillStyle = colour("--text-faint");
+    ctx.textAlign = "center";
+    ctx.fillText("no channels reporting", cssW / 2, cssH / 2);
+    return;
+  }
+
+  const barWidth = Math.min(34, slot - 7);
+  const groups = channelGroups().byKey;
+  channels.forEach((ch, i) => {
+    const x = 32 + i * slot;
+    const values = meterValues(ch.key);
+    ctx.fillStyle = colour("--meter-track");
+    ctx.fillRect(x, top, barWidth, height);
+
+    const halves = values.length === 1 ? [values[0]] : values;
+    const half = halves.length > 1 ? (barWidth - 1) / 2 : barWidth;
+    halves.forEach((rawDB, side) => {
+      const db = ballistic(`bridge:${ch.key}:${side}`, rawDB, now);
+      const barHeight = (meterPercent(db, floor) / 100) * height;
+      const gradient = ctx.createLinearGradient(0, bottom, 0, top);
+      gradient.addColorStop(0, colour("--meter-low"));
+      gradient.addColorStop(0.55, colour("--meter-low"));
+      gradient.addColorStop(0.74, colour("--meter-mid"));
+      gradient.addColorStop(0.9, colour("--meter-high"));
+      gradient.addColorStop(1, colour("--meter-clip"));
+      ctx.fillStyle = gradient;
+      ctx.fillRect(x + side * (half + 1), bottom - barHeight, half, barHeight);
+
+      if (state.peakHold) {
+        const peak = deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
+          ?? peakFor(`bridge:${ch.key}:${side}`, db, now);
+        if (peak > -floor) {
+          ctx.fillStyle = peak >= -0.2 ? colour("--meter-clip") : colour("--meter-peak");
+          const peakY = bottom - (meterPercent(peak, floor) / 100) * height;
+          ctx.fillRect(x + side * (half + 1), peakY - 1, half, 2);
+        }
+      }
+    });
+
+    ctx.save();
+    ctx.translate(x + barWidth / 2, bottom + 8);
+    ctx.rotate(-Math.PI / 2.5);
+    ctx.textAlign = "right";
+    ctx.fillStyle = ch.mute ? colour("--bad") : colour("--text-faint");
+    const pair = groups.get(ch.key);
+    const label = pair && pair.members[0].key !== ch.key ? ""
+      : ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
+    ctx.fillText(label.length > 15 ? `${label.slice(0, 14)}…` : label, 0, 0);
+    ctx.restore();
+  });
+}
+/* The main output pair, metered. In Global OSC the physical main out is the
+ * submix destination RMEdiy mirrors, so its two output channels are the
+ * meters that matter most. */
+function mainOutKeys() {
+  const dest = state.mainDestination;
+  if (dest === undefined || dest === null) return [];
+  return [`out/${dest}`, `out/${dest + 1}`];
+}
+/* The Signal list as a wall of VU dials.
+ *
+ * "Analogue" means a needle, not a softer bar - the same drawVU the surround
+ * panel uses, laid out in a grid over whichever channels the filter shows. */
+/* The cell grid for a wall of faces.
+ *
+ * An upright meter wants a narrow tall cell and a horizontal one wants a
+ * wide short cell, so the natural cell size is a function of both the face
+ * and the orientation - which is why this is one calculator rather than a
+ * pair of magic numbers at each call site. */
+function meterGrid(width, count, style, pairs = false) {
+  const gap = 8;
+  const vertical = isVertical();
+  /* The ADI-8 QS's ladder has a fixed eight segments and a legend under
+   * them, so its natural size is its own - and it has no vertical form,
+   * because its legend is eight thresholds wide and would be unreadable
+   * turned on its side. It ignores the orientation for that reason. */
+  /* An upright face is the horizontal one turned on its side: the cell
+   * is the horizontal cell transposed, so a bar is as thick and as long
+   * whichever way up it is drawn. The Dorrough's 260x62 strip stands as
+   * 62x260. The digital ladder's 240x34 stands as 46x240 rather than 34,
+   * because its upright bar takes four pads out of the width and needs 46
+   * to reach the 14px the horizontal bar is. */
+  const perCell = style === "adi8qs" ? 260
+    : style === "dorrough"
+    ? (vertical ? (pairs ? 100 : 62) : 260)
+    : style === "analogue" ? 150
+    : (vertical ? 46 : 240);
+  const fit = Math.max(1, Math.floor((width + gap) / (perCell + gap)));
+  const cols = Math.max(1, Math.min(count || 1, meterOpts.columns || fit));
+  /* An upright meter does not widen at all. Stretching it to the room
+   * available made a wall with fewer cells than room - one Main Out
+   * across a dash, or fewer columns than fit - into slabs: a stereo
+   * Dorrough 2,500px wide, and after a cap of twice its width, still a
+   * bar several times thicker than the same meter lying down. The space
+   * is left beside the meters instead. A horizontal strip has no such
+   * limit; it is meant to run the width. */
+  const maxW = uprightFace(style, vertical) ? perCell : Infinity;
+  const cellW = Math.min(maxW, (width - gap * (cols - 1)) / cols);
+  return { cols, cellW, cellH: cellHeightFor(style, cellW, vertical, pairs), gap, maxW };
+}
+/* The shortest an upright cell is squeezed to when a box is too short
+ * for its natural height. layout-check tests every upright face at it. */
+const UPRIGHT_MIN_H = 110;
+/* Whether a face is drawn upright, which is what caps its cell width. */
+function uprightFace(style, vertical = isVertical()) {
+  return vertical && (style === "dorrough" || style === "digital");
+}
+/* A face's natural height for a cell width. One function, because
+ * paintFaceGrid recomputes the width when a card pins its columns, and a
+ * second copy of these numbers there is how the two would drift. */
+function cellHeightFor(style, cellW, vertical = isVertical(), pairs = false) {
+  if (style === "adi8qs") return 48;
+  if (style === "analogue") return Math.max(104, cellW * 0.72);
+  // Upright: the horizontal cell's width, as the cell is that one
+  // transposed - not a multiple of its own width, which grew with it.
+  // A pair needs room for the fine scale between its bars.
+  if (style === "dorrough") return vertical ? 260 : pairs ? 74 : 62;
+  return vertical ? 240 : 34;
+}
+/* Collapse the visible channel list into cells, pairing stereo halves exactly
+ * the way the mixer strips do. Without this the canvas faces walked the raw
+ * channel list and drew "Spotify" and "Playback 64" as two separate meters,
+ * while the mixer showed the one strip they really are. */
+function signalCells(channels) {
+  const { byKey } = channelGroups();
+  const seen = new Set();
+  const cells = [];
+  for (const ch of channels) {
+    const group = byKey.get(ch.key);
+    if (!group) {
+      cells.push({ key: ch.key, keys: [ch.key], label: shortName(ch) });
+      continue;
+    }
+    if (seen.has(group.key)) continue;
+    seen.add(group.key);
+    cells.push({
+      key: group.key,
+      keys: group.members.map((m) => m.key),
+      label: group.name || shortName(group.members[0]),
+    });
+  }
+  return cells;
+}
+/* forceCols lets a dash card pin its own column count. meterGrid's own
+ * answer is the right default for a wall that fills the page, but a card
+ * showing one receiver's eight returns usually wants them in one row. */
+/* The meter wall, and the only code that draws one.
+ *
+ * A cell is {key, keys, label} and nothing else, so anything that can produce
+ * a list of those gets a wall for free - which is the point. Main Out used to
+ * be a second copy of this function with its own grid arithmetic, its own
+ * resolveLevel loop and its own drawFace loop, differing only in where the
+ * channels came from and what the cells were called. Two copies of a layout
+ * calculation drift: this one already had the 8px gutter and the meterGrid
+ * cell sizes while Main Out still carried a flat 90px floor.
+ *
+ * Returns the loudest displayed level, or null, because a caller that wants
+ * to print a number should read the one the faces drew rather than start a
+ * second integrator for it.
+ */
+/* The grid itself: sizes the canvas, lays the cells out and draws a face in
+ * each. It takes levels that are already resolved, because the two walls get
+ * theirs from different places - the Signal and dash walls resolve a list of
+ * meter keys, the surround wall is handed the levels paintSurround already
+ * resolved once for the scope and the balance rows. Everything after that
+ * point was identical and was written twice, so the gutter, the meterGrid
+ * cell sizes and the minimum height all had to be kept in step by hand.
+ */
+/* Whether a meter key is one of an ADI-8 QS's channels. The converter
+ * reports a band, not a level, so its channels are drawn with its own
+ * ladder whatever face the wall around them uses: a Dorrough over one
+ * printed "avg -12.0 pk -12.0", a reading made of a band edge the unit
+ * never sent, which is the thing drawADI8QS exists to stop. */
+function isADI8QSKey(key) {
+  const parts = String(key || "").split("/");
+  if (parts.length !== 5 || parts[0] !== "madi" || (parts[3] !== "ad" && parts[3] !== "da")) return false;
+  const unit = madiUnitFor(Number(parts[1]), Number(parts[2]));
+  return !!unit && /adi-?8\s*qs/i.test(unit.model || "");
+}
+function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
+  if (!canvas || !canvas.parentElement) return;
+  // A wall of nothing but converter channels takes the ladder's own cell
+  // size; a mixed wall keeps the chosen face's and fits the ladder in it.
+  const qs = levels.map((l) => isADI8QSKey(l.key));
+  const style = levels.length && qs.every(Boolean) ? "adi8qs" : chosenStyle;
+  const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
+  const pairs = levels.some(dorroughIsPair);
+  const grid = meterGrid(width, levels.length, style, pairs);
+  const { gap } = grid;
+  let cellH = grid.cellH;
+  let cols = grid.cols;
+  if (opts.forceCols > 0) cols = Math.min(opts.forceCols, Math.max(1, levels.length));
+  // A horizontal Dorrough is a wide strip, so a narrow wall stacks it
+  // rather than sitting two side by side. An upright one is a narrow bar,
+  // and stacking it gave the one bar the whole width of the card.
+  const stack = opts.stackDorrough && style === "dorrough" && !uprightFace(style);
+  if (stack) cols = 1;
+  cols = Math.max(1, Math.min(cols, Math.max(1, levels.length)));
+  let cellW = grid.cellW;
+  if (cols !== grid.cols || opts.forceCols || stack) {
+    cellW = Math.min(grid.maxW, (width - (cols - 1) * gap) / cols);
+    cellH = cellHeightFor(style, cellW, isVertical(), pairs);
+  }
+  const rows = Math.ceil(levels.length / cols) || 1;
+  /* fillHeight: take the box's height rather than the cell's natural one.
+   *
+   * meterGrid returns the height a face reads well at, which is right for
+   * a wall of 196 channels and wrong for one channel in a panel with a
+   * screen's worth of space beside it - a 34px ladder at the foot of an
+   * empty column. The stretch is bounded, because a horizontal strip
+   * three times its own height is a box with a thin line in it; past
+   * that the space is better left empty. */
+  /* The ADI-8 QS's ladder is excepted. It has a fixed eight segments and
+   * a legend under them, so there is nothing in it that grows: every
+   * pixel the stretch adds is blank panel between one channel and the
+   * next, which is the same "a control that only pads" fault the dash's
+   * height buttons were removed for. */
+  if (opts.fillHeight > 0 && style !== "adi8qs") {
+    const want = (opts.fillHeight - (rows - 1) * gap) / rows;
+    cellH = Math.max(cellH, Math.min(want, cellH * (opts.fillMax || 2.6)));
+  }
+  /* Fit a short box. A dash card has a fixed height, and upright cells
+   * are now as tall as a horizontal strip is long, so a card shorter than
+   * that cut the bottom of every meter off - the scale, the readout and
+   * the quiet end of the bar. An upright face shrinks to the room, down
+   * to the shortest it still reads at; horizontal and needle faces keep
+   * their height, because what is in them is text with no slack. */
+  const box = canvas.dataset.dash === undefined ? 0 : hostHeight(canvas, 0);
+  if (box > 0 && uprightFace(style)) {
+    const fit = (box - (rows - 1) * gap) / rows;
+    if (fit < cellH) cellH = Math.max(UPRIGHT_MIN_H, fit);
+  }
+  const horizontal = style === "dorrough" && !isVertical();
+  if (horizontal && opts.stackDorrough && canvas.className === "main-vu" && levels.length === 2) {
+    drawMonitorPair(canvas, width, levels, now);
+    return;
+  }
+  const overviewFace = horizontal && cellW >= 280 && canvas.id === "overview-vu";
+  if (overviewFace) cellH = pairs ? 108 : 90;
+  const height = rows * cellH + (rows - 1) * gap;
+  const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
+  ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
+  levels.forEach((level, i) => {
+    if (overviewFace) level.overview = true;
+    drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
+      cellW, cellH, level, now, qs[i] ? "adi8qs" : style);
+  });
+}
+/* A wall over meter keys: resolve each cell, then hand the grid the levels. */
+function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}) {
+  if (!canvas || !canvas.parentElement) return null;
+  let loudest = null;
+  const levels = cells.map((cell) => {
+    const values = cell.keys.flatMap((k) => meterValues(k, style));
+    const raw = values.length ? Math.max(...values) : undefined;
+    const level = resolveLevel({
+      key: cell.key,
+      keys: cell.keys,
+      db: raw === undefined ? MIN_DB : raw,
+      label: cell.label,
+      present: raw !== undefined,
+    }, now, style);
+    if (raw !== undefined) {
+      loudest = loudest === null ? level.db : Math.max(loudest, level.db);
+    }
+    return level;
+  });
+  paintFaceGrid(now, canvas, levels, style, opts);
+  return loudest;
+}
+// Kept because the harnesses and several call sites name it: a wall over a
+// list of channels, paired into cells the way the channel list says.
+function paintSignalVU(now, canvas, channels, style = state.meterStyle, forceCols = 0) {
+  return paintMeterCells(now, canvas, signalCells(channels), style, { forceCols });
+}
+/* The Signal panel, modelled on DigiCheck's Level Meter: a labelled row per
+ * channel with a shared dB ruler, peak hold and a latching OVER flag.
+ *
+ * The previous version was a grid of identical tiles showing -100 dB on every
+ * idle channel - 48 cells of nothing. This shows the bus groups, defaults to
+ * channels actually passing signal, and reads by shape rather than by number. */
+
+const SIGNAL_TICKS = [-60, -50, -40, -30, -20, -12, -6, 0];
+const OVER_DB = -0.2;
+const overCounts = new Map();
+/* Which channels the Signal panel shows.
+ *
+ * The values change constantly but the *set* barely does, so this is cached
+ * and only recomputed when the filter or the channel list changes, or twice a
+ * second. Recomputing it per frame was most of the overview's cost. */
+let signalCache = { list: [], at: 0, signature: "" };
+const SIGNAL_RECHECK_MS = 500;
+/* busOver lets a dash card ask for a bus of its own without disturbing the
+ * Signal page's filter, which is a control the user sets by hand. */
+function signalChannels(now, busOver = "") {
+  const bus = busOver || state.signalBus || "active";
+  const signature = `${bus}|${signalFloor(now)}|${state.channels.length}|${meterOpts.activeHold}`;
+  if (busOver) {
+    // A card's own filter must not read or write the shared cache, or two
+    // cards with different buses would hand each other the wrong list.
+    return state.channels.filter((ch) => dashBusMatch(ch, bus, now));
+  }
+  if (signature === signalCache.signature && now - signalCache.at < SIGNAL_RECHECK_MS) {
+    return signalCache.list;
+  }
+  const list = state.channels.filter((ch) => dashBusMatch(ch, bus, now));
+  signalCache = { list, at: now, signature };
+  return list;
+}
+function renderOverviewMeters(now = performance.now()) {
+  const host = $("#overview-meters");
+  // A chosen set wins over the bus filter: it is the whole point of choosing.
+  const chosen = meterOpts.signalChans
+    ? dashChannels(meterOpts.signalChans) : null;
+  const channels = chosen && chosen.length ? chosen : signalChannels(now);
+  const floor = meterFloor(now);
+
+  setText($("#signal-count"), channels.length
+    ? `${channels.length} shown${chosen && chosen.length ? " · chosen" : ""}`
+    : (meterOpts.signalChans
+      ? "none of the chosen channels exist"
+      : "nothing above the floor"));
+
+  /* Analogue is a wall of needles, not a softer bar.
+   *
+   * The toggle used to reach only the Main Out meter and the surround view,
+   * so the list that is actually on screen never changed at all. */
+  const style = state.meterStyle;
+  // The Signal list *is* the horizontal digital face, built in DOM so its
+  // rows can carry the ruler and the OVER flags. Every other combination is
+  // drawn on the canvas wall.
+  const drawn = style !== "digital" || isVertical();
+  const vu = $("#overview-vu");
+  if (vu) {
+    setHidden(vu, !drawn || !channels.length);
+    setHidden(host, drawn && channels.length > 0);
+    if (drawn && channels.length) {
+      const cols = style === "dorrough" && !isVertical() && !meterOpts.columns
+        ? clamp(Math.floor(hostWidth(vu, 640) / 365), 1, 3) : 0;
+      paintSignalVU(now, vu, channels, style, cols);
+      return;
+    }
+  }
+
+  if (!channels.length) {
+    if (host.dataset.empty !== "1") {
+      host.innerHTML = `<p class="hint" style="grid-column:1/-1">no channel above −${floor} dB</p>`;
+      host.dataset.empty = "1";
+      host._keys = "";
+    }
+    return;
+  }
+
+  // Rebuild only when the visible set changes; values are written in place.
+  // The signature is kept in JS rather than a data attribute so this is not a
+  // DOM read plus a 190-key string build on every paint.
+  /* A stereo pair is one strip with two bars, not two strips.
+   *
+   * Grouping happens after the filter, but a group is kept whole once any of
+   * its members is visible: a pair whose right side has momentarily dropped
+   * below the floor is still a stereo pair, and splitting the strip in half
+   * every time the mix goes quiet on one side would be unreadable. */
+  const { byKey } = channelGroups();
+  const seen = new Set();
+  const strips = [];
+  for (const ch of channels) {
+    const group = byKey.get(ch.key) || { key: ch.key, name: ch.name, stereo: false, members: [ch] };
+    if (seen.has(group.key)) continue;
+    seen.add(group.key);
+    strips.push(group);
+  }
+
+  const wanted = strips.length + ":" + (strips[0]?.key || "") + ":" + (strips[strips.length - 1]?.key || "")
+    + ":" + (meterOpts.stereo ? "st" : "mo");
+  if (host._keys !== wanted) {
+    host._keys = wanted;
+    host.dataset.empty = "0";
+
+    const ruler = SIGNAL_TICKS.map((db) => {
+      const left = meterPercent(db, floor);
+      return `<span style="left:${left}%">${db}</span><i style="left:${left}%"></i>`;
+    }).join("");
+
+    let html = `<div class="lvl-ruler">${ruler}</div><div></div><div></div>`;
+    let bus = null;
+    for (const group of strips) {
+      const lead = group.members[0];
+      if (lead.bus !== bus) {
+        bus = lead.bus;
+        html += `<div class="lvl-bus">${esc(busLabel(bus))}</div>`;
+      }
+      const sides = group.members.map(() =>
+        `<div class="lvl-side"><div class="lvl-bar"></div><div class="lvl-peak"></div></div>`).join("");
+      const label = group.stereo ? group.name : shortName(lead);
+      const title = group.stereo
+        ? `${group.name} - stereo (${group.members.map((m) => m.name).join(", ")})`
+        : lead.name;
+      html += `
+        <div class="lvl-name" title="${esc(title)}">${esc(label)}<i class="lvl-st${
+          group.stereo ? " is-on" : ""}" data-pair="${esc(pairKey(lead))}"${
+          adjacentTo(lead) ? "" : " hidden"} title="${
+          group.stereo ? "Stereo pair - click for two mono strips" : "Mono - click to pair as stereo"
+        }">ST</i></div>
+        <div class="lvl-track${group.stereo ? " lvl-track--stereo" : ""}" data-key="${esc(group.key)}">
+          ${sides}
+        </div>
+        <div class="lvl-db">--</div>
+        <div class="lvl-over">OVR</div>`;
+    }
+    host.innerHTML = html;
+
+    // Cache the nodes so the paint loop does no querying.
+    host._rows = strips.map((group) => {
+      const track = $(`.lvl-track[data-key="${CSS.escape(group.key)}"]`, host);
+      const sides = $$(".lvl-side", track);
+      return {
+        key: group.key,
+        keys: group.members.map((m) => m.key),
+        bars: sides.map((side) => $(".lvl-bar", side)),
+        peaks: sides.map((side) => $(".lvl-peak", side)),
+        name: track.previousElementSibling,
+        db: track.nextElementSibling,
+        over: track.nextElementSibling.nextElementSibling,
+      };
+    });
+  }
+
+  for (const row of host._rows || []) {
+    // One bar per member, so a stereo strip shows both sides moving
+    // independently - which is the entire reason to pair them.
+    let loudest = null;
+    row.keys.forEach((key, i) => {
+      const values = meterValues(key);
+      const raw = values.length ? Math.max(...values) : null;
+      const bar = row.bars[i];
+      const pip = row.peaks[i];
+      if (raw === null) { if (bar) bar.style.clipPath = "inset(0 100% 0 0)"; if (pip) pip.style.opacity = "0"; return; }
+      // Only the digital face reaches here - the other two paint a canvas and
+      // return above - so this is always peak ballistics.
+      const peak = ballistic(`signal:${key}`, raw, now);
+      loudest = loudest === null ? peak : Math.max(loudest, peak);
+      // Clipped, not resized: a width is a layout per bar per frame, and it
+      // squeezed the whole colour ramp into however long the bar was.
+      if (bar) bar.style.clipPath = `inset(0 ${(100 - meterPercent(peak, floor)).toFixed(2)}% 0 0)`;
+      if (pip) {
+        if (state.peakHold) {
+          const held = deviceHold(key, peak) ?? peakFor(`signal:${key}`, peak, now);
+          pip.style.opacity = held > -200 ? "0.9" : "0";
+          pip.style.transform = `translateX(calc(${meterPercent(held, floor).toFixed(2)}% - 2px))`;
+        } else pip.style.opacity = "0";
+      }
+    });
+    if (loudest === null) continue;
+    const peak = loudest;
+    if (textFrame) setText(row.db, peak <= -99 ? "-∞" : peak.toFixed(1));
+
+    // OVER latches until reset, the way a real meter bridge behaves.
+    if (peak >= OVER_DB) overCounts.set(row.key, (overCounts.get(row.key) || 0) + 1);
+    const over = overCounts.get(row.key) || 0;
+    const flag = over ? "1" : "0";
+    // Written on change only: setting an attribute restyles the row even
+    // when the value is the one it already had.
+    if (row.db.dataset.over !== flag) { row.db.dataset.over = flag; row.over.dataset.over = flag; }
+    setText(row.over, over ? String(Math.min(over, 99)) : "OVR");
+    const silent = peak <= -99 ? "1" : "0";
+    if (row.db.dataset.silent !== silent) { row.db.dataset.silent = silent; row.name.dataset.silent = silent; }
+  }
+}
+let explicitMeterStyle = false;
+/* The face chosen last time, if one was. */
+function restoreMeterStyle() {
+  let style = null;
+  try { style = localStorage.getItem("rmediy.meterStyle"); } catch { /* private mode */ }
+  if (METER_STYLES.includes(style)) {
+    explicitMeterStyle = true;
+    surroundState.style = style;
+    state.meterStyle = style;
+  }
+  markMeterStyle();
+}
+/* The meter face is one setting, shown on two pages.
+ *
+ * The home page and the surround view each have a Digital/Analogue control;
+ * both call this, so flipping either one moves the other and the choice is
+ * remembered. */
+const METER_STYLES = ["digital", "analogue", "dorrough"];
+function setMeterStyle(style) {
+  explicitMeterStyle = true;
+  if (!METER_STYLES.includes(style)) style = "digital";
+  state.meterStyle = style;
+  surroundState.style = style;
+  state.dirty.overview = true;
+  // Switching the face swaps a DOM ladder for a canvas, so the cached
+  // parent widths describe a layout that no longer exists - a canvas sized
+  // from the width its parent had while it was display:none paints at
+  // nothing, which looks identical to a frozen meter.
+  invalidateWidths();
+  // With the floors kept apart, the face that just appeared has its own, so
+  // every floor control has to move onto it or they read the previous face's
+  // number while the meter draws this one's.
+  if (meterOpts.floorPerFace) showFloor(activeFloor());
+  try { localStorage.setItem("rmediy.meterStyle", style); } catch { /* private mode */ }
+  markMeterStyle();
+}
+function markMeterStyle() {
+  // The sheet's select is a third copy of the same setting, so it moves with
+  // the button groups. A control that disagrees with the thing it sets is
+  // worse than no control.
+  const sel = $("#opt-face");
+  if (sel && sel.value !== surroundState.style) sel.value = surroundState.style;
+  for (const group of ["#meter-style", "#overview-style"]) {
+    for (const button of $$(`${group} button`)) {
+      button.classList.toggle("is-active", button.dataset.style === surroundState.style);
+    }
+  }
+}

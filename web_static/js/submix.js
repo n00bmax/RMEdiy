@@ -1,0 +1,261 @@
+/* Choosing a submix, marking what feeds it, copying one into another. */
+
+/* Submix routing.
+ *
+ * In Global OSC a send is /mix/{bus}/{source}/{destination}/fader, so the
+ * matrix already says which sources feed a given output pair. Selecting a
+ * destination highlights exactly those strips and prints the send level on
+ * each, which is how TotalMix shows a routing without opening a grid. */
+/* Is this send actually feeding its destination?
+ *
+ * The test used to be level > -200, which let through every send sitting at
+ * the bottom of TotalMix's fader. On this desk that is 52 of them at exactly
+ * -65.0 dB, so most of the mixer lit up as feeding whichever submix you
+ * picked and the highlight stopped meaning anything - right for the handful
+ * of genuinely open sends, wrong for everything else.
+ *
+ * -300 is TotalMix's "off" and -65 is the fader's minimum. Both are silence;
+ * only a fader somewhere above its own bottom is carrying signal. */
+function sendIsOpen(send) {
+  return Boolean(send) && send.level > MIN_DB;
+}
+/* The send a strip's fader stands for while a submix is chosen, or null
+ * when the fader is the channel's own. Cached per sends frame and choice,
+ * because updateStripValues asks once per strip and the matrix on a UFX+
+ * is thousands of cells. */
+let submixSendCache = { sends: null, destination: null, map: null };
+function submixSendFor(ch) {
+  if (!ch || ch.type === "output") return null;
+  const destination = state.submix;
+  if (destination === null || destination === undefined) return null;
+  if (submixSendCache.sends !== state.sends || submixSendCache.destination !== destination) {
+    submixSendCache = { sends: state.sends, destination, map: sendLookup(destination) };
+  }
+  return submixSendCache.map.get(ch.key)
+    ?? { bus: ch.bus, source: ch.index, destination, level: MIN_DB, pan: 0, missing: true };
+}
+/* Copy one output's whole mix into another.
+ *
+ * RME agreed on their forum in 2013 that a "main out clone" was useful
+ * and said they wanted to add it; TotalMix still has no way to do it,
+ * and the usual answer is to drag 80 faders by hand. Nothing about it
+ * is hard from here: a submix is 80 sources times fader and balpan in
+ * the mirror, all of them writable, so the copy is 160 writes.
+ *
+ * Only fader and balpan are copied. solo is a monitoring state rather
+ * than part of a mix, and groupflags is membership of a gang that
+ * belongs to the channel, not to this submix - copying either would
+ * carry something the person did not mean by "the same mix".
+ *
+ * It is one request, not 160. A round trip each is slow enough to
+ * watch, and a half-copied submix nobody knows about is worse than a
+ * refused one, so the server stops at the first failure and says how
+ * many it had applied. */
+function submixCopyWrites(from, into) {
+  const writes = [];
+  for (const bus of ["in", "pb"]) {
+    for (let src = 0; src < 256; src += 1) {
+      const head = `/mix/${bus}/${src}/`;
+      for (const what of ["fader", "balpan"]) {
+        const source = `${head}${from}/${what}`;
+        if (!ctlHas(source)) continue;
+        const target = `${head}${into}/${what}`;
+        if (!ctlHas(target)) continue;
+        writes.push({ address: target, value: ctlValue(source) });
+      }
+    }
+  }
+  return writes;
+}
+/* The pickable sources: every other output the matrix names as a
+ * destination. An output that is not a destination has no mix to copy,
+ * so offering it would be a click that does nothing - the same rule the
+ * submix selection itself follows. */
+function fillSubmixCopy(into) {
+  const field = $("#submix-copy-field");
+  const button = $("#submix-copy");
+  const select = $("#submix-copy-src");
+  const show = into !== null && into !== undefined && state.canWrite;
+  if (field) field.hidden = !show;
+  if (button) button.hidden = !show;
+  if (!show || !select) return;
+  const want = [...new Set((state.sends || []).map((x) => x.destination))]
+    .filter((d) => d !== into).sort((a, b) => a - b);
+  const signature = `${into}|${want.join(",")}`;
+  if (select.dataset.signature === signature) return;
+  select.dataset.signature = signature;
+  const keep = select.value;
+  // Nothing is preselected: the copy replaces a whole submix, so its source
+  // has to be a choice and not whatever happened to be first.
+  select.innerHTML = `<option value="">choose an output</option>` + want.map((d) => {
+    const ch = state.channels.find((c) => c.type === "output" && c.index === d);
+    return `<option value="${d}">${esc(ch ? ch.name : `Output ${d + 1}`)}</option>`;
+  }).join("");
+  select.value = keep !== "" && want.includes(Number(keep)) ? keep : "";
+  if (button) button.disabled = select.value === "";
+}
+/* The values the last copy replaced. In memory only: it undoes a slip,
+ * and after a reload the desk may have moved on. */
+let submixUndo = null;
+function submixUndoFor(writes) {
+  return writes.map(({ address }) => ({ address, value: ctlValue(address) }));
+}
+function showSubmixUndo() {
+  const button = $("#submix-undo");
+  if (!button) return;
+  button.hidden = !submixUndo;
+  if (submixUndo) button.title = `Put back the sends into ${submixUndo.name}`;
+}
+async function undoSubmixCopy() {
+  if (!submixUndo) return;
+  const { writes, name } = submixUndo;
+  try {
+    await request("/api/totalmix/controls", { method: "POST", body: JSON.stringify({ writes }) });
+    submixUndo = null;
+    notify(`Put back the sends into ${name}`);
+  } catch (err) {
+    notify(`Undo failed: ${err.message}`, "error");
+  }
+  showSubmixUndo();
+}
+async function runSubmixCopy() {
+  const into = state.submix;
+  const select = $("#submix-copy-src");
+  if (into === null || into === undefined || !select || select.value === "") return;
+  const from = Number(select.value);
+  const writes = submixCopyWrites(from, into);
+  const nameOf = (d) => state.channels.find((c) => c.type === "output" && c.index === d)?.name
+    || `output ${d + 1}`;
+  if (!writes.length) {
+    notify(`${nameOf(from)} has no sends to copy`, "error");
+    return;
+  }
+  if (!confirm(`Replace every send into ${nameOf(into)} with ${nameOf(from)}'s?`
+    + `\n\n${writes.length} values. Undo is available until this page reloads.`)) return;
+  // Taken before the request, and kept if it fails: a copy that stopped
+  // part way is the one that most needs putting back.
+  submixUndo = { writes: submixUndoFor(writes), name: nameOf(into) };
+  const button = $("#submix-copy");
+  if (button) { button.disabled = true; button.textContent = "Copying..."; }
+  try {
+    const reply = await request("/api/totalmix/controls", {
+      method: "POST", body: JSON.stringify({ writes }),
+    });
+    notify(`Copied ${reply.applied ?? writes.length} values from ${nameOf(from)}`);
+  } catch (err) {
+    notify(`Copy failed: ${err.message}`, "error");
+  } finally {
+    if (button) { button.disabled = false; button.textContent = "Copy into this submix"; }
+  }
+  showSubmixUndo();
+}
+function sendLookup(destination) {
+  const map = new Map();
+  for (const send of state.sends || []) {
+    if (send.destination !== destination) continue;
+    map.set(`${send.bus}/${send.source}`, send);
+  }
+  return map;
+}
+/* Which outputs the device actually reports as submix destinations.
+ *
+ * Previously this filled a dropdown. The dropdown is gone - you pick a
+ * submix by clicking an output - so this marks the outputs that *can* be
+ * picked, and leaves the rest looking inert, which is more honest than
+ * offering a click that does nothing. */
+function buildSubmixOptions() {
+  const destinations = new Set((state.sends || []).map((s) => s.destination));
+  for (const [key, nodes] of stripNodes) {
+    if (nodes.root.dataset.bus !== "output") continue;
+    const index = state.channelsByKey.get(key)?.index;
+    nodes.root.dataset.submixable = destinations.has(index) ? "1" : "0";
+  }
+  // If the chosen submix has gone away, stop pretending it is selected.
+  if (state.submix !== null && state.submix !== undefined && destinations.size
+      && !destinations.has(state.submix)) {
+    state.submix = null;
+  }
+  applySubmixHighlight();
+}
+/* Selecting a submix means clicking an output.
+ *
+ * This used to be a dropdown in the toolbar with the highlight applied to
+ * every strip at once, including the outputs - which is not how TotalMix
+ * works and does not read as anything. In TotalMix you click an output and
+ * the two rows above it show what they are sending into it; the output you
+ * picked is the one that looks selected, and the others are simply other
+ * outputs, not unrouted sources. */
+function applySubmixHighlight() {
+  const rows = $("#mix-rows");
+  const chosen = state.submix;
+  const active = chosen !== null && chosen !== undefined;
+  if (rows) {
+    rows.dataset.submix = active && meterOpts.mixerFeeds !== "off" ? "1" : "0";
+    rows.dataset.feeds = meterOpts.mixerFeeds;
+  }
+
+  const clear = $("#submix-clear");
+  if (clear) clear.hidden = !active;
+  fillSubmixCopy(active ? chosen : null);
+
+  const sends = active ? sendLookup(chosen) : new Map();
+  const chosenKey = active
+    ? (state.channels.find((c) => c.type === "output" && c.index === chosen)?.key ?? null)
+    : null;
+
+  const hint = $("#submix-hint");
+  if (hint) {
+    const name = chosenKey ? state.channelsByKey.get(chosenKey)?.name : null;
+    hint.textContent = active
+      ? `faders show and set the sends into ${name || `output ${chosen}`}`
+      : "click an output to show and set what feeds it";
+  }
+
+  for (const [key, nodes] of stripNodes) {
+    const isOutput = nodes.root.dataset.bus === "output";
+    if (nodes.send && !isOutput) nodes.send.dataset.none = active ? "" : "1";
+    if (isOutput) {
+      // An output is never "routed into the submix" - it *is* the submix, or
+      // it is one of the others.
+      nodes.root.dataset.routed = "0";
+      nodes.root.dataset.selected = key === chosenKey ? "1" : "0";
+      /* An output is the destination, so it says so rather than
+         printing a dash that reads as "nothing here". */
+      if (nodes.send) nodes.send.textContent = key === chosenKey ? "submix" : "out";
+      continue;
+    }
+    nodes.root.dataset.selected = "0";
+    const send = active ? sends.get(key) : undefined;
+    // A send at the floor is routed but closed; treat it as not feeding.
+    const routed = sendIsOpen(send);
+    nodes.root.dataset.routed = routed ? "1" : "0";
+    /* The foot names the destination this fader is writing, which is
+     * the fact that changes underneath you: the same strip at the same
+     * position is a different send depending on which output is
+     * selected, and nothing else on the strip said which. It had
+     * printed the send's level, which the readout above it already
+     * carries once a submix is chosen - and "--" otherwise, on every
+     * strip, which is no information at all. */
+    if (nodes.send) {
+      const dest = state.submix;
+      if (dest === null || dest === undefined) {
+        nodes.send.textContent = "main";
+        nodes.send.title = "No submix is selected - the fader writes the"
+          + " main destination";
+      } else {
+        const name = outputNameAt(dest) || `Out ${dest + 1}`;
+        nodes.send.textContent = shortDest(name);
+        nodes.send.title = routed
+          ? `Sending ${send.level.toFixed(1)} dB into ${name}`
+          : `Not feeding ${name} - this send is closed`;
+      }
+    }
+  }
+  updateStripValues();
+}
+/* Clicking an output selects it; clicking the selected one clears it. */
+function selectSubmix(index) {
+  state.submix = state.submix === index ? null : index;
+  if (meterOpts.mixerFeeds === "only") buildStrips();
+  applySubmixHighlight();
+}

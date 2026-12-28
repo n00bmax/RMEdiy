@@ -43,7 +43,7 @@ var (
 	assetVersion string
 )
 
-var assetRefPattern = regexp.MustCompile(`(src|href)="/?([\w.-]+\.(?:js|css))"`)
+var assetRefPattern = regexp.MustCompile(`(src|href)="/?((?:js/|css/)?[\w.-]+\.(?:js|css))"`)
 
 func hashAssets() {
 	assetOnce.Do(func() {
@@ -94,6 +94,15 @@ func WebIndex(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 func WebAsset(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	serveWebAsset(w, r, path.Base(r.URL.Path))
+}
+
+// WebScript and WebStyle serve the console's modules, one file per part of it.
+func WebScript(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	serveWebAsset(w, r, "js/"+path.Base(r.URL.Path))
+}
+
+func WebStyle(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	serveWebAsset(w, r, "css/"+path.Base(r.URL.Path))
 }
 
 // WebImage serves the device pictures. path.Base is what keeps the name from

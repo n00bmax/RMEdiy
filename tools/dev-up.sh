@@ -18,8 +18,8 @@ gofmt -l . | tee /tmp/.fmt.$$ ; test ! -s /tmp/.fmt.$$ || { echo "   unformatted
 rm -f /tmp/.fmt.$$
 go vet ./...
 
-echo "==> app.js parses"
-node --check web_static/app.js
+echo "==> console modules"
+node tools/module-check.mjs
 
 echo "==> build"
 go build -o .tmp/rmediy.exe .

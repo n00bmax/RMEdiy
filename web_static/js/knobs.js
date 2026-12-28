@@ -1,0 +1,140 @@
+/* The one knob, and the rule that a control moves on a drag and never on a click. */
+
+let draggingControl = false;
+let stripsStale = false;
+/* A rebuild would replace the control being dragged, so it waits for the end. */
+function stripsMustWait() {
+  stripsStale = Boolean(draggingControl);
+  return stripsStale;
+}
+function wireDragOnly(host) {
+  /* Double-click centres anything with a centre: pan, balance, width, a band's
+   * gain. A level has none, so a fader stays where it is. */
+  host.addEventListener("dblclick", (event) => {
+    const input = event.target.closest(".strip-pan input, .knob input");
+    if (!input || input.disabled || Number(input.min) !== -Number(input.max)) return;
+    event.preventDefault();
+    if (Number(input.value) === 0) return;
+    input.value = 0;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  host.addEventListener("pointerdown", (event) => {
+    const input = event.target.closest(".fader, .strip-pan input, .knob input");
+    if (!input || event.button !== 0) return;
+    // This is the line that stops the jump. Everything else is bookkeeping.
+    event.preventDefault();
+    input.focus({ preventScroll: true });
+
+    const min = Number(input.min), max = Number(input.max);
+    const step = Number(input.step) || 1;
+    let at = knobFrac(Number(input.value), min, max);
+    let lastY = event.clientY;
+    /* A drag of the control's own height covers its whole range, which is
+     * what a fader does on a desk. The knob is small, so it is given a
+     * longer throw than its own 30px or the pan would be unusable - a
+     * pixel would be a twentieth of the sweep. */
+    const box = input.getBoundingClientRect();
+    const throwPx = Math.max(box.height, input.classList.contains("fader") ? 60 : 110);
+
+    draggingControl = true;
+    const move = (e) => {
+      // Shift is for the last bit of an adjustment. Not clamped, so a pointer
+      // that ran past the end has to come back to where it left.
+      at += (lastY - e.clientY) / throwPx * (e.shiftKey ? 0.15 : 1);
+      lastY = e.clientY;
+      const next = clamp(Math.round(knobAt(at, min, max) / step) * step, min, max);
+      if (Number(input.value) === next) return;
+      input.value = next;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const up = () => {
+      draggingControl = false;
+      // What changed on the desk meanwhile waited, so as not to replace the
+      // control under the pointer.
+      if (stripsStale) buildStrips();
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  });
+}
+/* The one knob markup, used by every knob on the console.
+ *
+ * `spec` is {addr, min, max, step, zero, unit, cap, fmt, size, hue}.
+ * `zero` is where the arc starts in value terms - the centre for a
+ * bipolar control such as pan or a dB gain, the minimum for a unipolar
+ * one such as a frequency - and defaults to min.
+ *
+ * It renders a real <input type="range">, so the keyboard works and
+ * wireDragOnly's click-versus-drag rule applies without a second
+ * implementation. */
+function knobMarkup(spec, value) {
+  const frac = (x) => knobFrac(x, spec.min, spec.max);
+  const { addr, min, max, step = 0.1, cap = "", unit = "", size = "", hue = "" } = spec;
+  const zero = spec.zero === undefined ? min : spec.zero;
+  const v = Number.isFinite(Number(value)) ? Number(value) : zero;
+  const style = `--knob-turn:${frac(v).toFixed(4)};--knob-zero:${frac(zero).toFixed(4)}`
+    + (hue ? `;--knob-hue:var(${hue})` : "");
+  return `<label class="knob"${size ? ` data-size="${size}"` : ""} style="${style}"`
+    + ` data-knob="${esc(addr)}" data-zero="${zero}" title="${esc(cap)}">`
+    + `<span class="knob-dial"><span class="knob-val">${esc(knobText(v, spec))}</span></span>`
+    + `<input type="range" min="${min}" max="${max}" step="${step}" value="${v}"`
+    + ` aria-label="${esc(cap || addr)}">`
+    + (cap ? `<span class="knob-cap">${esc(cap)}${unit ? ` ${unit}` : ""}</span>` : "")
+    + `</label>`;
+}
+/* Where a value sits on a knob's travel, 0 to 1, and back. A wide range that
+ * starts above zero - a frequency, a time - turns by ratio: straight, 20 Hz to
+ * 20 kHz spent nine tenths of the knob above 2 kHz. */
+const knobIsLog = (min, max) => min > 0 && max / min >= 25;
+function knobFrac(v, min, max) {
+  if (max === min) return 0;
+  const x = clamp(v, min, max);
+  return knobIsLog(min, max) ? Math.log(x / min) / Math.log(max / min) : (x - min) / (max - min);
+}
+function knobAt(frac, min, max) {
+  const f = clamp(frac, 0, 1);
+  return knobIsLog(min, max) ? min * Math.pow(max / min, f) : min + f * (max - min);
+}
+/* How a knob prints its value. Frequencies go to k above 1000 because
+ * "12000" does not fit in a 26px dial and "12.0k" does. */
+function knobText(v, spec) {
+  if (spec.fmt) return spec.fmt(v);
+  /* A dB control at or below the bottom of its travel is off, and
+     TotalMix prints it as -inf. The number it actually reports there
+     is -300, which is both wrong as a reading - nothing is 300 dB
+     down - and six characters wide inside a 26px dial, where it ran
+     over both edges. The strip's own readout has always printed the
+     same value this way. */
+  if (spec.unit === "dB" && (v < Number(spec.min) - 1 || v <= MIN_DB) && Number(spec.min) > -99) return "-\u221e";
+  if (spec.unit === "Hz" && Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)}k`;
+  const step = Number(spec.step ?? 0.1);
+  const places = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  return v.toFixed(places);
+}
+/* Move a rendered knob without rebuilding it, writing only on change -
+ * a style write per knob per frame is a style recalculation per knob
+ * per frame, and a desk has hundreds. */
+function knobSet(node, value, spec) {
+  const input = node.querySelector("input");
+  if (!input) return;
+  const min = Number(input.min);
+  const max = Number(input.max);
+  const v = Number.isFinite(Number(value)) ? Number(value) : Number(node.dataset.zero);
+  const turn = knobFrac(v, min, max).toFixed(4);
+  if (node.style.getPropertyValue("--knob-turn") !== turn) {
+    node.style.setProperty("--knob-turn", turn);
+  }
+  /* The knob's own min goes into the spec, because callers do not pass
+     one - wireControlHost builds it from the step and the caption - and
+     knobText needs it to know a dB control is at the bottom of its
+     travel and should print -inf. Without this a knob rendered as -inf
+     printed -300.0 the first time anything updated it. */
+  const text = knobText(v, { step: 0.1, ...(spec || {}), min });
+  const label = node.querySelector(".knob-val");
+  if (label && label.textContent !== text) label.textContent = text;
+  if (document.activeElement !== input && Number(input.value) !== v) input.value = v;
+}

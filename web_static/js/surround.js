@@ -1,0 +1,645 @@
+/* The Surround page: speakers, scope, balance. */
+
+/* The resolved surround levels for this frame, and the only place they are
+ * produced. The surround page and the dash each used to map surroundLevels()
+ * through resolveLevel() themselves - identical code, but two of it, and
+ * resolveLevel advances a ballistic keyed per channel. Two callers in one
+ * frame therefore halve the time constant, which is the bug this file
+ * already warns about for the three painters. Cached on the frame stamp so
+ * any number of callers get one integration step.
+ */
+/* Cached per face as well as per frame. A dash card can pick a face other
+ * than the surround page's, and the faces integrate differently - a VU on
+ * its own vu: keys, a Dorrough on avg: and dpk: - so a card asking for one
+ * face cannot be handed levels resolved for another. It used to be: this
+ * always resolved for surroundState.style and the painter drew that style
+ * too, so every face but "Follow the page" was ignored without a word.
+ * Each face's ballistics are keyed apart, so resolving two in one frame
+ * advances nothing twice. */
+const surroundByFace = new Map();
+/* One integrator advance per channel per frame. Two cards calling
+ * surroundLevels() in the same frame would advance the same ballistic twice
+ * and halve its time constant. */
+let pageLevelsAt = -1;
+let pageLevels = [];
+function surroundResolved(now, style = surroundState.style, cfg = null) {
+  if (!cfg && style === surroundState.style) {
+    if (now !== pageLevelsAt) {
+      pageLevels = surroundLevels(now, surroundState, style).map((sp) => resolveLevel(sp, now, style));
+      pageLevelsAt = now;
+    }
+    return pageLevels;
+  }
+  const sig = `${style}|${cfg ? cfg.sig : "page"}`;
+  const hit = surroundByFace.get(sig);
+  if (hit && hit.at === now) return hit.levels;
+  const levels = surroundLevels(now, cfg || surroundState, style).map((sp) => resolveLevel(sp, now, style));
+  // Every edit to a card's speakers is a new signature; keep only what is
+  // being drawn, or the map grows for as long as somebody edits cards.
+  if (surroundByFace.size > 32) {
+    for (const [k, v] of surroundByFace) if (v.at !== now) surroundByFace.delete(k);
+  }
+  surroundByFace.set(sig, { at: now, levels });
+  return levels;
+}
+/* A surround display built from what RMEdiy actually receives.
+ *
+ * DigiCheck's panel is driven by audio: its goniometer, phase correlation
+ * and spectrum all need samples. TotalMix's OSC feed carries peak levels per
+ * channel and nothing else, so those three cannot be computed here and are
+ * not faked. What levels do support is the part that matters most - where
+ * the energy sits across the speaker layout - plus the level difference
+ * between pairs, which is labelled as such rather than as correlation.
+ *
+ * Angles are the ITU layout, clockwise from straight ahead. */
+const SURROUND_LAYOUTS = {
+  stereo: [
+    { id: "L", label: "L", angle: -30 },
+    { id: "R", label: "R", angle: 30 },
+  ],
+  quad: [
+    { id: "L", label: "L", angle: -45 },
+    { id: "R", label: "R", angle: 45 },
+    { id: "SL", label: "SL", angle: -135 },
+    { id: "SR", label: "SR", angle: 135 },
+  ],
+  "5.1": [
+    { id: "L", label: "L", angle: -30 },
+    { id: "R", label: "R", angle: 30 },
+    { id: "C", label: "C", angle: 0 },
+    { id: "LFE", label: "LFE", angle: 180, lfe: true },
+    { id: "SL", label: "SL", angle: -110 },
+    { id: "SR", label: "SR", angle: 110 },
+  ],
+  "7.1": [
+    { id: "L", label: "L", angle: -30 },
+    { id: "R", label: "R", angle: 30 },
+    { id: "C", label: "C", angle: 0 },
+    { id: "LFE", label: "LFE", angle: 180, lfe: true },
+    { id: "SL", label: "SL", angle: -90 },
+    { id: "SR", label: "SR", angle: 90 },
+    { id: "RL", label: "RL", angle: -150 },
+    { id: "RR", label: "RR", angle: 150 },
+  ],
+};
+/* Which pairs are worth comparing, per layout. */
+const SURROUND_PAIRS = {
+  stereo: [["L", "R"]],
+  quad: [["L", "R"], ["SL", "SR"], ["L", "SL"], ["R", "SR"]],
+  "5.1": [["L", "C"], ["C", "R"], ["L", "R"], ["L", "SL"], ["R", "SR"], ["SL", "SR"]],
+  "7.1": [["L", "C"], ["C", "R"], ["L", "R"], ["SL", "SR"], ["RL", "RR"], ["L", "SL"], ["R", "SR"]],
+};
+const surroundState = { layout: "5.1", bus: "out", base: 0, style: "digital" };
+/* A surround config is { layout, patch? }. The page's own is surroundState;
+ * a dash card builds one from its options (dashSurroundCfg), so two scopes
+ * can watch different speakers - the inputs on one, the outputs on another.
+ * Anything a card leaves unset falls back to what the page does. */
+function surroundSpeakers(cfg = surroundState) {
+  return SURROUND_LAYOUTS[cfg.layout] || SURROUND_LAYOUTS["5.1"];
+}
+/* Speaker n reads meter key `{bus}/{base + n}`. The order is the channel
+ * order of the layout, which is how interfaces lay surround out. */
+/* The speakers and their raw levels.
+ *
+ * Raw, deliberately. This used to run everything through ballistic() here,
+ * and then each face integrated again on top - drawVU with a 300 ms VU
+ * constant, so two low-passes in series and an effective settling time of
+ * about a second. That is what made the surround view feel unresponsive
+ * while the same data on the home page felt fine: not the paint, which takes
+ * 0.6 ms, but a meter being smoothed twice.
+ *
+ * It also quietly broke the Dorrough: its floating segment is supposed to be
+ * the true peak, and it was reading an already peak-smoothed value, so the
+ * gap to the average - the whole point of the display - was too small.
+ *
+ * So the levels leave here untouched and every consumer applies exactly one
+ * ballistic, the one its face calls for. */
+
+/* Build the patch dialog's rows: one select per speaker in the current
+ * layout, listing every channel RMEdiy knows about. The option value is the
+ * meter key, so a speaker can sit on any bus rather than being stuck on the
+ * one the toolbar has selected - a monitor controller fed from playback
+ * while the rest of the layout is on outputs is an ordinary thing to have. */
+function buildSurroundPatch() {
+  const host = $("#surround-patch-rows");
+  if (!host) return;
+  const patch = meterOpts.surroundPatch?.[surroundState.layout] || {};
+  const channels = (state.channels || []).slice().sort((a, b) =>
+    a.type === b.type ? a.index - b.index : a.type.localeCompare(b.type));
+
+  host.textContent = "";
+  for (const [i, speaker] of surroundSpeakers().entries()) {
+    const fallback = `${surroundState.bus}/${surroundState.base + i}`;
+    const row = document.createElement("label");
+    row.className = "patch-row";
+
+    const name = document.createElement("span");
+    name.className = "patch-label";
+    name.textContent = speaker.label + (speaker.lfe ? " (LFE)" : "");
+    row.appendChild(name);
+
+    const select = document.createElement("select");
+    select.dataset.speaker = speaker.id;
+
+    const auto = document.createElement("option");
+    auto.value = "";
+    const fallbackName = state.channelsByKey.get(fallback)?.name;
+    auto.textContent = `Default — ${fallback}${fallbackName ? ` (${fallbackName})` : ""}`;
+    select.appendChild(auto);
+
+    for (const ch of channels) {
+      const opt = document.createElement("option");
+      opt.value = ch.key;
+      opt.textContent = `${ch.key} — ${ch.name}`;
+      select.appendChild(opt);
+    }
+    select.value = patch[speaker.id] || "";
+    row.appendChild(select);
+    host.appendChild(row);
+  }
+
+  const note = $("#surround-patch-note");
+  if (note) {
+    note.textContent = surroundIsPatched()
+      ? "Patched. First channel no longer applies to the speakers set here."
+      : "Following First channel in the layout's own order.";
+  }
+}
+function setSurroundPatch(speakerID, key) {
+  if (!meterOpts.surroundPatch) meterOpts.surroundPatch = {};
+  const layout = surroundState.layout;
+  const patch = { ...(meterOpts.surroundPatch[layout] || {}) };
+  if (key) patch[speakerID] = key;
+  else delete patch[speakerID];
+  // Drop an empty layout rather than keeping {} around, so surroundIsPatched
+  // and the saved options both stay honest about whether anything is set.
+  if (Object.keys(patch).length) meterOpts.surroundPatch[layout] = patch;
+  else delete meterOpts.surroundPatch[layout];
+  saveMeterOpts();
+  state.dirty.meters = true;
+}
+function clearSurroundPatch() {
+  if (meterOpts.surroundPatch) delete meterOpts.surroundPatch[surroundState.layout];
+  saveMeterOpts();
+  state.dirty.meters = true;
+}
+/* Which channel a speaker reads.
+ *
+ * The default is positional - speaker n is channel base+n, in the layout's
+ * own order - because that is how interfaces usually lay surround out. It is
+ * only usually, though, and a wrong guess here is not obviously wrong on
+ * screen: the scope draws a plausible shape out of whatever channels it was
+ * handed. On this rig the 5.1 default puts SL on output 4, which is a Back
+ * Center speaker, and nothing about the picture says so.
+ *
+ * So the patch wins where it is set, per layout, and anything unset falls
+ * back to the old behaviour. Keeping it per layout means switching between
+ * 5.1 and 7.1 does not throw away the mapping for the one you left. */
+function surroundKeyFor(speaker, index, cfg = surroundState) {
+  // A card's own choice for this speaker, then the page's patch for the
+  // layout, then the page's bus and first channel in layout order.
+  const own = cfg.patch?.[speaker.id];
+  if (own) return own;
+  const mapped = meterOpts.surroundPatch?.[cfg.layout || surroundState.layout]?.[speaker.id];
+  if (mapped) return mapped;
+  return `${surroundState.bus}/${surroundState.base + index}`;
+}
+function surroundIsPatched() {
+  const patch = meterOpts.surroundPatch?.[surroundState.layout];
+  return Boolean(patch && Object.keys(patch).length);
+}
+function surroundLevels(now, cfg = surroundState, face = "digital") {
+  const speakers = surroundSpeakers(cfg);
+  return speakers.map((speaker, i) => {
+    const key = surroundKeyFor(speaker, i, cfg);
+    const raw = meterLevel(key, face);
+    return { ...speaker, key, db: raw ?? MIN_DB, present: raw !== undefined };
+  });
+}
+/* The polar scope: a spoke per speaker, its length the level, and the
+ * enclosing polygon filled so the shape of the mix is readable at a glance. */
+/* The surround scope, modelled on DigiCheck's.
+ *
+ * Three things separate a readable scope from a scribble, and this had none
+ * of them.
+ *
+ * The points must be walked in *angular* order. They were being connected in
+ * channel order, which for 7.1 is L(-30) R(30) C(0) SL(-90) SR(90) RL(-150)
+ * RR(150) - a path that crosses itself four times, so the display was a star
+ * of intersecting lines rather than an outline of where the energy is.
+ *
+ * The outline is a closed spline, not a polygon. Straight chords between
+ * seven samples read as a spiky star; DigiCheck's bulges smoothly between
+ * speakers, which is what makes a shape rather than a graph.
+ *
+ * And there are two traces: a filled instantaneous shape and a peak-hold
+ * outline standing off it. The gap between the two is the information -
+ * one trace alone cannot show you that a channel just transient-ed. */
+
+/* The outline, built in polar form so it cannot cross itself.
+ *
+ * A closed Catmull-Rom through the points in Cartesian space is the obvious
+ * way to smooth seven samples, and it is wrong here: with neighbouring
+ * speakers at very different levels the curve overshoots, loops past the
+ * centre and crosses itself. A meter whose outline knots is lying about the
+ * field. Interpolating the *radius* as a function of angle instead gives a
+ * curve that is star-shaped about the centre by construction - every ray
+ * from the middle meets it exactly once - so it is always simple, however
+ * lopsided the mix. The smoothing is a Catmull-Rom on r over the angle gaps,
+ * clamped to the samples so the curve never reads higher than the data. */
+function radialOutline(ctx, cx, cy, samples, steps = 14) {
+  const n = samples.length;
+  if (n === 0) return;
+  if (n < 3) {
+    samples.forEach((p, i) => {
+      const x = cx + Math.cos(p.rad) * p.r;
+      const y = cy + Math.sin(p.rad) * p.r;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    return;
+  }
+  const at = (i) => samples[((i % n) + n) % n];
+  // Angles unwrapped so the step from the last sample back to the first is a
+  // forward arc rather than a sweep all the way round backwards.
+  const TAU = Math.PI * 2;
+  let first = true;
+  for (let i = 0; i < n; i++) {
+    const a = at(i);
+    const b = at(i + 1);
+    const r0 = at(i - 1).r;
+    const r1 = a.r;
+    const r2 = b.r;
+    const r3 = at(i + 2).r;
+    let span = b.rad - a.rad;
+    while (span <= 0) span += TAU;
+    const lo = Math.min(r1, r2);
+    const hi = Math.max(r1, r2);
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      // Catmull-Rom on the radius, then clamped between the two samples it
+      // joins: smoothing may round a corner, never invent a louder channel.
+      const r = Math.min(hi, Math.max(lo, 0.5 * (
+        2 * r1 +
+        (r2 - r0) * t +
+        (2 * r0 - 5 * r1 + 4 * r2 - r3) * t2 +
+        (3 * r1 - r0 - 3 * r2 + r3) * t3)));
+      const rad = a.rad + span * t;
+      const x = cx + Math.cos(rad) * r;
+      const y = cy + Math.sin(rad) * r;
+      if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+    }
+  }
+}
+const SCOPE_MAX = 640;
+function paintSurroundScope(now, levels, target) {
+  const canvas = target || $("#surround-scope");
+  if (!canvas || !canvas.parentElement) return;
+  /* Fill the box and centre in it, rather than draw a square of one size on
+   * a canvas of another.
+   *
+   * The scope used to clamp itself to 420px and size the bitmap to that,
+   * while .dash-canvas canvas carries width: 100% - which beats the inline
+   * width hidpi sets, so the browser stretched a 420px bitmap across a wider
+   * card and left its height alone. Every coordinate was then computed from
+   * the pre-stretch size, so the plot sat up and to the left of the rings a
+   * reader measures it against, and the whole picture was subtly oval. It
+   * looks like a centring bug and is really a sizing one.
+   *
+   * The radius still comes from the smaller dimension, so the field stays
+   * round in a card of any shape; only the empty margin changes. */
+  /* Bounded, because a square that follows its column's width has no
+   * upper limit and the column is half a desktop window.
+   *
+   * The 420px clamp that used to be here was removed when the dash card
+   * needed the scope to fill it, and nothing replaced it on the surround
+   * page - where .scope-wrap is width:100%, so on a 2560px display the
+   * field came out about 1240px across with a ring of empty space round
+   * it, beside a channel panel holding six 70px meters. Bigger is not
+   * more readable past the point where the whole picture stops fitting
+   * in one look: the useful size is set by the screen's shorter axis,
+   * not its longer one. A dash card still fills itself, because there
+   * the user chose the card's size. */
+  let boxW = Math.max(200, hostWidth(canvas, 320));
+  let boxH = Math.max(160, hostHeight(canvas, boxW));
+  if (canvas.dataset.dash === undefined) {
+    const vh = Number(window.innerHeight) || 900;
+    boxW = Math.max(200, Math.min(boxW, Math.round(vh * 0.68), SCOPE_MAX));
+    boxH = boxW;
+  }
+  const ctx = hidpi(canvas, boxW, boxH);
+  const cx = boxW / 2;
+  const cy = boxH / 2;
+  const radius = Math.min(boxW, boxH) / 2 - 34;
+
+  ctx.clearRect(0, 0, boxW, boxH);
+  const t = theme();
+  const line = t["--line"];
+  const dim = t["--text-dim"];
+  const neon = t["--neon"];
+  const neon2 = t["--neon-2"];
+
+  // Rings every 10 dB down from the top of the scale, the outermost solid so
+  // the edge of the field is unambiguous.
+  ctx.lineWidth = 1;
+  ctx.font = `9px ${CANVAS_FONT}`;
+  for (let i = 1; i <= 4; i++) {
+    const r = (radius * i) / 4;
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const floor = meterFloor(now);
+  const spokes = levels.filter((sp) => !sp.lfe);
+  const points = [];
+  const peaks = [];
+
+  for (const speaker of spokes) {
+    const rad = ((speaker.angle - 90) * Math.PI) / 180;
+    const fraction = meterPercent(speaker.db, floor) / 100;
+    /* The scope holds its own peaks rather than taking TotalMix's.
+     *
+     * The device holds come off a second OSC slot that only sends when
+     * a hold *moves*, which is right for a ladder - every reading is
+     * still exact and a missed frame costs nothing. The scope is one
+     * closed outline through every speaker at once, so a trace whose
+     * vertices update at different moments is not a shape the desk
+     * ever had: one spoke jumps while its neighbours sit, and the
+     * outline flexes in a way that reads as the mix moving. The local
+     * ballistic advances every spoke on the same frame clock, so the
+     * held trace stays a coherent outline, and the fall rate is the
+     * one in the settings sheet rather than the device's own. */
+    const peakDb = state.peakHold
+      ? peakFor(`scope:${speaker.key || speaker.id}`, speaker.db, now)
+      : speaker.db;
+    points.push({ rad, r: radius * fraction, angle: speaker.angle });
+    peaks.push({ rad, r: radius * (meterPercent(peakDb, floor) / 100), angle: speaker.angle });
+
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(rad) * radius, cy + Math.sin(rad) * radius);
+    ctx.stroke();
+
+    // Ticks along the spoke at each ring, so a radius can be read off the
+    // axis it belongs to instead of counting circles.
+    for (let i = 1; i <= 4; i++) {
+      const rr = (radius * i) / 4;
+      const nx = -Math.sin(rad);
+      const ny = Math.cos(rad);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(rad) * rr - nx * 3, cy + Math.sin(rad) * rr - ny * 3);
+      ctx.lineTo(cx + Math.cos(rad) * rr + nx * 3, cy + Math.sin(rad) * rr + ny * 3);
+      ctx.stroke();
+    }
+
+    const lx = cx + Math.cos(rad) * (radius + 16);
+    const ly = cy + Math.sin(rad) * (radius + 16);
+    ctx.fillStyle = speaker.present ? t["--text"] : dim;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(speaker.label, lx, ly);
+  }
+
+  // Angular order, not channel order. Without this the path self-intersects.
+  const byAngle = (a, b) => a.angle - b.angle;
+  points.sort(byAngle);
+  peaks.sort(byAngle);
+
+  if (points.length >= 2) {
+    if (state.peakHold && peaks.length >= 2) {
+      // Not --neon-2: that is the LFE disc sitting in the middle of the same
+      // picture, and two unrelated things in one colour read as one thing.
+      // The peak trace is the meter-peak violet every other face uses for a
+      // held peak, and it is told apart from the live edge by weight and
+      // opacity rather than by a dash: a hairline at partial alpha against
+      // a 2px solid neon. Nothing else in this design dashes a line, and a
+      // dashed stroke here read as a selection marquee rather than as a
+      // reading.
+      ctx.beginPath();
+      radialOutline(ctx, cx, cy, peaks);
+      ctx.closePath();
+      ctx.strokeStyle = holdColour(t) || t["--meter-high"];
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    ctx.beginPath();
+    radialOutline(ctx, cx, cy, points);
+    ctx.closePath();
+    ctx.fillStyle = t.scopeFill;
+    ctx.fill();
+    ctx.strokeStyle = neon;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // The sub has no direction, so it gets no spoke: a filled disc at the
+  // centre, in the second accent so it never reads as a directional channel.
+  const lfe = levels.find((sp) => sp.lfe);
+  if (lfe) {
+    // The sub carries a band, not a full-range mix, so it sits well below
+    // the other channels and on a shared scale reads as nearly silent. The
+    // trim is a display offset only - the number in the note is untouched.
+    const fraction = meterPercent(lfe.db, floor) / 100;
+    const lfeR = 6 + radius * 0.3 * fraction;
+    ctx.beginPath();
+    ctx.arc(cx, cy, lfeR, 0, Math.PI * 2);
+    ctx.fillStyle = t.lfeFill;
+    ctx.fill();
+    ctx.strokeStyle = neon2;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // In the disc it names. Below it, the outline ran through the letters.
+    ctx.fillStyle = lfe.present ? theme()["--text"] : dim;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("LFE", cx, cy);
+  }
+
+  const note = [];
+  const live = levels.filter((sp) => sp.present).length;
+  note.push(`${live}/${levels.length} channels reporting`);
+  if (lfe) {
+    const trueDb = lfe.dbTrue ?? lfe.db;
+    note.push(`LFE ${trueDb <= MIN_DB ? "--" : trueDb.toFixed(1)} dB${
+      meterOpts.lfeTrim ? ` (+${meterOpts.lfeTrim} shown)` : ""}`);
+  }
+  note.push(`${surroundState.bus}/${surroundState.base}\u2026`);
+  const noteEl = $("#surround-note");
+  if (noteEl) noteEl.textContent = note.join(" · ");
+}
+/* The channel strip beside the scope, in whichever style is selected. */
+function paintSurroundMeters(now, levels, target, style = surroundState.style) {
+  paintFaceGrid(now, target || $("#surround-meters"), levels, style,
+    { minWidth: 220, fallbackWidth: 320, minHeight: 120 });
+}
+/* Level difference between pairs.
+ *
+ * Deliberately not called correlation: correlation is a phase measurement
+ * and needs samples. This is how much louder one side of a pair is than the
+ * other, which the level stream does support and which still catches a dead
+ * speaker or a lopsided mix. */
+/* Level balance.
+ *
+ * This used to rebuild its innerHTML on every animation frame - six rows of
+ * markup parsed, laid out and painted thirty times a second, for values that
+ * only move a pixel. The rows are built once per layout now and the frame
+ * only writes the pip offset and the number. */
+
+/* The channel-difference rows: how far apart the two halves of each pair
+ * are. Written as a canvas painter taking a target, like every other face,
+ * rather than as DOM bound to one element id - which is what kept it on the
+ * surround page and off everything else. The surround page and any dashboard
+ * now draw the same function.
+ */
+function paintBalance(now, levels, target, layout = surroundState.layout) {
+  const canvas = target || $("#surround-balance");
+  if (!canvas) return;
+  const pairs = SURROUND_PAIRS[layout] || [];
+  const width = Math.max(200, hostWidth(canvas, 420));
+  const rowH = 26;
+  const height = Math.max(rowH, pairs.length * rowH);
+  const ctx = hidpi(canvas, width, hostHeight(canvas, height));
+  const t = theme();
+  ctx.clearRect(0, 0, width, height);
+
+  if (!pairs.length) {
+    ctx.fillStyle = t["--text-faint"];
+    ctx.font = `11px ${CANVAS_FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("No pairs in this layout.", width / 2, height / 2);
+    return;
+  }
+
+  const byId = new Map(levels.map((sp) => [sp.id, sp]));
+  const labelW = 86;
+  const valW = 64;
+  const trackX = labelW + 8;
+  const trackW = Math.max(40, width - labelW - valW - 24);
+
+  ctx.textBaseline = "middle";
+  pairs.forEach(([a, b], i) => {
+    const y = i * rowH + rowH / 2;
+    const left = byId.get(a);
+    const right = byId.get(b);
+
+    ctx.font = `10px ${CANVAS_FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillStyle = t["--text-dim"];
+    ctx.fillText(`${a} / ${b}`, 0, y);
+
+    // The track, with a centre mark: dead centre is the two sides matched.
+    ctx.fillStyle = t["--meter-track"];
+    ctx.fillRect(trackX, y - 3, trackW, 6);
+    ctx.fillStyle = t["--line"];
+    ctx.fillRect(trackX + trackW / 2 - 0.5, y - 6, 1, 12);
+
+    if (!left || !right) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = t["--text-faint"];
+      ctx.fillText("--", width, y);
+      return;
+    }
+
+    const quiet = left.db <= MIN_DB && right.db <= MIN_DB;
+    // +-24 dB across the track; beyond that one side is effectively silent.
+    const diff = quiet ? 0 : clamp(right.db - left.db, -24, 24);
+    const px = trackX + ((diff + 24) / 48) * trackW;
+
+    ctx.fillStyle = quiet ? t["--text-faint"] : t["--neon"];
+    ctx.beginPath();
+    ctx.arc(px, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.textAlign = "right";
+    ctx.font = `10px ${CANVAS_FONT}`;
+    ctx.fillStyle = quiet ? t["--text-faint"] : t["--text"];
+    ctx.fillText(quiet ? "silent" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} dB`,
+      width, y);
+  });
+}
+/* One frame of the surround view.
+ *
+ * The levels are integrated once, here, and handed to all three painters.
+ * They used to call surroundLevels() separately, and since the ballistics
+ * are keyed per channel in a shared map, three calls meant the integrator
+ * advanced three times per frame - a time constant three times shorter than
+ * asked for, and dependent on how many panels happened to be drawn. Doing it
+ * once is both correct and cheaper. */
+function paintSurround(now) {
+  const levels = surroundResolved(now);
+  paintSurroundScope(now, levels);
+  paintSurroundMeters(now, levels);
+  paintBalance(now, levels);
+}
+function initSurround() {
+  restoreMeterStyle();
+
+  const pick = $("#signal-pick");
+  if (pick) {
+    pick.addEventListener("click", openSignalPicker);
+    // Long-press/right-click is not discoverable, so clearing is a second
+    // click on an already-on button only when nothing is chosen - otherwise
+    // the picker opens and "tick nothing" is the clear.
+    pick.dataset.on = meterOpts.signalChans ? "1" : "";
+    const filter = $("#signal-filter");
+    if (filter) filter.dataset.off = meterOpts.signalChans ? "1" : "";
+  }
+  for (const button of $$("#meter-style button")) {
+    button.addEventListener("click", () => setMeterStyle(button.dataset.style));
+  }
+  const layout = $("#surround-layout");
+  if (layout) layout.addEventListener("change", () => {
+    surroundState.layout = layout.value;
+    meterOpts.surroundLayout = layout.value;
+    saveMeterOpts();
+    // A different layout has different speakers, and its own patch.
+    buildSurroundPatch();
+  });
+  const bus = $("#surround-bus");
+  if (bus) bus.addEventListener("change", () => {
+    surroundState.bus = bus.value;
+    meterOpts.surroundBus = bus.value;
+    saveMeterOpts();
+  });
+  const base = $("#surround-base");
+  if (base) base.addEventListener("change", () => {
+    surroundState.base = Math.max(0, Number(base.value) || 0);
+    meterOpts.surroundBase = surroundState.base;
+    saveMeterOpts();
+  });
+  const reset = $("#surround-reset");
+  if (reset) reset.addEventListener("click", () => { state.peaks.clear(); vuLevels.clear(); });
+
+  const patchSheet = $("#surround-patch");
+  const patchOpen = $("#surround-patch-open");
+  if (patchSheet && patchOpen) {
+    patchOpen.addEventListener("click", () => {
+      buildSurroundPatch();
+      // showModal() throws InvalidStateError on an already-open dialog,
+      // which would leave the button permanently dead.
+      if (patchSheet.open) patchSheet.close();
+      patchSheet.showModal();
+    });
+    // Delegated, because the rows are rebuilt every time the sheet opens and
+    // per-select listeners would be re-registered on each build.
+    patchSheet.addEventListener("change", (event) => {
+      const select = event.target.closest("select[data-speaker]");
+      if (!select) return;
+      setSurroundPatch(select.dataset.speaker, select.value);
+      buildSurroundPatch();
+    });
+    const patchReset = $("#surround-patch-reset");
+    if (patchReset) patchReset.addEventListener("click", () => {
+      clearSurroundPatch();
+      buildSurroundPatch();
+    });
+  }
+}
