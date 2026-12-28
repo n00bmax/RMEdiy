@@ -233,7 +233,7 @@ function applySubmixHighlight() {
     $("#submix-bar").dataset.on = active ? "1" : "0";
     hint.innerHTML = active
       ? `Submix <b>${esc(name || `output ${chosen + 1}`)}</b> · fed by <b>${esc(submixFeeders(sends))}</b>`
-      : "Click an output to show and set what feeds it";
+      : `Faders set the mix into <b>${esc(stripDestLabel())}</b> · mute acts on every mix · click an output to change`;
   }
 
   for (const [key, nodes] of stripNodes) {

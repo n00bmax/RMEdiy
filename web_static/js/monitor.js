@@ -168,7 +168,7 @@ const overviewMonitor = (() => {
     const dial = $(".monitor-dial", root);
     dial.innerHTML = knobMarkup({ ...spec, addr: target.id, cap: target.name + " volume" }, spec.min);
     const card = { target, dial: $(".knob", dial), input: $("input", dial),
-      readout: $(".big-readout span", root), presets: $$("[data-level]", root), steps: $$("[data-step]", root),
+      readout: $(".big-readout span", root), ref: $(".monitor-ref", root), presets: $$("[data-level]", root), steps: $$("[data-step]", root),
       mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
       canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $(".monitor-signal select", root) };
     const presets = $(".monitor-presets", root);
@@ -249,6 +249,9 @@ const overviewMonitor = (() => {
     const db = level == null ? "--" : level < MIN_DB && t.device ? "−∞" : level.toFixed(1);
     setText(card.readout, db);
     knobSet(card.dial, level ?? Number(input.min));
+    // What 0 dB comes out as, where the unit reports it.
+    const ref = !t.device && t.online ? adiNamed("Ref Level", t.volume.address)?.value : "";
+    setText(card.ref, ref ? "Ref Level " + ref : "");
     if (!draggingControl && level != null && Number(input.value) !== level) input.value = level;
     for (const field of ["mute", "dim"]) {
       const button = card[field];

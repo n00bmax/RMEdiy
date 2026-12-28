@@ -114,9 +114,8 @@
 .monitor-bank .monitor-buttons { gap: 8px; }
 .monitor-bank .monitor-buttons button { min-width: 0; padding-inline: clamp(10px, 1vw, 16px); }
 .over-grid .meter-bank { padding: 12px; gap: 10px; justify-content: center; }
-.meter-bank .monitor-signal {
-  border: 1px solid var(--line); background: var(--sunken); padding: 4px 10px 9px; gap: 3px;
-}
+.meter-bank .monitor-signal { border: 0; padding: 0 4px; gap: 3px; }
+.meter-bank .monitor-signal + .monitor-signal { border-top: 1px solid var(--line); padding-top: 12px; }
 .meter-bank label { padding-inline: 4px; }
 .meter-bank label span { font-size: var(--fs-title); font-weight: 600; color: var(--text); }
 .monitor-bank h3::before, .meter-bank label span::before {
@@ -185,11 +184,25 @@
   box-shadow: none;
 }
 .monitor-dial .knob-dial::after {
-  mask: none; z-index: 1; inset: 6% 49% 81%; background: var(--text);
-  transform-origin: center 338.46%; transform: rotate(calc(var(--knob-turn) * 270deg - 135deg));
+  mask: none; z-index: 1; inset: 12% 48.6% 74%; border-radius: 2px; background: var(--text);
+  transform-origin: center 271.4%; transform: rotate(calc(var(--knob-turn) * 270deg - 135deg));
   pointer-events: none;
 }
 .monitor-dial .knob-cap, .monitor-dial .knob-val { display: none; }
+/* A turned metal cap: a bevelled rim, a face that catches the light at two
+   sides, and the shadow it drops on the panel. */
+.monitor-dial .knob-dial::before {
+  inset: 3.5%;
+  background:
+    radial-gradient(closest-side, transparent 83%, #0007 84% 87%, #ffffff1c 89%, #0005 100%),
+    conic-gradient(from 20deg, #ffffff14, transparent 16% 34%, #ffffff0d 50%, transparent 66% 84%, #ffffff14),
+    linear-gradient(170deg, var(--knob-top), var(--knob-low));
+  box-shadow: 0 6px 14px #0009, inset 0 1px 0 #ffffff26;
+}
+.monitor-dial { --knob-top: #2b3642; --knob-low: #0d131a; }
+:root[data-theme="light"] .monitor-dial { --knob-top: #fbfcfd; --knob-low: #b9c3cd; }
+/* Kept when empty, so the knobs beside each other stay level. */
+.monitor-ref { min-height: 1.4em; line-height: 1.4; margin: -14px 0 14px; font-size: var(--fs-base); color: var(--text-dim); text-align: center; }
 .monitor-dial input { touch-action: none; z-index: 2; }
 .monitor-dial .knob:focus-within .knob-dial { outline: 2px solid var(--meter-mid); outline-offset: 3px; }
 .monitor-dial:has(input:disabled) { opacity: 0.5; pointer-events: none; }

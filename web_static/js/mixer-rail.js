@@ -92,9 +92,9 @@ function renderMixRail() {
      hidden now, because the toolbar is always wanted even on a desk that
      publishes no FX, snapshots or groups. */
   const slot = $("#mix-rail-blocks") || host;
-  // What is reached for while mixing comes first; FX is the longest and last.
-  const blocks = [railDesk(), railGlobals(), railGroups(), railOwnGroups(), railControlRoom(), railSnapshots(), railScenes(),
-    fxRackMarkup()].filter(Boolean).join("");
+  // What is reached for while mixing comes first, what is only read comes last.
+  const blocks = [railGlobals(), railControlRoom(), railSnapshots(), railScenes(), railGroups(), railOwnGroups(),
+    fxRackMarkup(), railDesk()].filter(Boolean).join("");
   slot.innerHTML = blocks;
   slot.hidden = !blocks;
   // The strips too: a group pressed here lights the M of its members.
