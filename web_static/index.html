@@ -54,34 +54,84 @@
       <section id="overview" class="view is-active">
         <div class="device-rail" id="device-rail"></div>
 
-        <div class="over-grid">
-          <section class="panel main-out">
-            <h2>Main Out</h2>
-            <div class="main-out-body">
-              <div class="main-out-meter">
-                <div class="meter" id="main-meter" aria-hidden="true">
-                  <div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>
-                  <div class="meter-bar"><div class="meter-mask"></div><div class="meter-peak"></div></div>
-                </div>
-                <canvas id="main-vu" class="main-vu" hidden></canvas>
-                <span class="meter-scale-label" id="main-meter-label">--</span>
-              </div>
-              <div class="main-out-controls">
-                <div class="big-readout"><span id="main-db">--</span><small>dB</small></div>
-                <div id="main-out"></div>
-                <div class="chip-row" id="main-presets">
-                  <button class="chip" data-level="-40">-40</button>
-                  <button class="chip" data-level="-30">-30</button>
-                  <button class="chip" data-level="-20">-20</button>
-                  <button class="chip" data-level="-10">-10</button>
-                  <button class="chip" data-level="0">0</button>
+        <div class="monitor-bar">
+          <h2>Monitor control</h2>
+          <details id="monitor-picker">
+            <summary class="chip">Outputs</summary>
+            <div id="monitor-choices" class="panel"></div>
+          </details>
+          <div class="segmented" id="overview-style" title="Meter face">
+            <button data-style="digital">Digital</button>
+            <button data-style="analogue">Analogue</button>
+            <button data-style="dorrough">Dorrough</button>
+          </div>
+        </div>
+        <div class="over-grid" id="monitor-grid"></div>
+        <template id="monitor-template">
+          <section class="panel monitor-card">
+            <div class="monitor-section">
+              <header>
+                <h3></h3>
+                <details class="monitor-presets">
+                  <summary>Presets</summary>
+                  <div class="chip-row">
+                    <button class="chip" data-level="-40">-40</button>
+                    <button class="chip" data-level="-30">-30</button>
+                    <button class="chip" data-level="-20">-20</button>
+                    <button class="chip" data-level="-10">-10</button>
+                    <button class="chip" data-level="0">0</button>
+                  </div>
+                </details>
+              </header>
+              <div class="monitor-body">
+                <div class="monitor-dial"></div>
+                <div class="monitor-controls">
+                  <div class="big-readout"><span>--</span><small>dB</small></div>
+                  <div class="monitor-buttons">
+                    <button class="chip monitor-mute" aria-pressed="false" disabled>Mute</button>
+                    <button class="chip monitor-dim" aria-pressed="false" disabled>Dim</button>
+                  </div>
                 </div>
               </div>
             </div>
+            <div class="monitor-signal">
+              <label>Main signal <select></select></label>
+              <div class="main-out-meter"><canvas class="main-vu"></canvas></div>
+              <span class="meter-scale-label"></span>
+            </div>
           </section>
+        </template>
 
-          <section class="panel over-colour">
-            <h2>ADI-2 meter colour</h2>
+        <section class="panel overview-signals">
+          <div class="lvl-head">
+            <h2>Active signals <span class="hint" id="signal-count"></span></h2>
+            <span class="spacer"></span>
+            <div class="segmented" id="signal-filter">
+              <button class="is-active" data-bus="active">Active</button>
+              <button data-bus="in">Inputs</button>
+              <button data-bus="pb">Playback</button>
+              <button data-bus="out">Outputs</button>
+              <button data-bus="all">All</button>
+            </div>
+            <label class="field"><span>Floor</span>
+              <select id="overview-scale">
+                <option value="60">-60 dB</option>
+                <option value="40">-40 dB</option>
+                <option value="90">-90 dB</option>
+              </select>
+            </label>
+            <label class="field field--check"><input id="overview-peak-hold" type="checkbox" checked><span>Peak hold</span></label>
+            <button class="chip" id="signal-pick" title="Show only the channels you choose">Channels</button>
+            <button class="chip" id="signal-reset">Reset over</button>
+            <button class="chip" id="meter-settings-open" title="Meter settings" aria-haspopup="dialog">&#9881; Settings</button>
+          </div>
+          <div class="lvl" id="overview-meters"></div>
+          <div class="signal-wall"><canvas id="overview-vu" class="signal-vu" hidden></canvas></div>
+        </section>
+
+        <div class="overview-tools">
+          <details class="panel over-colour">
+            <summary>Lighting</summary>
             <div class="sync-row">
               <button type="button" class="toggle" id="rgb-sync-toggle" title="Follow the screen colour"></button>
               <span class="sync-label">Screen sync</span>
@@ -128,50 +178,17 @@
               <div class="region-box" id="region-box"><span class="region-grip"></span></div>
             </div>
             <p class="hint" id="region-note">Drag the rectangle to move it, or its corner to resize.</p>
-          </section>
+          </details>
+          <details class="panel">
+            <summary>Device status</summary>
+            <p id="server-summary" class="hint"></p>
+            <div id="device-quick"></div>
+          </details>
+          <details class="panel">
+            <summary>Status snapshot (raw JSON)</summary>
+            <pre id="status-json" class="code"></pre>
+          </details>
         </div>
-
-        <section class="panel" style="margin-top:12px">
-          <h2>Devices</h2>
-          <div id="device-quick"></div>
-        </section>
-
-        <section class="panel" style="margin-top:12px">
-          <div class="lvl-head">
-            <h2>Signal <span class="hint" id="signal-count"></span></h2>
-            <span class="spacer"></span>
-            <div class="segmented" id="signal-filter">
-              <button class="is-active" data-bus="active">Active</button>
-              <button data-bus="in">In</button>
-              <button data-bus="pb">Playback</button>
-              <button data-bus="out">Out</button>
-              <button data-bus="all">All</button>
-            </div>
-            <div class="segmented" id="overview-style" title="Meter face">
-              <button class="is-active" data-style="digital">Digital</button>
-              <button data-style="analogue">Analogue</button>
-              <button data-style="dorrough">Dorrough</button>
-            </div>
-            <label class="field"><span>Floor</span>
-              <select id="overview-scale">
-                <option value="60">-60 dB</option>
-                <option value="40">-40 dB</option>
-                <option value="90">-90 dB</option>
-              </select>
-            </label>
-            <label class="field field--check"><input id="overview-peak-hold" type="checkbox" checked><span>Peak hold</span></label>
-            <button class="chip" id="signal-pick" title="Show only the channels you choose">Channels</button>
-            <button class="chip" id="signal-reset">Reset over</button>
-            <button class="chip" id="meter-settings-open" title="Meter settings" aria-haspopup="dialog">&#9881; Settings</button>
-          </div>
-          <div class="lvl" id="overview-meters"></div>
-          <div class="signal-wall"><canvas id="overview-vu" class="signal-vu" hidden></canvas></div>
-        </section>
-
-        <details class="panel" style="margin-top:12px">
-          <summary>Status snapshot (raw JSON)</summary>
-          <pre id="status-json" class="code"></pre>
-        </details>
       </section>
 
       <!-- Mixer --------------------------------------------------------- -->

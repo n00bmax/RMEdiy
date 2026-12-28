@@ -633,6 +633,48 @@ func (s *TotalMixService) Channels() []*TotalMixChannel {
 	return channels
 }
 
+// Secondary desks have no channel or meter stream on the primary socket.
+// Copy just the assigned output and its readings under the same lock.
+type monitorPair struct {
+	Online bool             `json:"online"`
+	Output *TotalMixChannel `json:"output,omitempty"`
+	Dim    *float32         `json:"dim,omitempty"`
+	Left   *float32         `json:"left,omitempty"`
+	Right  *float32         `json:"right,omitempty"`
+}
+
+func (s *TotalMixService) monitorPair() monitorPair {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	p := monitorPair{Online: s.online}
+	main := s.controls["/controlroom/mainout"]
+	if !s.online || main == nil {
+		return p
+	}
+	index, ok := firstOSCFloat([]interface{}{main.Value})
+	if !ok || index < 0 {
+		return p
+	}
+	ch := s.channels[idBaseOutput+int(index)]
+	if ch == nil || ch.Type != "output" {
+		return p
+	}
+	output := *ch
+	p.Output = &output
+	if dim := s.controls["/controlroom/dim"]; dim != nil {
+		if d, ok := firstOSCFloat([]interface{}{dim.Value}); ok {
+			p.Dim = &d
+		}
+	}
+	if v, ok := s.meters[ch.Key]; ok {
+		p.Left = &v
+	}
+	if v, ok := s.meters[fmt.Sprintf("out/%d", ch.Index+1)]; ok {
+		p.Right = &v
+	}
+	return p
+}
+
 func (s *TotalMixService) Meters() map[string]float32 {
 	if s == nil {
 		return map[string]float32{}

@@ -99,6 +99,7 @@ const canvasContext = new Proxy({
 // Every id the markup declares, so querySelector("#x") finds something real.
 const ids = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
 const byId = new Map(ids.map((id) => [id, makeElement(id)]));
+byId.get("monitor-template").content = { firstElementChild: { cloneNode: () => makeElement() } };
 
 function lookup(selector) {
   if (typeof selector !== "string") return null;
@@ -163,6 +164,7 @@ const context = vm.createContext(sandbox);
  * context, so the harness cannot reach `state` without asking for it. This
  * epilogue runs in the same scope as the script and hands the internals out. */
 const EXPORTS = ["state", "handleFrame", "frame", "renderStatus", "renderControls",
+  "monitor", "updateMonitor", "monitorValue", "monitorKey",
   "buildStrips", "renderOverviewMeters", "updateADIValues", "meterPercent", "ballistic",
   "renderDeviceQuick", "initRegionPicker", "drawRegion", "markSource", "clampRegion",
   "getConfigValue", "setConfigValue",
@@ -219,7 +221,7 @@ const frames = [
 if (app.state) {
   app.state.devices = [
     { id: "adi2", kind: "adi2", name: "ADI-2 PRO", model: "ADI-2 PRO", transport: "MIDI in 5 / out 6", status: "sync", online: true, detail: "12 parameter sets" },
-    { id: "totalmix-1", kind: "totalmix", name: "Fireface UFX+ (1)", model: "Fireface UFX+", transport: "OSC", status: "global", online: true, detail: "190 channels",
+    { id: "totalmix-1", primary: true, kind: "totalmix", name: "Fireface UFX+ (1)", model: "Fireface UFX+", transport: "OSC", status: "global", online: true, detail: "190 channels",
       extra: { mode: "global", observed_mode: "global", host: "127.0.0.1", port: 7001, listen_port: 9001, parse_errors: 0, master: -14.5, reported: { dsp: 4 } } },
     { id: "madi-99-0", kind: "madi", name: "ADI-6432", model: "ADI-6432", transport: "MIDI on UFX+ Midi Port 3", status: "found", online: true, detail: "device id 0" },
   ];
@@ -236,6 +238,34 @@ if (typeof handleFrame !== "function") {
     try { handleFrame(frame); } catch (error) { fail(`handleFrame(${frame.type})`, error); }
   }
 }
+
+// Pin the DAC and the desk at once. A different upstream pair for the
+// DAC must leave both the desk's meter keys and its write target alone.
+try {
+  const { state, monitor, updateMonitor, monitorValue, monitorKey } = app;
+  const original = { adiModel: state.adiModel, controls: state.controls };
+  state.adiModel = { sections: [{ address: 3, name: "Line Out" }],
+    params: { 3: [{ address: 3, index: 12, name: "Volume", min: -114.5, max: 6, step: 0.5, scale: 10 }] } };
+  state.controls = [{ address: "/controlroom/mainout", value: 0 }];
+  updateMonitor();
+  const [dac, desk] = monitor.cards;
+  if (monitor.cards.length !== 2 || monitorValue(dac.target, "volume") !== -14.5 ||
+      monitorValue(desk.target, "volume") !== -6 || monitorKey(dac.target, "volume") === monitorKey(desk.target, "volume")) {
+    throw Error("independent monitor readouts");
+  }
+  monitor.feeds[dac.target.id] = "removed";
+  updateMonitor();
+  if (dac.cells.length || desk.cells.map(c => c.keys[0]).join() !== "out/0,out/1") {
+    throw Error("meter source leaked between outputs");
+  }
+  monitor.selected = [desk.target.id];
+  updateMonitor();
+  if (monitor.cards.length !== 1 || monitor.cards[0].target.output.id !== 1000) throw Error("wrong pinned output");
+  Object.assign(state, original);
+  monitor.selected = null;
+  monitor.feeds = {};
+  updateMonitor();
+} catch (error) { fail("Overview monitors", error); }
 
 // Drive every view's paint path, which is where the missing function hid.
 const views = ["overview", "mixer", "meters", "surround", "eq", "osc", "setup", "device"];

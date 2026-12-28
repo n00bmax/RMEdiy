@@ -1577,77 +1577,161 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 
 /* --------------------------------------------------------- device rail */
 
-/* One card per physical device. This is the multi-device view: an ADI-2, a
-   TotalMix host and any MADI units found on the MIDI bus all appear here. */
+/* Overview: keep the status strip and monitor controls local to this view. */
+:root:not([data-theme="light"]) #overview {
+  --panel: #070b11;
+  --sunken: #03060a;
+  --line: #192330;
+  --text: #e2ebf5;
+  --text-dim: #a4b5c8;
+}
+body:has(#overview.is-active) .tab.is-active {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 0 2px var(--neon);
+}
+#overview { font-variant-numeric: tabular-nums; }
+#overview h2 { font-size: 17px; font-weight: 600; line-height: 1.35; }
+#overview h2::before {
+  content: ""; display: inline-block; width: 3px; height: 0.86em; margin-right: 9px;
+  border-radius: 2px; vertical-align: -0.02em; background: var(--neon);
+}
+#overview .monitor-bar h2::before { background: var(--neon-2); }
+#overview .overview-signals h2::before { background: var(--meter-mid); }
 .device-rail {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 10px;
-  margin-bottom: 12px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  margin: -4px 0 12px; padding: 6px 0 12px; border-bottom: 1px solid var(--line);
 }
+.device-rail:empty { display: none; }
 .device-card {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  border-left: 2px solid var(--line-hot);
-  padding: 10px 12px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 8px;
-  align-items: baseline;
+  display: flex; gap: 14px; padding: 8px 16px; align-items: center;
+  min-height: 68px; cursor: pointer; min-width: 0;
+  border-left: 1px solid var(--line);
 }
-.device-card .kind {
-  grid-column: 1 / -1;
-  font-size: 10px;
-  color: var(--text-faint);
-}
-.device-card .name { font-size: 15px; font-weight: 600; }
-.device-card .state {
-  font-size: 10px;
-  padding: 2px 6px; border: 1px solid var(--line-hot); color: var(--text-dim);
-  justify-self: end;
-}
-.device-card .detail { grid-column: 1 / -1; font-size: 11px; color: var(--text-faint); }
-.device-card[data-state="good"] { border-left-color: var(--ok); }
-.device-card[data-state="good"] .state { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
-.device-card[data-state="warn"] { border-left-color: var(--warn); }
-.device-card[data-state="warn"] .state { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
-.device-card[data-state="bad"] { border-left-color: var(--bad); }
-.device-card[data-state="bad"] .state { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+.device-card:first-child { border-left: none; }
+.device-card:focus-visible { outline: 2px solid var(--neon); }
+.device-card .rig-frame { flex: 1 1 60%; min-width: 0; max-width: 300px; }
+#device-rail .rig-led { box-shadow: none; }
+#device-rail .rig-led[data-lit="1"] { filter: brightness(1.35); box-shadow: 0 0 1px currentColor; }
+.device-card[data-state="bad"] .rig-frame { opacity: 0.4; filter: grayscale(1); }
+.device-card .name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.device-card .state { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 12px; color: var(--text-dim); }
+.device-card .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.device-card[data-state="warn"] .state::before { background: var(--warn); }
+.device-card[data-state="bad"] .state::before { background: var(--bad); }
 
-/* ------------------------------------------------------------- main out */
-
-/* align-items: start, because a grid row stretches its items by default and
-   these two panels are nowhere near the same height. Main Out is a readout,
-   a fader and five buttons; the colour panel carries a source picker, a
-   region form and two tables. Stretching made Main Out a mostly empty box
-   about 500px taller than its contents, which read as a panel that had
-   failed to load something. The columns are weighted for the same reason. */
-.over-grid {
-  display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: 12px; align-items: start;
+.monitor-bar, .monitor-section header, .monitor-signal label {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
 }
-.over-colour, .main-out { align-self: stretch; }
-@media (max-width: 1000px) { .over-grid { grid-template-columns: 1fr; } }
+.monitor-bar { margin-bottom: 12px; position: relative; z-index: 5; }
+.monitor-bar .segmented { margin-left: auto; }
+#monitor-picker summary, .monitor-presets summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
+#monitor-choices, .monitor-presets .chip-row {
+  position: absolute; margin-top: 6px; background: var(--panel-2);
+  border: 1px solid var(--line-hot); box-shadow: 0 8px 24px #0006;
+  max-width: 95%; z-index: 4; padding: 12px; border-radius: 6px;
+}
+#monitor-choices { max-height: 50vh; overflow-y: auto; }
+#monitor-choices label { cursor: pointer; display: flex; gap: 10px; align-items: center; font-size: 13px; }
+.monitor-presets .chip-row { right: 0; }
+.monitor-section header { justify-content: space-between; position: relative; }
+.monitor-section h3 { font-size: 15px; margin: 0; color: var(--text); }
+.monitor-section, .monitor-signal { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.monitor-signal label { font-size: 13px; color: var(--text-dim); justify-content: space-between; gap: 4px; }
+.monitor-signal { border-top: 1px solid var(--line); padding-top: 10px; }
+.over-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.over-grid .panel { padding: 14px 18px; }
+@media (min-width: 1000px) {
+  .monitor-card:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 0.86fr 1fr; gap: 24px; }
+  .monitor-card:only-child .monitor-signal { border: none; padding: 0; }
+}
+.monitor-body, .monitor-buttons, .big-readout {
+  display: flex; align-items: center; gap: 12px; justify-content: center;
+}
+.over-grid select {
+  margin: 2px 0 0 -4px; border-color: transparent; background-color: transparent;
+  padding: 3px; color: var(--text-dim); font-size: 13px; max-width: 100%; text-overflow: ellipsis;
+}
+.over-grid select:enabled:hover { background-color: var(--panel-2); border-color: var(--line-hot); }
+.over-grid select:disabled { opacity: 1; appearance: none; }
+.over-grid option { background: var(--panel); color: var(--text); }
+.monitor-body { flex: 1; gap: clamp(28px, 4vw, 86px); }
+.monitor-dial { padding: 10px; }
+.monitor-dial .knob { --knob-d: clamp(112px, 9.6vw, 158px); isolation: isolate; }
+.monitor-dial .knob::before {
+  content: ""; position: absolute; inset: -10px; border-radius: 50%;
+  background: repeating-conic-gradient(from 225deg, var(--text-dim) 0 0.7deg, transparent 0.7deg 5deg);
+  mask: radial-gradient(closest-side, transparent calc(100% - 5px), black calc(100% - 5px)),
+        conic-gradient(from 225deg, black 270deg, transparent 270deg);
+  mask-composite: intersect;
+}
+.monitor-card { --dial: var(--neon); }
+.monitor-card[data-kind="totalmix"] { --dial: #ab8aff; }
+:root[data-theme="light"] .monitor-card[data-kind="totalmix"] { --dial: var(--meter-mid); }
+.monitor-dial .knob-dial {
+  background: conic-gradient(from 225deg, var(--dial) 0 calc(var(--knob-turn) * 270deg),
+    var(--line-hot) 0 270deg, transparent 0);
+  box-shadow: none;
+}
+.monitor-dial .knob-dial::after {
+  mask: none; z-index: 1; inset: 6% 49% 81%; background: var(--text);
+  transform-origin: center 338.46%; transform: rotate(calc(var(--knob-turn) * 270deg - 135deg));
+  pointer-events: none;
+}
+.monitor-dial .knob-cap, .monitor-dial .knob-val { display: none; }
+.monitor-dial input { touch-action: none; z-index: 2; }
+.monitor-dial .knob:focus-within .knob-dial { outline: 2px solid var(--meter-mid); outline-offset: 3px; }
+.monitor-dial:has(input:disabled) { opacity: 0.5; pointer-events: none; }
+.big-readout { align-items: baseline; gap: 7px; color: var(--dial); margin-bottom: 22px; }
+.big-readout span { font-size: clamp(40px, 4vw, 64px); font-weight: 600; line-height: 1; }
+.big-readout small { font-size: 19px; font-weight: 500; }
+.monitor-buttons button { min-width: 92px; min-height: 38px; font-size: 14px; background: var(--sunken); }
+.monitor-buttons button::before { content: ""; width: 6px; height: 6px; display: inline-block; margin-right: 9px; border-radius: 50%; background: currentColor; }
+.monitor-mute { --accent: #ff4968; }
+.monitor-dim { --accent: #b287ff; }
+.monitor-buttons button::before { color: var(--accent); }
+.monitor-buttons button[aria-pressed="true"] {
+  color: var(--accent); border-color: currentColor; background: color-mix(in srgb, currentColor 14%, var(--panel));
+}
+.main-out-meter { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; overflow: hidden; }
 
-.main-out-body { display: flex; gap: 16px; align-items: stretch; }
-.main-out-meter { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.main-out-meter .meter { width: 22px; height: 150px; }
-/* .meter-bar is flex: 1, which needs a flex parent. There was never a rule
-   for .meter, so it was display: block, both bars measured 22x0, and the
-   fill's height percentage resolved against zero - the Main Out digital
-   meter has been invisible since it was written. Only the analogue and
-   Dorrough faces, which are canvas, ever drew anything there. */
 .meter { display: flex; gap: 2px; }
-.meter-scale-label { font-size: 10px; color: var(--text-faint); }
-.main-out-controls { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.big-readout { display: flex; align-items: baseline; gap: 5px; line-height: 1; margin-bottom: 6px; }
-.big-readout span {
-  line-height: 1;
-  font-size: 34px; font-weight: 600; letter-spacing: -0.02em; color: var(--neon);
-  text-shadow: 0 0 14px color-mix(in srgb, var(--neon) 40%, transparent);
+.meter-scale-label { text-align: right; margin-top: -8px; font-size: 12px; color: var(--text-dim); }
+.overview-signals { margin-top: 12px; }
+#overview .lvl-head { gap: 12px; }
+#overview .segmented button, #overview .lvl-head .chip { font-size: 12px; min-height: 30px; }
+#overview .lvl-head .hint { font-size: 12px; font-weight: 400; margin-left: 6px; }
+.overview-tools { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+.overview-tools details { margin: 0; flex: 1 1 160px; }
+.overview-tools details[open] { order: 1; flex-basis: 100%; }
+.overview-tools summary { padding: 4px 0; }
+#overview .overview-tools summary { font-size: 13px; }
+.overview-tools summary::marker { color: var(--meter-mid); }
+@media (max-width: 1100px) {
+  .device-rail { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .monitor-body { gap: 24px; }
 }
-.big-readout small { font-size: 11px; color: var(--text-faint); }
+@media (max-width: 760px) {
+  .over-grid { grid-template-columns: minmax(0,1fr); }
+  .monitor-bar .segmented { margin-left: 0; }
+  #monitor-choices { left: 0; }
+  body:has(#overview.is-active) .topbar-right { width: auto; max-width: 100%; flex-wrap: wrap; }
+  .device-card { flex-direction: column; gap: 6px; padding: 8px; text-align: center; justify-content: end; }
+  .device-card .rig-frame { flex: none; margin: auto; max-width: 190px; }
+  .device-card .name { font-size: 12px; white-space: normal; }
+  .device-card .state { justify-content: center; }
+  .over-grid .panel, .overview-signals { padding: 12px; }
+  .monitor-body { gap: 12px; }
+  .monitor-dial .knob { --knob-d: clamp(84px, 28vw, 126px); }
+  .monitor-buttons { gap: 6px; }
+  .monitor-buttons button { min-width: 0; padding: 0 9px; font-size: 12px; min-height: 40px; }
+  .big-readout span { font-size: clamp(26px, 8vw, 42px); }
+  .big-readout small { font-size: 14px; }
+  #overview .segmented button { padding: 6px; }
+  #overview .lvl-head { gap: 8px; }
+  #signal-filter { max-width: 100%; overflow-x: auto; }
+}
 
 /* ------------------------------------------------- level meter (Signal) */
 
@@ -1758,7 +1842,7 @@ body[data-readonly="1"] .ctl-input select,
 body[data-readonly="1"] .ctl-input button,
 body[data-readonly="1"] .strip input,
 body[data-readonly="1"] .strip button,
-body[data-readonly="1"] #main-presets button,
+body[data-readonly="1"] .monitor-presets button,
 body[data-readonly="1"] #meter-colors button,
 body[data-readonly="1"] .sync-row button {
   pointer-events: none;
@@ -2529,7 +2613,7 @@ body[data-embed="1"] main { padding: 8px; }
  * layout` then stops the re-measure escaping into the page. Without this a
  * single strip's dB readout relaid out all 196 strips. tabular-nums keeps the
  * digits from shifting as the value moves. */
-.strip-readout, .lvl-db, .strip-pan span, #main-db, #main-meter-label {
+.strip-readout, .lvl-db, .strip-pan span, .big-readout span, .meter-scale-label {
   contain: layout;
   font-variant-numeric: tabular-nums;
 }

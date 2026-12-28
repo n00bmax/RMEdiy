@@ -49,6 +49,67 @@ func hubWithMirror(t *testing.T) *Hub {
 	return NewHub(time.Second)
 }
 
+func TestOverviewMonitorsFollowSecondaryMainOnlyForSubscribers(t *testing.T) {
+	h := hubWithMirror(t)
+	second := testService(TotalMixModeGlobal)
+	second.cfg.ID = "studio"
+	second.online = true
+	totalMixesMu.Lock()
+	old := totalMixes
+	totalMixes = []*TotalMixService{totalMix, second}
+	totalMixesMu.Unlock()
+	t.Cleanup(func() {
+		totalMixesMu.Lock()
+		totalMixes = old
+		totalMixesMu.Unlock()
+	})
+	if p := second.monitorPair(); p.Output != nil {
+		t.Fatal("guessed a main output before assignment")
+	}
+	second.recordOSC("/controlroom/mainout", []interface{}{float32(2)})
+	second.recordOSC("/controlroom/dim", []interface{}{float32(1)})
+	second.recordOSC("/output/2/fader", []interface{}{float32(-17)})
+	second.recordOSC("/level/out/2", []interface{}{float32(-21)})
+	second.recordOSC("/level/out/3", []interface{}{float32(-22)})
+	viewer, ordinary := newHubClient(h, nil), newHubClient(h, nil)
+	viewer.monitors = true
+	h.add(viewer)
+	h.add(ordinary)
+	h.flush(time.Now())
+	for _, c := range []*hubClient{viewer, ordinary} {
+		seen := false
+		for len(c.sendCh) > 0 {
+			var frame struct {
+				Type string
+				Data json.RawMessage
+			}
+			if err := json.Unmarshal(<-c.sendCh, &frame); err != nil {
+				t.Fatal(err)
+			}
+			if frame.Type != "monitors" {
+				continue
+			}
+			seen = true
+			var pairs map[string]monitorPair
+			if err := json.Unmarshal(frame.Data, &pairs); err != nil {
+				t.Fatal(err)
+			}
+			p := pairs["studio"]
+			if len(pairs) != 1 || !p.Online || p.Output == nil || p.Output.Index != 2 || p.Output.Level != -17 ||
+				p.Dim == nil || *p.Dim != 1 || p.Left == nil || *p.Left != -21 || p.Right == nil || *p.Right != -22 {
+				t.Fatalf("wrong secondary monitor %s", frame.Data)
+			}
+		}
+		if seen != c.monitors {
+			t.Fatalf("monitor subscription %t, received %t", c.monitors, seen)
+		}
+	}
+	second.online = false
+	if p := second.monitorPair(); p != (monitorPair{}) {
+		t.Fatal("offline monitor retained controls or readings")
+	}
+}
+
 func TestOneChangeSendsOneEntry(t *testing.T) {
 	h := hubWithMirror(t)
 	c := newHubClient(h, nil)

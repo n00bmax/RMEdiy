@@ -110,7 +110,8 @@ type hubClient struct {
 	dropped uint64
 
 	// Asked for ?delta=1, so keyed topics arrive as patches.
-	delta bool
+	delta    bool
+	monitors bool // Overview also needs the main pair of secondary desks.
 	// Topics this client needs in full: all of them when it connects, and
 	// any whose frame it was too slow to take. Without the second half a
 	// dropped patch would leave a page wrong until something moved again.
@@ -276,6 +277,22 @@ func (h *Hub) flush(now time.Time) {
 		clients = append(clients, c)
 	}
 	h.mu.Unlock()
+
+	var monitors []*hubClient
+	for _, c := range clients {
+		if c.monitors {
+			monitors = append(monitors, c)
+		}
+	}
+	if len(monitors) > 0 {
+		if desks := TotalMixServices(); len(desks) > 1 {
+			pairs := make(map[string]monitorPair, len(desks)-1)
+			for _, desk := range desks[1:] {
+				pairs[desk.cfg.ID] = desk.monitorPair()
+			}
+			h.send(monitors, "monitors", "monitors", pairs, now)
+		}
+	}
 
 	for _, topic := range topicOrder {
 		_, all := dirty[topic]
@@ -464,6 +481,7 @@ func ServeWS(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	client := newHubClient(hub, conn)
 	client.delta = r.URL.Query().Get("delta") == "1"
+	client.monitors = r.URL.Query().Get("monitors") == "1"
 	client.agent, client.addr = r.UserAgent(), r.RemoteAddr
 	hub.add(client)
 	klog.V(2).Infof("websocket client connected (%d total)", hub.Clients())

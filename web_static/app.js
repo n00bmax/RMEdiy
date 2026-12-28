@@ -631,6 +631,11 @@ function noteMeterArrivals(data, t) {
 }
 
 function meterLevel(key, face = "digital") {
+  if (key.startsWith("monitor/")) {
+    const [, id, side, index] = key.split("/");
+    const pair = monitor.pairs[decodeURIComponent(id)];
+    return pair?.online && pair.output?.index === Number(index) ? pair[side] : undefined;
+  }
   const latest = state.meters[key];
   const delay = delayFor(face);
   const h = meterHist.get(key);
@@ -714,7 +719,7 @@ let liveSocket = null;
 
 function connect() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(`${proto}//${location.host}/ws?delta=1`);
+  const socket = new WebSocket(`${proto}//${location.host}/ws?delta=1&monitors=1`);
   liveSocket = socket;
   setLink("connecting", "link");
 
@@ -729,6 +734,7 @@ function connect() {
     setLink("down", "offline");
     // Nothing is arriving, so nothing is shown: a level left standing looks live.
     state.meters = {};
+    monitor.pairs = {};
     state.dirty.strips = state.dirty.bridge = state.dirty.overview = true;
     perf.reconnects += 1;
     state.retry = Math.min(state.retry + 1, 6);
@@ -904,6 +910,9 @@ function controlsChanged() {
 
 function handleFrame(frame) {
   switch (frame.type) {
+    case "monitors":
+      monitor.pairs = frame.data || {};
+      break;
     case "status": {
       const could = tmStatus().full_refresh;
       state.status = frame.data;
@@ -974,7 +983,7 @@ function renderStatus() {
   const tm = s.totalmix || {};
   const server = s.server || {};
 
-  renderDeviceRail(adi, tm, server);
+  renderDeviceRail(server);
   renderMeterSync(s.meter_sync);
   renderDeviceQuick();
   if (s.meter_sync?.source) markSource(s.meter_sync.source);
@@ -2230,36 +2239,33 @@ function tmFps() {
   return stale ? "idle" : `${state.fps} fps`;
 }
 
-function renderDeviceRail(adi, tm, server) {
-  const cards = (state.devices || []).map((device) => deviceCard({
-    id: device.id,
-    kind: `${KIND_NAMES[device.kind] || device.kind} · ${device.transport}`,
-    name: device.name,
-    state: device.status,
-    level: device.status === "dialect!" ? "warn"
-      : device.online ? "good"
-      : device.status === "absent" ? "" : "bad",
-    detail: device.detail,
-  }));
+const headerScreens = [];
+let headerLamps = [];
 
-  const sync = state.status?.meter_sync;
-  cards.push(deviceCard({
-    kind: "RMEdiy · server",
-    name: `:${server.port ?? ""}`,
-    state: state.identity?.role || (server.auth ? "keyed" : "open"),
-    level: state.canWrite ? "good" : "warn",
-    detail: `${server.clients ?? 0} client${server.clients === 1 ? "" : "s"} · meters ${sync?.enabled ? "syncing" : tmFps()}`,
-  }));
-
-  // Wired once on the rail: the cards are replaced as their text changes, and
-  // a click that straddled a replacement was lost.
+function renderDeviceRail(server) {
   const rail = $("#device-rail");
-  const html = cards.join("");
-  if (rail._html === html) return;
-  rail._html = html;
+  const devices = (state.devices || []).filter((d) => d.status !== "absent");
+  updateMonitor();
+  setText($("#server-summary"), `RMEdiy :${server.port} · ${server.clients || 0} clients · ${tmFps()}`);
+
+  // Keep the LCD canvases mounted across status ticks and channel count changes.
+  const signature = JSON.stringify([Object.keys(RIG_PANELS), devices.map((d) =>
+    [d.id, d.name, d.model, d.online, d.status, d.transport])]);
+  if (rail.dataset.signature === signature) return;
+  rail.dataset.signature = signature;
   const focused = document.activeElement?.closest?.("#device-rail .device-card")?.dataset.device;
-  rail.innerHTML = html;
-  if (focused) $$(".device-card", rail).find((c) => c.dataset.device === focused)?.focus();
+  headerScreens.length = 0;
+  rail.innerHTML = devices.map(deviceCard).join("");
+  $$(".device-card", rail).forEach((card, i) => {
+    const device = devices[i];
+    const photo = rigPhoto(device);
+    if (photo && device.online && (device.kind !== "totalmix" || device.primary)) {
+      const scan = state.madi?.devices?.find((m) => `madi-${m.model_id}-${m.device_id}` === device.id);
+      card.prepend(rigPanel(photo, "front", device, scan, headerScreens));
+    }
+    if (device.id === focused) card.focus();
+  });
+  headerLamps = $$(".rig-led[data-lamp]", rail);
   if (rail.dataset.wired === "1") return;
   rail.dataset.wired = "1";
   const open = (event) => {
@@ -3182,14 +3188,12 @@ function madiBlocks(device) {
   return blocks;
 }
 
-function deviceCard({ id, kind, name, state: label, level, detail }) {
-  return `
-    <article class="device-card" data-state="${esc(level || "")}" data-device="${esc(id || "")}"${id ? ' role="button" tabindex="0"' : ""}>
-      <span class="kind">${esc(kind)}</span>
-      <span class="name">${esc(name)}</span>
-      <span class="state">${esc(label)}</span>
-      <span class="detail">${esc(detail)}</span>
-    </article>`;
+function deviceCard(device) {
+  const level = device.status === "dialect!" ? "warn" : device.online ? "good" : "bad";
+  return `<article class="device-card" role="button" tabindex="0" data-state="${level}"
+    data-device="${esc(device.id)}" title="${esc(device.transport)}">
+    <div><span class="name">${esc(device.name)}</span>
+    <span class="state">${esc(device.online ? device.status : "Offline")}</span></div></article>`;
 }
 
 /* A converter's channels are not in TotalMix's channel list, because they do
@@ -7317,21 +7321,199 @@ function paintBridge(now) {
 
 /* --------------------------------------------------------- overview bits */
 
-function buildMainOut() {
-  const host = $("#main-out");
-  host.innerHTML = "";
-  const model = state.adiModel;
-  if (!model) return;
-  // The ADI-2 Line Out volume is the physical main output.
-  const volume = (model.params["3"] || []).find((p) => p.name === "Volume");
-  const mute = (model.params["3"] || []).find((p) => p.name === "Mute");
-  const dim = (model.params["3"] || []).find((p) => p.name === "Dim");
-  for (const meta of [volume, mute, dim].filter(Boolean)) {
-    const control = buildControl(meta);
-    adiControls.set(`${meta.address}.${meta.index}`, control);
-    host.append(control.row);
+// Each room can monitor a different endpoint. An ADI-2 reports gain, but
+// no audio samples, so remember its upstream meter pair separately.
+const monitor = { selected: null, feeds: {}, pairs: {}, cards: [] };
+try {
+  const saved = JSON.parse(localStorage.getItem("rmediy.monitors"));
+  if (Array.isArray(saved)) monitor.selected = saved;
+  monitor.feeds = JSON.parse(localStorage.getItem("rmediy.feeds")) || {};
+} catch { /* per-tab preferences */ }
+
+function monitorOptions(node, entries, value) {
+  const signature = JSON.stringify(entries);
+  if (node.dataset.choices !== signature) {
+    node.dataset.choices = signature;
+    node.innerHTML = entries.map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join("");
   }
-  updateADIValues();
+  if (node.value !== value) node.value = value;
+  node.disabled = entries.length < 2;
+}
+
+function updateMonitor() {
+  const targets = [];
+  const feeds = [];
+  const devices = (state.devices || []).filter((d) => d.status !== "absent");
+  for (const device of devices) {
+    if (device.kind === "adi2") {
+      for (const section of state.adiModel?.sections || []) {
+        const params = state.adiModel.params[section.address] || [];
+        const find = (name) => params.find((p) => p.name === name);
+        const volume = find("Volume");
+        if (!volume || ![3, 6, 9].includes(section.address)) continue;
+        targets.push({ id: "adi:" + section.address, name: device.name + " · " + section.name,
+          online: device.online && state.status?.adi?.status_loaded, volume, mute: find("Mute"), dim: find("Dim") });
+      }
+    }
+    if (device.kind !== "totalmix") continue;
+    const pair = monitor.pairs[device.id];
+    const primary = device.primary;
+    const main = primary ? ctlValue("/controlroom/mainout") : null;
+    const output = primary ? state.channelsByKey.get("out/" + main) : pair?.output;
+    const online = primary ? state.status?.totalmix?.online : pair?.online;
+    const label = device.name + " · " + (output?.name || "Main");
+    const prefix = "monitor/" + encodeURIComponent(device.id);
+    const keys = !online || !output ? [] : primary
+      ? [output.key, "out/" + (output.index + 1)]
+      : [prefix + "/left/" + output.index, prefix + "/right/" + output.index];
+    const target = { id: "tm:" + device.id, name: label, online, device, output, keys,
+      dim: primary ? ctlValue("/controlroom/dim") : pair?.dim };
+    targets.push(target);
+    feeds.push(target);
+    if (primary) {
+      for (const ch of state.channels) {
+        if (ch.type !== "output" || ch.index % 2) continue;
+        feeds.push({ id: device.id + ":" + ch.index,
+          name: device.name + " · " + ch.name + " (" + (ch.index + 1) + "/" + (ch.index + 2) + ")",
+          keys: online ? [ch.key, "out/" + (ch.index + 1)] : [] });
+      }
+    }
+  }
+  const selected = monitor.selected || targets.filter((t) => t.device || t.id === "adi:3").map((t) => t.id);
+  const picker = $("#monitor-choices");
+  const choices = targets.map((t) => `<label><input type="checkbox" value="${esc(t.id)}"> ${esc(t.name)}</label>`).join("")
+    || '<span class="hint">No controllable outputs found</span>';
+  if (picker.dataset.choices !== choices) {
+    picker.dataset.choices = choices;
+    picker.innerHTML = choices;
+    for (const input of $$("input", picker)) input.checked = selected.includes(input.value);
+  }
+  const visible = targets.filter((t) => selected.includes(t.id));
+  const grid = $("#monitor-grid");
+  const signature = JSON.stringify(visible.map((t) => [t.id, t.name, t.output?.id, t.volume]));
+  if (grid.dataset.signature !== signature) {
+    grid.dataset.signature = signature;
+    grid.innerHTML = visible.length ? "" : '<p class="hint">Choose a monitor in Outputs when a device is available.</p>';
+    monitor.cards = visible.map((t) => buildMonitorCard(grid, t));
+    invalidateWidths();
+  }
+  monitor.cards.forEach((card, i) => {
+    const t = visible[i];
+    card.target = t;
+    const id = t.device ? t.id : monitor.feeds[t.id] || feeds[0]?.id || "";
+    const feed = feeds.find((f) => f.id === id);
+    const options = (t.device ? [t] : feeds).map((f) => [f.id, f.name]);
+    if (!feed) options.unshift([id, "No meter source"]);
+    monitorOptions(card.select, options, id);
+    card.cells = (feed?.keys || []).map((key, j) => ({
+      key: t.id + ":" + key, keys: [key], label: j ? "R" : "L",
+    }));
+    paintMonitor(card);
+  });
+}
+
+function buildMonitorCard(grid, target) {
+  const root = $("#monitor-template").content.firstElementChild.cloneNode(true);
+  root.dataset.kind = target.device ? "totalmix" : "adi";
+  grid.append(root);
+  $("h3", root).textContent = target.name;
+  const spec = target.volume || { min: MIN_DB, max: MAX_DB, step: 0.1 };
+  const dial = $(".monitor-dial", root);
+  dial.innerHTML = knobMarkup({ ...spec, addr: target.id, cap: target.name + " volume" }, spec.min);
+  const card = { root, target, dial: $(".knob", dial), input: $("input", dial),
+    readout: $(".big-readout span", root), presets: $$("[data-level]", root),
+    mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
+    canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $("select", root) };
+  wireDragOnly(dial);
+  card.input.title = "Drag vertically to adjust · Shift for fine control";
+  card.input.addEventListener("input", () => writeMonitor(card, "volume", Number(card.input.value)));
+  card.select.setAttribute("aria-label", target.name + " meter source");
+  card.select.addEventListener("change", () => {
+    monitor.feeds[target.id] = card.select.value;
+    try { localStorage.setItem("rmediy.feeds", JSON.stringify(monitor.feeds)); } catch { /* private mode */ }
+    updateMonitor();
+  });
+  for (const field of ["mute", "dim"]) {
+    const button = card[field];
+    button.setAttribute("aria-label", field + " " + target.name);
+    button.addEventListener("click", () =>
+      writeMonitor(card, field, monitorValue(card.target, field) ? 0 : 1));
+  }
+  for (const button of card.presets) {
+    button.addEventListener("click", () => {
+      writeMonitor(card, "volume", Number(button.dataset.level));
+      $(".monitor-presets", root).open = false;
+    });
+  }
+  return card;
+}
+
+function monitorKey(t, field) {
+  const param = t[field];
+  return t.device ? "monitor:" + t.id + ":" + t.output?.id + ":" + field : param.address + "." + param.index;
+}
+
+function monitorValue(t, field) {
+  if (!t?.online) return;
+  if (!t.device) return t[field] ? displayValue(t[field]) : undefined;
+  if (!t.output) return;
+  return state.pending.get(monitorKey(t, field)) ??
+    (field === "dim" ? t.dim : field === "volume" ? t.output.level : t.output.mute);
+}
+
+function paintMonitor(card) {
+  const { target: t, input } = card;
+  const level = monitorValue(t, "volume");
+  const disabled = !state.canWrite || level == null;
+  if (input.disabled !== disabled) input.disabled = disabled;
+  const db = level == null ? "--" : level < MIN_DB && t.device ? "−∞" : level.toFixed(1);
+  setText(card.readout, db);
+  knobSet(card.dial, level ?? Number(input.min));
+  if (!draggingControl && level != null && Number(input.value) !== level) input.value = level;
+  for (const field of ["mute", "dim"]) {
+    const button = card[field];
+    const value = monitorValue(t, field);
+    const locked = !state.canWrite || value == null;
+    if (button.disabled !== locked) button.disabled = locked;
+    setPressed(button, Boolean(value));
+  }
+  for (const button of card.presets) if (button.disabled !== disabled) button.disabled = disabled;
+}
+
+function writeMonitor(card, field, value) {
+  if (!card.root.isConnected) return;
+  const t = card.target;
+  if (!state.canWrite || monitorValue(t, field) == null) return;
+  const key = monitorKey(t, field);
+  if (!t.device) {
+    const { address, index } = t[field];
+    queueWrite(key, "/api/adi/value", { address, index, value }, field);
+  } else {
+    const query = "?device=" + encodeURIComponent(t.device.id);
+    if (field === "dim") {
+      queueWrite(key, "/api/totalmix/control" + query, { address: "/controlroom/dim", value }, "Dim");
+    } else {
+      const action = field === "volume" ? "level" : "mute";
+      queueWrite(key, "/api/totalmix/channel/" + t.output.id + "/" + action + query,
+        { value: field === "mute" ? Boolean(value) : value }, action);
+    }
+  }
+  paintMonitor(card);
+}
+
+function wireMonitor() {
+  const picker = $("#monitor-picker");
+  $("#monitor-choices").addEventListener("change", () => {
+    monitor.selected = $$("#monitor-choices input:checked").map((node) => node.value);
+    try { localStorage.setItem("rmediy.monitors", JSON.stringify(monitor.selected)); } catch { /* private mode */ }
+    updateMonitor();
+  });
+  document.addEventListener("click", (event) => {
+    if (picker.open && !picker.contains(event.target)) picker.open = false;
+  });
+  picker.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") picker.open = false;
+  });
 }
 
 // Swatches for the six ADI-2 meter colours, so a chip shows the colour it
@@ -7573,25 +7755,14 @@ function mainOutKeys() {
   return [`out/${dest}`, `out/${dest + 1}`];
 }
 
-/* The Main Out meter, in either face.
- *
- * Digital is the DOM ladder; analogue is the same drawVU() the surround view
- * uses, so the two pages read the same way. state.meterStyle is shared. */
-function paintMainVU(now, canvas, style = state.meterStyle) {
-  // The wall draws it. What is left here is the overview page's two text
-  // readouts, which are page furniture rather than part of the meter.
-  const loudest = paintMeterCells(now, canvas, meterCells("main"), style,
-    { minWidth: 220, fallbackWidth: 260, stackDorrough: true });
-
-  const label = $("#main-meter-label");
-  if (textFrame) setText(label, loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`);
-
-  const volume = (state.adiModel?.params["3"] || []).find((p) => p.name === "Volume");
-  if (volume) {
-    const value = displayValue(volume);
-    const node = $("#main-db");
-    if (textFrame) setText(node, value === undefined ? "--" : value.toFixed(1));
-  }
+function paintMainVU(now, card) {
+  const { cells, canvas, label } = card;
+  const style = state.meterStyle;
+  const loudest = paintMeterCells(now, canvas, cells, style, {
+    minWidth: 200, fallbackWidth: 260, stackDorrough: true,
+    forceCols: style === "digital" && !isVertical() ? 1 : 2,
+  });
+  if (textFrame) setText(label, loudest === null ? "No signal" : `${loudest.toFixed(1)} dBFS`);
 }
 
 /* The Signal list as a wall of VU dials.
@@ -7773,10 +7944,14 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     const fit = (box - (rows - 1) * gap) / rows;
     if (fit < cellH) cellH = Math.max(UPRIGHT_MIN_H, fit);
   }
+  const overviewFace = style === "dorrough" && !isVertical() && cellW >= 280
+    && (canvas.className === "main-vu" || canvas.id === "overview-vu");
+  if (overviewFace) cellH = canvas.id === "overview-vu" ? 100 : 84;
   const height = rows * cellH + (rows - 1) * gap;
   const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
   ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
   levels.forEach((level, i) => {
+    if (overviewFace) level.overview = true;
     drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
       cellW, cellH, level, now, qs[i] ? "adi8qs" : style);
   });
@@ -7809,51 +7984,6 @@ function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}
 // list of channels, paired into cells the way the channel list says.
 function paintSignalVU(now, canvas, channels, style = state.meterStyle, forceCols = 0) {
   return paintMeterCells(now, canvas, signalCells(channels), style, { forceCols });
-}
-
-function paintMainOut(now) {
-  // Digital keeps the DOM ladder; the other faces are drawn on a canvas.
-  const style = state.meterStyle;
-  const drawn = style === "analogue" || style === "dorrough";
-  const ladder = $("#main-meter");
-  const vu = $("#main-vu");
-  if (vu) {
-    setHidden(vu, !drawn);
-    if (ladder) setHidden(ladder, drawn);
-    if (drawn) { paintMainVU(now, vu, style); return; }
-  }
-  const meter = $("#main-meter");
-  const fills = $$(".meter-mask", meter);
-  const peaks = $$(".meter-peak", meter);
-  const keys = mainOutKeys();
-  const floor = meterFloor(now);
-  let loudest = null;
-  let clipped = false;
-
-  fills.forEach((fill, i) => {
-    const values = keys[i] ? meterValues(keys[i]) : [];
-    const raw = values.length ? Math.max(...values) : undefined;
-    if (raw === undefined) { setMask(fill, 1); setPeak(peaks[i], null); return; }
-    const db = ballistic(`main:${i}`, raw, now);
-    loudest = loudest === null ? db : Math.max(loudest, db);
-    if (db >= -0.2) clipped = true;
-    setMask(fill, 1 - meterPercent(db, floor) / 100);
-    if (state.peakHold) {
-      const peak = deviceHold(keys[i], db) ?? peakFor(`main:${i}`, db, now);
-      setPeak(peaks[i], peak > -200 ? meterPercent(peak, floor) : null);
-    } else setPeak(peaks[i], null);
-  });
-
-  meter.classList.toggle("is-clipped", clipped);
-  if (textFrame) setText($("#main-meter-label"), loudest === null ? "no signal" : `${loudest.toFixed(1)} dBFS`);
-
-  // The big number follows the ADI-2 Line Out volume, which is the physical
-  // monitor level.
-  const volume = (state.adiModel?.params["3"] || []).find((p) => p.name === "Volume");
-  if (volume) {
-    const value = displayValue(volume);
-    if (textFrame) setText($("#main-db"), value === undefined ? "--" : value.toFixed(1));
-  }
 }
 
 /* The Signal panel, modelled on DigiCheck's Level Meter: a labelled row per
@@ -7918,11 +8048,12 @@ function renderOverviewMeters(now = performance.now()) {
   const drawn = style !== "digital" || isVertical();
   const vu = $("#overview-vu");
   if (vu) {
-    setHidden(vu, !drawn);
-    setHidden(host, drawn);
-    if (drawn) {
-      if (channels.length) paintSignalVU(now, vu, channels, style);
-      else vu.getContext("2d").clearRect(0, 0, vu.width, vu.height);
+    setHidden(vu, !drawn || !channels.length);
+    setHidden(host, drawn && channels.length > 0);
+    if (drawn && channels.length) {
+      const cols = style === "dorrough" && !isVertical() && !meterOpts.columns
+        ? clamp(Math.floor(hostWidth(vu, 640) / 365), 1, 3) : 0;
+      paintSignalVU(now, vu, channels, style, cols);
       return;
     }
   }
@@ -9804,12 +9935,14 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
 
   ctx.save();
   dorroughPanel(ctx, t, x, y, w, h);
-  const left = x + 10;
-  const right = x + w - 10;
+  const large = speaker.overview;
+  const pad = large ? 16 : 10;
+  const left = x + pad;
+  const right = x + w - pad;
   const segW = Math.max(1, right - left) / (DORROUGH_HI - lo + 1);
   const posFor = (db) => left + (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segW;
 
-  ctx.font = `10px ${CANVAS_FONT}`;
+  ctx.font = large ? `600 14px ${CANVAS_FONT}` : `10px ${CANVAS_FONT}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   /* No PHASE lamp. The hardware carries one in the upper left of a stereo
@@ -9817,22 +9950,24 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
    * correlator needs the two waveforms, and Global OSC sends one level
    * number per channel. */
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
-  ctx.fillText(speaker.label, left, y + 12);
+  const labelY = y + (large ? 18 : 12);
+  if (large) ctx.fillText(speaker.label, left, labelY, w * 0.48);
+  else ctx.fillText(speaker.label, left, labelY);
   ctx.textAlign = "right";
-  ctx.font = `9px ${CANVAS_FONT}`;
+  ctx.font = large ? `12px ${CANVAS_FONT}` : `9px ${CANVAS_FONT}`;
   ctx.fillStyle = t["--text-dim"];
   const figure = (v) => (v <= lo ? "--" : printedLevel(v, speaker).toFixed(1));
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
     // The bar is smoothed peaks, so its figure would pass for an average that
     // nobody measured. These two are what TotalMix sent.
-    : `pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, y + 12);
+    : `pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
 
-  const barY = y + 22;
-  const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
+  const barY = y + (large ? 34 : 22);
+  const barH = large ? h - 65 : centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
   const lane = barLanes(barY, barH, lanes.length, centre || 1);
   lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now));
 
-  ctx.font = `8px ${CANVAS_FONT}`;
+  ctx.font = large ? `11px ${CANVAS_FONT}` : `8px ${CANVAS_FONT}`;
   ctx.textAlign = "center";
   const half = (label) => textWidth(ctx, label) / 2 + 2;
   if (centre) {
@@ -10210,11 +10345,13 @@ function paintSurround(now) {
   paintBalance(now, levels);
 }
 
+let explicitMeterStyle = false;
 function initSurround() {
   const style = (() => {
     try { return localStorage.getItem("rmediy.meterStyle"); } catch { return null; }
   })();
   if (METER_STYLES.includes(style)) {
+    explicitMeterStyle = true;
     surroundState.style = style;
     state.meterStyle = style;
   }
@@ -10290,6 +10427,7 @@ function initSurround() {
 const METER_STYLES = ["digital", "analogue", "dorrough"];
 
 function setMeterStyle(style) {
+  explicitMeterStyle = true;
   if (!METER_STYLES.includes(style)) style = "digital";
   state.meterStyle = style;
   surroundState.style = style;
@@ -10924,7 +11062,22 @@ function frame(now) {
       paintStripMeters(now); state.dirty.strips = false; }
     else if (state.view === "meters") { paintBridge(now); state.dirty.bridge = false; }
     else if (state.view === "overview") {
-      paintMainOut(now);
+      for (const { canvas, spec, slug } of headerScreens) {
+        RIG_SCREENS[spec.draw](canvas.getContext("2d"), canvas.width, canvas.height, now, spec, rigScanFor(slug));
+      }
+      updatePanelLamps(headerLamps);
+      for (const card of monitor.cards) {
+        const t = card.target;
+        if (textFrame && t.device) {
+          const pair = monitor.pairs[t.device.id];
+          const next = t.device.primary ? state.channelsByKey.get("out/" + ctlValue("/controlroom/mainout")) : pair?.output;
+          if (next?.id !== t.output?.id) { updateMonitor(); break; }
+          t.output = next;
+          t.dim = t.device.primary ? ctlValue("/controlroom/dim") : pair?.dim;
+        }
+        if (textFrame) paintMonitor(card);
+        paintMainVU(now, card);
+      }
       renderOverviewMeters();
       state.dirty.overview = false;
     }
@@ -12618,8 +12771,12 @@ let rigLampsFrame = null;
 function refreshRigLamps() {
   if (!state.rigConns || rigLampsFrame === state.meters) return;
   rigLampsFrame = state.meters;
+  updatePanelLamps($$("#rig-chain .rig-led[data-lamp]"));
+}
+
+function updatePanelLamps(elements) {
   const lamps = new Map();
-  for (const el of $$("#rig-chain .rig-led[data-lamp]")) {
+  for (const el of elements) {
     const { slug, lamp } = el.dataset;
     if (!lamps.has(slug)) {
       lamps.set(slug, new Map(rigLedsFor(slug, rigScanFor(slug)).map((l) => [l.id, l])));
@@ -12888,7 +13045,8 @@ function drawADI2Screen(ctx, w, h) {
   ctx.fillText(adi2StatusBar(), 4, h - strip / 2);
 }
 
-function rigPanel(photo, face, device, madi) {
+function rigPanel(photo, face, device, madi, screens = rigScreens) {
+  const thumbnail = screens === headerScreens;
   const frame = document.createElement("div");
   frame.className = "rig-frame";
   frame.dataset.face = face;
@@ -12911,7 +13069,7 @@ function rigPanel(photo, face, device, madi) {
    * for the other question - what is this unit doing - and it should light
    * the front and mark the back in one go rather than being two separate
    * ideas the user has to discover independently. */
-  if (face === "front" && state.rigConns) {
+  if (face === "front" && (thumbnail || state.rigConns)) {
     for (const l of rigLedsFor(photo.slug, madi)) {
       const lamp = document.createElement("i");
       lamp.className = "rig-led";
@@ -12958,11 +13116,19 @@ function rigPanel(photo, face, device, madi) {
     canvas.style.height = `${screen.h * 100}%`;
     canvas.title = SCREEN_TITLES[screen.draw] || "live, from the device - not the photograph";
     frame.append(canvas);
-    rigScreens.push({ canvas, spec: screen, slug: photo.slug });
+    screens.push({ canvas, spec: screen, slug: photo.slug });
+    // Render small LCDs at a readable resolution. CSS scales the bitmap
+    // in proportion to the photograph, even before the image has loaded.
+    if (thumbnail) {
+      canvas.width = 160;
+      canvas.height = 90;
+      img.addEventListener("load", () => {
+        canvas.height = Math.round(canvas.width * screen.h * img.naturalHeight / (screen.w * img.naturalWidth));
+      });
+    }
   }
 
-  // Only when the user has asked to see the connections.
-  if (state.rigConns) {
+  if (!thumbnail && state.rigConns) {
     for (const port of RIG_PORTS[photo.slug] || []) {
       if ((port.face || "back") !== face) continue;
       const { state: tone, why } = rigPortState(photo.slug, port, device, madi);
@@ -13801,6 +13967,12 @@ function viewFromHash() {
 }
 
 function switchView(view) {
+  // First visit only. Keep the original default everywhere else, and
+  // always honour a face the listener has explicitly chosen.
+  if (!explicitMeterStyle) {
+    state.meterStyle = surroundState.style = view === "overview" ? "dorrough" : "digital";
+    markMeterStyle();
+  }
   // A new page starts at its top, not wherever the last one was scrolled to.
   if (state.view !== view) window.scrollTo?.(0, 0);
   state.view = view;
@@ -14558,15 +14730,7 @@ function wire() {
     state.dirty.bridge = state.dirty.strips = true;
   });
 
-  for (const button of $$("#main-presets button")) {
-    button.addEventListener("click", () => {
-      const volume = (state.adiModel?.params["3"] || []).find((p) => p.name === "Volume");
-      if (!volume) return;
-      const value = Number(button.dataset.level);
-      $("#main-db").textContent = value.toFixed(1);
-      post("/api/adi/value", { address: 3, index: volume.index, value }, "Main out").catch(() => {});
-    });
-  }
+  wireMonitor();
 
   $("#logout-button").addEventListener("click", async () => {
     try {
@@ -14779,7 +14943,7 @@ async function loadADI() {
     buildADIGroups();
     buildEQSelectors();
     buildEQControls();
-    buildMainOut();
+    updateMonitor();
     buildMeterColours();
     markMeterColour();
     renderDeviceQuick();
@@ -14828,8 +14992,8 @@ async function boot() {
   } catch (err) { notify(`Cannot reach RMEdiator: ${err.message}`, "error"); }
   await loadIdentity();
   await loadADI();
-  await loadMADI();
-  await loadMIDIPortList();
+  await Promise.allSettled([loadMADI(), loadMIDIPortList(),
+    request("/img/panels.json").then(useRigPanels)]);
   await loadDevices();
   try { state.controls = await request("/api/totalmix/controls"); } catch { /* optional */ }
   try {
