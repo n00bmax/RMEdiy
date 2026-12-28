@@ -2115,8 +2115,13 @@ on black, where off is the window itself. So `RIG_LED_STYLE` carries a
 per-photograph `off` map and `offDark`, a lamp may override with its own
 `off`, and the diameter comes from the detector too, because a disc
 narrower than the lamp under it leaves a ring of the photograph's own
-glow which reads as half-lit. The cover is drawn 1.2x oversize with a
-feathered rim for the same reason.
+glow which reads as half-lit.
+
+**The pictures have every lamp painted unlit.** A cover drawn in the page could
+not hide a lit lamp at every size: scaled down for the header, the glow spread
+past it. `tools/portfind/lamps-off.mjs` paints the lamps out once, at full
+resolution, from the page's own lamp tables, and the page draws only lit lamps.
+Run it on a new front picture after its lamps are in the table.
 
 **The UFX+'s STATE block cannot be read, and says so.** There is no clock
 or sync address anywhere in a 21,069-entry control mirror off a live

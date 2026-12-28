@@ -13,25 +13,13 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
   img.loading = "lazy";
   frame.append(img);
 
-  // A lit lamp needs no toggle: it is what the unit is doing, drawn where
-  // the unit draws it, and it does not obscure the picture the way a ring
-  // round a socket does.
-  /* The lamps are part of Show connections, like the rear markers.
-   *
-   * Off by default is the right resting state for the same reason it is on
-   * the back: most of the time the question is "what is this unit", and the
-   * photograph answers that better without an overlay on it. The toggle is
-   * for the other question - what is this unit doing - and it should light
-   * the front and mark the back in one go rather than being two separate
-   * ideas the user has to discover independently. */
-  if (face === "front" && (thumbnail || state.rigConns)) {
+  // The lamps are drawn whether or not Show connections is on. The picture has
+  // every lamp unlit, so without them each unit would look switched off.
+  if (face === "front") {
     for (const l of rigLedsFor(photo.slug, madi)) {
       const lamp = document.createElement("i");
       lamp.className = "rig-led";
       lamp.dataset.tone = l.tone;
-      // An off lamp is knocked back rather than painted in a guessed
-      // background colour: the matrix sits on black and the status lamps on
-      // blue-grey, and one flat colour cannot match both.
       lamp.dataset.lit = l.lit === false ? "0" : "1";
       if (l.flash) lamp.dataset.flash = "1";
       if (l.id) { lamp.dataset.lamp = l.id; lamp.dataset.slug = photo.slug; }
@@ -40,28 +28,12 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
       const sty = RIG_PANELS[photo.slug]?.lamps || RIG_LED_STYLE[photo.slug];
       const size = l.r ? l.r * 2 : sty?.size;
       if (size) lamp.style.setProperty("--led-size", `${size * 100}%`);
-      /* A lamp inside an LED window is a different problem from one on
-         the panel. The 6432's matrix and the QS's meters sit on black, so
-         an off cell there is the window itself - #070714 and #080605 as
-         sampled - while an off status lamp on the blue-grey panel is a
-         dark tint of its own colour. One value for both left a grid of
-         grey-green dots in a black window, which reads as a meter stuck
-         at its bottom segment rather than one that is off. */
-      /* A lamp may name its own off colour. The UFX+ needs it: its four
-         mic strips are on a silver panel where an off lamp is plain grey,
-         and its STATE block is on blue four centimetres away where the
-         same lamp off is a dark tint. One map per device cannot describe
-         both, and the grey discs looked like holes punched in the blue. */
-      const off = l.off ?? (l.dark ? sty?.offDark : sty?.off?.[l.tone]);
-      if (off) lamp.style.setProperty("--led-off", off);
       lamp.title = l.why;
       frame.append(lamp);
     }
   }
 
-  /* The screen is live whether or not Show connections is on. It is not
-   * an overlay explaining the photograph; it is the photograph's one
-   * actively misleading part replaced by the real thing. */
+  // The screen is live for the same reason.
   for (const screen of (face === "front" && RIG_PANELS[photo.slug]?.screens) || []) {
     const canvas = document.createElement("canvas");
     canvas.className = "rig-screen";
@@ -684,8 +656,7 @@ function rigDeviceCard(device, madi) {
       rows.append(rigLamps("AES audio", s.aes_audio, "audio"));
       const note = document.createElement("p");
       note.className = "hint";
-      note.textContent = "One lamp per stereo pair, so 32 lamps is 64 channels. "
-        + "Turn on Show connections to read these off the panel itself.";
+      note.textContent = "One lamp per stereo pair, so 32 lamps is 64 channels.";
       rows.append(note);
       body.append(rows);
     }

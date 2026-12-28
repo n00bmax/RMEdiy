@@ -469,6 +469,8 @@ const RIG_LEDS = {
  * `off` is drawn 1.2x oversize with a feathered rim for the same reason:
  * it has to cover the glow, and a hard edge at that size would be a
  * visible disc of its own. */
+// `off` is what tools/portfind/lamps-off.mjs paints an unlit lamp with, a dark
+// tint of its own colour, and `offDark` the same inside a black window.
 const RIG_LED_STYLE = {
   adi6432: {
     size: 0.0071,
