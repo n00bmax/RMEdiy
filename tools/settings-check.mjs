@@ -30,7 +30,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
-  "dashSurroundCfg", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
+  "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame",
   "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
@@ -651,6 +651,29 @@ if (fire("opt-reset", "click")) {
   const form = app.dashOptField("surround", { t: "scope", o: { lay: "quad" } });
   const rows = (form.match(/data-dspk=/g) || []).length;
   if (rows !== 4) fail(`surround options: quad should offer 4 speaker rows, got ${rows}`);
+}
+
+/* A linked card shows its scope's speakers, follows a change there, and goes
+ * back to its own settings when the scope is gone. */
+{
+  const { state, normaliseItem, surroundCardCfg, scopeId, dashOptField } = app;
+  const kept = [state.dashBoards, state.dashId];
+  const items = [["scope", { src: "in" }], ["scope", { src: "out" }], ["faces", {}], ["balance", { src: "pb" }]]
+    .map(([t, o]) => normaliseItem({ t, x: 0, y: 0, w: 4, h: 4, o }));
+  state.dashBoards = [{ id: "link", name: "Link", items }];
+  state.dashId = "link";
+  const [ins, outs, faces, rows] = items;
+  if (scopeId(ins) === scopeId(outs) || scopeId(ins) !== ins.o.id) fail("link: every scope needs its own lasting id");
+  faces.o.link = ins.o.id;
+  rows.o.link = outs.o.id;
+  if (surroundCardCfg(faces.o).src !== "in" || surroundCardCfg(rows.o).src !== "out") fail("link: a card did not take its scope's channels");
+  ins.o.from = "8";
+  if (surroundCardCfg(faces.o).from !== 8) fail("link: a card did not follow a change in its scope");
+  if (dashOptField("surround", faces).includes("data-dspk")) fail("link: a linked card still offers its own speakers");
+  if ((dashOptField("link", faces).match(/<option/g) || []).length !== 3) fail("link: both scopes should be offered");
+  items.splice(1, 1);
+  if (surroundCardCfg(rows.o).src !== "pb") fail("link: without its scope a card should use its own settings");
+  [state.dashBoards, state.dashId] = kept;
 }
 
 /* The jitter buffer: a missed beat must become a straight line between the

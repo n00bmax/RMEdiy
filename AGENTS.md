@@ -3098,7 +3098,9 @@ the file's name leaves the server. The target curve and the status call follow R
 API description and have not been tried against a running REW.
 
 **A surround card with a `src` follows nothing on the Surround page** but the layout,
-and that only until it has one. Without `src`, `spk` or `lay` it is the page.
+and that only until it has one. Without `src`, `spk` or `lay` it is the page. Meters
+and difference cards can name a scope on the same board (`link`) and then use its
+speakers. With the scope gone they use their own again.
 
 **The header shows eight tabs.** One with `data-under` appears only while its group is
 open: Surround under Meters, EQ under ADI-2, OSC under Setup. Ctrl+K (`finder.js`)

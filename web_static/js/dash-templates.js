@@ -9,8 +9,10 @@ const DASH_TEMPLATES = [
     { t: "main", x: 0, y: 0, w: 12, h: 4 }, { t: "signal", x: 0, y: 4, w: 12, h: 11, o: { bus: "out" } }] },
   { name: "Inputs and playback", note: "What comes in beside what the computer plays", items: [
     { t: "signal", x: 0, y: 0, w: 6, h: 14, o: { bus: "in" } }, { t: "signal", x: 6, y: 0, w: 6, h: 14, o: { bus: "pb" } }] },
-  { name: "Two scopes", note: "What comes in beside what goes out", items: [
-    { t: "scope", x: 0, y: 0, w: 6, h: 14, o: { src: "in", title: "Inputs" } }, { t: "scope", x: 6, y: 0, w: 6, h: 14, o: { src: "out", title: "Outputs" } }] },
+  { name: "Two scopes", note: "What comes in beside what goes out, each with its meters", items: [
+    { t: "scope", x: 0, y: 0, w: 6, h: 10, o: { id: "in", src: "in", title: "Inputs" } }, { t: "scope", x: 6, y: 0, w: 6, h: 10, o: { id: "out", src: "out", title: "Outputs" } },
+    { t: "faces", x: 0, y: 10, w: 6, h: 4, o: { link: "in" } }, { t: "faces", x: 6, y: 10, w: 6, h: 4, o: { link: "out" } },
+    { t: "balance", x: 0, y: 14, w: 6, h: 5, o: { link: "in" } }, { t: "balance", x: 6, y: 14, w: 6, h: 5, o: { link: "out" } }] },
   { name: "Blank", note: "Add elements one at a time", items: [] },
 ];
 /* The layout as small boxes: the grid's own numbers, scaled. */

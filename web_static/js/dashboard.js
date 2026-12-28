@@ -81,7 +81,7 @@ const METER_SOURCES = {
   },
   surround: {
     name: "Surround meters",
-    opts: ["surround", "face"],
+    opts: ["link", "surround", "face"],
     w: 4, h: 7,
     // Already resolved speakers rather than channels, so this source hands
     // its levels to the surround painter instead of the generic wall.
@@ -89,7 +89,7 @@ const METER_SOURCES = {
     // card showed before it had a choice of its own.
     painter: (now, canvas, o = {}) => {
       const face = o.face || surroundState.style;
-      paintSurroundMeters(now, surroundResolved(now, face, dashSurroundCfg(o)), canvas, face);
+      paintSurroundMeters(now, surroundResolved(now, face, surroundCardCfg(o)), canvas, face);
     },
     cells: () => [],
     empty: () => "No surround layout.",
@@ -142,15 +142,15 @@ const ELEMENTS = {
   scope: {
     name: "Surround scope", w: 4, h: 9, square: true, opts: ["surround"],
     paint: (now, canvas, o = {}) =>
-      paintSurroundScope(now, surroundResolved(now, surroundState.style, dashSurroundCfg(o)), canvas),
+      paintSurroundScope(now, surroundResolved(now, surroundState.style, surroundCardCfg(o)), canvas),
   },
   // The same rows the surround page draws, from the same function. This is
   // what an element being an element is supposed to mean: it was DOM bound
   // to one id, so it could only live on that page.
   balance: {
-    name: "Channel difference", w: 4, h: 5, opts: ["surround"],
+    name: "Channel difference", w: 4, h: 5, opts: ["link", "surround"],
     paint: (now, canvas, o = {}) => {
-      const cfg = dashSurroundCfg(o);
+      const cfg = surroundCardCfg(o);
       paintBalance(now, surroundResolved(now, surroundState.style, cfg), canvas,
         cfg ? cfg.layout : surroundState.layout);
     },
@@ -471,6 +471,8 @@ function dashSubText(item) {
     const ch = allChannels().find((c) => c.key === item.o.chan);
     if (ch) bits.push(ch.name || ch.key);
   }
+  const scope = linkedScope(item.o);
+  if (scope) bits.push(`with ${scopeName(scope)}`);
   if (item.o.bus && item.o.bus !== "active") bits.push(item.o.bus);
   if (item.o.face) bits.push(item.o.face);
   return bits.join(" · ");
@@ -600,7 +602,39 @@ function dashSurroundCfg(o = {}) {
   const from = Math.max(0, Number(o.from) || 0);
   return { layout, patch, src, from, sig: `${layout}|${o.spk || ""}|${src}${src ? from : ""}` };
 }
+/* The meters and the difference rows can take their speakers from a scope on the
+ * same dashboard, so each group is set up once. A scope gets its id when it is
+ * offered. A card whose scope was removed goes back to its own settings. */
+function dashScopes() {
+  return (dashBoard().items || []).filter((item) => item.t === "scope");
+}
+function scopeId(item) {
+  item.o ||= {};
+  item.o.id ||= `s${Math.random().toString(36).slice(2, 8)}`;
+  return item.o.id;
+}
+function scopeName(item) {
+  if (item.o?.title) return item.o.title;
+  const scopes = dashScopes();
+  const n = scopes.findIndex((s) => s === item || (s.o?.id && s.o.id === item.o?.id));
+  return scopes.length > 1 ? `Surround scope ${n + 1}` : "Surround scope";
+}
+function linkedScope(o) {
+  return o.link ? dashScopes().find((item) => item.o?.id === o.link) : undefined;
+}
+function surroundCardCfg(o = {}) {
+  return dashSurroundCfg(linkedScope(o)?.o || o);
+}
+function scopeLinkField(o) {
+  const scopes = dashScopes();
+  if (!scopes.length) return "";
+  const linked = linkedScope(o);
+  return `<label class="field"><span>Speakers</span><select data-dopt="link"><option value="">Set here</option>`
+    + scopes.map((item) => `<option value="${esc(scopeId(item))}"${item === linked ? " selected" : ""}>Same as ${esc(scopeName(item))}</option>`).join("")
+    + "</select></label>";
+}
 function surroundCardField(o) {
+  if (linkedScope(o)) return '<p class="hint">Layout and channels come from that scope and change with it.</p>';
   const cfg = dashSurroundCfg(o) || { layout: surroundState.layout, patch: {} };
   const layouts = Object.keys(SURROUND_LAYOUTS);
   const list = allChannels();
@@ -630,6 +664,7 @@ function surroundCardField(o) {
 }
 function dashOptField(kind, item) {
   const o = item.o;
+  if (kind === "link") return scopeLinkField(o);
   if (kind === "surround") return surroundCardField(o);
   if (kind === "face") {
     return `<label class="field"><span>Meter face</span><select data-dopt="face">` +
@@ -935,7 +970,11 @@ function wireDash() {
   palette?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-dash-add]");
     if (!button) return;
-    dashBoard().items.push(dashItem(button.dataset.dashAdd));
+    const added = dashItem(button.dataset.dashAdd);
+    // With one scope on the board, its speakers are the ones meant.
+    const scopes = dashScopes();
+    if (scopes.length === 1 && DASH_ELEMENTS[added.t].opts.includes("link")) added.o.link = scopeId(scopes[0]);
+    dashBoard().items.push(added);
     saveDash();
     buildDash();
     palette.close();
@@ -953,7 +992,7 @@ function wireDash() {
     if (event.target.dataset.dchan !== undefined) openCardOptions(optsIndex);
     // A new layout has different speakers, so their rows have to be redrawn.
     // Another bus numbers its channels anew.
-    if (["lay", "src", "from"].includes(event.target.dataset.dopt)) openCardOptions(optsIndex);
+    if (["lay", "src", "from", "link"].includes(event.target.dataset.dopt)) openCardOptions(optsIndex);
   });
   cardSheet?.addEventListener("input", (event) => {
     if (event.target.id === "dash-chan-filter") filterChanRows(event.target.value);

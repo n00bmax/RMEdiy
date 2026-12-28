@@ -1224,7 +1224,9 @@ remove it, and open its **Options**. There you can give the card a name. A
 surround card can have its own layout and channels: choose hardware inputs,
 playback or outputs and the first channel, or a channel for each speaker. So one
 scope can show the inputs and another the outputs; a card left alone follows the
-Surround page. Options is also where a meter wall is told
+Surround page. Surround meters and Channel
+difference can take their speakers from a scope on the same dashboard, so each
+group is set up once. Options is also where a meter wall is told
 *which* meters — a filter box over a tick list of every channel the device
 reports, numbered in the order they will be drawn, plus the meter face and the
 column count for that card alone.
