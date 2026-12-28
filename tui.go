@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -49,7 +50,7 @@ func StartTUI() {
 
 	footer.SetDrawFunc(func(screen tcell.Screen, x, y, width, height int) (int, int, int, int) {
 		updated, changed := statusTimes()
-		footer.SetText(fmt.Sprintf("[green]%v \t\t [darkcyan]Last Update:[blue] %v\t\t [darkcyan]Last Change: [purple]%v", cfg.Name, updated.Format("Monday, 02-Jan-06 10:04:05PM"), changed.Format("10:04:05PM")))
+		footer.SetText(fmt.Sprintf("[green]%v  %s  [darkcyan]Last Update:[blue] %v  [darkcyan]Last Change: [purple]%v", cfg.Name, healthLine(Devices()), updated.Format("Mon 02-Jan 15:04:05"), changed.Format("15:04:05")))
 		return x, y, width, height
 	})
 	TUIMain := tview.NewFlex().
@@ -75,8 +76,18 @@ func StartTUI() {
 	}
 }
 
-func footerUpdate() {
-
+// healthLine is each device's name, green while it answers and red while it
+// does not. The words say it too, for a terminal without colours.
+func healthLine(devices []DeviceEntry) string {
+	parts := make([]string, 0, len(devices))
+	for _, d := range devices {
+		if d.Online {
+			parts = append(parts, fmt.Sprintf("[green]%s", tview.Escape(d.Name)))
+		} else {
+			parts = append(parts, fmt.Sprintf("[red]%s: %s", tview.Escape(d.Name), tview.Escape(d.Status)))
+		}
+	}
+	return strings.Join(parts, "[white], ")
 }
 
 func init() {
