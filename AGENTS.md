@@ -565,6 +565,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `connections.go` | when each device started and stopped answering, and when this computer slept |
+| `madi_order.go` | which converter comes first on a shared MADI line, by timing |
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
 | `tui*.go`, `radio_button.go`, `rgb.go` | terminal UI and meter colour sync |
@@ -2085,8 +2086,15 @@ working. There is nothing to fix; to see it move, route audio to MADI
 channels 33-40.
 
 **Converters on one port are on one line.** A MADI input takes one stream, so two
-units that answer on UFX+ MIDI Port 3 are daisy chained. Their order is not
-reported; the Connections view draws them in a row and the user can swap them.
+units that answer on UFX+ MIDI Port 3 are daisy chained. No unit reports the
+order, but it can be measured (`madi_order.go`). The line is a ring: a message to
+no model comes back after 4 ms, sent on byte by byte at MIDI speed. A unit sending
+its settings (30 ms) loses whatever arrives meanwhile. On this rig the 6432 never
+heard a request sent while the QS was answering, and the QS did hear one sent while
+the 6432 was, so the QS is first. It is measured once per set of units, and again on
+Rescan MADI. The two answers run into each other during it, so nothing received then
+may be parsed as settings. For the same reason two programs must not poll the port
+at once: Windows lets both open it, and their messages mix.
 
 **A lamp is placed and coloured from the photograph, like a socket.**
 The front panels are mapped the same way the rear ones are, with

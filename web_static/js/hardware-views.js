@@ -35,21 +35,24 @@ function rigWire(label, tone) {
   return wire;
 }
 /* Converters that answer on one port share one MADI stream, so they sit on one
- * line, one after the other. Which comes first is not reported: the user puts
- * them in order, and every view follows it. */
+ * line, one after the other. The server works out which comes first by timing;
+ * an order the user has set wins over that. Every view follows it. */
 const MADI_ORDER_KEY = "rmediy.madiOrder";
 function madiOrder() {
   try { return JSON.parse(localStorage.getItem(MADI_ORDER_KEY)) || []; } catch { return []; }
 }
-function inMadiOrder(converters) {
-  const order = madiOrder();
-  const place = (c) => (order.includes(c.id) ? order.indexOf(c.id) : order.length);
+function setMadiOrder(ids) {
+  try { localStorage.setItem(MADI_ORDER_KEY, JSON.stringify(ids)); } catch { /* private mode */ }
+}
+function inMadiOrder(converters, scanFor) {
+  const own = madiOrder();
+  const place = (c) => (own.includes(c.id) ? own.indexOf(c.id) : own.length + (scanFor(c)?.line_position || 0));
   return [...converters].sort((a, b) => place(a) - place(b));
 }
 function swapMadi(converters, i) {
   const ids = converters.map((c) => c.id);
   [ids[i], ids[i + 1]] = [ids[i + 1], ids[i]];
-  try { localStorage.setItem(MADI_ORDER_KEY, JSON.stringify([...madiOrder().filter((id) => !ids.includes(id)), ...ids])); } catch { /* private mode */ }
+  setMadiOrder([...madiOrder().filter((id) => !ids.includes(id)), ...ids]);
   renderRig();
 }
 function madiLines(converters) {
@@ -98,8 +101,16 @@ function rigConnections(branches) {
   map.append(computer, lines);
   const note = document.createElement("p");
   note.className = "hint";
-  note.textContent = "Converters that answer on the same port are on the same MADI line, one after the other. Which one comes first is not reported: use Swap to match your cables.";
-  if (branches.some((b) => madiLines(b.converters).some((units) => units.length > 1))) map.append(note);
+  const shared = branches.flatMap((b) => madiLines(b.converters)).filter((units) => units.length > 1);
+  if (shared.length) {
+    const own = madiOrder();
+    const from = shared.every((units) => units.every((u) => own.includes(u.conv.id))) ? "The order is yours."
+      : shared.every((units) => units.every((u) => u.scan.line_position))
+        ? "The order was measured by timing their answers, not reported by the units."
+        : "Their order is not known.";
+    note.textContent = `Converters on the same port are on one MADI line, one after the other. ${from} Use Swap if your cables run the other way.`;
+    map.append(note);
+  }
   return map;
 }
 function showRigView() {

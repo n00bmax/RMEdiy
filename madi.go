@@ -108,6 +108,8 @@ type MADIDevice struct {
 	// the stream, where that is defined. See MADIChannelBlock.
 	MADIFirst int `json:"madi_first,omitempty"`
 	MADILast  int `json:"madi_last,omitempty"`
+	// LinePosition is its measured place among the units on its port, from 1.
+	LinePosition int `json:"line_position,omitempty"`
 }
 
 // MADIScan is the outcome of one sweep.
@@ -225,6 +227,9 @@ func LastMADIScan() MADIScan {
 	// A copy of the list: a status reply writes into it in place.
 	scan := lastMADIScan
 	scan.Devices = slices.Clone(scan.Devices)
+	for i := range scan.Devices {
+		scan.Devices[i].LinePosition = madiLinePosition(scan.Devices[i])
+	}
 	return scan
 }
 
@@ -329,6 +334,7 @@ func ScanMADI() MADIScan {
 	madiScanRun.Lock()
 	defer madiScanRun.Unlock()
 	defer madiHoldPortsForScan()()
+	forgetMADIOrder() // the cables may have moved
 	return scanMADI(true)
 }
 

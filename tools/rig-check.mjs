@@ -34,7 +34,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 
-const EXPORTS = ["madiLines", "inMadiOrder", "swapMadi", "state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
+const EXPORTS = ["madiLines", "inMadiOrder", "swapMadi", "setMadiOrder", "state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
   "madiFacts", "madiReportHTML", "rigDeviceCard", "usePanelMap", "RIG_PANELS",
@@ -362,7 +362,10 @@ try {
   if (lines(on("a", "p1", "MIDI"), on("b", "p1", "MIDI")) !== "a,b") fail("converters on a DIN port are drawn as a MADI line");
   const pair = [{ id: "a" }, { id: "b" }];
   try { app.swapMadi(pair, 0); } catch { /* the page itself is not drawn here */ }
-  if (app.inMadiOrder(pair).map((d) => d.id).join() !== "b,a") fail("swapping two converters does not keep");
+  const order = (places) => app.inMadiOrder(pair, (d) => ({ line_position: places[d.id] })).map((d) => d.id).join();
+  if (order({ a: 1, b: 2 }) !== "b,a") fail("the user's own order does not win over the measured one");
+  app.setMadiOrder([]);
+  if (order({ a: 2, b: 1 }) !== "b,a") fail("a measured order is not used");
 }
 
 if (!marked) fail("no socket on any device is marked - the page would be blank");

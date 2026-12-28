@@ -371,7 +371,11 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 	}
 
 	answered := make(chan string, 1)
+	order := &madiOrderTap{}
 	listen, err := in.Listen(func(msg []byte, _ int32) {
+		if order.take(msg) {
+			return
+		}
 		// A reply can carry the settings, the levels or both.
 		if model, device, params, ok := parseMADIStatusReply(msg); ok {
 			noteMADIReply(model, device, time.Now())
@@ -398,6 +402,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		return true
 	}
 	defer listen()
+	findMADIOrder(out.Send, order, devs)
 
 	klog.Infof("MADI poll: %d device(s) on %s, levels every %v, status every %v",
 		len(devs), port.PortName, every, madiStatusEvery)
