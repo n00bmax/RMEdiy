@@ -9,14 +9,13 @@
  * It fails if a face drifts far from the target, so a change to the
  * ballistics cannot quietly make the meters sluggish again.
  */
-import { readFileSync } from "node:fs";
+import { source as src } from "./lib/console-source.mjs";
 import vm from "node:vm";
 import { makeStyle, makeElement } from "./lib/sandbox.mjs";
 
 const TARGET_MS = 453;   // measured from TotalMix's own meters
 const MAX_MS = 900;      // twice the target is already visibly behind
 
-const src = readFileSync("web_static/app.js", "utf8");
 const ctx = {
   console, performance, Math, Date, JSON, Object, Array, Number, String, Map, Set,
   requestAnimationFrame: () => 0,

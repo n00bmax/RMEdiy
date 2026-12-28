@@ -989,6 +989,7 @@ func initRmediator() {
 	router := httprouter.New()
 	router.GET("/", readGatePage(WebIndex))
 	router.GET("/app.js", readGatePage(WebAsset))
+	router.GET("/monitor.js", readGatePage(WebAsset))
 	router.GET("/styles.css", readGatePage(WebAsset))
 	router.GET("/theme.css", readGatePage(WebAsset))
 	router.GET("/rme-logo.png", readGatePage(WebAsset))

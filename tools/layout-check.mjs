@@ -11,11 +11,10 @@
  * would pass a pure bounds test: the name label sitting on top of the dial
  * arc, and the left and right header texts running into each other.
  */
-import { readFileSync } from "node:fs";
+import { source as src } from "./lib/console-source.mjs";
 import { tokenColour, makeStyle, makeElement } from "./lib/sandbox.mjs";
 import vm from "node:vm";
 
-const src = readFileSync("web_static/app.js", "utf8");
 
 /* A context that records extents instead of rasterising.
  *

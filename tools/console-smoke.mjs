@@ -13,16 +13,9 @@
  *   node tools/console-smoke.mjs
  */
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { html, source } from "./lib/console-source.mjs";
 import vm from "node:vm";
 import { makeStyle } from "./lib/sandbox.mjs";
-
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..", "web_static");
-const html = readFileSync(join(root, "index.html"), "utf8");
-const source = readFileSync(join(root, "app.js"), "utf8");
 
 const failures = [];
 const fail = (where, error) => failures.push(`${where}: ${error && error.stack ? error.stack.split("\n")[0] : error}`);
@@ -164,11 +157,11 @@ const context = vm.createContext(sandbox);
  * context, so the harness cannot reach `state` without asking for it. This
  * epilogue runs in the same scope as the script and hands the internals out. */
 const EXPORTS = ["state", "handleFrame", "frame", "renderStatus", "renderControls",
-  "monitor", "updateMonitor", "monitorValue", "monitorKey",
+  "overviewMonitor",
   "buildStrips", "renderOverviewMeters", "updateADIValues", "meterPercent", "ballistic",
   "renderDeviceQuick", "initRegionPicker", "drawRegion", "markSource", "clampRegion",
   "getConfigValue", "setConfigValue",
-  "paintSurround", "initSurround", "paintMainVU", "setMeterStyle", "hostWidth", "theme", "drawDorrough", "drawFace", "paintSignalVU", "dorroughPeak", "surroundLevels", "vuBallistic", "drawVU", "drawDigital",
+  "paintSurround", "initSurround", "setMeterStyle", "hostWidth", "theme", "drawDorrough", "drawFace", "paintSignalVU", "dorroughPeak", "surroundLevels", "vuBallistic", "drawVU", "drawDigital",
   "renderDevice", "openDevice", "buildSubmixOptions", "applySubmixHighlight", "stripColour",
   "meterOpts", "meterGrid", "autoFloor", "meterFloor", "loadMeterOpts", "saveMeterOpts",
   "signalCells", "channelGroups", "resolveLevel", "barLanes"];
@@ -242,7 +235,8 @@ if (typeof handleFrame !== "function") {
 // Pin the DAC and the desk at once. A different upstream pair for the
 // DAC must leave both the desk's meter keys and its write target alone.
 try {
-  const { state, monitor, updateMonitor, monitorValue, monitorKey } = app;
+  const { state, overviewMonitor } = app;
+  const { model: monitor, update: updateMonitor, value: monitorValue, key: monitorKey } = overviewMonitor;
   const original = { adiModel: state.adiModel, controls: state.controls };
   state.adiModel = { sections: [{ address: 3, name: "Line Out" }],
     params: { 3: [{ address: 3, index: 12, name: "Volume", min: -114.5, max: 6, step: 0.5, scale: 10 }] } };

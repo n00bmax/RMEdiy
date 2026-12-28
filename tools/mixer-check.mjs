@@ -12,11 +12,10 @@
  * no output is ever marked routed, and a source is lit if and only if it has
  * a live send into the chosen output.
  */
-import { readFileSync } from "node:fs";
+import { source as src } from "./lib/console-source.mjs";
 import vm from "node:vm";
 import { makeStyle, makeElement } from "./lib/sandbox.mjs";
 
-const src = readFileSync("web_static/app.js", "utf8");
 
 const channels = [];
 let id = 1;

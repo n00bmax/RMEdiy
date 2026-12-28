@@ -10,11 +10,10 @@
  * non-adjacent segments cross. A self-intersecting polygon is never a
  * correct rendering of a radial plot, whatever the levels happen to be.
  */
-import { readFileSync } from "node:fs";
+import { source as src } from "./lib/console-source.mjs";
 import vm from "node:vm";
 import { makeStyle, makeElement } from "./lib/sandbox.mjs";
 
-const src = readFileSync("web_static/app.js", "utf8");
 
 /* Records the path instead of rasterising it, flattening each bezier into
  * line segments so the test does not have to solve curve intersection. */

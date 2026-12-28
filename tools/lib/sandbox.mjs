@@ -42,15 +42,8 @@ export function tokenColour(name) {
  * against the real code rather than a transcription of it.
  */
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { html, source } from "./console-source.mjs";
 import vm from "node:vm";
-
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "..", "..", "web_static");
-const html = readFileSync(join(root, "index.html"), "utf8");
-const source = readFileSync(join(root, "app.js"), "utf8");
 
 /* The failure list is the harness's, not the stub's. Each harness
  * passes its own `fail` in, so one of them cannot swallow another's. */

@@ -43,7 +43,7 @@ var (
 	assetVersion string
 )
 
-var assetRefPattern = regexp.MustCompile(`(src|href)="/?(app\.js|styles\.css|theme\.css)"`)
+var assetRefPattern = regexp.MustCompile(`(src|href)="/?([\w.-]+\.(?:js|css))"`)
 
 func hashAssets() {
 	assetOnce.Do(func() {

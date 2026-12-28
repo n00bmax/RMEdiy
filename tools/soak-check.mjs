@@ -7,11 +7,10 @@
  * run a handful of frames and exit. This drives the real paint loop with a
  * real meter stream and watches the numbers that should be flat.
  */
-import { readFileSync } from "node:fs";
+import { source as src } from "./lib/console-source.mjs";
 import vm from "node:vm";
 import { makeStyle, makeElement } from "./lib/sandbox.mjs";
 
-const src = readFileSync("web_static/app.js", "utf8");
 
 let rafCount = 0;
 const sharedParent = { clientWidth: 900, hidden: false, dataset: {}, style: makeStyle(),

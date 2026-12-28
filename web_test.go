@@ -6,18 +6,22 @@ import (
 	"testing"
 )
 
-func TestConsoleStylesheets(t *testing.T) {
+func TestConsoleAssets(t *testing.T) {
 	page := httptest.NewRecorder()
 	WebIndex(page, httptest.NewRequest("GET", "/", nil), nil)
-	for _, name := range []string{"theme.css", "styles.css"} {
-		url := "/" + name + "?v=" + assetHashes[name]
-		if assetHashes[name] == "" || !strings.Contains(page.Body.String(), `href="`+url+`"`) {
-			t.Fatalf("missing versioned stylesheet %s", url)
+	for _, name := range []string{"theme.css", "styles.css", "monitor.js", "app.js"} {
+		attr, mime := "href", "text/css"
+		if strings.HasSuffix(name, ".js") {
+			attr, mime = "src", "application/javascript"
 		}
-		css := httptest.NewRecorder()
-		WebAsset(css, httptest.NewRequest("GET", url, nil), nil)
-		if css.Code != 200 || css.Body.Len() == 0 || !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") {
-			t.Fatalf("failed to serve stylesheet %s", url)
+		url := "/" + name + "?v=" + assetHashes[name]
+		if assetHashes[name] == "" || !strings.Contains(page.Body.String(), attr+`="`+url+`"`) {
+			t.Fatalf("missing versioned asset %s", url)
+		}
+		res := httptest.NewRecorder()
+		WebAsset(res, httptest.NewRequest("GET", url, nil), nil)
+		if res.Code != 200 || res.Body.Len() == 0 || !strings.HasPrefix(res.Header().Get("Content-Type"), mime) {
+			t.Fatalf("failed to serve asset %s", url)
 		}
 	}
 }

@@ -3,10 +3,9 @@
  * reach totalmix[0].port, and a <select> hands back a string where the
  * config holds a number - which Go refuses with "cannot unmarshal string
  * into ... of type int", surfacing as "Save failed: invalid JSON config". */
-import { readFileSync } from "node:fs";
+import { source as src } from "./lib/console-source.mjs";
 import vm from "node:vm";
 
-const src = readFileSync("web_static/app.js", "utf8");
 const start = src.indexOf("function resolveConfigPath");
 const end = src.indexOf("async function loadConfig");
 const ctx = vm.createContext({});

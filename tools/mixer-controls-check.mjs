@@ -16,7 +16,7 @@
  * And with a submix chosen, an input or playback fader is that send, as in
  * TotalMix - it used to write the main destination's whatever was chosen.
  */
-import { readFileSync } from "node:fs";
+import { source as src } from "./lib/console-source.mjs";
 import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 
 const failures = sandboxFailures;
@@ -421,7 +421,6 @@ for (let db = -60; db <= 6; db += 0.5) {
  * true on the fix. The behaviour itself was checked against a browser
  * and the live desk: /input/0/mute moved 0 to 1 from the panel. */
 {
-  const src = readFileSync(new URL("../web_static/app.js", import.meta.url), "utf8");
   const at = src.indexOf("function renderChannelEditor(");
   if (at < 0) {
     fail("renderChannelEditor is gone; the channel panel test needs updating");
@@ -482,7 +481,6 @@ for (let db = -60; db <= 6; db += 0.5) {
 
   // Pressing it here writes the group and leaves the members alone.
   app.handleFrame({ type: "controls", data: mirror(0) });
-  const src = readFileSync(new URL("../web_static/app.js", import.meta.url), "utf8");
   if (/gkind/.test(src)) fail("group slots have a click path of their own again; they are plain toggles");
 }
 
