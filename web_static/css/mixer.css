@@ -108,8 +108,9 @@
      another - so the tint runs down the strip at a few percent. */
   background:
     linear-gradient(180deg,
-      color-mix(in srgb, var(--strip-colour, transparent) 11%, transparent),
-      transparent 90px),
+      color-mix(in srgb, var(--strip-colour, transparent) 14%, transparent),
+      color-mix(in srgb, var(--strip-colour, transparent) 7%, transparent) 45%,
+      color-mix(in srgb, var(--strip-colour, transparent) 4%, transparent)),
     var(--panel-2);
   border: 1px solid var(--line);
   border-radius: 3px;
