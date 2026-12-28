@@ -45,13 +45,32 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
   }
   return out;
 }
-function checksText(checks, version) {
-  return [`RMEdiy ${version || ""}`.trim(), ...checks.map((c) => `${c.state === "bad" ? "PROBLEM" : c.state === "ok" ? "ok" : "-"}  ${c.name}: ${c.says}`)].join("\n");
+/* What happened to a connection, in words. The time before it is only known
+ * from the second event of a device on. */
+function linkEventText(e) {
+  if (e.slept) return `slept for ${rigDuration(e.seconds)}`;
+  if (!e.seconds) return e.up ? "answered for the first time" : "stopped answering";
+  return e.up ? `back after ${rigDuration(e.seconds)}` : `stopped answering after ${rigDuration(e.seconds)}`;
 }
-let shownChecks = { list: [], version: "" };
+function linkEventTime(at) {
+  const when = new Date(at);
+  const time = when.toLocaleTimeString();
+  return when.toDateString() === new Date().toDateString() ? time : `${when.toLocaleDateString()} ${time}`;
+}
+function renderLinkHistory(events) {
+  const losses = events.filter((e) => !e.up).length;
+  setText($("#link-history-count"), losses ? `${losses} lost since RMEdiy started` : "nothing lost since RMEdiy started");
+  $("#link-history-list").innerHTML = events.map((e) =>
+    `<li data-up="${e.up ? 1 : 0}"><time>${esc(linkEventTime(e.at))}</time><b>${esc(e.name)}</b><span>${esc(linkEventText(e))}</span></li>`).join("");
+}
+function checksText(checks, version, events = []) {
+  return [`RMEdiy ${version || ""}`.trim(), ...checks.map((c) => `${c.state === "bad" ? "PROBLEM" : c.state === "ok" ? "ok" : "-"}  ${c.name}: ${c.says}`),
+    ...events.slice(0, 40).map((e) => `${linkEventTime(e.at)}  ${e.name} ${linkEventText(e)}`)].join("\n");
+}
+let shownChecks = { list: [], version: "", events: [] };
 async function runChecks() {
   try {
-    const [tm, stats] = await Promise.all([request("/api/totalmix/status"), request("/api/console/stats")]);
+    const [tm, stats, links] = await Promise.all(["/api/totalmix/status", "/api/console/stats", "/api/connections"].map((path) => request(path)));
     const now = performance.now();
     const count = tm.level_messages || 0;
     const rate = checkSample && count >= checkSample.count ? ((count - checkSample.count) * 1000) / (now - checkSample.at) : undefined;
@@ -60,14 +79,16 @@ async function runChecks() {
     const adiDevice = devices.find((d) => d.kind === "adi2" && d.status !== "absent");
     shownChecks = {
       version: stats.asset_version,
+      events: links.events,
       list: connectionChecks({
         tm, stats, rate, madi: devices.filter((d) => d.kind === "madi"),
         adi: adiDevice ? { name: adiDevice.name, online: adiDevice.online } : null,
       }),
     };
   } catch (err) {
-    shownChecks = { version: "", list: [{ name: "RMEdiy server", state: "bad", says: err.message, fix: "Check that RMEdiy is running." }] };
+    shownChecks = { version: "", events: shownChecks.events, list: [{ name: "RMEdiy server", state: "bad", says: err.message, fix: "Check that RMEdiy is running." }] };
   }
+  renderLinkHistory(shownChecks.events);
   const problems = shownChecks.list.filter((c) => c.state === "bad").length;
   setText($("#check-summary"), problems ? `${problems} ${problems === 1 ? "problem" : "problems"}` : "everything answers");
   $("#check-list").innerHTML = shownChecks.list.map((c) => `<li data-state="${c.state}"><b>${esc(c.name)}</b><span>${esc(c.says)}</span>`
@@ -76,7 +97,7 @@ async function runChecks() {
 function wireChecks() {
   $("#check-copy").addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(checksText(shownChecks.list, shownChecks.version));
+      await navigator.clipboard.writeText(checksText(shownChecks.list, shownChecks.version, shownChecks.events));
       notify("Copied");
     } catch { notify("The browser did not allow copying", "error"); }
   });

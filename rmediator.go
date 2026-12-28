@@ -1002,6 +1002,7 @@ func initRmediator() {
 	router.GET("/settings/:setting", readGate(RmediySettings))
 	router.GET("/api/status", readGate(APIStatus))
 	router.GET("/api/devices", readGate(APIDevices))
+	router.GET("/api/connections", readGate(APIConnections))
 	router.GET("/api/config", readGate(APIConfig))
 	router.PUT("/api/config", APIConfig)
 	router.GET("/api/adi/status", readGate(APIADIStatus))

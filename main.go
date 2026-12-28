@@ -66,6 +66,7 @@ func main() {
 	startTotalMixServices()
 	StartADIStatusPolling()
 	StartMADIDiscovery()
+	StartConnectionLog()
 	StartREWSessions()
 	if !config.Rmediator.Disabled {
 		initRmediator()

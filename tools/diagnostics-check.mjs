@@ -9,7 +9,7 @@ const same = (got, want, what) => {
     sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["connectionChecks", "checksText"]);
+const { app } = makeSandbox(["connectionChecks", "checksText", "linkEventText"]);
 const good = {
   tm: { enabled: true, online: true, device: "Fireface UFX+", mode: "global", observed_mode: "global", mode_mismatch: false, meters: true,
     hold_feed: { port: 9002, live: true, channels: 46 } },
@@ -31,6 +31,9 @@ same(bad({ stats: { ...good.stats, stale_pages: 1 } }), ["Page version"], "an ol
 const failed = app.connectionChecks({ ...good, rate: 0 });
 same(failed.filter((c) => c.fix).map((c) => c.name), ["Levels"], "only a problem carries advice");
 same(app.checksText(failed, "abc").includes("PROBLEM  Levels: 0 messages a second"), true, "the copied text marks the problem");
+
+same([{ up: true }, { up: false, seconds: 7200 }, { up: true, seconds: 40 }, { up: true, slept: true, seconds: 3600 }].map(app.linkEventText),
+  ["answered for the first time", "stopped answering after 2h 0m", "back after 40s", "slept for 60m"], "a connection's history in words");
 
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));
