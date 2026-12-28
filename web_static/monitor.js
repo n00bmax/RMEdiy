@@ -22,7 +22,34 @@ const overviewMonitor = (() => {
     node.disabled = entries.length < 2;
   }
 
+  // Only use reported values. Clock source alone does not prove input lock.
+  function updateContext(connected = !liveSocket || liveSocket.readyState === 1) {
+    const clock = $("#monitor-clock");
+    const snapshot = $("#monitor-snapshot");
+    const adi = state.status?.adi;
+    const io = connected && adi?.device_status?.seen && state.devices?.some(d => d.kind === "adi2" && d.online)
+      ? adi.device_status.io : null;
+    const timing = [io?.rate, io?.clock].filter(Boolean).join(" · ");
+    setText(clock, timing ? "ADI-2  " + timing : "");
+    setHidden(clock, !timing);
+
+    let slot = 0, mark = "";
+    if (connected && state.status?.totalmix?.online) {
+      for (let i = 1; i <= 8; i++) {
+        const current = snapshotMark("/snapshot/load/" + i);
+        if (!current) continue;
+        if (slot) { slot = 0; break; } // Incomplete transition between snapshots.
+        slot = i;
+        mark = current;
+      }
+    }
+    if (snapshot.dataset.mark !== mark) snapshot.dataset.mark = mark;
+    setText(snapshot, slot ? "Snapshot " + slot + (mark === "changed" ? " · modified" : "") : "");
+    setHidden(snapshot, !slot);
+  }
+
   function updateMonitor() {
+    updateContext();
     const targets = [];
     const feeds = [];
     const devices = (state.devices || []).filter((d) => d.status !== "absent");
@@ -293,6 +320,6 @@ const overviewMonitor = (() => {
     return pair?.online && pair.output?.index === Number(index) ? pair[side] : undefined;
   }
 
-  return { update: updateMonitor, wire: wireMonitor, paint, setPairs, level,
+  return { update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level,
     model: monitor, value: monitorValue, key: monitorKey };
 })();

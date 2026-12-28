@@ -1399,6 +1399,18 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 }
 .monitor-bar { margin-bottom: 12px; position: relative; z-index: 5; }
 #overview-style { margin-left: auto; }
+.monitor-context {
+  display: flex; align-items: center; gap: 18px; margin-left: auto;
+  color: var(--text-dim); font-size: 12px; white-space: nowrap;
+}
+.monitor-context span::before { content: ""; display: inline-block; margin-right: 8px;
+  width: 2px; height: 11px; vertical-align: -1px; background: var(--neon); }
+#monitor-snapshot::before { background: var(--meter-peak); }
+#monitor-snapshot[data-mark="changed"]::before { background: var(--warn); }
+.monitor-context:not(:has(span:not([hidden]))) { display: none; }
+@media (max-width: 1160px) {
+  .monitor-context { display: none; }
+}
 #monitor-picker summary, .monitor-presets summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
 #monitor-choices, .monitor-presets .chip-row {
   position: absolute; margin-top: 6px; background: var(--panel-2);

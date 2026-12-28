@@ -232,6 +232,25 @@ if (typeof handleFrame !== "function") {
   }
 }
 
+try {
+  const { state, overviewMonitor } = app;
+  const original = { status: state.status, controls: state.controls };
+  const clock = byId.get("monitor-clock"), snapshot = byId.get("monitor-snapshot");
+  state.status = { adi: { device_status: { seen: true, io: { rate: "96 kHz", clock: "AES" } } },
+    totalmix: { online: true } };
+  state.controls = [{ address: "/snapshot/load/4", value: 3 }];
+  overviewMonitor.updateContext(true);
+  if (clock.hidden || !clock.textContent.includes("96 kHz") || snapshot.hidden ||
+      snapshot.textContent !== "Snapshot 4 · modified") throw Error("missing device context");
+  overviewMonitor.updateContext(false);
+  if (!clock.hidden || !snapshot.hidden) throw Error("stale device context");
+  state.status.adi.device_status.seen = false;
+  state.controls = [{ address: "/snapshot/load/4", value: 0 }];
+  overviewMonitor.updateContext(true);
+  if (!clock.hidden || !snapshot.hidden) throw Error("unreported device context");
+  Object.assign(state, original);
+} catch (error) { fail("Overview context", error); }
+
 // Pin the DAC and the desk at once. A different upstream pair for the
 // DAC must leave both the desk's meter keys and its write target alone.
 try {

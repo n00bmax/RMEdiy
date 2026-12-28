@@ -731,6 +731,7 @@ function connect() {
     // Nothing is arriving, so nothing is shown: a level left standing looks live.
     state.meters = {};
     overviewMonitor.setPairs(null);
+    overviewMonitor.updateContext(false);
     state.dirty.strips = state.dirty.bridge = state.dirty.overview = true;
     perf.reconnects += 1;
     state.retry = Math.min(state.retry + 1, 6);
@@ -875,6 +876,7 @@ function sendsChanged() {
 }
 
 function controlsChanged() {
+  overviewMonitor.updateContext();
   if (state.view === "osc") renderControls();
   /* Rebuild only when the address space itself changed, never on a
    * value.
