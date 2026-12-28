@@ -22,8 +22,10 @@ function wire() {
     if (block) openDevice(block.dataset.device);
   });
   wireEQImport();
+  wireEQCompare();
   wireRoomCorr();
   wireADIBackup();
+  wireADIDetail();
   wireViewNavigation();
 
   const rigConns = $("#rig-conns");

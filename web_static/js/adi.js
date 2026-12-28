@@ -111,6 +111,24 @@ function displayValue(meta) {
   const own = raw - (meta.offset || 0);
   return meta.scale ? own / meta.scale : own;
 }
+/* What a listener changes day to day. The rest is one press away. */
+const ADI_EVERYDAY = new Set(["Source", "Ref Level", "Auto Ref Level", "Volume", "Balance", "Mute", "Dim", "Mono", "Crossfeed",
+  "Loudness Enable", "Trim Gain Left", "Trim Gain Right", "Basic Mode", "Clock Source", "Sample Rate", "SPDIF Input",
+  "SRC Mode", "Digital Out Source", "Meter Color", "AutoDark Mode"]);
+function adiDetail() {
+  try { return localStorage.getItem("rmediy.adiDetail") === "all" ? "all" : "everyday"; } catch { return "everyday"; }
+}
+function wireADIDetail() {
+  const show = () => { for (const b of $$("#adi-detail button")) b.classList.toggle("is-active", b.dataset.detail === adiDetail()); };
+  for (const button of $$("#adi-detail button")) {
+    button.addEventListener("click", () => {
+      try { localStorage.setItem("rmediy.adiDetail", button.dataset.detail); } catch { /* private mode */ }
+      show();
+      buildADIGroups();
+    });
+  }
+  show();
+}
 function buildADISections() {
   const model = state.adiModel;
   if (!model) return;
@@ -207,20 +225,17 @@ function buildADIGroups() {
   host.dataset.layout = showAll ? "all" : "one";
 
   let shown = 0;
+  let total = 0;
+  const everyday = adiDetail() === "everyday";
   for (const section of sections) {
-    const params = model.params[String(section.address)] || [];
+    const all = model.params[String(section.address)] || [];
+    const params = everyday ? all.filter((m) => ADI_EVERYDAY.has(m.name)) : all;
     shown += params.length;
+    total += all.length;
     host.append(buildADISectionPanel(section, params, showAll));
   }
 
-  $("#adi-hint").textContent = showAll
-    ? `${sections.length} sections · ${shown} parameters`
-    : (() => {
-        const s = sections[0];
-        return s
-          ? `address ${s.address} · ${shown} parameters${s.eq_left ? ` · eq ${s.eq_left}/${s.eq_right}` : ""}`
-          : "";
-      })();
+  $("#adi-hint").textContent = everyday ? `${shown} of ${total} settings` : `${total} settings`;
 
   updateADIValues();
   paintADICurves();
@@ -285,6 +300,10 @@ function buildADISectionPanel(section, params, compact) {
     }
     panel.append(group);
   }
+  const unsent = document.createElement("p");
+  unsent.className = "hint adi-unsent";
+  unsent.textContent = "Settings the unit does not send for this output are left out.";
+  panel.append(unsent);
   if (compact) panel.dataset.compact = "1";
   return panel;
 }

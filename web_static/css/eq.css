@@ -51,7 +51,10 @@
 .eq-rows .dev-field > span:first-child { display: none; }
 .eq-rows .ctl-sel { max-width: 100%; width: 100%; }
 #eq-enable .ctl { border: 0; }
-#eq-enable { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 320px)); gap: 0 28px; margin-bottom: 10px; }
+.eq-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; margin-bottom: 8px; }
+.eq-head h2 { margin: 0; }
+#eq-enable { display: flex; flex-wrap: wrap; gap: 0 28px; }
+#eq-enable .ctl { min-width: 210px; padding: 0; }
 
 .eq-import { display: grid; gap: 10px; padding: 14px; }
 .eq-import textarea { min-height: 120px; }

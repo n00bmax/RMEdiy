@@ -135,7 +135,7 @@ function eqAddress() {
 }
 function paintEQ() {
   drawEQCurve($("#eq-curve"), eqBands(eqAddress()), {
-    height: clamp(window.innerHeight - 548, 240, 560), enabled: adiEQEnabled(eqAddress()),
+    height: clamp(window.innerHeight - 500, 240, 1000), enabled: adiEQEnabled(eqAddress()),
   });
 }
 /* Draw an EQ response onto any canvas.
@@ -346,6 +346,7 @@ function buildEQControls() {
   const section = state.adiModel.sections.find((s) => s.address === address);
   $("#eq-hint").textContent = section ? `${section.name}` : "";
   updateADIValues();
+  paintEQCompare();
   state.dirty.eq = true;
 }
 function buildEQSelectors() {

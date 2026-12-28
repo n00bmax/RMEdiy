@@ -614,6 +614,7 @@ node tools/mixer-check.mjs        # the submix highlight means something
 node tools/mixer-controls-check.mjs  # the faders and buttons do something, both ways
 node tools/eq-import-check.mjs    # imported filters land on bands that can hold them
 node tools/adi-backup-check.mjs   # a backup goes back as it was
+node tools/eq-compare-check.mjs   # A/B writes only what differs
 node tools/rig-check.mjs          # every socket mark is backed by a reading
 node tools/reliability-check.mjs  # one value reads the same wherever it is shown
 powershell -File tools/install.ps1  # install or update as a logon app

@@ -1,0 +1,34 @@
+/* Does A/B on the ADI-2's EQ write only what differs, and come back exactly?
+ *
+ *   node tools/eq-compare-check.mjs
+ */
+import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
+
+const same = (got, want, what) => {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  }
+};
+const { app } = makeSandbox(["state", "eqCurveNow", "eqCurveChanges"]);
+const p = (address, index, name, min, max, scale, band) => (
+  { address, index, name, min, max, step: 1, scale, kind: "number", ...(band ? { band } : {}) });
+const eq = (address) => [p(address, 2, "EQ Enable", 0, 1, 1), p(address, 4, "Band 1 Gain", -12, 12, 2, 1),
+  p(address, 5, "Band 1 Freq", 20, 20000, 1, 1), p(address, 28, "EQ Preset Select", 0, 22, 1)];
+app.state.adiModel = { device: "ADI-2 Pro", sections: [], params: { 4: eq(4), 7: eq(7) } };
+app.state.adiStatus = { 4: { 2: 1, 4: -6, 5: 100, 28: 3 }, 7: { 2: 0, 4: 0, 5: 100, 28: 0 } };
+const a = app.eqCurveNow(4);
+same(a, { 2: 1, 4: -3, 5: 100 }, "a curve holds the bands and switches, not the preset");
+same(app.eqCurveChanges(4, a), [], "the curve that is playing needs no write");
+const writes = (address, curve) => app.eqCurveChanges(address, curve).map((c) => [c.meta.address, c.meta.index, c.value]);
+same(writes(7, a), [[7, 2, 1], [7, 4, -3]], "another output gets only the differences, at its own address");
+app.state.adiStatus[4] = { 2: 1, 4: 8, 5: 250, 28: 3 };
+same(writes(4, a), [[4, 4, -3], [4, 5, 100]], "going back restores every changed band");
+same(writes(4, { 4: 60, 5: null, 99: 1 }), [], "values out of range, missing or unknown are not written");
+app.state.adiStatus[4] = { 4: 8 };
+same(writes(4, a), [[4, 4, -3]], "a setting the unit does not report is not written");
+
+if (sandboxFailures.length) {
+  sandboxFailures.forEach((x) => console.error("  FAIL " + x));
+  process.exit(1);
+}
+console.log("eq compare check passed: differences only, exact return, presets and bad values left alone");

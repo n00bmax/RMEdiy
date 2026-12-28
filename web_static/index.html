@@ -440,6 +440,9 @@
       <section id="adi" class="view">
         <div class="toolbar">
           <div class="segmented" id="adi-section" role="tablist"></div>
+          <div class="segmented" id="adi-detail" aria-label="How many settings to show">
+            <button data-detail="everyday">Everyday</button><button data-detail="all">All settings</button>
+          </div>
           <span class="spacer"></span>
           <span class="hint" id="adi-hint"></span>
           <button id="adi-backup" class="chip" type="button" title="Save every ADI-2 setting to a file">Back up</button>
@@ -458,6 +461,13 @@
             <button class="is-active" data-side="left">Left</button>
             <button data-side="right">Right</button>
           </div>
+          <div class="segmented" id="eq-ab" aria-label="Compare two curves" title="Switch between two versions of this EQ">
+            <button data-slot="A">A</button><button data-slot="B">B</button>
+          </div>
+          <label class="field"><span>Saved curves</span><select id="eq-curves"></select></label>
+          <button id="eq-curve-save" class="chip" type="button">Save as…</button>
+          <button id="eq-curve-delete" class="chip" type="button" hidden>Delete…</button>
+          <button id="eq-curve-undo" class="chip" type="button" hidden>Undo load</button>
           <span class="spacer"></span>
           <span class="hint" id="eq-hint"></span>
           <button class="chip" type="button" data-eqimport="adi" title="Load filters exported by REW, Equalizer APO or AutoEq">Import filters</button>
@@ -467,8 +477,7 @@
             <div class="eq-canvas-box"><canvas id="eq-curve" class="eq-curve"></canvas></div>
           </div>
           <div class="panel">
-            <h2>Band Controls</h2>
-            <div id="eq-enable"></div>
+            <div class="eq-head"><h2>Bands</h2><div id="eq-enable"></div></div>
             <div class="eq-bands" id="eq-bands"></div>
           </div>
         </div>
@@ -1149,6 +1158,7 @@
   <script src="/js/eq.js" defer></script>
   <script src="/js/adi-backup.js" defer></script>
   <script src="/js/eq-import.js" defer></script>
+  <script src="/js/eq-compare.js" defer></script>
   <script src="/js/room-correction.js" defer></script>
   <script src="/js/groups.js" defer></script>
   <script src="/js/mixer.js" defer></script>
