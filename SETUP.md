@@ -1159,8 +1159,9 @@ answers there. The free version is enough.
 
 1. Plug in the microphone, then start REW. In its Preferences, API, start the
    server.
-2. On the mixer, open an output's EQ and press **Measure with REW** under its
-   Room EQ.
+2. Open **Room correction** and choose the speaker. **Measure with REW** under an
+   output's Room EQ on the mixer opens the same page. *REW* shows what REW reports
+   about itself, and *Ready to measure* lists what would spoil a sweep.
 3. Press **Prepare**. It chooses the microphone and its calibration file in REW,
    switches the Room EQ off, and has REW play through a free playback pair that is
    sent to this speaker only. Calibration files are looked for in Downloads,
@@ -1170,14 +1171,15 @@ answers there. The free version is enough.
    as the measurement is there. To change the range or the highest boost, edit
    them and press **Calculate**. The range starts at the output's low cut if that
    is on. Correction is most useful below about 300 Hz, where the room decides
-   what you hear.
+   what you hear. The target is the one set in REW unless you choose flat or a
+   bass that rises below a frequency.
 5. Look at the filters and the predicted curve, then press **Write to Room EQ**.
 6. Measure again without moving the microphone or changing the volume. The new
    curve and its distance from the target appear beside the first.
 
-Closing the window, or the page, puts the routing and REW's output back. If the
+Leaving the page, or closing it, puts the routing and REW's output back. If the
 browser crashes, RMEdiy does it after two and a half minutes. Outputs linked in
-TotalMix play the sweep too, and the window names them.
+TotalMix play the sweep too, and the page names them.
 
 REW's own sweep level can only be changed in REW, so the level you choose is made
 by lowering the send in TotalMix. The free pair is an analogue one of a Fireface
@@ -1185,8 +1187,13 @@ whose Windows device and TotalMix name agree, such as "Analog (11+12)" and
 "PH 11/12". Without one, route REW's sound to the speaker yourself.
 
 **Undo** puts back the bands and the Room EQ switch as they were before the first
-write, also after closing the window. A narrow dip usually stays: it comes from
+write, also after leaving the page. A narrow dip usually stays: it comes from
 reflections that cancel, and boosting there mostly costs headroom.
+
+*Measurements in REW* lists every measurement. Tick up to four to lay them over the
+graph, for example the same speaker from other seats. Point at the graph to read
+the levels, and choose *Bass* for a closer look below 500 Hz. The speaker's Room EQ
+is at the foot of the page, with the same controls as in the mixer.
 
 The room simulator's curve uses the room size and positions entered in REW. It is
 moved to the measured level, so compare its shape and not its height.
@@ -1212,15 +1219,15 @@ themselves. **Add element** puts something on the current one:
 | ADI-2 status | volume, source, sample rate, meter colour |
 | Note | a heading and a line of text |
 
-**Edit layout** turns on each card's controls: narrower, wider, move earlier,
-move later, remove, and **Options**. Options is where a meter wall is told
+**Edit layout** lets you drag a card by its title, drag its corner to resize it,
+remove it, and open its **Options**. There you can give the card a name. A
+surround card can have its own layout and channels: choose hardware inputs,
+playback or outputs and the first channel, or a channel for each speaker. So one
+scope can show the inputs and another the outputs; a card left alone follows the
+Surround page. Options is also where a meter wall is told
 *which* meters — a filter box over a tick list of every channel the device
 reports, numbered in the order they will be drawn, plus the meter face and the
 column count for that card alone.
-
-There is no height control, deliberately. The meter painters size themselves
-from the channel count and the column count, so a taller card was blank space
-rather than more meter. Set the columns instead.
 
 Dashboards live in this browser under `localStorage` key `rmediy.dashboards`,
 because they are display choices — two people watching the same RMEdiy should

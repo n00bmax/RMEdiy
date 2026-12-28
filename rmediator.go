@@ -1054,6 +1054,7 @@ func initRmediator() {
 	router.GET("/api/rew", readGate(APIREW))
 	router.GET("/api/rew/measurements/:id/:kind", readGate(APIREWCurve))
 	router.GET("/api/rew/audio", readGate(APIREWAudio))
+	router.GET("/api/rew/status", readGate(APIREWStatus))
 	router.POST("/api/rew/session", APIREWSessionStart)
 	router.PUT("/api/rew/session", APIREWSessionKeep)
 	router.DELETE("/api/rew/session", APIREWSessionEnd)

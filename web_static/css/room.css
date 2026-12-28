@@ -1,0 +1,60 @@
+/* The Room correction page. */
+.room-layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 12px; align-items: start; }
+.room-side, .room-main { display: grid; gap: 12px; min-width: 0; }
+.room-layout h2, .room-layout h3, .room-layout p { margin: 0; }
+.room-layout h3 { font-size: var(--fs-body); font-weight: 600; }
+.room-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: var(--fs-small); }
+.room-head h2 { flex: 1; }
+.room-speaker { flex: 1; font-size: var(--fs-body); }
+.room-speaker select { font-size: var(--fs-body); margin-left: 6px; max-width: 260px; }
+.room-state::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--line-hot); }
+.room-state[data-state="ok"]::before { background: var(--ok); }
+.room-state[data-state="bad"]::before { background: var(--bad); }
+.rew-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 0; font-size: var(--fs-small); }
+.rew-facts dt { color: var(--text-dim); }
+.rew-facts dd { margin: 0; overflow-wrap: anywhere; }
+.rew-facts p { grid-column: 1 / -1; color: var(--text-dim); }
+.room-side .check-list { grid-template-columns: minmax(0, 1fr); margin: 0; font-size: var(--fs-small); }
+.room-side .check-list li { grid-template-columns: 8px 82px minmax(0, 1fr); }
+.room-side .check-list p { font-size: var(--fs-small); }
+.room-speakers { display: grid; gap: 2px; max-height: 380px; overflow: auto; }
+.room-speakers button {
+  display: grid; gap: 1px; padding: 6px 8px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  background: transparent; border: 1px solid transparent; border-radius: 4px;
+}
+.room-speakers button:hover { background: var(--sunken); }
+.room-speakers button[aria-pressed="true"] { background: var(--sunken); border-color: var(--neon); }
+.room-speakers b { font-size: var(--fs-base); font-weight: 500; }
+.room-speakers span { font-size: var(--fs-small); color: var(--text-dim); }
+.room-speakers button[data-on="1"] span { color: var(--neon); }
+.room-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.room-field { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 10px; font-size: var(--fs-small); }
+.room-field span { color: var(--text-dim); }
+.room-field select { width: 100%; min-width: 0; }
+.room-field input { width: 84px; }
+#room-corr-rise:not([hidden]) { display: grid; gap: 12px; }
+.room-corr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.room-corr-graph { min-width: 0; overflow: hidden; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; }
+.room-corr-graph canvas { display: block; touch-action: pan-y; }
+.room-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 1.4em; font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.room-legend i { display: inline-block; width: 12px; height: 3px; margin-right: 6px; vertical-align: middle; }
+#room-corr-ready { font-size: var(--fs-base); color: var(--neon); }
+#room-corr-ready:empty, .room-result:empty, #room-corr-filters:empty, #room-eq-now:empty { display: none; }
+.room-scroll { overflow-x: auto; }
+.room-table, .room-result table { border-collapse: collapse; font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.room-table { width: 100%; }
+.room-table th, .room-result th { text-align: left; font-weight: 500; color: var(--text-dim); }
+.room-table td, .room-table th, .room-result td, .room-result th { padding: 4px 14px 4px 0; border-bottom: 1px solid var(--line); }
+.room-table td { white-space: nowrap; }
+.room-table td:last-child { text-align: right; padding-right: 0; }
+.room-table .chip { margin-left: 4px; }
+.room-table .chip[aria-pressed="true"] { color: var(--neon); border-color: var(--neon); }
+#room-eq-now { min-width: 0; }
+/* It would lead back to this page. */
+#room-eq-now [data-roomcorr] { display: none; }
+@media (max-width: 1160px) { .room-steps { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 940px) {
+  .room-layout { grid-template-columns: minmax(0, 1fr); }
+  .room-main { order: -1; }
+  .room-speakers { max-height: 260px; }
+}

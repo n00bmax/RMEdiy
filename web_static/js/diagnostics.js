@@ -67,6 +67,9 @@ function checksText(checks, version, events = []) {
   return [`RMEdiy ${version || ""}`.trim(), ...checks.map((c) => `${c.state === "bad" ? "PROBLEM" : c.state === "ok" ? "ok" : "-"}  ${c.name}: ${c.says}`),
     ...events.slice(0, 40).map((e) => `${linkEventTime(e.at)}  ${e.name} ${linkEventText(e)}`)].join("\n");
 }
+/* One line a check, with what to do under one that fails. */
+const checkItems = (checks) => checks.map((c) => `<li data-state="${c.state}"><b>${esc(c.name)}</b><span>${esc(c.says)}</span>`
+  + `${c.fix ? `<p>${esc(c.fix)}</p>` : ""}</li>`).join("");
 let shownChecks = { list: [], version: "", events: [] };
 async function runChecks() {
   try {
@@ -91,8 +94,7 @@ async function runChecks() {
   renderLinkHistory(shownChecks.events);
   const problems = shownChecks.list.filter((c) => c.state === "bad").length;
   setText($("#check-summary"), problems ? `${problems} ${problems === 1 ? "problem" : "problems"}` : "everything answers");
-  $("#check-list").innerHTML = shownChecks.list.map((c) => `<li data-state="${c.state}"><b>${esc(c.name)}</b><span>${esc(c.says)}</span>`
-    + `${c.fix ? `<p>${esc(c.fix)}</p>` : ""}</li>`).join("");
+  $("#check-list").innerHTML = checkItems(shownChecks.list);
 }
 function wireChecks() {
   $("#check-copy").addEventListener("click", async () => {

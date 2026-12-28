@@ -92,6 +92,12 @@ type rewMeasurement struct {
 	Date      string  `json:"date"`
 	StartFreq float64 `json:"startFreq"`
 	EndFreq   float64 `json:"endFreq"`
+	// Not in every measurement, such as one that was imported.
+	Rate   float64  `json:"sampleRate,omitempty"`
+	SNR    *float64 `json:"signalToNoisedB,omitempty"`
+	Timing string   `json:"timingReference,omitempty"`
+	Notes  string   `json:"notes,omitempty"`
+	Cal    string   `json:"micCalPath,omitempty"`
 }
 
 func rewMeasurements(ctx context.Context) ([]rewMeasurement, error) {
@@ -102,6 +108,9 @@ func rewMeasurements(ctx context.Context) ([]rewMeasurement, error) {
 	list := make([]rewMeasurement, 0, len(byIndex))
 	for key, m := range byIndex {
 		m.Index, _ = strconv.Atoi(key)
+		if m.Cal != "" {
+			m.Cal = calName(m.Cal)
+		}
 		list = append(list, m)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Index < list[j].Index })
@@ -161,14 +170,6 @@ func rewResponse(ctx context.Context, path string) (*rewCurve, error) {
 	return curve, nil
 }
 
-const rewCurveQuery = "?unit=SPL&smoothing=1/12&ppo=48"
-
-var rewCurvePaths = map[string]string{
-	"measured":  "/frequency-response" + rewCurveQuery,
-	"predicted": "/eq/frequency-response" + rewCurveQuery,
-	"target":    "/target-response?unit=SPL&ppo=48",
-}
-
 type rewFilter struct {
 	Index   int     `json:"index"`
 	Type    string  `json:"type"`
@@ -221,6 +222,12 @@ type rewCorrection struct {
 	From  int `json:"from"`
 	To    int `json:"to"`
 	Boost int `json:"boost"`
+	// Target is "" for the one set in REW, "flat", or "rise" for bass that
+	// rises by Rise dB an octave below RiseBelow Hz.
+	Target    string  `json:"target"`
+	Rise      float64 `json:"rise"`
+	RiseBelow int     `json:"rise_below"`
+	Smoothing string  `json:"smoothing"`
 }
 
 func (c rewCorrection) check() error {
@@ -230,7 +237,17 @@ func (c rewCorrection) check() error {
 	if c.Boost < 0 || c.Boost > 12 {
 		return errors.New("the boost limit must be between 0 and 12 dB")
 	}
-	return nil
+	switch c.Target {
+	case "", "flat":
+	case "rise":
+		if !(c.Rise > 0 && c.Rise <= 6) || c.RiseBelow < 40 || c.RiseBelow > 1000 {
+			return errors.New("the bass rise must be up to 6 dB an octave, below 40 to 1000 Hz")
+		}
+	default:
+		return errors.New("no such target")
+	}
+	_, err := rewCurvePath("measured", c.Smoothing)
+	return err
 }
 
 // rewMu keeps two calculations from changing REW's shared settings under each
@@ -257,6 +274,10 @@ func rewMatch(ctx context.Context, id string, c rewCorrection) (map[string]inter
 		filters[i] = rewFilter{Index: filters[i].Index, Type: "None", Enabled: true, Auto: true}
 	}
 	if err := rewCall(ctx, http.MethodPost, at+"/filters", map[string]interface{}{"filters": filters}, nil); err != nil {
+		return nil, err
+	}
+
+	if err := c.setRoomCurve(ctx, at); err != nil {
 		return nil, err
 	}
 
@@ -292,7 +313,11 @@ func rewMatch(ctx context.Context, id string, c rewCorrection) (map[string]inter
 		}
 	}
 	out := map[string]interface{}{"filters": used}
-	for kind, path := range rewCurvePaths {
+	for _, kind := range []string{"measured", "predicted", "target"} {
+		path, err := rewCurvePath(kind, c.Smoothing)
+		if err != nil {
+			return nil, err
+		}
 		curve, err := rewResponse(ctx, at+path)
 		if err != nil {
 			return nil, err
@@ -327,23 +352,29 @@ func APIREW(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		return
 	}
 	input, cal := rewInput(ctx)
+	if cal != "" {
+		cal = calName(cal)
+	}
 	var sim struct {
 		Sources []string `json:"sources"`
 	}
 	_ = rewCall(ctx, http.MethodGet, "/roomsim/sources", nil, &sim)
 	rewSessionMu.Lock()
-	prepared := rewSessionNow != nil
+	prepared, speaker := rewSessionNow != nil, ""
+	if prepared {
+		speaker = rewSessionNow.Enable
+	}
 	rewSessionMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"available": true, "prepared": prepared, "version": version.Message, "measurements": measurements,
+		"available": true, "prepared": prepared, "prepared_for": speaker, "version": version.Message, "measurements": measurements,
 		"input": input, "calibration": cal, "room_sources": sim.Sources,
 	})
 }
 
 // APIREWCurve returns one measurement's response, target or prediction.
 func APIREWCurve(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-	path, ok := rewCurvePaths[p.ByName("kind")]
-	if !ok || !rewID.MatchString(p.ByName("id")) {
+	path, err := rewCurvePath(p.ByName("kind"), r.URL.Query().Get("smoothing"))
+	if err != nil || !rewID.MatchString(p.ByName("id")) {
 		writeAPIError(w, http.StatusNotFound, "no such curve")
 		return
 	}

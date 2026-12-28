@@ -1,4 +1,4 @@
-/* The EQ page, EQ import and room correction. */
+/* The EQ page and EQ import. */
 
 
 .eq-wrap { display: grid; gap: 12px; }
@@ -67,18 +67,3 @@
 .eq-import-preview td, .eq-import-preview th { padding: 3px 6px; border-bottom: 1px solid var(--line); }
 .eq-import-preview .is-flat td { color: var(--text-dim); }
 .eq-import-preview ul { margin: 8px 0 0; padding-left: 18px; font-size: var(--fs-small); color: var(--warn); }
-.room-corr { gap: 12px; }
-.room-corr section { display: grid; gap: 6px; }
-.room-corr h3, .room-corr p { margin: 0; }
-.room-corr h3 { font-size: var(--fs-base); font-weight: 600; }
-.room-corr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--fs-small); }
-.room-corr-row select { flex: 0 1 300px; min-width: 0; }
-.room-corr-row label { display: inline-flex; align-items: center; gap: 6px; }
-.room-corr-row input[type="number"] { width: 76px; }
-.room-corr-graph { min-width: 0; overflow: hidden; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; }
-.room-corr-graph canvas { display: block; }
-#room-corr-status[data-warn="1"] { color: var(--warn); }
-#room-corr-mic, #room-corr-cal { width: 190px; flex: none; }
-#room-corr-ready:empty, #room-corr-result:empty { display: none; }
-#room-corr-ready { font-size: var(--fs-base); color: var(--neon); }
-#room-corr-result { font-size: var(--fs-base); font-variant-numeric: tabular-nums; }

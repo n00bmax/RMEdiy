@@ -14,7 +14,7 @@ const same = (got, want, what) => {
 const { app } = makeSandbox(["state", "parseEQFilters", "fitEQFilters", "eqImportWrites", "eqNumber",
   "roomEQTarget", "adiEQTarget", "handleFrame",
   "roomCorrPlan", "curveMiss", "roomEQNow",
-  "roomPlayback", "isMeasureMic"]);
+  "roomPlayback", "isMeasureMic", "roomSpeakers", "chooseRoomSpeaker", "switchView", "roomCorrNow"]);
 
 // --- reading -----------------------------------------------------------------
 const rew = app.parseEQFilters(`Filter Settings file
@@ -116,6 +116,19 @@ const loud = app.fitEQFilters([f("peaking", 500, 15, 12)], adi.bands);
 same([loud.limited.length, loud.values.find((v) => v.filter).gain], [2, 12], "out of range values are limited and listed");
 const cut = app.fitEQFilters([f("highshelf", 8000, 3), f("highshelf", 12000, 2)], adi.bands);
 same([cut.left.length, cut.values[4].type], [1, 1], "a second high shelf has nowhere to go and says so");
+
+// --- the Room correction page -------------------------------------------------
+app.state.channels = [{ key: "out/6", type: "output", index: 6, name: "Main" }, { key: "out/7", type: "output", index: 7, name: "Output 8" }];
+app.handleFrame({ type: "controls", data: [...controls, { address: "/output/6/stereo", value: 1 }, { address: "/output/7/roomeq/enable", value: 0 }] });
+same(app.roomSpeakers().map((s) => [s.name, s.prefix, s.enable]), [
+  ["Main L", "/output/6", "/output/6/roomeq/enable"], ["Main R", "/output/7", "/output/6/roomeq/enable"]], "a pair is two speakers with one switch");
+app.switchView("room");
+app.chooseRoomSpeaker("/output/7");
+same(app.roomCorrNow().prefix, "/output/7", "the speaker chosen");
+app.roomCorrNow().prepared = true;
+app.switchView("mixer");
+await new Promise((r) => setImmediate(r));
+same(app.roomCorrNow().prepared, false, "leaving the page puts the routing back");
 
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));

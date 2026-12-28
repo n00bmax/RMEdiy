@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -118,6 +119,63 @@ func TestREWOnlyTakesItsOwnIDs(t *testing.T) {
 	for _, c := range []rewCorrection{{From: 10, To: 300}, {From: 300, To: 30}, {From: 30, To: 300, Boost: 20}} {
 		if c.check() == nil {
 			t.Errorf("%+v was accepted", c)
+		}
+	}
+}
+
+func TestREWTargetCurveIsConfirmed(t *testing.T) {
+	calls, _ := standInREW(t, "Completed")
+	c := rewCorrection{From: 30, To: 300, Boost: 3, Target: "rise", Rise: 1.5, RiseBelow: 200}
+	if err := c.check(); err != nil {
+		t.Fatal(err)
+	}
+	// The stand-in answers yes and changes nothing, which must not pass.
+	if _, err := rewMatch(context.Background(), "abc", c); err == nil || !strings.Contains(err.Error(), "target curve") {
+		t.Fatalf("a target REW did not take was accepted: %v", err)
+	}
+	if len(*calls) == 0 {
+		t.Fatal("REW was not asked")
+	}
+	for _, bad := range []rewCorrection{
+		{From: 30, To: 300, Target: "rise", Rise: 9, RiseBelow: 200},
+		{From: 30, To: 300, Target: "house"},
+		{From: 30, To: 300, Smoothing: "1/5"},
+	} {
+		if bad.check() == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+func TestREWStatusLeavesOutWhatIsRefused(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/audio/driver":
+			_, _ = w.Write([]byte(`{"driver":"ASIO"}`))
+		case "/measure/sweep/repetitions":
+			_, _ = w.Write([]byte(`2`))
+		default:
+			http.Error(w, "no", http.StatusBadRequest)
+		}
+	}))
+	old := rewBase
+	rewBase = server.URL
+	t.Cleanup(func() { rewBase = old; server.Close() })
+	rec := httptest.NewRecorder()
+	APIREWStatus(rec, httptest.NewRequest(http.MethodGet, "/api/rew/status", nil), nil)
+	var got map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["driver"] != "ASIO" || got["repetitions"] != 2.0 {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestCalibrationPathIsNotPublished(t *testing.T) {
+	for _, path := range []string{`C:\Users\someone\Downloads\7001234_90deg.txt`, "/home/someone/7001234_90deg.txt"} {
+		if got := calName(path); got != "7001234_90deg.txt" {
+			t.Errorf("%s became %s", path, got)
 		}
 	}
 }

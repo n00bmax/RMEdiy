@@ -19,6 +19,7 @@ function switchView(view) {
   }
   // A new page starts at its top, not wherever the last one was scrolled to.
   if (state.view !== view) window.scrollTo?.(0, 0);
+  if (state.view === "room" && view !== "room") leaveRoom();
   state.view = view;
   // Guarded, because assigning the hash fires hashchange, which calls back
   // into here.
@@ -43,6 +44,7 @@ function switchView(view) {
   if (view === "dash") { invalidateWidths(); buildDash(); }
   if (view === "osc") renderControls();
   if (view === "hardware") loadRig();
+  if (view === "room") enterRoom();
   /* The strips are sized from where they sit in the window, which
      cannot be measured while the view is hidden - a hidden section's
      getBoundingClientRect is all zeros, so a fit done before the switch

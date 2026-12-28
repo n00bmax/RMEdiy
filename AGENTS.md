@@ -1967,7 +1967,7 @@ unused bands are made flat, and Undo writes back what was replaced. REW
 uses the system locale, so a comma is a decimal point unless it groups
 thousands, which only a frequency can reach.
 
-**Room correction uses REW's API** (`rew.go`, `openRoomCorr`), checked against 5.40
+**Room correction uses REW's API** (`rew.go`, `rew_status.go`; `room-correction.js`, `room-graph.js`, `rew-status.js`), checked against 5.40
 beta 157. Starting a sweep over the API needs REW Pro, so the user presses Measure
 in REW and the console picks up the new measurement. What is worth knowing:
 
@@ -3092,7 +3092,15 @@ and strip order are display choices in this browser (`channel-marks.js`).
 **The strip's foot is TotalMix's**: the level with a faint "-" beside it, which narrows the
 strip, and the routing on a row of its own. `--strip-dest-h` is that row; it is 0 on outputs.
 
-**The header shows seven tabs.** One with `data-under` appears only while its group is
+**Room correction is a page, and leaving it is what closing the window was**:
+`leaveRoom` puts the routing back. A calibration path holds the user's name, so only
+the file's name leaves the server. The target curve and the status call follow REW's
+API description and have not been tried against a running REW.
+
+**A surround card with a `src` follows nothing on the Surround page** but the layout,
+and that only until it has one. Without `src`, `spk` or `lay` it is the page.
+
+**The header shows eight tabs.** One with `data-under` appears only while its group is
 open: Surround under Meters, EQ under ADI-2, OSC under Setup. Ctrl+K (`finder.js`)
 goes to any page, channel, dashboard or device. It never changes the desk.
 

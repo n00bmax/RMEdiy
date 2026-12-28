@@ -155,7 +155,8 @@ A unit connected with an ordinary MIDI cable needs its port named in
   or AutoEq and write them to an output's Room EQ or an ADI-2 EQ. It shows what
   fits and what does not before writing, and can undo it.
 - **Corrects a speaker with REW.** Room EQ Wizard measures, works out filters
-  within the limits of TotalMix's Room EQ, and RMEdiy writes them to that output.
+  within the limits of TotalMix's Room EQ, and RMEdiy writes them to that output. The Room correction page shows
+  REW's status, what would spoil a sweep, and the response before and after.
   Measure again and it shows before, target, prediction and result on one graph.
 - **Backs up an ADI-2.** Save every setting to a file, and later see what differs
   and write only that back. Volume, mute and dim are left alone unless you ask.
@@ -417,9 +418,10 @@ Running with `auth.mode: open` stays supported, and will not be taken away.
 | GET/POST | `/api/scenes` | list scenes, or save one: `{"name":"Evening","parts":["outputs","mix"]}` |
 | GET | `/api/rew` | whether REW's API can be reached, and its measurements |
 | GET | `/api/rew/measurements/:id/:kind` | a curve from REW: `measured`, `predicted` or `target` |
-| POST | `/api/rew/measurements/:id/correct` | have REW work out filters: `{"from":30,"to":300,"boost":3}`. Writes nothing to the desk |
+| POST | `/api/rew/measurements/:id/correct` | have REW work out filters: `{"from":30,"to":300,"boost":3}`, and optionally `"target"`: `flat`, or `rise` with `rise` (dB per octave) and `rise_below` (Hz). Writes nothing to the desk |
 | GET | `/api/rew/audio` | REW's devices, and the calibration files found |
 | POST/PUT/DELETE | `/api/rew/session` | route REW to one speaker, keep that, put it back |
+| GET | `/api/rew/status` | REW's audio setup, sweep settings and last warning |
 | GET | `/api/rew/room` | the response REW's room simulator calculates |
 | POST | `/api/scenes/:id/recall` | write a scene back to the desk |
 | DELETE | `/api/scenes/:id` | delete a scene |

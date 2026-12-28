@@ -46,14 +46,14 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 .checks { margin-bottom: 12px; }
 .checks header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .checks h2 { margin: 0; }
-#check-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2px 28px; font-size: var(--fs-body); }
-#check-list li { display: grid; grid-template-columns: 8px 116px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0; }
-#check-list li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-hot); }
-#check-list li[data-state="ok"]::before { background: var(--ok); }
-#check-list li[data-state="bad"]::before { background: var(--bad); }
-#check-list li[data-state="bad"] span { color: var(--bad); }
-#check-list b { font-weight: 500; color: var(--text-dim); }
-#check-list p { grid-column: 3; margin: 2px 0 0; font-size: var(--fs-base); color: var(--text-dim); }
+.check-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2px 28px; font-size: var(--fs-body); }
+.check-list li { display: grid; grid-template-columns: 8px 116px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0; }
+.check-list li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-hot); }
+.check-list li[data-state="ok"]::before { background: var(--ok); }
+.check-list li[data-state="bad"]::before { background: var(--bad); }
+.check-list li[data-state="bad"] span { color: var(--bad); }
+.check-list b { font-weight: 500; color: var(--text-dim); }
+.check-list p { grid-column: 3; margin: 2px 0 0; font-size: var(--fs-base); color: var(--text-dim); }
 #link-history { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: var(--fs-body); }
 #link-history summary { cursor: pointer; }
 #link-history-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow: auto; }
