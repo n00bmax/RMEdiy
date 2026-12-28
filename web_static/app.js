@@ -7522,6 +7522,27 @@ function writeMonitor(card, field, value) {
 }
 
 function wireMonitor() {
+  // Both faces use the same range input, drag handling and hardware state.
+  const faces = $$("#monitor-face button");
+  function showFace(face) {
+    $("#monitor-grid").dataset.face = face;
+    for (const button of faces) {
+      const active = button.dataset.face === face;
+      button.classList.toggle("is-active", active);
+      setPressed(button, active);
+    }
+  }
+  let face = "knobs";
+  try {
+    if (localStorage.getItem("rmediy.monitorFace") === "faders") face = "faders";
+  } catch { /* private mode */ }
+  showFace(face);
+  for (const button of faces) {
+    button.addEventListener("click", () => {
+      showFace(button.dataset.face);
+      try { localStorage.setItem("rmediy.monitorFace", button.dataset.face); } catch { /* private mode */ }
+    });
+  }
   const buttons = $$("#monitor-layout button");
   const markLayout = () => {
     for (const button of buttons) {
