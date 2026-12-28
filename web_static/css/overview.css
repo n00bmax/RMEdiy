@@ -23,19 +23,20 @@
 }
 .device-rail:empty { display: none; }
 .device-card {
-  display: flex; gap: 14px; padding: 8px 16px; align-items: center;
+  display: flex; gap: 12px; padding: 6px 12px; align-items: center;
   min-height: 68px; cursor: pointer; min-width: 0;
   border-left: 1px solid var(--line);
 }
 .device-card:first-child { border-left: none; }
 .device-card:focus-visible { outline: 2px solid var(--neon); }
-.device-card .rig-frame { flex: 1 1 56%; min-width: 0; max-width: 560px; }
+/* The picture first: it takes the width, the text what is left. */
+.device-card .rig-frame { flex: 1 1 0; min-width: 0; max-width: 720px; }
 .card-facts { display: none; }
 /* With room for them, the readings go under the name. */
 @media (min-width: 1900px) {
-  .card-text { flex: 1 1 230px; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; }
+  .card-text { flex: 0 0 176px; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; }
   .card-facts { grid-column: 1 / -1; margin: 6px 0 0; display: block; font-size: 12px; }
-  .card-facts div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; padding: 1px 0; }
+  .card-facts div { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 6px; padding: 1px 0; }
   .card-facts dt { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card-facts dt::first-letter { text-transform: uppercase; }
   .card-facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

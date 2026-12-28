@@ -326,6 +326,12 @@ const CARD_FACTS = {
   adi2: /^(clock|SPDIF in|AES in)/, totalmix: /^(DSP load|channels|mode)$/,
   madi: /^(clock|MADI block|digital in|format|lock|MADI input)$/,
 };
+/* The first part of a long reading. The whole of it is the tooltip. */
+function shortFact(value) {
+  const text = String(value).replace(/ \(.*\)$/, "");
+  if (text.length <= 18) return text;
+  return text.includes(" · ") ? text.split(" · ")[0] : text.split(", ").slice(0, 2).join(", ");
+}
 function updateCardFacts(devices) {
   $$("#device-rail .device-card").forEach((card, i) => {
     const device = devices[i];
@@ -334,7 +340,7 @@ function updateCardFacts(devices) {
     const madi = state.madi?.devices?.find((m) => `madi-${m.model_id}-${m.device_id}` === device.id);
     const rows = device.online === false ? []
       : rigFacts(device, madi).filter(([name, value]) => CARD_FACTS[device.kind]?.test(name) && value).slice(0, 3);
-    const html = rows.map(([name, value]) => `<div><dt title="${esc(name)}">${esc(name)}</dt><dd title="${esc(value)}">${esc(value)}</dd></div>`).join("");
+    const html = rows.map(([name, value]) => `<div title="${esc(`${name}: ${value}`)}"><dt>${esc(name.split(",")[0])}</dt><dd>${esc(shortFact(value))}</dd></div>`).join("");
     if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
   });
 }
