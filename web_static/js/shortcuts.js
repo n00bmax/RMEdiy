@@ -1,0 +1,83 @@
+/* Keyboard shortcuts. The list in the sheet is this table.
+ *
+ * The keys that change the desk act on the strip that has the focus, so a key
+ * pressed by accident on another page, or with no strip chosen, does nothing. */
+const SHORTCUTS = [
+  { keys: ["Ctrl", "K"], text: "Search for a page, channel, dashboard or device" },
+  { key: "page", keys: ["1", "to", "9"], text: "Go to a page, in the order of the tabs" },
+  { key: "/", text: "Find a channel in the mixer" },
+  { key: "?", text: "This list" },
+  { key: ".", text: "Next strip", strip: true },
+  { key: ",", text: "Previous strip", strip: true },
+  { key: "m", text: "Mute", strip: true, once: true },
+  { key: "s", text: "Solo, or cue on an output", strip: true, once: true },
+  { key: "e", text: "EQ, or settings when it has none", strip: true, once: true },
+  { key: "f", text: "Favourite", strip: true, once: true },
+  { keys: ["Enter"], text: "Type a level, on the strip just gone to", strip: true },
+  { keys: ["\u2191", "\u2193"], text: "Move the fader by 0.5 dB, when the fader has the focus", strip: true },
+];
+/* The key a press stands for, or null. A field that takes text keeps its keys. */
+function shortcutFor(event) {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return null;
+  const at = event.target;
+  if (/^(TEXTAREA|SELECT)$/.test(at?.tagName) || at?.isContentEditable) return null;
+  if (at?.tagName === "INPUT" && !/^(range|checkbox|radio)$/.test(at.type)) return null;
+  const key = event.key.toLowerCase();
+  if (/^[1-9]$/.test(key)) return "page";
+  const found = SHORTCUTS.find((s) => s.key === key);
+  return found && !(found.once && event.repeat) ? key : null;
+}
+function focusStrip(strip) {
+  if (!strip) return;
+  strip.scrollIntoView({ block: "nearest", inline: "nearest" });
+  // Enter then types a level. A narrow strip does not show its level.
+  const readout = $(".strip-readout", strip);
+  (readout.offsetParent ? readout : $('[data-control="mute"]', strip)).focus({ preventScroll: true, focusVisible: true });
+}
+function stepStrip(by) {
+  const all = $$("#mix-rows .strip");
+  const at = all.indexOf(document.activeElement?.closest(".strip"));
+  focusStrip(all[at < 0 ? 0 : clamp(at + by, 0, all.length - 1)]);
+}
+function runShortcut(key, event) {
+  if (key === "page") {
+    const tab = $$(".tab").filter((t) => !t.dataset.under)[Number(event.key) - 1];
+    if (tab) switchView(tab.dataset.view);
+    return Boolean(tab);
+  }
+  if (key === "?") { openShortcuts(); return true; }
+  if (key === "/") { switchView("mixer"); $("#channel-search").focus(); return true; }
+  if (state.view !== "mixer") return false;
+  if (key === "." || key === ",") { stepStrip(key === "." ? 1 : -1); return true; }
+  const strip = document.activeElement?.closest("#mix-rows .strip");
+  if (!strip) return false;
+  if (key === "f") {
+    const ch = state.channelsByKey.get(strip.dataset.key);
+    setFavourite(ch, !isFavourite(ch));
+    focusStrip($(`#mix-rows .strip[data-key="${ch.key}"]`));
+    return true;
+  }
+  const button = key === "m" ? $('[data-control="mute"]', strip)
+    : key === "s" ? $('[data-control="solo"], [data-control="cue"]', strip)
+      : $('[data-edit="eq"]', strip) || $('[data-edit="settings"]', strip);
+  button?.click();
+  return Boolean(button);
+}
+function shortcutRows(strip) {
+  const keycaps = (s) => (s.keys || [s.key.toUpperCase()]).map((k) => (k === "to" ? "to" : `<kbd>${esc(k)}</kbd>`)).join(" ");
+  return SHORTCUTS.filter((s) => Boolean(s.strip) === strip)
+    .map((s) => `<dt>${keycaps(s)}</dt><dd>${esc(s.text)}</dd>`).join("");
+}
+function openShortcuts() {
+  $("#shortcut-list").innerHTML = `<h3>Anywhere</h3><dl>${shortcutRows(false)}</dl>`
+    + `<h3>On a mixer strip</h3><p class="hint">These act on the strip that has the focus: the one last clicked, searched for or stepped to.</p>`
+    + `<dl>${shortcutRows(true)}</dl>`;
+  $("#shortcuts-sheet").showModal();
+}
+function wireShortcuts() {
+  document.addEventListener("keydown", (event) => {
+    if ($("dialog[open]") || $("[popover]:popover-open")) return;
+    const key = shortcutFor(event);
+    if (key && runShortcut(key, event)) event.preventDefault();
+  });
+}

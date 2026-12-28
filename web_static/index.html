@@ -562,6 +562,13 @@
         </form>
       </dialog>
 
+      <dialog id="shortcuts-sheet" class="sheet">
+        <form method="dialog">
+          <header><h2>Keyboard shortcuts</h2><button class="chip" value="">Close</button></header>
+          <div id="shortcut-list"></div>
+        </form>
+      </dialog>
+
       <dialog id="history-sheet" class="sheet sheet--wide">
         <form method="dialog">
           <header><h2>Last changes</h2><button class="chip" value="">Close</button></header>
@@ -572,6 +579,7 @@
       <dialog id="finder" class="sheet finder" aria-label="Search">
         <input id="finder-text" type="search" placeholder="Page, channel, dashboard or device" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="Go to">
         <ul id="finder-list" role="listbox"></ul>
+        <p class="hint">Press <kbd>?</kbd> on any page for the keyboard shortcuts.</p>
       </dialog>
 
       <dialog id="dash-new-sheet" class="sheet">
@@ -1234,6 +1242,7 @@
   <script src="/js/devices.js" defer></script>
   <script src="/js/navigation.js" defer></script>
   <script src="/js/finder.js" defer></script>
+  <script src="/js/shortcuts.js" defer></script>
   <script src="/js/link.js" defer></script>
   <script src="/js/meter-session.js" defer></script>
   <script src="/js/connection.js" defer></script>

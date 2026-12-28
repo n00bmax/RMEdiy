@@ -32,6 +32,7 @@ function wire() {
   wireChecks();
   wireFinder();
   wireHistory();
+  wireShortcuts();
   const rigConns = $("#rig-conns");
   if (rigConns) {
     // Not disabled on the front any more. It was, back when connections

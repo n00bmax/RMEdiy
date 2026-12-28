@@ -16,6 +16,7 @@ function finderItems() {
   for (const d of state.devices || []) {
     if (d.status !== "absent") items.push({ kind: "Device", name: d.name, go: () => openDevice(d.id) });
   }
+  items.push({ kind: "Help", name: "Keyboard shortcuts", go: openShortcuts });
   const kinds = { input: "Input", playback: "Playback", output: "Output" };
   for (const ch of allChannels()) {
     if (kinds[ch.type]) items.push({ kind: kinds[ch.type], name: ch.name, go: () => goToStrip(ch) });
@@ -38,6 +39,7 @@ function goToStrip(ch) {
   const strip = $(`#mixer .strip[data-key="${ch.key}"]`);
   if (!strip) { notify(`${ch.name} is hidden by the mixer's filters`); return; }
   strip.scrollIntoView({ block: "nearest", inline: "center" });
+  focusStrip(strip);
   strip.dataset.found = "1";
   setTimeout(() => { delete strip.dataset.found; }, 1600);
 }

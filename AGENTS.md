@@ -3078,6 +3078,11 @@ strip, and the routing on a row of its own. `--strip-dest-h` is that row; it is 
 open: Surround under Meters, EQ under ADI-2, OSC under Setup. Ctrl+K (`finder.js`)
 goes to any page, channel, dashboard or device. It never changes the desk.
 
+**A shortcut that changes the desk needs a strip with the focus** (`shortcuts.js`).
+The sheet behind `?` is drawn from the same table the keys are read from. A strip
+gone to by search or by `.` and `,` has its focus on the level button, not on the
+fader, so an arrow key pressed next does not move a level.
+
 **One key and one lit key** are declared in `controls.css`. A button sets its size
 and, where the colour means something, `--lit`. It does not get a look of its own.
 

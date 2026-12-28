@@ -26,7 +26,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
-  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "settingName", "settingValue", "addDashFromTemplate",
+  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
@@ -501,6 +501,17 @@ if (fire("opt-reset", "click")) {
   if (found("ma") !== "Main,MA 1/2,Subwoofer Main") fail(`search: "ma" gave ${found("ma")}`);
   if (found("main out") !== "Main,Subwoofer Main") fail(`search: "main out" gave ${found("main out")}`);
   if (found("") !== "Mixer") fail(`search: nothing typed should list the pages, got ${found("")}`);
+  const press = (key, tagName, more) => app.shortcutFor({ key, target: { tagName, type: "text" }, ...more });
+  for (const [got, want, what] of [
+    [press("m", "BUTTON"), "m", "M on a strip"], [press("M", "BUTTON", { shiftKey: true }), "m", "a capital M"],
+    [press("m", "INPUT"), null, "M typed into a field"], [press("m", "SELECT"), null, "M in a list"],
+    [press("m", "INPUT", { target: { tagName: "INPUT", type: "range" } }), "m", "M on a fader"],
+    [press("m", "BUTTON", { repeat: true }), null, "M held down"], [press("m", "BUTTON", { ctrlKey: true }), null, "Ctrl+M"],
+    [press("3", "BODY"), "page", "3"], [press("x", "BODY"), null, "X"]]) {
+    if (got !== want) fail(`shortcuts: ${what} gave ${got}, not ${want}`);
+  }
+  const letters = app.SHORTCUTS.map((s) => s.key).filter(Boolean);
+  if (new Set(letters).size !== letters.length) fail("shortcuts: one key does two things");
   // Every layout on offer fits the grid as written, so the picture of it is true.
   for (const t of app.DASH_TEMPLATES) {
     const board = app.addDashFromTemplate(t);

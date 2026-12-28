@@ -946,7 +946,6 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .scene-table td:nth-child(3) { color: var(--text-dim); }
 .scene-table td:nth-child(4) { color: var(--neon); }
 .scene-table td::first-letter { text-transform: uppercase; }
-.sheet--wide { width: min(860px, calc(100vw - 24px)); }
 .history-table td:nth-child(4) { color: var(--text-dim); }
 .history-table td:nth-child(5) { color: var(--neon); }
 .history-table td:is(:first-child, :last-child) { color: var(--text-dim); }
