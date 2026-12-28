@@ -205,7 +205,7 @@ function fitMixerHeight() {
      conclude that every strip can have the maximum. */
   if (!host.querySelector(".strip")) return;
   /* As many whole strips as the row holds, so the last one is not cut. */
-  const wide = host.querySelector(".strips")?.clientWidth || 0;
+  const wide = host.querySelector(".strips:not(.strips--pinned)")?.clientWidth || 0;
   const count = Math.floor((wide + 3) / (STRIP_W + 3));
   if (count > 0) {
     document.documentElement.style.setProperty("--strip-w", `${((wide + 3) / count - 3).toFixed(3)}px`);

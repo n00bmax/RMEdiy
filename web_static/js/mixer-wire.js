@@ -167,6 +167,11 @@ function wireMixer() {
       showChannelPage(tab.dataset.chanpage);
       return;
     }
+    if (event.target.closest("button[data-chansheet]")) {
+      const ch = state.channelsByKey.get(editorChannel);
+      if (ch) openChannelSheet(ch);
+      return;
+    }
     const nudge = event.target.closest("button[data-chanmove]");
     if (nudge) {
       event.stopPropagation();

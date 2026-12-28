@@ -19,12 +19,12 @@ function setLevel(nodes, i, lit, peak) {
 }
 /* Read before the frame writes anything, so it costs no layout. */
 function laneScroll() {
-  return MIX_ROWS.map((row) => $(row.host)?.scrollLeft || 0);
+  return STRIP_HOSTS.map((row) => $(row.host)?.scrollLeft || 0);
 }
 function measureLanes() {
-  return MIX_ROWS.map((row) => {
+  return STRIP_HOSTS.map((row) => {
     const host = $(row.host);
-    const strips = [...stripNodes.values()].filter((n) => n.bus === row.bus);
+    const strips = [...stripNodes.values()].filter((n) => n.bus === row.bus && Boolean(n.pinned) === row.pinned);
     if (!host || !host.clientWidth || !strips.length) return null;
     /* The canvas is as wide as the strips were, and a row that got shorter would
        stay scrolled past the last of them, with nothing in view to measure. */

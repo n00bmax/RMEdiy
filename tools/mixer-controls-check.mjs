@@ -26,7 +26,7 @@ const { app, sandbox, document, byId, makeElement } = makeSandbox(
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
-    "setRowNarrow", "routeMenuMarkup", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
+    "setRowNarrow", "routeMenuMarkup", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setPinned", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
 /* Stable strip elements. The shared stub hands back a fresh element for
  * every selector it does not know, which is right for most of the page
@@ -573,6 +573,19 @@ for (let db = -60; db <= 6; db += 0.5) {
   app.setFavourite(ch, false);
   app.setOwnColour(ch, "");
   if (app.stripColour(ch) !== before) fail("clearing a chosen colour does not bring TotalMix's back");
+}
+
+// --- a pinned strip stays, whatever the filters hide
+{
+  const ch = app.state.channels.at(-1);
+  app.setPinned(ch, true);
+  app.state.search = "no channel has this name";
+  const shown = app.visibleChannels("all").map((c) => c.key);
+  if (shown.join() !== ch.key) fail(`a search hides the pinned strip: [${shown}], want [${ch.key}]`);
+  if (!app.stripNodes.get(ch.key)?.pinned) fail("the pinned strip is not drawn apart from its row");
+  app.state.search = "";
+  app.setPinned(ch, false);
+  if (app.stripNodes.get(ch.key)?.pinned) fail("an unpinned strip did not go back to its row");
 }
 
 // --- the bar stands at its own number on the printed ruler ----------------

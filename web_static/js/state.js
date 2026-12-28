@@ -25,7 +25,7 @@ const meterOpts = {
   stripWidths: {},
   /* The user's own order per row, as channel keys. Empty is TotalMix's. */
   stripOrder: { input: [], playback: [], output: [] },
-  favourites: [], channelColours: {}, mixerFavourites: false,
+  favourites: [], pinned: [], channelColours: {}, mixerFavourites: false,
   mixerMatrix: false, matrixUnused: false,
   alarmDb: "",
   /* The four group colours, as hex. Empty means "use the theme token",

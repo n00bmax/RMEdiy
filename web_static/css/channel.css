@@ -80,10 +80,20 @@
 .chan-panel-body input { min-width: 0; max-width: 100%; }
 .chan-panel-body .chan-panel-body .eq-row select { font-size: var(--fs-tiny); padding: 1px 2px; }
 .chan-panel-body .chan-curve { width: 100%; display: block; margin-bottom: 4px; }
+#channel-editor { width: min(1340px, 96vw); }
+#channel-editor :is(#channel-editor-title, .hint, menu) { margin-inline: 18px; padding-inline: 0; }
 #channel-editor-body {
-  overflow: auto;
-  padding: 0 18px;
-  flex: 1;
+  overflow: auto; flex: 1; padding: 0 18px 14px;
+  display: grid; grid-template-columns: 290px minmax(610px, 1fr) 300px; gap: 16px; align-items: start;
+}
+/* The Room EQ's nine bands decide how wide the middle column has to be. */
+@media (max-width: 1340px) {
+  #channel-editor-body { grid-template-columns: minmax(0, 1fr) minmax(610px, 1.7fr); grid-template-rows: auto 1fr; }
+  .chan-column[data-page="eq"] { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (max-width: 1000px) {
+  #channel-editor-body { grid-template-columns: minmax(0, 1fr); }
+  .chan-column[data-page="eq"] { grid-column: auto; grid-row: auto; overflow-x: auto; }
 }
 #channel-editor-body .dev-block { margin-bottom: 14px; }
 /* The curve sizes itself from this element, so it needs a width before the

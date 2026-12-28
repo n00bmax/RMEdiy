@@ -957,3 +957,10 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .own-group [aria-pressed="mixed"] { color: var(--bad); }
 .own-group-new { width: 100%; }
 .strip-groups { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Pinned strips, then the rest of the row. Both are as tall as each other. */
+.strips-line { display: flex; }
+.strips-line > .strips { flex: 1 1 0; min-width: 0; }
+.strips-line > .strips--pinned { flex: 0 0 auto; max-width: 50%; margin-right: 6px; padding-inline-end: 6px; border-right: 2px solid var(--hue); }
+.strips--pinned[hidden] { display: none; }
+.rail-body > .hint { margin: 0 0 6px; }

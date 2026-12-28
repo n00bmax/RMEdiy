@@ -1,11 +1,17 @@
-/* Favourites and the user's own channel colours, and the strip menu that sets
- * them. Both are display choices kept in this browser: TotalMix's own colour
+/* Favourites, pinned strips and the user's own channel colours, and the strip
+ * menu that sets them. All are display choices kept in this browser: TotalMix's own colour
  * is what a strip has until another is chosen here. */
 const isFavourite = (ch) => (meterOpts.favourites || []).includes(ch.key);
+const isPinned = (ch) => (meterOpts.pinned || []).includes(ch.key);
 const ownColour = (ch) => meterOpts.channelColours?.[ch.key] || "";
 function setFavourite(ch, on) {
   const others = (meterOpts.favourites || []).filter((key) => key !== ch.key);
   meterOpts.favourites = on ? [...others, ch.key] : others;
+  marksChanged();
+}
+function setPinned(ch, on) {
+  const others = (meterOpts.pinned || []).filter((key) => key !== ch.key);
+  meterOpts.pinned = on ? [...others, ch.key] : others;
   marksChanged();
 }
 function setOwnColour(ch, colour) {
@@ -25,6 +31,8 @@ function stripMenuMarkup(ch) {
   const swatch = (c) => `<button data-colour="${c}" style="--sw:${c}" aria-label="Colour ${c}" aria-pressed="${c === mine}"></button>`;
   return `<b>${esc(ch.name)}</b>
     <button class="chip" data-act="favourite" aria-pressed="${isFavourite(ch)}">${isFavourite(ch) ? "★ Favourite" : "☆ Add to favourites"}</button>
+    <button class="chip" data-act="pin" aria-pressed="${isPinned(ch)}" title="Stays at the start of its row while the others scroll">${isPinned(ch) ? "Unpin" : "Pin to the start of the row"}</button>
+    <button class="chip" data-act="all-settings">All settings</button>
     <div class="strip-swatches" role="group" aria-label="Channel colour">${STRIP_COLOURS.filter(Boolean).map(swatch).join("")}
       <input type="color" value="${mine || "#4a94ff"}" aria-label="Another colour" title="Another colour"></div>
     <button class="chip" data-act="desk-colour"${mine ? "" : " disabled"}>Use TotalMix's colour</button>
@@ -60,6 +68,8 @@ function wireStripMenu(rows) {
     if (button.dataset.inGroup !== undefined) { toggleGroupMember(ch, button.dataset.inGroup).then(draw); return; }
     if (button.dataset.colour) setOwnColour(ch, button.dataset.colour);
     else if (button.dataset.act === "favourite") setFavourite(ch, !isFavourite(ch));
+    else if (button.dataset.act === "pin") setPinned(ch, !isPinned(ch));
+    else if (button.dataset.act === "all-settings") { menu.hidePopover(); openChannelSheet(ch); return; }
     else if (button.dataset.act === "desk-colour") setOwnColour(ch, "");
     else {
       menu.hidePopover();

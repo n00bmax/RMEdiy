@@ -108,6 +108,7 @@ function visibleChannels(bus) {
   const feeds = feedsOnly() ? sendLookup(state.submix) : null;
   return state.channels.filter((ch) => {
     if (bus !== "all" && ch.type !== bus) return false;
+    if (isPinned(ch)) return true;
     if (feeds && ch.type !== "output" && ch.key !== editorChannel && !sendIsOpen(feeds.get(ch.key))) return false;
     if (needle && !`${ch.name} ${ch.key}`.toLowerCase().includes(needle)) return false;
     if (state.hideSilent && !isAudible(ch)) return false;
@@ -166,6 +167,9 @@ const MIX_ROWS = [
   { bus: "playback", host: "#strips-playback", count: "#mix-count-playback" },
   { bus: "output", host: "#strips-output", count: "#mix-count-output" },
 ];
+/* Pinned strips have a container of their own beside the row, so they and their
+ * meters stay where they are while the row scrolls. */
+const STRIP_HOSTS = MIX_ROWS.flatMap(({ bus, host }) => [{ bus, host: `#pinned-${bus}`, pinned: true }, { bus, host, pinned: false }]);
 function outputNameAt(index) {
   const ch = state.channels.find((c) => c.type === "output" && c.index === index);
   return ch?.name || ctlValue(`/output/${index}/name`) || "";
@@ -186,7 +190,7 @@ function buildStrips() {
   const channels = [];
   for (const row of MIX_ROWS) {
     const host = $(row.host);
-    const section = host?.parentElement;
+    const section = $(`.mix-row[data-bus="${row.bus}"]`);
     if (!host) continue;
     const shown = state.bus === "all" || state.bus === row.bus;
     if (section) {
@@ -198,7 +202,12 @@ function buildStrips() {
     }
     const folded = meterOpts.foldedRows.includes(row.bus);
     const rows = shown && !folded ? orderStrips(row.bus, stripLeaders(visibleChannels(row.bus))) : [];
-    host.innerHTML = rows.map((ch) =>
+    const fixed = rows.filter(isPinned);
+    const edited = fixed.find((ch) => ch.key === editorChannel);
+    const pins = $(`#pinned-${row.bus}`);
+    pins.hidden = !fixed.length;
+    pins.innerHTML = fixed.map(stripMarkup).join("");
+    host.innerHTML = (edited ? chanPanelMarkup(edited) : "") + rows.filter((ch) => !isPinned(ch)).map((ch) =>
       stripMarkup(ch) + (ch.key === editorChannel ? chanPanelMarkup(ch) : "")).join("");
     const reset = $(`[data-order-reset="${row.bus}"]`);
     if (reset) reset.hidden = !meterOpts.stripOrder?.[row.bus]?.length;
@@ -229,6 +238,7 @@ function buildStrips() {
       lanes: stripIsStereo(ch) ? 2 : 1,
       loops: meter?.dataset.loopin ? (stripIsStereo(ch) ? 2 : 1) : 0,
       narrow: stripIsNarrow(ch),
+      pinned: isPinned(ch),
       bus: ch.type,
       levels: [],
       mute: $('button[data-control="mute"]', root),

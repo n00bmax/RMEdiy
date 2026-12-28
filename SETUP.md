@@ -1125,7 +1125,9 @@ are in AGENTS.md if you want the numbers.
   compressor and expander, auto level, and on an output a nine-band room EQ.
   A control TotalMix has not published for that channel is not drawn, so a
   playback strip shows the handful it really has rather than a page of
-  disabled boxes.
+  disabled boxes. The ⤢ button there, or "All settings" in the strip's ⋯ menu,
+  shows everything on one sheet. "Pin to the start of the row" in the same menu
+  keeps a strip in view while the rest of the row scrolls.
 - **Meters** — a meter bridge over every channel, with a selectable floor and
   peak hold. Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
 - **Surround** — a polar scope and a per-speaker meter grid. Stereo and mono are

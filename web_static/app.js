@@ -138,7 +138,7 @@ function wire() {
   wireSession();
   wireOSCReceived();
 
-  wireChannelEditor();
+  wireChannelSheet();
 
   for (const button of $$("#meter-filter button")) {
     button.addEventListener("click", () => {

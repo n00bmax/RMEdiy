@@ -184,6 +184,7 @@ function updateRackAndRail() {
     if (host && !host.hidden) updateControlNodes(host);
   }
   paintChannelCurves(panel);
+  updateChannelSheet();
 }
 function updateControlNodes(host) {
   host.querySelectorAll("[data-ctl][data-ctl-kind='toggle']").forEach((el) => {
@@ -320,7 +321,7 @@ function railScenes() {
       + `<button class="rail-slot scene-del" data-scene-act="delete" data-scene="${esc(s.id)}"${lock}`
       + ` aria-label="${esc(`Delete ${s.name}`)}" title="Delete">\u00d7</button></div>`;
   }).join("");
-  return railBlock("Scenes", rows
+  return railBlock("RMEdiy scenes", '<p class="hint">Kept by RMEdiy, with Room EQ. You see what changes first.</p>' + rows
     + `<div class="rail-grid"><button class="rail-slot" data-scene-act="save"${lock}`
     + ` title="Every output's level, mute, EQ, Room EQ, dynamics and delay">Save outputs</button>`
     + `<button class="rail-slot" data-scene-act="save-mix"${lock}`
@@ -354,7 +355,7 @@ function railSnapshots() {
   const store = tmStatus().full_refresh
     ? railAction("/snapshot/save", "Store", "Store the desk in the active snapshot",
       "Overwrite the active TotalMix snapshot with the desk as it is now?") : "";
-  return railBlock("Snapshots", `<div class="rail-grid">${slots}</div>`
+  return railBlock("TotalMix snapshots", `<p class="hint">Kept in TotalMix, without Room EQ. Loads at once.</p><div class="rail-grid">${slots}</div>`
     + (store ? `<div class="rail-switches">${store}</div>` : ""), "snap");
 }
 /* The four mute, solo and fader groups.

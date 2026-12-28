@@ -327,6 +327,7 @@ function chanPanelMarkup(ch) {
   return `<aside class="chan-panel" data-page="${editorPage}" data-key="${esc(ch.key)}">
     <header>
       <span class="chan-panel-title">${esc(ch.name)} &middot; ${esc(title)}</span>
+      <button class="chan-panel-close" data-chansheet="1" title="All settings on one sheet" aria-label="All settings on one sheet">&#10530;</button>
       <button class="chan-panel-close" data-chanmove="-1" title="Move left" aria-label="Move this strip left">&#9666;</button>
       <button class="chan-panel-close" data-chanmove="1" title="Move right" aria-label="Move this strip right">&#9656;</button>
       <button class="chan-panel-close" data-chanclose="1" aria-label="Close">&times;</button>
@@ -392,11 +393,31 @@ function openChannelEditor(key, page) {
   const panel = editorChannel === null ? null : $(".chan-panel");
   if (panel) panel.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
-function wireChannelEditor() {
-  const sheet = $("#channel-editor");
-  if (!sheet) return;
-  wireControlHost(sheet, renderChannelEditor);
-  // Forget the channel on close, so a reopened dialog cannot paint a curve
-  // for a channel the user is no longer looking at.
-  sheet.addEventListener("close", () => { editorChannel = null; });
+/* Everything about one channel on one sheet: the pages of the panel side by
+ * side, for work that needs more room than a strip is tall. */
+function openChannelSheet(ch) {
+  const pages = chanPages(ch);
+  const sheet = $("#channel-editor"), body = $("#channel-editor-body");
+  $("#channel-editor-title").textContent = ch.name;
+  body.innerHTML = ["settings", "eq", "dyn"].filter((page) => pages[page].length)
+    .map((page) => `<section class="chan-column" data-page="${page}">${pages[page].join("")}</section>`).join("")
+    || '<p class="empty">TotalMix has not reported any settings for this channel.</p>';
+  if (!sheet.open) sheet.showModal();
+  updateChannelSheet(true);
+}
+function updateChannelSheet(force = false) {
+  if (!$("#channel-editor").open) return;
+  const body = $("#channel-editor-body");
+  updateControlNodes(body);
+  paintChannelCurves(body, force);
+}
+function wireChannelSheet() {
+  const body = $("#channel-editor-body");
+  wireDragOnly(body);
+  wireControlHost(body, () => updateChannelSheet());
+  // The sheet is a form, and a switch pressed in it must not submit it.
+  body.addEventListener("click", (event) => {
+    if (event.target.closest("button")) event.preventDefault();
+    if (event.target.closest("[data-roomcorr]")) $("#channel-editor").close(); // that button opens another page
+  });
 }
