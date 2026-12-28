@@ -629,10 +629,10 @@ button.strip-send:hover { color: var(--neon); }
 /* Beside the level, as in TotalMix, clear of the routing menu under it. */
 .strip-width {
   appearance: none; border: 0; border-radius: 9px; cursor: pointer; padding: 0;
-  background: var(--sunken); color: var(--text-dim); font: inherit; font-size: 12px; line-height: 1;
+  background: none; color: var(--text-faint); font: inherit; font-size: 12px; line-height: 1;
   width: 24px; height: 17px;
 }
-.strip-width:hover { color: var(--neon); }
+.strip-width:hover { color: var(--text); background: var(--key-hot); }
 .strip[data-narrow="1"] .strip-width { width: 100%; }
 /* Moving a strip: the one in hand, and the edge it will land on. */
 @media (hover: hover) { .strip-head { cursor: grab; } }
