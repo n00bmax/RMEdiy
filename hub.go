@@ -58,6 +58,7 @@ type HubStats struct {
 	Sent    uint64          `json:"frames_sent"`
 	Dropped uint64          `json:"frames_dropped"`
 	Browser int             `json:"browser_clients"`
+	Settled int             `json:"-"` // browsers connected long enough to have reported
 	Detail  []HubClientInfo `json:"client_detail,omitempty"`
 }
 
@@ -81,6 +82,9 @@ func (h *Hub) Stats() HubStats {
 		browser := looksLikeABrowser(c.agent)
 		if browser {
 			out.Browser++
+			if now.Sub(c.since) > 10*time.Second {
+				out.Settled++
+			}
 		}
 		out.Detail = append(out.Detail, HubClientInfo{
 			Agent: c.agent, Addr: c.addr, Browser: browser,

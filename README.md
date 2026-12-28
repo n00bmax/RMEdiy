@@ -30,7 +30,7 @@ reached over MIDI embedded in the MADI stream.
 
 **The Hardware page** draws every unit front and back from its own photograph, with
 the front-panel lamps and the display driven by what the device reports rather
-than by whatever RME's press shot had lit. Show connections marks the sockets
+than by whatever RME's press shot had lit. Show sockets in use marks the sockets
 RMEdiy has a reading for; click one to see what comes out of it.
 
 ### More of the console
@@ -39,8 +39,8 @@ RMEdiy has a reading for; click one to see what comes out of it.
 <summary>Mixer, channel strips, submixes, meter faces, the surround scope and the dash</summary>
 
 **The mixer is TotalMix's three rows** — hardware in, software playback,
-hardware out — each scrolling sideways rather than wrapping, with one shared
-scale per row instead of the same ruler printed on every strip.
+hardware out — each scrolling sideways rather than wrapping. A strip can be
+narrowed, pinned, coloured or moved, and the Matrix view shows every send at once.
 
 ![The mixer](./docs/img/console-mixer.png)
 
@@ -79,7 +79,7 @@ a conventional bed, and the patch sheet reassigns any of them.
 
 ![The surround patch sheet](./docs/img/console-surround-patch.png)
 
-**Every channel's processing**, from the chip in a strip's header: three EQ
+**Every channel's processing**, from the buttons beside its fader: three EQ
 bands over a live curve, a low cut, a compressor and expander, auto level,
 and on an output the nine-band room EQ. Nothing is hard-coded - a control
 TotalMix has not published for that channel is not drawn, so a playback
@@ -158,7 +158,7 @@ A unit connected with an ordinary MIDI cable needs its port named in
   within the limits of TotalMix's Room EQ, and RMEdiy writes them to that output. The Room correction page shows
   REW's status, what would spoil a sweep, and the response before and after.
   Measure again and it shows before, target, prediction and result on one graph.
-- **Backs up an ADI-2.** Save every setting to a file, and later see what differs
+- **Backs up an ADI-2.** Save every setting on the server or to a file, and later see what differs
   and write only that back. Volume, mute and dim are left alone unless you ask.
 - **Notices a sleeping host.** When TotalMix stops answering, the console and
   Home Assistant say so instead of showing stale faders.
@@ -339,8 +339,9 @@ In TotalMix FX, Options › Settings › OSC:
 2. Set **Remote Controller Address** to the machine running RMEdiy.
 3. **Global OSC** (TotalMix FX 2.1+, recommended): set Mode to Global OSC, ports
    `7002` incoming / `9002` outgoing (Remote Controller 2; 1 has `7001`/`9001`), and untick **Submix linked to OSC Controller**.
-4. Tick **Send changes**, **Send status** and **Send Level Messages** — the last
-   one is what makes the meters move.
+4. Tick **Send changes**, **Send all data on start**, **Send status cyclic** and
+   **Send Peak Level Data** — the last one is what makes the meters move. Leave
+   **Peak Hold** and the bandwidth limit off.
 5. Enable **OSC Control** in the Options menu.
 
 For TotalMix FX 1.96–2.0, set `mode: classic`, use ports `7001`/`9001`, tick
@@ -359,18 +360,19 @@ through banks and only meters the visible one.
   colours, and a signal panel with digital, VU and Dorrough meter faces.
 - **Mixer** — TotalMix's three rows: hardware in, software playback, hardware
   out. Click an output to pick its submix and the rows above show what feeds it.
-  The chip in a strip's header opens that channel's EQ, low cut, dynamics, auto
+  The buttons beside a fader open that channel's EQ, low cut, dynamics, auto
   level and - on an output - its nine-band room EQ.
 - **Meters** — a full meter bridge with peak hold, a selectable floor and
   configurable ballistics.
 - **Surround** — a polar scope and a per-speaker grid, with layout detection.
 - **ADI-2** — what the unit is doing (clock, digital inputs, each output), then
   every generated parameter with live values.
+- **Room correction** — a speaker measured with REW, and filters for TotalMix's Room EQ.
 - **EQ** — the ADI-2's bands, with the real frequency and gain scaling, and
   filter import.
 - **OSC** — send arbitrary OSC or SysEx and watch the feed, with a diagnostics
   ring that tags what RMEdiy made of each inbound address.
-- **Dash** — a layout editor, and as many named dashboards as you want. Add
+- **Dashboards** — a layout editor, and as many named dashboards as you want. Add
   meter walls, the surround scope, the surround faces, an EQ curve, the ADI-2
   status or a note; set each card's width; and tell a meter wall *which*
   channels to show and in what order, from a tick list of everything the device

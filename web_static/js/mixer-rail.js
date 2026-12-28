@@ -11,10 +11,13 @@
  * only with those. A type this list does not know shows all of them. */
 const REVERB_SPACE = [12], REVERB_ENVELOPE = [13, 14];
 const REVERB_ROOMS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-function fxKnobActs(fx, knob) {
-  const type = Math.round(Number(ctlValue(fx.select.addr)));
-  return !knob.types || !(type >= 0 && type < fx.select.names.length) || knob.types.includes(type);
+const fxType = (fx) => Math.round(Number(ctlValue(fx.select.addr)));
+function fxKnobs(fx) {
+  const type = fxType(fx);
+  return fx.knobs.filter((k) => ctlHas(k.addr)
+    && (!k.types || !(type >= 0 && type < fx.select.names.length) || k.types.includes(type)));
 }
+let fxTypesDrawn = "";
 /* The reverb and echo rack. */
 const FX_RACK = [
   {
@@ -60,8 +63,9 @@ const FX_RACK = [
  * section inside it, which is the same answer: one column, and the
  * part you are not using folds away. */
 function fxRackMarkup() {
+  fxTypesDrawn = FX_RACK.map(fxType).join();
   const cards = FX_RACK.filter((fx) => ctlHas(fx.enable)).map((fx) => {
-    const knobs = fx.knobs.filter((k) => ctlHas(k.addr) && fxKnobActs(fx, k))
+    const knobs = fxKnobs(fx)
       .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
     const selects = [fx.select, ...(fx.selects || [])]
       .filter((sel) => sel && ctlHas(sel.addr))
@@ -183,6 +187,8 @@ function updateRackAndRail() {
   const facts = railDeskFacts();
   if (desk && desk.innerHTML !== facts) desk.innerHTML = facts;
   updateOwnGroups();
+  // Another reverb type, chosen in TotalMix, has other controls.
+  if (!draggingControl && $("#mix-rail .fx-card") && FX_RACK.map(fxType).join() !== fxTypesDrawn) renderMixRail();
   const panel = $(".chan-panel");
   for (const host of [document.getElementById("mix-rail"), panel]) {
     if (host && !host.hidden) updateControlNodes(host);

@@ -151,10 +151,11 @@ func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	// A page too old to carry the reporting code reports nothing at all, so it
 	// is counted as neither a page nor a stale page - the open browser shows
 	// up only as a websocket client. Comparing the two is the one way to see
-	// it: 2 browser sockets and 0 reporting pages means cached JavaScript.
+	// it: 2 browser sockets and 0 reporting pages means cached JavaScript. A page
+	// that has just opened has had no time to report yet and does not count.
 	cached := 0
 	if hub != nil {
-		if b := hub.Stats().Browser; b > len(pages) {
+		if b := hub.Stats().Settled; b > len(pages) {
 			cached = b - len(pages)
 		}
 	}

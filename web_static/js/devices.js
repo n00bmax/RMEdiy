@@ -178,7 +178,7 @@ function fxBlocks() {
   return FX_RACK.filter((fx) => ctlHas(fx.enable)).map((fx) => devBlock(fx.title, [
     ctlToggle(fx.enable, "Enabled"),
     ...[fx.select, ...(fx.selects || [])].map((s) => ctlSelect(s.addr, s.cap, s.names)),
-    ...fx.knobs.map((k) => ctlNumber(k.addr, k.cap, k.unit, k.step, k)),
+    ...fxKnobs(fx).map((k) => ctlNumber(k.addr, k.cap, k.unit, k.step, k)),
   ].join("")));
 }
 /* TotalMix reports each slot as 0 off, 2 active or 3 active and changed since
