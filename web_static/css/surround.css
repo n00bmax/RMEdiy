@@ -1,0 +1,46 @@
+/* The Surround page. */
+
+
+/* ---- Surround ---------------------------------------------------------
+ * Modelled on DigiCheck's surround panel: a polar scope showing where the
+ * energy sits, the channels beside it, and the pair differences below. */
+.surround-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr);
+}
+@media (max-width: 900px) { .surround-grid { grid-template-columns: 1fr; } }
+
+.scope-wrap { position: relative; width: 100%; display: flex; justify-content: center; }
+/* The canvas sets its own CSS width in hidpi(); stretching it to 100% here
+ * turned the round scope into an ellipse. */
+.scope-wrap canvas { display: block; max-width: 100%; }
+
+/* Now a canvas, drawn by paintBalance, so it needs a box rather than a grid
+   of rows. The .balance-row rules below are dead and kept out of the way. */
+.balance-list { display: block; width: 100%; min-height: 60px; }
+
+/* The analogue face of the Main Out meter, shown in place of the ladder. */
+.main-vu { display: block; margin: 0 auto; }
+
+/* The two faces of the signal list.
+ *
+ * Digital is a continuous bar reading peak. It used to be masked into 5px
+ * segments; the steps quantise the reading for no gain, and at these bar
+ * widths a 2px gap every 7px throws away a quarter of the resolution the
+ * colour gradient is carrying. Analogue hides the list and paints a wall of
+ * needle dials on a canvas instead, so it needs no rules here. */
+
+/* The VU wall that replaces the signal list in the analogue face. */
+.signal-vu { display: block; width: 100%; }
+
+/* The surround speaker patch. One row per speaker: a fixed-width label so
+   the selects line up whatever the layout, and the select taking the rest. */
+.patch-rows { display: grid; gap: 6px; margin: 10px 0; }
+.patch-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 10px; }
+.patch-label {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.patch-row select { width: 100%; min-width: 0; }
+
+.surround-side { display: grid; gap: 12px; align-content: start; }

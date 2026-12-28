@@ -1,0 +1,656 @@
+/* The Hardware page. */
+
+
+/* ------------------------------------------------------------------ rig
+
+   The chain reads top to bottom: the host, then each unit on it, then
+   anything hanging off that unit. The link between two cards is a labelled
+   rule rather than an arrow, because the connections here are all
+   bidirectional - MADI carries audio each way and MIDI inside it. */
+#rig-chain {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 0; padding: 4px 0 24px;
+  /* Capped, or the socket panel sits a long way off to the right.
+   *
+   * The chain is a max-content grid column so the rail lands against the
+   * cards. A card is min(100%, 860px), but a percentage behaves as auto
+   * while the column is being intrinsically sized, so the column takes
+   * the widest child's *text* - and the MADI link labels run to
+   * "MIDI over MADI, on the channel 56 user bit · socket not reported ·
+   * UFX+ Midi Port 3", well past 860. That extra width was empty on both
+   * sides of every card and read as a gap between the card and the
+   * panel. The cap makes the column exactly as wide as a card, and the
+   * long label wraps. */
+  max-width: 860px;
+}
+#rig-chain[data-faces="2"] { max-width: 1678px; }
+.rig-link-label { min-width: 0; text-align: center; }
+/* Each panel keeps the size it has on its own; the card simply becomes wide
+   enough for two of them. 860 each, plus the 10px column gap, plus the
+   .rig-shot padding (10 each side) and the .rig-node padding (14 each side)
+   and the 1px borders on each = 1678, measured rather than guessed: at 1778
+   the panels came out 858 against the 808 a single panel gets. */
+#rig-chain[data-faces="2"] .rig-node,
+#rig-chain[data-faces="2"] .rig-link { width: min(100%, 1678px); }
+
+.rig-branch { display: contents; }
+
+.rig-node {
+  /* One panel reads well at 860px. Two of them side by side in the same box
+     gives each about 415px, which is where the sockets stop being legible -
+     so showing both takes the width that is going spare either side instead
+     of splitting what one panel needed. */
+  width: min(100%, 860px);
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 12px 14px;
+}
+.rig-node[data-online="0"] { opacity: 0.55; }
+.rig-node--host { background: var(--panel-2); }
+.rig-node.rig-node--host header { margin: 0; }
+.rig-node header {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.rig-node h3 {
+  margin: 0; font-size: 14px;
+  color: var(--text);
+}
+
+.rig-shot {
+  display: grid; place-items: center;
+  background: var(--sunken); border: 1px solid var(--line);
+  border-radius: 4px; padding: 10px;
+}
+.rig-shot img { display: block; width: 100%; height: auto; }
+.rig-shot[data-empty="1"] {
+  padding: 18px 10px; font-size: 11px;
+  color: var(--text-faint);
+}
+
+.rig-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.rig-pill {
+  display: inline-flex; gap: 6px; align-items: baseline;
+  font-size: 11px; font-family: var(--ui);
+  padding: 3px 7px; border-radius: 3px;
+  border: 1px solid var(--line); background: var(--sunken); color: var(--text);
+}
+.rig-pill b {
+  font-weight: 400; color: var(--text-faint);
+}
+.rig-pill[data-tone="ok"] { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); color: var(--ok); }
+.rig-pill[data-tone="warn"] { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); color: var(--warn); }
+.rig-pill[data-tone="bad"] { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); color: var(--bad); }
+
+/* The 6432's own LED rows, as the unit reports them. */
+.rig-panel {
+  margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 5px;
+}
+/* The ADI-2's state, above its settings. */
+.adi-state {
+  display: grid; grid-template-columns: minmax(230px, 1fr) minmax(330px, 1.4fr) minmax(480px, 2.4fr); gap: 6px 28px;
+  padding: 12px 14px; margin-bottom: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
+}
+.adi-state h3 { margin: 0 0 4px; font-size: 12px; }
+.adi-state-note, .adi-fault { grid-column: 1 / -1; margin: 4px 0 0; }
+.adi-fault { color: var(--bad); font-weight: 600; }
+@media (max-width: 1200px) { .adi-state { grid-template-columns: minmax(0, 1fr); } }
+
+/* A converter's channel table and routing list. */
+.report-scroll { overflow-x: auto; }
+.report-table { border-collapse: collapse; min-width: min(100%, 560px); font-size: 12px; font-variant-numeric: tabular-nums; }
+.report-table th, .report-table td { padding: 4px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.report-table th { color: var(--text-dim); font-weight: 500; }
+.report-table tr:last-child td { border-bottom: 0; }
+.report-head { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-dim); }
+.report-routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 18px; font-size: 12px; }
+.report-routes > div { display: flex; justify-content: space-between; gap: 10px; }
+.report-routes span { color: var(--text-dim); }
+.report-routes b { font-weight: 500; }
+
+.rig-lamps { display: grid; grid-template-columns: 78px minmax(0, 620px) 24px; align-items: center; gap: 8px; }
+.rig-lamps-name,
+.rig-lamps-count {
+  font-size: 10px; font-family: var(--ui); color: var(--text-faint);
+}
+.rig-lamps-count { text-align: right; color: var(--text-dim); }
+.rig-lamp-strip { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; }
+.rig-lamp-strip i {
+  height: 9px; border-radius: 1px;
+  background: var(--meter-track); box-shadow: 0 0 0 1px var(--line) inset;
+}
+.rig-lamp-strip i[data-on="1"][data-tone="audio"] { background: var(--ok); box-shadow: 0 0 5px var(--ok); }
+.rig-lamp-strip i[data-on="1"][data-tone="lock"] { background: var(--neon); box-shadow: 0 0 5px var(--neon); }
+
+.rig-link {
+  width: min(100%, 860px);
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  gap: 10px; padding: 9px 0;
+}
+.rig-link-line { height: 1px; background: var(--line); }
+.rig-link[data-tone="live"] .rig-link-line { background: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.rig-link[data-tone="dead"] .rig-link-line { background: var(--bad); }
+.rig-link-label {
+  display: inline-flex; gap: 8px; align-items: baseline;
+  font-size: 11px; font-family: var(--ui); color: var(--text-faint);
+}
+.rig-link-label b {
+  font-weight: 600;
+  color: var(--text);
+}
+.rig-link[data-tone="live"] .rig-link-label b { color: var(--ok); }
+.rig-link[data-tone="dead"] .rig-link-label b { color: var(--bad); }
+
+/* ---- rear-panel port markers ------------------------------------------
+   The photo is the map, so a marker is positioned as a percentage of it and
+   the shot has to be the positioning context. Labels are hidden until hover
+   because six of them across a 1U rear panel is unreadable at any width the
+   card actually gets. */
+/* The frame is the picture's own box, with no padding of its own, because
+   a marker's left is a percentage of its containing block and .rig-shot is
+   20px wider than the image it holds. */
+.rig-frame { position: relative; display: block; width: 100%; }
+
+/* Side by side when both faces are shown, and only then - a single panel
+   still gets the whole card. The photographs are different aspect ratios,
+   so each column takes its share and the picture scales inside it. */
+.rig-shot[data-faces="2"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.rig-shot[data-faces="2"] .rig-frame { width: 100%; }
+@media (max-width: 900px) {
+  .rig-shot[data-faces="2"] { grid-template-columns: minmax(0, 1fr); }
+}
+
+.rig-frame img { display: block; width: 100%; height: auto; }
+/* A port marker should read as that socket being pointed at, not as a sticker
+   stuck over the photograph. So: a thin rounded box the size of the socket, a
+   wash rather than a glow, and the name only on a port that is carrying
+   something. The first version was a filled neon circle with a 10px bloom,
+   which hid the socket it was supposed to indicate. */
+.rig-port {
+  position: absolute;
+  width: var(--d, 2.6%);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  /* Round, because a TRS, an XLR, a BNC and a DIN are round. A port
+     that is not - a D-sub, a TOSLINK square, an IEC inlet - declares
+     its own footprint and is drawn as that rectangle instead, so the
+     mark traces the connector rather than a box near it. */
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--neon) 85%, transparent);
+  background: color-mix(in srgb, var(--neon) 10%, transparent);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--neon) 55%, transparent);
+  cursor: help;
+  z-index: 2;
+}
+.rig-port[data-tone="idle"] {
+  border-color: color-mix(in srgb, var(--text-faint) 70%, transparent);
+  border-width: 1px;
+  background: transparent;
+  box-shadow: none;
+}
+/* "The signal is on one of these two, and the card will not say which."
+   A candidate is drawn at half the weight of a confident reading, with no
+   fill and no bloom, so it is plainly a weaker claim - the difference is
+   opacity rather than a dash, which nothing else in this design uses. */
+.rig-port[data-tone="candidate"] {
+  opacity: 0.6;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The label sits under the socket on a hairline stem, the way a callout on a
+   rack diagram does. Only a connected port carries one; everything else
+   names itself on hover. */
+/* A shaped socket is filled, not outlined.
+ *
+ * Two reasons, both found by rendering the panel at 3x and looking.
+ * clip-path clips the border away: the polygon is inset from the
+ * element's edge almost everywhere, so a 1px ring survives only where
+ * the trace touches 0%, and a candidate or idle marker - which clear
+ * the background - had nothing left to draw. And a D-sub is a bright
+ * metal connector, so even where the line did survive it was a hairline
+ * of cyan on chrome, invisible at the ~800px the page draws the panel
+ * at, while the same line on a dark TRS socket reads perfectly. The
+ * round markers stay rings because they work; a shape gets a tint over
+ * the connector and a rim from drop-shadow, which follows the clipped
+ * silhouette rather than the element's box. */
+.rig-port[data-shape="rect"] {
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--neon) 34%, transparent);
+  filter:
+    drop-shadow(0 0 1px var(--neon))
+    drop-shadow(0 0 4px color-mix(in srgb, var(--neon) 60%, transparent));
+}
+.rig-port[data-shape="rect"][data-tone="candidate"] {
+  /* Not dimmed as a whole: opacity on a filled shape takes the rim with
+     it. The claim is made weaker by using less fill instead. */
+  opacity: 1;
+  background: color-mix(in srgb, var(--neon) 18%, transparent);
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--neon) 80%, transparent));
+}
+.rig-port[data-shape="rect"][data-tone="idle"] {
+  opacity: 1;
+  background: color-mix(in srgb, var(--text-faint) 20%, transparent);
+  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--text-faint) 75%, transparent));
+}
+
+.rig-port b {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--ui);
+  font-size: 10px;
+  color: var(--neon);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--neon) 35%, transparent);
+  border-radius: 2px;
+  padding: 1px 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.rig-port b::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 1px;
+  height: 6px;
+  background: color-mix(in srgb, var(--neon) 55%, transparent);
+}
+/* The hovered socket, and the open one. Never every socket at once:
+   data-named used to put a caption on each marker that was carrying
+   something, which on a rear panel is most of them. */
+.rig-port:hover b,
+.rig-port[data-open="1"] b { opacity: 1; }
+/* The one you are pointing at goes on top of the ones beside it. */
+.rig-port:hover, .rig-port[data-open="1"] { z-index: 3; }
+
+/* A lit lamp, drawn where the unit's own lamp is. The photograph already
+   shows every lamp unlit, so this only ever adds light - no ring, no outline,
+   nothing over a lamp that is off. */
+.rig-led {
+  position: absolute;
+  /* The diameter comes from the photograph - RIG_LED_STYLE sets
+     --led-size - because the two panels were not shot at the same scale
+     and one hard-coded 0.62% was undersized on the 6432. */
+  width: var(--led-size, 0.62%);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: auto;
+  cursor: help;
+  z-index: 2;
+}
+.rig-led[data-tone="green"] {
+  background: #4dff88;
+  box-shadow: 0 0 5px 1.5px rgba(77, 255, 136, 0.85);
+}
+.rig-led[data-tone="amber"] {
+  background: #ffd24d;
+  box-shadow: 0 0 5px 1.5px rgba(255, 210, 77, 0.85);
+}
+.rig-led[data-tone="red"] {
+  background: #ff5f56;
+  box-shadow: 0 0 5px 1.5px rgba(255, 95, 86, 0.85);
+}
+
+/* Facts are tiles, not table rows. As many columns as the card is wide -
+   two fixed columns put every value against the left edge and left most of a
+   wide card empty, which is most of what "wasted space" on this page meant -
+   and each one reads label-above-value so the value is the thing the eye
+   lands on. One component: the host card, the converters and the interfaces
+   all use it, so none of them can drift into a layout of its own. */
+/* A hairline of accent down the left edge, the same marker the panel
+   headings use, so a tile reads as part of this console rather than as a
+   generic table cell. */
+
+/* The host card is RMEdiy talking about itself, so its tiles take the second
+   accent rather than the first - the same way the console marks a chosen
+   submix apart from the sources feeding it. */
+
+/* A partial channel list is not an error, so it is not red - but it must not
+ * read as a complete one either. */
+#mixer-hint[data-partial="1"] {
+  color: var(--neon-2);
+  cursor: help;
+  border-bottom: 1px solid color-mix(in srgb, var(--neon-2) 35%, transparent);
+}
+
+/* The per-channel switches: 48 V, pad, instrument, phase and the rest. Only
+   the ones a channel has are rendered, so the row's width varies and it
+   wraps rather than forcing a strip wider - a strip is 104px and the point
+   of it is the meter, not the switches. */
+/* A fixed three-by-two grid, not a wrapping row.
+ *
+ * Channels do not all have the same switches - a mic input has 48V, INST
+ * and AUTO that an ADAT return does not - so a wrapping row made the mic
+ * strips three rows tall and everything else one, and the fader scales,
+ * the meters and the value readouts stopped lining up across the desk.
+ * A row of strips is read horizontally; anything that makes one strip a
+ * different height breaks that for the whole row.
+ *
+ * Three columns and a reserved two rows means every strip is the same
+ * height whether it has two switches or seven, at the cost of a little
+ * blank space on the plainest channels. The alternative was hiding the
+ * switches a channel does have, which is worse. */
+
+/* An unlit lamp on a press photograph.
+   RME's product shots have every lamp on the unit lit, so a lamp RMEdiy
+   reports as off has to be suppressed rather than simply skipped. A
+   translucent dark disc knocks back whatever is beneath it, which is black
+   inside the input matrix and blue-grey on the panel below - one flat
+   colour could not sit on both. Slightly oversized, because it has to
+   cover a printed lamp rather than sit on top of one. Subtle on purpose:
+   it should read as a lamp that is not on, not as a sticker. */
+/* An unlit lamp is drawn the way the photograph draws its own unlit lamps,
+   which is the reference that was to hand all along: not a dark film over
+   a lit one, but the LED's own colour taken almost to black, keeping a
+   trace of its hue. A green that is off is a deep bottle green, an amber
+   is dark olive, a red is maroon - which is exactly what the ADI-6432's
+   OPT, 56 CH and ERROR lamps look like in the same picture. A neutral grey
+   film read as a smudge on the photograph instead. */
+/* Blue is not a status colour anywhere else in this console, and it is
+   here only because the ADI-8 QS's analogue limiter lamp really is blue.
+   Reading it off the photograph is the whole point of these overlays. */
+.rig-led[data-tone="blue"] {
+  background: #27cffe;
+  box-shadow: 0 0 5px 1.5px rgba(39, 207, 254, 0.85);
+}
+
+/* An off lamp has to cover the photograph's own lamp, which may well be
+   lit in the picture - the 6432 was shot with its WORD ERROR lamp on. A
+   disc the same size as the lamp leaves a bright annulus of the original
+   glow around it, which reads as half-lit rather than off, so the cover is
+   drawn 1.2x oversize. At that size a hard edge would be a visible disc of
+   its own against the panel, so the rim fades: the centre is the colour
+   this photograph's genuinely-unlit lamps are, and the last fifth of the
+   radius falls away to nothing. */
+.rig-led[data-lit="0"] {
+  box-shadow: none;
+  background: none;
+}
+.rig-led[data-lit="0"]::after {
+  content: "";
+  position: absolute;
+  /* -16%, not -10%. A lamp lit in the photograph throws a glow past its
+     own edge, and a cover sized to the lamp leaves a bright crescent on
+     one side - caught on the QS's fourth AES lamp, which looked
+     half-locked. The extra reach is all in the feathered part, so it
+     fades out over the panel rather than drawing a disc of its own. */
+  inset: -16%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--led-off) 0 58%,
+    color-mix(in srgb, var(--led-off) 55%, transparent) 78%,
+    transparent 100%
+  );
+}
+.rig-led[data-lit="0"][data-tone="green"] { --led-off: #0b2b16; }
+.rig-led[data-lit="0"][data-tone="amber"] { --led-off: #3f3109; }
+.rig-led[data-lit="0"][data-tone="red"] { --led-off: #46100d; }
+.rig-led[data-lit="0"][data-tone="blue"] { --led-off: #10303f; }
+.rig-led[data-flash="1"] { animation: rig-flash 0.8s steps(2, jump-none) infinite alternate; }
+@keyframes rig-flash { from { opacity: 1; } to { opacity: 0.15; } }
+@media (prefers-reduced-motion: reduce) { .rig-led[data-flash="1"] { animation: none; opacity: 0.6; } }
+/* Hovering lifts it back towards its lit colour, so "what would this be"
+   is answerable without reading the tooltip. */
+.rig-led[data-lit="0"]:hover { filter: brightness(2.6); }
+
+/* ---- the Rig node: photograph beside its readings ----------------------
+ *
+ * A rack panel is wide and short - the ADI-8 QS photograph is 1400x132 -
+ * so a card that stacks the readings underneath wastes the space either
+ * side of the picture and then pushes the next device off the screen.
+ * Four units could not be seen at once, which is the one thing this page
+ * is for. The readings take the width the panel was not using.
+ *
+ * Below 1100px they go back underneath: a side column narrower than about
+ * 230px cannot hold a fact tile, and a panel squeezed to make room for one
+ * stops being legible. */
+.rig-pair[data-side="1"] { }
+.rig-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* The photograph keeps the width it needs and the readings are added
+     beside it, rather than the two sharing what one of them needed. A
+     first attempt used 1fr for the picture, which squeezed an 860px panel
+     to about 500 and made the sockets unreadable - the card is what grows,
+     not the thing you are trying to look at. */
+  /* Readings on the left, photograph on the right. The readings are the
+     thing you check, and the photograph is 860px of picture: with the
+     column on the right the eye crossed the whole panel to reach it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  /* Equal height. This only works once the readings are short: stretching
+     a 600px column of boxes against a 130px photograph just moved the
+     empty space from one side to the other, which is what the first two
+     attempts did. With the short readings moved into the header as chips
+     the panel is a handful of rows, so stretching it to the photograph's
+     height squares the pair off instead of stranding one of them. */
+  align-items: stretch;
+}
+/* One column of tiles in the side, not the auto-fill grid the full width
+   wants - two 196px tiles will not fit 230px and the grid would overflow
+   rather than wrap. */
+/* Two columns of one-line readings where the width allows, which halves
+   the panel's height: 14 rows become 7. One column below about 400px. */
+/* One column. Two were needed only because the panel was repeating the
+   header's chips as rows; with each reading appearing once there are four
+   to seven of them, which is a short list, and a single column keeps the
+   values aligned down one edge where they can be compared. Two columns
+   also had the left column's value butting against the right column's
+   label - "ADI-2 PRO MIDI PORTS" read as one row saying nothing. */
+
+@media (max-width: 1100px) {
+  .rig-pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The card is the photograph's width plus the side column and the gap.
+   860 + 12 + 320 for one face; the two-face card keeps the 1678 its own
+   rule sets for the pair of panels and adds the same column. */
+/* The pair is exactly as wide as the card in it.
+ *
+ * It was 1172px to leave room for a readings column beside the
+ * photograph. That column is gone - every reading is a chip in the
+ * header now - so the 860px card sat at the left of a 1172px box with
+ * 312px of nothing to its right, which put it off centre against the
+ * link lines between the cards, and let the full-width lamp panel
+ * overhang the card it belongs to. A wrapper wider than its contents is
+ * invisible until something stretches to fill it. */
+.rig-pair { width: min(100%, 860px); }
+#rig-chain[data-faces="2"] .rig-pair { width: min(100%, 1678px); }
+.rig-pair:has(.rig-shot[data-faces="2"]) { --rig-shot-w: 1678px; }
+#rig-chain[data-faces="2"] .rig-pair { --rig-shot-w: 1678px; }
+
+/* A block too wide for the side column spans the pair and sits below it. */
+.rig-panel--wide {
+  grid-column: 1 / -1;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+/* In the side panel a fact is one line, not a stacked tile.
+ *
+ * Stacked, each reading was two lines plus 14px of padding and its own
+ * border, so seven of them made a card twice the height of the photograph
+ * beside it - a column of boxes down one side of a mostly empty page. The
+ * label and the value fit on one line at this width, and the border goes
+ * with them: the panel is already a box, and a box per row inside a box is
+ * the thing that made it read as a list of cards rather than a readout. */
+
+/* The liveness chip rides in the header, which had empty space to spare. */
+.rig-node header > .rig-pill { margin-left: auto; }
+
+/* Two columns only when there is a readings panel to put in the first. */
+.rig-pair[data-side="1"] {
+  grid-template-columns: minmax(210px, 300px) minmax(0, var(--rig-shot-w, 860px));
+}
+
+/* The chips run on from the title, filling the header line rather than
+   starting a row of their own under it. The ADI-6432 has eight readings
+   and the line they were pushed onto left the whole width beside the
+   name empty. flex: 1 keeps them on that line until they genuinely need
+   to wrap, and the top margin goes with it. */
+.rig-node header > .rig-pills {
+  margin-top: 0;
+  flex: 1 1 auto;
+  align-items: center;
+}
+.rig-node header { align-items: center; row-gap: 6px; }
+.rig-node header h3 { flex: 0 0 auto; }
+.rig-node header .hint { flex: 0 0 auto; }
+
+/* The live screen sits exactly over the photograph's own display. */
+.rig-screen {
+  position: absolute;
+  display: block;
+  border-radius: 1px;
+  pointer-events: auto;
+}
+
+/* ---- a socket's panel ---------------------------------------------
+ *
+ * The markers on the photograph say where; this says what. It sits in
+ * the pair's second column, which is why the pair grows a column only
+ * when a socket is open. */
+/* The chain, and a rail beside it for whatever is open.
+ *
+ * The rail takes the page margin that was going spare either side of
+ * the chain, so a socket panel costs the device cards no width and no
+ * height. It sticks to the top of the viewport because the chain is
+ * several screens long, and a panel opened from the 6432 at the bottom
+ * would otherwise be read against the ADI-2 at the top. */
+#rig-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+/* The chain column takes the width its widest card needs and no more,
+   so the rail sits against the cards instead of across the page from
+   them - with 1fr the chain kept the whole remaining width, the cards
+   centred inside it, and the panel ended up a screen away from the
+   socket it described. The pair is centred together. */
+#rig-split:has(#rig-detail:not([hidden])) {
+  grid-template-columns: minmax(0, max-content) minmax(280px, 340px);
+  justify-content: center;
+}
+#rig-detail {
+  /* Pushed down to the card it was opened from, then sticky from there
+     so it stays on screen while that unit is being looked at. */
+  margin-top: var(--rig-rail-top, 0px);
+  position: sticky;
+  top: 12px;
+}
+/* A canvas sized from a parent that is about to grow a scrollbar will
+   overflow it, and the scrollbar then narrows the parent, so the two
+   argue. Capping the canvas and refusing sideways scroll settles it. */
+.rig-portmeter { display: block; width: 100%; max-width: 100%; }
+.rig-panel--port { overflow-x: hidden; }
+.rig-info .hint { margin: 0 0 8px; }
+.rig-panel--port > .chip { align-self: start; margin-top: 8px; }
+/* One column a device, in the order of the cards above. */
+#device-quick .dev-grid { columns: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+#device-quick .dev-block { cursor: pointer; margin: 0; }
+#device-quick .dev-block:hover { border-color: var(--line-hot); }
+.rig-portfdr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 8px;
+  margin: 6px 0 2px;
+  font-size: 11px;
+}
+.rig-portfdr span {
+  color: var(--text-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rig-portfdr b { color: var(--text); font-variant-numeric: tabular-nums; }
+#rig-detail .rig-panel--port {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+/* The pair grows for the panel; the photograph keeps its width.
+ *
+ * Without the width rule the pair stayed at the 860px it is when there
+ * is only a photograph in it, and the two columns divided that - so
+ * opening a socket shrank the panel it was opened from to about 500px
+ * and still clipped the readings off the right edge. The card is what
+ * grows, which is the same rule the two-face view follows. */
+.rig-pair[data-side="1"] {
+  grid-template-columns: minmax(0, var(--rig-shot-w, 860px)) minmax(280px, 340px);
+  width: min(100%, calc(var(--rig-shot-w, 860px) + 364px));
+  /* The panel does not set the card's height.
+   *
+   * A rear panel photograph is wide and short - the UFX+ is about 200px
+   * tall at full width - and a socket feeding six sources is 450. With
+   * the pair stretching both columns to the taller one, opening a
+   * socket doubled the height of the card and pushed everything below
+   * it down the page, so clicking a socket moved the thing you clicked.
+   * The panel scrolls inside the height the photograph already needed
+   * instead. */
+  align-items: start;
+}
+.rig-panel--port {
+  align-self: start;
+  max-height: var(--rig-shot-h, 420px);
+  overflow-y: auto;
+  /* A panel inside a page that already scrolls gets a second bar, and
+     two full-weight bars side by side read as a broken layout. The
+     panel's is thin and takes the panel's own colours, so it reads as
+     part of the card. The real fix was upstream - the panel listed both
+     halves of every stereo pair, so an eight-channel breakout came out
+     sixteen rows long and needed to scroll at all. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hot) transparent;
+}
+.rig-panel--port::-webkit-scrollbar { width: 8px; }
+.rig-panel--port::-webkit-scrollbar-track { background: transparent; }
+.rig-panel--port::-webkit-scrollbar-thumb {
+  background: var(--line-hot);
+  border-radius: 4px;
+}
+.rig-panel--port header {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+}
+.rig-panel--port header h4 { margin: 0; flex: 1 1 auto; }
+.rig-portsrc { margin-top: 8px; }
+.rig-portsrc h5 {
+  margin: 0 0 4px; font-size: 11px;
+  color: var(--text-faint);
+}
+.rig-portsrc ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.rig-portsrc li {
+  display: flex; gap: 8px; font-size: 11px;
+  padding: 2px 6px; background: var(--sunken); border-radius: 3px;
+}
+.rig-portsrc li span {
+  flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rig-portsrc li b { color: var(--neon); font-variant-numeric: tabular-nums; }
+
+/* A socket RMEdiy can say something about is clickable and says so. */
+.rig-port[data-has="1"] { cursor: pointer; }
+.rig-port[data-shape="rect"] { border-radius: 3px; aspect-ratio: auto; }
+.rig-port[data-open="1"] {
+  box-shadow: 0 0 0 2px var(--neon-2), 0 0 10px var(--neon-2);
+}
+.rig-pair > .rig-panel { margin-top: 0; }

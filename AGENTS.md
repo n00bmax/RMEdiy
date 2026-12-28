@@ -572,10 +572,25 @@ accepts any origin; it is meant for a trusted LAN.
 
 ### Console structure
 
-`web_static/index.html` is the shell, `styles.css` is a token-based design system
-(dark by default with a light theme; every colour is a variable so both stay in
-step), and `app.js` holds the websocket client, the strip renderer, the canvas
-meter bridge and the setup form. Strips are rebuilt only when the channel set or
+`web_static/index.html` is the shell. `js/` holds one file per part of the page
+and `css/` one stylesheet per part, `theme.css` first: every colour is a variable
+there, dark by default with a light theme. `app.js` only connects controls and
+starts the page. There is no build step and no framework. The scripts are plain,
+share one scope and run in the order `index.html` lists them.
+
+Rules, enforced by `tools/module-check.mjs`:
+
+- A name is declared in one file.
+- Nothing is called while loading that a later file declares.
+- A file never assigns another file's variable. It calls a function that the owner
+  provides, such as `dropControlIndex` or `resetSilent`.
+- Every file in `js/` is on the page.
+
+`node tools/module-check.mjs --graph` prints which file uses which. An element that
+two pages need gets one implementation: `knobs.js`, `controls.js`, `faces.js` and
+`canvas.js` are the shared ones.
+
+Strips are rebuilt only when the channel set or
 filter changes; values are written into cached nodes. A control the user is
 dragging, or one with a write in flight, is never overwritten by feedback.
 
@@ -587,6 +602,7 @@ dragging, or one with a write in flight, is never overwritten by feedback.
 gofmt -w .
 go vet ./...
 go test -count=1 ./...
+node tools/module-check.mjs       # no file of the console reaches into another
 node tools/console-smoke.mjs      # the console actually runs
 node tools/config-path-smoke.mjs  # the setup form writes the shapes Go accepts
 node tools/signalrgb-smoke.mjs    # the SignalRGB plugin runs, not just parses
@@ -2932,6 +2948,13 @@ draws the picker on both pages.
 page open in this machine's browser could have posted to RMEdiy.
 `sameSiteWrites` refuses a change whose `Sec-Fetch-Site` is `cross-site`. Only
 browsers send that header, so scripts and SignalRGB are unaffected.
+
+**A converter's settings are pushed, not fetched.** The `madi` frame carries them
+whenever a status reply differs. The page read them once, on opening, so a key
+pressed on the ADI-8 QS changed nothing on its picture. The unit reports levels and
+settings but not its lamps, so peak hold and GR AUTO are drawn as chapters 8.3 and
+8.4 of its manual describe them. A hold that began before the page opened is not
+shown.
 
 **A trusted address is not enough; the name has to be ours too.** A website can
 point its own domain at 127.0.0.1 and then read and write here as the same

@@ -1,0 +1,289 @@
+/* Everything that can be pressed, turned or typed into, and the dialogs. */
+
+
+input, select, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px 7px;
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+  outline: 1px solid var(--neon);
+  outline-offset: 1px;
+  box-shadow: var(--glow);
+}
+input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; padding: 0; }
+
+.field { display: inline-flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--text-faint); }
+.field > span { }
+.field--key input { width: 160px; }
+.field--check { flex-direction: row; align-items: center; gap: 6px; }
+.delay-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--text-dim); }
+.delay-row select { min-width: 96px; }
+
+.icon-button {
+  width: 28px; height: 28px; display: grid; place-items: center;
+  background: var(--sunken); border: 1px solid var(--line);
+  color: var(--text-dim); cursor: pointer; font-size: 13px; border-radius: var(--radius);
+}
+.icon-button:hover { color: var(--neon); border-color: var(--neon); }
+
+/* One line, one baseline: a label sits beside its control, not over it. */
+.toolbar {
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
+  padding: 8px 12px; margin-bottom: 12px; min-height: 46px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+}
+.toolbar .field { flex-direction: row; align-items: center; gap: 7px; }
+.toolbar :is(select, input:not([type="checkbox"]), .chip, .segmented) { min-height: 28px; }
+.spacer { flex: 1; }
+.hint { font-size: 11px; color: var(--text-faint); }
+
+.segmented { display: inline-flex; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.segmented button {
+  appearance: none; border: 0; background: transparent; color: var(--text-dim);
+  font: inherit; font-size: 12px; font-weight: 500;
+  padding: 4px 11px; cursor: pointer;
+}
+.segmented button:hover { color: var(--text); }
+.segmented button.is-active { background: color-mix(in srgb, var(--neon) 16%, transparent); color: var(--neon); }
+
+button.chip, .chip {
+  appearance: none; background: var(--sunken); border: 1px solid var(--line);
+  color: var(--text-dim); font: inherit; font-size: 12px; font-weight: 500;
+  border-radius: var(--radius);
+  padding: 4px 10px; cursor: pointer;
+}
+.chip:hover { color: var(--neon); border-color: var(--neon); }
+.chip.is-on { color: var(--neon); border-color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, transparent); }
+.chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+button.primary {
+  appearance: none; background: var(--neon); color: var(--neon-ink);
+  border: 0; border-radius: var(--radius); font: inherit; font-weight: 600;
+  padding: 7px 14px; cursor: pointer;
+}
+button.primary:hover { box-shadow: var(--glow); }
+
+/* One parameter: label, control, live readout. */
+.ctl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.ctl:last-child { border-bottom: 0; }
+.ctl-label { font-size: 11px; color: var(--text-dim); }
+.ctl-value {
+  font-size: 12px; color: var(--neon); text-align: right;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+/* A switch is small enough to share the line with its label, and a list
+   already shows its own value. */
+.ctl[data-kind="toggle"] { grid-template-columns: 1fr auto auto; }
+.ctl[data-kind="toggle"] .ctl-input { grid-column: 3; }
+.ctl[data-kind="enum"] .ctl-value { display: none; }
+.ctl[data-unknown="1"] .ctl-input { opacity: 0.55; }
+.ctl-input { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.ctl-input input[type="range"] { flex: 1; }
+.ctl-input select { flex: 1; min-width: 0; }
+
+/* Toggle switch */
+.toggle {
+  position: relative; width: 38px; height: 18px; flex: none; border-radius: 9px;
+  background: var(--sunken); border: 1px solid var(--line);
+  cursor: pointer; padding: 0;
+}
+.toggle::after {
+  content: ""; position: absolute; top: 1px; left: 1px;
+  width: 14px; height: 14px; border-radius: 50%; background: var(--text-faint);
+  transition: transform 120ms, background 120ms;
+}
+.toggle.is-on { border-color: var(--neon); background: color-mix(in srgb, var(--neon) 18%, transparent); }
+.toggle.is-on::after { transform: translateX(20px); background: var(--neon); box-shadow: var(--glow); }
+.toggle[data-danger].is-on { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 20%, transparent); }
+.toggle[data-danger].is-on::after { background: var(--bad); box-shadow: 0 0 10px var(--bad); }
+
+input[type="range"] {
+  appearance: none; -webkit-appearance: none;
+  width: 100%; height: 18px; padding: 0; background: transparent; border: 0; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px; background: var(--line-hot);
+}
+input[type="range"]::-moz-range-track { height: 2px; background: var(--line-hot); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 10px; height: 16px; margin-top: -7px;
+  background: var(--neon); box-shadow: var(--glow); border: 0;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 10px; height: 16px; background: var(--neon); border: 0; border-radius: 0;
+}
+
+/* Parameter groups */
+.groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+.group > h2 { margin-bottom: 6px; }
+
+/* ---- the knob ------------------------------------------------------
+   One knob for the whole console: pan, gain, width, FX send, every EQ
+   and dynamics value, every reverb and echo value. It is a sweep arc
+   from the scale's origin to the value, the number printed in the
+   middle, and a caption under it - which is the form that makes a wall
+   of them readable, because the number is the reading and the arc is
+   only how far along it is.
+
+   Three rules it exists to keep in one place. The arc starts at the
+   origin, which is the centre for a bipolar control (pan, gain in dB)
+   and the bottom for a unipolar one (frequency, Q, ratio), because an
+   arc that always starts at the bottom tells you nothing about the sign
+   of a value that has one. The travel is 270 degrees with the dead
+   third at the bottom, the way every hardware knob is drawn. And the
+   input inside is a real range input, so the keyboard still works and
+   wireDragOnly's click-versus-drag rule applies to it unchanged.
+
+   --knob-turn is the value as a fraction of travel, 0..1.
+   --knob-zero is the origin as the same fraction. */
+.knob {
+  --knob-turn: 0.5;
+  --knob-zero: 0;
+  --knob-d: 34px;
+  --knob-hue: var(--neon);
+  position: relative;
+  display: grid; justify-items: center; gap: 1px;
+  min-width: 0;
+}
+.knob-dial {
+  position: relative;
+  width: var(--knob-d); height: var(--knob-d);
+  border-radius: 50%;
+  display: grid; place-items: center;
+  /* 0.75turn of travel starting at 0.625turn (7:30 on a clock face), so
+     the dead third sits at the bottom where a hardware knob's does. */
+  background: conic-gradient(from 225deg,
+    transparent 0 calc(min(var(--knob-turn), var(--knob-zero)) * 0.75turn - 0.008turn),
+    color-mix(in srgb, var(--knob-hue) 85%, transparent)
+      calc(min(var(--knob-turn), var(--knob-zero)) * 0.75turn - 0.008turn)
+      calc(max(var(--knob-turn), var(--knob-zero)) * 0.75turn + 0.008turn),
+    transparent calc(max(var(--knob-turn), var(--knob-zero)) * 0.75turn + 0.008turn));
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: ns-resize;
+}
+/* The face, covering the gradient's middle. Without it the arc is a pie
+   slice reaching the centre, which reads as a crosshair. */
+.knob-dial::before {
+  content: ""; position: absolute; inset: 3px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 34%, var(--panel-2), var(--void) 78%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+/* The track the arc runs in, so an unlit knob still reads as a control. */
+.knob-dial::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 225deg,
+    color-mix(in srgb, var(--line) 80%, transparent) 0 0.75turn,
+    transparent 0.75turn);
+  -webkit-mask: radial-gradient(circle, transparent 0 calc(50% - 3px), #000 calc(50% - 3px));
+  mask: radial-gradient(circle, transparent 0 calc(50% - 3px), #000 calc(50% - 3px));
+  z-index: -1;
+}
+.knob-val {
+  position: relative; z-index: 1;
+  font-size: 9px; font-weight: 700; color: var(--text);
+  line-height: 1; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.knob-cap {
+  font-size: 9px; color: var(--text-faint); line-height: 1.1;
+  text-align: center; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The input covers the dial and is invisible. It is still an input, so
+   arrow keys work and the drag-only handler finds it by selector. */
+.knob input[type="range"] {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: var(--knob-d); height: var(--knob-d);
+  margin: 0; opacity: 0; cursor: ns-resize; appearance: none;
+}
+.knob[data-size="sm"] { --knob-d: 26px; }
+.knob[data-size="lg"] { --knob-d: 42px; }
+.knob[data-size="lg"] .knob-val { font-size: 11px; }
+
+.sheet {
+  width: min(680px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line-hot);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.sheet::backdrop { background: rgba(2, 6, 12, 0.66); backdrop-filter: blur(2px); }
+.sheet-body { display: flex; flex-direction: column; }
+.sheet-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-head h2 { margin: 0; flex: 1; font-size: 12px; }
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px 18px;
+  padding: 16px 14px;
+}
+/* A checkbox row still needs its help text underneath, so the label is a
+   grid rather than the inline row .field--check gives everything else. */
+.sheet-grid .field--check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center; align-content: start;
+  gap: 4px 8px;
+}
+.sheet-grid .field--check > span { grid-column: 2; }
+.sheet-grid .field--check > small { grid-column: 1 / -1; }
+.sheet-grid small {
+  font-size: 11px; line-height: 1.45;
+  color: var(--text-faint);
+  text-transform: none; letter-spacing: 0;
+}
+.sheet-foot {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--sunken);
+}
+.chip--go { border-color: var(--neon); color: var(--neon); }
+
+.sheet-section {
+  margin: 0; padding: 12px 14px 0;
+  font-size: 11px;
+  color: var(--text-dim);
+  border-top: 1px solid var(--line);
+}
+.sheet-note {
+  margin: 4px 14px 0; font-size: 11px; line-height: 1.5; color: var(--text-faint);
+}
+.sheet-note code { color: var(--neon); }
+
+/* ---- the channel editor ------------------------------------------------
+ *
+ * A channel's whole chain is three EQ bands, a low cut, a compressor, auto
+ * level and, on an output, nine more room EQ bands - so this is the one
+ * sheet that needs the width, and the one that has to scroll. The height is
+ * capped against the viewport rather than left to the content, because a
+ * dialog taller than the screen has no scrollbar of its own and the Done
+ * button simply cannot be reached.
+ */
+.sheet--wide { width: min(1080px, calc(100vw - 32px)); }
+.sheet--wide form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 64px);
+}
+
+.sheet--wide { width: min(860px, calc(100vw - 32px)); }
+
+.sheet .primary:disabled { opacity: 0.4; box-shadow: none; cursor: default; }

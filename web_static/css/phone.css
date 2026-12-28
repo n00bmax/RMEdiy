@@ -1,0 +1,16 @@
+/* What changes on a phone. */
+
+
+/* The second overview column. Placed here and not inline, so one column can
+   undo it. */
+
+/* Phone. The mixer gives its width to the strips and the rail follows them;
+   the tabs become one line that scrolls. */
+@media (max-width: 760px) {
+  .mix-stage { grid-template-columns: minmax(0, 1fr); }
+  .mix-rail { width: auto; max-height: none !important; }
+  .mix-submix-hint { display: none; }
+  .strip-switches button, .rail-slot, .rail-sw { min-height: 28px; }
+  .device-rail { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .device-rail .kind { display: none; }
+}

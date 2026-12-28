@@ -44,7 +44,7 @@ function setMask(node, fraction) {
  * has not changed, which covers the fader readout and the pan label since
  * those only move when somebody drags them; and run the live numbers, which
  * really do change every frame, at 10Hz instead of 60. A digit flickering 60
- * times a second is not readable anyway. The containment in styles.css is the
+ * times a second is not readable anyway. The containment in mixer.css is the
  * third part: it keeps a change that does happen inside its own box.
  */
 /* These three are called from paint loops, where most frames change nothing.

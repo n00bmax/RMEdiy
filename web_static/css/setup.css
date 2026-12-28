@@ -1,0 +1,40 @@
+/* The Setup page. */
+
+
+.setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; align-items: start; margin-bottom: 12px; }
+fieldset {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  padding: 12px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 8px;
+}
+legend {
+  font-size: 13px; font-weight: 600;
+  color: var(--text); padding: 0 6px;
+}
+fieldset label, label.stack {
+  display: flex; flex-direction: column; gap: 3px;
+  font-size: 11px; color: var(--text-dim);
+}
+fieldset label input, fieldset label select, label.stack input { text-transform: none; letter-spacing: 0; }
+.actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.checklist { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: 11px; }
+.checklist li { margin-bottom: 4px; }
+.checklist strong { color: var(--text); }
+details.panel summary { cursor: pointer; font-size: 11px; color: var(--text-dim); }
+details.panel { display: block; padding: 9px 14px; margin-bottom: 12px; }
+details.panel[open] > summary { margin-bottom: 10px; }
+textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
+
+.code {
+  margin: 0; font-size: 11px; line-height: 1.55; color: var(--text-dim);
+  background: var(--sunken); border: 1px solid var(--line); padding: 10px;
+  max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+}
+.code--log { max-height: 300px; white-space: pre; word-break: normal; }
+
+/* The buttons under the form span every column, which stops auto-fit from
+   collapsing the empty fifth one. There are four groups. */
+@media (min-width: 1240px) {
+  .setup-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  /* The longest group takes two columns, so the four end near each other. */
+  .setup-grid fieldset:nth-of-type(3) { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+}

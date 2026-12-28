@@ -1,0 +1,120 @@
+/* Meter walls and the signal list. */
+
+
+.bridge-wrap { background: var(--panel); border: 1px solid var(--line); padding: 10px; overflow-x: auto; }
+.bridge { display: block; width: 100%; height: 360px; }
+
+.empty {
+  padding: 24px; text-align: center; color: var(--text-dim);
+  background: var(--panel); border: 1px solid var(--line);
+  font-size: 11px;
+}
+
+/* Modelled on DigiCheck's Level Meter: one tight row per channel, a shared dB
+   ruler across the top, peak hold and a latching OVER flag. Dense enough that
+   a whole interface fits on screen and you read it by shape, not by numbers. */
+
+.lvl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lvl-head .field { flex-direction: row; align-items: center; gap: 7px; }
+
+.lvl {
+  display: grid;
+  grid-template-columns: 108px 1fr 56px 34px;
+  gap: 1px 8px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.lvl-bus {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  padding-bottom: 2px;
+  font-size: 10px;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--line);
+}
+.lvl-bus:first-child { margin-top: 0; }
+
+/* The ruler sits in the bar column so its ticks line up with the scale. */
+.lvl-ruler { grid-column: 2 / 3; position: relative; height: 12px; }
+.lvl-ruler span {
+  position: absolute; top: 0; transform: translateX(-50%);
+  color: var(--text-faint); font-size: 10px;
+}
+.lvl-ruler i {
+  position: absolute; top: 10px; width: 1px; height: 3px;
+  background: var(--line-hot);
+}
+
+.lvl-name {
+  color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lvl-track {
+  position: relative; height: 9px;
+  background: var(--meter-track);
+  box-shadow: 0 0 0 1px var(--line) inset;
+  overflow: hidden;
+}
+/* Zone ticks, so the scale is readable even at rest. They have to be given
+ * a stacking order to be behind: a ::after paints above the track's own
+ * children, so without this the ticks fall across the bar every 10% and the
+ * ladder reads as segmented - which is exactly the discrete look the
+ * continuous face was meant to replace. */
+.lvl-track::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: repeating-linear-gradient(90deg,
+    transparent 0 calc(10% - 1px), color-mix(in srgb, var(--line-hot) 70%, transparent) calc(10% - 1px) 10%);
+}
+.lvl-bar {
+  position: absolute; inset: 0; z-index: 1; clip-path: inset(0 100% 0 0);
+  background: linear-gradient(90deg,
+    var(--meter-low) 0%, var(--meter-low) 55%,
+    var(--meter-mid) 74%, var(--meter-high) 90%, var(--meter-clip) 100%);
+}
+.lvl-peak {
+  /* As wide as the track, so a percentage translate is a scale position. */
+  position: absolute; inset: 0; z-index: 2;
+  border-left: 2px solid var(--meter-peak); opacity: 0;
+}
+.lvl-db {
+  text-align: right; color: var(--neon);
+  font-variant-numeric: tabular-nums;
+}
+.lvl-over {
+  text-align: center; font-size: 10px;
+  color: var(--text-faint);
+  border: 1px solid transparent;
+}
+/* The grid has no row wrapper, so the over state is carried on the two cells
+   that show it. */
+.lvl-db[data-over="1"] { color: var(--meter-clip); }
+.lvl-over[data-over="1"] {
+  color: var(--meter-clip);
+  border-color: var(--meter-clip);
+  background: color-mix(in srgb, var(--meter-clip) 15%, transparent);
+}
+.lvl-name[data-silent="1"], .lvl-db[data-silent="1"] { color: var(--text-faint); }
+
+/* A stereo strip: two bars in the height one used to have, so a paired row
+   is the same height as a mono row and the list does not jump about. */
+.lvl-side { position: relative; height: 100%; }
+.lvl-track--stereo {
+  display: grid; grid-template-rows: 1fr 1fr; gap: 1px;
+}
+
+/* The stereo badge doubles as the override control, so it has to look
+   clickable and has to read as off when the strip is mono. */
+.lvl-st {
+  margin-left: 5px; padding: 0 3px;
+  font-style: normal; font-size: 10px;
+  color: var(--text-faint); border: 1px solid var(--line-hot);
+  cursor: pointer; opacity: 0.45;
+}
+.lvl-st.is-on { color: var(--neon-2); border-color: var(--neon-2); opacity: 0.85; }
+.lvl-st:hover { opacity: 1; }
+
+/* A painter sizes its canvas from the parent's clientWidth, which counts
+   padding, so the canvas needs a parent that has none. overflow keeps a
+   canvas that was measured too wide from holding the page open. */
+.signal-wall { min-width: 0; overflow: hidden; }

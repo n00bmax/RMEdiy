@@ -1,0 +1,232 @@
+/* The Overview: device header, monitor controls and their meters. */
+
+
+/* Overview: keep the status strip and monitor controls local to this view. */
+:root:not([data-theme="light"]) #overview {
+  --panel: #070b11;
+  --sunken: #03060a;
+  --line: #192330;
+  --text: #e2ebf5;
+  --text-dim: #a4b5c8;
+}
+#overview { font-variant-numeric: tabular-nums; }
+#overview h2 { font-size: 17px; font-weight: 600; line-height: 1.35; }
+#overview h2::before {
+  content: ""; display: inline-block; width: 3px; height: 0.86em; margin-right: 9px;
+  border-radius: 2px; vertical-align: -0.02em; background: var(--neon);
+}
+#overview .monitor-bar h2::before { background: var(--neon-2); }
+#overview .overview-signals h2::before { background: var(--meter-mid); }
+.device-rail {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  margin: -4px 0 12px; padding: 6px 0 12px; border-bottom: 1px solid var(--line);
+}
+.device-rail:empty { display: none; }
+.device-card {
+  display: flex; gap: 14px; padding: 8px 16px; align-items: center;
+  min-height: 68px; cursor: pointer; min-width: 0;
+  border-left: 1px solid var(--line);
+}
+.device-card:first-child { border-left: none; }
+.device-card:focus-visible { outline: 2px solid var(--neon); }
+.device-card .rig-frame { flex: 1 1 60%; min-width: 0; max-width: 300px; }
+#device-rail .rig-led { box-shadow: none; }
+#device-rail .rig-led[data-lit="1"] { filter: brightness(1.35); box-shadow: 0 0 1px currentColor; }
+.device-card[data-state="bad"] .rig-frame { opacity: 0.4; filter: grayscale(1); }
+.device-card .name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.device-card .state { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 12px; color: var(--text-dim); }
+.device-card .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.device-card[data-state="warn"] .state::before { background: var(--warn); }
+.device-card[data-state="bad"] .state::before { background: var(--bad); }
+
+.monitor-bar, .monitor-section header, .monitor-signal label {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.monitor-bar { margin-bottom: 12px; position: relative; z-index: 5; }
+#overview-style { margin-left: auto; }
+.monitor-context {
+  display: flex; align-items: center; gap: 18px; margin-left: auto;
+  color: var(--text-dim); font-size: 12px; white-space: nowrap;
+}
+.monitor-context span::before { content: ""; display: inline-block; margin-right: 8px;
+  width: 2px; height: 11px; vertical-align: -1px; background: var(--neon); }
+#monitor-snapshot::before { background: var(--meter-peak); }
+#monitor-snapshot[data-mark="changed"]::before { background: var(--warn); }
+.monitor-context:not(:has(span:not([hidden]))) { display: none; }
+@media (max-width: 1160px) {
+  .monitor-context { display: none; }
+}
+#monitor-picker summary, .monitor-presets summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
+#monitor-choices, .monitor-presets .chip-row {
+  position: absolute; margin-top: 6px; background: var(--panel-2);
+  border: 1px solid var(--line-hot); box-shadow: 0 8px 24px #0006;
+  max-width: 95%; z-index: 4; padding: 12px; border-radius: 6px;
+}
+#monitor-choices { max-height: 50vh; overflow-y: auto; }
+#monitor-choices label { cursor: pointer; display: flex; gap: 10px; align-items: center; font-size: 13px; }
+.monitor-presets .chip-row { right: 0; }
+.monitor-section header { justify-content: space-between; position: relative; }
+.monitor-section h3 { font-size: 15px; margin: 0; color: var(--text); }
+.monitor-section, .monitor-signal { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.monitor-signal label { font-size: 13px; color: var(--text-dim); justify-content: space-between; gap: 4px; }
+.monitor-signal { border-top: 1px solid var(--line); padding-top: 10px; }
+.monitor-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.over-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.over-grid .panel { padding: 14px 18px; }
+.over-grid[data-layout="grouped"]:has(.monitor-bank) {
+  grid-template-columns: minmax(404px, 2fr) minmax(0, 3fr);
+}
+.over-grid .monitor-bank {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
+  gap: 22px 12px; padding: 20px 12px; align-content: space-evenly;
+}
+.monitor-bank .monitor-section header { justify-content: center; padding: 0 22px; min-height: 26px; }
+.monitor-bank h3 { text-align: center; overflow-wrap: anywhere; }
+.monitor-bank .monitor-presets { position: absolute; right: 0; }
+.monitor-bank .monitor-presets summary { font-size: 0; padding: 6px 3px; }
+.monitor-bank .monitor-presets summary::after { content: "•••"; font-size: 12px; }
+.monitor-bank .monitor-presets .chip-row { width: 150px; max-width: none; flex-wrap: wrap; }
+.monitor-bank .monitor-body { flex-direction: column; gap: 8px; justify-content: space-evenly; }
+.monitor-bank .monitor-section:only-child .monitor-body { flex-direction: row; }
+.monitor-bank .monitor-dial .knob { --knob-d: clamp(116px, 9.5vw, 158px); }
+.monitor-bank .big-readout { margin-bottom: 16px; }
+.monitor-bank .big-readout span { font-size: clamp(32px, 2.7vw, 44px); }
+.monitor-bank .monitor-buttons { gap: 8px; }
+.monitor-bank .monitor-buttons button { min-width: 0; padding-inline: clamp(10px, 1vw, 16px); }
+.over-grid .meter-bank { padding: 12px; gap: 10px; justify-content: center; }
+.meter-bank .monitor-signal {
+  border: 1px solid var(--line); background: var(--sunken); padding: 4px 10px 9px; gap: 3px;
+}
+.meter-bank label { padding-inline: 4px; }
+.meter-bank label span { font-size: 15px; font-weight: 600; color: var(--text); }
+.monitor-bank h3::before, .meter-bank label span::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px;
+  border-radius: 50%; background: var(--dial); vertical-align: 2px;
+}
+.over-grid .meter-bank select { max-width: min(100%, 320px); margin: 0; }
+@media (max-width: 940px) {
+  .over-grid[data-layout="grouped"]:has(.monitor-bank) { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 540px) {
+  .over-grid .monitor-bank { grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); }
+  .monitor-bank .monitor-section:only-child .monitor-body { flex-wrap: wrap; }
+  .monitor-bank .monitor-buttons button { padding-inline: 7px; }
+  .monitor-bank .big-readout span { font-size: 27px; }
+  .monitor-bank h3 { font-size: 13px; }
+}
+
+/* The fader thumb follows the same normalized value as the rotary arc. */
+.over-grid[data-face="faders"] .knob { --knob-d: clamp(132px, 10vw, 168px); width: 80px; }
+.over-grid[data-face="faders"] .knob input { width: 100%; writing-mode: vertical-lr; direction: rtl; }
+.over-grid[data-face="faders"] .knob::before {
+  inset: 0 10px; mask: none; border-radius: 0;
+  background: repeating-linear-gradient(to top, var(--text-dim) 0 1px, transparent 1px 10%);
+}
+.over-grid[data-face="faders"] .knob-dial {
+  width: 8px; border-radius: 4px; box-shadow: 0 0 0 8px var(--panel);
+  background: linear-gradient(to top, var(--dial) calc(var(--knob-turn) * 100%), var(--void) 0);
+}
+.over-grid[data-face="faders"] .knob-dial::before { display: none; }
+.over-grid[data-face="faders"] .knob-dial::after {
+  inset: auto -15px calc(var(--knob-turn) * 100% - 15px); height: 28px; transform: none;
+  border-radius: 4px; border: 1px solid #536076; box-shadow: 0 3px 6px #0009;
+  background: linear-gradient(#455164, #1b2230 45%, var(--dial) 46% 54%, #283344 55%, #101520);
+}
+@media (min-width: 1000px) {
+  .monitor-card:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 0.86fr 1fr; gap: 24px; }
+  .monitor-card:only-child .monitor-signal { border: none; padding: 0; }
+}
+.monitor-body, .monitor-buttons, .big-readout {
+  display: flex; align-items: center; gap: 12px; justify-content: center;
+}
+.over-grid select {
+  margin: 2px 0 0 -4px; border-color: transparent; background-color: transparent;
+  padding: 3px; color: var(--text-dim); font-size: 13px; max-width: 100%; text-overflow: ellipsis;
+}
+.over-grid select:enabled:hover { background-color: var(--panel-2); border-color: var(--line-hot); }
+.over-grid select:disabled { opacity: 1; appearance: none; }
+.over-grid option { background: var(--panel); color: var(--text); }
+.monitor-body { flex: 1; gap: clamp(28px, 4vw, 86px); }
+.monitor-dial { padding: 10px; }
+.monitor-dial .knob { --knob-d: clamp(112px, 9.6vw, 158px); isolation: isolate; }
+.monitor-dial .knob::before {
+  content: ""; position: absolute; inset: -10px; border-radius: 50%;
+  background: repeating-conic-gradient(from 225deg, var(--text-dim) 0 0.7deg, transparent 0.7deg 5deg);
+  mask: radial-gradient(closest-side, transparent calc(100% - 5px), black calc(100% - 5px)),
+        conic-gradient(from 225deg, black 270deg, transparent 270deg);
+  mask-composite: intersect;
+}
+.over-grid [data-kind] { --dial: var(--neon); }
+.over-grid [data-kind="totalmix"] { --dial: #ab8aff; }
+:root[data-theme="light"] .over-grid [data-kind="totalmix"] { --dial: var(--meter-mid); }
+.monitor-dial .knob-dial {
+  background: conic-gradient(from 225deg, var(--dial) 0 calc(var(--knob-turn) * 270deg),
+    var(--line-hot) 0 270deg, transparent 0);
+  box-shadow: none;
+}
+.monitor-dial .knob-dial::after {
+  mask: none; z-index: 1; inset: 6% 49% 81%; background: var(--text);
+  transform-origin: center 338.46%; transform: rotate(calc(var(--knob-turn) * 270deg - 135deg));
+  pointer-events: none;
+}
+.monitor-dial .knob-cap, .monitor-dial .knob-val { display: none; }
+.monitor-dial input { touch-action: none; z-index: 2; }
+.monitor-dial .knob:focus-within .knob-dial { outline: 2px solid var(--meter-mid); outline-offset: 3px; }
+.monitor-dial:has(input:disabled) { opacity: 0.5; pointer-events: none; }
+.big-readout { align-items: baseline; gap: 7px; color: var(--dial); margin-bottom: 22px; }
+.big-readout span { font-size: clamp(40px, 4vw, 64px); font-weight: 600; line-height: 1; }
+.big-readout small { font-size: 19px; font-weight: 500; }
+.monitor-buttons button { min-width: 92px; min-height: 38px; font-size: 14px; background: var(--sunken); }
+.monitor-buttons button::before { content: ""; width: 6px; height: 6px; display: inline-block; margin-right: 9px; border-radius: 50%; background: currentColor; }
+.monitor-mute { --accent: #ff4968; }
+.monitor-dim { --accent: #b287ff; }
+.monitor-buttons button::before { color: var(--accent); }
+.monitor-buttons button[aria-pressed="true"] {
+  color: var(--accent); border-color: currentColor; background: color-mix(in srgb, currentColor 14%, var(--panel));
+}
+.main-out-meter { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; overflow: hidden; }
+
+.meter { display: flex; gap: 2px; }
+.meter-scale-label { text-align: right; margin-top: -8px; font-size: 12px; color: var(--text-dim); }
+.overview-signals { align-self: start; }
+#overview .lvl-head { gap: 12px; }
+#overview .segmented button, #overview .lvl-head .chip { font-size: 12px; min-height: 30px; }
+#overview .lvl-head .hint { font-size: 12px; font-weight: 400; margin-left: 6px; }
+.overview-tools { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+.overview-tools details { margin: 0; flex: 1 1 160px; }
+.overview-tools details[open] { order: 1; flex-basis: 100%; }
+.overview-tools summary { padding: 4px 0; }
+#overview .overview-tools summary { font-size: 13px; }
+.overview-tools summary::marker { color: var(--meter-mid); }
+@media (max-width: 1100px) {
+  .device-rail { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .monitor-body { gap: 24px; }
+}
+@media (max-width: 760px) {
+  .over-grid { grid-template-columns: minmax(0,1fr); }
+  #overview-style { margin-left: 0; }
+  #monitor-choices { left: 0; }
+  .device-card { flex-direction: column; gap: 6px; padding: 8px; text-align: center; justify-content: end; }
+  .device-card .rig-frame { flex: none; margin: auto; max-width: 190px; }
+  .device-card .name { font-size: 12px; white-space: normal; }
+  .device-card .state { justify-content: center; }
+  .over-grid .panel, .overview-signals { padding: 12px; }
+  .monitor-body { gap: 12px; }
+  .monitor-dial .knob { --knob-d: clamp(84px, 28vw, 126px); }
+  .monitor-buttons { gap: 6px; }
+  .monitor-buttons button { min-width: 0; padding: 0 9px; font-size: 12px; min-height: 40px; }
+  .big-readout span { font-size: clamp(26px, 8vw, 42px); }
+  .big-readout small { font-size: 14px; }
+  #overview .segmented button { padding: 6px; }
+  #overview .lvl-head { gap: 8px; }
+  #signal-filter { max-width: 100%; overflow-x: auto; }
+}
+
+/* Laid out after RME's MIDI Remote front-panel view: labelled field blocks
+   with lit values, and a channel state grid. The tab is hidden until a card
+   in the rail is clicked. */
+
+.device-card { cursor: pointer; }
+.device-card:hover { border-color: var(--line-hot); background: var(--panel-2); }
+.device-card .name { text-decoration-color: color-mix(in srgb, var(--neon) 50%, transparent); }
+.device-card:hover .name { color: var(--neon); }

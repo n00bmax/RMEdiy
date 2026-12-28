@@ -1,0 +1,142 @@
+/* ADI-2 meter colour. */
+
+
+.sync-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; background: var(--sunken); border: 1px solid var(--line);
+}
+.sync-label { font-size: 11px; color: var(--text-dim); }
+.sync-row .arrow { color: var(--text-faint); }
+.swatch {
+  width: 18px; height: 18px; flex: none;
+  border: 1px solid var(--line-hot); background: var(--sunken);
+}
+.swatch[data-live="1"] { box-shadow: 0 0 8px currentColor; }
+
+/* The active meter colour is marked on its own chip, each tinted with the
+   colour it actually sets so the mapping is readable at a glance. */
+#meter-colors .chip::before {
+  content: ""; display: inline-block; width: 8px; height: 8px;
+  margin-right: 6px; vertical-align: -1px; background: var(--swatch, currentColor);
+}
+
+/* ---- Capture region picker -------------------------------------------
+ * Choosing a screen region by typing four numbers is guesswork, so the
+ * rectangle sits over a live thumbnail of the actual display. */
+
+.region-controls {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end;
+  margin: 8px 0 10px;
+}
+.region-controls .field { min-width: 92px; }
+.region-controls .field input { width: 92px; }
+
+/* The stage must be exactly the size of the preview. `.panel` is a flex
+ * column, so an inline-block child still stretches to the full panel width -
+ * which left a wide black strip beside the picture that you could drag the
+ * rectangle into, whereupon it clamped to the screen edge and landed
+ * somewhere you had not pointed at. */
+.region-stage {
+  position: relative; display: block; line-height: 0;
+  width: max-content; max-width: 100%;
+  align-self: flex-start;
+  border: 1px solid var(--line); background: var(--sunken);
+  overflow: hidden; touch-action: none;
+}
+.region-stage img { display: block; max-width: 100%; height: auto; opacity: .85; }
+/* With no preview loaded, the <img> still renders a broken-image icon and
+   its alt text, directly on top of the ::after that says "no preview" - two
+   overlapping explanations of the same emptiness. Hide the image instead;
+   the ::after is the one that reads. */
+.region-stage[data-empty="1"] img { display: none; }
+.region-stage[data-empty="1"]::after {
+  content: "no preview"; position: absolute; inset: 0; display: grid;
+  place-items: center; color: var(--text-dim); font-size: 12px; line-height: 1;
+}
+
+.region-box {
+  position: absolute; box-sizing: border-box; cursor: move;
+  border: 1px solid var(--neon);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55), var(--glow);
+  background: transparent;
+}
+.region-grip {
+  position: absolute; right: -5px; bottom: -5px; width: 11px; height: 11px;
+  background: var(--neon); cursor: nwse-resize; border-radius: 1px;
+}
+
+.segmented button[data-source] { }
+
+/* The meter settings dialog. A native <dialog> so Escape, focus trapping and
+   the backdrop come from the platform rather than from us. */
+/* Had no rule at all, so "Source" and its segmented control stacked
+   vertically instead of sitting on one line like every sibling row. */
+.source-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.source-row .sync-label { font-size: 11px; color: var(--text-dim); }
+
+/* A build without screen capture. Dimmed rather than removed: the control
+   should still be findable, and say why it cannot be used. */
+.region-controls[data-disabled="1"],
+.region-stage[data-disabled="1"] {
+  opacity: 0.4;
+  pointer-events: none;
+  filter: grayscale(1);
+}
+.no-capture-note {
+  border-left: 2px solid var(--warn, #d8a657);
+  padding: 6px 10px;
+  margin: 8px 0;
+  color: var(--warn, #d8a657);
+  background: color-mix(in srgb, var(--warn, #d8a657) 8%, transparent);
+}
+[data-source="screen"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+/* Liveness of a push source (SignalRGB). Three states, because "not
+   connected yet" and "was connected and stopped" need different actions. */
+.src-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.src-status .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--text-faint);
+}
+.src-status[data-state="live"]    { color: var(--ok, #35d07f); }
+.src-status[data-state="stale"]   { color: var(--warn); }
+.src-status[data-state="waiting"] { color: var(--text-faint); }
+.src-status[data-state="live"] .dot {
+  background: var(--ok, #35d07f);
+  box-shadow: 0 0 6px var(--ok, #35d07f);
+  animation: src-pulse 2s ease-in-out infinite;
+}
+.src-status[data-state="stale"] .dot   { background: var(--warn); }
+.src-status[data-state="waiting"] .dot { background: var(--text-faint); }
+@keyframes src-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .src-status[data-state="live"] .dot { animation: none; }
+}
+
+/* The "install the plugin" offer, shown only when SignalRGB has never
+   pushed - i.e. when it would actually help. */
+.plugin-install {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--neon-2, var(--neon));
+  background: color-mix(in srgb, var(--neon-2, var(--neon)) 7%, transparent);
+  font-size: 12px;
+}
+.plugin-install span { flex: 1 1 260px; min-width: 0; }

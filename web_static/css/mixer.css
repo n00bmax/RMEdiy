@@ -1,0 +1,897 @@
+/* The mixer: rows, strips and the control rail. */
+
+
+/* Laid out like a TotalMix strip: name header, numeric peak, then the fader
+   with a printed dB scale and a segmented meter beside it, then the buttons
+   and the fader value. Dense on purpose - a mixer that shows twelve channels
+   per screen is not a mixer. */
+
+/* A row of strips scrolls sideways rather than wrapping.
+   TotalMix is three fixed rows; wrapping a row into a second line destroys
+   the one thing the layout is for, which is that a bus is a row. */
+.strips {
+  display: grid;
+  grid-auto-flow: column;
+  /* Each strip states its own width, so narrow and wide ones can mix. */
+  grid-auto-columns: max-content;
+  gap: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+  /* A horizontal scroller ends flush with its last child, so the right-hand
+     strip's border lands on the scroll edge and reads as cut off. A little
+     inline-end padding is rendered at the scroll end and gives it room. */
+  padding-inline-end: 6px;
+}
+
+.mix-rows { display: flex; flex-direction: column; gap: 7px; }
+.mix-row {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px 4px;
+  min-width: 0;
+}
+.mix-row[hidden] { display: none !important; }
+/* A short window drops the numbers the meter already shows. */
+.mix-rows[data-compact="1"] {
+  --knob-size: 24px; --strip-peak-h: 0px; --strip-head-h: 19px; --strip-sw-h: 17px; --strip-foot-h: 22px;
+}
+.mix-rows[data-compact="1"] .strip-chips { gap: 1px; }
+.mix-rows[data-compact="1"] .strip-chips > * { flex-basis: 14px; }
+/* Seven buttons do not fit a short strip. These two are on the settings page
+   as well, and one that is lit always stays. */
+.mix-rows[data-short="1"] .strip-chips:has(> :nth-child(6)) .strip-sw:is([data-ctl$="/autoset"], [data-ctl$="/phase"]):not([data-on="1"]) { display: none; }
+.mix-rows[data-compact="1"] .strip-foot { padding-block: 0 2px; }
+.mix-rows[data-compact="1"] .strip-readout { line-height: 18px; }
+.mix-rows[data-compact="1"] .strip-peaks { display: none; }
+.mix-row-head {
+  margin: 0 0 6px;
+  display: flex; align-items: center; gap: 6px; min-height: 20px;
+  font-size: 13px; font-weight: 600;
+  color: var(--text);
+}
+/* The output row is where the submix is chosen, so it is marked as the one
+   that responds to a click. */
+.mix-row--out { border-color: var(--line-hot); }
+.mix-row--out .strip[data-submixable="1"] { cursor: pointer; }
+.mix-row--out .strip[data-submixable="1"]:hover {
+  border-color: color-mix(in srgb, var(--neon) 55%, var(--line));
+}
+.mix-submix-hint { margin-left: 8px; font-weight: 400; }
+.mix-row-head .mix-narrow { margin-left: auto; }
+
+/* One scrollbar for the whole console. A standard scrollbar-width would make
+   Chrome ignore the rest and draw the system's own, arrows and all. */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+.strips::-webkit-scrollbar { height: 6px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-hot); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--line-hot) transparent; }
+}
+
+/* The strip, in TotalMix's own layout.
+ *
+ * Their order, because it is the order the desk teaches: the name band,
+ * the pan knob, mute and solo, the peak numbers, then the body - meters
+ * hard left, the printed scale, the fader, and the chips that open the
+ * processing - with the fader's value underneath. Our tokens throughout;
+ * nothing here is RME's green or their blue. */
+.strip {
+  /* TotalMix tints the whole strip with the channel's colour, not just
+     a line under the name. It is what makes a row of 39 readable as
+     groups at a glance - the surround bed one colour, the mic pres
+     another - so the tint runs down the strip at a few percent. */
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--strip-colour, transparent) 9%, transparent),
+      transparent 110px),
+    var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* The mixer lagged where the overview, showing the same data, did not.
+     Measured rather than guessed: a frame cost 41.8 ms with the strips on
+     screen and 16.5 ms with the row hidden, so ~25 ms of every frame was the
+     browser laying out and painting 196 strips - nothing to do with the
+     meter writes, which turned out to be 20 a frame.
+
+     A row scrolls sideways, so most of its strips are outside the viewport.
+     content-visibility lets the browser skip layout and paint for those
+     entirely; contain-intrinsic-size gives it the size to reserve so the
+     scrollbar does not jump as strips come in and out. */
+  content-visibility: auto;
+  contain-intrinsic-size: var(--strip-w) var(--strip-total-h);
+  /* Set, not left to the content. An off-screen strip takes the size above
+     and a visible one takes its own, so a sum a few pixels out made every
+     row change height after it had been fitted to the window. */
+  box-sizing: border-box;
+  width: var(--strip-w);
+  height: var(--strip-total-h);
+}
+
+/* The name band is TotalMix's: coloured text over the strip's own
+   background with a rule under it in the same colour, not a filled bar.
+   A fill at this width is a block of colour with the name fighting it;
+   the rule says the same thing and leaves the text legible. */
+.strip-head {
+  user-select: none;
+  /* The colour is the strip's; the name stays readable whatever it is. */
+  --band: var(--line-hot);
+  color: var(--text);
+  background: color-mix(in srgb, var(--band) 26%, transparent);
+  box-shadow: inset 0 3px 0 var(--band);
+  border-radius: 2px 2px 0 0;
+  padding: 3px 6px 0;
+  height: var(--strip-head-h);
+  display: flex; align-items: center; gap: 3px;
+}
+/* A channel TotalMix has coloured keeps its own colour, which is how a rig
+   groups strips - surround inputs one colour, mic pres another. It
+   overrides the bus tint because the user's grouping is the more specific
+   signal. */
+.strip[data-coloured="1"] .strip-head { --band: var(--strip-colour); }
+/* The channel colours are picked for a dark strip; ink on paper has to be darker. */
+:root[data-theme="light"] .strip[data-coloured="1"] .strip-head {
+  --band: color-mix(in srgb, var(--strip-colour) 48%, #0b1420);
+}
+.strip.is-muted .strip-head { --band: var(--bad); }
+.strip.is-muted { background: color-mix(in srgb, var(--bad) 9%, var(--panel-2)); }
+
+.strip-name {
+  font-size: 11.5px; font-weight: 600; letter-spacing: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  flex: 1 1 auto; min-width: 0;
+}
+/* The channel's number, its pan knob, and whether it is a pair. */
+.strip-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 4px 6px 3px; }
+.strip-sub { font-size: 10px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+
+/* ---- the desk: rows, FX rack, control rail -------------------------
+   Three columns. The rows scroll; the rack and the rail do not, because
+   what is in them - snapshots, groups, the control room - is what you
+   reach for while watching the meters, and a control you have to scroll
+   to is a control on another page. */
+/* Code and wire data keep the code font; everything else is text. */
+code, pre, kbd, textarea, #osc table, #osc input { font-family: var(--mono); }
+#mixer .ico, .mix-narrow .ico {
+  width: 13px; height: 13px; display: block; margin: 0 auto;
+  fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.mix-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px; align-items: start;
+}
+.mix-rail {
+  display: flex; flex-direction: column; gap: 6px;
+  align-self: stretch;
+  /* The FX rack folded into this rail, so it carries three knobs per
+     row now rather than the two the 158px it had was sized for. */
+  width: 224px;
+  /* Capped to the rows' height by fitMixerHeight and scrolled inside
+     itself: its blocks together are taller than the window, so left to
+     grow it is the rail rather than the strips that makes the page
+     scroll, and shrinking the strips would never have fixed it. */
+  overflow-y: auto; overflow-x: hidden;
+  scrollbar-gutter: stable; padding-right: 3px;
+}
+
+#mix-rail-blocks { display: grid; gap: 6px; }
+.rail-block {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 8px;
+}
+.fx-card + .fx-card { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.fx-card header { display: flex; align-items: center; gap: 5px; margin-bottom: 4px; }
+.fx-card h4, .rail-block h4 {
+  margin: 0; font-size: 12px; font-weight: 600; color: var(--text);
+}
+.fx-power {
+  appearance: none; border: 1px solid var(--line); background: var(--sunken);
+  color: var(--text-faint); border-radius: 2px; font: inherit; font-size: 9px;
+  font-weight: 700; padding: 1px 4px; cursor: pointer;
+}
+.fx-card[data-on="1"] .fx-power {
+  color: var(--void); background: var(--neon); border-color: var(--neon);
+}
+.fx-card[data-on="0"] .fx-knobs .knob-dial { opacity: 0.6; }
+/* A grid, not a wrapping flex row. Flexed, the captions of two knobs on
+   one line ran into each other whenever one was wider than its dial -
+   "pre delay ms" beside "room scale" - because the caption is allowed to
+   be wider than the 26px dial it names. Fixed columns give each caption
+   its own width to ellipsise into. */
+/* Two knobs a row, not three. The rail is 188px, so three knobs get
+   about 56px each - wide enough for the 26px dial and far too narrow
+   for the captions under it, which are the part that says what the
+   dial does: "pre delay ms" and "room scale" both ran into their
+   neighbours. Two at 82px fit the words. */
+.fx-knobs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px 4px; }
+.fx-knobs .knob { min-width: 0; }
+.fx-sel { display: grid; grid-template-columns: 56px 1fr; align-items: center; gap: 4px; margin-bottom: 4px; }
+.fx-sel span { font-size: 10px; color: var(--text-dim); }
+.fx-sel select { font-size: 10px; padding: 1px 2px; min-width: 0; width: 100%; }
+
+/* A rail block folds from its header, and each kind has its own hue,
+   as TotalMix gives snapshots, groups and the control room. The rail
+   is taller than the window on a small screen, so the block you are
+   not using is the one you want out of the way. */
+.rail-block > h4 { border-bottom: 1px solid var(--line); margin: 0 0 6px; }
+.rail-block[data-hue="snap"] { --block-hue: var(--warn); }
+.rail-block[data-hue="scene"] { --block-hue: var(--ok); }
+.rail-block[data-hue="group"] { --block-hue: var(--neon); }
+.rail-block[data-hue="cr"] { --block-hue: var(--neon-2); }
+.rail-block[data-hue="fx"] { --block-hue: var(--meter-high); }
+.rail-fold {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  border: 0; background: none; color: var(--text); cursor: pointer;
+  font: inherit; letter-spacing: inherit; text-transform: inherit;
+  padding: 2px 0 5px; text-align: left;
+}
+.rail-fold::before { content: ""; width: 3px; height: 11px; border-radius: 1px; background: var(--block-hue, var(--line-hot)); }
+.rail-fold i { order: 2; margin-left: auto; font-style: normal; color: var(--text-faint); }
+.rail-fold:hover, .rail-fold:hover i { color: var(--neon); }
+.rail-block[data-shut="1"] > h4 { border-bottom: 0; margin: 0; }
+.rail-block[data-shut="1"] .rail-fold { padding-bottom: 2px; }
+.rail-block[data-shut="1"] .rail-fold i { transform: rotate(-90deg); }
+.rail-block[data-shut="1"] .rail-body { display: none; }
+
+.rail-switches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.rail-switches + .rail-switches { margin-top: 4px; }
+.rail-switches > :last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
+.rail-sw, .rail-slot {
+  appearance: none; border: 1px solid var(--key-line); background: var(--key); box-shadow: var(--key-edge);
+  color: var(--text-dim); border-radius: 3px; font: inherit; font-size: 11px;
+  font-weight: 600; padding: 0 6px; height: 24px; cursor: pointer; flex: 1 1 auto;
+  min-width: 0; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rail-sw:hover, .rail-slot:hover { color: var(--text); background: var(--key-hot); }
+.rail-sw[data-on="1"] { color: var(--void); background: var(--neon); border-color: var(--neon); }
+.rail-slot[data-on="1"] { color: var(--neon); border-color: var(--neon); }
+/* The active snapshot is filled; once the desk has moved on, outlined. */
+[data-snap="active"] { color: var(--void); background: var(--neon); border-color: var(--neon); }
+[data-snap="changed"] { color: var(--neon); border-color: var(--neon); }
+.rail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.rail-grow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px; margin-bottom: 3px; }
+.rail-grow--head span { font-size: 10px; color: var(--text-faint); text-align: center; }
+/* The member count on a fader group. Only the fader column can carry one:
+   TotalMix publishes mute and solo membership nowhere. */
+.rail-slot i { font-style: normal; font-weight: 400; font-size: 9px; margin-left: 6px; opacity: 0.75; }
+/* The four group colour pickers. A native colour input: one click to a
+   full picker, keyboard and screen-reader accessible for free, and no
+   second colour UI to keep in step with the theme. */
+.strip-sw {
+  flex: 1 1 0; min-width: 0; font: inherit; font-size: 9px; font-weight: 700;
+  line-height: 1; padding: 0; border-radius: 3px;
+  border: 1px solid var(--key-line); background: var(--key); box-shadow: var(--key-edge);
+  color: var(--text-dim); cursor: pointer;
+}
+.strip-sw:hover { background: var(--key-hot); color: var(--text); }
+.strip-sw[data-on="1"] {
+  background: var(--warn); border-color: var(--warn); color: var(--void);
+}
+
+/* The foot names the submix this fader is writing. A plain div when
+   there is nothing to go to, a button when there is. */
+button.strip-send {
+  border: 1px solid var(--line); background: var(--panel-2);
+  color: var(--neon-2); cursor: pointer; border-radius: 2px;
+  font-size: 9px; padding: 0 2px; width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+button.strip-send:hover { border-color: var(--neon-2); }
+.strip-send[data-none="1"], .strip-send[data-self="1"] {
+  color: var(--text-faint); font-size: 9px;
+}
+
+/* CUE is a destination, not a per-channel switch, so it is lit in the
+   submix colour rather than the solo yellow - clicking it sends that
+   output to the control room, which is the same kind of act as
+   choosing a submix. */
+.strip-switches button[data-control="cue"] { font-size: 10px; }
+.strip-switches button[data-control="cue"].is-on {
+  background: var(--neon-2); color: var(--void); border-color: var(--neon-2);
+}
+
+/* The loopback mirror: a hairline down the right edge of the meter.
+   An output with loopback on feeds the matching hardware input, so the
+   input's strip shows that output's level - beside its own bar, never
+   instead of it, because the socket's own feed can be live at the same
+   time. It is 3px because it is the secondary reading: at 40% of a
+   lane the mirror was wider than the signal next to it and the strip
+   read as being entirely loopback. */
+/* No outline on the meter - the loopback chip in the strip already
+   says so once, and a ring round the meter competed with the bars. */
+
+/* A device switch living in the chips column: same size as a chip, so
+   the column stays one stack, but lit like a switch rather than like a
+   panel that is open. */
+.strip-chips .strip-sw { width: 100%; }
+.strip-chips .strip-sw[data-on="1"] { background: var(--warn); border-color: var(--warn); color: var(--void); }
+
+/* A knob row inside a channel-panel block. Same grid as the FX rack's,
+   because a caption can be wider than the 26px dial it names and two
+   on one flex line run into each other. */
+.chan-knobs {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 4px 2px; padding: 4px 2px 2px;
+}
+
+.gcolours { display: flex; gap: 3px; align-items: center; margin-top: 5px; }
+.gcolour { position: relative; flex: 1 1 0; display: grid; place-items: center; }
+.gcolour input[type="color"] {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; cursor: pointer; border: 0; padding: 0;
+}
+.gcolour span {
+  display: block; width: 100%; text-align: center;
+  font-size: 10px; font-weight: 700; line-height: 18px;
+  border-radius: 3px; color: var(--void); pointer-events: none;
+}
+.gcolour:nth-child(1) span { background: var(--group-1, var(--group-def-1)); }
+.gcolour:nth-child(2) span { background: var(--group-2, var(--group-def-2)); }
+.gcolour:nth-child(3) span { background: var(--group-3, var(--group-def-3)); }
+.gcolour:nth-child(4) span { background: var(--group-4, var(--group-def-4)); }
+.gcolours .gcolour-reset { flex: 0 0 auto; font-size: 10px; padding: 0 6px; height: 18px; min-height: 0; line-height: 1; }
+
+.rail-knobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 8px 0; }
+.rail-knobs .knob-cap, .fx-knobs .knob-cap { font-size: 10px; order: 3; }
+/* The value beside the dial's own arc ran into it; here it has a line. */
+.rail-knobs .knob, .fx-knobs .knob { gap: 2px; }
+.rail-knobs .knob-dial, .fx-knobs .knob-dial { margin-bottom: 14px; }
+.rail-knobs .knob-val, .fx-knobs .knob-val {
+  position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%);
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.ctl-assign {
+  display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px; align-items: center;
+  font-size: 11px; padding: 2px 0;
+}
+.ctl-assign span { color: var(--text-dim); }
+.ctl-assign .ctl-sel { width: 100%; min-width: 0; text-overflow: ellipsis; }
+
+/* ---- group colours -------------------------------------------------
+   One hue per group number, shared by all three kinds, with the letter
+   saying which kind it is. Two channels in the same group are the same
+   colour anywhere on the page; two different groups never are. Using a
+   separate palette per kind would need twelve hues that stay apart from
+   each other and from the meters, which no dark theme has. */
+.rail-slot {
+  /* --group-N is set on :root only when the user has picked a colour,
+     so the theme token is the fallback and an unpicked group needs no
+     variable at all. */
+  --g1: var(--group-1, var(--group-def-1));
+  --g2: var(--group-2, var(--group-def-2));
+  --g3: var(--group-3, var(--group-def-3));
+  --g4: var(--group-4, var(--group-def-4));
+}
+.rail-slot[data-g="1"] { --ghue: var(--g1); }
+.rail-slot[data-g="2"] { --ghue: var(--g2); }
+.rail-slot[data-g="3"] { --ghue: var(--g3); }
+.rail-slot[data-g="4"] { --ghue: var(--g4); }
+
+/* A ring round the button the group governs. No extra row on the strip:
+   mute group membership belongs on M, solo on S, and the fader group is
+   already the spine behind the fader. */
+.strip-switches button[data-g] { box-shadow: inset 0 -2px 0 var(--ghue, var(--text-faint)), var(--key-edge); }
+.strip-switches button[data-g="1"] { --ghue: var(--group-1, var(--group-def-1)); }
+.strip-switches button[data-g="2"] { --ghue: var(--group-2, var(--group-def-2)); }
+.strip-switches button[data-g="3"] { --ghue: var(--group-3, var(--group-def-3)); }
+.strip-switches button[data-g="4"] { --ghue: var(--group-4, var(--group-def-4)); }
+/* The spine behind a grouped fader takes the same hue as its badge. */
+.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--group-def-1)); }
+.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--group-def-2)); }
+.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--group-def-3)); }
+.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--group-def-4)); }
+
+/* A rail slot that has members carries its group's colour even when the
+   group is switched off - TotalMix draws exactly this distinction, an
+   underline for "has members" and a fill for "engaged". */
+.rail-slot[data-members="1"] {
+  color: var(--ghue, var(--text-faint));
+  border-bottom-color: var(--ghue, var(--line));
+  border-bottom-width: 2px;
+}
+/* Engaged: filled, so "this group is doing something" is readable from
+   across the room and cannot be confused with "this group has members",
+   which is the underline. Both states at once is the common case. */
+.rail-slot[data-members="1"][data-on="1"],
+.rail-slot[data-on="1"] {
+  color: var(--void); background: var(--ghue, var(--neon));
+  border-color: var(--ghue, var(--neon));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ghue, var(--neon)) 45%, transparent);
+}
+
+/* Loopback is a lit mark, not a page. */
+.strip-chips .chip-loop[data-on="1"] {
+  color: var(--warn); border-color: color-mix(in srgb, var(--warn) 70%, transparent);
+  background: color-mix(in srgb, var(--warn) 16%, var(--sunken));
+}
+
+.strip-pan {
+  --pan-turn: 0.5;
+  position: relative;
+  width: var(--knob-size); height: var(--knob-size);
+  margin: 0 auto;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  /* An arc from the centre to the value, as TotalMix draws it, with the
+     face covering the middle. At centre it shrinks to a mark at the top. */
+  background: conic-gradient(from 180deg,
+    transparent 0 calc(min(var(--pan-turn), 0.5) * 1turn - 0.012turn),
+    var(--neon) calc(min(var(--pan-turn), 0.5) * 1turn - 0.012turn)
+      calc(max(var(--pan-turn), 0.5) * 1turn + 0.012turn),
+    transparent calc(max(var(--pan-turn), 0.5) * 1turn + 0.012turn));
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: ns-resize;
+}
+.strip-pan::before {
+  content: ""; position: absolute; inset: 4px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 34%, var(--panel-2), var(--void) 76%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.strip-pan input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; margin: 0; cursor: ns-resize;
+  writing-mode: vertical-lr; direction: rtl;
+}
+.strip-pan span {
+  position: relative; z-index: 1;
+  font-size: 9px; color: var(--text-dim);
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.strip-pan[data-nopan="1"] { background: none; box-shadow: none; cursor: default; }
+.strip-pan[data-nopan="1"]::before { display: none; }
+.strip-pan[data-nopan="1"] input { pointer-events: none; }
+.strip-pan[data-nopan="1"] span { color: var(--text-faint); }
+.strip-pan:focus-within { box-shadow: 0 0 0 1px var(--neon-2), inset 0 1px 2px rgba(0, 0, 0, 0.6); }
+
+/* Where a mono output's knob would be. Same height as the knob so the
+   strips in a row stay in step with each other - a shorter box here and
+   every scale, fader and meter below it would sit a few pixels higher
+   than its neighbours', which is the kind of drift nobody can name and
+   everybody can see. */
+.strip-mono {
+  height: var(--knob-size);
+  display: grid; place-items: center;
+  font-size: 9.5px; font-weight: 600; color: var(--text-faint);
+}
+
+/* Mute and solo, side by side, as TotalMix puts M and CUE. */
+.strip-switches { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 6px 3px; }
+.strip-switches button {
+  appearance: none; background: var(--key);
+  border: 1px solid var(--key-line); border-radius: 3px; box-shadow: var(--key-edge);
+  color: var(--text-dim); font: inherit; font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0; padding: 0; height: var(--strip-sw-h); cursor: pointer; line-height: 1;
+}
+.strip-switches button:hover { color: var(--text); background: var(--key-hot); }
+.strip-switches button.is-on[data-control="mute"] { background: var(--bad); color: #fff; border-color: var(--bad); }
+.strip-switches button.is-on[data-control="solo"] { background: var(--warn); color: #140d00; border-color: var(--warn); }
+/* Muted or soloed by its group: the group's colour, not the channel's own. */
+.strip-switches button.is-on.is-by-group {
+  background: var(--ghue); border-color: var(--ghue); color: var(--void); box-shadow: none;
+}
+
+/* One peak number per lane, so a pair's two halves can be read apart -
+   which is the whole reason a pair is one strip rather than two. */
+/* Room for the peak numbers, which drawLanes writes. */
+.strip-peaks { flex: none; height: var(--strip-peak-h); }
+
+/* The mono or stereo override. TotalMix says which a channel is, so on a mono
+   strip this only shows when it is looked for. */
+.strip-pair {
+  appearance: none; background: none; border: 0; cursor: pointer; padding: 2px 0;
+  font: inherit; font-size: 9.5px; font-weight: 600; line-height: 1; color: var(--text-faint);
+  justify-self: end; align-self: center;
+}
+.strip-pair[data-stereo="0"] { opacity: 0; }
+.strip:hover .strip-pair, .strip-pair:focus-visible { opacity: 1; }
+.strip-pair:hover { color: var(--neon); }
+
+.strip-body {
+  display: grid;
+  /* Fixed columns: the cap never reaches the buttons, and the ticks know how
+     far it is to the slot. */
+  grid-template-columns: 22px 26px 25px;
+  justify-content: space-between;
+  grid-template-rows: minmax(0, 1fr);
+  height: var(--strip-body-h);
+  padding: 2px 5px;
+}
+
+/* Segmented meter: the mask cuts it into LED-like bars, which reads far
+   better at a glance than a continuous fill. */
+/* The bar stands in front of the printed numbers, as in TotalMix. The well
+   under both belongs to the scale. */
+.strip-meter {
+  position: relative; z-index: 1;
+  /* 7px is half the fader cap: the meter and the fader share one ruler, so
+     their ends have to line up. */
+  display: flex; gap: 2px; padding: 7px 1px; justify-content: center;
+}
+/* The bars themselves: see drawLanes. In front of the digits, behind nothing. */
+.strips { position: relative; }
+.strips > canvas.lanes { position: absolute; left: 0; pointer-events: none; }
+/* The colour ramp belongs to the track, at full height, so a level is drawn
+   in the colour that level deserves. It used to be on the lit bar, whose
+   height is the level - so the whole ramp was compressed into however tall
+   the bar happened to be and a channel at -40 dB got a red tip. */
+.meter-bar {
+  position: relative; flex: 1; overflow: hidden;
+  background: linear-gradient(to top,
+    var(--meter-low) 0%, var(--meter-low) 52%,
+    var(--meter-mid) 72%, var(--meter-high) 88%, var(--meter-clip) 100%);
+}
+/* The mask covers the unlit part of the track from the top down, so its
+   height is 100% minus the level. It is fully opaque: at 93% the ramp
+   showed through and a silent channel came out with a red column top to
+   bottom, which is worse than one that looks empty.
+
+   scaleY from the top rather than a height, so a level change is a
+   composited transform instead of a layout invalidation. With 196 channels
+   the mixer was writing ~800 heights a frame and relaying out the whole
+   scroller for each one. */
+/* The mask is what covers the unlit part of the bar, so it is the
+   meter's background and has to be the panel's own darkness rather
+   than a lighter track colour - otherwise the lit part is
+   distinguished only by being brighter, and the eye has to find a
+   brightness edge instead of the end of a shape. */
+.meter-mask {
+  position: absolute; left: 0; right: 0; top: 0; height: 100%;
+  background: var(--void);
+  transform-origin: top;
+}
+/* Full height of the track with the visible line on its bottom border, so
+   the marker moves with translateY as a percentage of its OWN height.
+   Writing `bottom` instead dirties layout: with 196 strips that cost a
+   12 ms layout every frame, 38% of the mixer's wall time. */
+.meter-peak {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
+  border-bottom: 2px solid var(--meter-peak);
+  opacity: 0;
+}
+.strip-meter.is-clipped { box-shadow: 0 0 0 1px var(--meter-clip) inset; }
+
+/* The printed scale: the number with a tick either side of it, as TotalMix
+   prints it. Unsigned, also as TotalMix prints it - the scale descends from
+   0 and a column of minus signs at 8px is noise, not information. */
+.strip-scale { position: relative; pointer-events: none; }
+/* The well is behind the digits, so it does not dim them. */
+.strip-scale, .strip[data-narrow="1"] .strip-meter {
+  background: var(--meter-well); border-radius: 3px;
+  box-shadow: 0 1px 2px var(--meter-well) inset;
+}
+/* Behind the meter, as in TotalMix: the digits show faintly through the bar. */
+.strip-body > .strip-meter, .strip-body > .strip-scale { grid-area: 1 / 1; }
+.strip-body > .fader-rail { grid-area: 1 / 2; }
+.strip-body > .strip-chips { grid-area: 1 / 3; }
+.strip-scale span {
+  position: absolute; left: 0; right: 0; margin-bottom: -5px;
+  font-size: 10px; font-weight: 500; line-height: 10px; text-align: center;
+  color: var(--text-faint); font-variant-numeric: tabular-nums;
+}
+.strip-scale span[data-major="1"] { color: var(--text); font-weight: 600; }
+/* One short line for each number, on the side the numbers are. */
+.fader-ticks { position: absolute; inset: 0; pointer-events: none; }
+.fader-ticks i {
+  position: absolute; left: 0; width: 5px; height: 1px;
+  background: color-mix(in srgb, var(--text-faint) 50%, transparent);
+}
+.fader-ticks i[data-major="1"] { background: var(--text-dim); }
+
+/* ---- narrow strips -------------------------------------------------
+   TotalMix's collapsed strip: the name turned on its side, mute over
+   solo, the meter, and the fader. Everything that needs horizontal room
+   to mean anything - the pan knob, the peak numbers, the printed scale,
+   the processing chips, the fader's value - is dropped rather than
+   squeezed, because a 10px-wide scale is not a scale. One renderer: this
+   is a width class on the row, not a second strip. */
+.strip[data-narrow="1"] { --strip-w: 30px; --cap-w: 12px; }
+.strip[data-narrow="1"] .strip-top,
+.strip[data-narrow="1"] .strip-peaks,
+.strip[data-narrow="1"] .strip-scale,
+.strip[data-narrow="1"] .fader-ticks,
+.strip[data-narrow="1"] .strip-chips,
+.strip[data-narrow="1"] .strip-readout,
+.strip[data-narrow="1"] .strip-send { display: none; }
+/* The name takes whatever the hidden rows gave up, so the meter and the
+   fader start and end level with the wide strips on either side. */
+.strip[data-narrow="1"] .strip-head {
+  flex: 1 1 0; min-height: 0; height: auto; padding: 4px 0;
+  justify-content: center; border-bottom-width: 0;
+  box-shadow: inset 0 2px 0 var(--band);
+}
+.strip[data-narrow="1"] .strip-name {
+  writing-mode: vertical-rl; transform: rotate(180deg);
+  flex: 0 1 auto; max-height: 100%; min-height: 0;
+}
+.strip[data-narrow="1"] .strip-switches { grid-template-columns: 1fr; gap: 1px; padding: 0 3px 3px; }
+.strip[data-narrow="1"] .strip-switches button[data-control="cue"] { font-size: 8px; }
+.strip[data-narrow="1"] .strip-body { grid-template-columns: 10px minmax(0, 1fr); padding: 2px; }
+.strip[data-narrow="1"] .strip-foot { grid-template-columns: 1fr; padding: 1px 2px; }
+.strip-width {
+  appearance: none; background: none; border: 0; border-radius: 2px;
+  color: var(--text-dim); font: inherit; font-size: 12px; line-height: 1;
+  min-width: 14px; min-height: 19px; padding: 0; cursor: pointer;
+}
+.strip-width:hover { color: var(--neon); background: var(--sunken); }
+/* Beside a level a lone minus reads as part of the number, so on a wide strip
+   it waits for the pointer. */
+@media (hover: hover) {
+  .strip:not([data-narrow="1"]) .strip-width {
+    position: absolute; right: 4px; top: 50%; transform: translateY(-50%); opacity: 0;
+  }
+  .strip:hover .strip-width, .strip .strip-width:focus-visible { opacity: 1; }
+}
+/* Moving a strip: the one in hand, and the edge it will land on. */
+@media (hover: hover) { .strip-head { cursor: grab; } }
+.strip[data-moving="1"] { opacity: 0.45; cursor: grabbing; }
+.strip[data-drop="before"] { box-shadow: -3px 0 0 var(--neon); }
+.strip[data-drop="after"] { box-shadow: 3px 0 0 var(--neon); }
+.mix-reset {
+  background: none; border: 0; padding: 0; cursor: pointer; font: inherit;
+  color: var(--text-faint); text-transform: none;
+}
+.mix-reset:hover { color: var(--neon); }
+/* The button that does it, beside the fold caret. */
+.mix-narrow {
+  background: none; border: 0; color: var(--text-faint); cursor: pointer;
+  font-size: 13px; line-height: 1; padding: 0 4px; margin-right: 2px;
+}
+.mix-narrow[data-on="1"] { color: var(--neon); }
+
+.fader-rail { position: relative; display: grid; place-items: center; }
+/* A fader group member carries a coloured spine behind its slot, and
+   hovering any member lights every other one - the strips that move
+   together are rarely next to each other in a scroller, so a mark that
+   only says "this one" is half a mark.
+
+   data-group is TotalMix's own group number, 1 to 4, with 0 for the free
+   shift-click group. Four groups, four hues. */
+/* The group mark is a thin line down the fader, not a box round it
+   and not the slot itself recoloured. A box is a second rectangle
+   beside the strip's recess, cap and meter, which at 88px reads as a
+   selection marquee; recolouring the slot makes the fader itself look
+   like a different control. A hairline beside the track says "this
+   one moves with the others" and leaves the fader looking like a
+   fader. */
+.fader-rail[data-group] {
+  /* Part of the slot, so the cap passes in front of it. */
+  --slot-fill: linear-gradient(90deg, transparent 2px, var(--group-line) 2px 5px, transparent 5px), var(--slot);
+  --group-line: color-mix(in srgb, var(--group-hue) 32%, transparent);
+}
+.fader-rail[data-group="1"] { --group-hue: var(--group-1, var(--group-def-1)); }
+.fader-rail[data-group="2"] { --group-hue: var(--group-2, var(--group-def-2)); }
+.fader-rail[data-group="3"] { --group-hue: var(--group-3, var(--group-def-3)); }
+.fader-rail[data-group="4"] { --group-hue: var(--group-4, var(--group-def-4)); }
+/* Armed: the line is lit and a touch wider. With the group armed this
+   fader drags every other member with it; unarmed it moves its own
+   channel only, and that is the whole difference between the two
+   marks. Mute groups get no equivalent - see faderGroupArmed. */
+.fader-rail[data-group][data-glive="1"] {
+  --group-line: color-mix(in srgb, var(--group-hue) 80%, transparent);
+}
+
+.fader-rail[data-group="0"] { --group-hue: var(--text-faint); }
+.mix-rows:has(.fader-rail[data-group="1"]:hover) .fader-rail[data-group="1"],
+.mix-rows:has(.fader-rail[data-group="2"]:hover) .fader-rail[data-group="2"],
+.mix-rows:has(.fader-rail[data-group="3"]:hover) .fader-rail[data-group="3"],
+.mix-rows:has(.fader-rail[data-group="4"]:hover) .fader-rail[data-group="4"],
+.mix-rows:has(.fader-rail[data-group="0"]:hover) .fader-rail[data-group="0"] {
+  --group-line: var(--group-hue);
+}
+/* A real fader has a slot you can see when the cap is at either end, and a
+   cap with grip lines. A 3px flat line rendered as nothing at this size:
+   the thumb read as a block floating in an empty column. */
+/* Written as input[type="range"].fader, not .fader.
+ *
+ * The generic range rule further up this file is (0,1,1) - an attribute
+ * selector plus an element - and a bare .fader is (0,1,0), so every rule
+ * in this block lost to it. The track stayed 2px and the cap stayed the
+ * generic 10x16 neon block with a glow, which means the knurled cap on a
+ * visible slot described here has never once been on screen: what was
+ * there was a cyan lozenge floating in an empty column, and next to the
+ * pan handle below it - the same block again - there was no telling the
+ * two controls apart. Adding appearance:none did nothing on its own,
+ * because losing on specificity is not the same as not being applied. */
+input[type="range"].fader { min-width: 0; width: 100%; }
+input[type="range"].fader {
+  -webkit-appearance: none; appearance: none;
+  writing-mode: vertical-lr; direction: rtl;
+  width: var(--cap-w, 22px); height: 100%; cursor: ns-resize; background: transparent;
+  position: relative;
+  /* Brushed steel with one light line across the middle, at the exact value. */
+  --cap-line: #eef5fc;
+  --cap-fill:
+    linear-gradient(180deg, transparent 4px, rgba(0, 0, 0, 0.5) 4px 5px, var(--cap-line) 5px 7px, rgba(0, 0, 0, 0.5) 7px 8px, transparent 8px),
+    linear-gradient(180deg, #92a2b2, #64737f 30%, #4b5965 50%, #3d4954 72%, #5b6975);
+  --cap-shadow: 0 2px 4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.22) inset;
+}
+input[type="range"].fader:hover, input[type="range"].fader:active { --cap-line: var(--neon); }
+input[type="range"].fader::-webkit-slider-runnable-track {
+  /* A real slot: a recess you can see when the cap is at either end,
+     lit down one side so it reads as cut into the panel rather than
+     printed on it. 5px was a line, and a line with a block on it does
+     not read as a fader. */
+  width: 7px;
+  border-radius: 4px;
+  background: var(--slot-fill, var(--slot));
+  box-shadow:
+    0 0 0 1px var(--void) inset,
+    1px 0 0 rgba(255, 255, 255, 0.05) inset,
+    0 1px 3px rgba(0, 0, 0, 0.7) inset;
+}
+input[type="range"].fader::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: var(--cap-w, 22px); height: 14px; margin-left: calc((7px - var(--cap-w, 22px)) / 2);
+  background: var(--cap-fill);
+  border: 1px solid #05080c;
+  border-radius: 3px;
+  box-shadow: var(--cap-shadow);
+}
+input[type="range"].fader::-moz-range-track {
+  width: 7px; border-radius: 4px;
+  background: var(--slot-fill, var(--slot));
+  box-shadow: 0 0 0 1px var(--void) inset, 0 1px 3px rgba(0, 0, 0, 0.7) inset;
+}
+input[type="range"].fader::-moz-range-thumb {
+  width: var(--cap-w, 22px); height: 14px; border-radius: 3px;
+  background: var(--cap-fill);
+  border: 1px solid #05080c;
+  box-shadow: var(--cap-shadow);
+}
+input[type="range"].fader:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--neon-2); }
+input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid var(--neon-2); }
+
+/* The chips down the right of the body: settings, EQ, dynamics, each
+   opening the editor on its own page. The dot is TotalMix's and means the
+   block is switched on, not that the channel has it - a channel without it
+   gets no chip at all. */
+/* Bottom-aligned, as TotalMix stacks them: at the top they sat level with
+   the loudest part of the scale, which is where the eye is. */
+.strip-chips {
+  display: flex; flex-direction: column; gap: 3px; min-height: 0;
+  align-items: stretch; justify-content: flex-end;
+  min-width: 0; overflow: visible;
+}
+.strip-chips button, .strip-chips .chip-loop--in {
+  position: relative; box-sizing: border-box;
+  appearance: none; background: var(--key);
+  border: 1px solid var(--key-line); border-radius: 3px; box-shadow: var(--key-edge);
+  color: var(--text-dim); font: inherit; font-size: 9.5px; font-weight: 700;
+  letter-spacing: -0.01em; padding: 0; flex: 0 1 18px; min-height: 11px; cursor: pointer; line-height: 1;
+  display: grid; place-items: center; overflow: hidden;
+}
+.strip-chips button:hover { color: var(--text); background: var(--key-hot); }
+.strip-chips button[data-edit][data-on="1"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--key-line)); }
+
+.strip-foot {
+  position: relative;
+  display: grid; grid-template-columns: 1fr auto; gap: 3px;
+  align-items: center; padding: 3px 6px 4px; height: var(--strip-foot-h); box-sizing: border-box;
+}
+/* Only a chosen submix is worth naming; otherwise the value has the width. */
+.strip-foot:has(.strip-send[data-none="1"], .strip-send[data-self="1"]) { grid-template-columns: 1fr; }
+.strip-foot .strip-send[data-none="1"], .strip-foot .strip-send[data-self="1"] { display: none; }
+.mix-rows[data-short="1"] :is(.strip-scale span, .fader-ticks i)[data-minor="1"] { display: none; }
+.strip-readout {
+  font-size: 12px; font-weight: 600; text-align: center; color: var(--text);
+  background: var(--sunken); line-height: 21px; border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--line) inset;
+  font-variant-numeric: tabular-nums;
+}
+.strip-send {
+  font-size: 9px; text-align: center; color: var(--text-faint);
+  font-variant-numeric: tabular-nums; padding-bottom: 2px;
+}
+
+/* Picking a submix highlights the sources that feed it and dims the rest,
+   which is how TotalMix shows a routing at a glance. The send level for the
+   selected submix is printed on the strip, so the mixer answers "what does
+   this output actually hear" without opening a matrix. */
+/* With a submix chosen, the strips feeding it are tinted. Nothing is
+   dimmed.
+
+   Dimming the rest to 0.3 was the first version and it is wrong for the
+   reason TotalMix does not do it: an unrouted strip is still a live
+   channel with a meter worth watching, and fading two whole rows to a
+   third turns most of the desk off to mark a handful of strips. Checked
+   against TotalMix with ADAT 13/14 selected - every strip in the window
+   keeps its full brightness, its meters and its numbers, and the ones
+   feeding the submix are picked out by a background tint and a coloured
+   name instead. A mark that adds signal beats a mark that removes it
+   everywhere else. */
+.mix-rows[data-submix="1"] .strip[data-routed="1"] {
+  background: color-mix(in srgb, var(--neon) 13%, var(--panel-2));
+  border-color: color-mix(in srgb, var(--neon) 60%, var(--line));
+}
+.mix-rows[data-submix="1"] .strip[data-routed="1"] .strip-head { --band: var(--neon); }
+.strip[data-routed="1"] .strip-send { color: var(--neon); }
+.mix-rows[data-feeds="off"] .strip-send { display: none; }
+.field--sub { padding-left: 22px; }
+
+/* The chosen output. Marked with the second accent so it cannot be confused
+   with the sources lit in --neon that feed it. */
+.strip[data-selected="1"] {
+  border-color: var(--neon-2);
+  box-shadow: 0 0 0 1px var(--neon-2) inset, 0 0 14px color-mix(in srgb, var(--neon-2) 30%, transparent);
+}
+.strip[data-selected="1"] .strip-send { color: var(--neon-2); }
+/* An output the matrix never names as a destination cannot be a submix.
+   It is marked by not offering the pointer and by a muted name rather
+   than by fading the whole strip, for the same reason as above: its
+   meters are still worth reading. */
+.mix-row--out .strip[data-submixable="0"] .strip-head { --band: var(--line-hot); }
+
+/* A folded row keeps its header and drops its strips. */
+.mix-fold {
+  appearance: none; border: 0; background: transparent;
+  color: var(--text-dim); font: inherit; font-size: 11px;
+  cursor: pointer; padding: 0 4px 0 0; line-height: 1;
+}
+.mix-fold:hover { color: var(--neon); }
+.mix-row[data-folded="1"] .strips { display: none; }
+.mix-row[data-folded="1"] { padding-bottom: 8px; }
+.mix-row[data-folded="1"] .mix-fold { transform: rotate(-90deg); }
+.mix-row[data-folded="1"] .mix-row-head { margin-bottom: 0; }
+/* A band with no type select says so rather than leaving a hole: RME
+   gives a type only to the outermost bands, so the middle one is always
+   peaking and an empty cell there reads as a control that failed to
+   render. */
+/* The mixer's toolbar, stacked down the rail rather than laid across
+   the page. Each control gets its own line with the label above it,
+   which is what fits in 188px, and the segmented bus filter wraps to
+   two rows of two rather than being cut off. */
+.toolbar--rail {
+  display: flex; flex-direction: column; align-items: stretch;
+  flex: none; flex-wrap: nowrap; min-height: 0;
+  gap: 6px; padding: 8px; margin: 0;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.toolbar--rail .segmented { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+.toolbar--rail .segmented button { padding: 4px 0; }
+.toolbar--rail .field { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.toolbar--rail .field--check { flex-direction: row; align-items: center; gap: 6px; }
+.toolbar--rail .field > span { text-transform: none; font-size: 11px; color: var(--text-dim); }
+.toolbar--rail .field--row { flex-direction: row; align-items: center; justify-content: space-between; }
+.toolbar--rail .field--row select { width: 92px; }
+.toolbar--rail input:not([type="checkbox"]), .toolbar--rail select { width: 100%; min-width: 0; }
+.toolbar--rail #channel-search { font-size: 11px; padding: 6px 8px; }
+.toolbar--rail .spacer { display: none; }
+.toolbar--rail .hint { font-size: 10px; line-height: 1.3; }
+/* Renaming a strip in place. The input replaces the name rather than sitting
+   beside it, so a 62px strip does not have to find room for both. */
+.strip-rename {
+  background: var(--bg);
+  border: 1px solid var(--neon-2);
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  min-width: 0;
+  padding: 1px 3px;
+  width: 100%;
+}
+
+/* Containment on everything that prints a live number. The element's size is
+ * fixed by its grid cell, so a digit change cannot resize it; `contain:
+ * layout` then stops the re-measure escaping into the page. Without this a
+ * single strip's dB readout relaid out all 196 strips. tabular-nums keeps the
+ * digits from shifting as the value moves. */
+.strip-readout, .lvl-db, .strip-pan span, .big-readout span, .meter-scale-label {
+  contain: layout;
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-row { display: grid; grid-template-columns: minmax(0, 1fr) 22px; gap: 3px; margin-bottom: 3px; }
+.scene-row .rail-slot { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene-row .scene-del { text-align: center; }
+.scene-row i { font-style: normal; color: var(--text-faint); }
+.scene-row[data-undo="1"] .rail-slot { color: var(--warn); }
+.rail-body > .rail-grid + .rail-slot, .rail-body > .rail-grid + .rail-sw { margin-top: 3px; }

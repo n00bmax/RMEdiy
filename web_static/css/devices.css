@@ -1,0 +1,43 @@
+/* The page for one device. */
+
+
+/* Columns rather than a grid, for the reason the ADI page uses them: a grid
+   row is as tall as its tallest block, so a short Identity beside a long
+   Reverb left a column of dead space under it. */
+.dev-grid { columns: 230px 6; column-gap: 10px; }
+.dev-grid > .dev-block { break-inside: avoid; margin-bottom: 10px; }
+
+.dev-block {
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+}
+.dev-block h3 {
+  margin: 0 0 6px; font-size: 10px;
+  color: var(--text-faint);
+}
+.dev-field { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: 11px; }
+.dev-field span { color: var(--text-dim); }
+.dev-field b {
+  font-weight: 500; color: var(--text); text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dev-field b[data-state="good"] { color: var(--ok); }
+.dev-field b[data-state="bad"]  { color: var(--bad); }
+.dev-field b[data-state="idle"] { color: var(--text-faint); background: transparent; }
+
+/* The channel state grid, as the MIDI Remote draws it: one lit block per
+   channel. */
+
+/* Raw parameters: shown as index and value because RME have not published
+   what each index means for this model. Guessing labels would be worse than
+   showing the numbers. */
+.dev-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 3px; }
+.dev-param {
+  background: var(--sunken); border: 1px solid var(--line);
+  padding: 3px 5px; font-size: 11px;
+  display: flex; justify-content: space-between; gap: 4px;
+}
+.dev-param i { font-style: normal; color: var(--text-faint); }
+.dev-param b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dev-param[data-zero="1"] b { color: var(--text-faint); }

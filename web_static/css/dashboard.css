@@ -1,0 +1,129 @@
+/* The Dash page. */
+
+
+/* The dash: panels the user picks, laid out on one page. */
+/* Cards take their natural height. Stretched to the row, a one-line Main
+ * Out meter beside the square scope became a mostly empty bordered box
+ * 300px taller than its contents - the same waste the overview had. */
+/* A placed grid, not a flow. Each card carries --x/--y/--w/--h in grid
+   units, which is what lets a short card sit under a short neighbour
+   instead of leaving the rest of a tall row blank. */
+.dash-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 42px;
+  gap: 10px;
+}
+.dash-card {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  grid-column: var(--x, 1) / span var(--w, 4);
+  grid-row: var(--y, 1) / span var(--h, 5);
+}
+/* The body takes whatever the header leaves, so a canvas fills the card it
+   was given rather than the height its painter happened to compute. */
+.dash-card > .dash-body,
+.dash-card > .dash-canvas { flex: 1 1 auto; min-height: 0; }
+/* A canvas is scalable, so a card holding one has no business scrolling:
+   the painter sizes it to the card. Leaving it on `auto` meant a canvas
+   painted one frame too tall put up a scrollbar, and a scrollbar narrows
+   the box it appears in, which changes the size the next frame paints to.
+   Cards whose content is real markup (the ADI-2 status list) still scroll -
+   text has a smallest readable size and cannot be squashed to fit. */
+.dash-card > .dash-canvas { overflow: hidden; }
+.dash-card > .dash-body { overflow: auto; }
+
+body[data-dash-edit="1"] .dash-card > h2 { cursor: move; }
+.dash-card[data-dragging="1"] {
+  z-index: 5;
+  outline: 1px solid var(--neon);
+  opacity: 0.85;
+}
+/* The grip is only a target while editing: a resize handle on a dashboard
+   somebody is only reading is a thing to catch the cursor on. */
+.dash-grip { display: none; }
+body[data-dash-edit="1"] .dash-grip {
+  display: block;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--neon) 50%);
+  opacity: 0.5;
+  z-index: 3;
+}
+body[data-dash-edit="1"] .dash-grip:hover { opacity: 1; }
+
+/* One column on a narrow screen. The row span is kept, so a card kept its
+   height; without that a phone showed a stack of empty headers. */
+@media (max-width: 1100px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .dash-card { grid-column: 1 / -1 !important; grid-row: auto / span var(--h, 5) !important; }
+}
+
+/* The tool bar is only there while editing, and it is absolute so turning
+   it on does not reflow every card underneath it. */
+.dash-tools {
+  display: none;
+  gap: 2px;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 2px;
+}
+body[data-dash-edit="1"] .dash-tools { display: flex; }
+/* Edit mode is shown with the accent, not with a dashed outline: a dash
+   reads as a selection marquee, and every card having one made the whole
+   board look like it was mid-drag. */
+body[data-dash-edit="1"] .dash-card {
+  outline: 1px solid color-mix(in srgb, var(--neon-2) 45%, transparent);
+}
+.dash-tools .chip { padding: 2px 6px; font-size: 11px; line-height: 1.4; }
+
+.dash-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
+.dash-palette .chip { justify-content: flex-start; padding: 10px 12px; }
+
+/* The channel picker is the long one, so it scrolls inside the sheet rather
+   than pushing Done off the bottom of the screen. */
+.dash-chans {
+  max-height: min(46vh, 420px);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px;
+  margin-top: 6px;
+}
+.dash-chan.is-on { background: color-mix(in srgb, var(--neon) 12%, transparent); border-radius: 6px; }
+.dash-note-body { margin: 0; color: var(--text); }
+#dash-boards .chip[data-selected="1"] { border-color: var(--neon); color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, transparent); }
+/* No min-height on a dash canvas. The card's row span is the height now,
+   and a floor here fought it: a 320px square rule and a 60px general one
+   both outrank the flex rule above by document order, so a card dragged
+   shorter than its floor overflowed instead of shrinking. The painters
+   read the card's height through hostHeight(). */
+.dash-canvas { min-height: 0; }
+.dash-canvas canvas { display: block; width: 100%; }
+
+/* Embedded: no header, no tabs, no padding. This is what a Home Assistant
+   webpage card points at, where the surrounding chrome is the card's job. */
+body[data-embed="1"] > header,
+body[data-embed="1"] #device-rail,
+body[data-embed="1"] #dash-toolbar { display: none; }
+body[data-embed="1"] main { padding: 8px; }
+
+@media (max-width: 760px) {
+  /* Two bars need two bars' height; the saved span is for a wide card. */
+  .dash-card[data-t="main"] { grid-row: auto / span 3 !important; }
+}

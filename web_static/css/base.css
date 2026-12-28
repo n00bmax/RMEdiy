@@ -1,0 +1,209 @@
+/* The page itself: type, panels, tables, notices. */
+/* `hidden` must actually hide.
+ *
+ * The UA sheet's `[hidden] { display: none }` is an author-overridable rule,
+ * so any class of ours that sets a display silently beats it: the signal list
+ * is `.lvl { display: grid }`, so `host.hidden = true` changed nothing and the
+ * digital ladders stayed on screen - frozen, because the painter had already
+ * returned early to draw the VU face instead. Three per-class `[hidden]` rules
+ * had been added one at a time as each panel was caught; this covers the rest,
+ * including every panel not written yet. */
+[hidden] { display: none !important; }
+
+/* Strip geometry. The shared ruler has to start exactly where the strip
+   bodies do, so the heights above the body are declared once here and the
+   scale's percentages are measured against the body, so a header that
+   grew with its content would slide every strip's numbers out of true. */
+:root {
+  --strip-w: 94px;
+  --strip-head-h: 22px;
+  --strip-peak-h: 15px;
+  --strip-sw-h: 20px;
+  --strip-foot-h: 28px;
+  --strip-body-h: 248px;   /* fader travel, and the meter's height with
+                              it. This is the number that decides how
+                              finely a level can be set by hand and how
+                              much of a meter there is to read, so it
+                              buys more than any other pixel in the
+                              strip; 150 and 176 were both too short to
+                              place a fader by eye. */
+  --knob-size: 30px;
+}
+
+/* On the row as well as the root: a row changes the parts, and a sum is worked
+   out where it is declared. */
+:root, .mix-row {
+  /* What a whole strip occupies, for contain-intrinsic-size. Derived from
+     the parts rather than copied, since a copied number goes out of true the
+     first time a header grows a line: head + knob + switches + peaks +
+     body + foot. */
+  /* The real sum of a strip's rows, not an estimate with slack on the
+     end. It feeds contain-intrinsic-size, which reserves the height of
+     an off-screen strip, and the channel editor's own height - so an
+     estimate that is short makes the scrollbar jump as strips scroll
+     in, and one that is long leaves the editor stretching its row. */
+  --strip-total-h: calc(var(--strip-head-h) + var(--knob-size) + 7px + var(--strip-sw-h) + 3px
+    + var(--strip-peak-h) + var(--strip-body-h) + var(--strip-foot-h) + 2px);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 var(--ui);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A faint wash of colour. Purely atmospheric, so it is the first thing to go
+ * under reduced-motion/contrast preferences. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--neon) 6%, transparent), transparent 55%),
+    radial-gradient(circle at 85% 100%, color-mix(in srgb, var(--neon-2) 5%, transparent), transparent 50%);
+  opacity: 0.55;
+}
+:root[data-theme="light"] body::before { display: none; }
+
+main { position: relative; z-index: 1; }
+
+h1, h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+p { margin: 0; }
+
+main { padding: 12px; max-width: none; margin: 0; }
+/* The mixer is a width-hungry view: three rows that scroll sideways. Giving
+   it the window's full width is worth more than a centred column. */
+#view-mixer { margin: 0; }
+.view { display: none; }
+.view.is-active { display: block; }
+
+.panel {
+  background: var(--panel);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+
+.tile {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  border-left: 2px solid var(--line-hot);
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.tile header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tile header span { font-size: 11px; color: var(--text-faint); }
+.tile header em {
+  font-style: normal; font-size: 10px;
+  padding: 2px 6px; border: 1px solid var(--line-hot); color: var(--text-dim);
+}
+.tile strong { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.tile small { font-size: 11px; color: var(--text-faint); }
+.tile[data-state="good"] { border-left-color: var(--ok); }
+.tile[data-state="good"] header em { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.tile[data-state="warn"] { border-left-color: var(--warn); }
+.tile[data-state="warn"] header em { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.tile[data-state="bad"] { border-left-color: var(--bad); }
+.tile[data-state="bad"] header em { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+
+.rows { width: 100%; border-collapse: collapse; font-size: 11px; }
+.rows th {
+  text-align: left; font-weight: 600; font-size: 11px;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--line); padding: 6px 8px;
+}
+.rows td { padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.rows tr:hover td { background: color-mix(in srgb, var(--neon) 6%, transparent); }
+.rows .addr { color: var(--neon); }
+.rows .muted { color: var(--text-faint); }
+.scroll { max-height: 520px; overflow: auto; }
+
+#toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 14px);
+  background: var(--panel); border: 1px solid var(--neon); color: var(--text);
+  padding: 9px 16px; box-shadow: var(--glow); font-size: 11px;
+  opacity: 0; pointer-events: none; transition: opacity 160ms, transform 160ms;
+  z-index: 50; max-width: min(640px, 92vw); text-align: center;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast[data-kind="error"] { border-color: var(--bad); color: var(--bad); box-shadow: 0 0 12px color-mix(in srgb, var(--bad) 40%, transparent); }
+
+@media (max-width: 900px) {
+  .eq-wrap { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  main { padding: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  body::before { background-image: none; }
+}
+
+.identity {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 11px; color: var(--text-dim);
+  padding: 4px 8px; border: 1px solid var(--line);
+}
+.identity .role {
+  font-size: 10px;
+  padding: 1px 5px; border: 1px solid var(--line-hot); color: var(--text-faint);
+}
+.identity[data-role="admin"] .role { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.identity[data-role="viewer"] .role { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+
+/* Read-only: controls stay visible so state is still readable, but they
+   cannot be operated. */
+body[data-readonly="1"] .ctl-input input,
+body[data-readonly="1"] .ctl-input select,
+body[data-readonly="1"] .ctl-input button,
+body[data-readonly="1"] .strip input,
+body[data-readonly="1"] .strip button,
+body[data-readonly="1"] .monitor-presets button,
+body[data-readonly="1"] #meter-colors button,
+body[data-readonly="1"] .sync-row button {
+  pointer-events: none;
+  opacity: 0.45;
+}
+/* A signed-in user the provider sent no groups for. Not an error state -
+   the login worked - but it is why the role says viewer. */
+#identity[data-nogroups="1"] #identity-role::after {
+  content: " (no groups)";
+  opacity: 0.7;
+  font-size: 0.85em;
+}
+
+/* Switching views sets the hash, and the browser then scrolls to the section
+   of that name. This much margin keeps the page at its top. */
+.view { scroll-margin-top: 50vh; }
+
+/* Labels come from parameter names and are written small; here they start with
+   a capital, like every other label. */
+:is(#device-quick .dev-field span, .rig-info .dev-field span, .ctl-label, .knob-cap, .rig-lamps-name, .eq-notype, .chan-panel-tabs button, .rail-grow--head span, .rig-pill b, .device-card .state, .link-state span:last-child)::first-letter {
+  text-transform: uppercase;
+}
+/* A switch that is off is not a live reading. */
+.ctl[data-kind="toggle"]:not(:has(.toggle.is-on)) .ctl-value { color: var(--text-faint); }
+:is(.code, .sync-row, .rig-shot, .dev-block, .eq-canvas-box, .band-card, .link-state) { border-radius: var(--radius); }
