@@ -3103,6 +3103,8 @@ and, where the colour means something, `--lit`. It does not get a look of its ow
 **How the console is laid out**, so new parts match:
 
 - Text is sentence case with no tracking, 11px or more outside the strips.
+- A text size is one of the `--fs-` variables in `theme.css`, never a number. Larger
+  text (Setup, This browser) changes those, and the strips keep theirs.
   Separators are a middle dot. `::first-letter` capitalises parameter names.
 - Panels, fieldsets and cards have a 6px radius, controls 4px.
 - A toolbar is one line: a label sits beside its control.

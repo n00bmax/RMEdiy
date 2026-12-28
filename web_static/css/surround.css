@@ -43,7 +43,7 @@
 .patch-rows { display: grid; gap: 6px; margin: 10px 0; }
 .patch-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 10px; }
 .patch-label {
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--text-dim);
 }
 .patch-row select { width: 100%; min-width: 0; }
@@ -52,7 +52,7 @@
 .speakers { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .speakers header { display: flex; align-items: center; justify-content: space-between; }
 .speakers h2 { margin: 0; }
-.speakers .session-list { flex: 1; font-size: 13px; }
+.speakers .session-list { flex: 1; font-size: var(--fs-body); }
 .speakers :is(td, th):last-child { text-align: left; padding-left: 24px; width: 50%; }
 @media (max-width: 900px) {
   .surround-grid { grid-template-columns: 1fr; height: auto; }

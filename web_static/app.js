@@ -39,8 +39,11 @@ function wire() {
     // meant rear sockets only and there was nothing to show on the front -
     // but the front lamps are part of the same idea now, and a control that
     // is dead on one of three views is a control nobody finds.
+    state.rigConns = savedChoice("rmediy.rigConns") !== "0"; // on until turned off
+    rigConns.classList.toggle("is-on", state.rigConns);
     rigConns.addEventListener("click", () => {
       state.rigConns = !state.rigConns;
+      saveChoice("rmediy.rigConns", state.rigConns ? "1" : "0");
       rigConns.classList.toggle("is-on", state.rigConns);
       renderRig();
     });
@@ -116,16 +119,7 @@ function wire() {
     if (view && view !== state.view) switchView(view);
   });
 
-  const stored = (() => { try { return localStorage.getItem("rmediy.theme"); } catch { return null; } })();
-  if (stored) document.documentElement.dataset.theme = stored;
-  $("#theme-toggle").addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem("rmediy.theme", next); } catch { /* private mode */ }
-    invalidateTheme();
-    invalidateWidths();
-    state.dirty.bridge = state.dirty.eq = true;
-  });
+  wireDisplay();
 
   const key = (() => { try { return localStorage.getItem("rmediy.key"); } catch { return null; } })();
   if (key) $("#api-key").value = key;

@@ -16,7 +16,7 @@
   border: 1px solid var(--line); border-top: 2px solid var(--band, var(--neon));
 }
 .band-card h3 {
-  margin: 0; font-size: 11px;
+  margin: 0; font-size: var(--fs-small);
   color: var(--band, var(--neon));
   display: flex; justify-content: space-between; align-items: center;
 }
@@ -33,7 +33,7 @@
    A knob built as a bare div would have had to reinvent all three. */
 /* An EQ band is a row: its number, its three knobs, its type. */
 .eq-row:last-child { border-bottom: 0; }
-.eq-row select { font-size: 9px; padding: 1px 2px; max-width: 72px; }
+.eq-row select { font-size: var(--fs-tiny); padding: 1px 2px; max-width: 72px; }
 
 /* A band is a row: frequency, gain, Q and type side by side, with one
  * header above them all. The shared .dev-grid flows items down each column
@@ -62,16 +62,16 @@
   margin-right: 10px; padding: 4px 10px; font: inherit; color: var(--text);
   background: var(--sunken); border: 1px solid var(--line); cursor: pointer;
 }
-.eq-import-preview table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+.eq-import-preview table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .eq-import-preview th { text-align: left; color: var(--neon); width: 3em; }
 .eq-import-preview td, .eq-import-preview th { padding: 3px 6px; border-bottom: 1px solid var(--line); }
 .eq-import-preview .is-flat td { color: var(--text-dim); }
-.eq-import-preview ul { margin: 8px 0 0; padding-left: 18px; font-size: 11px; color: var(--warn); }
+.eq-import-preview ul { margin: 8px 0 0; padding-left: 18px; font-size: var(--fs-small); color: var(--warn); }
 .room-corr { gap: 12px; }
 .room-corr section { display: grid; gap: 6px; }
 .room-corr h3, .room-corr p { margin: 0; }
-.room-corr h3 { font-size: 12px; font-weight: 600; }
-.room-corr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 11px; }
+.room-corr h3 { font-size: var(--fs-base); font-weight: 600; }
+.room-corr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--fs-small); }
 .room-corr-row select { flex: 0 1 300px; min-width: 0; }
 .room-corr-row label { display: inline-flex; align-items: center; gap: 6px; }
 .room-corr-row input[type="number"] { width: 76px; }
@@ -80,5 +80,5 @@
 #room-corr-status[data-warn="1"] { color: var(--warn); }
 #room-corr-mic, #room-corr-cal { width: 190px; flex: none; }
 #room-corr-ready:empty, #room-corr-result:empty { display: none; }
-#room-corr-ready { font-size: 12px; color: var(--neon); }
-#room-corr-result { font-size: 12px; font-variant-numeric: tabular-nums; }
+#room-corr-ready { font-size: var(--fs-base); color: var(--neon); }
+#room-corr-result { font-size: var(--fs-base); font-variant-numeric: tabular-nums; }

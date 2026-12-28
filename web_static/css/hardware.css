@@ -52,7 +52,7 @@
   margin-bottom: 10px;
 }
 .rig-node h3 {
-  margin: 0; font-size: 14px;
+  margin: 0; font-size: var(--fs-title);
   color: var(--text);
 }
 
@@ -63,14 +63,14 @@
 }
 .rig-shot img { display: block; width: 100%; height: auto; }
 .rig-shot[data-empty="1"] {
-  padding: 18px 10px; font-size: 11px;
+  padding: 18px 10px; font-size: var(--fs-small);
   color: var(--text-faint);
 }
 
 .rig-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
 .rig-pill {
   display: inline-flex; gap: 6px; align-items: baseline;
-  font-size: 11px; font-family: var(--ui);
+  font-size: var(--fs-small); font-family: var(--ui);
   padding: 3px 7px; border-radius: 3px;
   border: 1px solid var(--line); background: var(--sunken); color: var(--text);
 }
@@ -91,19 +91,19 @@
   display: grid; grid-template-columns: minmax(230px, 1fr) minmax(330px, 1.4fr) minmax(480px, 2.4fr); gap: 6px 28px;
   padding: 12px 14px; margin-bottom: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px;
 }
-.adi-state h3 { margin: 0 0 4px; font-size: 12px; }
+.adi-state h3 { margin: 0 0 4px; font-size: var(--fs-base); }
 .adi-state-note, .adi-fault { grid-column: 1 / -1; margin: 4px 0 0; }
 .adi-fault { color: var(--bad); font-weight: 600; }
 @media (max-width: 1200px) { .adi-state { grid-template-columns: minmax(0, 1fr); } }
 
 /* A converter's channel table and routing list. */
 .report-scroll { overflow-x: auto; }
-.report-table { border-collapse: collapse; min-width: min(100%, 560px); font-size: 12px; font-variant-numeric: tabular-nums; }
+.report-table { border-collapse: collapse; min-width: min(100%, 560px); font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
 .report-table th, .report-table td { padding: 4px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
 .report-table th { color: var(--text-dim); font-weight: 500; }
 .report-table tr:last-child td { border-bottom: 0; }
-.report-head { margin: 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--text-dim); }
-.report-routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 18px; font-size: 12px; }
+.report-head { margin: 10px 0 6px; font-size: var(--fs-base); font-weight: 600; color: var(--text-dim); }
+.report-routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 18px; font-size: var(--fs-base); }
 .report-routes > div { display: flex; justify-content: space-between; gap: 10px; }
 .report-routes span { color: var(--text-dim); }
 .report-routes b { font-weight: 500; }
@@ -111,7 +111,7 @@
 .rig-lamps { display: grid; grid-template-columns: 78px minmax(0, 620px) 24px; align-items: center; gap: 8px; }
 .rig-lamps-name,
 .rig-lamps-count {
-  font-size: 10px; font-family: var(--ui); color: var(--text-faint);
+  font-size: var(--fs-tiny); font-family: var(--ui); color: var(--text-faint);
 }
 .rig-lamps-count { text-align: right; color: var(--text-dim); }
 .rig-lamp-strip { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; }
@@ -132,7 +132,7 @@
 .rig-link[data-tone="dead"] .rig-link-line { background: var(--bad); }
 .rig-link-label {
   display: inline-flex; gap: 8px; align-items: baseline;
-  font-size: 11px; font-family: var(--ui); color: var(--text-faint);
+  font-size: var(--fs-small); font-family: var(--ui); color: var(--text-faint);
 }
 .rig-link-label b {
   font-weight: 600;
@@ -249,7 +249,7 @@
   transform: translateX(-50%);
   white-space: nowrap;
   font-family: var(--ui);
-  font-size: 10px;
+  font-size: var(--fs-tiny);
   color: var(--neon);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   border: 1px solid color-mix(in srgb, var(--neon) 35%, transparent);
@@ -499,7 +499,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1px 8px;
   margin: 6px 0 2px;
-  font-size: 11px;
+  font-size: var(--fs-small);
 }
 .rig-portfdr span {
   color: var(--text-faint);
@@ -561,12 +561,12 @@
 .rig-panel--port header h4 { margin: 0; flex: 1 1 auto; }
 .rig-portsrc { margin-top: 8px; }
 .rig-portsrc h5 {
-  margin: 0 0 4px; font-size: 11px;
+  margin: 0 0 4px; font-size: var(--fs-small);
   color: var(--text-faint);
 }
 .rig-portsrc ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
 .rig-portsrc li {
-  display: flex; gap: 8px; font-size: 11px;
+  display: flex; gap: 8px; font-size: var(--fs-small);
   padding: 2px 6px; background: var(--sunken); border-radius: 3px;
 }
 .rig-portsrc li span {
@@ -596,15 +596,15 @@
 .rig-unit { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; min-width: 0; }
 .rig-unit[data-online="0"] { border-color: var(--bad); }
 .rig-unit header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-.rig-unit h3 { margin: 0; font-size: 14px; }
+.rig-unit h3 { margin: 0; font-size: var(--fs-title); }
 .rig-unit p { margin: 0; }
-.rig-unit dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin: 10px 0 0; font-size: 12px; }
+.rig-unit dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 14px; margin: 10px 0 0; font-size: var(--fs-base); }
 .rig-unit dt { color: var(--text-dim); }
 .rig-unit dt::first-letter { text-transform: uppercase; }
 .rig-unit dd { margin: 0; text-align: right; }
 .rig-unit dd[data-tone="bad"] { color: var(--bad); }
 .rig-wire { position: relative; height: 2px; background: var(--line-hot); text-align: center; }
-.rig-wire span { position: absolute; inset: auto 0 5px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.rig-wire span { position: absolute; inset: auto 0 5px; font-size: var(--fs-small); font-weight: 600; color: var(--text-dim); }
 .rig-wire[data-tone="live"] { background: var(--ok); }
 .rig-wire[data-tone="dead"] { background: var(--bad); }
 /* Out to the first unit on the line, and from the last one back. */
@@ -612,7 +612,7 @@
 .rig-loop { position: relative; align-self: stretch; margin: 88px 0 60px; border: 2px solid var(--line-hot); border-right: 0; border-radius: 6px 0 0 6px; }
 .rig-loop[data-tone="live"] { border-color: var(--ok); }
 .rig-loop[data-tone="dead"] { border-color: var(--bad); }
-.rig-loop span { position: absolute; right: 12px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.rig-loop span { position: absolute; right: 12px; font-size: var(--fs-small); font-weight: 600; color: var(--text-dim); }
 .rig-loop span:first-child { top: -22px; }
 .rig-loop span:last-child { bottom: 5px; }
 /* The arrow heads: into the first unit, and into the interface. */
@@ -624,7 +624,7 @@
 .rig-joint { position: relative; height: 40px; width: 2px; margin: 0 auto; background: var(--line-hot); }
 .rig-joint[data-tone="live"] { background: var(--ok); }
 .rig-joint[data-tone="dead"] { background: var(--bad); }
-.rig-joint span { position: absolute; right: 12px; top: 12px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.rig-joint span { position: absolute; right: 12px; top: 12px; font-size: var(--fs-small); font-weight: 600; color: var(--text-dim); }
 .rig-joint .chip { position: absolute; left: 12px; top: 7px; }
 .rig-joint::after { content: ""; position: absolute; bottom: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--text); border-bottom: 0; }
 @media (max-width: 1000px) {
@@ -634,7 +634,7 @@
   .rig-loop { justify-self: center; width: 0; height: 28px; margin: 0; border-width: 0 0 0 2px; border-radius: 0; }
   .rig-loop span:first-child { inset: 6px auto auto 10px; white-space: nowrap; }
   .rig-loop span:last-child, .rig-loop::before, .rig-loop::after { display: none; }
-  .rig-back { display: block; text-align: center; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+  .rig-back { display: block; text-align: center; font-size: var(--fs-small); font-weight: 600; color: var(--text-dim); }
   .rig-wire { width: 2px; height: 28px; margin: 0 auto; }
   .rig-wire span { inset: 6px auto auto 10px; }
 }

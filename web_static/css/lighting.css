@@ -5,7 +5,7 @@
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 8px 10px; background: var(--sunken); border: 1px solid var(--line);
 }
-.sync-label { font-size: 11px; color: var(--text-dim); }
+.sync-label { font-size: var(--fs-small); color: var(--text-dim); }
 .sync-row .arrow { color: var(--text-faint); }
 .swatch {
   width: 18px; height: 18px; flex: none;
@@ -51,7 +51,7 @@
 .region-stage[data-empty="1"] img { display: none; }
 .region-stage[data-empty="1"]::after {
   content: "no preview"; position: absolute; inset: 0; display: grid;
-  place-items: center; color: var(--text-dim); font-size: 12px; line-height: 1;
+  place-items: center; color: var(--text-dim); font-size: var(--fs-base); line-height: 1;
 }
 
 .region-box {
@@ -72,7 +72,7 @@
 /* Had no rule at all, so "Source" and its segmented control stacked
    vertically instead of sitting on one line like every sibling row. */
 .source-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
-.source-row .sync-label { font-size: 11px; color: var(--text-dim); }
+.source-row .sync-label { font-size: var(--fs-small); color: var(--text-dim); }
 
 /* A build without screen capture. Dimmed rather than removed: the control
    should still be findable, and say why it cannot be used. */
@@ -102,7 +102,7 @@
   align-items: center;
   gap: 8px;
   margin: 6px 0;
-  font-size: 12px;
+  font-size: var(--fs-base);
 }
 .src-status .dot {
   width: 8px;
@@ -137,6 +137,6 @@
   padding: 8px 10px;
   border-left: 2px solid var(--neon-2, var(--neon));
   background: color-mix(in srgb, var(--neon-2, var(--neon)) 7%, transparent);
-  font-size: 12px;
+  font-size: var(--fs-base);
 }
 .plugin-install span { flex: 1 1 260px; min-width: 0; }

@@ -87,7 +87,7 @@ body[data-dash-edit="1"] .dash-tools { display: flex; }
 body[data-dash-edit="1"] .dash-card {
   outline: 1px solid color-mix(in srgb, var(--neon-2) 45%, transparent);
 }
-.dash-tools .chip { padding: 2px 6px; font-size: 11px; line-height: 1.4; }
+.dash-tools .chip { padding: 2px 6px; font-size: var(--fs-small); line-height: 1.4; }
 
 .dash-palette { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
 .dash-palette .chip { justify-content: flex-start; padding: 10px 12px; }
@@ -132,10 +132,10 @@ body[data-embed="1"] main { padding: 8px; }
 .dash-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .dash-template {
   appearance: none; font: inherit; text-align: left; cursor: pointer; color: var(--text-dim);
-  display: grid; gap: 4px; align-content: start; padding: 10px; font-size: 12px;
+  display: grid; gap: 4px; align-content: start; padding: 10px; font-size: var(--fs-base);
   background: var(--key); border: 1px solid var(--key-line); border-radius: 6px;
 }
 .dash-template:hover { background: var(--key-hot); border-color: var(--neon); }
-.dash-template b { font-size: 13px; font-weight: 600; color: var(--text); }
+.dash-template b { font-size: var(--fs-body); font-weight: 600; color: var(--text); }
 .dash-template svg { width: 100%; margin-bottom: 4px; background: var(--sunken); border-radius: 4px; }
 .dash-template rect { fill: color-mix(in srgb, var(--neon) 28%, transparent); }

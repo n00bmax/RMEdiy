@@ -619,8 +619,7 @@
           <span class="hint" id="rig-hint"></span>
           <span class="spacer"></span>
           <button class="chip" id="rig-face">Rear panels</button>
-          <!-- Off by default: a photograph with a dozen rings drawn on it is
-               harder to read than the photograph. -->
+          <!-- On until turned off; the choice is kept in this browser. -->
           <button class="chip" id="rig-conns" title="Outline the sockets that are carrying something">Show sockets in use</button>
           <button class="chip" id="rig-rescan">Rescan MADI</button>
         </div>
@@ -726,6 +725,13 @@
               <select name="sync.rgb.enabled"><option value="true">Yes</option><option value="false">No</option></select>
             </label>
             <label>RGB refresh (ms) <input name="sync.rgb.refreshRate" type="number"></label>
+          </fieldset>
+          <fieldset>
+            <legend>This browser</legend>
+            <label>Text size
+              <select id="text-size"><option value="">Normal</option><option value="large">Larger</option></select>
+            </label>
+            <p class="hint">Applies at once and is kept here only. The mixer's strips keep their size.</p>
           </fieldset>
 
 
@@ -1248,6 +1254,7 @@
   <script src="/js/navigation.js" defer></script>
   <script src="/js/finder.js" defer></script>
   <script src="/js/shortcuts.js" defer></script>
+  <script src="/js/display.js" defer></script>
   <script src="/js/link.js" defer></script>
   <script src="/js/meter-session.js" defer></script>
   <script src="/js/connection.js" defer></script>

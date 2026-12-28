@@ -35,15 +35,15 @@
 /* With room for them, the readings go under the name. */
 @media (min-width: 1900px) {
   .card-text { flex: 0 0 176px; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; }
-  .card-facts { grid-column: 1 / -1; margin: 6px 0 0; display: block; font-size: 12px; }
+  .card-facts { grid-column: 1 / -1; margin: 6px 0 0; display: block; font-size: var(--fs-base); }
   .card-facts div { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 6px; padding: 1px 0; }
   .card-facts dt { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card-facts dt::first-letter { text-transform: uppercase; }
   .card-facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .device-card[data-state="bad"] .rig-frame { opacity: 0.4; filter: grayscale(1); }
-.device-card .name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.device-card .state { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 12px; color: var(--text-dim); }
+.device-card .name { font-size: var(--fs-title); font-weight: 600; overflow-wrap: anywhere; }
+.device-card .state { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: var(--fs-base); color: var(--text-dim); }
 .device-card .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .device-card[data-state="warn"] .state::before { background: var(--warn); }
 .device-card[data-state="bad"] .state::before { background: var(--bad); }
@@ -55,7 +55,7 @@
 #overview-style { margin-left: auto; }
 .monitor-context {
   display: flex; align-items: center; gap: 18px; margin-left: auto;
-  color: var(--text-dim); font-size: 12px; white-space: nowrap;
+  color: var(--text-dim); font-size: var(--fs-base); white-space: nowrap;
 }
 .monitor-context span::before { content: ""; display: inline-block; margin-right: 8px;
   width: 2px; height: 11px; vertical-align: -1px; background: var(--neon); }
@@ -65,28 +65,28 @@
 @media (max-width: 1160px) {
   .monitor-context { display: none; }
 }
-#monitor-picker summary, .monitor-presets summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
+#monitor-picker summary, .monitor-presets summary { cursor: pointer; color: var(--text-dim); font-size: var(--fs-base); }
 #monitor-choices, .monitor-presets .chip-row {
   position: absolute; margin-top: 6px; background: var(--panel-2);
   border: 1px solid var(--line-hot); box-shadow: 0 8px 24px #0006;
   max-width: 95%; z-index: 4; padding: 12px; border-radius: 6px;
 }
 #monitor-choices { max-height: 60vh; overflow-y: auto; width: min(560px, 92vw); gap: 8px; }
-#monitor-choices h4 { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--text-dim); }
+#monitor-choices h4 { margin: 4px 0 0; font-size: var(--fs-base); font-weight: 600; color: var(--text-dim); }
 .pick-shown { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.pick-shown li { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+.pick-shown li { display: flex; align-items: center; gap: 4px; font-size: var(--fs-body); }
 .pick-shown span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-shown button, .pick-add {
-  appearance: none; font: inherit; font-size: 12px; cursor: pointer; padding: 3px 8px; min-height: 26px;
+  appearance: none; font: inherit; font-size: var(--fs-base); cursor: pointer; padding: 3px 8px; min-height: 26px;
   color: var(--text-dim); background: var(--key); border: 1px solid var(--key-line); border-radius: var(--radius);
 }
 .pick-shown button:hover, .pick-add:hover { color: var(--text); background: var(--key-hot); }
 .pick-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0 8px; }
 .monitor-presets .chip-row { right: 0; }
 .monitor-section header { justify-content: space-between; position: relative; }
-.monitor-section h3 { font-size: 15px; margin: 0; color: var(--text); }
+.monitor-section h3 { font-size: var(--fs-title); margin: 0; color: var(--text); }
 .monitor-section, .monitor-signal { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.monitor-signal label { font-size: 13px; color: var(--text-dim); justify-content: space-between; gap: 4px; }
+.monitor-signal label { font-size: var(--fs-body); color: var(--text-dim); justify-content: space-between; gap: 4px; }
 .monitor-signal { border-top: 1px solid var(--line); padding-top: 10px; }
 .monitor-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .over-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -100,11 +100,11 @@
 }
 .monitor-bank .monitor-section header { justify-content: center; padding: 0 22px; min-height: 26px; }
 .monitor-section header { row-gap: 2px; }
-.over-grid .monitor-into { flex: 1 0 100%; margin: 0; font-size: 12px; text-align: center; }
+.over-grid .monitor-into { flex: 1 0 100%; margin: 0; font-size: var(--fs-base); text-align: center; }
 .monitor-bank h3 { text-align: center; overflow-wrap: anywhere; }
 .monitor-bank .monitor-presets { position: absolute; right: 0; }
 .monitor-bank .monitor-presets summary { font-size: 0; padding: 6px 3px; }
-.monitor-bank .monitor-presets summary::after { content: "•••"; font-size: 12px; }
+.monitor-bank .monitor-presets summary::after { content: "•••"; font-size: var(--fs-base); }
 .monitor-bank .monitor-presets .chip-row { width: 150px; max-width: none; flex-wrap: wrap; }
 .monitor-bank .monitor-body { flex-direction: column; gap: 8px; justify-content: space-evenly; }
 .monitor-bank .monitor-section:only-child .monitor-body { flex-direction: row; }
@@ -118,7 +118,7 @@
   border: 1px solid var(--line); background: var(--sunken); padding: 4px 10px 9px; gap: 3px;
 }
 .meter-bank label { padding-inline: 4px; }
-.meter-bank label span { font-size: 15px; font-weight: 600; color: var(--text); }
+.meter-bank label span { font-size: var(--fs-title); font-weight: 600; color: var(--text); }
 .monitor-bank h3::before, .meter-bank label span::before {
   content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px;
   border-radius: 50%; background: var(--dial); vertical-align: 2px;
@@ -132,7 +132,7 @@
   .monitor-bank .monitor-section:only-child .monitor-body { flex-wrap: wrap; }
   .monitor-bank .monitor-buttons button { padding-inline: 7px; }
   .monitor-bank .big-readout span { font-size: 27px; }
-  .monitor-bank h3 { font-size: 13px; }
+  .monitor-bank h3 { font-size: var(--fs-body); }
 }
 
 /* The fader thumb follows the same normalized value as the rotary arc. */
@@ -161,7 +161,7 @@
 }
 .over-grid select {
   margin: 2px 0 0 -4px; border-color: transparent; background-color: transparent;
-  padding: 3px; color: var(--text-dim); font-size: 13px; max-width: 100%; text-overflow: ellipsis;
+  padding: 3px; color: var(--text-dim); font-size: var(--fs-body); max-width: 100%; text-overflow: ellipsis;
 }
 .over-grid select:enabled:hover { background-color: var(--panel-2); border-color: var(--line-hot); }
 .over-grid select:disabled { opacity: 1; appearance: none; }
@@ -198,7 +198,7 @@
 .big-readout .typed-value { width: 5ch; font-size: clamp(26px, 2.4vw, 40px); color: inherit; }
 .big-readout span { font-size: clamp(40px, 4vw, 64px); font-weight: 600; line-height: 1; }
 .big-readout small { font-size: 19px; font-weight: 500; }
-.monitor-buttons button { min-width: 92px; min-height: 38px; font-size: 14px; }
+.monitor-buttons button { min-width: 92px; min-height: 38px; font-size: var(--fs-title); }
 .monitor-buttons button::before { content: ""; width: 6px; height: 6px; display: inline-block; margin-right: 9px; border-radius: 50%; background: currentColor; }
 .monitor-mute { --lit: var(--bad); }
 .monitor-dim { --lit: var(--meter-peak); }
@@ -206,16 +206,16 @@
 .main-out-meter { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; overflow: hidden; }
 
 .meter { display: flex; gap: 2px; }
-.meter-scale-label { text-align: right; margin-top: 0; font-size: 12px; color: var(--text-dim); }
+.meter-scale-label { text-align: right; margin-top: 0; font-size: var(--fs-base); color: var(--text-dim); }
 .overview-signals { align-self: start; }
 #overview .lvl-head { gap: 12px; }
-#overview .segmented button, #overview .lvl-head .chip { font-size: 12px; min-height: 30px; }
-#overview .lvl-head .hint { font-size: 12px; font-weight: 400; margin-left: 6px; }
+#overview .segmented button, #overview .lvl-head .chip { font-size: var(--fs-base); min-height: 30px; }
+#overview .lvl-head .hint { font-size: var(--fs-base); font-weight: 400; margin-left: 6px; }
 .overview-tools { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
 .overview-tools details { margin: 0; flex: 1 1 160px; }
 .overview-tools details[open] { order: 1; flex-basis: 100%; }
 .overview-tools summary { padding: 4px 0; }
-#overview .overview-tools summary { font-size: 13px; }
+#overview .overview-tools summary { font-size: var(--fs-body); }
 .overview-tools summary::marker { color: var(--meter-mid); }
 @media (max-width: 1100px) {
   .device-rail { grid-template-columns: repeat(2, minmax(0,1fr)); }
@@ -227,15 +227,15 @@
   #monitor-choices { left: 0; }
   .device-card { flex-direction: column; gap: 6px; padding: 8px; text-align: center; justify-content: end; }
   .device-card .rig-frame { flex: none; margin: auto; max-width: 190px; }
-  .device-card .name { font-size: 12px; white-space: normal; }
+  .device-card .name { font-size: var(--fs-base); white-space: normal; }
   .device-card .state { justify-content: center; }
   .over-grid .panel, .overview-signals { padding: 12px; }
   .monitor-body { gap: 12px; }
   .monitor-dial .knob { --knob-d: clamp(84px, 28vw, 126px); }
   .monitor-buttons { gap: 6px; }
-  .monitor-buttons button { min-width: 0; padding: 0 9px; font-size: 12px; min-height: 40px; }
+  .monitor-buttons button { min-width: 0; padding: 0 9px; font-size: var(--fs-base); min-height: 40px; }
   .big-readout span { font-size: clamp(26px, 8vw, 42px); }
-  .big-readout small { font-size: 14px; }
+  .big-readout small { font-size: var(--fs-title); }
   #overview .segmented button { padding: 6px; }
   #overview .lvl-head { gap: 8px; }
   #signal-filter { max-width: 100%; overflow-x: auto; }

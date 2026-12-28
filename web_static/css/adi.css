@@ -65,7 +65,7 @@
 .adi-panel .ctl { grid-template-columns: minmax(0, 1fr) auto; }
 .adi-panel .ctl-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adi-group > h3 {
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--text-faint); margin: 8px 0 2px;
 }
 .adi-group:first-of-type > h3 { margin-top: 0; }
@@ -79,20 +79,20 @@
    a value; these rows carry a control instead, so the right-hand side needs
    to be interactive without the row changing shape. */
 .dev-field--act { align-items: center; }
-.ctl-toggle { min-width: 52px; padding: 3px 10px; font-size: 11px; }
+.ctl-toggle { min-width: 52px; padding: 3px 10px; font-size: var(--fs-small); }
 .ctl-num { display: inline-flex; align-items: baseline; gap: 4px; }
 .ctl-num input {
   width: 72px; padding: 2px 6px; text-align: right;
-  font: 600 11px/1.5 var(--ui);
+  font: 600 var(--fs-small)/1.5 var(--ui);
   color: var(--text); background: var(--panel-2);
   border: 1px solid var(--line); border-radius: 4px;
 }
 .ctl-num input:disabled { opacity: 0.4; }
-.ctl-num i { font: 400 9px/1 var(--ui); color: var(--text-faint); font-style: normal; }
+.ctl-num i { font: 400 var(--fs-tiny)/1 var(--ui); color: var(--text-faint); font-style: normal; }
 .ctl-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0; }
 .adi-restore-preview { max-height: 46vh; overflow: auto; }
 .adi-restore-preview th { width: auto; }
-.adi-restore-levels { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.adi-restore-levels { display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); }
 /* Once a section has reported, a setting it did not send is left out. */
 .adi-panel:has(.ctl[data-unknown="0"]) .ctl[data-unknown="1"],
 .adi-panel:has(.ctl[data-unknown="0"]) .adi-group:not(:has(.ctl[data-unknown="0"])),

@@ -13,10 +13,10 @@
   padding: 8px 10px;
 }
 .dev-block h3 {
-  margin: 0 0 6px; font-size: 10px;
+  margin: 0 0 6px; font-size: var(--fs-tiny);
   color: var(--text-faint);
 }
-.dev-field { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: 11px; }
+.dev-field { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: var(--fs-small); }
 .dev-field span { color: var(--text-dim); }
 .dev-field b {
   font-weight: 500; color: var(--text); text-align: right;
@@ -35,7 +35,7 @@
 .dev-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 3px; }
 .dev-param {
   background: var(--sunken); border: 1px solid var(--line);
-  padding: 3px 5px; font-size: 11px;
+  padding: 3px 5px; font-size: var(--fs-small);
   display: flex; justify-content: space-between; gap: 4px;
 }
 .dev-param i { font-style: normal; color: var(--text-faint); }

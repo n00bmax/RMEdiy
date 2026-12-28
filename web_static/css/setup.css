@@ -7,25 +7,25 @@ fieldset {
   padding: 12px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 8px;
 }
 legend {
-  font-size: 13px; font-weight: 600;
+  font-size: var(--fs-body); font-weight: 600;
   color: var(--text); padding: 0 6px;
 }
 fieldset label, label.stack {
   display: flex; flex-direction: column; gap: 3px;
-  font-size: 11px; color: var(--text-dim);
+  font-size: var(--fs-small); color: var(--text-dim);
 }
 fieldset label input, fieldset label select, label.stack input { text-transform: none; letter-spacing: 0; }
 .actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.checklist { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: 11px; }
+.checklist { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: var(--fs-small); }
 .checklist li { margin-bottom: 4px; }
 .checklist strong { color: var(--text); }
-details.panel summary { cursor: pointer; font-size: 11px; color: var(--text-dim); }
+details.panel summary { cursor: pointer; font-size: var(--fs-small); color: var(--text-dim); }
 details.panel { display: block; padding: 9px 14px; margin-bottom: 12px; }
 details.panel[open] > summary { margin-bottom: 10px; }
-textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
+textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: vertical; }
 
 .code {
-  margin: 0; font-size: 11px; line-height: 1.55; color: var(--text-dim);
+  margin: 0; font-size: var(--fs-small); line-height: 1.55; color: var(--text-dim);
   background: var(--sunken); border: 1px solid var(--line); padding: 10px;
   max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word;
 }
@@ -37,6 +37,8 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
   .setup-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
   .setup-grid fieldset { grid-row: span 2; }
   .setup-grid fieldset:nth-of-type(3) { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .setup-grid fieldset:nth-of-type(2) { grid-area: 1 / 2; }
+  .setup-grid fieldset:nth-of-type(6) { grid-area: 2 / 2; }
   .setup-grid fieldset:nth-of-type(4) { grid-area: 1 / 5; }
   .setup-grid fieldset:nth-of-type(5) { grid-area: 2 / 5; }
 }
@@ -44,15 +46,15 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 .checks { margin-bottom: 12px; }
 .checks header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .checks h2 { margin: 0; }
-#check-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2px 28px; font-size: 13px; }
+#check-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2px 28px; font-size: var(--fs-body); }
 #check-list li { display: grid; grid-template-columns: 8px 116px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0; }
 #check-list li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-hot); }
 #check-list li[data-state="ok"]::before { background: var(--ok); }
 #check-list li[data-state="bad"]::before { background: var(--bad); }
 #check-list li[data-state="bad"] span { color: var(--bad); }
 #check-list b { font-weight: 500; color: var(--text-dim); }
-#check-list p { grid-column: 3; margin: 2px 0 0; font-size: 12px; color: var(--text-dim); }
-#link-history { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; }
+#check-list p { grid-column: 3; margin: 2px 0 0; font-size: var(--fs-base); color: var(--text-dim); }
+#link-history { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: var(--fs-body); }
 #link-history summary { cursor: pointer; }
 #link-history-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow: auto; }
 #link-history-list li { display: grid; grid-template-columns: minmax(80px, max-content) 140px minmax(0, 1fr); gap: 12px; padding: 3px 0; }

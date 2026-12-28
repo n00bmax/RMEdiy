@@ -37,19 +37,19 @@
   border-bottom: 1px solid var(--line);
 }
 .chan-panel-title {
-  font-size: 12px; font-weight: 600; color: var(--text); flex: 1 1 auto;
+  font-size: var(--fs-base); font-weight: 600; color: var(--text); flex: 1 1 auto;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .chan-panel-close {
   appearance: none; background: none; border: 0; cursor: pointer;
-  color: var(--text-faint); font: inherit; font-size: 13px; line-height: 1; padding: 0 2px;
+  color: var(--text-faint); font: inherit; font-size: var(--fs-body); line-height: 1; padding: 0 2px;
 }
 .chan-panel-close:hover { color: var(--bad); }
 .chan-panel-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; }
 .chan-panel-tabs button {
   appearance: none; background: var(--sunken);
   border: 1px solid var(--line); border-radius: 3px;
-  color: var(--text-dim); font: inherit; font-size: 11px; font-weight: 600;
+  color: var(--text-dim); font: inherit; font-size: var(--fs-small); font-weight: 600;
   padding: 3px 0; cursor: pointer;
 }
 .chan-panel-tabs button:hover { color: var(--text); }
@@ -65,7 +65,7 @@
 .chan-panel-body { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; padding: 0 5px 5px; }
 .chan-panel-body .dev-block { margin-bottom: 8px; }
 .chan-panel-body .dev-block h4 {
-  font-size: 10px;
+  font-size: var(--fs-tiny);
   color: var(--text-faint); margin: 6px 0 4px;
 }
 /* One column. At four strips wide there is no room for the two the device
@@ -78,7 +78,7 @@
    band is. */
 .chan-panel-body select,
 .chan-panel-body input { min-width: 0; max-width: 100%; }
-.chan-panel-body .chan-panel-body .eq-row select { font-size: 10px; padding: 1px 2px; }
+.chan-panel-body .chan-panel-body .eq-row select { font-size: var(--fs-tiny); padding: 1px 2px; }
 .chan-panel-body .chan-curve { width: 100%; display: block; margin-bottom: 4px; }
 #channel-editor-body {
   overflow: auto;
@@ -101,7 +101,7 @@
   color: var(--text);
   border: 1px solid var(--line);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--fs-small);
   padding: 2px 4px;
   max-width: 120px;
 }
@@ -110,12 +110,12 @@
   gap: 6px 4px; align-items: center; justify-items: center; margin-top: 10px; overflow-x: auto;
 }
 .eq-cols .eq-band { min-width: 26px; }
-.eq-col-label { justify-self: start; font-size: 11px; color: var(--text-dim); }
+.eq-col-label { justify-self: start; font-size: var(--fs-small); color: var(--text-dim); }
 /* The row says what the dials are. */
 .eq-cols .knob-cap { display: none; }
 .eq-cols .dev-field { display: contents; }
 .eq-cols .dev-field > span:first-child { display: none; }
-.eq-cols .ctl-sel { width: 100%; max-width: 100%; padding-inline: 4px; font-size: 10px; }
+.eq-cols .ctl-sel { width: 100%; max-width: 100%; padding-inline: 4px; font-size: var(--fs-tiny); }
 .eq-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; }
 
 /* One rule each, not four.
@@ -126,7 +126,7 @@
    not. The band tag takes the colour its curve is drawn in, so a row
    and its point on the graph are the same band without a legend. */
 .eq-band {
-  font-size: 10px; font-weight: 700; text-align: center;
+  font-size: var(--fs-tiny); font-weight: 700; text-align: center;
   line-height: 18px;
   border-radius: 2px;
   color: var(--band, var(--neon));
@@ -154,7 +154,7 @@
 }
 .chan-panel .dev-grid > .dev-field--wide { grid-column: 1 / -1; }
 .chan-panel .dev-field {
-  font-size: 11px; padding: 2px 0; gap: 6px; min-height: 24px;
+  font-size: var(--fs-small); padding: 2px 0; gap: 6px; min-height: 24px;
   align-items: center;
 }
 .chan-panel .dev-field > span:first-child {
@@ -177,10 +177,10 @@
 
 /* The block's enable, in its heading. */
 .dev-block > h4 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.blk-sw { font-size: 10px; padding: 1px 7px; line-height: 15px; }
+.blk-sw { font-size: var(--fs-tiny); padding: 1px 7px; line-height: 15px; }
 
 .eq-notype {
-  font-size: 10px; color: var(--text-faint); text-align: center;
+  font-size: var(--fs-tiny); color: var(--text-faint); text-align: center;
 }
 
 /* ---- name, colour and the rest of a channel's identity ----------------- */

@@ -26,6 +26,14 @@
   /* 4.9:1 on a panel. It was 2.9:1, and it carries every caption. */
   --text-faint: #7489a0;
 
+  /* The text sizes. A strip has its own, because its width is fixed. */
+  --fs-strip: 9.5px;
+  --fs-tiny: 10px;
+  --fs-small: 11px;
+  --fs-base: 12px;
+  --fs-body: 13px;
+  --fs-title: 14px;
+
   --neon: #00e5ff;
   --neon-ink: #00252b;
   --neon-2: #ff2e88;
@@ -155,7 +163,7 @@
 }
 
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand p { font-size: 11px; color: var(--text-faint); }
+.brand p { font-size: var(--fs-small); color: var(--text-faint); }
 /* The RME wordmark is drawn as a mask rather than an <img>, so it takes the
    theme colour instead of staying a flat blue bitmap, and stays crisp on any
    display. Alpha comes from the source PNG. */
@@ -175,7 +183,7 @@
   background: linear-gradient(180deg, var(--neon), var(--neon-2));
   box-shadow: var(--glow);
 }
-.brand h1 { font-size: 13px; }
+.brand h1 { font-size: var(--fs-body); }
 
 .view-nav { display: flex; flex: 1 1 260px; min-width: 0; align-items: stretch; }
 .tabs {
@@ -202,7 +210,7 @@
   background: transparent;
   color: var(--text-dim);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--fs-base);
   font-weight: 500;
   border-radius: var(--radius);
   padding: 5px 11px;
@@ -224,7 +232,7 @@
 
 .link-state {
   display: inline-flex; align-items: center; gap: 7px;
-  font-size: 11px;
+  font-size: var(--fs-small);
   color: var(--text-faint);
   border: 1px solid var(--line);
   position: relative;
@@ -260,3 +268,7 @@
 @media (max-width: 760px) {
   .topbar .brand p { display: none; }
 }
+
+/* Larger text, a choice kept in this browser. The mixer's strips keep theirs. */
+:root[data-text="large"] { --fs-tiny: 11.5px; --fs-small: 12.5px; --fs-base: 13.5px; --fs-body: 14.5px; --fs-title: 16px; }
+:root[data-text="large"] #mix-rows { --fs-tiny: 10px; --fs-small: 11px; --fs-base: 12px; --fs-body: 13px; --fs-title: 14px; }
