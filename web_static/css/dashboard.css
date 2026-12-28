@@ -143,3 +143,35 @@ body[data-embed="1"] main { padding: 8px; }
 .dash-template b { font-size: var(--fs-body); font-weight: 600; color: var(--text); }
 .dash-template svg { width: 100%; margin-bottom: 4px; background: var(--sunken); border-radius: 4px; }
 .dash-template rect { fill: color-mix(in srgb, var(--neon) 28%, transparent); }
+
+/* The cards that control something. The volume scales with its card. */
+.dash-body[data-dash-mount] { display: flex; flex-direction: column; }
+.dash-body h3 { margin: 10px 0 6px; font-size: var(--fs-base); font-weight: 600; color: var(--text-dim); }
+.dash-body h3:first-child { margin-top: 0; }
+.over-grid.dash-volume { display: block; flex: 1; min-height: 0; container-type: size; }
+.dash-volume .monitor-bank { height: 100%; padding: 0; align-content: center; }
+.dash-volume .monitor-section .monitor-body { gap: 4cqw; justify-content: center; }
+.dash-volume .monitor-dial .knob { --knob-d: clamp(72px, min(42cqw, 72cqh), 260px); }
+.dash-volume .big-readout { margin-bottom: 10px; }
+.dash-volume .big-readout span { font-size: clamp(24px, min(11cqw, 17cqh), 72px); }
+.dash-volume .monitor-buttons button, .dash-volume .monitor-steps button { min-width: clamp(56px, 17cqw, 120px); min-height: clamp(30px, 14cqh, 52px); }
+.dash-volume .monitor-steps { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+.dash-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
+.dash-body > .dash-keys:only-child { flex: 1; }
+.dash-keys--small { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.dash-keys :is(.rail-sw, .rail-slot) { height: auto; min-height: 38px; font-size: var(--fs-body); }
+.dash-parts { list-style: none; margin: 0; padding: 0; }
+.dash-parts li { display: flex; justify-content: space-between; gap: 14px; padding: 6px 0; border-top: 1px solid var(--line); }
+.dash-parts li:first-child { border-top: 0; }
+.dash-parts b { font-weight: 500; }
+.dash-parts span { color: var(--ok); text-align: right; }
+.dash-parts [data-up="0"] span { color: var(--warn); }
+.dash-parts--events { font-size: var(--fs-base); }
+.dash-parts--events time { color: var(--text-dim); white-space: nowrap; }
+.dash-parts--events b { flex: 1; }
+.dash-parts--events span { color: var(--text-dim); }
+#dash:fullscreen { overflow: auto; padding: 12px; background: var(--bg); }
+#dash:fullscreen #dash-toolbar { display: none; }
+.dash-body .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; margin: 0; }
+.dash-body .kv dt { color: var(--text-dim); }
+.dash-body .kv dd { margin: 0; }

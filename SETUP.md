@@ -1225,9 +1225,13 @@ themselves. **Add element** puts something on the current one:
 | Signal wall | whatever is above the floor, or one bus |
 | Main Out | the main output pair |
 | Surround scope | the radial outline |
+| Volume and mute | one volume with mute, dim and 1 dB steps, for any output, input or playback |
+| Control room | mute all, dim, mono, speaker B, talkback, external in and mute FX, as far as TotalMix reports them |
+| Snapshots and scenes | loads a TotalMix snapshot or recalls a saved scene |
+| Equipment | which devices answer, and what dropped out or came back |
 | Surround meters | the surround bed as meter faces |
 | EQ curve | one channel's EQ |
-| ADI-2 status | volume, source, sample rate, meter colour |
+| ADI-2 status | clock, settings read, last reply and last change |
 | Note | a heading and a line of text |
 
 **Edit layout** lets you drag a card by its title, drag its corner to resize it,

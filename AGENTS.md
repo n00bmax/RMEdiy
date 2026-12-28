@@ -3106,6 +3106,11 @@ speakers. With the scope gone they use their own again.
 open: Surround under Meters, EQ under ADI-2, OSC under Setup. Ctrl+K (`finder.js`)
 goes to any page, channel, dashboard or device. It never changes the desk.
 
+**A dashboard card is drawn or mounted.** A drawn one has `paint` and gets a canvas
+every frame. A mounted one (`dash-controls.js`) builds its nodes once and returns a
+function that updates them, so a button is not replaced while it is pressed. Its
+volume is the Overview's own (`overviewMonitor.mount`).
+
 **A shortcut that changes the desk needs a strip with the focus** (`shortcuts.js`).
 The sheet behind `?` is drawn from the same table the keys are read from. A strip
 gone to by search or by `.` and `,` has its focus on the level button, not on the

@@ -174,33 +174,7 @@ const ELEMENTS = {
       drawEQCurve(canvas, bands, { compact: true, height: 150 });
     },
   },
-  adi: {
-    name: "ADI-2 status", w: 4, h: 5, opts: [],
-    /* The field names here were guessed the first time and every row read
-     * "-": /api/status.adi carries name, midi_port_in/out, parameter_sets,
-     * status_loaded and the two timestamps - not volume or sample rate,
-     * which live in the parameter model rather than the status block. A
-     * card of dashes is indistinguishable from a device that is not there,
-     * so it now says which it is. */
-    html: () => {
-      const adi = state.status?.adi;
-      if (!adi || !adi.name) return `<p class="empty">No ADI-2 connected.</p>`;
-      const ago = (iso) => {
-        if (!iso) return "never";
-        const secs = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-        return secs < 90 ? `${Math.round(secs)}s ago` : `${Math.round(secs / 60)}m ago`;
-      };
-      const rows = [
-        ["Device", adi.name],
-        ["MIDI", `in ${adi.midi_port_in} / out ${adi.midi_port_out}`],
-        ["Parameter sets", adi.status_loaded ? adi.parameter_sets : "not loaded yet"],
-        ["Last reply", ago(adi.last_update)],
-        ["Last change", ago(adi.last_change)],
-      ];
-      return `<dl class="kv">${rows.map(([k, v]) =>
-        `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>`;
-    },
-  },
+  ...DASH_CONTROLS,
   note: {
     name: "Note", w: 4, h: 3, opts: ["text"],
     html: (o) => `<p class="dash-note-body">${esc(o.text || "Open Options to write something here.")}</p>`,
@@ -404,6 +378,7 @@ function loadDash() {
   state.dashId = null;
 }
 const dashCanvases = new Map();
+const dashMounts = new Map();   // the cards that keep their own nodes, by place
 function buildDash(items = dashLayout()) {
   const host = $("#dash-grid");
   if (!host) return;
@@ -414,6 +389,7 @@ function buildDash(items = dashLayout()) {
   if (host.dataset.signature === signature) return;
   host.dataset.signature = signature;
   dashCanvases.clear();
+  dashMounts.clear();
 
   const note = $("#dash-note");
   if (!items.length) {
@@ -427,7 +403,7 @@ function buildDash(items = dashLayout()) {
   host.innerHTML = items.map((item, i) => {
     const spec = DASH_ELEMENTS[item.t];
     const title = item.o.title || spec.name;
-    const body = spec.html
+    const body = spec.mount ? `<div class="dash-body" data-dash-mount="${i}"></div>` : spec.html
       ? `<div class="dash-body">${spec.html(item.o)}</div>`
       : `<div class="dash-canvas"><canvas data-dash="${i}"></canvas></div>`;
     return `<section class="panel dash-card" draggable="false" data-i="${i}" data-t="${esc(item.t)}"` +
@@ -443,6 +419,10 @@ function buildDash(items = dashLayout()) {
       `</section>`;
   }).join("");
 
+  for (const host of $$("#dash-grid [data-dash-mount]")) {
+    const i = Number(host.dataset.dashMount);
+    dashMounts.set(i, DASH_ELEMENTS[items[i].t].mount(host, items[i].o));
+  }
   for (const canvas of $$("#dash-grid canvas[data-dash]")) {
     dashCanvases.set(Number(canvas.dataset.dash), canvas);
     // The box the painter measures is the canvas's parent, so that is what
@@ -490,6 +470,11 @@ function paintDash(now) {
   const items = dashLayout();
   buildDash(items);
   refreshDashSubs(items, now);
+  if (textFrame) {
+    for (const [i, update] of dashMounts) {
+      try { update(); } catch (err) { reportError("dash-paint", `${items[i]?.t}: ${err.message}`); }
+    }
+  }
   for (const [i, canvas] of dashCanvases) {
     const item = items[i];
     if (!item) continue;
@@ -664,6 +649,7 @@ function surroundCardField(o) {
 }
 function dashOptField(kind, item) {
   const o = item.o;
+  if (kind === "target") return dashTargetField(o);
   if (kind === "link") return scopeLinkField(o);
   if (kind === "surround") return surroundCardField(o);
   if (kind === "face") {
@@ -935,6 +921,7 @@ function setDashEdit(on) {
 // The harness needs to open the picker twice to prove the order holds.
 function resetChanOrder() { chanOrder = []; }
 function wireDash() {
+  wireDashPresent();
   const grid = $("#dash-grid");
 
   // The card tool bar. One delegated listener, because the cards are rebuilt

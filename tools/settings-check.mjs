@@ -30,7 +30,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
-  "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
+  "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame",
   "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
@@ -651,6 +651,26 @@ if (fire("opt-reset", "click")) {
   const form = app.dashOptField("surround", { t: "scope", o: { lay: "quad" } });
   const rows = (form.match(/data-dspk=/g) || []).length;
   if (rows !== 4) fail(`surround options: quad should offer 4 speaker rows, got ${rows}`);
+}
+
+/* Every template uses elements that exist, without two cards on one place, and
+ * the control room card offers only what TotalMix has reported. */
+{
+  const { DASH_TEMPLATES, DASH_ELEMENTS, dashRoomMarkup, dashScenesMarkup, state } = app;
+  for (const { name, items } of DASH_TEMPLATES) {
+    for (const [i, a] of items.entries()) {
+      if (!DASH_ELEMENTS[a.t]) fail(`template ${name}: no element ${a.t}`);
+      if (a.x + a.w > 12) fail(`template ${name}: ${a.t} is wider than the page`);
+      if (items.slice(i + 1).some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)) fail(`template ${name}: ${a.t} overlaps another card`);
+    }
+  }
+  const kept = state.controls;
+  state.controls = [];
+  if (dashRoomMarkup().includes("<button")) fail("control room card: offers switches TotalMix has not reported");
+  state.controls = [{ address: "/controlroom/dim", value: 1 }, { address: "/snapshot/load/2", value: 2 }];
+  if ((dashRoomMarkup().match(/<button/g) || []).length !== 1) fail("control room card: should offer dim and nothing else");
+  if (!dashScenesMarkup().includes("/snapshot/load/2")) fail("scenes card: the reported snapshot is missing");
+  state.controls = kept;
 }
 
 /* A linked card shows its scope's speakers, follows a change there, and goes

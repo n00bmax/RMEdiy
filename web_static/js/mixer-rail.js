@@ -181,46 +181,48 @@ function updateRackAndRail() {
   updateOwnGroups();
   const panel = $(".chan-panel");
   for (const host of [document.getElementById("mix-rail"), panel]) {
-    if (!host || host.hidden) continue;
-    host.querySelectorAll("[data-ctl][data-ctl-kind='toggle']").forEach((el) => {
-      const on = ctlOn(el.dataset.ctl) ? "1" : "0";
-      if (el.dataset.on !== on) el.dataset.on = on;
-      /* in step with the class, or a screen reader reads the state the
-         page had when it was built rather than the one on screen */
-      setPressed(el, on === "1");
-      const word = on === "1" ? "ON" : "OFF";
-      const power = el.classList.contains("fx-power");
-      if ((power || el.classList.contains("ctl-toggle")) && el.textContent !== word) el.textContent = word;
-      if (power) el.closest(".fx-card").dataset.on = on;
-    });
-    host.querySelectorAll('input[data-ctl-kind="number"], input[data-ctl-kind="text"]').forEach((el) => {
-      if (document.activeElement === el) return;
-      const v = ctlValue(el.dataset.ctl);
-      if (v !== null && v !== undefined && el.value !== String(v)) el.value = String(v);
-    });
-    host.querySelectorAll("[data-snap]").forEach((el) => {
-      const mark = snapshotMark(el.dataset.ctl);
-      if (el.dataset.snap !== mark) el.dataset.snap = mark;
-    });
-    host.querySelectorAll("[data-knob]").forEach((knob) => {
-      const input = knob.querySelector("input");
-      if (!input || document.activeElement === input) return;
-      const v = ctlValue(knob.dataset.knob);
-      if (v === null || v === undefined) return;
-      if (Number(input.value) === Number(v)) return;
-      input.value = String(v);
-      knobSet(knob, Number(v), { step: Number(input.step) || 0.1, unit: knobUnitOf(knob) });
-    });
-    host.querySelectorAll("select[data-ctl]").forEach((sel) => {
-      if (document.activeElement === sel) return;
-      const v = ctlValue(sel.dataset.ctl);
-      if (v === null || v === undefined) return;
-      if (String(sel.value) !== String(Math.round(Number(v)))) {
-        sel.value = String(Math.round(Number(v)));
-      }
-    });
+    if (host && !host.hidden) updateControlNodes(host);
   }
   paintChannelCurves(panel);
+}
+function updateControlNodes(host) {
+  host.querySelectorAll("[data-ctl][data-ctl-kind='toggle']").forEach((el) => {
+    const on = ctlOn(el.dataset.ctl) ? "1" : "0";
+    if (el.dataset.on !== on) el.dataset.on = on;
+    /* in step with the class, or a screen reader reads the state the
+       page had when it was built rather than the one on screen */
+    setPressed(el, on === "1");
+    const word = on === "1" ? "ON" : "OFF";
+    const power = el.classList.contains("fx-power");
+    if ((power || el.classList.contains("ctl-toggle")) && el.textContent !== word) el.textContent = word;
+    if (power) el.closest(".fx-card").dataset.on = on;
+  });
+  host.querySelectorAll('input[data-ctl-kind="number"], input[data-ctl-kind="text"]').forEach((el) => {
+    if (document.activeElement === el) return;
+    const v = ctlValue(el.dataset.ctl);
+    if (v !== null && v !== undefined && el.value !== String(v)) el.value = String(v);
+  });
+  host.querySelectorAll("[data-snap]").forEach((el) => {
+    const mark = snapshotMark(el.dataset.ctl);
+    if (el.dataset.snap !== mark) el.dataset.snap = mark;
+  });
+  host.querySelectorAll("[data-knob]").forEach((knob) => {
+    const input = knob.querySelector("input");
+    if (!input || document.activeElement === input) return;
+    const v = ctlValue(knob.dataset.knob);
+    if (v === null || v === undefined) return;
+    if (Number(input.value) === Number(v)) return;
+    input.value = String(v);
+    knobSet(knob, Number(v), { step: Number(input.step) || 0.1, unit: knobUnitOf(knob) });
+  });
+  host.querySelectorAll("select[data-ctl]").forEach((sel) => {
+    if (document.activeElement === sel) return;
+    const v = ctlValue(sel.dataset.ctl);
+    if (v === null || v === undefined) return;
+    if (String(sel.value) !== String(Math.round(Number(v)))) {
+      sel.value = String(Math.round(Number(v)));
+    }
+  });
 }
 /* A rail block folds, and each has its own header colour.
  *

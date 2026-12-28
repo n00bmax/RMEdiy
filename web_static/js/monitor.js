@@ -113,7 +113,13 @@ const overviewMonitor = (() => {
         grid.innerHTML = '<section class="panel monitor-bank" aria-label="Controls"></section>'
           + '<section class="panel meter-bank" aria-label="Meters"></section>';
       }
-      monitor.cards = visible.map((t) => buildMonitorCard(grid, t));
+      monitor.cards = visible.map((t) => buildMonitorCard(t, (root, controls, signal) => {
+        if (monitor.layout !== "grouped") { grid.append(root); return; }
+        controls.dataset.kind = signal.dataset.kind = root.dataset.kind;
+        $("label span", signal).textContent = t.name;
+        $(".monitor-bank", grid).append(controls);
+        $(".meter-bank", grid).append(signal);
+      }));
       invalidateWidths();
     }
     monitor.cards.forEach((card, i) => {
@@ -139,7 +145,8 @@ const overviewMonitor = (() => {
     });
   }
 
-  function buildMonitorCard(grid, target) {
+  /* `place` puts the card, or only its controls or its meter, where they go. */
+  function buildMonitorCard(target, place) {
     const root = $("#monitor-template").content.firstElementChild.cloneNode(true);
     root.dataset.kind = target.device ? "totalmix" : "adi";
     $("h3", root).textContent = target.name;
@@ -165,16 +172,7 @@ const overviewMonitor = (() => {
         updateMonitor();
       });
     }
-    if (monitor.layout === "grouped") {
-      const controls = $(".monitor-section", root);
-      const signal = $(".monitor-signal", root);
-      controls.dataset.kind = signal.dataset.kind = root.dataset.kind;
-      $("label span", signal).textContent = target.name;
-      $(".monitor-bank", grid).append(controls);
-      $(".meter-bank", grid).append(signal);
-    } else {
-      grid.append(root);
-    }
+    place(root, $(".monitor-section", root), $(".monitor-signal", root));
     wireDragOnly(dial);
     card.input.title = "Drag vertically to adjust · Shift for fine control";
     card.input.addEventListener("input", () => writeMonitor(card, "volume", Number(card.input.value)));
@@ -341,18 +339,47 @@ const overviewMonitor = (() => {
     }
   }
 
+  /* The channel's present values. False when the main out is another output now,
+   * which needs the targets built again. */
+  function refreshTarget(t) {
+    if (t.channel) {
+      t.output = state.channelsByKey.get(t.channel) || t.output;
+    } else if (t.device) {
+      const pair = monitor.pairs[t.device.id];
+      const next = t.device.primary ? state.channelsByKey.get("out/" + ctlValue("/controlroom/mainout")) : pair?.output;
+      if (next?.id !== t.output?.id) return false;
+      t.output = next;
+      t.dim = t.device.primary ? ctlValue("/controlroom/dim") : pair?.dim;
+    }
+    return true;
+  }
+  /* One control on its own, for a dashboard. No id means the main output. */
+  function mount(host, id) {
+    let card = null, shape = null;
+    return () => {
+      const find = () => known.find((t) => (id ? t.id === id : t.main));
+      let t = find();
+      if (!t || !refreshTarget(t)) { updateMonitor(); t = find(); }
+      const next = t ? JSON.stringify([t.name, t.output?.id, t.volume, t.into]) : "";
+      if (next !== shape) {
+        shape = next;
+        host.innerHTML = t ? '<div class="over-grid dash-volume"><div class="monitor-bank"></div></div>'
+          : `<p class="empty">${id ? "This output is not connected." : "No main output reported."}</p>`;
+        card = t ? buildMonitorCard(t, (root, controls) => {
+          controls.dataset.kind = root.dataset.kind;
+          $(".monitor-bank", host).append(controls);
+        }) : null;
+      }
+      if (!card) return;
+      card.target = t;
+      paintMonitor(card);
+    };
+  }
+
   function paint(now) {
     for (const card of monitor.cards) {
       const t = card.target;
-      if (textFrame && t.channel) {
-        t.output = state.channelsByKey.get(t.channel) || t.output;
-      } else if (textFrame && t.device) {
-        const pair = monitor.pairs[t.device.id];
-        const next = t.device.primary ? state.channelsByKey.get("out/" + ctlValue("/controlroom/mainout")) : pair?.output;
-        if (next?.id !== t.output?.id) { updateMonitor(); break; }
-        t.output = next;
-        t.dim = t.device.primary ? ctlValue("/controlroom/dim") : pair?.dim;
-      }
+      if (textFrame && !refreshTarget(t)) { updateMonitor(); break; }
       if (textFrame) paintMonitor(card);
       paintMainVU(now, card);
     }
@@ -368,6 +395,6 @@ const overviewMonitor = (() => {
     return pair?.online && pair.output?.index === Number(index) ? pair[side] : undefined;
   }
 
-  return { update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level,
+  return { update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known,
     model: monitor, value: monitorValue, key: monitorKey };
 })();
