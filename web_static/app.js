@@ -627,6 +627,7 @@ async function loadDevices() {
     const payload = await request("/api/devices");
     state.devices = payload.devices || [];
     renderStatus();
+    if (await loadPanelMaps(state.devices.map((d) => rigPhoto(d)?.slug))) renderStatus();
   } catch { /* the rail falls back to empty */ }
 }
 async function loadMADI() {
@@ -719,8 +720,7 @@ async function boot() {
   } catch (err) { notify(`Cannot reach RMEdiator: ${err.message}`, "error"); }
   await loadIdentity();
   await loadADI();
-  await Promise.allSettled([loadMADI(), loadMIDIPortList(),
-    request("/img/panels.json").then(useRigPanels)]);
+  await Promise.allSettled([loadMADI(), loadMIDIPortList()]);
   await loadDevices();
   try { state.controls = await request("/api/totalmix/controls"); } catch { /* optional */ }
   try {

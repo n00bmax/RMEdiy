@@ -630,14 +630,9 @@ button.strip-send:hover { color: var(--neon); }
   min-width: 14px; min-height: 19px; padding: 0; cursor: pointer;
 }
 .strip-width:hover { color: var(--neon); background: var(--sunken); }
-/* Beside a level a lone minus reads as part of the number, so on a wide strip
-   it waits for the pointer. */
-@media (hover: hover) {
-  .strip:not([data-narrow="1"]) .strip-width {
-    position: absolute; right: 4px; top: 50%; transform: translateY(-50%); opacity: 0;
-  }
-  .strip:hover .strip-width, .strip .strip-width:focus-visible { opacity: 1; }
-}
+/* Only on a narrow strip, to widen it. A wide strip has the routing menu in that
+   corner, and is narrowed from its own menu. */
+.strip:not([data-narrow="1"]) .strip-width { display: none; }
 /* Moving a strip: the one in hand, and the edge it will land on. */
 @media (hover: hover) { .strip-head { cursor: grab; } }
 .strip[data-moving="1"] { opacity: 0.45; cursor: grabbing; }

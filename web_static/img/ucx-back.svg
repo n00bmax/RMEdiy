@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 293">
+<title>RME Fireface UCX, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="ucx-back.webp" width="1400" height="293"/>
+<g id="sockets">
+<rect id="power" x="60.69" y="36.13" width="82.18" height="97.8"><title>Power inlet</title></rect>
+<rect id="usb" x="281.61" y="40.87" width="76.3" height="68.8"><title>USB</title></rect>
+<rect id="fw400" x="392.84" y="38.66" width="90.44" height="57.22"><title>FireWire 400</title></rect>
+<circle id="remote" cx="545.72" cy="81.63" r="32.48"><title>Remote</title></circle>
+<circle id="midi-io" cx="648.2" cy="81.51" r="32.48"><title>MIDI breakout</title></circle>
+<circle id="word-out" cx="760.48" cy="86.79" r="51.03"><title>Word clock OUT</title></circle>
+<circle id="word-in" cx="882.98" cy="86.93" r="51.17"><title>Word clock IN</title></circle>
+<rect id="adat1-out" x="976.5" y="41.96" width="64.4" height="64.34"><title>ADAT 1 OUT</title></rect>
+<rect id="adat1-in" x="1073.8" y="41.72" width="64.4" height="64.46"><title>ADAT 1 IN</title></rect>
+<circle id="spdif-in" cx="1222.62" cy="82.07" r="38.43"><title>SPDIF IN</title></circle>
+<circle id="spdif-out" cx="1318.8" cy="82.07" r="38.43"><title>SPDIF OUT</title></circle>
+<circle id="out-6" cx="361.62" cy="190.98" r="35.21"><title>Analog out 6</title></circle>
+<circle id="out-5" cx="463.54" cy="191.12" r="35.35"><title>Analog out 5</title></circle>
+<circle id="out-4" cx="565.46" cy="191.12" r="35.35"><title>Analog out 4</title></circle>
+<circle id="out-3" cx="667.52" cy="191.21" r="35.21"><title>Analog out 3</title></circle>
+<circle id="out-2" cx="769.3" cy="191.12" r="35.21"><title>Analog out 2</title></circle>
+<circle id="out-1" cx="871.22" cy="191.12" r="35.35"><title>Analog out 1</title></circle>
+<circle id="in-8" cx="1004.08" cy="191.36" r="35.35"><title>Analog in 8</title></circle>
+<circle id="in-7" cx="1106" cy="191.12" r="35.35"><title>Analog in 7</title></circle>
+<circle id="in-6" cx="1207.92" cy="191.24" r="35.35"><title>Analog in 6</title></circle>
+<circle id="in-5" cx="1309.84" cy="191.12" r="35.35"><title>Analog in 5</title></circle>
+</g>
+</svg>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 130">
+<title>RME ADI-642, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi642-back.webp" width="1400" height="130"/>
+<g id="sockets">
+<polygon id="power" points="106.41,44.91 146.71,44.91 163.87,67.14 163.87,94.02 161.63,96.6 91.49,96.6 89.25,94.02 89.25,67.14"><title>Power inlet</title></polygon>
+<polygon id="com" points="357.09,29.42 358.33,36.68 357.9,41.66 354.4,53.43 352.08,56.43 348.95,58.18 315.48,58.44 312.95,57.93 310.68,56.43 308.15,53.18 307.12,50.42 304.43,39.44 304.86,32.18 306.32,27.67 308.36,24.91 311.92,22.91 348.95,22.66 351.48,23.16 354.18,24.91 355.85,26.92"><title>Remote, RS-232</title></polygon>
+<rect id="madi-opt-out" x="295.96" y="86.27" width="29.4" height="22.66"><title>MADI optical OUT</title></rect>
+<rect id="madi-opt-in" x="333.41" y="86.27" width="30.1" height="22.66"><title>MADI optical IN</title></rect>
+<circle id="madi-bnc-in" cx="418.46" cy="38.71" r="24.5"><title>MADI coaxial IN</title></circle>
+<circle id="madi-bnc-out" cx="418.46" cy="91.47" r="24.5"><title>MADI coaxial OUT</title></circle>
+<circle id="word-in" cx="484.82" cy="38.71" r="24.64"><title>Word clock IN</title></circle>
+<circle id="word-out" cx="484.82" cy="91.47" r="24.64"><title>Word clock OUT</title></circle>
+<circle id="aes-out-4" cx="578.76" cy="75.11" r="32.41"><title>AES OUT 4</title></circle>
+<circle id="aes-out-3" cx="657.16" cy="74.92" r="32.55"><title>AES OUT 3</title></circle>
+<circle id="aes-out-2" cx="734.72" cy="73.89" r="33.32"><title>AES OUT 2</title></circle>
+<circle id="aes-out-1" cx="812.56" cy="75" r="32.48"><title>AES OUT 1</title></circle>
+<circle id="aes-in-4" cx="891.24" cy="73.15" r="32.55"><title>AES IN 4</title></circle>
+<circle id="aes-in-3" cx="969.08" cy="73.15" r="32.55"><title>AES IN 3</title></circle>
+<circle id="aes-in-2" cx="1046.78" cy="73.15" r="32.55"><title>AES IN 2</title></circle>
+<circle id="aes-in-1" cx="1125.04" cy="73.15" r="32.55"><title>AES IN 1</title></circle>
+<circle id="midi-out" cx="1208.34" cy="83.07" r="27.37"><title>MIDI OUT</title></circle>
+<circle id="midi-in" cx="1269.66" cy="82.94" r="27.37"><title>MIDI IN</title></circle>
+</g>
+</svg>

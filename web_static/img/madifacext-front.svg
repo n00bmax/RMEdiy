@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 300">
+<title>RME MADIface XT, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="madifacext-front.webp" width="1400" height="300"/>
+<g id="lamps">
+<circle id="clip-1" cx="293.44" cy="59.73" r="9.87" data-tone="red"><title>channel 1: clip</title></circle>
+<circle id="sig-1" cx="293.44" cy="111.69" r="9.87" data-tone="green"><title>channel 1: signal</title></circle>
+<circle id="48v-1" cx="293.44" cy="164.28" r="9.87" data-tone="amber"><title>channel 1: 48 V</title></circle>
+<circle id="clip-2" cx="523.6" cy="59.73" r="9.87" data-tone="red"><title>channel 2: clip</title></circle>
+<circle id="sig-2" cx="523.6" cy="111.99" r="9.87" data-tone="green"><title>channel 2: signal</title></circle>
+<circle id="48v-2" cx="523.6" cy="163.95" r="9.87" data-tone="amber"><title>channel 2: 48 V</title></circle>
+</g>
+<g id="sockets">
+<circle id="in-1" cx="188.3" cy="154.8" r="71.68"><title>Mic/line 1</title></circle>
+<circle id="in-2" cx="418.32" cy="154.8" r="71.68"><title>Mic/line 2</title></circle>
+<circle id="phones1" cx="651.84" cy="194.07" r="33.74"><title>Phones 3/4</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="906.22" y="47.61" width="234.22" height="188.52" data-draw="mixer"/>
+</g>
+</svg>

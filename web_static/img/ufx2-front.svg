@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 140">
+<title>RME Fireface UFX II, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="ufx2-front.webp" width="1400" height="140"/>
+<g id="lamps">
+<circle id="sig-9" cx="174.86" cy="28" r="4.83" data-tone="green"><title>channel 9: signal</title></circle>
+<circle id="48v-9" cx="174.86" cy="51.02" r="4.83" data-tone="amber"><title>channel 9: 48 V</title></circle>
+<circle id="trs-9" cx="174.86" cy="74.35" r="4.83" data-tone="green"><title>channel 9: jack plugged in</title></circle>
+<circle id="sig-10" cx="288.12" cy="28" r="4.83" data-tone="green"><title>channel 10: signal</title></circle>
+<circle id="48v-10" cx="288.12" cy="51.02" r="4.83" data-tone="amber"><title>channel 10: 48 V</title></circle>
+<circle id="trs-10" cx="288.12" cy="74.35" r="4.83" data-tone="green"><title>channel 10: jack plugged in</title></circle>
+<circle id="sig-11" cx="400.96" cy="28" r="4.83" data-tone="green"><title>channel 11: signal</title></circle>
+<circle id="48v-11" cx="400.96" cy="51.02" r="4.83" data-tone="amber"><title>channel 11: 48 V</title></circle>
+<circle id="trs-11" cx="400.96" cy="74.35" r="4.83" data-tone="green"><title>channel 11: jack plugged in</title></circle>
+<circle id="sig-12" cx="514.22" cy="28" r="4.83" data-tone="green"><title>channel 12: signal</title></circle>
+<circle id="48v-12" cx="514.22" cy="51.02" r="4.83" data-tone="amber"><title>channel 12: 48 V</title></circle>
+<circle id="trs-12" cx="514.22" cy="74.35" r="4.83" data-tone="green"><title>channel 12: jack plugged in</title></circle>
+<circle id="lock-wc" cx="842.24" cy="35.15" r="4.83" data-tone="green"><title>word clock</title></circle>
+<circle id="lock-aes" cx="842.24" cy="49.78" r="4.83" data-tone="green"><title>AES</title></circle>
+<circle id="lock-adat1" cx="842.24" cy="64.09" r="4.83" data-tone="green"><title>ADAT 1</title></circle>
+<circle id="lock-adat2" cx="842.24" cy="78.71" r="4.83" data-tone="green"><title>ADAT 2</title></circle>
+<circle id="cc" cx="842.24" cy="93.34" r="4.83" data-tone="amber"><title>class compliant mode</title></circle>
+<circle id="host-usb" cx="856.8" cy="35.15" r="4.83" data-tone="blue"><title>host, USB</title></circle>
+<circle id="midi-in-1" cx="856.8" cy="49.78" r="4.83" data-tone="amber"><title>MIDI in 1</title></circle>
+<circle id="midi-out-1" cx="856.8" cy="64.09" r="4.83" data-tone="amber"><title>MIDI out 1</title></circle>
+<circle id="midi-in-2" cx="856.8" cy="78.71" r="4.83" data-tone="amber"><title>MIDI in 2</title></circle>
+<circle id="midi-out-2" cx="856.8" cy="93.34" r="4.83" data-tone="amber"><title>MIDI out 2</title></circle>
+</g>
+<g id="sockets">
+<circle id="in-9" cx="127.68" cy="69.66" r="32.06"><title>Mic/line 9</title></circle>
+<circle id="in-10" cx="240.66" cy="69.66" r="32.06"><title>Mic/line 10</title></circle>
+<circle id="in-11" cx="353.78" cy="69.66" r="32.2"><title>Mic/line 11</title></circle>
+<circle id="in-12" cx="466.9" cy="69.66" r="32.2"><title>Mic/line 12</title></circle>
+<circle id="phones2" cx="565.18" cy="39.2" r="14.14"><title>Phones 11/12</title></circle>
+<circle id="phones1" cx="565.18" cy="87.04" r="14.14"><title>Phones 9/10</title></circle>
+<circle id="midi2-in" cx="625.94" cy="64.12" r="24.29"><title>MIDI 2 IN</title></circle>
+<circle id="midi2-out" cx="685.58" cy="64.25" r="24.29"><title>MIDI 2 OUT</title></circle>
+<rect id="memory" x="737.1" y="59.12" width="38.64" height="13.43"><title>USB memory</title></rect>
+</g>
+<g id="screens">
+<rect id="screen-1" x="1053.78" y="22.4" width="103.6" height="83.06" data-draw="mixer"/>
+</g>
+</svg>

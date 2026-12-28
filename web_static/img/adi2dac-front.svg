@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 215">
+<title>RME ADI-2 DAC, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi2dac-front.webp" width="900" height="215"/>
+<g id="sockets">
+<circle id="phones" cx="194.58" cy="124.98" r="18.41"><title>Phones</title></circle>
+<circle id="iem" cx="278.28" cy="136.65" r="11.7"><title>IEM</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="571.77" y="27" width="173.97" height="129.6" data-draw="adi2"/>
+</g>
+</svg>

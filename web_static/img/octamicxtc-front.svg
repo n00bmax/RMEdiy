@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 128">
+<title>RME OctaMic XTC, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="octamicxtc-front.webp" width="1400" height="128"/>
+<g id="lamps">
+<circle id="sig-1" cx="192.22" cy="37.34" r="4.41" data-tone="green"><title>channel 1: signal</title></circle>
+<circle id="48v-1" cx="192.22" cy="54.76" r="4.41" data-tone="amber"><title>channel 1: 48 V</title></circle>
+<circle id="pad-1" cx="192.22" cy="72.03" r="4.41" data-tone="green"><title>channel 1: pad</title></circle>
+<circle id="sig-2" cx="247.38" cy="37.34" r="4.41" data-tone="green"><title>channel 2: signal</title></circle>
+<circle id="48v-2" cx="247.38" cy="54.76" r="4.41" data-tone="amber"><title>channel 2: 48 V</title></circle>
+<circle id="pad-2" cx="247.38" cy="72.03" r="4.41" data-tone="green"><title>channel 2: pad</title></circle>
+<circle id="sig-3" cx="322.28" cy="37.34" r="4.41" data-tone="green"><title>channel 3: signal</title></circle>
+<circle id="48v-3" cx="322.28" cy="54.76" r="4.41" data-tone="amber"><title>channel 3: 48 V</title></circle>
+<circle id="pad-3" cx="322.28" cy="72.03" r="4.41" data-tone="green"><title>channel 3: pad</title></circle>
+<circle id="sig-4" cx="377.72" cy="37.34" r="4.41" data-tone="green"><title>channel 4: signal</title></circle>
+<circle id="48v-4" cx="377.72" cy="54.76" r="4.41" data-tone="amber"><title>channel 4: 48 V</title></circle>
+<circle id="pad-4" cx="377.72" cy="72.03" r="4.41" data-tone="green"><title>channel 4: pad</title></circle>
+<circle id="sig-5" cx="452.62" cy="37.34" r="4.41" data-tone="green"><title>channel 5: signal</title></circle>
+<circle id="48v-5" cx="452.62" cy="54.76" r="4.41" data-tone="amber"><title>channel 5: 48 V</title></circle>
+<circle id="pad-5" cx="452.62" cy="72.03" r="4.41" data-tone="green"><title>channel 5: instrument</title></circle>
+<circle id="sig-6" cx="507.78" cy="37.34" r="4.41" data-tone="green"><title>channel 6: signal</title></circle>
+<circle id="48v-6" cx="507.78" cy="54.76" r="4.41" data-tone="amber"><title>channel 6: 48 V</title></circle>
+<circle id="pad-6" cx="507.78" cy="72.03" r="4.41" data-tone="green"><title>channel 6: instrument</title></circle>
+<circle id="sig-7" cx="583.38" cy="37.34" r="4.41" data-tone="green"><title>channel 7: signal</title></circle>
+<circle id="48v-7" cx="583.38" cy="54.76" r="4.41" data-tone="amber"><title>channel 7: 48 V</title></circle>
+<circle id="pad-7" cx="583.38" cy="72.03" r="4.41" data-tone="green"><title>channel 7: instrument</title></circle>
+<circle id="sig-8" cx="638.12" cy="37.34" r="4.41" data-tone="green"><title>channel 8: signal</title></circle>
+<circle id="48v-8" cx="638.12" cy="54.76" r="4.41" data-tone="amber"><title>channel 8: 48 V</title></circle>
+<circle id="pad-8" cx="638.12" cy="72.03" r="4.41" data-tone="green"><title>channel 8: instrument</title></circle>
+<circle id="lock-wc" cx="879.62" cy="45.73" r="4.41" data-tone="green"><title>word clock</title></circle>
+<circle id="lock-aes" cx="879.62" cy="60.35" r="4.41" data-tone="green"><title>AES</title></circle>
+<circle id="lock-adat" cx="879.62" cy="75.29" r="4.41" data-tone="green"><title>ADAT</title></circle>
+<circle id="lock-madi" cx="879.62" cy="89.91" r="4.41" data-tone="green"><title>MADI</title></circle>
+<circle id="midi-ctrl-in" cx="894.18" cy="46.04" r="4.41" data-tone="amber"><title>MIDI control in</title></circle>
+<circle id="midi-ctrl-out" cx="894.18" cy="60.67" r="4.41" data-tone="amber"><title>MIDI control out</title></circle>
+<circle id="midi-all-in" cx="894.18" cy="75.29" r="4.41" data-tone="amber"><title>MIDI in, all</title></circle>
+<circle id="midi-all-out" cx="894.18" cy="89.91" r="4.41" data-tone="amber"><title>MIDI out, all</title></circle>
+</g>
+<g id="sockets">
+<circle id="phones1" cx="770.7" cy="34.89" r="12.46"><title>Phones 1</title></circle>
+<circle id="phones2" cx="770.7" cy="82.94" r="12.46"><title>Phones 2</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="1031.38" y="19.6" width="106.4" height="89.6" data-draw="octamic"/>
+</g>
+</svg>

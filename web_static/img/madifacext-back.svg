@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 298">
+<title>RME MADIface XT, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="madifacext-back.webp" width="1400" height="298"/>
+<g id="sockets">
+<circle id="power" cx="93.8" cy="80.79" r="32.55"><title>Power inlet</title></circle>
+<polygon id="pcie" points="192.5,208 192.27,213.05 188.64,228.5 186.04,232.93 181.5,235.75 90.55,235.75 87.26,234.81 84.88,232.93 82.96,230.06 81.71,226.93 79.1,212.11 79.1,201.69 81.03,195.73 83.18,192.87 86.24,190.99 184.56,190.99 187.51,192.87 189.67,195.73 191.25,199.18"><title>PCI Express, external</title></polygon>
+<rect id="usb" x="242.2" y="154.59" width="81.2" height="78.34"><title>USB 3.0</title></rect>
+<polygon id="midi-aes" points="487.49,66.2 490,78.7 489.13,87.26 482.03,107.51 477.33,112.68 471,115.7 403.19,116.13 398.05,115.27 393.47,112.68 388.33,107.08 386.26,102.34 380.8,83.44 381.67,70.94 384.62,63.18 388.77,58.44 395.98,54.99 471,54.56 476.13,55.43 481.59,58.44 484.98,61.89"><title>MIDI and AES breakout</title></polygon>
+<circle id="remote" cx="614.6" cy="82.78" r="30.94"><title>Remote</title></circle>
+<rect id="madi1-out" x="367.5" y="172.09" width="54.6" height="60.85"><title>MADI 1 optical OUT</title></rect>
+<rect id="madi1-in" x="450.8" y="172.09" width="54.6" height="60.85"><title>MADI 1 optical IN</title></rect>
+<rect id="madi2-out" x="545.3" y="172.09" width="54.6" height="60.85"><title>MADI 2 optical OUT</title></rect>
+<rect id="madi2-in" x="629.3" y="172.09" width="54.6" height="60.85"><title>MADI 2 optical IN</title></rect>
+<circle id="word-out" cx="764.4" cy="78.28" r="51.52"><title>Word clock OUT</title></circle>
+<circle id="word-in" cx="894.32" cy="78.28" r="51.52"><title>Word clock IN</title></circle>
+<circle id="madi3-out" cx="764.26" cy="181.87" r="51.8"><title>MADI 3 coaxial OUT</title></circle>
+<circle id="madi3-in" cx="894.32" cy="181.87" r="51.8"><title>MADI 3 coaxial IN</title></circle>
+<circle id="out-1" cx="1057.42" cy="156.33" r="72.38"><title>Analog out 1</title></circle>
+<circle id="out-2" cx="1259.02" cy="156.06" r="72.24"><title>Analog out 2</title></circle>
+</g>
+</svg>

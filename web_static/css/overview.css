@@ -30,8 +30,6 @@
 .device-card:first-child { border-left: none; }
 .device-card:focus-visible { outline: 2px solid var(--neon); }
 .device-card .rig-frame { flex: 1 1 60%; min-width: 0; max-width: 300px; }
-#device-rail .rig-led { box-shadow: none; }
-#device-rail .rig-led[data-lit="1"] { filter: brightness(1.35); box-shadow: 0 0 1px currentColor; }
 .device-card[data-state="bad"] .rig-frame { opacity: 0.4; filter: grayscale(1); }
 .device-card .name { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .device-card .state { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 12px; color: var(--text-dim); }

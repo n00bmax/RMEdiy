@@ -6,7 +6,7 @@ import (
 )
 
 // The front panel lamps and rear sockets of the units in madi_report.go, from
-// the same dump. The ids are the ones web_static/img/panels.json places on the
+// the same dump. The ids are the ones the unit's map (web_static/img/<unit>-front.svg) places on the
 // pictures. Flashing follows each manual: a lamp flashes when its input is
 // locked and not in sync, or when the chosen clock is missing.
 

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 275">
+<title>RME DMC-842, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="dmc842-back.webp" width="1400" height="275"/>
+<g id="sockets">
+<circle id="midi-out" cx="146.72" cy="93.36" r="21.14"><title>MIDI OUT</title></circle>
+<circle id="midi-in" cx="211.82" cy="93.25" r="20.86"><title>MIDI IN</title></circle>
+<polygon id="power" points="106.81,180.55 146.87,180.55 163.94,202.56 163.94,229.17 161.71,231.73 91.97,231.73 89.74,229.17 89.74,202.56"><title>Power inlet</title></polygon>
+<rect id="madi-opt-out" x="365.12" y="67.86" width="28.56" height="23.02"><title>MADI optical OUT</title></rect>
+<rect id="madi-opt-in" x="402.08" y="67.86" width="27.72" height="23.02"><title>MADI optical IN</title></rect>
+<circle id="madi-bnc-out" cx="489.58" cy="75.13" r="19.46"><title>MADI coaxial OUT</title></circle>
+<circle id="madi-bnc-in" cx="557.62" cy="75.13" r="14.91"><title>MADI coaxial IN</title></circle>
+<circle id="word-out" cx="294.98" cy="220.38" r="24.43"><title>Word clock OUT</title></circle>
+<rect id="adat-out-aux" x="335.79" y="210.33" width="25.34" height="32.53"><title>ADAT OUT AUX</title></rect>
+<rect id="adat-out-main" x="377.86" y="210.33" width="25.76" height="32.53"><title>ADAT OUT MAIN</title></rect>
+<polygon id="com" points="526.24,157.02 527.73,164.27 527.21,169.24 523,181.01 520.21,184.01 516.45,185.76 476.2,186.01 473.15,185.51 470.43,184.01 467.38,180.75 466.15,178 462.91,167.03 463.43,159.77 465.18,155.27 467.64,152.51 471.92,150.51 516.45,150.26 519.5,150.76 522.74,152.51 524.75,154.51"><title>Remote, RS-232</title></polygon>
+<polygon id="aes-io" points="560.28,219.22 560.02,223.17 555.85,235.21 552.86,238.67 547.65,240.87 443.23,240.87 439.45,240.14 436.72,238.67 434.51,236.44 433.07,233.99 430.08,222.43 430.08,214.29 432.29,209.65 434.77,207.41 438.28,205.95 551.17,205.95 554.55,207.41 557.02,209.65 558.85,212.34"><title>AES, 25-pin D-sub</title></polygon>
+<circle id="word-in" cx="613.9" cy="221.65" r="24.57"><title>Word clock IN</title></circle>
+<circle id="out-8" cx="743.96" cy="76.86" r="32.48"><title>Analog out 8</title></circle>
+<circle id="in-8" cx="743.96" cy="204.13" r="34.3"><title>Digital mic 8</title></circle>
+<circle id="out-7" cx="821.8" cy="76.73" r="32.34"><title>Analog out 7</title></circle>
+<circle id="in-7" cx="821.8" cy="204.13" r="34.3"><title>Digital mic 7</title></circle>
+<circle id="out-6" cx="899.64" cy="76.86" r="32.34"><title>Analog out 6</title></circle>
+<circle id="in-6" cx="899.5" cy="204" r="34.3"><title>Digital mic 6</title></circle>
+<circle id="out-5" cx="977.48" cy="76.73" r="32.48"><title>Analog out 5</title></circle>
+<circle id="in-5" cx="977.34" cy="204.13" r="34.3"><title>Digital mic 5</title></circle>
+<circle id="out-4" cx="1055.32" cy="76.86" r="32.48"><title>Analog out 4</title></circle>
+<circle id="in-4" cx="1055.18" cy="204.13" r="34.3"><title>Digital mic 4</title></circle>
+<circle id="out-3" cx="1133.16" cy="76.86" r="32.34"><title>Analog out 3</title></circle>
+<circle id="in-3" cx="1132.88" cy="204.13" r="34.3"><title>Digital mic 3</title></circle>
+<circle id="out-2" cx="1211" cy="76.97" r="32.34"><title>Analog out 2</title></circle>
+<circle id="in-2" cx="1210.86" cy="204" r="34.16"><title>Digital mic 2</title></circle>
+<circle id="out-1" cx="1288.84" cy="76.97" r="32.34"><title>Analog out 1</title></circle>
+<circle id="in-1" cx="1288.56" cy="204.13" r="34.3"><title>Digital mic 1</title></circle>
+</g>
+</svg>

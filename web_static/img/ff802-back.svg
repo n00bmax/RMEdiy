@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 146">
+<title>RME Fireface 802, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="ff802-back.webp" width="1400" height="146"/>
+<g id="sockets">
+<polygon id="power" points="103.36,48.01 143.88,48.01 161.14,69.68 161.14,95.88 158.89,98.4 88.35,98.4 86.1,95.88 86.1,69.68"><title>Power inlet</title></polygon>
+<circle id="midi1-out" cx="241.64" cy="81.75" r="27.58"><title>MIDI 1 OUT</title></circle>
+<circle id="midi1-in" cx="306.04" cy="81.61" r="27.58"><title>MIDI 1 IN</title></circle>
+<circle id="remote" cx="404.04" cy="43.64" r="15.54"><title>Remote</title></circle>
+<circle id="word-out" cx="473.2" cy="42" r="21"><title>Word clock OUT</title></circle>
+<circle id="word-in" cx="534.24" cy="42" r="20.86"><title>Word clock IN</title></circle>
+<rect id="fw800" x="358.33" y="86.48" width="34.58" height="27.38"><title>FireWire 800</title></rect>
+<rect id="fw400" x="407.33" y="85.89" width="41.58" height="26.75"><title>FireWire 400</title></rect>
+<rect id="usb" x="469.84" y="79.34" width="37.24" height="34.12"><title>USB</title></rect>
+<rect id="adat2-out" x="532.98" y="82.12" width="29.4" height="31.74"><title>ADAT 2 OUT</title></rect>
+<rect id="adat2-in" x="577.5" y="81.37" width="31.08" height="32.54"><title>ADAT 2 IN</title></rect>
+<rect id="adat1-out" x="623.84" y="82.12" width="29.4" height="31.74"><title>ADAT 1 OUT</title></rect>
+<rect id="adat1-in" x="668.64" y="81.49" width="31.08" height="32.54"><title>ADAT 1 IN</title></rect>
+<circle id="aes-out" cx="755.58" cy="73.55" r="34.3"><title>AES OUT</title></circle>
+<circle id="aes-in" cx="833.7" cy="74.11" r="34.37"><title>AES IN</title></circle>
+<circle id="out-7" cx="928.48" cy="41.07" r="13.3"><title>Analog out 7</title></circle>
+<circle id="out-8" cx="928.48" cy="91.57" r="13.3"><title>Analog out 8</title></circle>
+<circle id="out-5" cx="977.48" cy="40.94" r="13.3"><title>Analog out 5</title></circle>
+<circle id="out-6" cx="977.48" cy="91.59" r="13.3"><title>Analog out 6</title></circle>
+<circle id="out-3" cx="1026.48" cy="40.94" r="13.3"><title>Analog out 3</title></circle>
+<circle id="out-4" cx="1026.34" cy="91.57" r="13.3"><title>Analog out 4</title></circle>
+<circle id="out-1" cx="1075.48" cy="41.43" r="13.16"><title>Analog out 1</title></circle>
+<circle id="out-2" cx="1075.34" cy="91.59" r="13.3"><title>Analog out 2</title></circle>
+<circle id="in-7" cx="1156.82" cy="40.94" r="13.3"><title>Analog in 7</title></circle>
+<circle id="in-8" cx="1156.82" cy="91.57" r="13.3"><title>Analog in 8</title></circle>
+<circle id="in-5" cx="1205.68" cy="41.07" r="13.3"><title>Analog in 5</title></circle>
+<circle id="in-6" cx="1205.96" cy="92.08" r="13.16"><title>Analog in 6</title></circle>
+<circle id="in-3" cx="1254.96" cy="41.43" r="13.16"><title>Analog in 3</title></circle>
+<circle id="in-4" cx="1254.82" cy="92.18" r="13.16"><title>Analog in 4</title></circle>
+<circle id="in-1" cx="1303.96" cy="41.32" r="13.16"><title>Analog in 1</title></circle>
+<circle id="in-2" cx="1303.96" cy="92.05" r="13.3"><title>Analog in 2</title></circle>
+</g>
+</svg>

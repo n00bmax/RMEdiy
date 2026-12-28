@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 128">
+<title>RME OctaMic XTC, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="octamicxtc-back.webp" width="1400" height="128"/>
+<g id="sockets">
+<polygon id="power" points="117.84,42.8 157.68,42.8 174.65,63.4 174.65,88.31 172.44,90.7 103.08,90.7 100.87,88.31 100.87,63.4"><title>Power inlet</title></polygon>
+<circle id="midi-out" cx="255.64" cy="72.14" r="23.8"><title>MIDI OUT</title></circle>
+<circle id="midi-in" cx="316.96" cy="72.14" r="23.66"><title>MIDI IN</title></circle>
+<rect id="madi-opt-out" x="381.08" y="20.65" width="23.8" height="32.23"><title>MADI optical OUT</title></rect>
+<rect id="madi-opt-in" x="419.51" y="20.65" width="24.22" height="32.23"><title>MADI optical IN</title></rect>
+<rect id="usb" x="365.75" y="69.93" width="36.82" height="32.22"><title>USB</title></rect>
+<circle id="word-out" cx="517.86" cy="34.19" r="23.8"><title>Word clock OUT</title></circle>
+<circle id="word-in" cx="577.5" cy="33.73" r="23.94"><title>Word clock IN</title></circle>
+<polygon id="aes-io" points="566.09,74.13 565.83,81.76 561.64,95.01 558.63,98.92 555.75,100.4 552.61,100.88 446.58,100.64 442.65,98.92 440.43,96.45 439.12,94.25 435.19,77.57 435.45,72.93 437.28,69.74 438.59,68.5 441.47,67.03 444.48,66.55 556.8,66.55 559.81,67.03 562.69,68.5 564.78,70.7"><title>AES, 25-pin D-sub</title></polygon>
+<rect id="adat-out-2" x="589.82" y="72.9" width="30.52" height="28.83"><title>ADAT OUT 2</title></rect>
+<rect id="adat-in-1" x="635.46" y="25.4" width="31.92" height="30.75"><title>ADAT IN 1</title></rect>
+<rect id="adat-out-1" x="635.18" y="72.9" width="31.36" height="28.83"><title>ADAT OUT 1</title></rect>
+<circle id="in-8" cx="726.74" cy="65.05" r="33.32"><title>Mic/line 8</title></circle>
+<circle id="in-7" cx="807.8" cy="64.93" r="33.46"><title>Mic/line 7</title></circle>
+<circle id="in-6" cx="889" cy="64.93" r="33.46"><title>Mic/line 6</title></circle>
+<circle id="in-5" cx="970.06" cy="64.97" r="33.53"><title>Mic/line 5</title></circle>
+<circle id="in-4" cx="1051.12" cy="64.73" r="33.67"><title>Mic/line 4</title></circle>
+<circle id="in-3" cx="1132.32" cy="65.05" r="33.46"><title>Mic/line 3</title></circle>
+<circle id="in-2" cx="1212.54" cy="64.08" r="29.75"><title>Mic/line 2</title></circle>
+<circle id="in-1" cx="1293.32" cy="64.08" r="29.75"><title>Mic/line 1</title></circle>
+</g>
+</svg>

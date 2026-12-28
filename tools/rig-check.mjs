@@ -37,11 +37,12 @@ const fail = (msg) => failures.push(msg);
 const EXPORTS = ["state", "RIG_PORTS", "rigPortState", "rigSocketKnown",
   "rigSocketChannels", "rigPortPanel", "rigPanel", "rigPhoto", "adi8qsSocket",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
-  "madiFacts", "madiReportHTML", "rigDeviceCard", "useRigPanels", "RIG_PANELS",
+  "madiFacts", "madiReportHTML", "rigDeviceCard", "usePanelMap", "RIG_PANELS",
   "RIG_SCREENS", "madiSocket", "rigSocketInfo", "RIG_PHOTOS", "rigLedsFor", "interfaceLamp", "drawLEDWindow", "handleFrame",
-  "adi8qsMeterLeds"];
+  "adi8qsMeterLeds", "panelLampsMarkup", "RIG_LEDS"];
 const { app } = makeSandbox(EXPORTS);
-app.useRigPanels(JSON.parse(readFileSync(new URL("../web_static/img/panels.json", import.meta.url), "utf8")));
+const mapOf = (slug, face) => readFileSync(new URL(`../web_static/img/${slug}-${face}.svg`, import.meta.url), "utf8");
+for (const { slug } of app.RIG_PHOTOS) app.usePanelMap(slug, mapOf(slug, "front"), mapOf(slug, "back"));
 
 /* A socket that carries no signal path. Whatever a device reports, none
  * of these is ever the subject of it: a reading drawn on one is a
@@ -85,7 +86,7 @@ const REPORTS = { adi642: ["ADI-642", 0x62], adi648: ["ADI-648", 0x64], dmc842: 
   micstasy: ["Micstasy", 0x68], octamicxtc: ["OctaMic XTC", 0x69], m32ad: ["M-32 AD", 0x32],
   m32da: ["M-32 DA", 0x32], m16ad: ["M-16 AD", 0x32], m16da: ["M-16 DA", 0x32] };
 Object.entries(REPORTS).forEach(([slug, [model, id]], i) => {
-  const lamp = app.RIG_PANELS[slug].lamps.at[0][0];
+  const lamp = app.RIG_PANELS[slug].lamps[0].id;
   MADI[slug] = { model, model_id: id, device_id: i, port_name: "UFX+ Midi Port 4", report: {
     panel: { [lamp]: "flash" }, displays: ["76.5", "", "-8.5"],
     sockets: { "word-in": { state: "live", why: "locked and synced" }, "in-2": { state: "idle", why: "no lock" } } } };
@@ -193,8 +194,8 @@ for (const slug of Object.keys(app.RIG_PORTS)) {
 // Every picture has its sockets placed, every lamp table draws, and a lamp
 // nothing reports is dark and says so.
 for (const { slug } of app.RIG_PHOTOS) {
-  const panel = app.RIG_PANELS[slug];
-  if (!panel?.ports?.length) { fail(`${slug} has a picture and no sockets`); continue; }
+  const panel = { ...app.RIG_PANELS[slug], ports: app.RIG_PORTS[slug] };
+  if (!panel.ports?.length) { fail(`${slug} has a picture and no sockets`); continue; }
   if (!panel.ports.some((p) => p.face === "front") && /^(ufx|adi2|ucx|ff802|micstasy)/.test(slug)) fail(`${slug} has no front sockets`);
   const ids = new Set();
   for (const p of panel.ports) {
@@ -204,8 +205,8 @@ for (const { slug } of app.RIG_PHOTOS) {
   }
   for (const s of panel.screens || []) if (!app.RIG_SCREENS[s.draw]) fail(`${slug} has a display nothing draws: ${s.draw}`);
   for (const l of app.rigLedsFor(slug, MADI[slug])) {
-    if (panel.lamps && /not reported/.test(l.why) && l.lit) fail(`${slug} lamp ${l.id} is lit and not reported`);
-    if (panel.lamps && (!l.why || !(l.x > 0 && l.x < 1 && l.y > 0 && l.y < 1))) fail(`${slug} lamp ${l.id} is badly placed`);
+    if (/not reported/.test(l.why) && l.lit) fail(`${slug} lamp ${l.id} is lit and not reported`);
+    if ((!l.why || !(l.x > 0 && l.x < 1 && l.y > 0 && l.y < 1))) fail(`${slug} lamp ${l.id} is badly placed`);
   }
 }
 if (!app.rigLedsFor("dmc842", MADI.dmc842)[0].flash) fail("a flashing lamp does not flash");
@@ -255,7 +256,7 @@ if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp 
     if (!lit(`input ${ref}`)) fail(`the ADI-8 QS was set to ${ref} and its picture does not show it`);
   }
   const unit = { model_id: 65, device_id: 4 };
-  const column = (s, now) => adi8qsMeterLeds(unit, s, now).filter((l) => /^In 1 /.test(l.why) && l.lit).length;
+  const column = (s, now) => Object.values(adi8qsMeterLeds(unit, s, now)).filter((l) => /^In 1 /.test(l.why) && l.lit).length;
   const meters = state.meters;
   const at = (db, gr = 0) => { state.meters = { "madi/65/4/ad/0": db, "madi/65/4/gr/0": gr }; };
   at(-3); column({ peak_hold: "Manual" }, 1000);
@@ -274,7 +275,15 @@ if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp 
 }
 for (const slug of ["adi8qs", "adi6432"]) {
   const lamps = app.rigLedsFor(slug, app.rigScanFor(slug));
-  if (!lamps.length || new Set(lamps.map((l) => l.id)).size !== lamps.length || lamps.some((l) => !l.id)) fail(`${slug} has a lamp that cannot be refreshed`);
+  if (lamps.length < 100 || new Set(lamps.map((l) => l.id)).size !== lamps.length) fail(`${slug} has a lamp that cannot be refreshed`);
+  // A reading whose lamp is not on the map would be dropped without a word.
+  const placed = new Set(lamps.map((l) => l.id));
+  const unit = app.rigScanFor(slug);
+  for (const id of Object.keys(app.RIG_LEDS[slug](slug === "adi8qs" ? unit.state_8qs : unit.state, unit))) {
+    if (!placed.has(id)) fail(`${slug} reports lamp ${id}, which is not on its map`);
+  }
+  const drawn = app.panelLampsMarkup(slug, lamps);
+  if ((drawn.match(/data-lamp=/g) || []).length !== lamps.length || /NaN|undefined/.test(drawn)) fail(`${slug}'s lamps do not draw`);
 }
 
 // 5. The converter's meters are the reason its analogue sockets are

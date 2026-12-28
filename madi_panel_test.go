@@ -1,34 +1,45 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/xml"
 	"strings"
 	"testing"
 )
 
-type panelFile struct {
-	Devices map[string]struct {
-		Ports []struct{ ID string }
-		Lamps struct{ At [][]any }
-	}
-}
-
+// panelIDs reads the ids off a unit's vector maps.
 func panelIDs(t *testing.T, slug string) (ports, lamps map[string]bool) {
 	t.Helper()
-	data, err := webAssets.ReadFile("web_static/img/panels.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var f panelFile
-	if err := json.Unmarshal(data, &f); err != nil {
-		t.Fatal(err)
+	type shape struct {
+		ID string `xml:"id,attr"`
 	}
 	ports, lamps = map[string]bool{}, map[string]bool{}
-	for _, p := range f.Devices[slug].Ports {
-		ports[p.ID] = true
-	}
-	for _, l := range f.Devices[slug].Lamps.At {
-		lamps[l[0].(string)] = true
+	for _, face := range []string{"front", "back"} {
+		data, err := webAssets.ReadFile("web_static/img/" + slug + "-" + face + ".svg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var f struct {
+			Groups []struct {
+				shape
+				Circles  []shape `xml:"circle"`
+				Rects    []shape `xml:"rect"`
+				Polygons []shape `xml:"polygon"`
+			} `xml:"g"`
+		}
+		if err := xml.Unmarshal(data, &f); err != nil {
+			t.Fatalf("%s %s: %v", slug, face, err)
+		}
+		into := map[string]map[string]bool{"sockets": ports, "lamps": lamps}
+		for _, g := range f.Groups {
+			for _, s := range append(append(g.Circles, g.Rects...), g.Polygons...) {
+				if m := into[g.ID]; m != nil {
+					if m[s.ID] {
+						t.Errorf("%s: %q is on the map twice", slug, s.ID)
+					}
+					m[s.ID] = true
+				}
+			}
+		}
 	}
 	return ports, lamps
 }

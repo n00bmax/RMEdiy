@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 215">
+<title>RME ADI-2 DAC, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi2dac-back.webp" width="900" height="215"/>
+<g id="sockets">
+<rect id="power" x="42.21" y="105.19" width="38.7" height="48.87"><title>Power inlet</title></rect>
+<rect id="usb" x="107.19" y="107.28" width="49.32" height="40.59"><title>USB</title></rect>
+<circle id="spdif-coax-in" cx="249.12" cy="125.65" r="21.06"><title>SPDIF coaxial IN</title></circle>
+<rect id="spdif-opt-in" x="302.58" y="110.68" width="43.56" height="41.62"><title>SPDIF optical IN</title></rect>
+<circle id="out-xlr-r" cx="491.67" cy="100.06" r="44.1"><title>Analog OUT right (XLR)</title></circle>
+<circle id="out-rca-r" cx="608.76" cy="125.75" r="21.06"><title>Analog OUT right (RCA)</title></circle>
+<circle id="out-rca-l" cx="667.44" cy="125.99" r="20.93"><title>Analog OUT left (RCA)</title></circle>
+<circle id="out-xlr-l" cx="784.71" cy="99.95" r="44.1"><title>Analog OUT left (XLR)</title></circle>
+</g>
+</svg>

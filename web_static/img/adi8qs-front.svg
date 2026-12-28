@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 129">
+<title>RME ADI-8 QS, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi8qs-front.png" width="1400" height="129"/>
+<g id="lamps" data-window="#080605">
+<circle id="clock-optn" cx="664.44" cy="60" r="4.48" data-tone="green"><title>clock: option card</title></circle>
+<circle id="clock-aes" cx="664.44" cy="74.76" r="4.48" data-tone="green"><title>clock: AES</title></circle>
+<circle id="clock-adat" cx="664.44" cy="89.5" r="4.48" data-tone="green"><title>clock: ADAT</title></circle>
+<circle id="clock-wck" cx="708.54" cy="60" r="4.48" data-tone="green"><title>clock: word clock</title></circle>
+<circle id="clock-48" cx="708.54" cy="74.5" r="4.48" data-tone="green"><title>clock: internal 48 kHz</title></circle>
+<circle id="clock-441" cx="708.54" cy="89.5" r="4.48" data-tone="green"><title>clock: internal 44.1 kHz</title></circle>
+<circle id="speed-qs" cx="783.02" cy="60" r="4.48" data-tone="amber"><title>quad speed</title></circle>
+<circle id="speed-ds" cx="783.02" cy="75" r="4.48" data-tone="amber"><title>double speed</title></circle>
+<circle id="level-in-24" cx="172.06" cy="50.5" r="4.48" data-tone="green"><title>input level +24 dBu</title></circle>
+<circle id="level-in-19" cx="172.06" cy="65" r="4.48" data-tone="green"><title>input level +19 dBu</title></circle>
+<circle id="level-in-13" cx="172.06" cy="80.01" r="4.48" data-tone="green"><title>input level +13 dBu</title></circle>
+<circle id="level-in-4" cx="172.06" cy="95" r="4.48" data-tone="green"><title>input level +4 dBu</title></circle>
+<circle id="level-in-dig" cx="208.46" cy="50.5" r="4.48" data-tone="green"><title>input: digital</title></circle>
+<circle id="limiter-ana" cx="265.44" cy="60" r="4.48" data-tone="blue"><title>limiter: analog</title></circle>
+<circle id="limiter-dig" cx="265.44" cy="75" r="4.48" data-tone="amber"><title>limiter: digital</title></circle>
+<circle id="hold-on" cx="539.56" cy="60" r="4.48" data-tone="green"><title>peak hold: on</title></circle>
+<circle id="hold-ar" cx="539.56" cy="74.5" r="4.48" data-tone="green"><title>peak hold: auto reset</title></circle>
+<circle id="gr-auto" cx="490.28" cy="60" r="4.48" data-tone="green"><title>gain reduction meter: auto</title></circle>
+<circle id="remote-midi" cx="597.52" cy="60" r="4.48" data-tone="green"><title>remote: MIDI</title></circle>
+<circle id="remote-optn" cx="597.94" cy="74.5" r="4.48" data-tone="green"><title>remote: option card</title></circle>
+<circle id="level-out-24" cx="1163.54" cy="50.5" r="4.48" data-tone="green"><title>output level +24 dBu</title></circle>
+<circle id="level-out-19" cx="1163.54" cy="65.51" r="4.48" data-tone="green"><title>output level +19 dBu</title></circle>
+<circle id="level-out-13" cx="1163.54" cy="80.01" r="4.48" data-tone="green"><title>output level +13 dBu</title></circle>
+<circle id="level-out-4" cx="1163.54" cy="95" r="4.48" data-tone="green"><title>output level +4 dBu</title></circle>
+<circle id="in-aes-1" cx="851.48" cy="60.18" r="4.48" data-tone="green"><title>AES 1</title></circle>
+<circle id="in-aes-2" cx="866.04" cy="60.18" r="4.48" data-tone="green"><title>AES 2</title></circle>
+<circle id="in-aes-3" cx="880.46" cy="60.18" r="4.48" data-tone="green"><title>AES 3</title></circle>
+<circle id="in-aes-4" cx="895.44" cy="60.18" r="4.48" data-tone="green"><title>AES 4</title></circle>
+<circle id="in-adat-1" cx="851.48" cy="74.5" r="4.48" data-tone="green"><title>ADAT 1</title></circle>
+<circle id="in-adat-2" cx="866.04" cy="74.5" r="4.48" data-tone="green"><title>ADAT 2</title></circle>
+<circle id="in-optn" cx="851.48" cy="89.5" r="4.48" data-tone="green"><title>option card</title></circle>
+<rect id="meter-ad-1-7" x="333.98" y="48.3" width="4" height="4" data-tone="red"><title>In 1 over</title></rect>
+<rect id="meter-ad-1-6" x="333.98" y="55.52" width="4" height="4" data-tone="amber"><title>In 1 -1</title></rect>
+<rect id="meter-ad-1-5" x="333.98" y="62.94" width="4" height="4" data-tone="green"><title>In 1 -3</title></rect>
+<rect id="meter-ad-1-4" x="333.98" y="70.07" width="4" height="4" data-tone="green"><title>In 1 -6</title></rect>
+<rect id="meter-ad-1-3" x="333.98" y="77.16" width="4" height="4" data-tone="green"><title>In 1 -12</title></rect>
+<rect id="meter-ad-1-2" x="333.98" y="84.56" width="4" height="4" data-tone="green"><title>In 1 -30</title></rect>
+<rect id="meter-ad-1-1" x="333.98" y="91.83" width="4" height="4" data-tone="green"><title>In 1 -60</title></rect>
+<rect id="meter-ad-2-7" x="348.67" y="48.3" width="4" height="4" data-tone="red"><title>In 2 over</title></rect>
+<rect id="meter-ad-2-6" x="348.67" y="55.52" width="4" height="4" data-tone="amber"><title>In 2 -1</title></rect>
+<rect id="meter-ad-2-5" x="348.67" y="62.94" width="4" height="4" data-tone="green"><title>In 2 -3</title></rect>
+<rect id="meter-ad-2-4" x="348.67" y="70.07" width="4" height="4" data-tone="green"><title>In 2 -6</title></rect>
+<rect id="meter-ad-2-3" x="348.67" y="77.16" width="4" height="4" data-tone="green"><title>In 2 -12</title></rect>
+<rect id="meter-ad-2-2" x="348.67" y="84.56" width="4" height="4" data-tone="green"><title>In 2 -30</title></rect>
+<rect id="meter-ad-2-1" x="348.67" y="91.83" width="4" height="4" data-tone="green"><title>In 2 -60</title></rect>
+<rect id="meter-ad-3-7" x="363.37" y="48.3" width="4" height="4" data-tone="red"><title>In 3 over</title></rect>
+<rect id="meter-ad-3-6" x="363.37" y="55.52" width="4" height="4" data-tone="amber"><title>In 3 -1</title></rect>
+<rect id="meter-ad-3-5" x="363.37" y="62.94" width="4" height="4" data-tone="green"><title>In 3 -3</title></rect>
+<rect id="meter-ad-3-4" x="363.37" y="70.07" width="4" height="4" data-tone="green"><title>In 3 -6</title></rect>
+<rect id="meter-ad-3-3" x="363.37" y="77.16" width="4" height="4" data-tone="green"><title>In 3 -12</title></rect>
+<rect id="meter-ad-3-2" x="363.37" y="84.56" width="4" height="4" data-tone="green"><title>In 3 -30</title></rect>
+<rect id="meter-ad-3-1" x="363.37" y="91.83" width="4" height="4" data-tone="green"><title>In 3 -60</title></rect>
+<rect id="meter-ad-4-7" x="378.06" y="48.3" width="4" height="4" data-tone="red"><title>In 4 over</title></rect>
+<rect id="meter-ad-4-6" x="378.06" y="55.52" width="4" height="4" data-tone="amber"><title>In 4 -1</title></rect>
+<rect id="meter-ad-4-5" x="378.06" y="62.94" width="4" height="4" data-tone="green"><title>In 4 -3</title></rect>
+<rect id="meter-ad-4-4" x="378.06" y="70.07" width="4" height="4" data-tone="green"><title>In 4 -6</title></rect>
+<rect id="meter-ad-4-3" x="378.06" y="77.16" width="4" height="4" data-tone="green"><title>In 4 -12</title></rect>
+<rect id="meter-ad-4-2" x="378.06" y="84.56" width="4" height="4" data-tone="green"><title>In 4 -30</title></rect>
+<rect id="meter-ad-4-1" x="378.06" y="91.83" width="4" height="4" data-tone="green"><title>In 4 -60</title></rect>
+<rect id="meter-ad-5-7" x="392.76" y="48.3" width="4" height="4" data-tone="red"><title>In 5 over</title></rect>
+<rect id="meter-ad-5-6" x="392.76" y="55.52" width="4" height="4" data-tone="amber"><title>In 5 -1</title></rect>
+<rect id="meter-ad-5-5" x="392.76" y="62.94" width="4" height="4" data-tone="green"><title>In 5 -3</title></rect>
+<rect id="meter-ad-5-4" x="392.76" y="70.07" width="4" height="4" data-tone="green"><title>In 5 -6</title></rect>
+<rect id="meter-ad-5-3" x="392.76" y="77.16" width="4" height="4" data-tone="green"><title>In 5 -12</title></rect>
+<rect id="meter-ad-5-2" x="392.76" y="84.56" width="4" height="4" data-tone="green"><title>In 5 -30</title></rect>
+<rect id="meter-ad-5-1" x="392.76" y="91.83" width="4" height="4" data-tone="green"><title>In 5 -60</title></rect>
+<rect id="meter-ad-6-7" x="407.45" y="48.3" width="4" height="4" data-tone="red"><title>In 6 over</title></rect>
+<rect id="meter-ad-6-6" x="407.45" y="55.52" width="4" height="4" data-tone="amber"><title>In 6 -1</title></rect>
+<rect id="meter-ad-6-5" x="407.45" y="62.94" width="4" height="4" data-tone="green"><title>In 6 -3</title></rect>
+<rect id="meter-ad-6-4" x="407.45" y="70.07" width="4" height="4" data-tone="green"><title>In 6 -6</title></rect>
+<rect id="meter-ad-6-3" x="407.45" y="77.16" width="4" height="4" data-tone="green"><title>In 6 -12</title></rect>
+<rect id="meter-ad-6-2" x="407.45" y="84.56" width="4" height="4" data-tone="green"><title>In 6 -30</title></rect>
+<rect id="meter-ad-6-1" x="407.45" y="91.83" width="4" height="4" data-tone="green"><title>In 6 -60</title></rect>
+<rect id="meter-ad-7-7" x="422.14" y="48.3" width="4" height="4" data-tone="red"><title>In 7 over</title></rect>
+<rect id="meter-ad-7-6" x="422.14" y="55.52" width="4" height="4" data-tone="amber"><title>In 7 -1</title></rect>
+<rect id="meter-ad-7-5" x="422.14" y="62.94" width="4" height="4" data-tone="green"><title>In 7 -3</title></rect>
+<rect id="meter-ad-7-4" x="422.14" y="70.07" width="4" height="4" data-tone="green"><title>In 7 -6</title></rect>
+<rect id="meter-ad-7-3" x="422.14" y="77.16" width="4" height="4" data-tone="green"><title>In 7 -12</title></rect>
+<rect id="meter-ad-7-2" x="422.14" y="84.56" width="4" height="4" data-tone="green"><title>In 7 -30</title></rect>
+<rect id="meter-ad-7-1" x="422.14" y="91.83" width="4" height="4" data-tone="green"><title>In 7 -60</title></rect>
+<rect id="meter-ad-8-7" x="436.84" y="48.3" width="4" height="4" data-tone="red"><title>In 8 over</title></rect>
+<rect id="meter-ad-8-6" x="436.84" y="55.52" width="4" height="4" data-tone="amber"><title>In 8 -1</title></rect>
+<rect id="meter-ad-8-5" x="436.84" y="62.94" width="4" height="4" data-tone="green"><title>In 8 -3</title></rect>
+<rect id="meter-ad-8-4" x="436.84" y="70.07" width="4" height="4" data-tone="green"><title>In 8 -6</title></rect>
+<rect id="meter-ad-8-3" x="436.84" y="77.16" width="4" height="4" data-tone="green"><title>In 8 -12</title></rect>
+<rect id="meter-ad-8-2" x="436.84" y="84.56" width="4" height="4" data-tone="green"><title>In 8 -30</title></rect>
+<rect id="meter-ad-8-1" x="436.84" y="91.83" width="4" height="4" data-tone="green"><title>In 8 -60</title></rect>
+<rect id="meter-da-1-7" x="947.01" y="48.3" width="4" height="4" data-tone="red"><title>Out 1 over</title></rect>
+<rect id="meter-da-1-6" x="947.01" y="55.52" width="4" height="4" data-tone="amber"><title>Out 1 -1</title></rect>
+<rect id="meter-da-1-5" x="947.01" y="62.94" width="4" height="4" data-tone="green"><title>Out 1 -3</title></rect>
+<rect id="meter-da-1-4" x="947.01" y="70.07" width="4" height="4" data-tone="green"><title>Out 1 -6</title></rect>
+<rect id="meter-da-1-3" x="947.01" y="77.16" width="4" height="4" data-tone="green"><title>Out 1 -12</title></rect>
+<rect id="meter-da-1-2" x="947.01" y="84.56" width="4" height="4" data-tone="green"><title>Out 1 -30</title></rect>
+<rect id="meter-da-1-1" x="947.01" y="91.83" width="4" height="4" data-tone="green"><title>Out 1 -60</title></rect>
+<rect id="meter-da-2-7" x="961.67" y="48.3" width="4" height="4" data-tone="red"><title>Out 2 over</title></rect>
+<rect id="meter-da-2-6" x="961.67" y="55.52" width="4" height="4" data-tone="amber"><title>Out 2 -1</title></rect>
+<rect id="meter-da-2-5" x="961.67" y="62.94" width="4" height="4" data-tone="green"><title>Out 2 -3</title></rect>
+<rect id="meter-da-2-4" x="961.67" y="70.07" width="4" height="4" data-tone="green"><title>Out 2 -6</title></rect>
+<rect id="meter-da-2-3" x="961.67" y="77.16" width="4" height="4" data-tone="green"><title>Out 2 -12</title></rect>
+<rect id="meter-da-2-2" x="961.67" y="84.56" width="4" height="4" data-tone="green"><title>Out 2 -30</title></rect>
+<rect id="meter-da-2-1" x="961.67" y="91.83" width="4" height="4" data-tone="green"><title>Out 2 -60</title></rect>
+<rect id="meter-da-3-7" x="976.34" y="48.3" width="4" height="4" data-tone="red"><title>Out 3 over</title></rect>
+<rect id="meter-da-3-6" x="976.34" y="55.52" width="4" height="4" data-tone="amber"><title>Out 3 -1</title></rect>
+<rect id="meter-da-3-5" x="976.34" y="62.94" width="4" height="4" data-tone="green"><title>Out 3 -3</title></rect>
+<rect id="meter-da-3-4" x="976.34" y="70.07" width="4" height="4" data-tone="green"><title>Out 3 -6</title></rect>
+<rect id="meter-da-3-3" x="976.34" y="77.16" width="4" height="4" data-tone="green"><title>Out 3 -12</title></rect>
+<rect id="meter-da-3-2" x="976.34" y="84.56" width="4" height="4" data-tone="green"><title>Out 3 -30</title></rect>
+<rect id="meter-da-3-1" x="976.34" y="91.83" width="4" height="4" data-tone="green"><title>Out 3 -60</title></rect>
+<rect id="meter-da-4-7" x="991" y="48.3" width="4" height="4" data-tone="red"><title>Out 4 over</title></rect>
+<rect id="meter-da-4-6" x="991" y="55.52" width="4" height="4" data-tone="amber"><title>Out 4 -1</title></rect>
+<rect id="meter-da-4-5" x="991" y="62.94" width="4" height="4" data-tone="green"><title>Out 4 -3</title></rect>
+<rect id="meter-da-4-4" x="991" y="70.07" width="4" height="4" data-tone="green"><title>Out 4 -6</title></rect>
+<rect id="meter-da-4-3" x="991" y="77.16" width="4" height="4" data-tone="green"><title>Out 4 -12</title></rect>
+<rect id="meter-da-4-2" x="991" y="84.56" width="4" height="4" data-tone="green"><title>Out 4 -30</title></rect>
+<rect id="meter-da-4-1" x="991" y="91.83" width="4" height="4" data-tone="green"><title>Out 4 -60</title></rect>
+<rect id="meter-da-5-7" x="1005.66" y="48.3" width="4" height="4" data-tone="red"><title>Out 5 over</title></rect>
+<rect id="meter-da-5-6" x="1005.66" y="55.52" width="4" height="4" data-tone="amber"><title>Out 5 -1</title></rect>
+<rect id="meter-da-5-5" x="1005.66" y="62.94" width="4" height="4" data-tone="green"><title>Out 5 -3</title></rect>
+<rect id="meter-da-5-4" x="1005.66" y="70.07" width="4" height="4" data-tone="green"><title>Out 5 -6</title></rect>
+<rect id="meter-da-5-3" x="1005.66" y="77.16" width="4" height="4" data-tone="green"><title>Out 5 -12</title></rect>
+<rect id="meter-da-5-2" x="1005.66" y="84.56" width="4" height="4" data-tone="green"><title>Out 5 -30</title></rect>
+<rect id="meter-da-5-1" x="1005.66" y="91.83" width="4" height="4" data-tone="green"><title>Out 5 -60</title></rect>
+<rect id="meter-da-6-7" x="1020.33" y="48.3" width="4" height="4" data-tone="red"><title>Out 6 over</title></rect>
+<rect id="meter-da-6-6" x="1020.33" y="55.52" width="4" height="4" data-tone="amber"><title>Out 6 -1</title></rect>
+<rect id="meter-da-6-5" x="1020.33" y="62.94" width="4" height="4" data-tone="green"><title>Out 6 -3</title></rect>
+<rect id="meter-da-6-4" x="1020.33" y="70.07" width="4" height="4" data-tone="green"><title>Out 6 -6</title></rect>
+<rect id="meter-da-6-3" x="1020.33" y="77.16" width="4" height="4" data-tone="green"><title>Out 6 -12</title></rect>
+<rect id="meter-da-6-2" x="1020.33" y="84.56" width="4" height="4" data-tone="green"><title>Out 6 -30</title></rect>
+<rect id="meter-da-6-1" x="1020.33" y="91.83" width="4" height="4" data-tone="green"><title>Out 6 -60</title></rect>
+<rect id="meter-da-7-7" x="1034.99" y="48.3" width="4" height="4" data-tone="red"><title>Out 7 over</title></rect>
+<rect id="meter-da-7-6" x="1034.99" y="55.52" width="4" height="4" data-tone="amber"><title>Out 7 -1</title></rect>
+<rect id="meter-da-7-5" x="1034.99" y="62.94" width="4" height="4" data-tone="green"><title>Out 7 -3</title></rect>
+<rect id="meter-da-7-4" x="1034.99" y="70.07" width="4" height="4" data-tone="green"><title>Out 7 -6</title></rect>
+<rect id="meter-da-7-3" x="1034.99" y="77.16" width="4" height="4" data-tone="green"><title>Out 7 -12</title></rect>
+<rect id="meter-da-7-2" x="1034.99" y="84.56" width="4" height="4" data-tone="green"><title>Out 7 -30</title></rect>
+<rect id="meter-da-7-1" x="1034.99" y="91.83" width="4" height="4" data-tone="green"><title>Out 7 -60</title></rect>
+<rect id="meter-da-8-7" x="1049.65" y="48.3" width="4" height="4" data-tone="red"><title>Out 8 over</title></rect>
+<rect id="meter-da-8-6" x="1049.65" y="55.52" width="4" height="4" data-tone="amber"><title>Out 8 -1</title></rect>
+<rect id="meter-da-8-5" x="1049.65" y="62.94" width="4" height="4" data-tone="green"><title>Out 8 -3</title></rect>
+<rect id="meter-da-8-4" x="1049.65" y="70.07" width="4" height="4" data-tone="green"><title>Out 8 -6</title></rect>
+<rect id="meter-da-8-3" x="1049.65" y="77.16" width="4" height="4" data-tone="green"><title>Out 8 -12</title></rect>
+<rect id="meter-da-8-2" x="1049.65" y="84.56" width="4" height="4" data-tone="green"><title>Out 8 -30</title></rect>
+<rect id="meter-da-8-1" x="1049.65" y="91.83" width="4" height="4" data-tone="green"><title>Out 8 -60</title></rect>
+</g>
+</svg>

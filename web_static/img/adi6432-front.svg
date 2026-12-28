@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 263">
+<title>RME ADI-6432, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi6432-front.png" width="1400" height="263"/>
+<g id="lamps" data-window="#070714">
+<circle id="in-bnc" cx="170.94" cy="179.37" r="4.97" data-tone="green"><title>MADI input: coaxial</title></circle>
+<circle id="in-opt" cx="170.94" cy="193.99" r="4.97" data-tone="green"><title>MADI input: optical</title></circle>
+<circle id="in-64ch" cx="237.16" cy="193.99" r="4.97" data-tone="green"><title>MADI input: 64 channel</title></circle>
+<circle id="in-96k" cx="237.16" cy="208.77" r="4.97" data-tone="amber"><title>MADI input: 96k frame</title></circle>
+<circle id="in-error" cx="237.16" cy="179.37" r="4.97" data-tone="red"><title>MADI input: error</title></circle>
+<circle id="aes-error" cx="317.8" cy="179.37" r="4.97" data-tone="red"><title>AES input: error</title></circle>
+<circle id="aes-qs" cx="317.8" cy="193.99" r="4.97" data-tone="amber"><title>AES input: quad speed</title></circle>
+<circle id="aes-ds" cx="317.8" cy="208.77" r="4.97" data-tone="amber"><title>AES input: double speed</title></circle>
+<circle id="word-error" cx="419.72" cy="179.37" r="4.97" data-tone="red"><title>word clock: error</title></circle>
+<circle id="word-qs" cx="419.72" cy="193.99" r="4.97" data-tone="amber"><title>word clock: quad speed</title></circle>
+<circle id="word-ds" cx="419.72" cy="208.77" r="4.97" data-tone="amber"><title>word clock: double speed</title></circle>
+<circle id="clock-aes" cx="505.54" cy="179.37" r="4.97" data-tone="green"><title>clock: AES</title></circle>
+<circle id="clock-madi" cx="505.54" cy="193.99" r="4.97" data-tone="green"><title>clock: MADI</title></circle>
+<circle id="clock-input" cx="557.2" cy="179.37" r="4.97" data-tone="green"><title>clock: from a digital input</title></circle>
+<circle id="clock-wck" cx="557.2" cy="193.99" r="4.97" data-tone="green"><title>clock: word clock</title></circle>
+<circle id="clock-int" cx="557.2" cy="208.77" r="4.97" data-tone="green"><title>clock: internal</title></circle>
+<circle id="clock-48" cx="634.2" cy="179.37" r="4.97" data-tone="green"><title>clock: internal 48 kHz</title></circle>
+<circle id="clock-441" cx="634.2" cy="193.99" r="4.97" data-tone="green"><title>clock: internal 44.1 kHz</title></circle>
+<circle id="speed-qs" cx="687.68" cy="179.37" r="4.97" data-tone="amber"><title>quad speed</title></circle>
+<circle id="speed-ds" cx="687.68" cy="193.99" r="4.97" data-tone="amber"><title>double speed</title></circle>
+<circle id="frame-96k" cx="769.02" cy="179.37" r="4.97" data-tone="amber"><title>MADI output: 96k frame</title></circle>
+<circle id="frame-48k" cx="769.02" cy="193.99" r="4.97" data-tone="green"><title>MADI output: 48k frame</title></circle>
+<circle id="format-64" cx="831.46" cy="179.37" r="4.97" data-tone="green"><title>MADI output: 64 channel</title></circle>
+<circle id="format-56" cx="831.46" cy="193.99" r="4.97" data-tone="green"><title>MADI output: 56 channel</title></circle>
+<circle id="remote-din" cx="914.2" cy="179.37" r="4.97" data-tone="green"><title>remote: DIN</title></circle>
+<circle id="remote-madi" cx="914.2" cy="193.99" r="4.97" data-tone="green"><title>remote: MADI</title></circle>
+<circle id="midi-din" cx="1000.02" cy="179.37" r="4.97" data-tone="green"><title>MIDI in: DIN</title></circle>
+<circle id="midi-madi" cx="1000.02" cy="193.99" r="4.97" data-tone="green"><title>MIDI in: MADI</title></circle>
+<circle id="com-rx" cx="1088.22" cy="179.37" r="4.97" data-tone="amber"><title>COM: RX</title></circle>
+<circle id="com-tx" cx="1088.22" cy="193.99" r="4.97" data-tone="amber"><title>COM: TX</title></circle>
+<circle id="lock-keys" cx="1174.04" cy="186.55" r="4.97" data-tone="red"><title>keys locked</title></circle>
+<rect id="aes-sync-1" x="469.11" y="60" width="5" height="5" data-tone="green"><title>AES sync 1/2</title></rect>
+<rect id="aes-sync-2" x="483.81" y="60" width="5" height="5" data-tone="green"><title>AES sync 3/4</title></rect>
+<rect id="aes-sync-3" x="498.5" y="60" width="5" height="5" data-tone="green"><title>AES sync 5/6</title></rect>
+<rect id="aes-sync-4" x="513.2" y="60" width="5" height="5" data-tone="green"><title>AES sync 7/8</title></rect>
+<rect id="aes-sync-5" x="527.9" y="60" width="5" height="5" data-tone="green"><title>AES sync 9/10</title></rect>
+<rect id="aes-sync-6" x="542.6" y="60" width="5" height="5" data-tone="green"><title>AES sync 11/12</title></rect>
+<rect id="aes-sync-7" x="557.29" y="60" width="5" height="5" data-tone="green"><title>AES sync 13/14</title></rect>
+<rect id="aes-sync-8" x="571.99" y="60" width="5" height="5" data-tone="green"><title>AES sync 15/16</title></rect>
+<rect id="aes-sync-9" x="586.69" y="60" width="5" height="5" data-tone="green"><title>AES sync 17/18</title></rect>
+<rect id="aes-sync-10" x="601.38" y="60" width="5" height="5" data-tone="green"><title>AES sync 19/20</title></rect>
+<rect id="aes-sync-11" x="616.08" y="60" width="5" height="5" data-tone="green"><title>AES sync 21/22</title></rect>
+<rect id="aes-sync-12" x="630.78" y="60" width="5" height="5" data-tone="green"><title>AES sync 23/24</title></rect>
+<rect id="aes-sync-13" x="645.47" y="60" width="5" height="5" data-tone="green"><title>AES sync 25/26</title></rect>
+<rect id="aes-sync-14" x="660.17" y="60" width="5" height="5" data-tone="green"><title>AES sync 27/28</title></rect>
+<rect id="aes-sync-15" x="674.87" y="60" width="5" height="5" data-tone="green"><title>AES sync 29/30</title></rect>
+<rect id="aes-sync-16" x="689.57" y="60" width="5" height="5" data-tone="green"><title>AES sync 31/32</title></rect>
+<rect id="aes-sync-17" x="704.26" y="60" width="5" height="5" data-tone="green"><title>AES sync 33/34</title></rect>
+<rect id="aes-sync-18" x="718.96" y="60" width="5" height="5" data-tone="green"><title>AES sync 35/36</title></rect>
+<rect id="aes-sync-19" x="733.66" y="60" width="5" height="5" data-tone="green"><title>AES sync 37/38</title></rect>
+<rect id="aes-sync-20" x="748.35" y="60" width="5" height="5" data-tone="green"><title>AES sync 39/40</title></rect>
+<rect id="aes-sync-21" x="763.05" y="60" width="5" height="5" data-tone="green"><title>AES sync 41/42</title></rect>
+<rect id="aes-sync-22" x="777.75" y="60" width="5" height="5" data-tone="green"><title>AES sync 43/44</title></rect>
+<rect id="aes-sync-23" x="792.44" y="60" width="5" height="5" data-tone="green"><title>AES sync 45/46</title></rect>
+<rect id="aes-sync-24" x="807.14" y="60" width="5" height="5" data-tone="green"><title>AES sync 47/48</title></rect>
+<rect id="aes-sync-25" x="821.84" y="60" width="5" height="5" data-tone="green"><title>AES sync 49/50</title></rect>
+<rect id="aes-sync-26" x="836.53" y="60" width="5" height="5" data-tone="green"><title>AES sync 51/52</title></rect>
+<rect id="aes-sync-27" x="851.23" y="60" width="5" height="5" data-tone="green"><title>AES sync 53/54</title></rect>
+<rect id="aes-sync-28" x="865.93" y="60" width="5" height="5" data-tone="green"><title>AES sync 55/56</title></rect>
+<rect id="aes-sync-29" x="880.63" y="60" width="5" height="5" data-tone="green"><title>AES sync 57/58</title></rect>
+<rect id="aes-sync-30" x="895.32" y="60" width="5" height="5" data-tone="green"><title>AES sync 59/60</title></rect>
+<rect id="aes-sync-31" x="910.02" y="60" width="5" height="5" data-tone="green"><title>AES sync 61/62</title></rect>
+<rect id="aes-sync-32" x="924.72" y="60" width="5" height="5" data-tone="green"><title>AES sync 63/64</title></rect>
+<rect id="aes-audio-1" x="469.11" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 1/2</title></rect>
+<rect id="aes-audio-2" x="483.81" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 3/4</title></rect>
+<rect id="aes-audio-3" x="498.5" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 5/6</title></rect>
+<rect id="aes-audio-4" x="513.2" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 7/8</title></rect>
+<rect id="aes-audio-5" x="527.9" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 9/10</title></rect>
+<rect id="aes-audio-6" x="542.6" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 11/12</title></rect>
+<rect id="aes-audio-7" x="557.29" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 13/14</title></rect>
+<rect id="aes-audio-8" x="571.99" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 15/16</title></rect>
+<rect id="aes-audio-9" x="586.69" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 17/18</title></rect>
+<rect id="aes-audio-10" x="601.38" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 19/20</title></rect>
+<rect id="aes-audio-11" x="616.08" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 21/22</title></rect>
+<rect id="aes-audio-12" x="630.78" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 23/24</title></rect>
+<rect id="aes-audio-13" x="645.47" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 25/26</title></rect>
+<rect id="aes-audio-14" x="660.17" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 27/28</title></rect>
+<rect id="aes-audio-15" x="674.87" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 29/30</title></rect>
+<rect id="aes-audio-16" x="689.57" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 31/32</title></rect>
+<rect id="aes-audio-17" x="704.26" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 33/34</title></rect>
+<rect id="aes-audio-18" x="718.96" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 35/36</title></rect>
+<rect id="aes-audio-19" x="733.66" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 37/38</title></rect>
+<rect id="aes-audio-20" x="748.35" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 39/40</title></rect>
+<rect id="aes-audio-21" x="763.05" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 41/42</title></rect>
+<rect id="aes-audio-22" x="777.75" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 43/44</title></rect>
+<rect id="aes-audio-23" x="792.44" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 45/46</title></rect>
+<rect id="aes-audio-24" x="807.14" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 47/48</title></rect>
+<rect id="aes-audio-25" x="821.84" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 49/50</title></rect>
+<rect id="aes-audio-26" x="836.53" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 51/52</title></rect>
+<rect id="aes-audio-27" x="851.23" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 53/54</title></rect>
+<rect id="aes-audio-28" x="865.93" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 55/56</title></rect>
+<rect id="aes-audio-29" x="880.63" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 57/58</title></rect>
+<rect id="aes-audio-30" x="895.32" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 59/60</title></rect>
+<rect id="aes-audio-31" x="910.02" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 61/62</title></rect>
+<rect id="aes-audio-32" x="924.72" y="70.94" width="5" height="5" data-tone="green"><title>AES audio 63/64</title></rect>
+<rect id="madi-sync" x="469.11" y="85.62" width="5" height="5" data-tone="green"><title>MADI sync</title></rect>
+<rect id="madi-audio-1" x="469.11" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 1/2</title></rect>
+<rect id="madi-audio-2" x="483.81" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 3/4</title></rect>
+<rect id="madi-audio-3" x="498.5" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 5/6</title></rect>
+<rect id="madi-audio-4" x="513.2" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 7/8</title></rect>
+<rect id="madi-audio-5" x="527.9" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 9/10</title></rect>
+<rect id="madi-audio-6" x="542.6" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 11/12</title></rect>
+<rect id="madi-audio-7" x="557.29" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 13/14</title></rect>
+<rect id="madi-audio-8" x="571.99" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 15/16</title></rect>
+<rect id="madi-audio-9" x="586.69" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 17/18</title></rect>
+<rect id="madi-audio-10" x="601.38" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 19/20</title></rect>
+<rect id="madi-audio-11" x="616.08" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 21/22</title></rect>
+<rect id="madi-audio-12" x="630.78" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 23/24</title></rect>
+<rect id="madi-audio-13" x="645.47" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 25/26</title></rect>
+<rect id="madi-audio-14" x="660.17" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 27/28</title></rect>
+<rect id="madi-audio-15" x="674.87" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 29/30</title></rect>
+<rect id="madi-audio-16" x="689.57" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 31/32</title></rect>
+<rect id="madi-audio-17" x="704.26" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 33/34</title></rect>
+<rect id="madi-audio-18" x="718.96" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 35/36</title></rect>
+<rect id="madi-audio-19" x="733.66" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 37/38</title></rect>
+<rect id="madi-audio-20" x="748.35" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 39/40</title></rect>
+<rect id="madi-audio-21" x="763.05" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 41/42</title></rect>
+<rect id="madi-audio-22" x="777.75" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 43/44</title></rect>
+<rect id="madi-audio-23" x="792.44" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 45/46</title></rect>
+<rect id="madi-audio-24" x="807.14" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 47/48</title></rect>
+<rect id="madi-audio-25" x="821.84" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 49/50</title></rect>
+<rect id="madi-audio-26" x="836.53" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 51/52</title></rect>
+<rect id="madi-audio-27" x="851.23" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 53/54</title></rect>
+<rect id="madi-audio-28" x="865.93" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 55/56</title></rect>
+<rect id="madi-audio-29" x="880.63" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 57/58</title></rect>
+<rect id="madi-audio-30" x="895.32" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 59/60</title></rect>
+<rect id="madi-audio-31" x="910.02" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 61/62</title></rect>
+<rect id="madi-audio-32" x="924.72" y="96.6" width="5" height="5" data-tone="green"><title>MADI audio 63/64</title></rect>
+</g>
+</svg>

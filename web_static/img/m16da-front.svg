@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 265">
+<title>RME M-16 DA, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="m16da-front.webp" width="1400" height="265"/>
+<g id="lamps">
+<circle id="level-24" cx="236.46" cy="178.9" r="4.83" data-tone="green"><title>level +24 dBu</title></circle>
+<circle id="level-19" cx="236.46" cy="193.5" r="4.83" data-tone="green"><title>level +19 dBu</title></circle>
+<circle id="level-13" cx="236.46" cy="208.45" r="4.83" data-tone="green"><title>level +13 dBu</title></circle>
+<circle id="block-1" cx="300.86" cy="178.9" r="4.83" data-tone="green"><title>MADI channels from 1</title></circle>
+<circle id="block-17" cx="300.86" cy="193.5" r="4.83" data-tone="green"><title>MADI channels from 17</title></circle>
+<circle id="block-33" cx="319.76" cy="178.9" r="4.83" data-tone="green"><title>MADI channels from 33</title></circle>
+<circle id="block-49" cx="319.76" cy="193.5" r="4.83" data-tone="green"><title>MADI channels from 49</title></circle>
+<circle id="in-bnc" cx="399.14" cy="178.9" r="4.83" data-tone="green"><title>MADI input: coaxial</title></circle>
+<circle id="in-opt" cx="399.14" cy="193.5" r="4.83" data-tone="green"><title>MADI input: optical</title></circle>
+<circle id="madi-sync" cx="465.36" cy="178.9" r="4.83" data-tone="green"><title>MADI input sync</title></circle>
+<circle id="madi-64" cx="465.36" cy="193.5" r="4.83" data-tone="green"><title>MADI input: 64 channels</title></circle>
+<circle id="madi-96" cx="465.36" cy="208.45" r="4.83" data-tone="amber"><title>MADI input: 96k frame</title></circle>
+<circle id="frame-96" cx="533.82" cy="178.9" r="4.83" data-tone="amber"><title>MADI output: 96k frame</title></circle>
+<circle id="frame-48" cx="534.24" cy="193.5" r="4.83" data-tone="green"><title>MADI output: 48k frame</title></circle>
+<circle id="format-64" cx="596.68" cy="178.9" r="4.83" data-tone="green"><title>MADI output: 64 channels</title></circle>
+<circle id="format-56" cx="596.4" cy="193.5" r="4.83" data-tone="green"><title>MADI output: 56 channels</title></circle>
+<circle id="adat-sync-1" cx="657.72" cy="178.9" r="4.83" data-tone="green"><title>ADAT 1 sync</title></circle>
+<circle id="adat-sync-2" cx="657.44" cy="193.5" r="4.83" data-tone="green"><title>ADAT 2 sync</title></circle>
+<circle id="adat-sync-3" cx="676.34" cy="178.9" r="4.83" data-tone="green"><title>ADAT 3 sync</title></circle>
+<circle id="adat-sync-4" cx="676.62" cy="193.5" r="4.83" data-tone="green"><title>ADAT 4 sync</title></circle>
+<circle id="clock-wck" cx="738.92" cy="178.9" r="4.83" data-tone="green"><title>clock: word clock</title></circle>
+<circle id="clock-madi" cx="738.92" cy="193.5" r="4.83" data-tone="green"><title>clock: MADI</title></circle>
+<circle id="clock-adat" cx="738.92" cy="208.45" r="4.83" data-tone="green"><title>clock: ADAT</title></circle>
+<circle id="clock-48" cx="783.02" cy="193.5" r="4.83" data-tone="green"><title>clock: 48 kHz</title></circle>
+<circle id="clock-441" cx="782.74" cy="208.45" r="4.83" data-tone="green"><title>clock: 44.1 kHz</title></circle>
+<circle id="speed-qs" cx="855.54" cy="178.9" r="4.83" data-tone="amber"><title>quad speed</title></circle>
+<circle id="speed-ds" cx="855.54" cy="193.5" r="4.83" data-tone="amber"><title>double speed</title></circle>
+<circle id="hold-on" cx="931.14" cy="178.9" r="4.83" data-tone="green"><title>peak hold</title></circle>
+<circle id="hold-ar" cx="931.42" cy="193.5" r="4.83" data-tone="green"><title>peak hold: auto reset</title></circle>
+<circle id="remote-din" cx="1006.46" cy="178.9" r="4.83" data-tone="green"><title>remote: MIDI</title></circle>
+<circle id="remote-madi" cx="1006.46" cy="193.5" r="4.83" data-tone="green"><title>remote: MADI</title></circle>
+<circle id="midi-din" cx="1085.14" cy="178.9" r="4.83" data-tone="amber"><title>MIDI data: DIN</title></circle>
+<circle id="midi-madi" cx="1084.86" cy="193.5" r="4.83" data-tone="amber"><title>MIDI data: MADI</title></circle>
+<circle id="keys" cx="1171.38" cy="186.06" r="4.83" data-tone="red"><title>keys locked</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="684.18" y="55.07" width="476.98" height="49.48" data-draw="leds" data-spec='{"side":"da","from":0,"count":16,"x0":0.045,"dx":0.0607,"y0":0.1509,"dy":0.1434,"rows":[0,-3,-9,-18,-36,-54]}'/>
+</g>
+</svg>

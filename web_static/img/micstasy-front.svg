@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 255">
+<title>RME Micstasy, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="micstasy-front.webp" width="1400" height="255"/>
+<g id="lamps">
+<circle id="48v-1" cx="191.66" cy="80.27" r="4.83" data-tone="amber"><title>channel 1: 48 V</title></circle>
+<circle id="phase-1" cx="191.66" cy="95.19" r="4.83" data-tone="green"><title>channel 1: phase</title></circle>
+<circle id="ms-1" cx="191.66" cy="109.83" r="4.83" data-tone="green"><title>channel 1: M/S</title></circle>
+<circle id="locut-1" cx="191.66" cy="124.75" r="4.83" data-tone="green"><title>channel 1: lo cut</title></circle>
+<circle id="autoset-1" cx="191.66" cy="139.38" r="4.83" data-tone="blue"><title>channel 1: AutoSet</title></circle>
+<circle id="hiz-1" cx="191.66" cy="153.99" r="4.83" data-tone="green"><title>channel 1: Hi Z</title></circle>
+<circle id="inst-1" cx="226.8" cy="180.13" r="4.83" data-tone="green"><title>channel 1: front input</title></circle>
+<circle id="48v-2" cx="309.12" cy="80.27" r="4.83" data-tone="amber"><title>channel 2: 48 V</title></circle>
+<circle id="phase-2" cx="309.12" cy="95.19" r="4.83" data-tone="green"><title>channel 2: phase</title></circle>
+<circle id="ms-2" cx="309.12" cy="109.83" r="4.83" data-tone="green"><title>channel 2: M/S</title></circle>
+<circle id="locut-2" cx="309.12" cy="124.75" r="4.83" data-tone="green"><title>channel 2: lo cut</title></circle>
+<circle id="autoset-2" cx="309.12" cy="139.38" r="4.83" data-tone="blue"><title>channel 2: AutoSet</title></circle>
+<circle id="hiz-2" cx="309.12" cy="153.99" r="4.83" data-tone="green"><title>channel 2: Hi Z</title></circle>
+<circle id="inst-2" cx="344.4" cy="180.13" r="4.83" data-tone="green"><title>channel 2: front input</title></circle>
+<circle id="48v-3" cx="426.58" cy="80.27" r="4.83" data-tone="amber"><title>channel 3: 48 V</title></circle>
+<circle id="phase-3" cx="426.58" cy="95.19" r="4.83" data-tone="green"><title>channel 3: phase</title></circle>
+<circle id="ms-3" cx="426.58" cy="109.83" r="4.83" data-tone="green"><title>channel 3: M/S</title></circle>
+<circle id="locut-3" cx="426.58" cy="124.75" r="4.83" data-tone="green"><title>channel 3: lo cut</title></circle>
+<circle id="autoset-3" cx="426.58" cy="139.38" r="4.83" data-tone="blue"><title>channel 3: AutoSet</title></circle>
+<circle id="hiz-3" cx="426.58" cy="153.99" r="4.83" data-tone="green"><title>channel 3: Hi Z</title></circle>
+<circle id="inst-3" cx="462" cy="180.13" r="4.83" data-tone="green"><title>channel 3: front input</title></circle>
+<circle id="48v-4" cx="544.18" cy="80.27" r="4.83" data-tone="amber"><title>channel 4: 48 V</title></circle>
+<circle id="phase-4" cx="544.18" cy="95.19" r="4.83" data-tone="green"><title>channel 4: phase</title></circle>
+<circle id="ms-4" cx="544.18" cy="109.83" r="4.83" data-tone="green"><title>channel 4: M/S</title></circle>
+<circle id="locut-4" cx="544.18" cy="124.75" r="4.83" data-tone="green"><title>channel 4: lo cut</title></circle>
+<circle id="autoset-4" cx="544.18" cy="139.38" r="4.83" data-tone="blue"><title>channel 4: AutoSet</title></circle>
+<circle id="hiz-4" cx="544.18" cy="153.99" r="4.83" data-tone="green"><title>channel 4: Hi Z</title></circle>
+<circle id="inst-4" cx="579.32" cy="180.13" r="4.83" data-tone="green"><title>channel 4: front input</title></circle>
+<circle id="48v-5" cx="661.78" cy="80.27" r="4.83" data-tone="amber"><title>channel 5: 48 V</title></circle>
+<circle id="phase-5" cx="661.78" cy="95.19" r="4.83" data-tone="green"><title>channel 5: phase</title></circle>
+<circle id="ms-5" cx="661.78" cy="109.83" r="4.83" data-tone="green"><title>channel 5: M/S</title></circle>
+<circle id="locut-5" cx="661.78" cy="124.75" r="4.83" data-tone="green"><title>channel 5: lo cut</title></circle>
+<circle id="autoset-5" cx="661.78" cy="139.38" r="4.83" data-tone="blue"><title>channel 5: AutoSet</title></circle>
+<circle id="hiz-5" cx="661.78" cy="153.99" r="4.83" data-tone="green"><title>channel 5: Hi Z</title></circle>
+<circle id="inst-5" cx="696.92" cy="180.13" r="4.83" data-tone="green"><title>channel 5: front input</title></circle>
+<circle id="48v-6" cx="779.38" cy="80.27" r="4.83" data-tone="amber"><title>channel 6: 48 V</title></circle>
+<circle id="phase-6" cx="779.38" cy="95.19" r="4.83" data-tone="green"><title>channel 6: phase</title></circle>
+<circle id="ms-6" cx="779.38" cy="109.83" r="4.83" data-tone="green"><title>channel 6: M/S</title></circle>
+<circle id="locut-6" cx="779.38" cy="124.75" r="4.83" data-tone="green"><title>channel 6: lo cut</title></circle>
+<circle id="autoset-6" cx="779.38" cy="139.38" r="4.83" data-tone="blue"><title>channel 6: AutoSet</title></circle>
+<circle id="hiz-6" cx="779.38" cy="153.99" r="4.83" data-tone="green"><title>channel 6: Hi Z</title></circle>
+<circle id="inst-6" cx="814.52" cy="180.13" r="4.83" data-tone="green"><title>channel 6: front input</title></circle>
+<circle id="48v-7" cx="896.98" cy="80.27" r="4.83" data-tone="amber"><title>channel 7: 48 V</title></circle>
+<circle id="phase-7" cx="896.98" cy="95.19" r="4.83" data-tone="green"><title>channel 7: phase</title></circle>
+<circle id="ms-7" cx="896.98" cy="109.83" r="4.83" data-tone="green"><title>channel 7: M/S</title></circle>
+<circle id="locut-7" cx="896.98" cy="124.75" r="4.83" data-tone="green"><title>channel 7: lo cut</title></circle>
+<circle id="autoset-7" cx="896.98" cy="139.38" r="4.83" data-tone="blue"><title>channel 7: AutoSet</title></circle>
+<circle id="hiz-7" cx="896.98" cy="153.99" r="4.83" data-tone="green"><title>channel 7: Hi Z</title></circle>
+<circle id="inst-7" cx="932.12" cy="180.13" r="4.83" data-tone="green"><title>channel 7: front input</title></circle>
+<circle id="48v-8" cx="1014.58" cy="80.27" r="4.83" data-tone="amber"><title>channel 8: 48 V</title></circle>
+<circle id="phase-8" cx="1014.58" cy="95.19" r="4.83" data-tone="green"><title>channel 8: phase</title></circle>
+<circle id="ms-8" cx="1014.58" cy="109.83" r="4.83" data-tone="green"><title>channel 8: M/S</title></circle>
+<circle id="locut-8" cx="1014.58" cy="124.75" r="4.83" data-tone="green"><title>channel 8: lo cut</title></circle>
+<circle id="autoset-8" cx="1014.58" cy="139.38" r="4.83" data-tone="blue"><title>channel 8: AutoSet</title></circle>
+<circle id="hiz-8" cx="1014.58" cy="153.99" r="4.83" data-tone="green"><title>channel 8: Hi Z</title></circle>
+<circle id="inst-8" cx="1049.72" cy="180.13" r="4.83" data-tone="green"><title>channel 8: front input</title></circle>
+<circle id="level-24" cx="1191.54" cy="40.14" r="4.83" data-tone="green"><title>level +24 dBu</title></circle>
+<circle id="level-19" cx="1191.54" cy="55.05" r="4.83" data-tone="green"><title>level +19 dBu</title></circle>
+<circle id="level-13" cx="1191.54" cy="69.69" r="4.83" data-tone="green"><title>level +13 dBu</title></circle>
+<circle id="remote-midi" cx="1246.56" cy="55.05" r="4.83" data-tone="green"><title>remote: MIDI</title></circle>
+<circle id="remote-optn" cx="1246.28" cy="69.69" r="4.83" data-tone="green"><title>remote: option card</title></circle>
+<circle id="clock-wck" cx="1118.18" cy="153.99" r="4.83" data-tone="green"><title>clock: word clock</title></circle>
+<circle id="clock-aes" cx="1118.18" cy="168.94" r="4.83" data-tone="green"><title>clock: AES</title></circle>
+<circle id="clock-optn" cx="1118.18" cy="183.55" r="4.83" data-tone="green"><title>clock: option card</title></circle>
+<circle id="clock-int" cx="1118.18" cy="198.49" r="4.83" data-tone="green"><title>clock: internal</title></circle>
+<circle id="speed-qs" cx="1184.4" cy="153.99" r="4.83" data-tone="amber"><title>quad speed</title></circle>
+<circle id="speed-ds" cx="1184.4" cy="168.63" r="4.83" data-tone="amber"><title>double speed</title></circle>
+<circle id="clock-48" cx="1184.4" cy="183.55" r="4.83" data-tone="green"><title>clock: 48 kHz</title></circle>
+<circle id="clock-441" cx="1184.4" cy="198.19" r="4.83" data-tone="green"><title>clock: 44.1 kHz</title></circle>
+</g>
+<g id="sockets">
+<circle id="inst-1" cx="226.52" cy="211.98" r="12.95"><title>Inst/line in 1</title></circle>
+<circle id="inst-2" cx="343.98" cy="212.11" r="12.95"><title>Inst/line in 2</title></circle>
+<circle id="inst-3" cx="461.86" cy="211.98" r="13.09"><title>Inst/line in 3</title></circle>
+<circle id="inst-4" cx="579.32" cy="212.11" r="13.09"><title>Inst/line in 4</title></circle>
+<circle id="inst-5" cx="696.92" cy="211.98" r="13.09"><title>Inst/line in 5</title></circle>
+<circle id="inst-6" cx="814.66" cy="212.11" r="12.95"><title>Inst/line in 6</title></circle>
+<circle id="inst-7" cx="932.26" cy="211.98" r="12.95"><title>Inst/line in 7</title></circle>
+<circle id="inst-8" cx="1049.86" cy="212.11" r="12.95"><title>Inst/line in 8</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="156.8" y="29.86" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":0,"count":1,"x0":0.5,"dx":0,"y0":0.0773,"dy":0.0709,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-2" x="185.78" y="29.86" width="56.98" height="37.33" data-draw="digits" data-spec='{"n":0}'/>
+<rect id="screen-3" x="274.4" y="29.86" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":1,"count":1,"x0":0.5,"dx":0,"y0":0.0773,"dy":0.0709,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-4" x="303.38" y="29.86" width="56.98" height="37.33" data-draw="digits" data-spec='{"n":1}'/>
+<rect id="screen-5" x="392" y="29.86" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":2,"count":1,"x0":0.5,"dx":0,"y0":0.0773,"dy":0.0709,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-6" x="420.98" y="29.86" width="56.98" height="37.33" data-draw="digits" data-spec='{"n":2}'/>
+<rect id="screen-7" x="509.6" y="29.86" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":3,"count":1,"x0":0.5,"dx":0,"y0":0.0773,"dy":0.0709,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-8" x="538.58" y="29.86" width="56.98" height="37.33" data-draw="digits" data-spec='{"n":3}'/>
+<rect id="screen-9" x="627.2" y="29.86" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":4,"count":1,"x0":0.5,"dx":0,"y0":0.0773,"dy":0.0709,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-10" x="656.18" y="29.86" width="56.98" height="37.33" data-draw="digits" data-spec='{"n":4}'/>
+<rect id="screen-11" x="744.8" y="29.86" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":5,"count":1,"x0":0.5,"dx":0,"y0":0.0773,"dy":0.0709,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-12" x="773.78" y="29.86" width="56.98" height="37.33" data-draw="digits" data-spec='{"n":5}'/>
+<rect id="screen-13" x="862.4" y="29.86" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":6,"count":1,"x0":0.5,"dx":0,"y0":0.0773,"dy":0.0709,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-14" x="891.38" y="29.86" width="56.98" height="37.33" data-draw="digits" data-spec='{"n":6}'/>
+<rect id="screen-15" x="980" y="29.86" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":7,"count":1,"x0":0.5,"dx":0,"y0":0.0773,"dy":0.0709,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-16" x="1008.98" y="29.86" width="56.98" height="37.33" data-draw="digits" data-spec='{"n":7}'/>
+</g>
+</svg>

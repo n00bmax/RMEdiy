@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 139">
+<title>RME Fireface 802, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="ff802-front.webp" width="1400" height="139"/>
+<g id="lamps">
+<circle id="sig-9" cx="119.84" cy="83.22" r="5.25" data-tone="green"><title>channel 9: signal</title></circle>
+<circle id="48v-9" cx="119.84" cy="97.99" r="5.25" data-tone="green"><title>channel 9: 48 V</title></circle>
+<circle id="sig-10" cx="286.86" cy="83.22" r="5.25" data-tone="green"><title>channel 10: signal</title></circle>
+<circle id="48v-10" cx="286.86" cy="97.99" r="5.25" data-tone="green"><title>channel 10: 48 V</title></circle>
+<circle id="sig-11" cx="453.6" cy="83.22" r="5.25" data-tone="green"><title>channel 11: signal</title></circle>
+<circle id="48v-11" cx="453.6" cy="97.99" r="5.25" data-tone="green"><title>channel 11: 48 V</title></circle>
+<circle id="sig-12" cx="620.34" cy="83.22" r="5.25" data-tone="green"><title>channel 12: signal</title></circle>
+<circle id="48v-12" cx="620.34" cy="97.99" r="5.25" data-tone="green"><title>channel 12: 48 V</title></circle>
+<circle id="lock-wc" cx="1092.56" cy="84.62" r="5.25" data-tone="green"><title>word clock</title></circle>
+<circle id="lock-aes" cx="1092.56" cy="99.25" r="5.25" data-tone="green"><title>AES</title></circle>
+<circle id="lock-adat1" cx="1125.88" cy="84.62" r="5.25" data-tone="green"><title>ADAT 1</title></circle>
+<circle id="lock-adat2" cx="1125.88" cy="99.25" r="5.25" data-tone="green"><title>ADAT 2</title></circle>
+<circle id="midi-in" cx="1159.2" cy="84.62" r="5.25" data-tone="amber"><title>MIDI in</title></circle>
+<circle id="midi-out" cx="1159.2" cy="99.25" r="5.25" data-tone="amber"><title>MIDI out</title></circle>
+<circle id="host-fw" cx="1192.52" cy="84.62" r="5.25" data-tone="blue"><title>host, FireWire</title></circle>
+<circle id="host-usb" cx="1192.52" cy="99.25" r="5.25" data-tone="blue"><title>host, USB</title></circle>
+</g>
+<g id="sockets">
+<circle id="in-9" cx="163.38" cy="68.96" r="31.99"><title>Mic/line 9</title></circle>
+<circle id="in-10" cx="330.26" cy="69.08" r="31.92"><title>Mic/line 10</title></circle>
+<circle id="in-11" cx="497" cy="68.96" r="31.99"><title>Mic/line 11</title></circle>
+<circle id="in-12" cx="663.74" cy="68.92" r="31.99"><title>Mic/line 12</title></circle>
+<circle id="phones1" cx="857.5" cy="87.5" r="12.46"><title>Phones 9/10</title></circle>
+<circle id="phones2" cx="976.5" cy="87.38" r="12.6"><title>Phones 11/12</title></circle>
+</g>
+</svg>

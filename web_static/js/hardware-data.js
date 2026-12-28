@@ -34,16 +34,6 @@ const RIG_PHOTOS = [
     [/madiface xt(?! ?(ii|2))/, "madifacext", "MADIface XT"],
   ].map(([test, slug, of]) => ({ test, slug, of, ext: "webp" })),
 ];
-/* Where the sockets are on each rear photograph, as fractions of the image,
- * measured off the picture rather than guessed. Only the ports that carry
- * something RMEdiy knows about are marked: a dot over every XLR on a 6432
- * would be 32 dots saying nothing.
- *
- * A marker says one of three things. live: the unit reports a signal there.
- * idle: it reports none. unknown: we cannot tell which of two sockets it is,
- * which is the honest answer for an I64 card - it auto-selects between its
- * optical and coaxial inputs and does not say which it chose. */
-
 /* Which TotalMix channels come out of which socket.
  *
  * Read off the desk rather than taken from a table of models. TotalMix
@@ -235,17 +225,4 @@ function rigSocketChannels(slug, portID) {
     }
   }
   return out;
-}
-/* Where the sockets, lamps and displays are on each picture. It is geometry
- * traced from the pictures, kept in img/panels.json and fetched the first time
- * the page needs it: a thousand positions have no business in the script
- * every other page loads. */
-const RIG_PORTS = {};
-const RIG_PANELS = {};
-function useRigPanels(file) {
-  for (const [slug, panel] of Object.entries(file?.devices || {})) {
-    RIG_PANELS[slug] = panel;
-    RIG_PORTS[slug] = panel.ports.map((port) => (
-      port.clip ? { ...port, clip: file.clips?.[port.clip] || port.clip } : port));
-  }
 }

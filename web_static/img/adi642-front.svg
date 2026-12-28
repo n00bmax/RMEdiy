@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 127">
+<title>RME ADI-642, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi642-front.webp" width="1400" height="127"/>
+<g id="lamps">
+<circle id="in-bnc" cx="171.08" cy="60.05" r="4.83" data-tone="green"><title>MADI input: coaxial</title></circle>
+<circle id="in-opt" cx="170.8" cy="74.66" r="4.83" data-tone="green"><title>MADI input: optical</title></circle>
+<circle id="madi-err" cx="236.46" cy="63.78" r="4.83" data-tone="red"><title>MADI input error</title></circle>
+<circle id="madi-sync" cx="236.46" cy="78.71" r="4.83" data-tone="green"><title>MADI input sync</title></circle>
+<circle id="madi-64" cx="288.12" cy="63.78" r="4.83" data-tone="green"><title>MADI input: 64 channels</title></circle>
+<circle id="madi-96" cx="339.78" cy="63.78" r="4.83" data-tone="amber"><title>MADI input: 96k frame</title></circle>
+<circle id="madi-audio-1" cx="236.46" cy="93.33" r="4.83" data-tone="green"><title>MADI audio, group 1</title></circle>
+<circle id="madi-audio-2" cx="251.02" cy="93.33" r="4.83" data-tone="green"><title>MADI audio, group 2</title></circle>
+<circle id="madi-audio-3" cx="266" cy="93.33" r="4.83" data-tone="green"><title>MADI audio, group 3</title></circle>
+<circle id="madi-audio-4" cx="280.98" cy="93.33" r="4.83" data-tone="green"><title>MADI audio, group 4</title></circle>
+<circle id="madi-audio-5" cx="295.82" cy="93.33" r="4.83" data-tone="green"><title>MADI audio, group 5</title></circle>
+<circle id="madi-audio-6" cx="310.52" cy="93.33" r="4.83" data-tone="green"><title>MADI audio, group 6</title></circle>
+<circle id="madi-audio-7" cx="325.08" cy="93.33" r="4.83" data-tone="green"><title>MADI audio, group 7</title></circle>
+<circle id="madi-audio-8" cx="339.78" cy="93.33" r="4.83" data-tone="green"><title>MADI audio, group 8</title></circle>
+<circle id="frame-96" cx="395.08" cy="60.05" r="4.83" data-tone="amber"><title>MADI output: 96k frame</title></circle>
+<circle id="frame-48" cx="395.08" cy="74.66" r="4.83" data-tone="green"><title>MADI output: 48k frame</title></circle>
+<circle id="format-64" cx="450.8" cy="60.05" r="4.83" data-tone="green"><title>MADI output: 64 channels</title></circle>
+<circle id="format-56" cx="450.24" cy="74.66" r="4.83" data-tone="green"><title>MADI output: 56 channels</title></circle>
+<circle id="aes-96" cx="519.82" cy="63.78" r="4.83" data-tone="amber"><title>AES input: 96 kHz</title></circle>
+<circle id="aes-192" cx="564.62" cy="63.78" r="4.83" data-tone="amber"><title>AES input: 192 kHz</title></circle>
+<circle id="aes-sync-1" cx="519.82" cy="78.71" r="4.83" data-tone="green"><title>AES 1 sync</title></circle>
+<circle id="aes-sync-2" cx="535.08" cy="78.71" r="4.83" data-tone="green"><title>AES 2 sync</title></circle>
+<circle id="aes-sync-3" cx="549.78" cy="78.71" r="4.83" data-tone="green"><title>AES 3 sync</title></circle>
+<circle id="aes-sync-4" cx="564.62" cy="78.71" r="4.83" data-tone="green"><title>AES 4 sync</title></circle>
+<circle id="aes-audio-1" cx="519.82" cy="93.33" r="4.83" data-tone="green"><title>AES 1 audio</title></circle>
+<circle id="aes-audio-2" cx="535.08" cy="93.33" r="4.83" data-tone="green"><title>AES 2 audio</title></circle>
+<circle id="aes-audio-3" cx="550.06" cy="93.33" r="4.83" data-tone="green"><title>AES 3 audio</title></circle>
+<circle id="aes-audio-4" cx="564.62" cy="93.33" r="4.83" data-tone="green"><title>AES 4 audio</title></circle>
+<circle id="clock-aes" cx="627.2" cy="60.05" r="4.83" data-tone="green"><title>clock: AES</title></circle>
+<circle id="clock-madi" cx="627.2" cy="74.66" r="4.83" data-tone="green"><title>clock: MADI</title></circle>
+<circle id="clock-wck" cx="627.2" cy="89.29" r="4.83" data-tone="green"><title>clock: word clock</title></circle>
+<circle id="clock-48" cx="671.44" cy="74.66" r="4.83" data-tone="green"><title>clock: 48 kHz</title></circle>
+<circle id="clock-441" cx="671.44" cy="89.29" r="4.83" data-tone="green"><title>clock: 44.1 kHz</title></circle>
+<circle id="speed-qs" cx="744.24" cy="60.05" r="4.83" data-tone="amber"><title>quad speed</title></circle>
+<circle id="speed-ds" cx="743.82" cy="74.66" r="4.83" data-tone="amber"><title>double speed</title></circle>
+<circle id="remote-din" cx="814.52" cy="60.05" r="4.83" data-tone="green"><title>remote: MIDI</title></circle>
+<circle id="remote-madi" cx="814.52" cy="74.66" r="4.83" data-tone="green"><title>remote: MADI</title></circle>
+<circle id="adc" cx="876.96" cy="67.82" r="4.83" data-tone="blue"><title>matrix ADC</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="910.98" y="35.47" width="54.18" height="36.4" data-draw="blank"/>
+<rect id="screen-2" x="972.58" y="35.47" width="57.82" height="36.4" data-draw="blank"/>
+</g>
+</svg>

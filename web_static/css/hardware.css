@@ -276,34 +276,20 @@
 /* The one you are pointing at goes on top of the ones beside it. */
 .rig-port:hover, .rig-port[data-open="1"] { z-index: 3; }
 
-/* A lit lamp, drawn where the unit's own lamp is. The photograph already
-   shows every lamp unlit, so this only ever adds light - no ring, no outline,
-   nothing over a lamp that is off. */
-.rig-led {
-  position: absolute;
-  /* The diameter comes from the photograph - RIG_LED_STYLE sets
-     --led-size - because the two panels were not shot at the same scale
-     and one hard-coded 0.62% was undersized on the 6432. */
-  width: var(--led-size, 0.62%);
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  pointer-events: auto;
-  cursor: help;
-  z-index: 2;
+/* The lamps, in the pixels of the picture under them. An unlit one is only
+   something to point at: the picture has every lamp unlit already. */
+.rig-lamp-layer {
+  --lamp-green: #21ff4c; --lamp-amber: #ffd91f; --lamp-red: #ff3d33; --lamp-blue: #29b6ff;
+  position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2;
 }
-.rig-led[data-tone="green"] {
-  background: #4dff88;
-  box-shadow: 0 0 5px 1.5px rgba(77, 255, 136, 0.85);
-}
-.rig-led[data-tone="amber"] {
-  background: #ffd24d;
-  box-shadow: 0 0 5px 1.5px rgba(255, 210, 77, 0.85);
-}
-.rig-led[data-tone="red"] {
-  background: #ff5f56;
-  box-shadow: 0 0 5px 1.5px rgba(255, 95, 86, 0.85);
-}
+.rig-led { pointer-events: all; cursor: help; fill: var(--lamp); }
+.rig-led[data-tone="green"] { --lamp: var(--lamp-green); }
+.rig-led[data-tone="amber"] { --lamp: var(--lamp-amber); }
+.rig-led[data-tone="red"] { --lamp: var(--lamp-red); }
+.rig-led[data-tone="blue"] { --lamp: var(--lamp-blue); }
+.rig-led[data-lit="0"] { fill: transparent; }
+.rig-glow { pointer-events: none; }
+.rig-led[data-lit="0"] .rig-glow { display: none; }
 
 /* Facts are tiles, not table rows. As many columns as the card is wide -
    two fixed columns put every value against the left edge and left most of a
@@ -345,32 +331,6 @@
  * blank space on the plainest channels. The alternative was hiding the
  * switches a channel does have, which is worse. */
 
-/* An unlit lamp on a press photograph.
-   RME's product shots have every lamp on the unit lit, so a lamp RMEdiy
-   reports as off has to be suppressed rather than simply skipped. A
-   translucent dark disc knocks back whatever is beneath it, which is black
-   inside the input matrix and blue-grey on the panel below - one flat
-   colour could not sit on both. Slightly oversized, because it has to
-   cover a printed lamp rather than sit on top of one. Subtle on purpose:
-   it should read as a lamp that is not on, not as a sticker. */
-/* An unlit lamp is drawn the way the photograph draws its own unlit lamps,
-   which is the reference that was to hand all along: not a dark film over
-   a lit one, but the LED's own colour taken almost to black, keeping a
-   trace of its hue. A green that is off is a deep bottle green, an amber
-   is dark olive, a red is maroon - which is exactly what the ADI-6432's
-   OPT, 56 CH and ERROR lamps look like in the same picture. A neutral grey
-   film read as a smudge on the photograph instead. */
-/* Blue is not a status colour anywhere else in this console, and it is
-   here only because the ADI-8 QS's analogue limiter lamp really is blue.
-   Reading it off the photograph is the whole point of these overlays. */
-.rig-led[data-tone="blue"] {
-  background: #27cffe;
-  box-shadow: 0 0 5px 1.5px rgba(39, 207, 254, 0.85);
-}
-
-/* Nothing is drawn over an unlit lamp: tools/portfind/lamps-off.mjs has painted
-   every lamp in the pictures unlit. */
-.rig-led[data-lit="0"] { box-shadow: none; background: none; }
 .rig-led[data-flash="1"] { animation: rig-flash 0.8s steps(2, jump-none) infinite alternate; }
 @keyframes rig-flash { from { opacity: 1; } to { opacity: 0.15; } }
 @media (prefers-reduced-motion: reduce) { .rig-led[data-flash="1"] { animation: none; opacity: 0.6; } }

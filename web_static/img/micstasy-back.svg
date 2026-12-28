@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 264">
+<title>RME Micstasy, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="micstasy-back.webp" width="1400" height="264"/>
+<g id="sockets">
+<circle id="midi-out" cx="146.72" cy="93.06" r="27.3"><title>MIDI OUT</title></circle>
+<circle id="midi-in" cx="212.24" cy="93.06" r="27.3"><title>MIDI IN</title></circle>
+<polygon id="power" points="106.16,180.52 146.68,180.52 163.94,202.02 163.94,228.02 161.69,230.52 91.15,230.52 88.9,228.02 88.9,202.02"><title>Power inlet</title></polygon>
+<rect id="madi-opt-out" x="364.77" y="83.49" width="28.42" height="22.89"><title>MADI optical OUT</title></rect>
+<rect id="madi-opt-in" x="403.41" y="83.49" width="27.58" height="22.89"><title>MADI optical IN</title></rect>
+<circle id="madi-bnc-out" cx="489.86" cy="89.02" r="19.81"><title>MADI coaxial OUT</title></circle>
+<circle id="madi-bnc-in" cx="558.18" cy="90.42" r="14.91"><title>MADI coaxial IN</title></circle>
+<circle id="word-out" cx="294.14" cy="220.15" r="24.5"><title>Word clock OUT</title></circle>
+<rect id="adat-out-aux" x="333.48" y="213.15" width="28.84" height="32.63"><title>ADAT OUT AUX</title></rect>
+<rect id="adat-out-main" x="375.41" y="213.15" width="27.58" height="32.63"><title>ADAT OUT MAIN</title></rect>
+<polygon id="aes-io" points="558.46,213.23 558.21,221.01 554.17,234.52 551.26,238.51 548.48,240.01 545.45,240.5 443.17,240.26 439.38,238.51 437.23,235.99 435.97,233.75 432.18,216.73 432.43,212.01 434.2,208.75 435.46,207.49 438.24,205.99 441.15,205.5 549.49,205.5 552.4,205.99 555.18,207.49 557.2,209.73"><title>AES, 25-pin D-sub</title></polygon>
+<circle id="word-in" cx="613.34" cy="221.68" r="24.5"><title>Word clock IN</title></circle>
+<circle id="out-8" cx="743.4" cy="75.58" r="33.32"><title>Analog out 8</title></circle>
+<circle id="in-8" cx="744.52" cy="200.51" r="27.51"><title>Mic/line 8</title></circle>
+<circle id="out-7" cx="821.38" cy="75.58" r="33.32"><title>Analog out 7</title></circle>
+<circle id="in-7" cx="823.48" cy="201.51" r="27.72"><title>Mic/line 7</title></circle>
+<circle id="out-6" cx="899.36" cy="76.72" r="32.48"><title>Analog out 6</title></circle>
+<circle id="in-6" cx="898.94" cy="203.81" r="30.8"><title>Mic/line 6</title></circle>
+<circle id="out-5" cx="977.2" cy="76.72" r="32.48"><title>Analog out 5</title></circle>
+<circle id="in-5" cx="978.74" cy="201.41" r="27.93"><title>Mic/line 5</title></circle>
+<circle id="out-4" cx="1054.9" cy="76.85" r="32.48"><title>Analog out 4</title></circle>
+<circle id="in-4" cx="1056.02" cy="200.96" r="27.79"><title>Mic/line 4</title></circle>
+<circle id="out-3" cx="1132.88" cy="76.72" r="32.48"><title>Analog out 3</title></circle>
+<circle id="in-3" cx="1133.58" cy="200.75" r="27.93"><title>Mic/line 3</title></circle>
+<circle id="out-2" cx="1210.58" cy="76.85" r="32.34"><title>Analog out 2</title></circle>
+<circle id="in-2" cx="1210.58" cy="203.94" r="30.8"><title>Mic/line 2</title></circle>
+<circle id="out-1" cx="1288.56" cy="76.85" r="32.55"><title>Analog out 1</title></circle>
+<circle id="in-1" cx="1288" cy="200.96" r="27.58"><title>Mic/line 1</title></circle>
+</g>
+</svg>

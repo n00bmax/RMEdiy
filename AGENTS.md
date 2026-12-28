@@ -2020,7 +2020,7 @@ bottom, its corners are rounded, and it rakes about a third as much as
 the `polygon(0% 0%, 100% 0%, 95.5% 100%, 4.5% 100%)` that used to stand
 in for all three of them. A C14 inlet's chamfer is the same story.
 
-`tools/portfind/attach.py` carries a trace into `panels.json`, and three
+`tools/portfind/attach.py` carries a trace into the unit's map, and three
 rules in it were each written after a failure:
 
 - It takes the nearest **usable** candidate, not the nearest. Several
@@ -2040,11 +2040,11 @@ was not measured in. A D-sub that never separates from the panel (the
 sibling's outline instead: same connector family, same rake, different
 width.
 
-`tools/portfind/verify.mjs` draws the table app.js actually ships over
-the photograph it describes, at any zoom, numbered. The page renders
+Open the map in a browser and zoom in to check it: it lies on the
+photograph it describes. The page renders
 these markers about 800px wide, where a socket is 17px and a three-pixel
 error cannot be seen; at 2400px it is obvious. Check a panel this way
-after changing its table - every error above was found by looking at
+after changing its map - every error above was found by looking at
 that picture, not by reading the numbers.
 
 **Knowing a converter's MADI block is not knowing its socket order.**
@@ -2111,17 +2111,28 @@ neither unit: the QS was shot bright enough that its dark lamps read
 reads `#002806`, and the UFX+ has its mic strips on silver (`#5d5d5d`
 off) four centimetres from its STATE block on blue. A lamp inside an LED
 window is a third case again - the 6432's matrix and the QS's meters sit
-on black, where off is the window itself. So `RIG_LED_STYLE` carries a
-per-photograph `off` map and `offDark`, a lamp may override with its own
-`off`, and the diameter comes from the detector too, because a disc
-narrower than the lamp under it leaves a ring of the photograph's own
-glow which reads as half-lit.
+on black, where off is the window itself. (Since replaced, see the next notes.)
 
-**The pictures have every lamp painted unlit.** A cover drawn in the page could
-not hide a lit lamp at every size: scaled down for the header, the glow spread
-past it. `tools/portfind/lamps-off.mjs` paints the lamps out once, at full
-resolution, from the page's own lamp tables, and the page draws only lit lamps.
-Run it on a new front picture after its lamps are in the table.
+**A panel's geometry is one SVG a face, and nothing else has positions.**
+`web_static/img/<unit>-front.svg` and `-back.svg` are drawn in the pixels of the
+photograph, which is their bottom layer, so opening one in a browser or a drawing
+program shows the map on the picture. Lamps, sockets and screens are shapes with an
+id and a title in the groups `lamps`, `sockets` and `screens`. `panel-map.js` reads
+them; decoders and the page know a lamp only by its id. To add a unit: put its two
+pictures in the folder, trace the sockets with `tools/portfind`, draw the lamps, run
+`lamps-off.mjs`. `rig-check` and `madi_panel_test.go` fail on an id that is reported
+and not on the map.
+
+**The pictures have every lamp painted unlit**, and the same way on every unit. A
+cover drawn in the page could not hide a lit lamp at every size: scaled down for the
+header, the glow spread past it. `tools/portfind/lamps-off.mjs` paints the lamps out
+once, at full resolution, and the page draws only lit ones. Lamps are drawn as one
+SVG in the picture's own pixels. As elements they were rounded to whole screen
+pixels, so at header size each came out a different size.
+
+**The lamps in an LED window are square and half the size of those on the panel**:
+5 pixels on the ADI-6432 picture, 4 on the ADI-8 QS. They were drawn as 9 pixel
+discs, and one matrix row was 2 pixels out.
 
 **The UFX+'s STATE block cannot be read, and says so.** There is no clock
 or sync address anywhere in a 21,069-entry control mirror off a live
@@ -2993,12 +3004,12 @@ follows in TotalMix, so a new device block does not land at the end.
 **The Hardware page was called Rig, and the code still says so.** `#rig` in an
 address opens it; functions and CSS classes keep the `rig` prefix.
 
-**Every pictured device's sockets and lamps are in `web_static/img/panels.json`**,
-one entry per line, fetched when the page opens. A converter's decoder fills
+**Every pictured device's sockets and lamps are on its SVG maps**, fetched for the
+units that are connected. A converter's decoder fills
 `Panel` (lamp id to on, off or flash), `Sockets` and `Displays` in its report, and
 `madi_panel_test.go` fails if an id is not on the picture, or if a lamp on the
 picture is neither decoded nor on the list of those the unit does not report.
-`tools/portfind/verify.mjs` draws the file over a picture.
+Open the map itself to see it on its picture.
 
 **The strips' bars and peak numbers are drawn on one canvas per row** (`drawLanes`),
 which lies inside the scroller and moves with the strips. As elements they were the

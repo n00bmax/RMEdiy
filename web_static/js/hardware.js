@@ -15,22 +15,8 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
 
   // The lamps are drawn whether or not Show connections is on. The picture has
   // every lamp unlit, so without them each unit would look switched off.
-  if (face === "front") {
-    for (const l of rigLedsFor(photo.slug, madi)) {
-      const lamp = document.createElement("i");
-      lamp.className = "rig-led";
-      lamp.dataset.tone = l.tone;
-      lamp.dataset.lit = l.lit === false ? "0" : "1";
-      if (l.flash) lamp.dataset.flash = "1";
-      if (l.id) { lamp.dataset.lamp = l.id; lamp.dataset.slug = photo.slug; }
-      lamp.style.left = `${l.x * 100}%`;
-      lamp.style.top = `${l.y * 100}%`;
-      const sty = RIG_PANELS[photo.slug]?.lamps || RIG_LED_STYLE[photo.slug];
-      const size = l.r ? l.r * 2 : sty?.size;
-      if (size) lamp.style.setProperty("--led-size", `${size * 100}%`);
-      lamp.title = l.why;
-      frame.append(lamp);
-    }
+  if (face === "front" && RIG_PANELS[photo.slug]?.lamps.length) {
+    frame.insertAdjacentHTML("beforeend", panelLampsMarkup(photo.slug, rigLedsFor(photo.slug, madi)));
   }
 
   // The screen is live for the same reason.
@@ -854,7 +840,7 @@ async function loadRig() {
       .catch(() => { state.serverStats = null; }),
   ];
   if (!(state.devices || []).length) jobs.push(loadDevices());
-  if (!Object.keys(RIG_PANELS).length) jobs.push(request("/img/panels.json").then(useRigPanels));
   await Promise.allSettled(jobs);
+  await loadPanelMaps((state.devices || []).map((d) => rigPhoto(d)?.slug));
   renderRig();
 }

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 295">
+<title>RME Fireface UCX, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="ucx-front.webp" width="1400" height="295"/>
+<g id="lamps">
+<circle id="clip-1" cx="305.2" cy="59.74" r="9.8" data-tone="red"><title>channel 1: clip</title></circle>
+<circle id="sig-1" cx="305.2" cy="110.45" r="9.8" data-tone="green"><title>channel 1: signal</title></circle>
+<circle id="48v-1" cx="305.2" cy="160.83" r="9.8" data-tone="amber"><title>channel 1: 48 V</title></circle>
+<circle id="clip-2" cx="528.64" cy="59.74" r="9.8" data-tone="red"><title>channel 2: clip</title></circle>
+<circle id="sig-2" cx="528.64" cy="110.45" r="9.8" data-tone="green"><title>channel 2: signal</title></circle>
+<circle id="48v-2" cx="528.64" cy="160.83" r="9.8" data-tone="amber"><title>channel 2: 48 V</title></circle>
+<circle id="clip-3" cx="638.4" cy="59.74" r="9.8" data-tone="red"><title>channel 3: clip</title></circle>
+<circle id="sig-3" cx="638.4" cy="110.45" r="9.8" data-tone="green"><title>channel 3: signal</title></circle>
+<circle id="clip-4" cx="744.24" cy="59.74" r="9.8" data-tone="red"><title>channel 4: clip</title></circle>
+<circle id="sig-4" cx="744.24" cy="110.45" r="9.8" data-tone="green"><title>channel 4: signal</title></circle>
+<circle id="knob-ch" cx="940.8" cy="59.74" r="9.8" data-tone="green"><title>knob: channel</title></circle>
+<circle id="knob-lev" cx="941.36" cy="110.45" r="9.8" data-tone="green"><title>knob: level</title></circle>
+<circle id="lock-wc" cx="1051.54" cy="107.32" r="9.8" data-tone="green"><title>word clock</title></circle>
+<circle id="lock-spdif" cx="1051.54" cy="139.39" r="9.8" data-tone="green"><title>SPDIF</title></circle>
+<circle id="lock-adat" cx="1051.54" cy="171.1" r="9.8" data-tone="green"><title>ADAT</title></circle>
+<circle id="host-err" cx="1051.54" cy="202.84" r="9.8" data-tone="red"><title>host error</title></circle>
+<circle id="midi-in-1" cx="1083.88" cy="107.65" r="9.8" data-tone="amber"><title>MIDI in 1</title></circle>
+<circle id="midi-in-2" cx="1083.88" cy="139.39" r="9.8" data-tone="amber"><title>MIDI in 2</title></circle>
+<circle id="midi-out-1" cx="1083.88" cy="171.1" r="9.8" data-tone="amber"><title>MIDI out 1</title></circle>
+<circle id="midi-out-2" cx="1083.88" cy="202.84" r="9.8" data-tone="amber"><title>MIDI out 2</title></circle>
+</g>
+<g id="sockets">
+<circle id="in-1" cx="203.42" cy="156.14" r="62.72"><title>Mic/line 1</title></circle>
+<circle id="in-2" cx="427" cy="156" r="62.72"><title>Mic/line 2</title></circle>
+<circle id="in-3" cx="613.2" cy="194.23" r="34.72"><title>Inst/line in 3</title></circle>
+<circle id="in-4" cx="719.04" cy="194.35" r="34.72"><title>Inst/line in 4</title></circle>
+<circle id="phones1" cx="1215.62" cy="194.49" r="34.86"><title>Phones 7/8</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="789.6" y="44.81" width="126" height="80.27" data-draw="blank"/>
+</g>
+</svg>

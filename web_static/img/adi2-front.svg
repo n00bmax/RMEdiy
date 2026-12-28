@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 213">
+<title>RME ADI-2 Pro FS Black Edition, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi2-front.png" width="900" height="213"/>
+<g id="sockets">
+<circle id="phones-34" cx="200.43" cy="131.4" r="18.59"><title>Phones 3/4</title></circle>
+<circle id="phones-12" cx="282.6" cy="131.4" r="18.59"><title>Phones 1/2</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="571.5" y="35.17" width="169.38" height="129.61" data-draw="adi2"/>
+</g>
+</svg>

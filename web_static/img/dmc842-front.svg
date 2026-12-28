@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 265">
+<title>RME DMC-842, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="dmc842-front.webp" width="1400" height="265"/>
+<g id="lamps">
+<circle id="dpp-1" cx="191.38" cy="80.27" r="4.83" data-tone="amber"><title>channel 1: DPP</title></circle>
+<circle id="mode2-1" cx="191.38" cy="94.9" r="4.83" data-tone="green"><title>channel 1: Mode 2</title></circle>
+<circle id="stereo-1" cx="191.38" cy="109.5" r="4.83" data-tone="green"><title>channel 1: stereo</title></circle>
+<circle id="ms-1" cx="191.38" cy="124.44" r="4.83" data-tone="green"><title>channel 1: M/S</title></circle>
+<circle id="src-1" cx="191.38" cy="139.07" r="4.83" data-tone="blue"><title>channel 1: SRC</title></circle>
+<circle id="par-1" cx="191.38" cy="153.83" r="4.83" data-tone="green"><title>channel 1: parameter</title></circle>
+<circle id="sync-1" cx="226.52" cy="179.51" r="4.83" data-tone="green"><title>channel 1: sync</title></circle>
+<circle id="dpp-2" cx="308.98" cy="80.27" r="4.83" data-tone="amber"><title>channel 2: DPP</title></circle>
+<circle id="mode2-2" cx="308.98" cy="94.9" r="4.83" data-tone="green"><title>channel 2: Mode 2</title></circle>
+<circle id="stereo-2" cx="308.98" cy="109.5" r="4.83" data-tone="green"><title>channel 2: inactive, its neighbour is stereo</title></circle>
+<circle id="ms-2" cx="308.98" cy="124.44" r="4.83" data-tone="green"><title>channel 2: M/S</title></circle>
+<circle id="src-2" cx="308.98" cy="139.07" r="4.83" data-tone="blue"><title>channel 2: SRC</title></circle>
+<circle id="par-2" cx="308.98" cy="153.83" r="4.83" data-tone="green"><title>channel 2: parameter</title></circle>
+<circle id="sync-2" cx="344.4" cy="179.51" r="4.83" data-tone="green"><title>channel 2: sync</title></circle>
+<circle id="dpp-3" cx="426.58" cy="80.27" r="4.83" data-tone="amber"><title>channel 3: DPP</title></circle>
+<circle id="mode2-3" cx="426.58" cy="94.9" r="4.83" data-tone="green"><title>channel 3: Mode 2</title></circle>
+<circle id="stereo-3" cx="426.58" cy="109.5" r="4.83" data-tone="green"><title>channel 3: stereo</title></circle>
+<circle id="ms-3" cx="426.58" cy="124.44" r="4.83" data-tone="green"><title>channel 3: M/S</title></circle>
+<circle id="src-3" cx="426.58" cy="139.07" r="4.83" data-tone="blue"><title>channel 3: SRC</title></circle>
+<circle id="par-3" cx="426.58" cy="153.83" r="4.83" data-tone="green"><title>channel 3: parameter</title></circle>
+<circle id="sync-3" cx="462" cy="179.51" r="4.83" data-tone="green"><title>channel 3: sync</title></circle>
+<circle id="dpp-4" cx="544.18" cy="80.27" r="4.83" data-tone="amber"><title>channel 4: DPP</title></circle>
+<circle id="mode2-4" cx="544.18" cy="94.9" r="4.83" data-tone="green"><title>channel 4: Mode 2</title></circle>
+<circle id="stereo-4" cx="544.18" cy="109.5" r="4.83" data-tone="green"><title>channel 4: inactive, its neighbour is stereo</title></circle>
+<circle id="ms-4" cx="544.18" cy="124.44" r="4.83" data-tone="green"><title>channel 4: M/S</title></circle>
+<circle id="src-4" cx="544.18" cy="139.07" r="4.83" data-tone="blue"><title>channel 4: SRC</title></circle>
+<circle id="par-4" cx="544.18" cy="153.83" r="4.83" data-tone="green"><title>channel 4: parameter</title></circle>
+<circle id="sync-4" cx="579.32" cy="179.51" r="4.83" data-tone="green"><title>channel 4: sync</title></circle>
+<circle id="dpp-5" cx="661.78" cy="80.27" r="4.83" data-tone="amber"><title>channel 5: DPP</title></circle>
+<circle id="mode2-5" cx="661.78" cy="94.9" r="4.83" data-tone="green"><title>channel 5: Mode 2</title></circle>
+<circle id="stereo-5" cx="661.78" cy="109.5" r="4.83" data-tone="green"><title>channel 5: stereo</title></circle>
+<circle id="ms-5" cx="661.78" cy="124.44" r="4.83" data-tone="green"><title>channel 5: M/S</title></circle>
+<circle id="src-5" cx="661.78" cy="139.07" r="4.83" data-tone="blue"><title>channel 5: SRC</title></circle>
+<circle id="par-5" cx="661.78" cy="153.83" r="4.83" data-tone="green"><title>channel 5: parameter</title></circle>
+<circle id="sync-5" cx="697.2" cy="179.51" r="4.83" data-tone="green"><title>channel 5: sync</title></circle>
+<circle id="dpp-6" cx="779.38" cy="80.27" r="4.83" data-tone="amber"><title>channel 6: DPP</title></circle>
+<circle id="mode2-6" cx="779.38" cy="94.9" r="4.83" data-tone="green"><title>channel 6: Mode 2</title></circle>
+<circle id="stereo-6" cx="779.38" cy="109.5" r="4.83" data-tone="green"><title>channel 6: inactive, its neighbour is stereo</title></circle>
+<circle id="ms-6" cx="779.38" cy="124.44" r="4.83" data-tone="green"><title>channel 6: M/S</title></circle>
+<circle id="src-6" cx="779.38" cy="139.07" r="4.83" data-tone="blue"><title>channel 6: SRC</title></circle>
+<circle id="par-6" cx="779.38" cy="153.83" r="4.83" data-tone="green"><title>channel 6: parameter</title></circle>
+<circle id="sync-6" cx="814.52" cy="179.51" r="4.83" data-tone="green"><title>channel 6: sync</title></circle>
+<circle id="dpp-7" cx="896.56" cy="80.27" r="4.83" data-tone="amber"><title>channel 7: DPP</title></circle>
+<circle id="mode2-7" cx="896.56" cy="94.9" r="4.83" data-tone="green"><title>channel 7: Mode 2</title></circle>
+<circle id="stereo-7" cx="896.56" cy="109.5" r="4.83" data-tone="green"><title>channel 7: stereo</title></circle>
+<circle id="ms-7" cx="896.56" cy="124.44" r="4.83" data-tone="green"><title>channel 7: M/S</title></circle>
+<circle id="src-7" cx="896.56" cy="139.07" r="4.83" data-tone="blue"><title>channel 7: SRC</title></circle>
+<circle id="par-7" cx="896.56" cy="153.83" r="4.83" data-tone="green"><title>channel 7: parameter</title></circle>
+<circle id="sync-7" cx="932.12" cy="179.51" r="4.83" data-tone="green"><title>channel 7: sync</title></circle>
+<circle id="dpp-8" cx="1014.58" cy="80.27" r="4.83" data-tone="amber"><title>channel 8: DPP</title></circle>
+<circle id="mode2-8" cx="1014.58" cy="94.9" r="4.83" data-tone="green"><title>channel 8: Mode 2</title></circle>
+<circle id="stereo-8" cx="1014.58" cy="109.5" r="4.83" data-tone="green"><title>channel 8: inactive, its neighbour is stereo</title></circle>
+<circle id="ms-8" cx="1014.58" cy="124.44" r="4.83" data-tone="green"><title>channel 8: M/S</title></circle>
+<circle id="src-8" cx="1014.58" cy="139.07" r="4.83" data-tone="blue"><title>channel 8: SRC</title></circle>
+<circle id="par-8" cx="1014.58" cy="153.83" r="4.83" data-tone="green"><title>channel 8: parameter</title></circle>
+<circle id="sync-8" cx="1049.72" cy="179.51" r="4.83" data-tone="green"><title>channel 8: sync</title></circle>
+<circle id="level-24" cx="1191.54" cy="39.83" r="4.83" data-tone="green"><title>level +24 dBu</title></circle>
+<circle id="level-19" cx="1191.54" cy="54.46" r="4.83" data-tone="green"><title>level +19 dBu</title></circle>
+<circle id="level-13" cx="1191.54" cy="69.38" r="4.83" data-tone="green"><title>level +13 dBu</title></circle>
+<circle id="remote-midi" cx="1246.98" cy="54.75" r="4.83" data-tone="green"><title>remote: MIDI</title></circle>
+<circle id="remote-optn" cx="1246.56" cy="69.38" r="4.83" data-tone="green"><title>remote: option card</title></circle>
+<circle id="clock-wck" cx="1118.18" cy="153.83" r="4.83" data-tone="green"><title>clock: word clock</title></circle>
+<circle id="clock-aes" cx="1118.18" cy="168.3" r="4.83" data-tone="green"><title>clock: AES</title></circle>
+<circle id="clock-optn" cx="1118.18" cy="183.25" r="4.83" data-tone="green"><title>clock: option card</title></circle>
+<circle id="clock-int" cx="1118.18" cy="197.88" r="4.83" data-tone="green"><title>clock: internal</title></circle>
+<circle id="speed-qs" cx="1184.26" cy="153.83" r="4.83" data-tone="amber"><title>quad speed</title></circle>
+<circle id="speed-ds" cx="1184.26" cy="168.3" r="4.83" data-tone="amber"><title>double speed</title></circle>
+<circle id="clock-48" cx="1184.26" cy="183.25" r="4.83" data-tone="green"><title>clock: 48 kHz</title></circle>
+<circle id="clock-441" cx="1184.26" cy="197.88" r="4.83" data-tone="green"><title>clock: 44.1 kHz</title></circle>
+</g>
+<g id="screens">
+<rect id="screen-1" x="156.8" y="29.87" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":0,"count":1,"x0":0.5,"dx":0,"y0":0.0818,"dy":0.0705,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-2" x="185.78" y="29.87" width="56.98" height="37.34" data-draw="digits" data-spec='{"n":0}'/>
+<rect id="screen-3" x="274.4" y="29.87" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":1,"count":1,"x0":0.5,"dx":0,"y0":0.0818,"dy":0.0705,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-4" x="303.38" y="29.87" width="56.98" height="37.34" data-draw="digits" data-spec='{"n":1}'/>
+<rect id="screen-5" x="392" y="29.87" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":2,"count":1,"x0":0.5,"dx":0,"y0":0.0818,"dy":0.0705,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-6" x="420.98" y="29.87" width="56.98" height="37.34" data-draw="digits" data-spec='{"n":2}'/>
+<rect id="screen-7" x="509.6" y="29.87" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":3,"count":1,"x0":0.5,"dx":0,"y0":0.0818,"dy":0.0705,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-8" x="538.58" y="29.87" width="56.98" height="37.34" data-draw="digits" data-spec='{"n":3}'/>
+<rect id="screen-9" x="627.2" y="29.87" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":4,"count":1,"x0":0.5,"dx":0,"y0":0.0818,"dy":0.0705,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-10" x="656.18" y="29.87" width="56.98" height="37.34" data-draw="digits" data-spec='{"n":4}'/>
+<rect id="screen-11" x="744.8" y="29.87" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":5,"count":1,"x0":0.5,"dx":0,"y0":0.0818,"dy":0.0705,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-12" x="773.78" y="29.87" width="56.98" height="37.34" data-draw="digits" data-spec='{"n":5}'/>
+<rect id="screen-13" x="862.4" y="29.87" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":6,"count":1,"x0":0.5,"dx":0,"y0":0.0818,"dy":0.0705,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-14" x="891.38" y="29.87" width="56.98" height="37.34" data-draw="digits" data-spec='{"n":6}'/>
+<rect id="screen-15" x="980" y="29.87" width="16.8" height="102.66" data-draw="leds" data-spec='{"side":"ad","from":7,"count":1,"x0":0.5,"dx":0,"y0":0.0818,"dy":0.0705,"rows":[0,-1,-3,-6,-12,-18,-24,-30,-36,-42,-50,-60,-70]}'/>
+<rect id="screen-16" x="1008.98" y="29.87" width="56.98" height="37.34" data-draw="digits" data-spec='{"n":7}'/>
+</g>
+</svg>

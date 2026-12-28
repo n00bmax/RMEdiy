@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 274">
+<title>RME M-32 AD, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="m32ad-back.webp" width="1400" height="274"/>
+<g id="sockets">
+<circle id="in-16" cx="411.32" cy="60.44" r="13.79"><title>Analog in 16</title></circle>
+<circle id="in-15" cx="460.32" cy="60.44" r="13.79"><title>Analog in 15</title></circle>
+<circle id="in-14" cx="509.18" cy="60.55" r="13.79"><title>Analog in 14</title></circle>
+<circle id="in-13" cx="558.18" cy="60.55" r="13.79"><title>Analog in 13</title></circle>
+<circle id="in-12" cx="607.32" cy="60.55" r="13.79"><title>Analog in 12</title></circle>
+<circle id="in-11" cx="656.46" cy="60.44" r="13.79"><title>Analog in 11</title></circle>
+<circle id="in-10" cx="705.46" cy="60.55" r="13.79"><title>Analog in 10</title></circle>
+<circle id="in-9" cx="754.46" cy="60.55" r="13.79"><title>Analog in 9</title></circle>
+<circle id="in-8" cx="803.6" cy="60.44" r="13.79"><title>Analog in 8</title></circle>
+<circle id="in-7" cx="852.6" cy="60.44" r="13.79"><title>Analog in 7</title></circle>
+<circle id="in-6" cx="901.6" cy="60.31" r="13.79"><title>Analog in 6</title></circle>
+<circle id="in-5" cx="950.74" cy="60.55" r="13.79"><title>Analog in 5</title></circle>
+<circle id="in-4" cx="999.74" cy="60.44" r="13.79"><title>Analog in 4</title></circle>
+<circle id="in-3" cx="1048.88" cy="60.44" r="13.79"><title>Analog in 3</title></circle>
+<circle id="in-2" cx="1097.88" cy="60.55" r="13.79"><title>Analog in 2</title></circle>
+<circle id="in-1" cx="1147.02" cy="60.55" r="13.65"><title>Analog in 1</title></circle>
+<polygon id="dsub-in-9" points="370.58,56.48 370.32,60.5 366.12,72.75 363.09,76.26 357.84,78.5 252.52,78.5 248.72,77.76 245.96,76.26 243.72,73.99 242.28,71.51 239.26,59.75 239.26,51.48 241.49,46.75 243.99,44.48 247.53,42.99 361.39,42.99 364.8,44.48 367.3,46.75 369.14,49.49"><title>Analog in 9-16 (D-sub)</title></polygon>
+<polygon id="dsub-in-1" points="1319.01,52.77 1319.01,57.77 1315.2,72.5 1311.25,76.76 1307.7,78.26 1305.47,78.51 1224.1,78.76 1199.25,78.26 1195.83,76.76 1193.07,74.26 1191.49,71.75 1187.55,60.99 1187.55,56.02 1189.52,48.51 1192.55,45.01 1196.75,43 1310.2,43 1313.75,44.51 1316.51,47.01 1317.96,49.51"><title>Analog in 1-8 (D-sub)</title></polygon>
+<circle id="in-32" cx="411.32" cy="126.09" r="13.79"><title>Analog in 32</title></circle>
+<circle id="in-31" cx="460.32" cy="126.23" r="13.79"><title>Analog in 31</title></circle>
+<circle id="in-30" cx="509.18" cy="126.09" r="13.79"><title>Analog in 30</title></circle>
+<circle id="in-29" cx="558.32" cy="126.23" r="13.79"><title>Analog in 29</title></circle>
+<circle id="in-28" cx="607.32" cy="126.23" r="13.79"><title>Analog in 28</title></circle>
+<circle id="in-27" cx="656.46" cy="126.09" r="13.79"><title>Analog in 27</title></circle>
+<circle id="in-26" cx="705.46" cy="126.09" r="13.79"><title>Analog in 26</title></circle>
+<circle id="in-25" cx="754.6" cy="126.23" r="13.79"><title>Analog in 25</title></circle>
+<circle id="in-24" cx="803.6" cy="126.23" r="13.79"><title>Analog in 24</title></circle>
+<circle id="in-23" cx="852.6" cy="126.23" r="13.79"><title>Analog in 23</title></circle>
+<circle id="in-22" cx="901.6" cy="126.09" r="13.79"><title>Analog in 22</title></circle>
+<circle id="in-21" cx="950.74" cy="126.23" r="13.79"><title>Analog in 21</title></circle>
+<circle id="in-20" cx="999.74" cy="126.12" r="13.79"><title>Analog in 20</title></circle>
+<circle id="in-19" cx="1048.88" cy="126.37" r="13.79"><title>Analog in 19</title></circle>
+<circle id="in-18" cx="1097.88" cy="126.23" r="13.79"><title>Analog in 18</title></circle>
+<circle id="in-17" cx="1147.02" cy="126.23" r="13.79"><title>Analog in 17</title></circle>
+<polygon id="dsub-in-25" points="370.58,122.26 370.32,126.26 366.38,137.99 362.83,141.99 358.63,144 252.79,144.25 250.55,144 246.75,142.5 243.72,139.74 242.28,137.24 239.26,125.51 239.26,116.75 241.23,112.75 243.46,110.49 245.83,109.24 248.72,108.49 361.52,108.74 364.54,109.99 367.56,112.75 369.79,117.5"><title>Analog in 25-32 (D-sub)</title></polygon>
+<polygon id="dsub-in-17" points="1319.01,118.25 1319.01,123.76 1316.25,135.49 1315.07,138.49 1311.52,142.24 1307.31,144 1305.08,144.25 1199.51,144 1195.83,142.5 1193.07,139.99 1191.49,137.49 1187.55,126.73 1187.55,121.76 1188.6,116.75 1189.52,114.25 1192.81,110.49 1197.28,108.49 1309.28,108.49 1312.04,109.24 1314.8,110.74 1317.56,114"><title>Analog in 17-24 (D-sub)</title></polygon>
+<polygon id="power" points="106.41,182.47 146.71,182.47 163.87,204.14 163.87,230.34 161.63,232.86 91.49,232.86 89.25,230.34 89.25,204.14"><title>Power inlet</title></polygon>
+<circle id="midi-out" cx="351.82" cy="212.82" r="25.34"><title>MIDI OUT</title></circle>
+<circle id="midi-in" cx="416.08" cy="212.71" r="25.2"><title>MIDI IN</title></circle>
+<rect id="madi-opt-out" x="508.34" y="212.28" width="29.4" height="23.81"><title>MADI optical OUT</title></rect>
+<rect id="madi-opt-in" x="546.07" y="212.28" width="28.98" height="23.81"><title>MADI optical IN</title></rect>
+<circle id="madi-bnc-out" cx="637.7" cy="220.21" r="24.43"><title>MADI coaxial OUT</title></circle>
+<circle id="madi-bnc-in" cx="714.42" cy="220.21" r="24.43"><title>MADI coaxial IN</title></circle>
+<rect id="adat-out-4" x="795.34" y="211.76" width="30.52" height="30.5"><title>ADAT OUT 4</title></rect>
+<rect id="adat-out-3" x="841.96" y="211.76" width="30.52" height="30.5"><title>ADAT OUT 3</title></rect>
+<rect id="adat-out-2" x="894.04" y="211.76" width="30.52" height="30.5"><title>ADAT OUT 2</title></rect>
+<rect id="adat-out-1" x="940.66" y="211.76" width="30.52" height="30.5"><title>ADAT OUT 1</title></rect>
+<rect id="adat-sync-in" x="999.95" y="211.54" width="31.22" height="31.1"><title>ADAT sync IN</title></rect>
+<circle id="word-out" cx="1100.12" cy="220.08" r="24.43"><title>Word clock OUT</title></circle>
+<circle id="word-in" cx="1176.7" cy="220.21" r="24.43"><title>Word clock IN</title></circle>
+</g>
+</svg>

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 127">
+<title>RME ADI-648, front panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi648-front.webp" width="1400" height="127"/>
+<g id="lamps">
+<circle id="in-bnc" cx="170.8" cy="58.8" r="4.41" data-tone="green"><title>MADI input: coaxial</title></circle>
+<circle id="in-opt" cx="171.08" cy="73.42" r="4.41" data-tone="green"><title>MADI input: optical</title></circle>
+<circle id="madi-err" cx="237.02" cy="62.53" r="4.41" data-tone="red"><title>MADI input error</title></circle>
+<circle id="madi-sync" cx="237.02" cy="77.15" r="4.41" data-tone="green"><title>MADI input sync</title></circle>
+<circle id="madi-64" cx="288.4" cy="62.53" r="4.41" data-tone="green"><title>MADI input: 64 channels</title></circle>
+<circle id="madi-96" cx="339.78" cy="62.53" r="4.41" data-tone="green"><title>MADI input: 96k frame</title></circle>
+<circle id="madi-audio-1" cx="237.02" cy="91.78" r="4.41" data-tone="green"><title>MADI audio, group 1</title></circle>
+<circle id="madi-audio-2" cx="251.72" cy="91.78" r="4.41" data-tone="green"><title>MADI audio, group 2</title></circle>
+<circle id="madi-audio-3" cx="266" cy="91.78" r="4.41" data-tone="green"><title>MADI audio, group 3</title></circle>
+<circle id="madi-audio-4" cx="281.26" cy="91.78" r="4.41" data-tone="green"><title>MADI audio, group 4</title></circle>
+<circle id="madi-audio-5" cx="295.82" cy="91.78" r="4.41" data-tone="green"><title>MADI audio, group 5</title></circle>
+<circle id="madi-audio-6" cx="310.24" cy="91.78" r="4.41" data-tone="green"><title>MADI audio, group 6</title></circle>
+<circle id="madi-audio-7" cx="325.36" cy="91.78" r="4.41" data-tone="green"><title>MADI audio, group 7</title></circle>
+<circle id="madi-audio-8" cx="339.78" cy="91.78" r="4.41" data-tone="green"><title>MADI audio, group 8</title></circle>
+<circle id="adat-sync-1" cx="409.78" cy="77.15" r="4.41" data-tone="green"><title>ADAT 1 sync</title></circle>
+<circle id="adat-sync-2" cx="424.62" cy="77.15" r="4.41" data-tone="green"><title>ADAT 2 sync</title></circle>
+<circle id="adat-sync-3" cx="439.32" cy="77.15" r="4.41" data-tone="green"><title>ADAT 3 sync</title></circle>
+<circle id="adat-sync-4" cx="453.6" cy="77.15" r="4.41" data-tone="green"><title>ADAT 4 sync</title></circle>
+<circle id="adat-sync-5" cx="468.58" cy="77.15" r="4.41" data-tone="green"><title>ADAT 5 sync</title></circle>
+<circle id="adat-sync-6" cx="483.42" cy="77.15" r="4.41" data-tone="green"><title>ADAT 6 sync</title></circle>
+<circle id="adat-sync-7" cx="498.12" cy="77.15" r="4.41" data-tone="green"><title>ADAT 7 sync</title></circle>
+<circle id="adat-sync-8" cx="512.96" cy="77.15" r="4.41" data-tone="green"><title>ADAT 8 sync</title></circle>
+<circle id="adat-audio-1" cx="409.36" cy="91.78" r="4.41" data-tone="green"><title>ADAT 1 audio</title></circle>
+<circle id="adat-audio-2" cx="424.34" cy="91.78" r="4.41" data-tone="green"><title>ADAT 2 audio</title></circle>
+<circle id="adat-audio-3" cx="439.32" cy="91.78" r="4.41" data-tone="green"><title>ADAT 3 audio</title></circle>
+<circle id="adat-audio-4" cx="453.6" cy="91.78" r="4.41" data-tone="green"><title>ADAT 4 audio</title></circle>
+<circle id="adat-audio-5" cx="468.16" cy="91.78" r="4.41" data-tone="green"><title>ADAT 5 audio</title></circle>
+<circle id="adat-audio-6" cx="483.42" cy="91.78" r="4.41" data-tone="green"><title>ADAT 6 audio</title></circle>
+<circle id="adat-audio-7" cx="498.12" cy="91.78" r="4.41" data-tone="green"><title>ADAT 7 audio</title></circle>
+<circle id="adat-audio-8" cx="513.38" cy="91.78" r="4.41" data-tone="green"><title>ADAT 8 audio</title></circle>
+<circle id="frame-madi" cx="560.56" cy="58.8" r="4.41" data-tone="green"><title>96k frame, MADI</title></circle>
+<circle id="frame-wck" cx="560.28" cy="73.42" r="4.41" data-tone="green"><title>96k frame, word clock</title></circle>
+<circle id="clock-adat" cx="637.84" cy="58.8" r="4.41" data-tone="green"><title>clock: ADAT</title></circle>
+<circle id="clock-madi" cx="637.84" cy="73.42" r="4.41" data-tone="green"><title>clock: MADI</title></circle>
+<circle id="clock-input" cx="689.36" cy="58.8" r="4.41" data-tone="green"><title>clock: from the input</title></circle>
+<circle id="clock-ext" cx="689.36" cy="73.42" r="4.41" data-tone="green"><title>clock: external</title></circle>
+<circle id="clock-int" cx="689.36" cy="88.05" r="4.41" data-tone="green"><title>clock: internal</title></circle>
+<circle id="clock-441" cx="762.86" cy="58.8" r="4.41" data-tone="green"><title>clock: 44.1 kHz</title></circle>
+<circle id="clock-48" cx="762.86" cy="73.42" r="4.41" data-tone="green"><title>clock: 48 kHz</title></circle>
+<circle id="midi-din" cx="828.8" cy="58.8" r="4.41" data-tone="green"><title>MIDI data: DIN</title></circle>
+<circle id="midi-madi" cx="828.8" cy="73.42" r="4.41" data-tone="green"><title>MIDI data: MADI</title></circle>
+<circle id="matrix-on" cx="891.66" cy="69.68" r="4.41" data-tone="green"><title>matrix</title></circle>
+<circle id="matrix-in-1" cx="920.92" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 1</title></circle>
+<circle id="matrix-in-2" cx="935.76" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 2</title></circle>
+<circle id="matrix-in-3" cx="950.46" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 3</title></circle>
+<circle id="matrix-in-4" cx="965.02" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 4</title></circle>
+<circle id="matrix-in-5" cx="979.72" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 5</title></circle>
+<circle id="matrix-in-6" cx="994.28" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 6</title></circle>
+<circle id="matrix-in-7" cx="1009.26" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 7</title></circle>
+<circle id="matrix-in-8" cx="1023.82" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 8</title></circle>
+<circle id="matrix-in-9" cx="1049.72" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 9</title></circle>
+<circle id="matrix-in-10" cx="1064" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 10</title></circle>
+<circle id="matrix-in-11" cx="1079.26" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 11</title></circle>
+<circle id="matrix-in-12" cx="1093.82" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 12</title></circle>
+<circle id="matrix-in-13" cx="1108.24" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 13</title></circle>
+<circle id="matrix-in-14" cx="1123.08" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 14</title></circle>
+<circle id="matrix-in-15" cx="1138.06" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 15</title></circle>
+<circle id="matrix-in-16" cx="1152.62" cy="69.68" r="4.41" data-tone="amber"><title>matrix input 16</title></circle>
+<circle id="matrix-out-1" cx="920.64" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 1</title></circle>
+<circle id="matrix-out-2" cx="935.2" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 2</title></circle>
+<circle id="matrix-out-3" cx="950.18" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 3</title></circle>
+<circle id="matrix-out-4" cx="965.02" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 4</title></circle>
+<circle id="matrix-out-5" cx="979.72" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 5</title></circle>
+<circle id="matrix-out-6" cx="994.28" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 6</title></circle>
+<circle id="matrix-out-7" cx="1008.98" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 7</title></circle>
+<circle id="matrix-out-8" cx="1024.24" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 8</title></circle>
+<circle id="matrix-out-9" cx="1050" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 9</title></circle>
+<circle id="matrix-out-10" cx="1064.28" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 10</title></circle>
+<circle id="matrix-out-11" cx="1079.82" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 11</title></circle>
+<circle id="matrix-out-12" cx="1093.82" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 12</title></circle>
+<circle id="matrix-out-13" cx="1108.52" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 13</title></circle>
+<circle id="matrix-out-14" cx="1123.78" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 14</title></circle>
+<circle id="matrix-out-15" cx="1138.06" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 15</title></circle>
+<circle id="matrix-out-16" cx="1152.62" cy="84.32" r="4.41" data-tone="amber"><title>matrix output 16</title></circle>
+</g>
+</svg>

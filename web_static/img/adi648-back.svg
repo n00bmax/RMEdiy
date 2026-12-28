@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 130">
+<title>RME ADI-648, rear panel</title>
+<style>
+#lamps * { stroke: #000; stroke-width: 0.4; }
+[data-tone="green"] { fill: #21ff4c; } [data-tone="amber"] { fill: #ffd91f; } [data-tone="red"] { fill: #ff3d33; } [data-tone="blue"] { fill: #29b6ff; }
+#sockets *, #screens * { fill: #00e5ff; fill-opacity: 0.25; stroke: #00e5ff; }
+</style>
+<image href="adi648-back.webp" width="1400" height="130"/>
+<g id="sockets">
+<polygon id="power" points="105.29,44.93 145.59,44.93 162.75,67.32 162.75,94.4 160.51,97.01 90.37,97.01 88.13,94.4 88.13,67.32"><title>Power inlet</title></polygon>
+<rect id="madi-opt-out" x="320.95" y="75.93" width="29.82" height="23.06"><title>MADI optical OUT</title></rect>
+<rect id="madi-opt-in" x="359.03" y="75.93" width="29.82" height="23.06"><title>MADI optical IN</title></rect>
+<circle id="madi-bnc-out" cx="456.26" cy="84.93" r="24.57"><title>MADI coaxial OUT</title></circle>
+<circle id="madi-bnc-in" cx="534.1" cy="84.93" r="24.57"><title>MADI coaxial IN</title></circle>
+<rect id="adat-out-8" x="585.9" y="31.83" width="29.4" height="23.88"><title>ADAT OUT 8</title></rect>
+<rect id="adat-in-8" x="585.83" y="81.92" width="29.54" height="21.75"><title>ADAT IN 8</title></rect>
+<rect id="adat-out-7" x="632.59" y="31.83" width="29.54" height="23.75"><title>ADAT OUT 7</title></rect>
+<rect id="adat-in-7" x="632.87" y="81.92" width="29.26" height="21.75"><title>ADAT IN 7</title></rect>
+<rect id="adat-out-6" x="690.83" y="31.83" width="29.54" height="23.75"><title>ADAT OUT 6</title></rect>
+<rect id="adat-in-6" x="690.62" y="81.92" width="29.96" height="21.75"><title>ADAT IN 6</title></rect>
+<rect id="adat-out-5" x="737.94" y="31.82" width="29.68" height="22"><title>ADAT OUT 5</title></rect>
+<rect id="adat-in-5" x="737.87" y="81.92" width="29.54" height="21.75"><title>ADAT IN 5</title></rect>
+<rect id="adat-out-4" x="796.32" y="31.83" width="29.68" height="23.75"><title>ADAT OUT 4</title></rect>
+<rect id="adat-in-4" x="796.67" y="81.92" width="29.26" height="21.75"><title>ADAT IN 4</title></rect>
+<rect id="adat-out-3" x="843.15" y="31.83" width="29.54" height="23.75"><title>ADAT OUT 3</title></rect>
+<rect id="adat-in-3" x="843.29" y="81.79" width="29.54" height="21.88"><title>ADAT IN 3</title></rect>
+<rect id="adat-out-2" x="901.67" y="31.83" width="29.26" height="23.75"><title>ADAT OUT 2</title></rect>
+<rect id="adat-in-2" x="901.39" y="81.92" width="29.54" height="21.75"><title>ADAT IN 2</title></rect>
+<rect id="adat-out-1" x="948.15" y="33.32" width="29.82" height="22.26"><title>ADAT OUT 1</title></rect>
+<rect id="adat-in-1" x="948.15" y="81.92" width="29.54" height="21.75"><title>ADAT IN 1</title></rect>
+<circle id="word-out" cx="1028.72" cy="84.93" r="24.57"><title>Word clock OUT</title></circle>
+<circle id="word-in" cx="1106.56" cy="84.93" r="24.57"><title>Word clock IN</title></circle>
+<circle id="midi-out" cx="1184.12" cy="74.28" r="27.37"><title>MIDI OUT</title></circle>
+<circle id="midi-in" cx="1245.3" cy="74.15" r="27.51"><title>MIDI IN</title></circle>
+</g>
+</svg>
