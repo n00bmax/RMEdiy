@@ -60,8 +60,24 @@ function eventsMarkup() {
   return `<table><tbody>${session.events.slice(0, 60).map((e) =>
     `<tr><td>${esc(state.channelsByKey.get(e.key)?.name || e.key)}</td><td>${formatDB(e.db)}</td><td>${clockTime(e.at)}</td></tr>`).join("")}</tbody></table>`;
 }
+/* The Surround page's list: what each speaker plays, and what it has done. */
+function speakersMarkup() {
+  const rows = surroundSpeakers().map((sp, i) => {
+    const key = surroundKeyFor(sp, i);
+    const s = session.byKey.get(key);
+    return `<tr${s?.full ? ' data-full="1"' : ""}><td>${esc(sp.label)}</td><td>${s ? formatDB(s.max) : "--"}</td><td>${s?.full || ""}</td>`
+      + `<td>${esc(state.channelsByKey.get(key)?.name || "not reported")}</td></tr>`;
+  }).join("");
+  return `<table><thead><tr><th>Speaker</th><th>Highest</th><th title="Times it reached full scale">0 dB</th><th>TotalMix channel</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
 function paintSession() {
-  setText($("#session-since"), `since ${clockTime(session.since)}`);
+  const since = `since ${clockTime(session.since)}`;
+  if (state.view === "surround") {
+    setText($("#speakers-since"), since);
+    $("#speakers-list").innerHTML = speakersMarkup();
+    return;
+  }
+  setText($("#session-since"), since);
   $("#session-max").innerHTML = sessionMarkup();
   $("#session-events").innerHTML = eventsMarkup();
 }
@@ -75,14 +91,7 @@ function wireSession() {
     saveMeterOpts();
     paintSession();
   });
-  $("#session-reset").addEventListener("click", resetSession);
-  $("#meters-full").addEventListener("click", () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else $("#meters").requestFullscreen();
-  });
-  document.addEventListener("fullscreenchange", () => {
-    setText($("#meters-full"), document.fullscreenElement ? "Leave full screen" : "Full screen");
-    invalidateWidths();
-  });
-  setInterval(() => { if (state.view === "meters" && !document.hidden) paintSession(); }, 1000);
+  for (const id of ["#session-reset", "#speakers-reset"]) $(id).addEventListener("click", resetSession);
+  wireFullScreen($("#meters-full"), $("#meters"));
+  setInterval(() => { if (["meters", "surround"].includes(state.view) && !document.hidden) paintSession(); }, 1000);
 }

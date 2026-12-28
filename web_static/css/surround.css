@@ -7,8 +7,13 @@
 .surround-grid {
   display: grid; gap: 12px;
   grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr);
+  height: max(560px, calc(100vh - 136px));
 }
-@media (max-width: 900px) { .surround-grid { grid-template-columns: 1fr; } }
+#surround:fullscreen { background: var(--void); padding: 12px; overflow: auto; }
+#surround:fullscreen .surround-grid { height: calc(100vh - 86px); }
+.surround-grid > .panel { display: flex; flex-direction: column; min-height: 0; }
+/* The scope takes its size from here, so its own size must not count. */
+.surround-grid > .panel .scope-wrap { flex: 1; min-height: 0; contain: size; align-items: center; }
 
 .scope-wrap { position: relative; width: 100%; display: flex; justify-content: center; }
 /* The canvas sets its own CSS width in hidpi(); stretching it to 100% here
@@ -43,4 +48,13 @@
 }
 .patch-row select { width: 100%; min-width: 0; }
 
-.surround-side { display: grid; gap: 12px; align-content: start; }
+.surround-side { display: grid; gap: 12px; grid-template-rows: auto auto minmax(150px, 1fr); min-height: 0; }
+.speakers { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.speakers header { display: flex; align-items: center; justify-content: space-between; }
+.speakers h2 { margin: 0; }
+.speakers .session-list { flex: 1; font-size: 13px; }
+.speakers :is(td, th):last-child { text-align: left; padding-left: 24px; width: 50%; }
+@media (max-width: 900px) {
+  .surround-grid { grid-template-columns: 1fr; height: auto; }
+  .surround-grid > .panel .scope-wrap { flex: none; height: min(90vw, 70vh); }
+}

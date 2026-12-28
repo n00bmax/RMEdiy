@@ -292,7 +292,6 @@ function radialOutline(ctx, cx, cy, samples, steps = 14) {
     }
   }
 }
-const SCOPE_MAX = 640;
 function paintSurroundScope(now, levels, target) {
   const canvas = target || $("#surround-scope");
   if (!canvas || !canvas.parentElement) return;
@@ -309,23 +308,12 @@ function paintSurroundScope(now, levels, target) {
    *
    * The radius still comes from the smaller dimension, so the field stays
    * round in a card of any shape; only the empty margin changes. */
-  /* Bounded, because a square that follows its column's width has no
-   * upper limit and the column is half a desktop window.
-   *
-   * The 420px clamp that used to be here was removed when the dash card
-   * needed the scope to fill it, and nothing replaced it on the surround
-   * page - where .scope-wrap is width:100%, so on a 2560px display the
-   * field came out about 1240px across with a ring of empty space round
-   * it, beside a channel panel holding six 70px meters. Bigger is not
-   * more readable past the point where the whole picture stops fitting
-   * in one look: the useful size is set by the screen's shorter axis,
-   * not its longer one. A dash card still fills itself, because there
-   * the user chose the card's size. */
+  /* On its own page it is a square as large as its panel, which is as tall as
+   * the window: following the width alone made it 1240px across. */
   let boxW = Math.max(200, hostWidth(canvas, 320));
   let boxH = Math.max(160, hostHeight(canvas, boxW));
   if (canvas.dataset.dash === undefined) {
-    const vh = Number(window.innerHeight) || 900;
-    boxW = Math.max(200, Math.min(boxW, Math.round(vh * 0.68), SCOPE_MAX));
+    boxW = Math.max(200, Math.min(boxW, boxH));
     boxH = boxW;
   }
   const ctx = hidpi(canvas, boxW, boxH);
@@ -477,7 +465,7 @@ function paintSurroundScope(now, levels, target) {
 /* The channel strip beside the scope, in whichever style is selected. */
 function paintSurroundMeters(now, levels, target, style = surroundState.style) {
   paintFaceGrid(now, target || $("#surround-meters"), levels, style,
-    { minWidth: 220, fallbackWidth: 320, minHeight: 120 });
+    { minWidth: 220, fallbackWidth: 320, minHeight: 34, evenRows: true });
 }
 /* Level difference between pairs.
  *
@@ -617,6 +605,8 @@ function initSurround() {
   });
   const reset = $("#surround-reset");
   if (reset) reset.addEventListener("click", () => { state.peaks.clear(); vuLevels.clear(); });
+
+  wireFullScreen($("#surround-full"), $("#surround"));
 
   const patchSheet = $("#surround-patch");
   const patchOpen = $("#surround-patch-open");

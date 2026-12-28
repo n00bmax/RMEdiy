@@ -238,6 +238,8 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   const { gap } = grid;
   let cellH = grid.cellH;
   let cols = grid.cols;
+  // Six speakers as three and three, not five and one.
+  if (opts.evenRows && !meterOpts.columns) while (levels.length % cols) cols -= 1;
   if (opts.forceCols > 0) cols = Math.min(opts.forceCols, Math.max(1, levels.length));
   // A horizontal Dorrough is a wide strip, so a narrow wall stacks it
   // rather than sitting two side by side. An upright one is a narrow bar,

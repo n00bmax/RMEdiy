@@ -130,3 +130,14 @@ function openMenuAt(menu, at) {
   menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(box.bottom + 4, window.innerHeight - menu.offsetHeight - 8))}px`;
 }
+/* A page's own full screen button. */
+function wireFullScreen(button, page) {
+  button.addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else page.requestFullscreen();
+  });
+  document.addEventListener("fullscreenchange", () => {
+    setText(button, document.fullscreenElement === page ? "Leave full screen" : "Full screen");
+    invalidateWidths();
+  });
+}

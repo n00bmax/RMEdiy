@@ -55,7 +55,7 @@ let screenSizes = new WeakMap();
  * overview panels both have a CSS min-height, so "the parent has a height"
  * is true in places where it means nothing. */
 function hostHeight(canvas, fallback) {
-  if (canvas.dataset.dash === undefined) return fallback;
+  if (canvas.dataset.dash === undefined && canvas.dataset.fill === undefined) return fallback;
   const parent = canvas.parentElement;
   if (!parent) return fallback;
   let h = heightCache.get(parent);

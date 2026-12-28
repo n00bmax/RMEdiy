@@ -408,12 +408,13 @@
           <span class="spacer"></span>
           <button id="surround-settings-open" class="chip" aria-haspopup="dialog">&#9881; Settings</button>
           <button id="surround-reset" class="chip">Reset peaks</button>
+          <button id="surround-full" class="chip">Full screen</button>
         </div>
 
         <div class="surround-grid">
           <section class="panel">
             <h2>Surround scope</h2>
-            <div class="scope-wrap"><canvas id="surround-scope"></canvas></div>
+            <div class="scope-wrap"><canvas id="surround-scope" data-fill></canvas></div>
             <p class="hint" id="surround-note"></p>
           </section>
 
@@ -425,12 +426,11 @@
           <section class="panel">
             <h2>Level balance <span class="hint">between pairs</span></h2>
             <div><canvas id="surround-balance" class="balance-list"></canvas></div>
-            <p class="hint">
-              These are level differences, not phase correlation. TotalMix sends
-              peak levels over OSC, not audio, so a goniometer, a correlation
-              meter and a spectrum cannot be computed here &mdash; only what the
-              level stream actually carries.
-            </p>
+            <p class="hint">Level differences, not phase: TotalMix sends levels and no audio.</p>
+          </section>
+          <section class="panel speakers">
+            <header><h2>Speakers <span class="hint" id="speakers-since"></span></h2><button id="speakers-reset" class="chip">Reset</button></header>
+            <div class="session-list" id="speakers-list"></div>
           </section>
           </div>
         </div>
