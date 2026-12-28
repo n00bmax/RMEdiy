@@ -89,7 +89,7 @@ body[data-dash-edit="1"] .dash-card {
 }
 .dash-tools .chip { padding: 2px 6px; font-size: 11px; line-height: 1.4; }
 
-.dash-palette { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
+.dash-palette { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
 .dash-palette .chip { justify-content: flex-start; padding: 10px 12px; }
 
 /* The channel picker is the long one, so it scrolls inside the sheet rather
@@ -127,3 +127,15 @@ body[data-embed="1"] main { padding: 8px; }
   /* Two bars need two bars' height; the saved span is for a wide card. */
   .dash-card[data-t="main"] { grid-row: auto / span 3 !important; }
 }
+
+/* The layouts a new dashboard can start from. */
+.dash-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.dash-template {
+  appearance: none; font: inherit; text-align: left; cursor: pointer; color: var(--text-dim);
+  display: grid; gap: 4px; align-content: start; padding: 10px; font-size: 12px;
+  background: var(--key); border: 1px solid var(--key-line); border-radius: 6px;
+}
+.dash-template:hover { background: var(--key-hot); border-color: var(--neon); }
+.dash-template b { font-size: 13px; font-weight: 600; color: var(--text); }
+.dash-template svg { width: 100%; margin-bottom: 4px; background: var(--sunken); border-radius: 4px; }
+.dash-template rect { fill: color-mix(in srgb, var(--neon) 28%, transparent); }

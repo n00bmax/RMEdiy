@@ -1,0 +1,58 @@
+/* The layouts a new dashboard can start from, and the sheet that shows them. */
+const DASH_TEMPLATES = [
+  { name: "Overview", note: "Scope, main out, speakers and active channels", items: DASH_DEFAULT },
+  { name: "Surround", note: "A large scope, each speaker and how far apart they are", items: [
+    { t: "scope", x: 0, y: 0, w: 6, h: 14 }, { t: "faces", x: 6, y: 0, w: 6, h: 9 }, { t: "balance", x: 6, y: 9, w: 6, h: 5 }] },
+  { name: "Main out", note: "One large meter, to read from across the room", items: [
+    { t: "main", x: 0, y: 0, w: 12, h: 10 }] },
+  { name: "Outputs", note: "Main out over every hardware output", items: [
+    { t: "main", x: 0, y: 0, w: 12, h: 4 }, { t: "signal", x: 0, y: 4, w: 12, h: 11, o: { bus: "out" } }] },
+  { name: "Inputs and playback", note: "What comes in beside what the computer plays", items: [
+    { t: "signal", x: 0, y: 0, w: 6, h: 14, o: { bus: "in" } }, { t: "signal", x: 6, y: 0, w: 6, h: 14, o: { bus: "pb" } }] },
+  { name: "Blank", note: "Add elements one at a time", items: [] },
+];
+/* The layout as small boxes: the grid's own numbers, scaled. */
+function dashThumb(items) {
+  const rows = Math.max(14, ...items.map((i) => i.y + i.h));
+  return `<svg viewBox="0 0 ${DASH_COLS * 10} 70" aria-hidden="true">${items.map((i) => {
+    const k = 70 / rows;
+    return `<rect x="${i.x * 10 + 1}" y="${(i.y * k + 1).toFixed(1)}" width="${i.w * 10 - 2}" height="${(i.h * k - 2).toFixed(1)}" rx="2"/>`;
+  }).join("")}</svg>`;
+}
+function dashGalleryMarkup() {
+  return DASH_TEMPLATES.map((t, i) => `<button type="button" class="dash-template" data-template="${i}">`
+    + `${dashThumb(t.items)}<b>${esc(t.name)}</b><span>${esc(t.note)}</span></button>`).join("");
+}
+function addDashFromTemplate(template) {
+  const taken = new Set(dashBoards().map((b) => b.name));
+  let name = template.name === "Blank" ? "Dashboard" : template.name;
+  for (let n = 2; taken.has(name); n += 1) name = `${template.name === "Blank" ? "Dashboard" : template.name} ${n}`;
+  const board = newBoard(name, []);
+  board.items = template.items.map(normaliseItem).filter(Boolean);
+  dashBoards().push(board);
+  state.dashId = board.id;
+  saveDash();
+  buildBoardBar();
+  buildDash();
+  invalidateWidths();
+  return board;
+}
+function wireDashTemplates() {
+  const sheet = $("#dash-new-sheet");
+  $("#dash-new").addEventListener("click", () => {
+    $("#dash-gallery").innerHTML = dashGalleryMarkup();
+    if (!sheet.open) sheet.showModal();
+  });
+  $("#dash-gallery").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-template]");
+    if (!button) return;
+    sheet.close();
+    const board = addDashFromTemplate(DASH_TEMPLATES[Number(button.dataset.template)]);
+    if (!board.items.length) $("#dash-add").click();
+  });
+  // The menu closes on a choice and on a click anywhere else.
+  const more = $("#dash-more");
+  document.addEventListener("click", (event) => {
+    if (more.open && !event.target.closest("#dash-more summary")) more.open = false;
+  });
+}

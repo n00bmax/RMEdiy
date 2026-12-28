@@ -956,16 +956,6 @@ function wireDash() {
     buildDash();
     invalidateWidths();
   });
-  $("#dash-new")?.addEventListener("click", () => {
-    const name = prompt("Name this dashboard", `Dashboard ${dashBoards().length + 1}`);
-    if (name === null) return;
-    const board = newBoard(name.trim() || "Dashboard", []);
-    dashBoards().push(board);
-    state.dashId = board.id;
-    saveDash();
-    buildBoardBar();
-    buildDash();
-  });
   $("#dash-rename")?.addEventListener("click", () => {
     const board = dashBoard();
     const name = prompt("Rename this dashboard", board.name);

@@ -529,24 +529,34 @@
       <section id="dash" class="view">
         <div class="toolbar" id="dash-toolbar">
           <div class="segmented" id="dash-boards"></div>
-          <button class="chip" id="dash-new" title="New dashboard">+ New</button>
-          <button class="chip" id="dash-rename">Rename</button>
-          <button class="chip" id="dash-duplicate">Duplicate</button>
-          <button class="chip danger" id="dash-delete">Delete</button>
+          <button class="chip" id="dash-new">+ New</button>
           <span class="spacer"></span>
           <span class="hint" id="dash-note"></span>
           <button class="chip" id="dash-add">+ Add element</button>
           <button class="chip" id="dash-edit">Edit layout</button>
-          <button class="chip" id="dash-copy-link">Copy link</button>
-          <button class="chip" id="dash-copy-embed" title="A link with the header and tabs dropped, for a Home Assistant webpage card">Copy embed link</button>
-          <!-- The same sheet the Signal panel and the surround view open.
-               Floor, LFE trim, peak hold and the ballistics are one set of
-               display settings for the whole console: a card showing the
-               same meters as the home page must read the same way. -->
+          <!-- One set of display settings for the whole console, so a card reads
+               like the page it came from. -->
           <button class="chip" id="dash-meter-opts" title="Meter display settings - shared with every other view">Meter settings</button>
+          <details class="menu" id="dash-more">
+            <summary class="chip" aria-label="More">&#8943;</summary>
+            <div>
+              <button type="button" id="dash-rename">Rename</button>
+              <button type="button" id="dash-duplicate">Duplicate</button>
+              <button type="button" id="dash-copy-link">Copy link</button>
+              <button type="button" id="dash-copy-embed" title="A link with the header and tabs dropped, for a Home Assistant webpage card">Copy link for Home Assistant</button>
+              <button type="button" id="dash-delete" class="danger">Delete</button>
+            </div>
+          </details>
         </div>
         <div id="dash-grid" class="dash-grid"></div>
       </section>
+
+      <dialog id="dash-new-sheet" class="sheet">
+        <form method="dialog">
+          <header><h2>New dashboard</h2><button class="chip" value="close">Close</button></header>
+          <div id="dash-gallery" class="dash-gallery"></div>
+        </form>
+      </dialog>
 
       <dialog id="dash-palette-sheet" class="sheet">
         <form method="dialog">
@@ -1162,6 +1172,7 @@
   <script src="/js/surround.js" defer></script>
   <script src="/js/meters.js" defer></script>
   <script src="/js/dashboard.js" defer></script>
+  <script src="/js/dash-templates.js" defer></script>
   <script src="/js/adi.js" defer></script>
   <script src="/js/eq.js" defer></script>
   <script src="/js/adi-backup.js" defer></script>

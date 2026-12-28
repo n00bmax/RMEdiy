@@ -235,6 +235,10 @@ input[type="range"]::-moz-range-thumb {
 }
 .sheet::backdrop { background: rgba(2, 6, 12, 0.66); backdrop-filter: blur(2px); }
 .sheet-body { display: flex; flex-direction: column; }
+/* A sheet with a plain header and body, such as the dashboard ones. */
+.sheet > form:has(> header:not(.sheet-head)) { padding: 12px 14px 14px; }
+.sheet > form > header:not(.sheet-head) { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.sheet > form > header:not(.sheet-head) h2 { margin: 0; }
 .sheet-head {
   display: flex; align-items: center; gap: 10px;
   padding: 12px 14px;
@@ -300,3 +304,19 @@ input[type="range"]::-moz-range-thumb {
 .sheet--wide { width: min(860px, calc(100vw - 32px)); }
 
 .sheet .primary:disabled { opacity: 0.4; box-shadow: none; cursor: default; }
+
+/* A button that opens a short list of actions. */
+.menu { position: relative; }
+.menu > summary { list-style: none; cursor: pointer; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > div {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 6; min-width: 190px; padding: 5px;
+  display: grid; background: var(--panel-2); border: 1px solid var(--line-hot); border-radius: 6px;
+  box-shadow: 0 8px 24px #0006;
+}
+.menu > div button {
+  appearance: none; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+  padding: 7px 10px; color: var(--text); background: none; border: 0; border-radius: 4px;
+}
+.menu > div button:hover { background: var(--key-hot); }
+.menu > div .danger { color: var(--bad); }

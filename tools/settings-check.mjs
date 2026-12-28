@@ -26,7 +26,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
-  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS",
+  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "addDashFromTemplate",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
@@ -489,6 +489,14 @@ if (fire("opt-reset", "click")) {
     fail(`dash: the saved layout should survive a reload, got ${JSON.stringify(dashLayout())}`);
   }
   // The single-board form this replaced has to keep loading.
+  // Every layout on offer fits the grid as written, so the picture of it is true.
+  for (const t of app.DASH_TEMPLATES) {
+    const board = app.addDashFromTemplate(t);
+    const want = JSON.stringify(t.items.map((i) => [i.t, i.x, i.y, i.w, i.h]));
+    const got = JSON.stringify(dashLayout().map((i) => [i.t, i.x, i.y, i.w, i.h]));
+    if (got !== want) fail(`dash: the ${t.name} layout is drawn as ${got}, not ${want}`);
+    if (dashBoards().filter((b) => b.name === board.name).length !== 1) fail(`dash: two dashboards are called ${board.name}`);
+  }
   sandbox.localStorage.removeItem("rmediy.dashboards");
   sandbox.localStorage.setItem("rmediy.dash", JSON.stringify(["scope", "faces"]));
   loadDash();
