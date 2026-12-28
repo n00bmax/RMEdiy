@@ -53,7 +53,7 @@ class TotalMixOnlineBinarySensor(QuietEntity, BinarySensorEntity):
 
 
 class AdiConnectedBinarySensor(QuietEntity, BinarySensorEntity):
-    """Whether RMEdiy has a synced picture of the ADI-2."""
+    """Whether the ADI-2 has sent its settings and still answers."""
 
     _attr_has_entity_name = True
     _attr_name = "Synced"
@@ -66,7 +66,9 @@ class AdiConnectedBinarySensor(QuietEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return bool(self.coordinator.adi.get("status_loaded"))
+        # A server older than this file does not say whether the unit still answers.
+        adi = self.coordinator.adi
+        return bool(adi.get("online", adi.get("status_loaded")))
 
     @property
     def extra_state_attributes(self) -> dict[str, str | int]:

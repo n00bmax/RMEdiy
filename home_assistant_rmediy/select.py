@@ -36,6 +36,10 @@ class RmeSelectEntity(RmeParameterEntity, SelectEntity):
         await self.async_set_parameter(self.parameter.options.index(option))
 
 
+METER_COLOR_ADDRESS = 12
+METER_COLOR_INDEX = 33
+
+
 class MeterColorSelect(QuietEntity, SelectEntity):
     """The ADI-2's front panel meter colour.
 
@@ -63,7 +67,10 @@ class MeterColorSelect(QuietEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        current = self.coordinator.meter_color.get("current")
+        # The pushed value first: the other one is only polled once a minute.
+        current = self.coordinator.raw_value(METER_COLOR_ADDRESS, METER_COLOR_INDEX)
+        if current is None:
+            current = self.coordinator.meter_color.get("current")
         options = self.options
         if isinstance(current, int) and 0 <= current < len(options):
             return options[current]

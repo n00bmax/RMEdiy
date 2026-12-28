@@ -98,6 +98,11 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
         self.madi = await self.api.async_madi()
         return self.madi
 
+    async def async_scan_madi(self) -> dict[str, Any]:
+        """Scan for converters. It asks every device id, so it takes half a minute."""
+        self.madi = await self.api.async_scan_madi()
+        return self.madi
+
     # Websocket --------------------------------------------------------
 
     def start_listening(self) -> None:
@@ -144,6 +149,8 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
 
         if kind == "status" and isinstance(payload, dict):
             self.status = payload
+            if (destination := self.totalmix.get("main_destination")) is not None:
+                self.main_destination = int(destination)
             self.async_update_listeners()
         elif kind == "channels" and isinstance(payload, list):
             for channel in payload:

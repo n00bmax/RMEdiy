@@ -107,6 +107,10 @@ class RmeDiyApiClient:
         data = await self._get("/api/midi/madi", "MADI scan")
         return data if isinstance(data, dict) else {}
 
+    async def async_scan_madi(self) -> dict[str, Any]:
+        """Scan for MADI/MIDI remote devices and return what answered."""
+        return await self._post_json("/api/midi/madi/scan", {}, "scan for MADI devices")
+
     async def async_parameters(self) -> dict[int, dict[int, int]]:
         """Return current ADI-2 parameter values grouped by address."""
         data = await self._get("/api/adi/status", "ADI-2 parameters")

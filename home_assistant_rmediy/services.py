@@ -89,7 +89,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
         )
 
     async def scan_madi(coordinator, call: ServiceCall) -> None:
-        await coordinator.async_refresh_madi()
+        await coordinator.async_scan_madi()
         coordinator.async_update_listeners()
 
     async def sample_meter_color(coordinator, call: ServiceCall) -> None:

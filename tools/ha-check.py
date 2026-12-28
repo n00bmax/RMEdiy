@@ -68,6 +68,18 @@ o=B.TotalMixOnlineBinarySensor(c); y=S.MeterColorSyncSwitch(c); c.L=[o._handle_c
 for e in(o,y): e.async_write_ha_state()
 st=lambda t,on:{'type':'status','data':{'totalmix':{'online':on,'last_feedback':t}}}
 n(st('1',True)); assert n(st('2',True))==0 and n(st('3',False))>=1 and o in W and y not in W
+
+# The meter colour is the pushed value, "Synced" ends when the unit stops
+# answering, and the main output follows the status frames.
+mod('homeassistant.components.select',SelectEntity=BE)
+L=importlib.import_module('rm.select')
+c.meter_color={'options':['Green','Cyan','Amber'],'current':0}; m=L.MeterColorSelect(c)
+c._handle_frame({'type':'adi','data':{'12':{'33':2}}}); assert m.current_option=='Amber'
+a=B.AdiConnectedBinarySensor(c)
+adi=lambda **k:c._handle_frame({'type':'status','data':{'adi':{'name':'ADI-2',**k},'totalmix':{'main_destination':6}}})
+adi(status_loaded=True,online=False); assert not a.is_on and c.main_destination==6
+adi(status_loaded=True,online=True); assert a.is_on
+adi(status_loaded=True); assert a.is_on
 print('entities ok')
 
 # Services: Home Assistant awaits only a real coroutine function.
@@ -85,12 +97,14 @@ calls=[]
 class A:
     async def async_set_mix_send(self,*a): calls.append(a)
     async def async_send_osc(self,*a): raise api.RmeDiyApiError('refused')
-co=types.SimpleNamespace(api=A()); hass=types.SimpleNamespace(services=Svc(),data={'rmediy':{'x':co}})
+async def scan(): calls.append('scan')
+co=types.SimpleNamespace(api=A(),async_scan_madi=scan,async_update_listeners=lambda:None); hass=types.SimpleNamespace(services=Svc(),data={'rmediy':{'x':co}})
 async def main():
     await s.async_register_services(hass)
     assert all(inspect.iscoroutinefunction(h) for h in reg.values()),'HA would not await these'
     await reg['set_send'](types.SimpleNamespace(data=dict(bus='in',source=0,destination=52,level=-6.0)))
     assert calls==[('in',0,52,-6.0)]
+    await reg['scan_madi'](types.SimpleNamespace(data={})); assert calls[-1]=='scan','scan_madi does not scan'
     try: await reg['send_osc'](types.SimpleNamespace(data=dict(address='/x'))); raise SystemExit('no error')
     except HE as e: assert 'refused' in str(e)
     print('services ok',len(reg))
