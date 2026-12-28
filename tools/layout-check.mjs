@@ -142,7 +142,7 @@ sandbox.document = {
 };
 vm.createContext(sandbox);
 vm.runInContext(
-  src + "\n;globalThis.__api = { drawFace, surroundState, resolveLevel, meterGrid, meterOpts, state, holdColour, UPRIGHT_MIN_H };",
+  src + "\n;globalThis.__api = { drawFace, drawMonitorPair, surroundState, resolveLevel, meterGrid, meterOpts, state, holdColour, UPRIGHT_MIN_H };",
   sandbox,
   { filename: "app.js" },
 );
@@ -177,6 +177,28 @@ const ORIENTATIONS = ["horizontal", "vertical"];
 const TOLERANCE = 0.5;        // half a pixel of rounding is not an overlap
 const failures = [];
 let checked = 0;
+
+// A single scale between the main L/R lanes. The number of LEDs is set
+// by the floor, while their aspect ratio follows the available width.
+const originalFloor = api.state.meterFloor;
+for (const width of [280, 390, 640, 840, 1100]) {
+  for (const floor of [40, 60, 90]) {
+    api.state.meterFloor = floor;
+    const { ctx, marks } = recorder();
+    const canvas = { style: {}, getContext: () => ctx };
+    api.drawMonitorPair(canvas, width, [speaker("out/0", "L"), speaker("out/1", "R")], 1000);
+    const leds = marks.filter(m => m.kind === "fillRect" && m.y1 - m.y0 >= 10 && m.x1 - m.x0 < width / 2);
+    if (leds.length !== 2 * (floor + 1) || new Set(leds.map(m => m.y0)).size !== 2 ||
+        leds.some(m => m.y1 - m.y0 <= m.x1 - m.x0)) {
+      failures.push(`main pair at ${width}px / -${floor}: incorrect LED geometry`);
+    }
+    if (marks.some(m => m.x0 < 0 || m.x1 > width || m.y0 < 0 || m.y1 > canvas.height)) {
+      failures.push(`main pair at ${width}px / -${floor}: mark outside canvas`);
+    }
+    checked++;
+  }
+}
+api.state.meterFloor = originalFloor;
 
 function cellsFor(style, pairs) {
   const seen = new Map();

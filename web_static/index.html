@@ -60,13 +60,18 @@
             <summary class="chip">Outputs</summary>
             <div id="monitor-choices" class="panel"></div>
           </details>
+          <div class="segmented" id="monitor-layout" role="group" aria-label="Monitor layout">
+            <button data-layout="grouped" aria-pressed="true" class="is-active">Grouped</button>
+            <button data-layout="split" aria-pressed="false">By output</button>
+          </div>
           <div class="segmented" id="overview-style" title="Meter face">
             <button data-style="digital">Digital</button>
             <button data-style="analogue">Analogue</button>
             <button data-style="dorrough">Dorrough</button>
           </div>
         </div>
-        <div class="over-grid" id="monitor-grid"></div>
+        <div class="monitor-workspace">
+          <div class="over-grid" id="monitor-grid"></div>
         <template id="monitor-template">
           <section class="panel monitor-card">
             <div class="monitor-section">
@@ -95,7 +100,7 @@
               </div>
             </div>
             <div class="monitor-signal">
-              <label>Main signal <select></select></label>
+              <label><span>Main signal</span> <select></select></label>
               <div class="main-out-meter"><canvas class="main-vu"></canvas></div>
               <span class="meter-scale-label"></span>
             </div>
@@ -128,6 +133,7 @@
           <div class="lvl" id="overview-meters"></div>
           <div class="signal-wall"><canvas id="overview-vu" class="signal-vu" hidden></canvas></div>
         </section>
+        </div>
 
         <div class="overview-tools">
           <details class="panel over-colour">

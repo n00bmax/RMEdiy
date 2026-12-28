@@ -249,7 +249,9 @@ try {
   state.controls = [{ address: "/controlroom/mainout", value: 0 }];
   updateMonitor();
   const [dac, desk] = monitor.cards;
-  if (monitor.cards.length !== 2 || monitorValue(dac.target, "volume") !== -14.5 ||
+  if (monitor.layout !== "grouped" || monitor.cards.length !== 2 ||
+      dac.cells.length !== 2 || desk.cells.length !== 2 || dac.canvas === desk.canvas ||
+      monitorValue(dac.target, "volume") !== -14.5 ||
       monitorValue(desk.target, "volume") !== -6 || monitorKey(dac.target, "volume") === monitorKey(desk.target, "volume")) {
     throw Error("independent monitor readouts");
   }
@@ -258,6 +260,12 @@ try {
   if (dac.cells.length || desk.cells.map(c => c.keys[0]).join() !== "out/0,out/1") {
     throw Error("meter source leaked between outputs");
   }
+  monitor.layout = "split";
+  updateMonitor();
+  if (monitor.cards[0] === dac || monitor.cards[0].cells.length || monitor.cards[1].cells.length !== 2) {
+    throw Error("switching layout did not preserve the selected meter sources");
+  }
+  monitor.layout = "grouped";
   monitor.selected = [desk.target.id];
   updateMonitor();
   if (monitor.cards.length !== 1 || monitor.cards[0].target.output.id !== 1000) throw Error("wrong pinned output");

@@ -7323,8 +7323,9 @@ function paintBridge(now) {
 
 // Each room can monitor a different endpoint. An ADI-2 reports gain, but
 // no audio samples, so remember its upstream meter pair separately.
-const monitor = { selected: null, feeds: {}, pairs: {}, cards: [] };
+const monitor = { layout: "grouped", selected: null, feeds: {}, pairs: {}, cards: [] };
 try {
+  if (localStorage.getItem("rmediy.monitorLayout") === "split") monitor.layout = "split";
   const saved = JSON.parse(localStorage.getItem("rmediy.monitors"));
   if (Array.isArray(saved)) monitor.selected = saved;
   monitor.feeds = JSON.parse(localStorage.getItem("rmediy.feeds")) || {};
@@ -7391,9 +7392,14 @@ function updateMonitor() {
   const visible = targets.filter((t) => selected.includes(t.id));
   const grid = $("#monitor-grid");
   const signature = JSON.stringify(visible.map((t) => [t.id, t.name, t.output?.id, t.volume]));
-  if (grid.dataset.signature !== signature) {
+  if (grid.dataset.signature !== signature || grid.dataset.layout !== monitor.layout) {
     grid.dataset.signature = signature;
+    grid.dataset.layout = monitor.layout;
     grid.innerHTML = visible.length ? "" : '<p class="hint">Choose a monitor in Outputs when a device is available.</p>';
+    if (visible.length && monitor.layout === "grouped") {
+      grid.innerHTML = '<section class="panel monitor-bank" aria-label="Controls"></section>'
+        + '<section class="panel meter-bank" aria-label="Meters"></section>';
+    }
     monitor.cards = visible.map((t) => buildMonitorCard(grid, t));
     invalidateWidths();
   }
@@ -7403,6 +7409,10 @@ function updateMonitor() {
     const id = t.device ? t.id : monitor.feeds[t.id] || feeds[0]?.id || "";
     const feed = feeds.find((f) => f.id === id);
     const options = (t.device ? [t] : feeds).map((f) => [f.id, f.name]);
+    if (t.device && monitor.layout === "grouped") {
+      const index = t.output?.index;
+      options[0][1] = index == null ? "Main unavailable" : `Outputs ${index + 1}/${index + 2}`;
+    }
     if (!feed) options.unshift([id, "No meter source"]);
     monitorOptions(card.select, options, id);
     card.cells = (feed?.keys || []).map((key, j) => ({
@@ -7415,15 +7425,25 @@ function updateMonitor() {
 function buildMonitorCard(grid, target) {
   const root = $("#monitor-template").content.firstElementChild.cloneNode(true);
   root.dataset.kind = target.device ? "totalmix" : "adi";
-  grid.append(root);
   $("h3", root).textContent = target.name;
   const spec = target.volume || { min: MIN_DB, max: MAX_DB, step: 0.1 };
   const dial = $(".monitor-dial", root);
   dial.innerHTML = knobMarkup({ ...spec, addr: target.id, cap: target.name + " volume" }, spec.min);
-  const card = { root, target, dial: $(".knob", dial), input: $("input", dial),
+  const card = { target, dial: $(".knob", dial), input: $("input", dial),
     readout: $(".big-readout span", root), presets: $$("[data-level]", root),
     mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
     canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $("select", root) };
+  const presets = $(".monitor-presets", root);
+  if (monitor.layout === "grouped") {
+    const controls = $(".monitor-section", root);
+    const signal = $(".monitor-signal", root);
+    controls.dataset.kind = signal.dataset.kind = root.dataset.kind;
+    $("label span", signal).textContent = target.name;
+    $(".monitor-bank", grid).append(controls);
+    $(".meter-bank", grid).append(signal);
+  } else {
+    grid.append(root);
+  }
   wireDragOnly(dial);
   card.input.title = "Drag vertically to adjust · Shift for fine control";
   card.input.addEventListener("input", () => writeMonitor(card, "volume", Number(card.input.value)));
@@ -7442,7 +7462,7 @@ function buildMonitorCard(grid, target) {
   for (const button of card.presets) {
     button.addEventListener("click", () => {
       writeMonitor(card, "volume", Number(button.dataset.level));
-      $(".monitor-presets", root).open = false;
+      presets.open = false;
     });
   }
   return card;
@@ -7481,7 +7501,7 @@ function paintMonitor(card) {
 }
 
 function writeMonitor(card, field, value) {
-  if (!card.root.isConnected) return;
+  if (!card.input.isConnected) return;
   const t = card.target;
   if (!state.canWrite || monitorValue(t, field) == null) return;
   const key = monitorKey(t, field);
@@ -7502,6 +7522,23 @@ function writeMonitor(card, field, value) {
 }
 
 function wireMonitor() {
+  const buttons = $$("#monitor-layout button");
+  const markLayout = () => {
+    for (const button of buttons) {
+      const active = button.dataset.layout === monitor.layout;
+      button.classList.toggle("is-active", active);
+      setPressed(button, active);
+    }
+  };
+  markLayout();
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      monitor.layout = button.dataset.layout;
+      try { localStorage.setItem("rmediy.monitorLayout", monitor.layout); } catch { /* private mode */ }
+      markLayout();
+      updateMonitor();
+    });
+  }
   const picker = $("#monitor-picker");
   $("#monitor-choices").addEventListener("change", () => {
     monitor.selected = $$("#monitor-choices input:checked").map((node) => node.value);
@@ -7762,7 +7799,10 @@ function paintMainVU(now, card) {
     minWidth: 200, fallbackWidth: 260, stackDorrough: true,
     forceCols: style === "digital" && !isVertical() ? 1 : 2,
   });
-  if (textFrame) setText(label, loudest === null ? "No signal" : `${loudest.toFixed(1)} dBFS`);
+  if (textFrame) {
+    setHidden(label, style === "dorrough" && !isVertical() && cells.length === 2);
+    setText(label, loudest === null ? "No signal" : `${loudest.toFixed(1)} dBFS`);
+  }
 }
 
 /* The Signal list as a wall of VU dials.
@@ -7944,9 +7984,13 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     const fit = (box - (rows - 1) * gap) / rows;
     if (fit < cellH) cellH = Math.max(UPRIGHT_MIN_H, fit);
   }
-  const overviewFace = style === "dorrough" && !isVertical() && cellW >= 280
-    && (canvas.className === "main-vu" || canvas.id === "overview-vu");
-  if (overviewFace) cellH = canvas.id === "overview-vu" ? 100 : 84;
+  const horizontal = style === "dorrough" && !isVertical();
+  if (horizontal && opts.stackDorrough && canvas.className === "main-vu" && levels.length === 2) {
+    drawMonitorPair(canvas, width, levels, now);
+    return;
+  }
+  const overviewFace = horizontal && cellW >= 280 && canvas.id === "overview-vu";
+  if (overviewFace) cellH = pairs ? 108 : 90;
   const height = rows * cellH + (rows - 1) * gap;
   const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
   ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
@@ -9807,9 +9851,10 @@ function drawDorrough(ctx, x, y, w, h, speaker, now) {
 
 /* One bar of LEDs, for either orientation. `at` is where the first LED
  * starts, `step` is signed: up the page is negative. */
-function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now) {
+function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, overview = false) {
   const size = Math.abs(step);
-  const len = Math.max(1, size - (size > 3 ? 1 : 0));
+  const gap = overview ? Math.max(1, Math.round(size * 0.2)) : (size > 3 ? 1 : 0);
+  const len = Math.max(1, size - gap);
   const topLit = Math.floor(v.avg);
   const dotAt = v.peak > v.lo ? Math.floor(v.peak) : null;
   const holdAt = v.hold !== null && v.hold > v.lo ? Math.floor(v.hold) : null;
@@ -9825,6 +9870,7 @@ function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now) {
     if (glow && !held && !isDot) ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.65 * glow(db));
     const start = at + (db - v.lo) * step + (step < 0 ? step : 0);
     if (upright) ctx.fillRect(across, start, thick, len);
+    else if (overview) ctx.fillRect(Math.round(start), across, Math.max(1, Math.round(start + step) - Math.round(start) - gap), thick);
     else ctx.fillRect(start, across, len, thick);
   }
   ctx.globalAlpha = 1;
@@ -9924,6 +9970,50 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   ctx.restore();
 }
 
+// Both sides share one scale. Size the LEDs from their horizontal pitch
+// so they keep a similar aspect ratio as the panel or floor changes.
+function drawMonitorPair(canvas, width, levels, now) {
+  const t = theme();
+  const left = 34;
+  const right = width - (width < 410 ? 54 : 82);
+  const lo = dorroughLo();
+  const step = (right - left) / (DORROUGH_HI - lo + 1);
+  const thick = clamp(Math.round(step * 2.5), 15, 40);
+  const space = 30;
+  const height = 2 * thick + space + 36;
+  const ctx = hidpi(canvas, width, height);
+  ctx.clearRect(0, 0, width, height);
+  dorroughPanel(ctx, t, 0, 0, width, height);
+  ctx.textBaseline = "middle";
+  levels.forEach((level, i) => {
+    const y = 18 + i * (thick + space);
+    const v = dorroughValues(level, now);
+    const [lane] = dorroughSides(level, now, v);
+    drawDorroughLeds(ctx, t, lane, false, left, step, y, thick, now, true);
+    ctx.font = `600 13px ${CANVAS_FONT}`;
+    ctx.fillStyle = t["--text"];
+    ctx.textAlign = "center";
+    ctx.fillText(level.label, 17, y + thick / 2);
+    const db = dorroughIsLevel() ? v.avg : v.peak;
+    ctx.fillStyle = db >= 0 ? t["--meter-clip"] : t["--text"];
+    ctx.textAlign = "right";
+    ctx.fillText(db <= lo ? "--" : db.toFixed(1), width - 12, y + thick / 2);
+  });
+  ctx.font = `11px ${CANVAS_FONT}`;
+  ctx.fillStyle = t["--text-dim"];
+  ctx.fillText("dBFS", width - 12, height / 2);
+  ctx.textAlign = "center";
+  const position = (db) => left + (db - lo + 0.5) * step;
+  const marks = dorroughMainMarks().filter((m) => m.db >= lo && m.db <= DORROUGH_HI);
+  for (const m of dorroughFit(marks, position, (s) => textWidth(ctx, s) / 2 + 3)) {
+    const x = Math.round(position(m.db));
+    ctx.fillStyle = m.db === 0 ? t["--meter-clip"] : t["--text-dim"];
+    ctx.fillText(m.label, x, height / 2);
+    ctx.fillRect(x, 20 + thick, 1, 4);
+    ctx.fillRect(x, 18 + thick + space - 6, 1, 4);
+  }
+}
+
 /* Lying down. L is over R, with the fine scale between them. */
 function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   const t = theme();
@@ -9962,15 +10052,16 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
     // nobody measured. These two are what TotalMix sent.
     : `pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
 
-  const barY = y + (large ? 34 : 22);
-  const barH = large ? h - 65 : centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
+  const barH = large ? Math.min(h - 62, clamp(Math.round(segW * 2.5), 12, 26) * lanes.length + centre)
+    : centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
+  const barY = y + (large ? 34 + Math.floor((h - 62 - barH) / 2) : 22);
   const lane = barLanes(barY, barH, lanes.length, centre || 1);
-  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now));
+  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now, large));
 
   ctx.font = large ? `11px ${CANVAS_FONT}` : `8px ${CANVAS_FONT}`;
   ctx.textAlign = "center";
   const half = (label) => textWidth(ctx, label) / 2 + 2;
-  if (centre) {
+  if (centre && (!large || dorroughIsFine())) {
     ctx.fillStyle = dorroughIsFine() ? t["--text"] : t["--text-faint"];
     for (const m of dorroughFit(dorroughFineMarks(), posFor, half)) {
       ctx.fillText(m.label, posFor(m.db), barY + barH / 2);
