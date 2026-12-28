@@ -183,6 +183,20 @@ function stripWidthLabel(ch, narrow) {
 const STRIP_W = 94;
 const STRIP_BODY_MIN = 80;
 const STRIP_BODY_MAX = 420;
+/* A row with pinned strips has less room for the others, so it has a strip width
+ * of its own: the pinned ones and as many whole others as fit beside them. */
+function fitPinnedRow(line) {
+  line.style.removeProperty("--strip-w");
+  const pinned = line.querySelector(".strips--pinned:not([hidden])");
+  const own = pinned?.querySelectorAll(".strip:not([data-narrow='1'])").length;
+  if (!own || pinned.scrollWidth > pinned.clientWidth + 1) return;
+  const strip = pinned.querySelector(".strip:not([data-narrow='1'])").getBoundingClientRect().width;
+  // What the pinned part takes besides its full-width strips, margin included.
+  const fixed = pinned.getBoundingClientRect().width + (parseFloat(getComputedStyle(pinned).marginRight) || 0) - own * strip;
+  const room = line.clientWidth - fixed + 3;
+  const others = Math.floor((room - own * STRIP_W) / (STRIP_W + 3));
+  if (others > 0) line.style.setProperty("--strip-w", `${((room - 3 * others) / (own + others)).toFixed(3)}px`);
+}
 function fitMixerHeight() {
   const host = $("#mix-rows");
   if (!host || state.view !== "mixer") return;
@@ -210,6 +224,7 @@ function fitMixerHeight() {
   if (count > 0) {
     document.documentElement.style.setProperty("--strip-w", `${((wide + 3) / count - 3).toFixed(3)}px`);
   }
+  host.querySelectorAll(".strips-line").forEach(fitPinnedRow);
   if (host.getBoundingClientRect().height < 20) return;
 
   /* Converge on the height rather than compute it.
