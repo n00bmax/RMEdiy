@@ -615,6 +615,7 @@ node tools/mixer-controls-check.mjs  # the faders and buttons do something, both
 node tools/eq-import-check.mjs    # imported filters land on bands that can hold them
 node tools/adi-backup-check.mjs   # a backup goes back as it was
 node tools/eq-compare-check.mjs   # A/B writes only what differs
+node tools/diagnostics-check.mjs  # the connection check names the link that failed
 node tools/rig-check.mjs          # every socket mark is backed by a reading
 node tools/reliability-check.mjs  # one value reads the same wherever it is shown
 powershell -File tools/install.ps1  # install or update as a logon app
@@ -2975,6 +2976,14 @@ typed values that raise a volume by more than 12 dB ask for a second press
 **"Live" is one state per device** (`js/link.js`). The ADI-2 and the converters
 count as online only while they keep answering. `main_destination` comes with every
 status frame and is absent until TotalMix has sent a routing.
+
+**A converter's settings request needs quiet around it.** The ADI-8 QS sends
+nothing when a key is pressed; its manual (19.2) says it only answers requests. It
+also drops a status request that has a level request right behind it. Sent that way
+it answered none, while the ADI-6432 on the same port answered all, and its settings
+followed only the five minute rescan. `madiStatusTurn` asks one unit at a time and
+holds the level requests until it has answered. `status_replies` in
+`/api/midi/madi/levels` counts the answers.
 
 **A converter's settings are pushed, not fetched.** The `madi` frame carries them
 whenever a status reply differs. The page read them once, on opening, so a key

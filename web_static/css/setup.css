@@ -31,10 +31,24 @@ textarea { width: 100%; min-height: 220px; font-size: 11px; resize: vertical; }
 }
 .code--log { max-height: 300px; white-space: pre; word-break: normal; }
 
-/* The buttons under the form span every column, which stops auto-fit from
-   collapsing the empty fifth one. There are four groups. */
+/* TotalMix is the longest group and takes two columns; the two short ones share
+   the last. */
 @media (min-width: 1240px) {
-  .setup-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  /* The longest group takes two columns, so the four end near each other. */
+  .setup-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
+  .setup-grid fieldset { grid-row: span 2; }
   .setup-grid fieldset:nth-of-type(3) { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .setup-grid fieldset:nth-of-type(4) { grid-area: 1 / 5; }
+  .setup-grid fieldset:nth-of-type(5) { grid-area: 2 / 5; }
 }
+
+.checks { margin-bottom: 12px; }
+.checks header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.checks h2 { margin: 0; }
+#check-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2px 28px; font-size: 13px; }
+#check-list li { display: grid; grid-template-columns: 8px 116px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0; }
+#check-list li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-hot); }
+#check-list li[data-state="ok"]::before { background: var(--ok); }
+#check-list li[data-state="bad"]::before { background: var(--bad); }
+#check-list li[data-state="bad"] span { color: var(--bad); }
+#check-list b { font-weight: 500; color: var(--text-dim); }
+#check-list p { grid-column: 3; margin: 2px 0 0; font-size: 12px; color: var(--text-dim); }

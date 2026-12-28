@@ -601,6 +601,11 @@
 
       <!-- Setup --------------------------------------------------------- -->
       <section id="setup" class="view">
+        <section class="panel checks">
+          <header><h2>Connection check <span class="hint" id="check-summary"></span></h2>
+            <button type="button" id="check-copy" class="chip" title="As text, for a bug report. No addresses or keys.">Copy report</button></header>
+          <ul id="check-list"></ul>
+        </section>
         <form id="setup-form" class="setup-grid">
           <fieldset>
             <legend>ADI-2</legend>
@@ -1181,6 +1186,7 @@
   <script src="/js/lighting.js" defer></script>
   <script src="/js/osc.js" defer></script>
   <script src="/js/setup.js" defer></script>
+  <script src="/js/diagnostics.js" defer></script>
   <script src="/js/panel-map.js" defer></script>
   <script src="/js/hardware-data.js" defer></script>
   <script src="/js/hardware-sockets.js" defer></script>
