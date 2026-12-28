@@ -3,13 +3,17 @@
  * passed. Taken from every meter frame, whichever page is on screen. */
 const FULL_SCALE_DB = -0.05;
 const SESSION_EVENTS = 200;
-const session = { since: Date.now(), byKey: new Map(), events: [], above: new Set() };
+const session = { since: Date.now(), byKey: new Map(), events: [], above: new Set(), clipped: new Set() };
 /* A passing counts once: the level must fall 3 dB before the next one does. */
 const REARM_DB = 3;
+function passes(armed, key, db, limit) {
+  if (db < limit - REARM_DB) armed.delete(key);
+  if (db < limit || armed.has(key)) return false;
+  armed.add(key);
+  return true;
+}
 function noteSession(meters, at = Date.now()) {
-  const alarm = Number(meterOpts.alarmDb);
-  const watching = meterOpts.alarmDb !== "";
-  const groups = watching ? channelGroups().byKey : null;
+  const groups = channelGroups().byKey;
   const loudest = new Map();   // by strip, so a pair passes once
   for (const key in meters) {
     const db = meters[key];
@@ -20,23 +24,30 @@ function noteSession(meters, at = Date.now()) {
     const high = db >= FULL_SCALE_DB;
     if (high && !s.high) s.full += 1;
     s.high = high;
-    if (!watching) continue;
     const strip = groups.get(key)?.members[0].key ?? key;
     if (db > (loudest.get(strip) ?? -Infinity)) loudest.set(strip, db);
   }
+  const passed = [];
   for (const [key, db] of loudest) {
-    if (db < alarm - REARM_DB) session.above.delete(key);
-    if (db < alarm || session.above.has(key)) continue;
-    session.above.add(key);
-    session.events.unshift({ key, db, at });
-    if (session.events.length > SESSION_EVENTS) session.events.pop();
+    noteHistory(key, db, at);
+    const limit = alarmFor(key);
+    const over = limit !== null && passes(session.above, key, db, limit);
+    // Full scale is listed whatever level is watched, and once.
+    if (passes(session.clipped, key, db, FULL_SCALE_DB)) passed.push({ key, db, at, clip: true });
+    else if (over) passed.push({ key, db, at, limit });
   }
+  if (!passed.length) return;
+  session.events.unshift(...passed);
+  session.events.length = Math.min(session.events.length, SESSION_EVENTS);
+  tellPassed(passed, at);
 }
 function resetSession() {
   session.since = Date.now();
   session.byKey.clear();
   session.events = [];
   session.above.clear();
+  session.clipped.clear();
+  peakHistory.clear();
   paintSession();
 }
 const clockTime = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -46,19 +57,22 @@ function sessionRows() {
   return stripLeaders(state.channels.filter((c) => bus === "all" || c.type === bus)).map((ch) => {
     const sides = stripKeys(ch).map((k) => session.byKey.get(k)).filter(Boolean);
     const top = sides.reduce((a, b) => (b.max > (a?.max ?? -Infinity) ? b : a), null);
-    return { name: ch.name, max: top?.max ?? -Infinity, at: top?.at, full: sides.reduce((n, s) => n + s.full, 0) };
+    return { key: ch.key, name: ownLabel(ch.key) || ch.name, max: top?.max ?? -Infinity, at: top?.at, full: sides.reduce((n, s) => n + s.full, 0) };
   }).filter((r) => r.max > -90).sort((a, b) => b.max - a.max);
 }
 function sessionMarkup() {
-  const rows = sessionRows().map((r) => `<tr${r.full ? ' data-full="1"' : ""}><td>${esc(r.name)}</td><td>${formatDB(r.max)}</td>`
+  const rows = sessionRows().map((r) => `<tr data-key="${esc(r.key)}"${r.full ? ' data-full="1"' : ""}${r.key === meterChannel ? ' data-chosen="1"' : ""}>`
+    + `<td><button type="button" title="Alert, label and history">${esc(r.name)}</button></td><td>${formatDB(r.max)}</td>`
     + `<td>${r.full || ""}</td><td>${clockTime(r.at)}</td></tr>`).join("");
   return `<table><thead><tr><th>Highest level</th><th>dBFS</th><th title="Times it reached full scale">0 dB</th><th>At</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function eventsMarkup() {
-  if (meterOpts.alarmDb === "") return '<p class="hint">Choose a level to list every time a channel passes it.</p>';
-  if (!session.events.length) return '<p class="hint">Nothing has passed it yet.</p>';
+  if (!session.events.length) {
+    return `<p class="hint">${meterOpts.alarmDb === "" ? "Full scale is always listed. Choose a level to list that too."
+      : "Nothing has passed it yet."}</p>`;
+  }
   return `<table><tbody>${session.events.slice(0, 60).map((e) =>
-    `<tr><td>${esc(state.channelsByKey.get(e.key)?.name || e.key)}</td><td>${formatDB(e.db)}</td><td>${clockTime(e.at)}</td></tr>`).join("")}</tbody></table>`;
+    `<tr${e.clip ? ' data-full="1"' : ""}><td>${esc(ownLabel(e.key) || state.channelsByKey.get(e.key)?.name || e.key)}</td><td>${formatDB(e.db)}</td><td>${clockTime(e.at)}</td></tr>`).join("")}</tbody></table>`;
 }
 /* An output's volume, delay and Room EQ. The two sides of a pair share the
  * volume and the switch, and each has its own delay. */
@@ -94,8 +108,12 @@ function paintSession() {
     return;
   }
   setText($("#session-since"), since);
-  $("#session-max").innerHTML = sessionMarkup();
-  $("#session-events").innerHTML = eventsMarkup();
+  // Rewritten only when it changed, or a row would be replaced under a click.
+  for (const [id, html] of [["#session-max", sessionMarkup()], ["#session-events", eventsMarkup()]]) {
+    const list = $(id);
+    if (list._html !== html) list.innerHTML = list._html = html;
+  }
+  if (meterChannel) paintHistory();
 }
 function wireSession() {
   const level = $("#session-alarm");
@@ -105,9 +123,11 @@ function wireSession() {
     session.events = [];
     session.above.clear();
     saveMeterOpts();
+    if (meterChannel) chooseMeterChannel(meterChannel);
     paintSession();
   });
   for (const id of ["#session-reset", "#speakers-reset"]) $(id).addEventListener("click", resetSession);
+  wireMeterChannel();
   wireFullScreen($("#meters-full"), $("#meters"));
   setInterval(() => { if (["meters", "surround"].includes(state.view) && !document.hidden) paintSession(); }, 1000);
 }

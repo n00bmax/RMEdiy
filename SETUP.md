@@ -1129,7 +1129,11 @@ are in AGENTS.md if you want the numbers.
   shows everything on one sheet. "Pin to the start of the row" in the same menu
   keeps a strip in view while the rest of the row scrolls.
 - **Meters** — a meter bridge over every channel, with a selectable floor and
-  peak hold. Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
+  peak hold. Beside it the session: the highest level of each channel, every time
+  one reached full scale, and every time one passed a level you choose, as a list,
+  a message or a browser notification. Click a channel to give it its own level
+  and label and to see its peaks over up to an hour. All of this is counted from
+  when the page was opened, and only while it is open. Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
 - **Surround** — a polar scope and a per-speaker meter grid. Stereo and mono are
   told apart from how TotalMix addresses the channel in the send matrix, not from
   its name; each strip carries an ST badge that overrides the guess. The LFE has

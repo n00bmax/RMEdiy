@@ -27,7 +27,11 @@ const meterOpts = {
   stripOrder: { input: [], playback: [], output: [] },
   favourites: [], pinned: [], channelColours: {}, mixerFavourites: false,
   mixerMatrix: false, matrixUnused: false,
-  alarmDb: "",
+  alarmDb: "",               // the level watched on every channel; "" is none
+  alarms: {},                // one channel's own: key -> dB as text, or "off"
+  alarmTell: "list",         // list | page | browser
+  meterLabels: {},           // key -> the name shown on the meters
+  historyMinutes: 10,
   /* The four group colours, as hex. Empty means "use the theme token",
      which is what the defaults below resolve to at boot - so a user who
      never opens the picker gets the theme, and one who does gets their

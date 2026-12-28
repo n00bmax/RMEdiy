@@ -3117,6 +3117,11 @@ goes to any page, channel, dashboard or device. It never changes the desk.
 their own meter canvas. Held in place inside the scrolling row, their bars would lag
 a frame behind it. A pinned strip is shown whatever the filters hide.
 
+**The session counts by strip, in the page** (`meter-session.js`, `meter-channel.js`).
+A pair passes a level once. A channel's own alert level (`alarmFor`) wins over the one
+for all, and "off" counts as its own. Labels (`ownLabel`) are only for the meters; the
+mixer shows TotalMix's names.
+
 **A dashboard card is drawn or mounted.** A drawn one has `paint` and gets a canvas
 every frame. A mounted one (`dash-controls.js`) builds its nodes once and returns a
 function that updates them, so a button is not replaced while it is pressed. Its

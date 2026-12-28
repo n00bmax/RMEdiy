@@ -6,7 +6,7 @@
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
-  "riseAllowed", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts"]);
+  "riseAllowed", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -56,9 +56,21 @@ const fail = (m) => failures.push(m);
   for (const [i, db] of [-20, -10, -11, -13, -10, -16, -9, 0, 0].entries()) noteSession({ "out/900": db }, i);
   const s = session.byKey.get("out/900");
   if (s.max !== 0 || s.at !== 7 || s.full !== 1) fail(`session maximum reads ${s.max} at ${s.at}, full scale ${s.full} times, want 0 at 7, once`);
-  const passed = session.events.filter((e) => e.key === "out/900").map((e) => e.at).join();
+  const passed = session.events.filter((e) => e.key === "out/900" && !e.clip).map((e) => e.at).join();
   if (passed !== "6,1") fail(`-12 dB was passed at [${passed}], want [6,1]: once each time, after falling 3 dB`);
-  meterOpts.alarmDb = "";
+  const clips = session.events.filter((e) => e.key === "out/900" && e.clip).map((e) => e.at).join();
+  if (clips !== "7") fail(`full scale is listed at [${clips}], want once, at 7`);
+  // One channel's own level, or none, wins over the one for all.
+  meterOpts.alarms = { "out/901": "-30", "out/902": "off" };
+  noteSession({ "out/901": -25, "out/902": -3, "out/903": -25 }, 5000);
+  const own = session.events.filter((e) => e.at === 5000).map((e) => e.key).join();
+  if (own !== "out/901") fail(`with a level of their own [${own}] passed, want out/901 only`);
+  meterOpts.alarmDb = ""; meterOpts.alarms = {};
+  // The history keeps the highest level of each second, and a gap stays a gap.
+  noteSession({ "out/901": -40 }, 5900);
+  noteSession({ "out/901": -10 }, 8000);
+  const past = app.historyOf("out/901", 5, 8000).join();
+  if (past !== "-Infinity,-25,-Infinity,-Infinity,-10") fail(`the peak history reads [${past}]`);
 }
 if (failures.length) { console.error(failures.map((f) => "FAIL " + f).join("\n")); process.exit(1); }
 console.log("ok   settings, levels and connections read the same everywhere");

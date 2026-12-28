@@ -363,10 +363,24 @@
           <aside class="panel session">
             <header><h2>Session <span class="hint" id="session-since"></span></h2><button id="session-reset" class="chip">Reset</button></header>
             <div class="session-list" id="session-max"></div>
+            <div id="meter-channel" class="meter-channel" hidden>
+              <header><h3 id="meter-channel-name"></h3><button id="meter-channel-close" class="chip" aria-label="Close">&times;</button></header>
+              <canvas id="history-graph" role="img" aria-label="Highest level in each second"></canvas>
+              <label><span>History</span><select id="history-minutes">
+                <option value="1">1 minute</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></label>
+              <label><span>Alert at</span><select id="meter-channel-alarm">
+                <option value="">As for all</option><option value="off">Off</option><option value="-40">-40 dBFS</option><option value="-30">-30 dBFS</option>
+                <option value="-24">-24 dBFS</option><option value="-18">-18 dBFS</option><option value="-12">-12 dBFS</option><option value="-6">-6 dBFS</option>
+                <option value="-3">-3 dBFS</option><option value="-1">-1 dBFS</option></select></label>
+              <label><span>Label</span><input id="meter-channel-label" type="text" maxlength="24" autocomplete="off" title="Shown on the meters in this browser. The name in TotalMix stays."></label>
+            </div>
             <header><h3>Passed</h3>
               <select id="session-alarm" aria-label="Level to watch for">
                 <option value="">Off</option><option value="-18">-18 dBFS</option><option value="-12">-12 dBFS</option><option value="-6">-6 dBFS</option>
                 <option value="-3">-3 dBFS</option><option value="-1">-1 dBFS</option><option value="-0.05">0 dBFS</option>
+              </select>
+              <select id="session-tell" aria-label="How to report it">
+                <option value="list">List only</option><option value="page">Show a message</option><option value="browser">Browser notification</option>
               </select></header>
             <div class="session-list" id="session-events"></div>
           </aside>
@@ -1304,6 +1318,7 @@
   <script src="/js/shortcuts.js" defer></script>
   <script src="/js/display.js" defer></script>
   <script src="/js/link.js" defer></script>
+  <script src="/js/meter-channel.js" defer></script>
   <script src="/js/meter-session.js" defer></script>
   <script src="/js/connection.js" defer></script>
   <script src="/js/paint.js" defer></script>

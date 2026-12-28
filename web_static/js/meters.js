@@ -9,6 +9,9 @@ function bridgeChannels() {
 }
 let bridgeHeight = 0;   // measured once per layout, see invalidateWidths
 measured.push(() => { bridgeHeight = 0; });
+/* The channel drawn at a place on the bridge, as it was last painted. */
+let bridgeSlots = { width: 0, keys: [] };
+const bridgeKeyAt = (x) => bridgeSlots.keys[Math.floor((x - 32) / bridgeSlots.width)];
 function paintBridge(now) {
   const canvas = $("#bridge");
   const channels = bridgeChannels();
@@ -54,6 +57,7 @@ function paintBridge(now) {
   }
 
   const barWidth = Math.min(34, slot - 7);
+  bridgeSlots = { width: slot, keys: channels.map((ch) => ch.key) };
   const groups = channelGroups().byKey;
   channels.forEach((ch, i) => {
     const x = 32 + i * slot;
@@ -61,6 +65,9 @@ function paintBridge(now) {
     ctx.fillStyle = colour("--meter-track");
     ctx.fillRect(x, top, barWidth, height);
 
+    const alarm = alarmFor(groups.get(ch.key)?.members[0].key ?? ch.key);
+    const alarmY = alarm === null || alarm < -floor ? null : bottom - (meterPercent(alarm, floor) / 100) * height;
+    let over = false;
     const halves = values.length === 1 ? [values[0]] : values;
     const half = halves.length > 1 ? (barWidth - 1) / 2 : barWidth;
     halves.forEach((rawDB, side) => {
@@ -74,6 +81,11 @@ function paintBridge(now) {
       gradient.addColorStop(1, colour("--meter-clip"));
       ctx.fillStyle = gradient;
       ctx.fillRect(x + side * (half + 1), bottom - barHeight, half, barHeight);
+      if (alarmY !== null && db >= alarm) {   // the part above the alert level
+        over = true;
+        ctx.fillStyle = colour("--warn");
+        ctx.fillRect(x + side * (half + 1), bottom - barHeight, half, alarmY - bottom + barHeight);
+      }
 
       if (state.peakHold) {
         const peak = deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
@@ -86,14 +98,16 @@ function paintBridge(now) {
       }
     });
 
+    if (alarmY !== null) { ctx.fillStyle = colour("--warn"); ctx.fillRect(x - (slot - barWidth) / 2, alarmY, slot, 1); }
+
     ctx.save();
     ctx.translate(x + barWidth / 2, bottom + 8);
     ctx.rotate(-Math.PI / 2.5);
     ctx.textAlign = "right";
-    ctx.fillStyle = ch.mute ? colour("--bad") : colour("--text-faint");
+    ctx.fillStyle = ch.mute ? colour("--bad") : over ? colour("--warn") : colour("--text-faint");
     const pair = groups.get(ch.key);
     const label = pair && pair.members[0].key !== ch.key ? ""
-      : ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
+      : ownLabel(ch.key) || ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
     ctx.fillText(label.length > 15 ? `${label.slice(0, 14)}…` : label, 0, 0);
     ctx.restore();
   });
@@ -185,7 +199,7 @@ function signalCells(channels) {
     cells.push({
       key: group.key,
       keys: group.members.map((m) => m.key),
-      label: group.name || shortName(group.members[0]),
+      label: ownLabel(group.key) || group.name || shortName(group.members[0]),
     });
   }
   return cells;
@@ -420,7 +434,8 @@ function renderOverviewMeters(now = performance.now()) {
 
   const wanted = strips.length + ":" + (strips[0]?.key || "") + ":" + (strips[strips.length - 1]?.key || "")
     + ":" + (meterOpts.stereo ? "st" : "mo");
-  if (host._keys !== wanted) {
+  if (host._keys !== wanted || host._labels !== meterOpts.meterLabels) {
+    host._labels = meterOpts.meterLabels;
     host._keys = wanted;
     host.dataset.empty = "0";
 
@@ -439,7 +454,7 @@ function renderOverviewMeters(now = performance.now()) {
       }
       const sides = group.members.map(() =>
         `<div class="lvl-side"><div class="lvl-bar"></div><div class="lvl-peak"></div></div>`).join("");
-      const label = group.stereo ? group.name : shortName(lead);
+      const label = ownLabel(group.key) || (group.stereo ? group.name : shortName(lead));
       const title = group.stereo
         ? `${group.name} - stereo (${group.members.map((m) => m.name).join(", ")})`
         : lead.name;
