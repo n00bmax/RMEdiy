@@ -103,6 +103,13 @@ madi:
   # cable, name the port it is on (part of the name is enough):
   # ports: ["UM-ONE"]
 
+# The highest volume RMEdiy will send, whoever asks: the console, Home Assistant,
+# the API or an assistant. It does not hold back the unit's own knob, TotalMix's
+# window or a snapshot.
+limits:
+  enabled: false
+  outputs_db: 0
+  adi_db: 0
 
 sync:
   interval: 10

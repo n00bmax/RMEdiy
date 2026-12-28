@@ -163,6 +163,14 @@ function sendLookup(destination) {
  * submix by clicking an output - so this marks the outputs that *can* be
  * picked, and leaves the rest looking inert, which is more honest than
  * offering a click that does nothing. */
+/* The submix a strip stands for while none is chosen. TotalMix may start long
+ * after the page did, so this follows every status frame. */
+function setMainDestination(index) {
+  if (index === undefined || index === state.mainDestination) return;
+  state.mainDestination = index;
+  buildSubmixOptions();
+  state.dirty.strips = true;
+}
 function buildSubmixOptions() {
   const destinations = new Set((state.sends || []).map((s) => s.destination));
   for (const [key, nodes] of stripNodes) {

@@ -310,7 +310,7 @@ function buildEQControls() {
   for (const meta of params) {
     if (meta.name === "EQ Enable" || meta.name === "Bass/Treble Enable") {
       const control = buildControl(meta);
-      adiControls.set(`${meta.address}.${meta.index}`, control);
+      adiControls.add(control);
       enableHost.append(control.row);
     }
   }
@@ -336,7 +336,7 @@ function buildEQControls() {
     // their sliders out of line with the rest.
     for (const meta of [...metas].sort((x, y) => (x.role === "type") - (y.role === "type"))) {
       const control = buildControl(meta, { label: meta.role });
-      adiControls.set(`${meta.address}.${meta.index}`, control);
+      adiControls.add(control);
       card.append(control.row);
     }
     host.append(card);

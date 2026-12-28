@@ -1,17 +1,13 @@
 /* The websocket: frames in, errors and stale builds out. */
 
-function setLink(name, label) {
-  $("#link-state").dataset.state = name;
-  $("#link-label").textContent = label;
-}
 let liveSocket = null;
 function connect() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(`${proto}//${location.host}/ws?delta=1&monitors=1`);
   liveSocket = socket;
-  setLink("connecting", "link");
+  renderLink();
 
-  socket.addEventListener("open", () => { state.retry = 0; setLink("live", "live"); });
+  socket.addEventListener("open", () => { state.retry = 0; renderLink(); });
   socket.addEventListener("message", (event) => {
     let frame;
     try { frame = JSON.parse(event.data); } catch { return; }
@@ -19,7 +15,6 @@ function connect() {
     handleFrame(frame);
   });
   socket.addEventListener("close", () => {
-    setLink("down", "offline");
     // Nothing is arriving, so nothing is shown: a level left standing looks live.
     state.meters = {};
     overviewMonitor.setPairs(null);
@@ -27,6 +22,7 @@ function connect() {
     state.dirty.strips = state.dirty.bridge = state.dirty.overview = true;
     perf.reconnects += 1;
     state.retry = Math.min(state.retry + 1, 6);
+    renderLink();
     setTimeout(connect, 400 * state.retry);
   });
   socket.addEventListener("error", () => socket.close());
@@ -188,7 +184,10 @@ function handleFrame(frame) {
       break;
     case "status": {
       const could = tmStatus().full_refresh;
+      const wasOnline = tmStatus().online;
       state.status = frame.data;
+      setMainDestination(tmStatus().main_destination);
+      if (tmStatus().online !== wasOnline) loadDevices();
       state.dirty.adi = true;
       renderStatus();
       if (tmStatus().full_refresh !== could) renderMixRail();

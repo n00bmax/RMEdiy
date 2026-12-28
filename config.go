@@ -121,7 +121,8 @@ type Config struct {
 		Interval int       `yaml:"interval" json:"interval"`
 		RGB      RGBConfig `yaml:"rgb" json:"rgb"`
 	} `yaml:"sync" json:"sync"`
-	MADI MADIConfig `yaml:"madi" json:"madi"`
+	MADI   MADIConfig  `yaml:"madi" json:"madi"`
+	Limits LimitConfig `yaml:"limits" json:"limits"`
 }
 
 // MADIConfig controls discovery of Premium Line converters over MIDI.

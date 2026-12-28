@@ -553,6 +553,7 @@ func (s *TotalMixService) Status() map[string]interface{} {
 	s.mu.RLock()
 	online, device, master, last := s.online, s.device, s.master, s.lastFeedback
 	observed := s.observedMode
+	destination, destinationKnown := s.mainDest, s.mainDestSet
 	restored := s.restored
 	reported := make(map[string]interface{}, len(s.status))
 	for k, v := range s.status {
@@ -598,7 +599,11 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		"online":       online,
 		"device":       device,
 		"master":       master,
+	} // Absent until TotalMix has sent a routing, because 0 is a real output.
+	if destinationKnown {
+		status["main_destination"] = destination
 	}
+
 	if !last.IsZero() {
 		status["last_feedback"] = last
 	}
@@ -696,6 +701,9 @@ func (s *TotalMixService) SetChannelLevel(id int, db float32) error {
 		return err
 	}
 	db = clampDB(db)
+	if ch.Bus == busOutput {
+		db = limitOutput(db)
+	}
 	// TotalMix reports a closed fader as -300 dB, so send that rather than
 	// -65 when the caller asks for silence.
 	globalDB := db
@@ -780,7 +788,7 @@ func (s *TotalMixService) SetMasterLevel(db float32) error {
 	if s == nil {
 		return fmt.Errorf("totalmix is disabled")
 	}
-	db = clampDB(db)
+	db = limitOutput(clampDB(db))
 	if s.cfg.Mode == TotalMixModeGlobal {
 		id, ok := s.mainOutID()
 		if !ok {
@@ -1097,6 +1105,7 @@ func (s *TotalMixService) Send(address string, args ...interface{}) error {
 	if len(args) == 0 {
 		return fmt.Errorf("refusing to send %q with no arguments: TotalMix reads a bare address as a write of 1.0, not a query", address)
 	}
+	args = limitOSC(address, args)
 	packet, err := marshalOSC(address, args...)
 	if err != nil {
 		return err
@@ -1662,6 +1671,7 @@ func (s *TotalMixService) applyMixSend(address string, value float32) (string, b
 			s.mainDest = destination
 		}
 		s.mainDestSet = true
+		hub.Invalidate(topicStatus)
 	}
 	isMain := destination == s.mainDest
 	snapshot := *send

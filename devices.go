@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/julienschmidt/httprouter"
 	"k8s.io/klog/v2"
@@ -139,14 +140,18 @@ func Devices() []DeviceEntry {
 	}
 
 	for _, device := range LastMADIScan().Devices {
+		online, label := madiAnswering(device, time.Now()), "found"
+		if !online {
+			label = "no reply"
+		}
 		entries = append(entries, DeviceEntry{
 			ID:        fmt.Sprintf("madi-%d-%d", device.ModelID, device.DeviceID),
 			Kind:      "madi",
 			Name:      device.Model,
 			Model:     device.Model,
 			Transport: fmt.Sprintf("MIDI on %s", normalizePortName(device.PortName)),
-			Status:    "found",
-			Online:    true,
+			Status:    label,
+			Online:    online,
 			Detail:    fmt.Sprintf("device id %d, model %#02x", device.DeviceID, device.ModelID),
 		})
 	}
@@ -172,8 +177,11 @@ func adiEntry() DeviceEntry {
 	entry.Name = cfg.ADI.Name
 	entry.Model = cfg.ADI.Name
 	entry.Transport = fmt.Sprintf("MIDI in %d / out %d", cfg.ADI.InPort, cfg.ADI.OutPort)
-	entry.Online = statusLoaded()
-	if entry.Online {
+	entry.Online = statusLoaded() && !adiListenerLooksDeaf(adiNow(), adiDeafAfter())
+	if statusLoaded() && !entry.Online {
+		entry.Status = "no reply"
+		entry.Detail = "it answered before and has stopped"
+	} else if entry.Online {
 		entry.Status = "sync"
 		entry.Detail = fmt.Sprintf("%d parameter sets", len(adiParameters()))
 	} else {

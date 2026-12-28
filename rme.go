@@ -45,6 +45,15 @@ func adiListenerLooksDeaf(now time.Time, after time.Duration) bool {
 	return now.Sub(last) > after
 }
 
+func adiPollInterval() time.Duration {
+	if interval := time.Duration(currentConfig().Sync.Interval) * time.Second; interval > 0 {
+		return interval
+	}
+	return 10 * time.Second
+}
+
+func adiDeafAfter() time.Duration { return 3 * adiPollInterval() }
+
 func statusTimes() (update, change time.Time) {
 	statusMu.RLock()
 	defer statusMu.RUnlock()
@@ -350,17 +359,14 @@ func StartADIStatusPolling() {
 	if !adiAvailable {
 		return
 	}
-	interval := time.Duration(currentConfig().Sync.Interval) * time.Second
-	if interval <= 0 {
-		interval = 10 * time.Second
-	}
+	interval := adiPollInterval()
 	/* The poll is also the listener's watchdog. The ADI-2 answers every
 	 * request, so a request that went out and produced no reply for several
 	 * intervals means the input handle has died - which, unlike a failed
 	 * send, is completely silent: the console keeps serving whatever it held
 	 * before the machine slept and nothing anywhere says the device stopped
 	 * talking. Three intervals, so an ordinary dropped reply is not enough. */
-	deaf := 3 * interval
+	deaf := adiDeafAfter()
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -432,6 +438,7 @@ func SetCurrentStatusMap(vals map[int]map[int]int) {
 	}
 }
 func SendCommand(channel, parameterIndex, parameterValue int) error {
+	parameterValue = limitADI(channel, parameterIndex, parameterValue)
 	var mess = []byte{}
 	if channel == 12 {
 		klog.V(3).Infoln(channel, parameterIndex)

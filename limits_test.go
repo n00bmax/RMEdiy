@@ -1,0 +1,83 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+func withLimits(t *testing.T, l LimitConfig) {
+	before := currentConfig()
+	next := before
+	next.Limits = l
+	setConfig(next)
+	t.Cleanup(func() { setConfig(before) })
+}
+
+func TestVolumeLimitHoldsOutputsOnly(t *testing.T) {
+	withLimits(t, LimitConfig{Enabled: true, OutputsDB: -10, ADIDB: -20})
+	for _, c := range []struct {
+		address string
+		in      interface{}
+		want    interface{}
+	}{
+		{"/output/0/volume", float32(0), float32(-10)},
+		{"/output/0/volume", int32(3), float32(-10)},
+		{"/output/0/volume", float32(-30), float32(-30)},
+		{"/output/0/mute", int32(1), int32(1)},
+		{"/mix/in/0/0/fader", float32(0), float32(0)},
+		{"/input/0/gain", float32(20), float32(20)},
+	} {
+		if got := limitOSC(c.address, []interface{}{c.in})[0]; got != c.want {
+			t.Errorf("%s %v went out as %v, want %v", c.address, c.in, got, c.want)
+		}
+	}
+	lin := limitOSC("/output/0/volumelin", []interface{}{float32(1)})[0].(float32)
+	if db := totalMixOSCToDB(lin); db > -9.5 {
+		t.Errorf("a linear volume went out at %.1f dB over a limit of -10", db)
+	}
+	if got := limitADI(3, 12, 0); got != -200 {
+		t.Errorf("ADI-2 volume went out as %d, want -200", got)
+	}
+	if got := limitADI(3, 12, -400); got != -400 {
+		t.Errorf("a quieter ADI-2 volume was changed to %d", got)
+	}
+	if got := limitADI(3, 15, 1); got != 1 {
+		t.Errorf("ADI-2 mute was changed to %d", got)
+	}
+}
+
+func TestVolumeLimitIsOffByDefault(t *testing.T) {
+	withLimits(t, LimitConfig{})
+	if got := limitOSC("/output/0/volume", []interface{}{float32(6)})[0]; got != float32(6) {
+		t.Errorf("no limit is set and 6 dB went out as %v", got)
+	}
+	if got := limitADI(3, 12, 60); got != 60 {
+		t.Errorf("no limit is set and the ADI-2 volume went out as %d", got)
+	}
+}
+
+func TestAConverterThatStopsAnsweringIsNotOnline(t *testing.T) {
+	d := MADIDevice{ModelID: 0x41, DeviceID: 126}
+	now := time.Now()
+	if !madiAnswering(d, now) {
+		t.Error("a converter the scan has just found counts as silent")
+	}
+	noteMADIReply(d.ModelID, d.DeviceID, now)
+	if !madiAnswering(d, now.Add(35*time.Second)) {
+		t.Error("a scan that holds the port makes the converter look silent")
+	}
+	if madiAnswering(d, now.Add(time.Minute)) {
+		t.Error("a converter silent for a minute still counts as online")
+	}
+}
+
+func TestMainDestinationIsReportedOnceKnown(t *testing.T) {
+	s := testService(TotalMixModeGlobal)
+	if v, ok := s.Status()["main_destination"]; ok {
+		t.Errorf("main destination %v reported before TotalMix sent any routing", v)
+	}
+	s.applyOSC("/mix/in/0/0/fader", []interface{}{float32(-10)})
+	if v := s.Status()["main_destination"]; v != 0 {
+		t.Errorf("main destination is %v, want 0", v)
+	}
+}

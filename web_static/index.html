@@ -63,9 +63,10 @@
           <button class="chip" id="logout-button" hidden>Sign out</button>
         </div>
         <button id="theme-toggle" class="icon-button" title="Toggle theme" aria-label="Toggle theme">◐</button>
-        <div class="link-state" id="link-state" data-state="connecting">
-          <span class="dot" aria-hidden="true"></span><span id="link-label">link</span>
-        </div>
+        <details class="link-state" id="link-state" data-state="connecting">
+          <summary><span class="dot" aria-hidden="true"></span><span id="link-label">connecting</span></summary>
+          <ul id="link-list" class="link-list"></ul>
+        </details>
       </div>
     </header>
 
@@ -622,6 +623,15 @@
           </fieldset>
 
           <fieldset>
+            <legend>Volume limit</legend>
+            <label title="Applies to everything that goes through RMEdiy: this console, Home Assistant, the API and assistants. The unit's own knob, TotalMix's window and snapshots are not held back.">Limit volumes
+              <select name="limits.enabled"><option value="false">No</option><option value="true">Yes</option></select>
+            </label>
+            <label>TotalMix outputs, highest dB <input name="limits.outputs_db" type="number" step="0.5" min="-65" max="6"></label>
+            <label>ADI-2 outputs, highest dB <input name="limits.adi_db" type="number" step="0.5" min="-114.5" max="6"></label>
+          </fieldset>
+
+          <fieldset>
             <legend>Sync</legend>
             <label>Status interval (s) <input name="sync.interval" type="number"></label>
             <label>RGB sync
@@ -1121,6 +1131,7 @@
   <script src="/js/mixer-rail.js" defer></script>
   <script src="/js/submix.js" defer></script>
   <script src="/js/channel.js" defer></script>
+  <script src="/js/level-guard.js" defer></script>
   <script src="/js/monitor.js" defer></script>
   <script src="/js/lighting.js" defer></script>
   <script src="/js/osc.js" defer></script>
@@ -1132,6 +1143,7 @@
   <script src="/js/hardware.js" defer></script>
   <script src="/js/devices.js" defer></script>
   <script src="/js/navigation.js" defer></script>
+  <script src="/js/link.js" defer></script>
   <script src="/js/connection.js" defer></script>
   <script src="/js/paint.js" defer></script>
   <script src="/app.js" defer></script>

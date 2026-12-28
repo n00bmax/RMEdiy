@@ -169,7 +169,9 @@ const overviewMonitor = (() => {
     }
     for (const button of card.presets) {
       button.addEventListener("click", () => {
-        writeMonitor(card, "volume", Number(button.dataset.level));
+        const level = Number(button.dataset.level);
+        if (!riseAllowed(card.target.id, monitorValue(card.target, "volume"), level)) return;
+        writeMonitor(card, "volume", level);
         presets.open = false;
       });
     }

@@ -989,6 +989,7 @@ async function boot() {
     ]);
     state.status = status;
     setChannels(channels || []);
+    setMainDestination(tmStatus().main_destination);
     renderStatus();
   } catch (err) { notify(`Cannot reach RMEdiator: ${err.message}`, "error"); }
   await loadIdentity();
@@ -1000,7 +1001,6 @@ async function boot() {
   try {
     const sends = await request("/api/totalmix/sends");
     state.sends = sends.sends || [];
-    state.mainDestination = sends.main_destination;
     buildSubmixOptions();
   } catch { /* optional */ }
   renderStatus();

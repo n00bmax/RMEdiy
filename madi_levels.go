@@ -304,6 +304,28 @@ func pollMADIPort(devs []MADIDevice, every time.Duration, stop <-chan struct{}) 
 // enough to leave the port to the level stream.
 const madiStatusEvery = time.Second
 
+// madiHeard is when each converter last sent its status.
+var (
+	madiHeardMu sync.Mutex
+	madiHeard   = map[string]time.Time{}
+)
+
+func noteMADIReply(model, device int, now time.Time) {
+	madiHeardMu.Lock()
+	madiHeard[madiKey(MADIDevice{ModelID: model, DeviceID: device})] = now
+	madiHeardMu.Unlock()
+}
+
+// madiAnswering is false once a converter that answered its status request has
+// stopped. A full scan holds the port for half a minute, so silence has to be
+// longer than that. One the poll has not heard yet was found by the scan.
+func madiAnswering(d MADIDevice, now time.Time) bool {
+	madiHeardMu.Lock()
+	defer madiHeardMu.Unlock()
+	last, ok := madiHeard[madiKey(d)]
+	return !ok || now.Sub(last) < 45*time.Second
+}
+
 func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan struct{}) bool {
 	if len(devs) == 0 {
 		return true
@@ -330,6 +352,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 	listen, err := in.Listen(func(msg []byte, _ int32) {
 		// A reply can carry the settings, the levels or both.
 		if model, device, params, ok := parseMADIStatusReply(msg); ok {
+			noteMADIReply(model, device, time.Now())
 			if wanted[fmt.Sprintf("%d/%d", model, device)] &&
 				updateMADIDeviceState(model, device, params) {
 				hub.Invalidate(topicMADI)

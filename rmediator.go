@@ -78,6 +78,7 @@ func apiStatusPayload() map[string]interface{} {
 			"device_status": GetADIStatus(),
 		},
 		"totalmix":   totalMixStatus(),
+		"limits":     cfg.Limits,
 		"meter_sync": rgbSync.State(),
 		"auth": map[string]interface{}{
 			"mode":               cfg.Auth.Mode,
@@ -562,7 +563,8 @@ func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	if value > meta.Max {
 		value = meta.Max
 	}
-	raw := meta.Raw(value)
+	raw := limitADI(req.Address, req.Index, meta.Raw(value))
+	value = meta.Display(raw)
 	if err := SendCommand(req.Address, req.Index, raw); err != nil {
 		writeAPIError(w, http.StatusBadGateway, err.Error())
 		return

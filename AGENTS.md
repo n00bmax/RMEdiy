@@ -615,6 +615,7 @@ node tools/mixer-controls-check.mjs  # the faders and buttons do something, both
 node tools/eq-import-check.mjs    # imported filters land on bands that can hold them
 node tools/adi-backup-check.mjs   # a backup goes back as it was
 node tools/rig-check.mjs          # every socket mark is backed by a reading
+node tools/reliability-check.mjs  # one value reads the same wherever it is shown
 powershell -File tools/install.ps1  # install or update as a logon app
 ./tools/export-signalrgb.sh         # regenerate the standalone plugin repo
 node tools/shoot-console.mjs --scale 1 --out docs/img   # README screenshots
@@ -2948,6 +2949,15 @@ draws the picker on both pages.
 page open in this machine's browser could have posted to RMEdiy.
 `sameSiteWrites` refuses a change whose `Sec-Fetch-Site` is `cross-site`. Only
 browsers send that header, so scripts and SignalRGB are unaffected.
+
+**The volume limit sits where writes leave** (`limits.go`, in `Send` and
+`SendCommand`), so no client can go round it. It is off by default. Presets and
+typed values that raise a volume by more than 12 dB ask for a second press
+(`js/level-guard.js`).
+
+**"Live" is one state per device** (`js/link.js`). The ADI-2 and the converters
+count as online only while they keep answering. `main_destination` comes with every
+status frame and is absent until TotalMix has sent a routing.
 
 **A converter's settings are pushed, not fetched.** The `madi` frame carries them
 whenever a status reply differs. The page read them once, on opening, so a key

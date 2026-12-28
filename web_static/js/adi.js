@@ -88,7 +88,9 @@ function buildControl(meta, opts = {}) {
   row.append(holder);
   return { row, meta, kind: "number", input: slider, readout };
 }
-const adiControls = new Map();
+/* Every control on the page that shows an ADI-2 parameter. The ADI-2 page and
+ * the EQ page can both show one, and both have to follow it. */
+const adiControls = new Set();
 function rawValue(address, index) {
   return state.adiStatus?.[String(address)]?.[String(index)];
 }
@@ -278,7 +280,7 @@ function buildADISectionPanel(section, params, compact) {
     group.append(heading);
     for (const meta of metas) {
       const control = buildControl(meta);
-      adiControls.set(`${meta.address}.${meta.index}`, control);
+      adiControls.add(control);
       group.append(control.row);
     }
     panel.append(group);
@@ -310,20 +312,21 @@ function paintADICurves() {
  * same for the numbers beside it, so both halves of the page tell the same
  * story at the same time. */
 function showADIValue(meta, value) {
-  const control = adiControls.get(`${meta.address}.${meta.index}`);
-  if (!control) return;
-  control.readout.textContent = formatValue(meta, value);
-  // Never fight the control the user is actually holding.
-  if (document.activeElement !== control.input) control.input.value = String(value);
+  for (const control of adiControls) {
+    if (control.meta.address !== meta.address || control.meta.index !== meta.index) continue;
+    control.readout.textContent = formatValue(control.meta, value);
+    // Never fight the control the user is actually holding.
+    if (document.activeElement !== control.input) control.input.value = String(value);
+  }
 }
 function updateADIValues() {
   // Builders for the ADI, EQ and overview panels all register here, and each
   // rebuilds independently. Drop anything whose row has left the document so
   // the registry cannot grow without bound or write into detached nodes.
-  for (const [id, control] of adiControls) {
-    if (!control.row.isConnected) adiControls.delete(id);
+  for (const control of adiControls) {
+    if (!control.row.isConnected) adiControls.delete(control);
   }
-  for (const [, control] of adiControls) {
+  for (const control of adiControls) {
     if (state.pending.has(`${control.meta.address}.${control.meta.index}`)) continue;
     const value = displayValue(control.meta);
     control.row.dataset.unknown = value === undefined ? "1" : "0";

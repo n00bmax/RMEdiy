@@ -7,6 +7,7 @@ function renderStatus() {
   const tm = s.totalmix || {};
   const server = s.server || {};
 
+  renderLink();
   renderDeviceRail(server);
   renderMeterSync(s.meter_sync);
   renderDeviceQuick();
