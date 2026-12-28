@@ -90,6 +90,35 @@ function fitEQFilters(filters, bands) {
   });
   return { values, left, limited };
 }
+/* The bands there are, what each can be and what it holds now. */
+const eqShapeNow = (target, b) => (b.shapes ? b.shapes[Math.round(target.read(b.at.type) ?? 0)] : "peaking");
+function eqBandsNow(target) {
+  return target.bands.map((b) => ({
+    label: b.label, type: eqShapeNow(target, b), freq: Number(target.read(b.at.freq)),
+    gain: Number(target.read(b.at.gain) ?? 0), q: Number(target.read(b.at.q) ?? 1),
+  })).filter((b) => b.freq > 0);
+}
+function eqBandsTable(target) {
+  const [lo, hi] = target.bands[0].gain;
+  const now = new Map(eqBandsNow(target).map((b) => [b.label, b]));
+  const rows = target.bands.map((b) => {
+    const is = now.get(b.label);
+    return `<tr><th>${b.label}</th><td>${(b.shapes || ["peaking"]).map((s) => EQ_SHAPE_NAMES[s]).join(", ")}</td>`
+      + `<td>${is ? `${eqHz(is.freq)}, ${is.gain.toFixed(1)} dB, Q ${is.q.toFixed(1)}` : "not reported"}</td></tr>`;
+  }).join("");
+  return `<p class="hint">${target.bands.length} bands, ${lo} to +${hi} dB each</p>`
+    + `<table><tr><th></th><th>Can be</th><th>Now</th></tr>${rows}</table>`;
+}
+/* The curve now and the one an import would leave. */
+function drawEQImport(target, plan) {
+  const after = plan?.values.filter((v) => v.filter)
+    .map((v) => ({ label: v.band.label, type: v.filter.shape, freq: v.freq, gain: v.gain, q: v.q }));
+  $("#eq-import-graph").hidden = !plan;
+  if (!plan) return;
+  drawEQCurve($("#eq-import-graph canvas"), after, {
+    height: 190, before: eqBandsNow(target), range: target.bands[0].gain[1] > 12 ? 20 : undefined,
+  });
+}
 /* What an import writes to. `at` names the four controls of a band. */
 function roomEQTarget(prefix) {
   const ch = state.channels.find((c) => c.type === "output" && `/output/${c.index}` === prefix);
@@ -155,9 +184,9 @@ function openEQImport(target) {
   eqImport = { target, writes: null, undo: null };
   $("#eq-import-title").textContent = `Import into ${target.name}`;
   $("#eq-import-undo").hidden = true;
-  previewEQImport();
   if (sheet.open) sheet.close();
   sheet.showModal();
+  previewEQImport(); // after opening, so the graph has a width
 }
 function previewEQImport() {
   const { target } = eqImport;
@@ -167,14 +196,16 @@ function previewEQImport() {
   eqImport.writes = null;
   apply.disabled = true;
   if (!parsed.filters.length) {
-    out.innerHTML = `<p class="hint">${$("#eq-import-text").value.trim()
-      ? "No filters found. Each should be a line such as: Filter 1: ON PK Fc 63 Hz Gain -5.0 dB Q 4.0"
-      : `${target.bands.length} bands available.`}</p>`;
+    out.innerHTML = ($("#eq-import-text").value.trim()
+      ? `<p class="hint">No filters found. Each should be a line such as: Filter 1: ON PK Fc 63 Hz Gain -5.0 dB Q 4.0</p>` : "")
+      + eqBandsTable(target);
+    drawEQImport(target, null);
     return;
   }
   const plan = fitEQFilters(parsed.filters, target.bands);
   eqImport.writes = eqImportWrites(target, plan, parsed.preamp);
   apply.disabled = !state.canWrite;
+  drawEQImport(target, plan);
   const rows = plan.values.map((v) => (v.filter
     ? `<tr><th>${v.band.label}</th><td>${EQ_SHAPE_NAMES[v.filter.shape]}</td><td>${eqHz(v.freq)}</td>`
       + `<td>${v.gain.toFixed(1)} dB</td><td>Q ${v.q.toFixed(1)}</td></tr>`

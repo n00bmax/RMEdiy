@@ -473,8 +473,7 @@
           </div>
           <span class="spacer"></span>
           <span class="hint" id="adi-hint"></span>
-          <button id="adi-backup" class="chip" type="button" title="Save every ADI-2 setting to a file">Back up</button>
-          <button id="adi-restore" class="chip" type="button" title="Compare a backup with the ADI-2 and write the differences">Restore</button>
+          <button id="adi-restore" class="chip" type="button" title="Keep the ADI-2's settings, or put earlier ones back">Backups</button>
           <button id="refresh-adi" class="chip">Refresh</button>
         </div>
         <div id="adi-state" class="adi-state" hidden></div>
@@ -492,6 +491,7 @@
           <div class="segmented" id="eq-ab" aria-label="Compare two curves" title="Switch between two versions of this EQ">
             <button data-slot="A">A</button><button data-slot="B">B</button>
           </div>
+          <button id="eq-bypass" class="chip" type="button" aria-pressed="false" title="Switch the bands and Bass/Treble off together, and back as they were">Bypass</button>
           <label class="field"><span>Saved curves</span><select id="eq-curves"></select></label>
           <button id="eq-curve-save" class="chip" type="button">Save as…</button>
           <button id="eq-curve-delete" class="chip" type="button" hidden>Delete…</button>
@@ -502,7 +502,7 @@
         </div>
         <div class="eq-wrap">
           <div>
-            <div class="eq-canvas-box"><canvas id="eq-curve" class="eq-curve"></canvas></div>
+            <div class="eq-canvas-box"><canvas id="eq-curve" class="eq-curve"></canvas><span class="eq-before" id="eq-before" hidden></span></div>
           </div>
           <div class="panel">
             <div class="eq-head"><h2>Bands</h2><div id="eq-enable"></div></div>
@@ -880,11 +880,18 @@
   <dialog id="adi-restore-sheet" class="sheet" aria-labelledby="adi-restore-title">
     <form method="dialog" class="sheet-body">
       <header class="sheet-head">
-        <h2 id="adi-restore-title">Restore ADI-2 settings</h2>
+        <h2 id="adi-restore-title">ADI-2 backups</h2>
         <button class="chip" value="close" aria-label="Close">&times;</button>
       </header>
       <div class="eq-import">
-        <input type="file" id="adi-restore-file" accept=".json,application/json" aria-label="Open a backup file">
+        <div class="adi-keep">
+          <input id="adi-backup-name" maxlength="60" placeholder="Name, such as Before the move" aria-label="Name of the new backup">
+          <button type="button" class="chip" id="adi-keep">Back up now</button>
+          <button type="button" class="chip" id="adi-backup" title="Save every ADI-2 setting to a file">Save to a file</button>
+        </div>
+        <ul id="adi-library" class="adi-library"></ul>
+        <label class="adi-restore-levels">From a file <input type="file" id="adi-restore-file" accept=".json,application/json"></label>
+        <h3 id="adi-restore-name"></h3>
         <label class="adi-restore-levels"><input type="checkbox" id="adi-restore-levels"> Include volume, mute and dim</label>
         <div id="adi-restore-preview" class="eq-import-preview adi-restore-preview" aria-live="polite"></div>
       </div>
@@ -906,6 +913,10 @@
         <textarea id="eq-import-text" rows="8" spellcheck="false" aria-label="Filter settings"
           placeholder="Filter 1: ON PK Fc 63.0 Hz Gain -5.0 dB Q 4.00"></textarea>
         <input type="file" id="eq-import-file" accept=".txt,text/plain" aria-label="Open a filter file">
+        <div id="eq-import-graph" hidden>
+          <canvas role="img" aria-label="The curve now and after the import"></canvas>
+          <p class="hint"><span class="eq-key eq-key--now"></span> after writing <span class="eq-key eq-key--before"></span> now</p>
+        </div>
         <div id="eq-import-preview" class="eq-import-preview"></div>
       </div>
       <footer class="sheet-foot">
@@ -1277,8 +1288,10 @@
   <script src="/js/adi.js" defer></script>
   <script src="/js/eq.js" defer></script>
   <script src="/js/adi-backup.js" defer></script>
+  <script src="/js/adi-library.js" defer></script>
   <script src="/js/eq-import.js" defer></script>
   <script src="/js/eq-compare.js" defer></script>
+  <script src="/js/eq-bypass.js" defer></script>
   <script src="/js/room-graph.js" defer></script>
   <script src="/js/rew-status.js" defer></script>
   <script src="/js/room-correction.js" defer></script>

@@ -9,9 +9,9 @@ const same = (got, want, what) => {
     sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["state", "eqCurveNow", "eqCurveChanges"]);
+const { app } = makeSandbox(["state", "eqCurveNow", "eqCurveChanges", "eqSlots", "eqBefore", "toggleEQBypass", "eqBypassed"]);
 const p = (address, index, name, min, max, scale, band) => (
-  { address, index, name, min, max, step: 1, scale, kind: "number", ...(band ? { band } : {}) });
+  { address, index, name, min, max, step: 1, scale, kind: "number", ...(band ? { band, role: name.split(" ").pop().toLowerCase() } : {}) });
 const eq = (address) => [p(address, 2, "EQ Enable", 0, 1, 1), p(address, 4, "Band 1 Gain", -12, 12, 2, 1),
   p(address, 5, "Band 1 Freq", 20, 20000, 1, 1), p(address, 28, "EQ Preset Select", 0, 22, 1)];
 app.state.adiModel = { device: "ADI-2 Pro", sections: [], params: { 4: eq(4), 7: eq(7) } };
@@ -33,6 +33,31 @@ app.state.adiModel = { device: "ADI-2 Pro", sections: [{ address: 3, eq_left: 4,
 app.state.adiStatus = { 4: { 2: 1, 4: 0, 5: 100, 28: 3 }, 5: { 2: 0, 4: 2, 5: 200 } };
 same(app.eqCurveNow(5), { 2: 1, 4: 1, 5: 200 }, "the right side shows its own bands and the shared switch");
 same(writes(5, { 2: 0, 4: 3 }), [[5, 4, 3], [4, 2, 0]], "the shared switch is written where the unit keeps it");
+
+// The line behind the curve is the other of A and B, and only while it differs.
+same(app.eqBefore(4), null, "nothing to compare with yet");
+Object.assign(app.eqSlots(4), { A: app.eqCurveNow(4), B: { 2: 1, 4: 6, 5: 100 } });
+same([app.eqBefore(4).name, app.eqBefore(4).bands.map((b) => b.gain)], ["Compared with B", [6]], "B is drawn behind A");
+app.eqSlots(4).B = { 2: 0, 4: 6, 5: 100 };
+same(app.eqBefore(4).bands, [], "an EQ that was off is a flat line");
+app.state.adiStatus[4][2] = 0;
+same(app.eqBefore(4).bands.length, 1, "with both off their shapes are compared");
+app.state.adiStatus[4][2] = 1;
+app.eqSlots(4).B = app.eqCurveNow(4);
+same(app.eqBefore(4), null, "the same curve is not drawn twice");
+
+// Bypass switches off what was on, and only that comes back.
+const shared = (enable) => { app.state.adiStatus = { 4: { 2: enable, 4: 0, 5: 100, 28: 3 }, 5: { 4: 2, 5: 200 } }; };
+app.state.canWrite = true;
+shared(1);
+const off = app.toggleEQBypass(5);
+shared(0);
+await off;
+same([app.eqBypassed(4), app.eqBypassed(5)], [{ 2: 1 }, { 2: 1 }], "both sides know they are bypassed");
+const on = app.toggleEQBypass(4);
+shared(1);
+await on;
+same(app.eqBypassed(5), null, "restored from the other side");
 
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));

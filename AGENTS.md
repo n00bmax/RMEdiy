@@ -567,6 +567,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `rew_session.go` | the routing for a room measurement, and putting it back |
 | `rew_setup.go` | REW's microphone, calibration file and output |
 | `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
+| `adi_backups.go` | named ADI-2 backups, `rmediy-adi-backups.json` |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `connections.go` | when each device started and stopped answering, and when this computer slept |
 | `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
@@ -1958,6 +1959,14 @@ because the lists behind the numbers differ. "EQ Preset Select" is saved but
 never written: selecting a preset loads it over the bands. The server shows a
 written value until the next poll, so a restore is checked against the unit
 twelve seconds later and says which settings it did not take.
+
+**The backups are kept by the server** (`adi_backups.go`) as the document the console
+saves to a file. The server does not read the settings in it; comparing and restoring
+stay in `adi-backup.js`, so there is one place that decides what is written.
+
+**EQ bypass** (`eq-bypass.js`) remembers which switches were on, in this browser. The
+sides of a pair share their switches, so one entry covers both. An entry is dropped
+when a switch comes on by other means.
 
 **Importing EQ filters** (`parseEQFilters`, `fitEQFilters`) reads REW,
 Equalizer APO and AutoEq text for both EQs. The hardware has nine or five

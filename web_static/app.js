@@ -28,8 +28,10 @@ function wire() {
   });
   wireEQImport();
   wireEQCompare();
+  wireEQBypass();
   wireRoomCorr();
   wireADIBackup();
+  wireADILibrary();
   wireADIDetail();
   wireViewNavigation();
 

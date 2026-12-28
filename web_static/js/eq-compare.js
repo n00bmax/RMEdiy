@@ -25,6 +25,20 @@ function eqCurveChanges(address, curve) {
       && now !== undefined && Math.abs(now - value) > 1e-6;
   }).map((meta) => ({ meta, value: curve[meta.index] }));
 }
+/* The curve to draw behind the one playing: the other of A and B, or what a load
+ * replaced. Nothing when it is the same. */
+function eqBefore(address) {
+  const slots = eqCompare.slots.get(address);
+  if (!slots) return null;
+  const other = slots.on === "A" ? "B" : "A";
+  const [name, curve] = slots[other] ? [other, slots[other]] : ["Before the load", slots.undo];
+  if (!curve || !eqCurveChanges(address, curve).length) return null;
+  const enable = eqParams(address).find((m) => m.name === "EQ Enable");
+  const bands = eqBands(address, (meta) => curve[meta.index]);
+  // Switched off, it is a flat line. With this one off too, compare the shapes.
+  const flat = enable && curve[enable.index] === 0 && adiEQEnabled(address);
+  return { name: slots[other] ? `Compared with ${other}` : name, bands: flat ? [] : bands };
+}
 /* A or B of the EQ on screen. The first press of B keeps what is playing. */
 function eqSlots(address) {
   if (!eqCompare.slots.has(address)) eqCompare.slots.set(address, { on: "A", A: null, B: null, undo: null });
@@ -93,6 +107,7 @@ function paintEQCompare() {
   $("#eq-curve-delete").hidden = !names.length;
   $("#eq-curve-undo").hidden = !slots?.undo;
   $("#eq-curve-undo").disabled = off;
+  paintEQBypass(address);
 }
 function wireEQCompare() {
   for (const button of $$("#eq-ab button")) {

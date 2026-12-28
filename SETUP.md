@@ -1414,6 +1414,19 @@ their own level. Inputs and playbacks move their send into the output numbered i
 `submix`, counted from 0, and stay where they are without it. When one member
 reaches the top the others stop with it, so the balance is kept.
 
+## The ADI-2's EQ and backups
+
+On the EQ page, **A** and **B** hold two versions of an EQ. The one that is not
+playing is drawn as a thin line behind the other. **Bypass** switches the bands and
+Bass/Treble off together, and pressing it again puts back what was on. **Import
+filters** first lists the bands this EQ has, then shows the curve before and after.
+
+**Backups** on the ADI-2 page keeps the unit's settings under a name, in
+`rmediy-adi-backups.json` beside the state file, or saves them to a file. **Compare**
+shows what a backup would change. Nothing is written until you press Restore, and
+volume, mute and dim are left alone unless you include them. A backup only goes back
+to the same model.
+
 ## Scenes
 
 A scene is a copy of the desk's settings held by RMEdiy, in

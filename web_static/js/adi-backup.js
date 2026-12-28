@@ -82,7 +82,7 @@ function previewADIRestore() {
   adiRestore.plan = null;
   apply.disabled = true;
   if (adiRestore.text === null) {
-    out.innerHTML = `<p class="hint">Open a backup to see what it would change. Nothing is written until you press Restore.</p>`;
+    out.innerHTML = `<p class="hint">Compare a backup to see what it would change. Nothing is written until you press Restore.</p>`;
     return;
   }
   let plan;
@@ -119,6 +119,12 @@ async function runADIRestore(changes, done) {
     return false;
   }
 }
+/* A backup from the list or a file, compared with the unit. */
+function openADIBackup(text, name) {
+  adiRestore.text = text;
+  setText($("#adi-restore-name"), name);
+  previewADIRestore();
+}
 function wireADIBackup() {
   $("#adi-backup")?.addEventListener("click", () => {
     const data = adiBackupData();
@@ -134,7 +140,9 @@ function wireADIBackup() {
     adiRestore = { text: null, plan: null, undo: null };
     $("#adi-restore-file").value = "";
     $("#adi-restore-undo").hidden = true;
+    setText($("#adi-restore-name"), "");
     previewADIRestore();
+    loadADILibrary();
     const sheet = $("#adi-restore-sheet");
     if (sheet.open) sheet.close();
     sheet.showModal();
@@ -142,8 +150,7 @@ function wireADIBackup() {
   $("#adi-restore-file")?.addEventListener("change", async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    adiRestore.text = await file.text();
-    previewADIRestore();
+    openADIBackup(await file.text(), file.name);
   });
   $("#adi-restore-levels")?.addEventListener("change", previewADIRestore);
   $("#adi-restore-apply")?.addEventListener("click", () => {

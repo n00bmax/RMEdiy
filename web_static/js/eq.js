@@ -90,7 +90,7 @@ function adiEQEnabled(address) {
     .find((p) => p.name === "EQ Enable");
   return meta ? displayValue(meta) !== 0 : true;
 }
-function eqBands(address) {
+function eqBands(address, read = displayValue) {
   const params = eqParams(address);
   const byBand = new Map();
   for (const meta of params) {
@@ -101,16 +101,16 @@ function eqBands(address) {
 
   const bands = [];
   for (const [band, roles] of [...byBand].sort((a, b) => a[0] - b[0])) {
-    const gain = roles.gain ? displayValue(roles.gain) : 0;
-    const freq = roles.freq ? displayValue(roles.freq) : undefined;
-    const q = roles.q ? displayValue(roles.q) : 1;
+    const gain = roles.gain ? read(roles.gain) : 0;
+    const freq = roles.freq ? read(roles.freq) : undefined;
+    const q = roles.q ? read(roles.q) : 1;
     if (freq === undefined) continue;
 
     let type = "peaking";
     if (band === 6) type = "lowshelf";
     else if (band === 7) type = "highshelf";
     else if (roles.type) {
-      const index = Math.round(displayValue(roles.type) ?? 0);
+      const index = Math.round(read(roles.type) ?? 0);
       const table = band === 5 ? BAND5_TYPES : BAND_TYPES;
       type = table[index] ?? "peaking";
     }
@@ -142,9 +142,14 @@ function eqAddress() {
   return state.eqSide === "right" ? section.eq_right : section.eq_left;
 }
 function paintEQ() {
-  drawEQCurve($("#eq-curve"), eqBands(eqAddress()), {
-    height: clamp(window.innerHeight - 500, 240, 1000), enabled: adiEQEnabled(eqAddress()),
+  const address = eqAddress();
+  const before = address === null ? null : eqBefore(address);
+  drawEQCurve($("#eq-curve"), eqBands(address), {
+    height: clamp(window.innerHeight - 500, 240, 1000), enabled: adiEQEnabled(address), before: before?.bands,
   });
+  setText($("#eq-before"), before ? before.name : "");
+  $("#eq-before").hidden = !before;
+  paintEQBypass(address);
 }
 /* Draw an EQ response onto any canvas.
  *
@@ -216,6 +221,20 @@ function drawEQCurve(canvas, bands, opts = {}) {
     ctx.textAlign = "center";
     ctx.fillText("no EQ data yet", cssW / 2, cssH / 2);
     return;
+  }
+
+  // What it is compared with, thin and in the second colour.
+  if (opts.before) {
+    const coeffs = opts.before.map((b) => biquad(b.type, b.freq, b.gain, b.q));
+    ctx.beginPath();
+    for (let x = 0; x <= cssW; x += 2) {
+      const hz = xToHz(x, cssW);
+      const y = dbToY(coeffs.reduce((db, c) => db + magnitudeDB(c, hz), 0), cssH, range);
+      x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = colour("--neon-2");
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
   }
 
   // Per-band contributions, faint.
