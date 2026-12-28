@@ -317,7 +317,8 @@ const RIG_LEDS = {
      * assert a setting nobody read. An unknown shown as unknown is the
      * only honest option. */
     const ph = s.peak_hold || "";
-    led("hold-on", ph && ph !== "Off", `peak hold: ${ph || "not reported"}`);
+    // Two modes, one lamp each (manual, 8.4): ON holds for good, AR for 3 seconds.
+    led("hold-on", ph === "Manual", `peak hold: ${ph || "not reported"}`);
     led("hold-ar", ph === "Auto reset", "peak hold: auto reset");
     led("gr-auto", s.gr_auto === true, `gain-reduction meter, auto: ${s.gr_auto ? "on" : "off"}`);
     led("remote-midi", false, "remote: MIDI: not reported");

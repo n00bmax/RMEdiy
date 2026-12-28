@@ -255,6 +255,11 @@ if (!app.interfaceLamp("ucx", "sig-1", "signal").lit) fail("the UCX signal lamp 
     send({ analog_input: ref });
     if (!lit(`input ${ref}`)) fail(`the ADI-8 QS was set to ${ref} and its picture does not show it`);
   }
+  for (const [mode, want] of [["Off", ""], ["Manual", "hold-on"], ["Auto reset", "hold-ar"]]) {
+    send({ peak_hold: mode });
+    const on = rigLedsFor("adi8qs", rigScanFor("adi8qs")).filter((l) => l.lit && l.id.startsWith("hold-")).map((l) => l.id).join();
+    if (on !== want) fail(`peak hold ${mode} lights "${on}", want "${want}"`);
+  }
   const unit = { model_id: 65, device_id: 4 };
   const column = (s, now) => Object.values(adi8qsMeterLeds(unit, s, now)).filter((l) => /^In 1 /.test(l.why) && l.lit).length;
   const meters = state.meters;
