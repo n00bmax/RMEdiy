@@ -373,6 +373,8 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 				list(2, "SD Sharp", "SD Slow", "Sharp", "Slow", "SD LD", "Brickwall", "NOS")
 			case dac:
 				list(0, "SD Sharp", "SD Slow", "Sharp", "Slow", "NOS", "SD LD", "Brickwall")
+			default:
+				p.Default = 0
 			}
 		case 17:
 			if dac {
@@ -411,6 +413,16 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 			}
 		}
 	default:
+		// The switches, Bass/Treble and the presets belong to both sides and
+		// are on the left address only. A Pro has no Bass/Treble on its input.
+		shared := p.Index == 2 || p.Index >= 20
+		if shared && (p.Address == 2 || p.Address == 5 || p.Address == 8 || p.Address == 11) {
+			return p, false
+		}
+		if p.Address == 1 && p.Index >= 20 && p.Index <= 26 && !se {
+			_, reported := statusValue(1, p.Index)
+			return p, reported
+		}
 		if p.Index == 28 && se {
 			list(0, eqPresetNames(true)...)
 		}

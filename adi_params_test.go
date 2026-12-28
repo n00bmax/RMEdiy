@@ -110,7 +110,7 @@ func TestRMEsExampleDumpReadsInRange(t *testing.T) {
 		}
 	}
 	sort.Strings(off)
-	if checked < 280 || checked-len(off) < 220 {
+	if checked < 277 || checked-len(off) < 220 {
 		t.Errorf("%d checked, %d not at the default:\n%s", checked, len(off), strings.Join(off, "\n"))
 	}
 	for key, want := range map[string]float64{
@@ -181,5 +181,30 @@ func TestModelMatchesTheConnectedUnit(t *testing.T) {
 		if got := p.Options[int(p.Default)]; got != want {
 			t.Errorf("%s defaults to %q, want %q", p.Name, got, want)
 		}
+	}
+}
+
+// RME's transfer map has "EQ left and Bass/Treble" and "EQ right". The right
+// address was offered the switches as well, and they did nothing.
+func TestSharedEQSettingsAreOnTheLeftOnly(t *testing.T) {
+	oldID, oldStatus := config.ADI.ID, CurrentDeviceStatusMap
+	defer func() { config.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
+	config.ADI.ID, CurrentDeviceStatusMap = ADI2Pro, nil
+
+	for _, index := range []int{2, 20, 21, 26, 27, 28} {
+		if _, ok := LookupParam(4, index); !ok {
+			t.Errorf("4.%d is missing from the left side", index)
+		}
+		for _, address := range []int{2, 5, 8, 11} {
+			if _, ok := LookupParam(address, index); ok {
+				t.Errorf("%d.%d is offered on a right side", address, index)
+			}
+		}
+	}
+	if _, ok := LookupParam(5, 11); !ok {
+		t.Error("the right side lost its bands")
+	}
+	if _, ok := LookupParam(1, 21); ok {
+		t.Error("an ADI-2 Pro was given Bass/Treble on its input without reporting it")
 	}
 }

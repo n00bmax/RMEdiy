@@ -75,15 +75,23 @@ const BAND_TYPES = ["peaking", "lowshelf", "highpass", "lowpass"];
 const BAND5_TYPES = ["peaking", "highshelf", "lowpass"];
 /* eqBands assembles the five bands plus the bass and treble shelves for one
  * EQ address, in display units, from the model and the live status. */
+/* The settings that shape one side. The EQ switch and Bass/Treble work on both
+ * sides and the unit keeps them with the left one, so a right side borrows them. */
+function eqParams(address) {
+  const model = state.adiModel;
+  const own = model?.params[String(address)] || [];
+  const left = model?.sections?.find((s) => s.eq_right === address)?.eq_left;
+  if (left === undefined) return own;
+  const has = new Set(own.map((m) => m.index));
+  return [...own, ...(model.params[String(left)] || []).filter((m) => !has.has(m.index))];
+}
 function adiEQEnabled(address) {
-  const meta = (state.adiModel?.params[String(address)] || [])
+  const meta = eqParams(address)
     .find((p) => p.name === "EQ Enable");
   return meta ? displayValue(meta) !== 0 : true;
 }
 function eqBands(address) {
-  const model = state.adiModel;
-  if (!model) return [];
-  const params = model.params[String(address)] || [];
+  const params = eqParams(address);
   const byBand = new Map();
   for (const meta of params) {
     if (!meta.band) continue;
@@ -306,7 +314,7 @@ function buildEQControls() {
   enableHost.innerHTML = "";
   if (address === null || !state.adiModel) return;
 
-  const params = state.adiModel.params[String(address)] || [];
+  const params = eqParams(address);
   for (const meta of params) {
     if (meta.name === "EQ Enable" || meta.name === "Bass/Treble Enable") {
       const control = buildControl(meta);

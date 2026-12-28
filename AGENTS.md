@@ -234,6 +234,10 @@ table and checks every value against its documented range.
 keys and digital outputs differ between the DAC, the Pro and the 2/4 Pro SE.
 `resolveParam` picks the right list for the connected unit and drops what it lacks.
 
+**An EQ's switch, Bass/Treble and presets are on the left address only** and work on
+both sides. `eqParams` adds them to a right side in the console. A Pro sends no
+Bass/Treble for its input, so it is offered only when reported.
+
 `adi_params.go` holds this table, along with the parameter set for address 0
 (Input) which had no definitions at all before.
 

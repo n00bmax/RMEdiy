@@ -27,6 +27,13 @@ same(writes(4, { 4: 60, 5: null, 99: 1 }), [], "values out of range, missing or 
 app.state.adiStatus[4] = { 4: 8 };
 same(writes(4, a), [[4, 4, -3]], "a setting the unit does not report is not written");
 
+// The switch is on the left address only and works on both sides.
+app.state.adiModel = { device: "ADI-2 Pro", sections: [{ address: 3, eq_left: 4, eq_right: 5 }],
+  params: { 4: eq(4), 5: eq(5).filter((m) => m.index === 4 || m.index === 5) } };
+app.state.adiStatus = { 4: { 2: 1, 4: 0, 5: 100, 28: 3 }, 5: { 2: 0, 4: 2, 5: 200 } };
+same(app.eqCurveNow(5), { 2: 1, 4: 1, 5: 200 }, "the right side shows its own bands and the shared switch");
+same(writes(5, { 2: 0, 4: 3 }), [[5, 4, 3], [4, 2, 0]], "the shared switch is written where the unit keeps it");
+
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));
   process.exit(1);

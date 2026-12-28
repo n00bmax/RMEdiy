@@ -6,7 +6,7 @@
 const EQ_CURVES_KEY = "rmediy.eqCurves";
 const eqCompare = { slots: new Map(), busy: false };
 function eqCurveParams(address) {
-  return (state.adiModel?.params[String(address)] || [])
+  return eqParams(address)
     .filter((m) => m.band || m.name === "EQ Enable" || m.name === "Bass/Treble Enable");
 }
 function eqCurveNow(address) {
