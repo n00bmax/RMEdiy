@@ -455,7 +455,7 @@ function paintSurroundScope(now, levels, target) {
   note.push(`${live}/${levels.length} channels reporting`);
   if (lfe) {
     const trueDb = lfe.dbTrue ?? lfe.db;
-    note.push(`LFE ${trueDb <= MIN_DB ? "--" : trueDb.toFixed(1)} dB${
+    note.push(`LFE ${lfe.present ? formatDB(trueDb) : "--"} dB${
       meterOpts.lfeTrim ? ` (+${meterOpts.lfeTrim} shown)` : ""}`);
   }
   note.push(`${surroundState.bus}/${surroundState.base}\u2026`);

@@ -26,3 +26,12 @@ function logOSC(line) {
   const stamp = new Date().toLocaleTimeString();
   log.textContent = `${stamp}  ${line}\n${log.textContent}`.split("\n").slice(0, 150).join("\n");
 }
+/* What TotalMix has sent, for finding out which address a control uses. */
+async function refreshReceived() {
+  const list = await request("/api/totalmix/osc/log?levels=0&last=80");
+  setText($("#osc-received"), list.reverse().map((m) =>
+    `${clockTime(m.at)}  ${m.address}  ${(m.args || []).map((v) => (typeof v === "number" ? Number(v.toFixed(3)) : v)).join(" ")}`).join("\n"));
+}
+function wireOSCReceived() {
+  setInterval(() => { if (state.view === "osc" && !document.hidden) refreshReceived().catch(() => {}); }, 1000);
+}

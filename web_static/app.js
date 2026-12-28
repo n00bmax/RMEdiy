@@ -131,6 +131,7 @@ function wire() {
   wireSettingsSync();
   wireMixer();
   wireSession();
+  wireOSCReceived();
 
   wireChannelEditor();
 

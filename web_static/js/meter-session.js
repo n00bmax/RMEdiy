@@ -60,15 +60,31 @@ function eventsMarkup() {
   return `<table><tbody>${session.events.slice(0, 60).map((e) =>
     `<tr><td>${esc(state.channelsByKey.get(e.key)?.name || e.key)}</td><td>${formatDB(e.db)}</td><td>${clockTime(e.at)}</td></tr>`).join("")}</tbody></table>`;
 }
-/* The Surround page's list: what each speaker plays, and what it has done. */
+/* An output's volume, delay and Room EQ. The two sides of a pair share the
+ * volume and the switch, and each has its own delay. */
+function speakerOutput(key) {
+  const [bus, n] = key.split("/");
+  if (bus !== "out") return null;
+  const pair = `/output/${channelGroups().byKey.get(key)?.members[0].index ?? n}`;
+  const volume = ctlValue(`${pair}/volume`);
+  const delay = ctlValue(`/output/${n}/delay`);
+  return [volume === null ? "--" : `${formatDB(volume)} dB`, delay === null ? "--" : `${Number(delay).toFixed(2)} ms`,
+    ctlHas(`${pair}/roomeq/enable`) ? (ctlOn(`${pair}/roomeq/enable`) ? "on" : "off") : "--"];
+}
+/* The Surround page's list: what each speaker plays, how its output is set,
+ * and what it has done. */
 function speakersMarkup() {
-  const rows = surroundSpeakers().map((sp, i) => {
-    const key = surroundKeyFor(sp, i);
+  const speakers = surroundSpeakers().map((sp, i) => ({ sp, key: surroundKeyFor(sp, i) }))
+    .map((s) => ({ ...s, out: speakerOutput(s.key) }));
+  const outputs = speakers.some((s) => s.out);
+  const rows = speakers.map(({ sp, key, out }) => {
     const s = session.byKey.get(key);
     return `<tr${s?.full ? ' data-full="1"' : ""}><td>${esc(sp.label)}</td><td>${s ? formatDB(s.max) : "--"}</td><td>${s?.full || ""}</td>`
+      + (outputs ? (out || ["--", "--", "--"]).map((v) => `<td>${v}</td>`).join("") : "")
       + `<td>${esc(state.channelsByKey.get(key)?.name || "not reported")}</td></tr>`;
   }).join("");
-  return `<table><thead><tr><th>Speaker</th><th>Highest</th><th title="Times it reached full scale">0 dB</th><th>TotalMix channel</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table><thead><tr><th>Speaker</th><th>Highest</th><th title="Times it reached full scale">0 dB</th>${
+    outputs ? "<th>Volume</th><th>Delay</th><th>Room EQ</th>" : ""}<th>TotalMix channel</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function paintSession() {
   const since = `since ${clockTime(session.since)}`;

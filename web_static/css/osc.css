@@ -4,3 +4,5 @@
 /* The mirror is a list of 24,000 rows, so it takes the window. */
 #osc .scroll { max-height: max(320px, calc(100vh - 262px)); }
 #osc-log:empty::before { content: "Nothing sent yet"; color: var(--text-faint); }
+#osc-received { max-height: max(200px, calc(100vh - 610px)); }
+#osc-received:empty::before { content: "Nothing received yet"; color: var(--text-faint); }

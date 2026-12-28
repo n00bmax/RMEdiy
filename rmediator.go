@@ -595,7 +595,26 @@ func APITotalMixOSCLog(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		writeJSON(w, http.StatusOK, []OSCLogEntry{})
 		return
 	}
-	writeJSON(w, http.StatusOK, device.RecentOSC())
+	log := device.RecentOSC()
+	if r.URL.Query().Get("levels") == "0" {
+		log = withoutLevels(log)
+	}
+	if last, err := strconv.Atoi(r.URL.Query().Get("last")); err == nil && last >= 0 && last < len(log) {
+		log = log[len(log)-last:]
+	}
+	writeJSON(w, http.StatusOK, log)
+}
+
+// withoutLevels leaves out the meter messages and TotalMix's bare "/" ping,
+// which between them are nearly everything it sends.
+func withoutLevels(log []OSCLogEntry) []OSCLogEntry {
+	out := []OSCLogEntry{}
+	for _, m := range log {
+		if m.Address != "/" && !strings.Contains(m.Address, "/level") {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 func APIADISet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {

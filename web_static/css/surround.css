@@ -53,7 +53,7 @@
 .speakers header { display: flex; align-items: center; justify-content: space-between; }
 .speakers h2 { margin: 0; }
 .speakers .session-list { flex: 1; font-size: var(--fs-body); }
-.speakers :is(td, th):last-child { text-align: left; padding-left: 24px; width: 50%; }
+.speakers :is(td, th):last-child { text-align: left; padding-left: 24px; width: 30%; }
 @media (max-width: 900px) {
   .surround-grid { grid-template-columns: 1fr; height: auto; }
   .surround-grid > .panel .scope-wrap { flex: none; height: min(90vw, 70vh); }
