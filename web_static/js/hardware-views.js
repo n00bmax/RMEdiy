@@ -67,10 +67,11 @@ function madiLines(converters) {
 function rigDaisy(units) {
   const chain = document.createElement("div");
   chain.className = "rig-daisy";
-  units.forEach(({ conv, scan }, i) => {
+  units.forEach(({ conv, scan, link }, i) => {
     if (i) {
       const joint = document.createElement("div");
       joint.className = "rig-joint";
+      if (link[2]) joint.dataset.tone = link[2];
       joint.innerHTML = `<span>MADI</span><button type="button" class="chip" title="Swap these two, to match your cables">Swap</button>`;
       joint.querySelector("button").addEventListener("click", () => swapMadi(units.map((u) => u.conv), i - 1));
       chain.append(joint);
@@ -78,6 +79,18 @@ function rigDaisy(units) {
     chain.append(rigUnit(conv, scan));
   });
   return chain;
+}
+/* A MADI cable carries one direction, so units that answer over MADI are on a
+ * loop: out of the interface, through each of them and back into its input. */
+function rigLoop(tone, back) {
+  const loop = document.createElement("div");
+  loop.className = "rig-loop";
+  if (tone) loop.dataset.tone = tone;
+  loop.innerHTML = `<span>MADI out</span><span>MADI in</span>`;
+  const home = document.createElement("div");
+  home.className = "rig-back";
+  home.innerHTML = `<span>MADI in, back to ${esc(back)}</span>`;
+  return { loop, home };
 }
 /* One line per device on this computer, and what hangs off it to its right. */
 function rigConnections(branches) {
@@ -94,7 +107,15 @@ function rigConnections(branches) {
     if (device) line.append(rigWire("USB", device.online ? "live" : "dead"), rigUnit(device, null));
     const far = document.createElement("div");
     far.className = "rig-far";
-    for (const units of madiLines(converters)) far.append(rigWire(units[0].link[0], units[0].link[2]), rigDaisy(units));
+    const chains = madiLines(converters);
+    for (const units of chains) {
+      const [over, , tone] = units[0].link;
+      if (over !== "MADI") { far.append(rigWire(over, tone), rigDaisy(units)); continue; }
+      const { loop, home } = rigLoop(tone, device?.name || "the interface");
+      far.append(loop, rigDaisy(units), home);
+    }
+    // One loop joins the interface by itself; more than one share an upright.
+    far.dataset.upright = chains.length > 1 || chains[0]?.[0].link[0] !== "MADI" ? "1" : "0";
     if (converters.length) line.append(far);
     lines.append(line);
   }

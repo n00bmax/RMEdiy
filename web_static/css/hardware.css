@@ -607,16 +607,34 @@
 .rig-wire span { position: absolute; inset: auto 0 5px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
 .rig-wire[data-tone="live"] { background: var(--ok); }
 .rig-wire[data-tone="dead"] { background: var(--bad); }
-/* The wire goes to the first unit on the line, not to the middle of them. */
-.rig-wire:has(+ .rig-daisy > .rig-joint) { align-self: start; margin-top: 88px; }
+/* Out to the first unit on the line, and from the last one back. */
+.rig-far[data-upright="0"] { border-left: 0; }
+.rig-loop { position: relative; align-self: stretch; margin: 88px 0 60px; border: 2px solid var(--line-hot); border-right: 0; border-radius: 6px 0 0 6px; }
+.rig-loop[data-tone="live"] { border-color: var(--ok); }
+.rig-loop[data-tone="dead"] { border-color: var(--bad); }
+.rig-loop span { position: absolute; right: 12px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.rig-loop span:first-child { top: -22px; }
+.rig-loop span:last-child { bottom: 5px; }
+/* The arrow heads: into the first unit, and into the interface. */
+.rig-loop::before, .rig-loop::after { content: ""; position: absolute; border: 5px solid transparent; }
+.rig-loop::before { top: -6px; right: -1px; border-left-color: var(--text); border-right: 0; }
+.rig-loop::after { bottom: -6px; left: 12px; border-right-color: var(--text); border-left: 0; }
+.rig-back { display: none; }
 /* From one converter to the next on the same MADI line. */
 .rig-joint { position: relative; height: 40px; width: 2px; margin: 0 auto; background: var(--line-hot); }
+.rig-joint[data-tone="live"] { background: var(--ok); }
+.rig-joint[data-tone="dead"] { background: var(--bad); }
 .rig-joint span { position: absolute; right: 12px; top: 12px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
 .rig-joint .chip { position: absolute; left: 12px; top: 7px; }
+.rig-joint::after { content: ""; position: absolute; bottom: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--text); border-bottom: 0; }
 @media (max-width: 1000px) {
   .rig-map, .rig-line, .rig-far { grid-template-columns: minmax(0, 1fr); }
   .rig-map > .hint, .rig-far { grid-column: 1; }
   .rig-lines, .rig-far { border: 0; }
-  .rig-wire, .rig-wire:has(+ .rig-daisy > .rig-joint) { width: 2px; height: 28px; margin: 0 auto; }
+  .rig-loop { justify-self: center; width: 0; height: 28px; margin: 0; border-width: 0 0 0 2px; border-radius: 0; }
+  .rig-loop span:first-child { inset: 6px auto auto 10px; white-space: nowrap; }
+  .rig-loop span:last-child, .rig-loop::before, .rig-loop::after { display: none; }
+  .rig-back { display: block; text-align: center; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+  .rig-wire { width: 2px; height: 28px; margin: 0 auto; }
   .rig-wire span { inset: 6px auto auto 10px; }
 }
