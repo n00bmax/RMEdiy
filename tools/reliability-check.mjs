@@ -6,7 +6,7 @@
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
-  "riseAllowed", "linkParts", "handleFrame", "setMainDestination"]);
+  "riseAllowed", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -49,6 +49,16 @@ const fail = (m) => failures.push(m);
   if (app.state.mainDestination !== undefined) fail("a main destination was assumed before TotalMix reported one");
   status({ enabled: true, online: true, main_destination: 0 });
   if (app.state.mainDestination !== 0) fail("TotalMix started late and the page never learned its main output");
+}
+{
+  const { session, noteSession, meterOpts } = app;
+  meterOpts.alarmDb = "-12";
+  for (const [i, db] of [-20, -10, -11, -13, -10, -16, -9, 0, 0].entries()) noteSession({ "out/900": db }, i);
+  const s = session.byKey.get("out/900");
+  if (s.max !== 0 || s.at !== 7 || s.full !== 1) fail(`session maximum reads ${s.max} at ${s.at}, full scale ${s.full} times, want 0 at 7, once`);
+  const passed = session.events.filter((e) => e.key === "out/900").map((e) => e.at).join();
+  if (passed !== "6,1") fail(`-12 dB was passed at [${passed}], want [6,1]: once each time, after falling 3 dB`);
+  meterOpts.alarmDb = "";
 }
 if (failures.length) { console.error(failures.map((f) => "FAIL " + f).join("\n")); process.exit(1); }
 console.log("ok   settings, levels and connections read the same everywhere");

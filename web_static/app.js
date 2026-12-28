@@ -129,6 +129,7 @@ function wire() {
 
   wireSettingsSync();
   wireMixer();
+  wireSession();
 
   wireChannelEditor();
 

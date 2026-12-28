@@ -242,6 +242,7 @@ function handleFrame(frame) {
       state.frames += 1;
       state.lastMeterAt = performance.now();
       noteMeterArrivals(state.meters, state.lastMeterAt);
+      noteSession(state.meters);
       perf.meterFrames += 1;
       state.dirty.strips = true;
       state.dirty.bridge = true;

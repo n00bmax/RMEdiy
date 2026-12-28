@@ -341,8 +341,21 @@
           <label class="field field--check"><input id="hide-idle" type="checkbox" checked><span>Hide idle</span></label>
           <span class="spacer"></span>
           <button id="reset-peaks" class="chip">Reset peaks</button>
+          <button id="meters-full" class="chip">Full screen</button>
         </div>
-        <div class="bridge-wrap"><canvas id="bridge" class="bridge"></canvas></div>
+        <div class="bridge-stage">
+          <div class="bridge-wrap"><canvas id="bridge" class="bridge"></canvas></div>
+          <aside class="panel session">
+            <header><h2>Session <span class="hint" id="session-since"></span></h2><button id="session-reset" class="chip">Reset</button></header>
+            <div class="session-list" id="session-max"></div>
+            <header><h3>Passed</h3>
+              <select id="session-alarm" aria-label="Level to watch for">
+                <option value="">Off</option><option value="-18">-18 dBFS</option><option value="-12">-12 dBFS</option><option value="-6">-6 dBFS</option>
+                <option value="-3">-3 dBFS</option><option value="-1">-1 dBFS</option><option value="-0.05">0 dBFS</option>
+              </select></header>
+            <div class="session-list" id="session-events"></div>
+          </aside>
+        </div>
         <p class="empty" id="meters-empty" hidden>
           No level messages. In TotalMix FX &rsaquo; Options &rsaquo; Settings &rsaquo; OSC, tick
           <strong>Send Peak Level Data</strong>.
@@ -1161,6 +1174,7 @@
   <script src="/js/devices.js" defer></script>
   <script src="/js/navigation.js" defer></script>
   <script src="/js/link.js" defer></script>
+  <script src="/js/meter-session.js" defer></script>
   <script src="/js/connection.js" defer></script>
   <script src="/js/paint.js" defer></script>
   <script src="/app.js" defer></script>
