@@ -233,9 +233,8 @@ func (s *RGBSyncService) startPulse() error {
 				s.state.MappedName = meterColorName(index)
 				s.state.LastSync = &now
 				s.state.SetBy = RGBSourcePulse
-				s.state.Error = ""
 				s.mu.Unlock()
-				meterColorChangeRequest(index)
+				s.write(index)
 				hub.Invalidate(topicStatus)
 			}
 		}
@@ -278,10 +277,56 @@ func (s *RGBSyncService) Push(r, g, b int, by string) (int, error) {
 	// SignalRGB renders at frame rate, so writing every push would flood the
 	// MIDI port. Only a change reaches the device.
 	if changed || rawMeterColor() != index {
-		meterColorChangeRequest(index)
+		if err := s.write(index); err != nil {
+			return index, err
+		}
 	}
 	hub.Invalidate(topicStatus)
 	return index, nil
+}
+
+// write sends the colour and keeps the reason when that fails, so the console
+// does not go on showing a colour the unit never got.
+func (s *RGBSyncService) write(index int) error {
+	err := meterColorChangeRequest(index)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state.Error = ""
+	if err != nil {
+		s.state.Error = err.Error()
+	}
+	return err
+}
+
+// Resume starts what was running when the program ended. The other sources
+// need nothing: a push arrives by itself, and manual has nothing to do.
+func (s *RGBSyncService) Resume() {
+	rgb := currentConfig().Sync.RGB
+	if !adiAvailable {
+		return
+	}
+	var err error
+	switch {
+	case rgb.ColourSource() == RGBSourcePulse:
+		err = s.startPulse()
+	case rgb.ColourSource() == RGBSourceScreen && rgb.Enabled:
+		err = s.Set(true)
+	}
+	if err != nil {
+		klog.ErrorS(err, "could not resume the meter colour source")
+	}
+}
+
+// Switch is Set as a person asks for it, so it is remembered.
+func (s *RGBSyncService) Switch(enabled bool) error {
+	if err := s.Set(enabled); err != nil {
+		return err
+	}
+	setRGBEnabled(enabled)
+	if err := saveConfig("config.yaml", currentConfig()); err != nil {
+		klog.ErrorS(err, "could not persist the meter colour sync")
+	}
+	return nil
 }
 
 // NoteRefusal records a push that was turned away, so the console can say so.
@@ -373,7 +418,9 @@ func (s *RGBSyncService) loop(cancel chan struct{}, interval time.Duration) {
 				s.mu.Lock()
 				s.state.SetBy = "screen"
 				s.mu.Unlock()
-				meterColorChangeRequest(index)
+				if s.write(index) != nil {
+					lastIndex = -1 // try again on the next sample
+				}
 			}
 			hub.Invalidate(topicStatus)
 		}

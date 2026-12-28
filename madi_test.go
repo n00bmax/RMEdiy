@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func madiDev(model, device int, port string) MADIDevice {
 	return MADIDevice{ModelID: model, DeviceID: device, PortName: port}
@@ -17,10 +20,7 @@ func TestARescanKeepsADeviceWhosePortWasBusy(t *testing.T) {
 	// The port is busy this time, so it is not in Scanned and nothing replied.
 	now := MADIScan{Busy: []string{"UFX+ Midi Port 3 (in use)"}, Detail: "no ports"}
 
-	merged, carried := mergeMADIScan(before, now)
-	if carried != 1 {
-		t.Fatalf("expected to carry 1 device forward, carried %d", carried)
-	}
+	merged := mergeMADIScan(before, now)
 	if len(merged.Devices) != 1 || merged.Devices[0].ModelID != 0x63 {
 		t.Fatalf("the device was lost: %+v", merged.Devices)
 	}
@@ -36,10 +36,7 @@ func TestARescanDropsADeviceWhosePortWasQuiet(t *testing.T) {
 	}
 	now := MADIScan{Scanned: []string{"UFX+ Midi Port 3"}, Detail: "nothing answered"}
 
-	merged, carried := mergeMADIScan(before, now)
-	if carried != 0 {
-		t.Fatalf("a scanned, silent port should retire the device; carried %d", carried)
-	}
+	merged := mergeMADIScan(before, now)
 	if len(merged.Devices) != 0 {
 		t.Fatalf("expected no devices, got %+v", merged.Devices)
 	}
@@ -55,10 +52,9 @@ func TestARescanDoesNotDuplicateADeviceThatAnsweredAgain(t *testing.T) {
 		Scanned: []string{"UFX+ Midi Port 3"},
 		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
 	}
-	merged, carried := mergeMADIScan(before, now)
-	if carried != 0 || len(merged.Devices) != 1 {
-		t.Fatalf("expected exactly 1 device and nothing carried, got %d device(s), carried %d",
-			len(merged.Devices), carried)
+	merged := mergeMADIScan(before, now)
+	if len(merged.Devices) != 1 {
+		t.Fatalf("expected exactly 1 device, got %d", len(merged.Devices))
 	}
 }
 
@@ -74,25 +70,64 @@ func TestARescanReportsANewDeviceWhileKeepingABusyOne(t *testing.T) {
 		Busy:    []string{"UFX+ Midi Port 3 (in use)"},
 		Devices: []MADIDevice{madiDev(0x64, 2, "UFX+ Midi Port 4")},
 	}
-	merged, carried := mergeMADIScan(before, now)
-	if carried != 1 || len(merged.Devices) != 2 {
-		t.Fatalf("expected 2 devices with 1 carried, got %d device(s), carried %d",
-			len(merged.Devices), carried)
+	merged := mergeMADIScan(before, now)
+	if len(merged.Devices) != 2 {
+		t.Fatalf("expected 2 devices, got %d", len(merged.Devices))
 	}
 }
 
-// A negative rescan interval must mean "off", not a panic. time.NewTicker
-// panics on a non-positive duration, so a hand-edited -1 would take the
-// process down at startup.
-func TestANegativeRescanIntervalIsTreatedAsOff(t *testing.T) {
-	for _, in := range []int{-1, -300} {
-		cfg := Config{}
-		cfg.MADI.RescanSeconds = in
-		if cfg.MADI.RescanSeconds < 0 {
-			cfg.MADI.RescanSeconds = 0
+// -1 turns the repeat off, and has to survive being saved and read again: it was
+// stored as 0, which the next start read as "not set" and made 300.
+func TestTurningTheRescanOffSurvivesASave(t *testing.T) {
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, oldADI := currentConfig(), adiAvailable
+	defer func() {
+		_ = os.Chdir(dir)
+		configMu.Lock()
+		config = old
+		configMu.Unlock()
+		adiAvailable = oldADI
+	}()
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	text := "device:\n  id: 114\n  midi_port_in: 0\n  midi_port_out: 0\nmadi:\n  rescan_seconds: -1\n  level_interval_ms: -1\n"
+	if err := os.WriteFile("config.yaml", []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for start := 1; start <= 2; start++ {
+		configMu.Lock()
+		config = Config{}
+		configMu.Unlock()
+		if err := getConfig(); err != nil {
+			t.Fatal(err)
 		}
-		if cfg.MADI.RescanSeconds != 0 {
-			t.Fatalf("%d should normalise to 0, got %d", in, cfg.MADI.RescanSeconds)
+		m := currentConfig().MADI
+		if m.RescanSeconds >= 0 || m.LevelIntervalMS >= 0 {
+			t.Fatalf("start %d: rescan %d, levels %d", start, m.RescanSeconds, m.LevelIntervalMS)
+		}
+		if err := saveConfig("config.yaml", currentConfig()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A unit found by the full sweep may answer only its own id. The quick pass has
+// to ask it by that id, or it is dropped five minutes later.
+func TestTheQuickScanAsksKnownUnitsByTheirOwnID(t *testing.T) {
+	asked := map[[2]byte]bool{}
+	for _, q := range madiQueries([]MADIDevice{madiDev(0x68, 9, "x")}, false) {
+		asked[q] = true
+	}
+	if !asked[[2]byte{0x68, 9}] {
+		t.Error("the unit at id 9 was not asked")
+	}
+	for model := range madiModels {
+		if !asked[[2]byte{model, rmeBroadcastDevice}] {
+			t.Errorf("no broadcast to model %#02x", model)
 		}
 	}
 }

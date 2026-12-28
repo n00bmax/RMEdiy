@@ -38,7 +38,13 @@ func RmediyColor(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 		http.Error(w, "invalid color", http.StatusBadRequest)
 		return
 	}
-	meterColorChangeRequest(col)
+	if col < 0 || col >= len(meterColorNames) {
+		http.Error(w, "invalid color", http.StatusBadRequest)
+		return
+	}
+	if err := meterColorChangeRequest(col); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+	}
 }
 
 func RmediyStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
@@ -400,7 +406,7 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		writeAPIError(w, http.StatusBadRequest, "enabled, source or sample is required")
 		return
 	}
-	if err := rgbSync.Set(*req.Enabled); err != nil {
+	if err := rgbSync.Switch(*req.Enabled); err != nil {
 		writeAPIError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -416,8 +422,7 @@ func APITotalMixControls(w http.ResponseWriter, r *http.Request, _ httprouter.Pa
 	writeJSON(w, http.StatusOK, device.Controls(r.URL.Query().Get("prefix")))
 }
 
-// APITotalMixSetControl writes any mirrored address, using whatever argument
-// type the device last reported for it.
+// APITotalMixSetMeterSource is kept for older clients.
 func APITotalMixSetMeterSource(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if !requireAPIKey(w, r) {
@@ -441,6 +446,8 @@ func APITotalMixSetMeterSource(w http.ResponseWriter, r *http.Request, _ httprou
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "source": device.MeterSource()})
 }
 
+// APITotalMixSetControl writes any mirrored address, using whatever argument
+// type the device last reported for it.
 func APITotalMixSetControl(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if !requireAPIKey(w, r) {
@@ -496,7 +503,6 @@ func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter
 			Value   interface{} `json:"value"`
 		} `json:"writes"`
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBulkBody)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
 		return
@@ -846,22 +852,20 @@ func RmediySet(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 		http.Error(w, "invalid value", http.StatusBadRequest)
 		return
 	}
-	// safe map access
-	if optsMap, ok := adiParameters()[c]; ok {
-		if opt, found := optsMap[p]; found {
-			if v >= 0 && v < len(opt.Options) {
-				fmt.Fprintf(w, "Successfully sent %v request to device. Set to %v", opt.Name, opt.Options[v])
-			} else {
-				fmt.Fprintf(w, "Successfully sent %v request to device. Set to %v", opt.Name, v)
-			}
-		} else {
-			fmt.Fprint(w, "Attempting to send undefined parameter")
-		}
-	} else {
-		fmt.Fprint(w, "Attempting to send undefined channel")
+	opt, known := adiParameters()[c][p]
+	if !known {
+		http.Error(w, "the ADI-2 has no such parameter", http.StatusBadRequest)
+		return
 	}
-	SendCommand(c, p, v)
-
+	if err := SendCommand(c, p, v); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	shown := strconv.Itoa(v)
+	if v >= 0 && v < len(opt.Options) {
+		shown = fmt.Sprint(opt.Options[v])
+	}
+	fmt.Fprintf(w, "Sent %v to the device: %s", opt.Name, shown)
 }
 
 func RmediySettings(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
@@ -928,8 +932,10 @@ func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		return
 	}
 
-	// Dispatch command to device
-	go func() { _ = SendCommand(req.Channel, req.Param, req.Value) }()
+	if err := SendCommand(req.Channel, req.Param, req.Value); err != nil {
+		writeAPIError(w, http.StatusBadGateway, err.Error())
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok"})
@@ -1003,6 +1009,9 @@ func sameSiteWrites(next http.Handler) http.Handler {
 			writeAPIError(w, http.StatusForbidden, "changes requested by another website are refused")
 			return
 		}
+		// No request is larger than a batch of writes. Handlers that expect
+		// less say so themselves.
+		r.Body = http.MaxBytesReader(w, r.Body, maxBulkBody)
 		next.ServeHTTP(w, r)
 	})
 }

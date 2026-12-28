@@ -189,20 +189,6 @@ func statusValue(address, index int) (int, bool) {
 	return value, ok
 }
 
-// setStatusValue writes one parameter into the shadow.
-//
-// The ADI-2 does not echo a parameter it was told to change, so a write has to
-// be applied optimistically or the console reads back the old value and cannot
-// tell that from a write that failed.
-func setStatusValue(address, index, value int) {
-	statusMu.Lock()
-	defer statusMu.Unlock()
-	if CurrentDeviceStatusMap[address] == nil {
-		CurrentDeviceStatusMap[address] = make(map[int]int)
-	}
-	CurrentDeviceStatusMap[address][index] = value
-}
-
 // statusLoaded reports whether the device has told us anything yet.
 func statusLoaded() bool {
 	statusMu.RLock()
@@ -408,17 +394,6 @@ func SetCurrentStatusMap(vals map[int]map[int]int) {
 		}
 	}
 	if change {
-		// for k, p := range vals {
-		// 	if vals[k] == nil {
-		// 		continue
-		// 	}
-		// 	if CurrentDeviceStatusMap[p] == nil {
-		// 		CurrentDeviceStatusMap[k] = make(map[int]int)
-		// 	}
-		// 	CurrentDeviceStatusMap[k]
-		// 	maps.Copy(CurrentDeviceStatusMap[k], vals[k])
-		// }
-		// maps.Copy(CurrentDeviceStatusMap, vals)
 		// The whole parameter map at Info level floods a headless log on every
 		// SysEx frame; it is a debugging aid, not an event.
 		klog.V(3).Infoln(CurrentDeviceStatusMap)

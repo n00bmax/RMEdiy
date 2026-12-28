@@ -576,7 +576,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `madi_order.go` | which converter comes first on a shared MADI line, by timing |
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
-| `tui*.go`, `radio_button.go`, `rgb.go` | terminal UI and meter colour sync |
+| `tui*.go`, `rgb.go` | terminal UI and meter colour sync |
 | `home_assistant_rmediy/` | the Home Assistant custom integration |
 | `mcp.go` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
 | `tools/` | checks, deployment and ODS parsing helpers |
@@ -1596,7 +1596,7 @@ the newest change in both binaries before uploading them, and that only the
 capture build mentions `kbinani/screenshot`.
 
 `make build`, `make build-win`, `make build-darwin`, `make install` are in the
-Makefile. CGO is required (rtmidi). `go.mod` requires Go 1.26.8, fetched
+Makefile. CGO is required (rtmidi). `go.mod` requires Go 1.26.12, fetched
 automatically under `GOTOOLCHAIN=auto`.
 
 ### Running a disposable instance
@@ -1822,7 +1822,7 @@ the Scan button, for a unit whose "MIDI Remote offset" has been moved off the
 default - a device that answers only its own id is silent on a broadcast, and
 that is the case the sweep exists for.
 
-The pass also repeats on `madi.rescan_seconds` (default 300, 0 for startup
+The pass also repeats on `madi.rescan_seconds` (default 300, -1 for startup
 only), so a converter powered on after RMEdiy turns up without a restart.
 
 The trap in repeating it is losing a device rather than finding one. A port

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"reflect"
@@ -181,6 +182,7 @@ type TotalMixService struct {
 	// difference between guessing an address and knowing it.
 	recent     []OSCLogEntry
 	recentNext int
+	logged     map[string]int // entries in the ring, by address
 }
 
 // OSCLogEntry is one received OSC message, for the diagnostics endpoint.
@@ -462,12 +464,8 @@ func (s *TotalMixService) Enabled() bool {
 
 // SetMeterSource changes which level the meter stream carries and asks
 // TotalMix for it straight away.
-//
-// It was a config value only, so choosing between peak and RMS meant editing
-// config.yaml and restarting - for a setting that visibly changes what every
-// meter in the console reads. Peak against RMS is also the measurement that
-// settled the meter-rate question, so being able to switch it live is worth
-// having.
+// TotalMix sends peak levels whatever is asked for here; the call is kept for
+// older clients.
 func (s *TotalMixService) SetMeterSource(source string) error {
 	source = strings.ToLower(strings.TrimSpace(source))
 	switch source {
@@ -1180,20 +1178,15 @@ func (s *TotalMixService) updateChannel(id int, apply func(*TotalMixChannel)) {
 // Feedback ------------------------------------------------------------------
 
 func (s *TotalMixService) listen() {
-	buffer := make([]byte, 8192)
-	for {
-		n, _, err := s.listener.ReadFromUDP(buffer)
-		if err != nil {
-			return
-		}
-		messages, err := parseOSCPacket(buffer[:n])
+	readUDP(s.listener, func(packet []byte) {
+		messages, err := parseOSCPacket(packet)
 		if err != nil {
 			oscParseFailures.Add(1)
 			// Keep the first few raw packets so a decode problem can be seen
 			// rather than inferred.
-			s.logOSC(fmt.Sprintf("<unparseable %d bytes>", n),
-				[]interface{}{fmt.Sprintf("% X", buffer[:min(n, 64)])}, "parse error")
-			continue
+			s.logOSC(fmt.Sprintf("<unparseable %d bytes>", len(packet)),
+				[]interface{}{fmt.Sprintf("% X", packet[:min(len(packet), 64)])}, "parse error")
+			return
 		}
 		s.mu.Lock()
 		s.lastFeedback = time.Now()
@@ -1209,6 +1202,27 @@ func (s *TotalMixService) listen() {
 		}
 		for _, msg := range messages {
 			s.recordOSC(msg.Address, msg.Args)
+		}
+	})
+}
+
+// readUDP hands every packet to handle until the socket is closed.
+//
+// Any other error belongs to one packet and must not end the loop: Windows
+// reports a packet that does not fit the buffer as an error, so a single large
+// one from anywhere on the network used to stop the mixer's feedback for good.
+func readUDP(conn *net.UDPConn, handle func([]byte)) {
+	buffer := make([]byte, 65535)
+	for {
+		n, _, err := conn.ReadFromUDP(buffer)
+		switch {
+		case errors.Is(err, net.ErrClosed):
+			return
+		case err != nil:
+			klog.V(2).ErrorS(err, "OSC read")
+			time.Sleep(10 * time.Millisecond)
+		default:
+			handle(buffer[:n])
 		}
 	}
 }
@@ -1402,21 +1416,24 @@ func coerceOSCValue(value interface{}, kind string) (interface{}, error) {
 func (s *TotalMixService) hasLogged(address string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for i := range s.recent {
-		if s.recent[i].Address == address {
-			return true
-		}
-	}
-	return false
+	return s.logged[address] > 0
 }
 
 func (s *TotalMixService) logOSC(address string, args []interface{}, matched string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry := OSCLogEntry{At: time.Now(), Address: address, Args: args, Matched: matched}
+	if s.logged == nil {
+		s.logged = map[string]int{}
+	}
+	s.logged[address]++
 	if len(s.recent) < oscLogSize {
 		s.recent = append(s.recent, entry)
 		return
+	}
+	old := s.recent[s.recentNext].Address
+	if s.logged[old]--; s.logged[old] <= 0 {
+		delete(s.logged, old)
 	}
 	s.recent[s.recentNext] = entry
 	s.recentNext = (s.recentNext + 1) % oscLogSize
@@ -1638,6 +1655,11 @@ func (s *TotalMixService) applyMixSend(address string, value float32) (string, b
 		return "", false
 	}
 	control := parts[3]
+	switch control {
+	case "fader", "balpan", "solo", "groupflags":
+	default:
+		return "", false // before it creates a send that never had a level
+	}
 
 	source -= s.cfg.ChannelBase
 	destination -= s.cfg.ChannelBase
@@ -1665,9 +1687,6 @@ func (s *TotalMixService) applyMixSend(address string, value float32) (string, b
 		send.Solo = value != 0
 	case "groupflags":
 		send.GroupFlags = int(value)
-	default:
-		s.mu.Unlock()
-		return "", false
 	}
 	// The lowest destination seen becomes the main one unless configured.
 	//
@@ -1676,7 +1695,7 @@ func (s *TotalMixService) applyMixSend(address string, value float32) (string, b
 	// Destination 0 could therefore never win: the next message along saw
 	// the zero and treated it as unset, so main landed on 1 and the
 	// overview metered out/1 and out/2 instead of out/0 and out/1.
-	if !s.mainDestSet || destination < s.mainDest {
+	if !s.mainDestSet || (s.cfg.MainDestination <= 0 && destination < s.mainDest) {
 		if s.cfg.MainDestination > 0 {
 			s.mainDest = s.cfg.MainDestination
 		} else {

@@ -96,6 +96,18 @@ func randomToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
+// loginCookieName is per attempt, so two tabs can log in at the same time.
+func loginCookieName(state string) string { return "rmediy_login_" + state[:min(8, len(state))] }
+
+func setLoginCookie(w http.ResponseWriter, state string, maxAge int) {
+	cfg := currentConfig()
+	http.SetCookie(w, &http.Cookie{
+		Name: loginCookieName(state), Value: state, Path: "/auth/", MaxAge: maxAge, HttpOnly: true,
+		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
+		SameSite: cookieSameSite(cfg),
+	})
+}
+
 // AuthLogin starts the authorization code flow.
 func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if oidcClient == nil {
@@ -120,6 +132,7 @@ func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		// to someone else's site after login.
 		returnTo = "/"
 	}
+	setLoginCookie(w, state, 10*60)
 	oidcStates.Store(state, pendingLogin{Verifier: verifier, Return: returnTo, Created: time.Now()})
 
 	challenge := sha256.Sum256([]byte(verifier))
@@ -148,6 +161,13 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		return
 	}
 	pending := stored.(pendingLogin)
+	// The login has to end in the browser it began in. Without this somebody
+	// could start one and have you finish it, signed in as them.
+	if c, err := r.Cookie(loginCookieName(state)); err != nil || c.Value != state {
+		writeAPIError(w, http.StatusBadRequest, "this login was started in another browser; start again from /auth/login")
+		return
+	}
+	setLoginCookie(w, state, -1)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()

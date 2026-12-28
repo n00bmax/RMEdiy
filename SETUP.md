@@ -90,7 +90,7 @@ go build -o rmediy.exe .
 ```
 
 Needs CGO and a C toolchain (the MIDI driver is rtmidi). `go.mod` asks for Go
-1.26.8; with the default `GOTOOLCHAIN=auto` the Go command fetches that itself.
+1.26.12; with the default `GOTOOLCHAIN=auto` the Go command fetches that itself.
 
 ### 2. Start it, with nothing configured
 
@@ -235,7 +235,7 @@ http://127.0.0.1:3333/
 ```
 
 The MIDI driver is rtmidi, so a C toolchain and `CGO_ENABLED=1` are required.
-`go.mod` requires Go 1.26.8; with `GOTOOLCHAIN=auto` (the default) the Go command
+`go.mod` requires Go 1.26.12; with `GOTOOLCHAIN=auto` (the default) the Go command
 downloads that toolchain on first build.
 
 ## Finding the hardware

@@ -134,7 +134,10 @@ Copy-Item (Join-Path $repo '.tmp\rmediy.exe') (Join-Path $InstallDir 'rmediy.exe
 
 # config.yaml is yours once it exists; an update must never overwrite it.
 $cfg = Join-Path $InstallDir 'config.yaml'
-if (-not (Test-Path $cfg)) {
+if (-not (Test-Path $cfg) -and -not (Test-Path (Join-Path $repo 'config.yaml'))) {
+    # A fresh clone has none. RMEdiy writes one for this machine only.
+    Write-Output "    RMEdiy will write a starting config.yaml on its first run"
+} elseif (-not (Test-Path $cfg)) {
     Copy-Item (Join-Path $repo 'config.yaml') $cfg
     Write-Output "    seeded config.yaml from the repo (edit it in $InstallDir)"
 } else {

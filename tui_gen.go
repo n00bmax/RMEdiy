@@ -1,11 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
+	"k8s.io/klog/v2"
 )
 
 func addFormItemsToMap(app *tview.Application) {
@@ -29,26 +32,31 @@ func addFormItemsToMap(app *tview.Application) {
 						msgCh := StatusBroker.Subscribe()
 						for status := range msgCh {
 							val, ok := status[channel][parameter.Index]
-							if ok && cb.GetText() != strconv.Itoa(val) {
+							if ok {
 								app.QueueUpdate(func() {
-									IsStatusUpdate = true
-									cb.SetText(strconv.Itoa(val))
-									IsStatusUpdate = false
+									if !cb.HasFocus() && cb.GetText() != strconv.Itoa(val) {
+										cb.SetText(strconv.Itoa(val))
+									}
 								})
 							}
 						}
 					}
-					cb.SetChangedFunc(func(text string) {
-						if IsStatusUpdate {
-							// app.QueueUpdate(func() { cb.SetText(text) })
-
+					// Only a finished number is sent. Sending while typing set a
+					// volume to 0 dB at the "-" of "-200".
+					cb.SetDoneFunc(func(key tcell.Key) {
+						val, err := typedValue(cb.GetText(), parameter)
+						if key == tcell.KeyEscape || err != nil {
+							if err != nil {
+								klog.Warning(err)
+							}
+							if now, ok := statusValue(channel, parameter.Index); ok {
+								cb.SetText(strconv.Itoa(now))
+							}
 							return
 						}
-						parameter := parameter
-						val, _ := strconv.Atoi(text)
-						setStatusValue(channel, parameter.Index, val)
-
-						SendCommand(channel, parameter.Index, val)
+						if now, ok := statusValue(channel, parameter.Index); !ok || now != val {
+							_ = SendCommand(channel, parameter.Index, val) // it logs a failure itself
+						}
 					})
 					go update()
 
@@ -64,9 +72,7 @@ func addFormItemsToMap(app *tview.Application) {
 						if checked {
 							itemIndex = 1
 						}
-						setStatusValue(channel, parameter.Index, itemIndex)
-
-						SendCommand(channel, parameter.Index, itemIndex)
+						_ = SendCommand(channel, parameter.Index, itemIndex)
 					})
 					update := func() {
 						parameter := parameter
@@ -99,11 +105,8 @@ func addFormItemsToMap(app *tview.Application) {
 					if IsStatusUpdate || dd.IsOpen() {
 						return
 					}
-					parameter := parameter
-					setStatusValue(channel, parameter.Index, index)
-
-					SendCommand(channel, parameter.Index, index)
-
+					// A list may start below 0; Min is where.
+					_ = SendCommand(channel, parameter.Index, index+parameter.Min)
 				})
 				update := func() {
 					parameter := parameter
@@ -113,7 +116,7 @@ func addFormItemsToMap(app *tview.Application) {
 						if ok {
 							app.QueueUpdate(func() {
 								IsStatusUpdate = true
-								dd.SetCurrentOption(val)
+								dd.SetCurrentOption(val - parameter.Min)
 								IsStatusUpdate = false
 							})
 						}
@@ -127,6 +130,18 @@ func addFormItemsToMap(app *tview.Application) {
 		}
 		actGauge = gauge
 	}
+}
+
+// typedValue reads a wire value a person typed.
+func typedValue(text string, p Parameter) (int, error) {
+	val, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil {
+		return 0, fmt.Errorf("%s: %q is not a whole number", p.Name, text)
+	}
+	if val < p.Min || val > p.Max {
+		return 0, fmt.Errorf("%s goes from %d to %d", p.Name, p.Min, p.Max)
+	}
+	return val, nil
 }
 
 func GetFormItemsFromMap(channel int, key int, keys ...int) (items []tview.FormItem) {

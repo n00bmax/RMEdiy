@@ -82,15 +82,10 @@ func (s *TotalMixService) stopHoldFeed() {
 }
 
 func (s *TotalMixService) listenHold(listener *net.UDPConn) {
-	buffer := make([]byte, 8192)
-	for {
-		n, _, err := listener.ReadFromUDP(buffer)
+	readUDP(listener, func(packet []byte) {
+		messages, err := parseOSCPacket(packet)
 		if err != nil {
 			return
-		}
-		messages, err := parseOSCPacket(buffer[:n])
-		if err != nil {
-			continue
 		}
 		s.hold.packets.Add(1)
 		s.hold.mu.Lock()
@@ -124,7 +119,7 @@ func (s *TotalMixService) listenHold(listener *net.UDPConn) {
 		// live feed whose holds are not moving from a dead one. The hub
 		// coalesces, so this costs one frame per tick at most.
 		hub.Invalidate(topicHolds)
-	}
+	})
 }
 
 // HoldsLive says whether the hold slot has spoken recently.

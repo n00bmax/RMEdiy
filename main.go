@@ -65,6 +65,7 @@ func main() {
 
 	startTotalMixServices()
 	StartADIStatusPolling()
+	rgbSync.Resume()
 	StartMADIDiscovery()
 	StartConnectionLog()
 	StartREWSessions()

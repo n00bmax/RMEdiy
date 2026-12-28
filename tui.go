@@ -20,7 +20,6 @@ var (
 	IsStatusUpdate = false
 	MainFlex       *tview.Flex
 	logPane        *tview.TextView
-	verbosity      int
 )
 
 func StartTUI() {
@@ -88,11 +87,6 @@ func healthLine(devices []DeviceEntry) string {
 		}
 	}
 	return strings.Join(parts, "[white], ")
-}
-
-func init() {
-	RGBticker = time.NewTicker(100 * time.Hour)
-	RGBticker.Stop()
 }
 
 func GenerateChannelLayouts() *tview.Flex {

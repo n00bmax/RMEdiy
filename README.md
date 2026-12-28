@@ -280,7 +280,7 @@ manual colour sources work in both.
 #### _This requires CGO_
 
 The MIDI driver is `rtmidi`, so `CGO_ENABLED=1` and a C toolchain are needed.
-`go.mod` asks for Go 1.26.8; with the default `GOTOOLCHAIN=auto` the Go command
+`go.mod` asks for Go 1.26.12; with the default `GOTOOLCHAIN=auto` the Go command
 fetches that toolchain itself, so any reasonably recent Go will build this.
 
 ## Config

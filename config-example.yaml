@@ -94,7 +94,7 @@ totalmix:
 # interval, so a converter powered on later still turns up.
 #
 # A pass takes about 3.4s and puts a little SysEx on the RME MIDI ports. Set
-# 0 to only scan at startup. The full device-id sweep, for a unit whose "MIDI
+# -1 to only scan at startup. The full device-id sweep, for a unit whose "MIDI
 # Remote offset" is not at its default, stays behind the console's Scan
 # button because it takes about 29s.
 madi:

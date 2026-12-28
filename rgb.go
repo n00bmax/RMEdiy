@@ -4,9 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"time"
 
-	"github.com/lucasb-eyer/go-colorful"
 	"k8s.io/klog/v2"
 )
 
@@ -31,40 +29,6 @@ func captureScreenArea() (*image.RGBA, error) {
 	return captureRect(region)
 }
 
-func calculateAverageColor(img *image.RGBA, darkThreshold float64) colorful.Color {
-	var totalR, totalG, totalB float64
-	var pixelCount int
-
-	for i := 0; i < len(img.Pix); i += 4 {
-		px := colorful.Color{
-			R: float64(img.Pix[i]) / 255,
-			G: float64(img.Pix[i+1]) / 255,
-			B: float64(img.Pix[i+2]) / 255,
-		}
-
-		// Use the Clamped method to ensure the RGB values are in the range [0, 1]
-		clampedPx := px.Clamped()
-
-		// Skip dark colors
-		if (clampedPx.R+clampedPx.G+clampedPx.B)/3 > darkThreshold {
-			totalR += clampedPx.R
-			totalG += clampedPx.G
-			totalB += clampedPx.B
-			pixelCount++
-		}
-	}
-
-	if pixelCount > 0 {
-		return colorful.Color{
-			R: totalR / float64(pixelCount),
-			G: totalG / float64(pixelCount),
-			B: totalB / float64(pixelCount),
-		}
-	}
-
-	return colorful.Color{}
-}
-
 var predefinedColors = map[string]ColorInfo{
 	"Green": {Name: "Green", Index: 0, R: 0, G: 255, B: 0},
 	"Cyan":  {Name: "Cyan", Index: 1, R: 0, G: 255, B: 255},
@@ -74,17 +38,11 @@ var predefinedColors = map[string]ColorInfo{
 	"Orange": {Name: "Orange", Index: 5, R: 255, G: 165, B: 0},
 }
 
-// The old screen-sync loop lived here. It is now RGBSyncService in
-// rgbsync.go, which can be started and stopped at runtime, reports what it
-// detected and what that mapped to, and works headless. The ticker below
-// survives only because the terminal UI still creates one at startup.
-var RGBticker *time.Ticker
-
 // meterColorChangeRequest sets the ADI-2's front panel meter colour. It goes
 // through SendCommand so there is one SysEx write path, with one place that
 // reports a failure rather than two that swallowed it.
-func meterColorChangeRequest(color int) {
-	SendCommand(12, 33, color)
+func meterColorChangeRequest(color int) error {
+	return SendCommand(12, 33, color)
 }
 func calculateDominantColor(img *image.RGBA) (int, int, int) {
 	colorProminence := calculateColorProminence(img)
@@ -302,16 +260,4 @@ func rgbToClosestColorIndex(r, g, b int) int {
 		}
 	}
 	return closestIndex
-}
-
-func colorDistance(c1, c2 color.RGBA) float64 {
-
-	// Calculate Euclidean distance between colors
-	rDiff := int(c2.R) - int(c1.R)
-	gDiff := int(c2.G) - int(c1.G)
-	bDiff := int(c2.B) - int(c1.B)
-
-	distance := math.Sqrt(float64(rDiff*rDiff + gDiff*gDiff + bDiff*bDiff))
-
-	return distance
 }

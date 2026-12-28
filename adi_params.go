@@ -399,7 +399,7 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 				list(0, "Auto", "INT", "SPDIF c", "Optical")
 			}
 		case 22, 23, 24, 26, 27, 28, 29:
-			defaults := map[int]int{}
+			var defaults map[int]int
 			switch {
 			case dac:
 				if p.Index < 26 {

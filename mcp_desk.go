@@ -535,7 +535,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 					return nil, err
 				}
 				if source == RGBSourceScreen {
-					if err := rgbSync.Set(true); err != nil {
+					if err := rgbSync.Switch(true); err != nil {
 						return nil, err
 					}
 				}

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,7 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 	}
 
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", nil, 0)
+	files, err := parsePackage(fset)
 	if err != nil {
 		t.Fatalf("parsing the package: %v", err)
 	}
@@ -42,47 +43,45 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 	type route struct{ method, path, handler string }
 	var routes []route
 
-	for _, pkg := range pkgs {
-		for name, file := range pkg.Files {
-			if strings.HasSuffix(name, "_test.go") {
-				continue
-			}
-			for _, decl := range file.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if ok && fn.Recv == nil {
-					bodies[fn.Name.Name] = fn
-				}
-			}
-			ast.Inspect(file, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok || len(call.Args) != 2 {
-					return true
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
-				recv, ok := sel.X.(*ast.Ident)
-				if !ok || recv.Name != "router" {
-					return true
-				}
-				switch sel.Sel.Name {
-				case "POST", "PUT", "DELETE", "PATCH":
-				default:
-					return true
-				}
-				lit, ok := call.Args[0].(*ast.BasicLit)
-				if !ok {
-					return true
-				}
-				ident, ok := call.Args[1].(*ast.Ident)
-				if !ok {
-					return true
-				}
-				routes = append(routes, route{sel.Sel.Name, strings.Trim(lit.Value, `"`), ident.Name})
-				return true
-			})
+	for name, file := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
 		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if ok && fn.Recv == nil {
+				bodies[fn.Name.Name] = fn
+			}
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 2 {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			recv, ok := sel.X.(*ast.Ident)
+			if !ok || recv.Name != "router" {
+				return true
+			}
+			switch sel.Sel.Name {
+			case "POST", "PUT", "DELETE", "PATCH":
+			default:
+				return true
+			}
+			lit, ok := call.Args[0].(*ast.BasicLit)
+			if !ok {
+				return true
+			}
+			ident, ok := call.Args[1].(*ast.Ident)
+			if !ok {
+				return true
+			}
+			routes = append(routes, route{sel.Sel.Name, strings.Trim(lit.Value, `"`), ident.Name})
+			return true
+		})
 	}
 
 	if len(routes) < 10 {
@@ -163,7 +162,7 @@ func TestEveryReadRouteIsGated(t *testing.T) {
 	}
 
 	fileSet := token.NewFileSet()
-	pkg, err := parser.ParseDir(fileSet, ".", nil, 0)
+	files, err := parsePackage(fileSet)
 	if err != nil {
 		t.Fatalf("parse package: %v", err)
 	}
@@ -171,7 +170,7 @@ func TestEveryReadRouteIsGated(t *testing.T) {
 	var ungated []string
 	checked, exempt := 0, 0
 
-	for _, f := range pkg["main"].Files {
+	for _, f := range files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok || len(call.Args) != 2 {
@@ -222,4 +221,19 @@ func TestEveryReadRouteIsGated(t *testing.T) {
 			path)
 	}
 	t.Logf("checked %d read routes, %d exempt by design", checked, exempt)
+}
+
+// parsePackage reads every file of this package, by name.
+func parsePackage(fset *token.FileSet) (map[string]*ast.File, error) {
+	names, err := filepath.Glob("*.go")
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]*ast.File{}
+	for _, name := range names {
+		if files[name], err = parser.ParseFile(fset, name, nil, 0); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
 }

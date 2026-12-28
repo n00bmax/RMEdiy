@@ -39,7 +39,7 @@ rmediy-measure.json.tmp
 dist/
 
 # Your live config: holds api keys, OIDC URLs and host names.
-# Ship config.example.yaml instead.
+# Ship config-example.yaml instead.
 config.yaml
 run.log
 

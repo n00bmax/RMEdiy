@@ -73,6 +73,12 @@ func setAuthModeAPIKey() {
 //
 // Its own setter rather than a read-modify-write through setConfig, because
 // that pattern loses any other change made in between.
+func setRGBEnabled(enabled bool) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	config.Sync.RGB.Enabled = enabled
+}
+
 func setRGBSource(source string) {
 	configMu.Lock()
 	defer configMu.Unlock()
@@ -90,8 +96,6 @@ type ParameterKey struct {
 	Index int
 	Name  string
 }
-
-var deviceStatus map[ParameterKey]int
 
 type rmediator struct {
 	IP       string `yaml:"ip" json:"ip"`
@@ -128,8 +132,8 @@ type Config struct {
 // MADIConfig controls discovery of Premium Line converters over MIDI.
 type MADIConfig struct {
 	// RescanSeconds is how often to repeat the quick broadcast pass, so a
-	// converter powered on after RMEdiy started still turns up. 0 disables
-	// the repeat; the pass at startup still runs. The default is 300.
+	// converter powered on after RMEdiy started still turns up. -1
+	// disables the repeat; the pass at startup still runs. The default is 300.
 	//
 	// Each pass opens the RME MIDI ports briefly and puts a handful of SysEx
 	// bytes on them, so this is not free - but it is 3.4s of broadcast rather
@@ -390,7 +394,7 @@ func (c *TotalMixConfig) applyDefaults() {
 	if c.MeterInterval == 0 {
 		// A ceiling on the flush rate, and so also the worst-case queuing
 		// delay this end adds. A tick with nothing dirty costs nothing, and
-		// the source tops out near 4 Hz per channel, so a short interval buys
+		// the source sends about 20 Hz per channel, so a short interval buys
 		// latency for free.
 		c.MeterInterval = 20
 	}
@@ -497,14 +501,13 @@ func getConfig() error {
 		}
 	}
 	config.Auth.applyDefaults()
-	// Negative means "off" as surely as 0 does, and a negative ticker panics.
+	// Left out is the default. Negative means off and stays negative, because
+	// this is saved again and a 0 would come back as the default.
 	if config.MADI.LevelIntervalMS == 0 {
 		config.MADI.LevelIntervalMS = 50
 	}
 	if config.MADI.RescanSeconds == 0 {
 		config.MADI.RescanSeconds = 300
-	} else if config.MADI.RescanSeconds < 0 {
-		config.MADI.RescanSeconds = 0
 	}
 	resolveADIDevice()
 

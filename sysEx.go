@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 
 	"bytes"
@@ -21,8 +22,8 @@ var SysExClose = []byte{0xF7}
 
 func setSysexBase() {
 	klog.Info(byte(currentConfig().ADI.ID))
-	sysexDeviceBase = append(sysexBase, byte(currentConfig().ADI.ID))
-	rmeSysExCommandBase = append(append(sysexBase, byte(currentConfig().ADI.ID)), byte(0x02))
+	sysexDeviceBase = slices.Concat(sysexBase, []byte{byte(currentConfig().ADI.ID)})
+	rmeSysExCommandBase = slices.Concat(sysexDeviceBase, []byte{0x02})
 }
 
 /* The input handle dies across sleep the same way the output one does, and
@@ -130,9 +131,6 @@ func sysExHandlerBody(msg midi.Message, timestampms int32) {
 var sysExHandler = sysExHandlerBody
 
 func generateSysexStatusRequest() []byte {
-	mess := append(sysexDeviceBase, byte(0x03))
-	mess = append(mess, byte(0x09))
-	mess = append(mess, SysExClose...)
-	return mess
-
+	// A new slice each time: two requests at once must not share one.
+	return slices.Concat(sysexDeviceBase, []byte{0x03, 0x09}, SysExClose)
 }

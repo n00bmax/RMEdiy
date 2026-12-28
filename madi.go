@@ -254,17 +254,16 @@ func madiSearches(name string) bool {
 // neither sees anything, the transport is not carrying MIDI at all - which on
 // a UFX+ means MIDI over MADI is not reaching the driver.
 func ListenMADI(seconds int) MADIScan {
-	if seconds <= 0 || seconds > 60 {
+	if seconds <= 0 {
 		seconds = 10
 	}
+	seconds = min(seconds, 30) // a converter not polled for longer reads as offline
+	// Our own polling has to stop, or it answers the question by itself.
+	madiScanRun.Lock()
+	defer madiScanRun.Unlock()
+	defer madiHoldPortsForScan()()
 	started := time.Now()
 	scan := MADIScan{ScanAt: started}
-
-	outs := midi.GetOutPorts()
-	outList := make([]MIDIPort, 0, len(outs))
-	for _, port := range outs {
-		outList = append(outList, MIDIPort{Number: port.Number(), Name: port.String()})
-	}
 
 	var mu sync.Mutex
 	var seen []MADIDevice
@@ -321,13 +320,11 @@ func ListenMADI(seconds int) MADIScan {
 	return scan
 }
 
-// ScanMADI sweeps every RME-looking MIDI port for Premium Line devices.
+// ScanMADI sweeps every model and every device id on every RME-looking MIDI
+// port. It takes about half a minute and is what the scan button runs. 10h only
+// requests status, so nothing is changed on any device that answers.
 //
-// It is a write operation in the sense that it puts SysEx on the wire, but
-// 10h only requests status, so nothing is changed on any device that answers.
-// ScanMADI sweeps every model and every device id. It takes about half a
-// minute and is what the scan button runs.
-// ScanMADI takes the ports from the level pollers for the duration, because
+// It takes the ports from the level pollers for the duration, because
 // a MIDI port admits one owner and a scan that cannot open a port reports
 // the device as gone rather than as unexamined.
 func ScanMADI() MADIScan {
@@ -352,6 +349,7 @@ func ScanMADIQuick() MADIScan {
 func scanMADI(full bool) MADIScan {
 	started := time.Now()
 	scan := MADIScan{ScanAt: started}
+	before := LastMADIScan()
 
 	ins := midi.GetInPorts()
 	outs := midi.GetOutPorts()
@@ -374,7 +372,7 @@ func scanMADI(full bool) MADIScan {
 		if !ok {
 			continue
 		}
-		found, err := probeMADIPort(in.Number(), out.Number, name, full)
+		found, err := probeMADIPort(in.Number(), out.Number, name, before.Devices, full)
 		if err != nil {
 			scan.Busy = append(scan.Busy, fmt.Sprintf("%s (%v)", name, err))
 			continue
@@ -399,19 +397,21 @@ func scanMADI(full bool) MADIScan {
 		scan.Detail = fmt.Sprintf("found %d device(s)%s", len(scan.Devices), busy)
 	}
 
+	scan = mergeMADIScan(before, scan)
 	lastMADIScanMu.Lock()
 	lastMADIScan = scan
 	lastMADIScanMu.Unlock()
+	hub.Invalidate(topicMADI)
 	// Finding hardware is worth remembering: a scan is a deliberate act and
 	// the result should outlive a restart.
-	if len(scan.Devices) > 0 {
+	if len(scan.Devices) > 0 || len(before.Devices) > 0 {
 		MarkStateDirty()
 	}
 	klog.Infof("MADI scan: %s", scan.Detail)
 	return scan
 }
 
-func probeMADIPort(inPort, outPort int, portName string, full bool) ([]MADIDevice, error) {
+func probeMADIPort(inPort, outPort int, portName string, known []MADIDevice, full bool) ([]MADIDevice, error) {
 	in, err := midi.InPort(inPort)
 	if err != nil {
 		return nil, fmt.Errorf("cannot open input: %w", err)
@@ -448,39 +448,9 @@ func probeMADIPort(inPort, outPort int, portName string, full bool) ([]MADIDevic
 	}
 	defer stop()
 
-	send := func(model, device byte) {
-		query := []byte{0xF0, 0x00, 0x20, 0x0D, model, device, rmeStatusRequest, 0xF7}
-		if err := out.Send(query); err == nil {
+	for _, q := range madiQueries(known, full) {
+		if err := out.Send([]byte{0xF0, 0x00, 0x20, 0x0D, q[0], q[1], rmeStatusRequest, 0xF7}); err == nil {
 			time.Sleep(8 * time.Millisecond)
-		}
-	}
-
-	// Pass one: broadcast to every model in the Premium Line block, plus any
-	// named model outside it. Sweeping 60h-6Fh alone misses the ADI-8 QS at
-	// 41h entirely, so the block is no longer the whole list.
-	for model := byte(0x60); model <= 0x6F; model++ {
-		send(model, rmeBroadcastDevice)
-	}
-	for model := range madiModels {
-		if model < 0x60 || model > 0x6F {
-			send(model, rmeBroadcastDevice)
-		}
-	}
-
-	// Pass two: sweep device ids for the models we can name. A unit has a
-	// configurable "MIDI Remote offset", and a device that only answers its
-	// own id stays silent on a broadcast - which is exactly the case a
-	// broadcast-only scan misses.
-	//
-	// It is also 16 x 127 messages a port and takes about half a minute, so
-	// it is not what runs at startup. The broadcast above is enough for a
-	// unit left at a default id, which is the common case; the full sweep
-	// stays behind the scan button for one that is not.
-	if full {
-		for model := range madiModels {
-			for device := byte(0x00); device < rmeBroadcastDevice; device++ {
-				send(model, device)
-			}
 		}
 	}
 
@@ -495,6 +465,35 @@ func probeMADIPort(inPort, outPort int, portName string, full bool) ([]MADIDevic
 		devices = append(devices, device)
 	}
 	return devices, nil
+}
+
+// madiQueries lists who a scan asks, as model and device id.
+func madiQueries(known []MADIDevice, full bool) [][2]byte {
+	var ask [][2]byte
+	// A broadcast to every model in the Premium Line block, and to the named
+	// ones outside it, such as the ADI-8 QS at 41h.
+	for model := byte(0x60); model <= 0x6F; model++ {
+		ask = append(ask, [2]byte{model, rmeBroadcastDevice})
+	}
+	for model := range madiModels {
+		if model < 0x60 || model > 0x6F {
+			ask = append(ask, [2]byte{model, rmeBroadcastDevice})
+		}
+	}
+	// A unit with its "MIDI Remote offset" changed may answer only its own id.
+	// The sweep that finds it takes half a minute, so it is behind the Scan
+	// button. Once found, the quick pass asks for it by that id.
+	for _, d := range known {
+		ask = append(ask, [2]byte{byte(d.ModelID), byte(d.DeviceID)})
+	}
+	if full {
+		for model := range madiModels {
+			for device := byte(0); device < rmeBroadcastDevice; device++ {
+				ask = append(ask, [2]byte{model, device})
+			}
+		}
+	}
+	return ask
 }
 
 // parseMADIReply recognises a Premium Line answer and pulls out the model and
@@ -608,23 +607,14 @@ func StartMADIDiscovery() {
 // and only a port that was actually scanned is allowed to retire one.
 func rescanMADI() {
 	before := LastMADIScan()
-	merged, carried := mergeMADIScan(before, ScanMADIQuick())
-	if carried > 0 {
-		lastMADIScanMu.Lock()
-		lastMADIScan = merged
-		lastMADIScanMu.Unlock()
-	}
-	hub.Invalidate(topicMADI)
-	if len(merged.Devices) != len(before.Devices) {
-		klog.Infof("MADI rescan: %s (was %d device(s))", merged.Detail, len(before.Devices))
-		MarkStateDirty()
+	if scan := ScanMADIQuick(); len(scan.Devices) != len(before.Devices) {
+		klog.Infof("MADI rescan: %s (was %d device(s))", scan.Detail, len(before.Devices))
 	}
 }
 
 // mergeMADIScan carries a previously known device forward when the port it
-// was found on could not be probed this time, and reports how many it kept.
-// Split out from rescanMADI so it can be tested without hardware.
-func mergeMADIScan(before, scan MADIScan) (MADIScan, int) {
+// was found on could not be probed this time.
+func mergeMADIScan(before, scan MADIScan) MADIScan {
 	scanned := map[string]bool{}
 	for _, name := range scan.Scanned {
 		scanned[name] = true
@@ -650,7 +640,7 @@ func mergeMADIScan(before, scan MADIScan) (MADIScan, int) {
 	slices.SortFunc(scan.Devices, func(a, b MADIDevice) int {
 		return cmp.Or(cmp.Compare(a.PortName, b.PortName), cmp.Compare(a.ModelID, b.ModelID), cmp.Compare(a.DeviceID, b.DeviceID))
 	})
-	return scan, carried
+	return scan
 }
 
 func madiKey(d MADIDevice) string { return fmt.Sprintf("%d/%d", d.ModelID, d.DeviceID) }

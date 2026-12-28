@@ -515,6 +515,9 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				to = from + change
 			}
 			to = float64(clampDB(float32(to)))
+			if dest == nil {
+				to = float64(limitOutput(float32(to)))
+			}
 			if err := louder(a, what, from, to); err != nil {
 				return nil, err
 			}

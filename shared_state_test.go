@@ -102,7 +102,7 @@ func TestEveryStatusMapAccessGoesThroughTheAccessors(t *testing.T) {
 		for _, subject := range guarded {
 			for _, pos := range identReferences(file, subject) {
 				t.Errorf("%s touches %s directly; use the accessors in %s "+
-					"(statusSnapshot, statusAddress, statusValue, setStatusValue, "+
+					"(statusSnapshot, statusAddress, statusValue, "+
 					"statusLoaded, statusTimes, markStatusUpdate)",
 					fset.Position(pos), subject, owner)
 			}

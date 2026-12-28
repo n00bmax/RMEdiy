@@ -45,7 +45,7 @@ func prepSyncRGBButton() *tview.Checkbox {
 	checkbox.SetChangedFunc(func(checked bool) {
 		// The service owns the loop, so the terminal UI and the web console
 		// drive the same thing and agree on its state.
-		if err := rgbSync.Set(checked); err != nil {
+		if err := rgbSync.Switch(checked); err != nil {
 			klog.ErrorS(err, "could not change meter colour sync")
 			checkbox.SetChecked(rgbSync.Enabled())
 		}
