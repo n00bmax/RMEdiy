@@ -8,9 +8,24 @@
    the tabs become one line that scrolls. */
 @media (max-width: 760px) {
   .mix-stage { grid-template-columns: minmax(0, 1fr); }
-  .mix-rail { width: auto; max-height: none !important; }
+  /* The rail opens up, so its search and filters go above the rows and its
+     blocks stay below them. */
+  .mix-rail { display: contents; }
+  .toolbar--rail { order: -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8px; }
+  .toolbar--rail > :is(#channel-search, .spacer, .hint, #submix-copy-field, #submix-copy) { grid-column: 1 / -1; }
+  .toolbar--rail > .spacer { display: none; }
   .mix-submix-hint { display: none; }
   .strip-switches button, .rail-slot, .rail-sw { min-height: 28px; }
   .device-rail { grid-template-columns: 1fr 1fr; gap: 6px; }
   .device-rail .kind { display: none; }
+}
+
+/* A drag up or down moves the control, sideways swipes the row. Chrome does this
+   without being told; it is written down for the other browsers. */
+.fader, .strip-pan input, .knob input { touch-action: pan-x; }
+
+/* Fingers need more than a pointer does. */
+@media (pointer: coarse) {
+  .chip, .segmented button, .rail-slot, .rail-sw, .strip-switches button { min-height: 34px; }
+  input[type="checkbox"] { width: 20px; height: 20px; }
 }
