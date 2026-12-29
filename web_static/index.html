@@ -699,6 +699,18 @@
         </form>
       </dialog>
 
+      <dialog id="path-sheet" class="sheet" aria-label="Why is there no sound?">
+        <form method="dialog" novalidate>
+          <header><h2>Why is there no sound?</h2><button class="chip" value="">Close</button></header>
+          <div class="path-pick">
+            <label>From <select id="path-source"></select></label>
+            <label>To <select id="path-output"></select></label>
+          </div>
+          <p id="path-cause" class="path-cause" role="status"></p>
+          <ol id="path-steps" class="check-list path-steps"></ol>
+          <details id="path-also" class="path-also" hidden><summary></summary><div></div></details>
+        </form>
+      </dialog>
       <dialog id="speaker-sheet" class="sheet sheet--wide" aria-label="Speaker sets">
         <form method="dialog" novalidate>
           <header><h2>Speaker sets</h2><button class="chip" value="">Close</button></header>
@@ -809,6 +821,7 @@
       <section id="setup" class="view">
         <section class="panel checks">
           <header><h2>Connection check <span class="hint" id="check-summary"></span></h2>
+            <button type="button" id="path-open" class="chip">Why is there no sound?</button>
             <button type="button" id="guide-open" class="chip">Step by step</button>
             <button type="button" id="check-copy" class="chip" title="As text, for a bug report. No addresses or keys.">Copy report</button></header>
           <ul id="check-list" class="check-list"></ul>
@@ -1394,6 +1407,7 @@
   <script src="/js/monitor.js" defer></script>
   <script src="/js/speakers.js" defer></script>
   <script src="/js/speaker-editor.js" defer></script>
+  <script src="/js/signal-path.js" defer></script>
   <script src="/js/lighting.js" defer></script>
   <script src="/js/osc.js" defer></script>
   <script src="/js/setup.js" defer></script>

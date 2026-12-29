@@ -33,6 +33,7 @@ function stripMenuMarkup(ch) {
     <button class="chip" data-act="favourite" aria-pressed="${isFavourite(ch)}">${isFavourite(ch) ? "★ Favourite" : "☆ Add to favourites"}</button>
     <button class="chip" data-act="pin" aria-pressed="${isPinned(ch)}" title="Stays at the start of its row while the others scroll">${isPinned(ch) ? "Unpin" : "Pin to the start of the row"}</button>
     <button class="chip" data-act="all-settings">All settings</button>
+    <button class="chip" data-act="path" title="Follow the sound step by step">Why is there no sound?</button>
     <div class="strip-swatches" role="group" aria-label="Channel colour">${STRIP_COLOURS.filter(Boolean).map(swatch).join("")}
       <input type="color" value="${mine || "#4a94ff"}" aria-label="Another colour" title="Another colour"></div>
     <button class="chip" data-act="desk-colour"${mine ? "" : " disabled"}>Use TotalMix's colour</button>
@@ -70,6 +71,7 @@ function wireStripMenu(rows) {
     else if (button.dataset.act === "favourite") setFavourite(ch, !isFavourite(ch));
     else if (button.dataset.act === "pin") setPinned(ch, !isPinned(ch));
     else if (button.dataset.act === "all-settings") { menu.hidePopover(); openChannelSheet(ch); return; }
+    else if (button.dataset.act === "path") { menu.hidePopover(); openPath(ch); return; }
     else if (button.dataset.act === "desk-colour") setOwnColour(ch, "");
     else {
       menu.hidePopover();

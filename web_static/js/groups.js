@@ -6,11 +6,11 @@
  *
  *   bit 0       Mute Global membership
  *   bits 1-4    Mute Groups 1-4
- *   bit 6       Solo Global membership
- *   bits 7-10   Solo Groups 1-4
+ *   bit 5       Solo Global membership
+ *   bits 6-9    Solo Groups 1-4
  *   bits 12-15  Fader Groups 1-4
  *   bit 16      the free (shift-click) fader group
- *   bits 5, 11  no meaning
+ *   bits 10, 11 no meaning
  *
  * Two earlier readings of this word were wrong and both are worth
  * remembering. The first called channels sharing the low bits "grouped"
@@ -33,8 +33,8 @@ function groupFlagsAddress(ch) {
   if (dest === null || dest === undefined) return null;
   return `/mix/${ch.type === "input" ? "in" : "pb"}/${ch.index}/${dest}/groupflags`;
 }
-function channelGroups_mask(ch) {
-  const address = groupFlagsAddress(ch);
+const channelGroups_mask = (ch) => groupMask(groupFlagsAddress(ch));
+function groupMask(address) {
   const raw = address && ctlValue(address);
   if (raw === null || raw === undefined) return null;
   const bits = Number(raw);

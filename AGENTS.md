@@ -631,6 +631,7 @@ node tools/adi-backup-check.mjs   # a backup goes back as it was
 node tools/undo-check.mjs         # undo names, asks and takes back the right step
 node tools/scene-check.mjs        # the recall window leaves out what it is told
 node tools/speaker-check.mjs      # a speaker set says what its outputs really do
+node tools/signal-path-check.mjs  # the no-sound view names the first thing in the way
 node tools/eq-compare-check.mjs   # A/B writes only what differs
 node tools/diagnostics-check.mjs  # the connection check names the link that failed
 node tools/rig-check.mjs          # every socket mark is backed by a reading
@@ -2944,6 +2945,12 @@ by lowering the levels, because the ADI-2 has only on and off. It counts as over
 a level is not where it left it, and ending it then raises nothing. A switch whose
 levels would move members of one fader group apart is refused, since TotalMix moves
 them together.
+
+**"Why is there no sound?" only reads** (`signal-path.js`). It walks from one source
+to one output and names the first step that stops the sound, or else the first that
+makes it faint. A source's groups are read for that send, not for the submix in view.
+A cable and what feeds an ADI-2 are marked as noted. When every step is fine it says
+that nothing after the output is reported, and does not guess at the amplifier.
 
 **A copy that replaces a submix starts with nothing chosen.** The source
 list restored its previous value through `Number(keep)`, and `Number("")`

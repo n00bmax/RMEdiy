@@ -123,6 +123,7 @@ function finderItems() {
     items.push({ kind: "Speakers", name: set.name, words: "speaker set monitor", view: "overview", now: set.id === speakerView.selected ? speakerState(set).says : "",
       go: () => { switchView("overview"); markFound($("#speaker-bar")); } });
   }
+  items.push({ kind: "Help", name: "Why is there no sound?", words: "signal path silent nothing plays hear", go: () => openPath() });
   items.push({ kind: "Help", name: "Keyboard shortcuts", go: openShortcuts });
   return [...items, ...channelItems(), ...adiItems(), ...railItems(), ...setupItems()];
 }

@@ -1452,6 +1452,14 @@ shows what a backup would change. Nothing is written until you press Restore, an
 volume, mute and dim are left alone unless you include them. A backup only goes back
 to the same model.
 
+## Why is there no sound?
+
+Open it from a channel's menu in the mixer, from the connection check on Setup, or
+with Ctrl+K. Choose a source and an output. It goes through the signal, mutes, the
+send, solo, the output's level, the control room and, where you noted what feeds it,
+the ADI-2. The first thing in the way is named, and **Show** goes to it. It changes
+nothing. It cannot see past the last output, so cables and amplifiers are yours to check.
+
 ## Speaker sets
 
 A speaker set is the outputs that play together: a pair, or a whole surround system.

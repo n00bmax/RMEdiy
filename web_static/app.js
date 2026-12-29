@@ -457,6 +457,7 @@ function wire() {
 
   overviewMonitor.wire();
   wireSpeakers();
+  wirePath();
   wireSpeakerEditor();
 
   $("#logout-button").addEventListener("click", async () => {
