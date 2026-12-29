@@ -24,7 +24,7 @@ const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
   ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "stripNodes", "selectSubmix", "updateStripValues",
-    "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
+    "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
     "setRowNarrow", "routeMenuMarkup", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setPinned", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
@@ -538,7 +538,7 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (/gkind/.test(src)) fail("group slots have a click path of their own again; they are plain toggles");
 }
 
-// --- a submix copy takes the mix and nothing else, and can be undone -------
+// --- a submix copy takes the mix and nothing else ---------------------------
 {
   const at = (address, value) => ({ address, value });
   app.handleFrame({ type: "controls", data: [
@@ -550,10 +550,6 @@ for (let db = -60; db <= 6; db += 0.5) {
   const flat = (w) => w.map((x) => `${x.address}=${x.value}`).join(" ");
   const want = "/mix/in/0/1/fader=-6 /mix/in/0/1/balpan=0.5 /mix/pb/1/1/fader=-300";
   if (flat(copy) !== want) fail(`a submix copy would write [${flat(copy)}], want [${want}]`);
-  const undo = "/mix/in/0/1/fader=-20 /mix/in/0/1/balpan=0 /mix/pb/1/1/fader=-3";
-  if (flat(app.submixUndoFor(copy)) !== undo) {
-    fail(`undoing it would write [${flat(app.submixUndoFor(copy))}], want [${undo}]`);
-  }
 }
 
 // --- the meters learn that a row's strips changed width

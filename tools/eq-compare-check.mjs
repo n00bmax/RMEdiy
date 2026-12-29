@@ -9,7 +9,7 @@ const same = (got, want, what) => {
     sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["state", "eqCurveNow", "eqCurveChanges", "eqSlots", "eqBefore", "toggleEQBypass", "eqBypassed", "chooseEQSlot", "loadEQCurve", "undoEQLoad"]);
+const { app } = makeSandbox(["state", "eqCurveNow", "eqCurveChanges", "eqSlots", "eqBefore", "toggleEQBypass", "eqBypassed", "chooseEQSlot", "loadEQCurve"]);
 const p = (address, index, name, min, max, scale, band) => (
   { address, index, name, min, max, step: 1, scale, kind: "number", ...(band ? { band, role: name.split(" ").pop().toLowerCase() } : {}) });
 const eq = (address) => [p(address, 2, "EQ Enable", 0, 1, 1), p(address, 4, "Band 1 Gain", -12, 12, 2, 1),
@@ -80,12 +80,7 @@ same(gains(slots), ["A", null, 1, 5], "a late confirmation selects A");
 await app.loadEQCurve(7, { 4: 6 }, "x");
 play(4);
 await app.loadEQCurve(7, { 4: 6 }, "x");
-same(slots.undo?.[4], 1, "a second try keeps the curve from before the first");
-await app.undoEQLoad(7);
-same(slots.undo?.[4], 1, "Undo stays until it is confirmed");
-play(1);
-await app.undoEQLoad(7);
-same(slots.undo, null, "Undo is over once confirmed");
+same(slots.replaced?.[4], 1, "a second try keeps the curve from before the first");
 
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));

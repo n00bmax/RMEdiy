@@ -574,6 +574,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `connections.go` | when each device started and stopped answering, and when this computer slept |
 | `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
 | `madi_order.go` | which converter comes first on a shared MADI line, by timing |
+| `undo.go` | undo and redo for what the console changed, a list per browser, in memory |
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
 | `tui*.go`, `rgb.go` | terminal UI and meter colour sync |
@@ -625,6 +626,7 @@ node tools/mixer-check.mjs        # the submix highlight means something
 node tools/mixer-controls-check.mjs  # the faders and buttons do something, both ways
 node tools/eq-import-check.mjs    # imported filters land on bands that can hold them
 node tools/adi-backup-check.mjs   # a backup goes back as it was
+node tools/undo-check.mjs         # undo names, asks and takes back the right step
 node tools/eq-compare-check.mjs   # A/B writes only what differs
 node tools/diagnostics-check.mjs  # the connection check names the link that failed
 node tools/rig-check.mjs          # every socket mark is backed by a reading
@@ -3008,6 +3010,18 @@ draws the picker on both pages.
 page open in this machine's browser could have posted to RMEdiy.
 `sameSiteWrites` refuses a change whose `Sec-Fetch-Site` is `cross-site`. Only
 browsers send that header, so scripts and SignalRGB are unaffected.
+
+**Undo records where a write leaves, for the request that made it.** A console page
+sends `X-RMEdiy-Page`, and `X-RMEdiy-Step` for writes that belong together
+(`newStep`). `totalMixFor` then returns the same mixer with a recorder on it
+(`TotalMixService` is a pointer to the shared core plus that recorder), so the value
+before is the mirror's and nobody else's write can land in the step. An ADI-2 write
+goes through `sendRecorded`. Not recorded: snapshots, EQ Preset Select (it loads over
+the bands), names, `/api/rew` (it puts its own routing back) and classic mode. A
+new way to write from the page has to match `UNDO_PATHS` in `undo.js`. "Changed since" allows for rounding by
+the device, while whether a step did anything is judged exactly. Writes of a step go
+out by `rank`: the ADI-2's own settings first, levels and mutes last. Room correction
+keeps its own Undo, because that one must survive a restart.
 
 **The volume limit sits where writes leave** (`limits.go`, in `Send` and
 `SendCommand`), so no client can go round it. It is off by default. Presets and

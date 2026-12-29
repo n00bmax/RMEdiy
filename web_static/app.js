@@ -44,6 +44,7 @@ function wire() {
   wireMeterText();
   wireFinder();
   wireHistory();
+  wireUndo();
   wireShortcuts();
   const rigConns = $("#rig-conns");
   if (rigConns) {

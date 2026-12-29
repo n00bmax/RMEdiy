@@ -130,8 +130,8 @@ function roomEQTarget(prefix) {
     name: `Room EQ of ${ch ? ch.name : prefix}`, bands,
     preamp: ctlHas(`${prefix}/gain`) ? { at: `${prefix}/gain`, range: [-24, 3] } : null,
     read: (at) => ctlValue(at),
-    write: (writes) => request("/api/totalmix/controls", {
-      method: "POST", body: JSON.stringify({ writes: writes.map((w) => ({ address: w.at, value: w.value })) }),
+    write: (writes, step) => request("/api/totalmix/controls", {
+      method: "POST", body: JSON.stringify({ writes: writes.map((w) => ({ address: w.at, value: w.value })) }), step,
     }),
   };
 }
@@ -154,10 +154,10 @@ function adiEQTarget(address) {
   return {
     name: `ADI-2 ${section ? section.name : "EQ"}`, bands, preamp: null,
     read: (meta) => displayValue(meta),
-    write: async (writes) => {
+    write: async (writes, step) => {
       for (const { at, value } of writes) {
         await request("/api/adi/value", {
-          method: "POST", body: JSON.stringify({ address: at.address, index: at.index, value }),
+          method: "POST", body: JSON.stringify({ address: at.address, index: at.index, value }), step,
         });
       }
     },
@@ -177,13 +177,12 @@ function eqImportWrites(target, plan, preamp) {
   }
   return writes;
 }
-let eqImport = null; // { target, writes, undo }
+let eqImport = null; // { target, writes }
 function openEQImport(target) {
   const sheet = $("#eq-import");
   if (!sheet || !target.bands.length) return;
-  eqImport = { target, writes: null, undo: null };
+  eqImport = { target, writes: null };
   $("#eq-import-title").textContent = `Import into ${target.name}`;
-  $("#eq-import-undo").hidden = true;
   if (sheet.open) sheet.close();
   sheet.showModal();
   previewEQImport(); // after opening, so the graph has a width
@@ -222,16 +221,14 @@ function previewEQImport() {
   out.innerHTML = `<table>${rows}</table>`
     + (notes.length ? `<ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : "");
 }
-async function writeEQImport(writes, done) {
+async function writeEQImport(writes, done, step) {
   const apply = $("#eq-import-apply");
   apply.disabled = true;
   try {
-    await eqImport.target.write(writes);
+    await eqImport.target.write(writes, step);
     notify(done);
-    return true;
   } catch (err) {
     notify(`Import failed: ${err.message}`, "error");
-    return false;
   } finally {
     apply.disabled = false;
   }
@@ -255,18 +252,9 @@ function wireEQImport() {
   $("#eq-import-apply")?.addEventListener("click", async () => {
     if (!eqImport?.writes) return;
     const { target, writes } = eqImport;
-    // Taken before writing and kept on failure: a half-written EQ is the one
-    // that most needs putting back.
-    eqImport.undo ||= writes.map(({ at }) => ({ at, value: target.read(at) }))
-      .filter((w) => w.value !== null && w.value !== undefined);
-    $("#eq-import-undo").hidden = false;
-    await writeEQImport(writes, `Filters written to ${target.name}`);
-  });
-  $("#eq-import-undo")?.addEventListener("click", async () => {
-    if (!eqImport?.undo) return;
-    if (await writeEQImport(eqImport.undo, `Put back ${eqImport.target.name}`)) {
-      eqImport.undo = null;
-      $("#eq-import-undo").hidden = true;
-    }
+    const step = newStep(`Import into ${target.name}`);
+    await writeEQImport(writes, `Filters written to ${target.name}`, step);
+    // Also after a failure: a half-written EQ most needs putting back.
+    offerUndo("#eq-import-undo", step);
   });
 }

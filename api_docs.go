@@ -57,6 +57,8 @@ var apiRoutes = []apiRoute{
 	{"POST", "/api/totalmix/osc", "Sends one OSC message. An address without a value is refused", `{"address":"/controlroom/dim","args":[1]}`, true},
 	{"POST", "/api/totalmix/metersource", "Kept for older clients. TotalMix sends peak levels only", `{"source":"peak"}`, true},
 	{"GET", "/api/history", "The last 300 changes to the desk", "", false},
+	{"GET", "/api/undo", "What one console page changed and can take back. Needs its X-RMEdiy-Page header", "", false},
+	{"POST", "/api/undo", "Takes back the named step, or does it again with redo. Asks first where that could surprise", `{"step":"a1","redo":false,"confirm":false}`, true},
 
 	{"GET", "/api/scenes", "The saved scenes", "", false},
 	{"GET", "/api/scenes/:id/changes", "What recalling a scene would change", "", false},

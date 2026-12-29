@@ -68,14 +68,14 @@ function adiRestorePlan(text, withLevels) {
   changes.sort((a, b) => rank(a) - rank(b));
   return { changes, skipped, saved: file.saved };
 }
-async function writeADISettings(changes) {
+async function writeADISettings(changes, step) {
   for (const { meta, value } of changes) {
     await request("/api/adi/value", {
-      method: "POST", body: JSON.stringify({ address: meta.address, index: meta.index, value }),
+      method: "POST", body: JSON.stringify({ address: meta.address, index: meta.index, value }), step,
     });
   }
 }
-let adiRestore = { text: null, plan: null, undo: null };
+let adiRestore = { text: null, plan: null };
 function previewADIRestore() {
   const out = $("#adi-restore-preview");
   const apply = $("#adi-restore-apply");
@@ -98,11 +98,11 @@ function previewADIRestore() {
     : `<p class="hint">The ADI-2 already matches this backup.</p>`)
     + (plan.skipped.length ? `<ul>${plan.skipped.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : "");
 }
-async function runADIRestore(changes, done) {
+async function runADIRestore(changes, done, step) {
   const apply = $("#adi-restore-apply");
   apply.disabled = true;
   try {
-    await writeADISettings(changes);
+    await writeADISettings(changes, step);
     notify(done);
     /* The unit does not confirm a write, and the server shows a written value
      * until the next poll. So read it all back after one and compare. */
@@ -137,9 +137,8 @@ function wireADIBackup() {
     notify(`Saved ${data.settings.length} settings`);
   });
   $("#adi-restore")?.addEventListener("click", () => {
-    adiRestore = { text: null, plan: null, undo: null };
+    adiRestore = { text: null, plan: null };
     $("#adi-restore-file").value = "";
-    $("#adi-restore-undo").hidden = true;
     setText($("#adi-restore-name"), "");
     previewADIRestore();
     loadADILibrary();
@@ -156,14 +155,7 @@ function wireADIBackup() {
   $("#adi-restore-apply")?.addEventListener("click", () => {
     const { plan } = adiRestore;
     if (!plan?.changes.length) return;
-    adiRestore.undo = plan.changes.map(({ meta, from, value }) => ({ meta, from: value, value: from }));
-    $("#adi-restore-undo").hidden = false;
-    runADIRestore(plan.changes, `Wrote ${plan.changes.length} settings`);
-  });
-  $("#adi-restore-undo")?.addEventListener("click", async () => {
-    if (adiRestore.undo && await runADIRestore(adiRestore.undo, "Put the previous settings back")) {
-      adiRestore.undo = null;
-      $("#adi-restore-undo").hidden = true;
-    }
+    const step = newStep("ADI-2 restore");
+    runADIRestore(plan.changes, `Wrote ${plan.changes.length} settings`, step).then(() => offerUndo("#adi-restore-undo", step));
   });
 }

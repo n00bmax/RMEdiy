@@ -127,13 +127,13 @@ function ctlSelect(address, label, names) {
  * write lands, the mirror updates, and then the handler dies before the
  * control is repainted, so the button springs back and the page looks
  * like it ignored the click. */
-function sendControl(address, value, redraw) {
-  return latestWrite(`ctl ${address}`, () => sendControlNow(address, value, redraw));
+function sendControl(address, value, redraw, step) {
+  return latestWrite(`ctl ${address}`, () => sendControlNow(address, value, redraw, step));
 }
-async function sendControlNow(address, value, redraw) {
+async function sendControlNow(address, value, redraw, step) {
   const focused = captureFocus();
   try {
-    await post("/api/totalmix/control", { address, value }, "Control");
+    await post("/api/totalmix/control", { address, value }, "Control", step);
     // TotalMix does not echo a write back to the client that made it, so
     // the mirror is updated here or the control springs back.
     const hit = state.controls.find((c) => c.address === address);

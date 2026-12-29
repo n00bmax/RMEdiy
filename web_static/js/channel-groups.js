@@ -67,7 +67,8 @@ async function groupAction(act, id) {
       await request(`/api/groups/${encodeURIComponent(id)}`, { method: "DELETE" });
       await loadChannelGroups();
     } else {
-      await request(`/api/groups/${encodeURIComponent(id)}/act`, { method: "POST", body: JSON.stringify(groupRequest(g, act)) });
+      await request(`/api/groups/${encodeURIComponent(id)}/act`, { method: "POST", body: JSON.stringify(groupRequest(g, act)),
+        step: newStep(`Group ${g.name}`) });
     }
   } catch (err) { notify(`Group: ${err.message}`, "error"); }
 }

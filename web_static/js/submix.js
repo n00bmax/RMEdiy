@@ -94,30 +94,6 @@ function fillSubmixCopy(into) {
   select.value = keep !== "" && want.includes(Number(keep)) ? keep : "";
   if (button) button.disabled = select.value === "";
 }
-/* The values the last copy replaced. In memory only: it undoes a slip,
- * and after a reload the desk may have moved on. */
-let submixUndo = null;
-function submixUndoFor(writes) {
-  return writes.map(({ address }) => ({ address, value: ctlValue(address) }));
-}
-function showSubmixUndo() {
-  const button = $("#submix-undo");
-  if (!button) return;
-  button.hidden = !submixUndo;
-  if (submixUndo) button.title = `Put back the sends into ${submixUndo.name}`;
-}
-async function undoSubmixCopy() {
-  if (!submixUndo) return;
-  const { writes, name } = submixUndo;
-  try {
-    await request("/api/totalmix/controls", { method: "POST", body: JSON.stringify({ writes }) });
-    submixUndo = null;
-    notify(`Put back the sends into ${name}`);
-  } catch (err) {
-    notify(`Undo failed: ${err.message}`, "error");
-  }
-  showSubmixUndo();
-}
 async function runSubmixCopy() {
   const into = state.submix;
   const select = $("#submix-copy-src");
@@ -136,16 +112,14 @@ async function runSubmixCopy() {
   if (!changes.length) { notify(`${nameOf(into)} already has the same mix as ${nameOf(from)}`); return; }
   if (!await askChanges({
     title: `Copy ${nameOf(from)} into ${nameOf(into)}`, changes, column: "After", action: "Copy",
-    note: `${changes.length} ${changes.length === 1 ? "send changes" : "sends change"}. Undo is available until this page reloads.`,
+    note: `${changes.length} ${changes.length === 1 ? "send changes" : "sends change"}. Undo puts them back.`,
   }) || state.submix !== into) return;
-  // Taken before the request, and kept if it fails: a copy that stopped
-  // part way is the one that most needs putting back.
-  submixUndo = { writes: submixUndoFor(writes), name: nameOf(into) };
+  const step = newStep(`Copy ${nameOf(from)} into ${nameOf(into)}`);
   const button = $("#submix-copy");
   if (button) { button.disabled = true; button.textContent = "Copying..."; }
   try {
     const reply = await request("/api/totalmix/controls", {
-      method: "POST", body: JSON.stringify({ writes }),
+      method: "POST", body: JSON.stringify({ writes }), step,
     });
     notify(`Copied ${reply.applied ?? writes.length} values from ${nameOf(from)}`);
   } catch (err) {
@@ -153,7 +127,8 @@ async function runSubmixCopy() {
   } finally {
     if (button) { button.disabled = false; button.textContent = "Copy into this submix"; }
   }
-  showSubmixUndo();
+  // Also after a failure: a copy that stopped part way most needs putting back.
+  offerUndo("#submix-undo", step);
 }
 function sendLookup(destination) {
   const map = new Map();

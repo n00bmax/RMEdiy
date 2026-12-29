@@ -153,7 +153,7 @@ async function roomWrite(rc, writes) {
     setRoomUndo(rc.prefix, roomEQNow(rc.target, rc.enable)
       .map((w) => (rc.eqWasOn && w.at === rc.enable ? { at: w.at, value: 1 } : w)));
   }
-  await rc.target.write(writes);
+  await rc.target.write(writes, newStep("Room correction"));
 }
 /* Outputs with a signal, so a sweep that reaches the wrong speaker shows. */
 function roomPlaying() {
@@ -438,7 +438,7 @@ function wireRoomCorr() {
     notify(`Written to ${rc.target.name}. Measure again in REW to check it`);
   }));
   $("#room-corr-undo").addEventListener("click", () => roomTask("Undo", async (rc) => {
-    await rc.target.write(roomUndoAll()[rc.prefix]);
+    await rc.target.write(roomUndoAll()[rc.prefix], newStep("Room correction"));
     setRoomUndo(rc.prefix, null);
     rc.written = false;
     if (rc.prepared) await roomKeep(rc);

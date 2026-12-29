@@ -4,6 +4,8 @@
  * pressed by accident on another page, or with no strip chosen, does nothing. */
 const SHORTCUTS = [
   { keys: ["Ctrl", "K"], text: "Search for a page, channel, dashboard or device" },
+  { keys: ["Ctrl", "Z"], text: "Undo what was last changed in this browser" },
+  { keys: ["Ctrl", "Shift", "Z"], text: "Redo" },
   { key: "page", keys: ["1", "to", "9"], text: "Go to a page, in the order of the tabs" },
   { key: "/", text: "Find a channel in the mixer" },
   { key: "?", text: "This list" },

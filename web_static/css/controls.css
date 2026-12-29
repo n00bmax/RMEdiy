@@ -26,6 +26,16 @@ input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; p
   width: 28px; height: 28px; display: grid; place-items: center; font-size: var(--fs-body);
 }
 
+.icon-button:disabled { opacity: 0.35; cursor: default; }
+.undo-keys { display: flex; gap: 2px; }
+#undo-more { width: 18px; font-size: var(--fs-small); }
+.strip-menu.undo-list { width: min(400px, calc(100vw - 16px)); max-height: 70vh; overflow-y: auto; }
+.undo-list h3 { margin: 0; font-size: var(--fs-small); color: var(--text-dim); }
+.undo-list ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.undo-list li { display: grid; grid-template-columns: 72px 1fr; gap: 8px; }
+.undo-list li:not(:first-child) { color: var(--text-dim); }
+.undo-list time { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+
 /* One line, one baseline: a label sits beside its control, not over it. */
 .toolbar {
   display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;

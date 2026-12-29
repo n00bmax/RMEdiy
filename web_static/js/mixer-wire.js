@@ -65,7 +65,6 @@ function wireMixer() {
   });
   const submixCopy = $("#submix-copy");
   if (submixCopy) submixCopy.addEventListener("click", () => { runSubmixCopy(); });
-  $("#submix-undo")?.addEventListener("click", () => { undoSubmixCopy(); });
   const refilterStrips = () => {
     saveMeterOpts();
     resetSilent();
@@ -123,11 +122,12 @@ function wireMixer() {
      * confirmation that never comes is how a button springs back. */
     const next = ctlOn(el.dataset.ctl) ? 0 : 1;
     el.dataset.on = next ? "1" : "0";
-    sendControl(el.dataset.ctl, next, buildStrips);
     // Phase is stored per side, and one button on the strip means both.
     const half = el.dataset.ctl.match(/^\/(\w+)\/(\d+)\/phase$/);
+    const step = half ? newStep() : undefined;
+    sendControl(el.dataset.ctl, next, buildStrips, step);
     if (half && ctlOn(`/${half[1]}/${half[2]}/stereo`)) {
-      sendControl(`/${half[1]}/${Number(half[2]) + 1}/phase`, next, buildStrips);
+      sendControl(`/${half[1]}/${Number(half[2]) + 1}/phase`, next, buildStrips, step);
     }
   });
   document.querySelectorAll("[data-narrow-row]").forEach((button) => {

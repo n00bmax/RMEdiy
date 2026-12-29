@@ -574,7 +574,7 @@ func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	}
 	raw := limitADI(req.Address, req.Index, meta.Raw(value))
 	value = meta.Display(raw)
-	if err := SendCommand(req.Address, req.Index, raw); err != nil {
+	if err := sendRecorded(recorderFor(r), meta, raw); err != nil {
 		writeAPIError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -1073,6 +1073,8 @@ func initRmediator() {
 	router.GET("/api/rew/room", readGate(APIREWRoom))
 	router.POST("/api/rew/measurements/:id/correct", APIREWCorrect)
 	router.GET("/api/history", readGate(APIHistory))
+	router.GET("/api/undo", readGate(APIUndoList))
+	router.POST("/api/undo", APIUndo)
 	router.GET("/api/cables", readGate(APICables))
 	router.PUT("/api/cables", APICablesSave)
 	router.GET("/api/groups", readGate(APIGroups))

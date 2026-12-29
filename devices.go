@@ -98,9 +98,10 @@ func totalMixByID(id string) *TotalMixService {
 	return nil
 }
 
-// totalMixFor resolves the ?device= selector on a request.
+// totalMixFor resolves the ?device= selector on a request, and notes for undo
+// what a request from the console changes.
 func totalMixFor(r *http.Request) *TotalMixService {
-	return totalMixByID(r.URL.Query().Get("device"))
+	return totalMixByID(r.URL.Query().Get("device")).recorded(recorderFor(r))
 }
 
 // Devices assembles the registry.

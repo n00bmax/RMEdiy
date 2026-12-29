@@ -93,7 +93,14 @@ type TotalMixControl struct {
 // It is well below the -65 dB the faders otherwise span.
 const totalMixOffDB = float32(-300)
 
+// TotalMixService is one TotalMix. A request from the console gets it with a
+// recorder, which notes what it changes for undo; everything else is shared.
 type TotalMixService struct {
+	*totalMixCore
+	rec *undoRecorder
+}
+
+type totalMixCore struct {
 	cfg      TotalMixConfig
 	conn     *net.UDPConn
 	listener *net.UDPConn
@@ -204,13 +211,13 @@ var totalMix *TotalMixService
 
 func NewTotalMixService(cfg TotalMixConfig) *TotalMixService {
 	cfg.applyDefaults()
-	s := &TotalMixService{
+	s := &TotalMixService{totalMixCore: &totalMixCore{
 		cfg:         cfg,
 		channels:    make(map[int]*TotalMixChannel),
 		meters:      make(map[string]float32),
 		selectedBus: busInput,
 		stopCh:      make(chan struct{}),
-	}
+	}}
 	s.seedChannels()
 	return s
 }
@@ -1161,8 +1168,12 @@ func (s *TotalMixService) reflectWrite(address string, args []interface{}) {
 	if !known && !strings.HasPrefix(address, "/mix/") {
 		return
 	}
+	before, had := s.valueOf(address)
 	matched := s.applyOSC(address, args)
 	s.rememberFrom("RMEdiy", address, args, matched)
+	if now, ok := firstOSCFloat(args); s.rec != nil && ok && had {
+		s.rec.note(undoEntry{Device: s.cfg.ID, Address: address, From: before, To: float64(now)}, time.Now())
+	}
 }
 
 func (s *TotalMixService) updateChannel(id int, apply func(*TotalMixChannel)) {

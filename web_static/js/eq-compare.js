@@ -1,4 +1,4 @@
-/* A/B, saved curves and undo for the ADI-2's EQ.
+/* A/B and saved curves for the ADI-2's EQ.
  *
  * A curve is the settings of one EQ by parameter index, so it can be loaded
  * into any output. Only what differs is written. Presets are left alone:
@@ -31,7 +31,7 @@ function eqBefore(address) {
   const slots = eqCompare.slots.get(address);
   if (!slots) return null;
   const other = slots.on === "A" ? "B" : "A";
-  const [name, curve] = slots[other] ? [other, slots[other]] : ["Before the load", slots.undo];
+  const [name, curve] = slots[other] ? [other, slots[other]] : ["Before the load", slots.replaced];
   if (!curve || !eqCurveChanges(address, curve).length) return null;
   const enable = eqParams(address).find((m) => m.name === "EQ Enable");
   const bands = eqBands(address, (meta) => curve[meta.index]);
@@ -43,7 +43,7 @@ function eqBefore(address) {
 function eqSlots(address) {
   if (!eqCompare.slots.has(address)) {
     // `pending` is a slot, and `loading` a curve, that was written and not confirmed.
-    eqCompare.slots.set(address, { on: "A", A: null, B: null, undo: null, pending: null, loading: null });
+    eqCompare.slots.set(address, { on: "A", A: null, B: null, replaced: null, pending: null, loading: null });
   }
   return eqCompare.slots.get(address);
 }
@@ -57,12 +57,12 @@ function settleEQ(address) {
   if (slots.loading && !eqCurveChanges(address, slots.loading).length) slots.loading = null;
   return slots;
 }
-async function writeEQCurve(address, curve) {
+async function writeEQCurve(address, curve, step) {
   const changes = eqCurveChanges(address, curve);
   eqCompare.busy = true;
   paintEQCompare();
   try {
-    await writeADISettings(changes);
+    await writeADISettings(changes, step);
     // Until the server's next frame the page still reads the old curve, and
     // a quick second press would keep that one as the new one.
     for (let i = 0; i < 20 && eqCurveChanges(address, curve).length; i++) await new Promise((r) => setTimeout(r, 100));
@@ -93,25 +93,21 @@ async function chooseEQSlot(address, to) {
   if (!slots.pending) slots[slots.on] = now;
   slots[to] ||= now;
   slots.pending = to;
-  if (await writeEQCurve(address, slots[to]) === "applied") Object.assign(slots, { on: to, pending: null });
+  if (await writeEQCurve(address, slots[to], newStep(`${adiSectionName(address)} EQ ${to}`)) === "applied") Object.assign(slots, { on: to, pending: null });
   paintEQCompare();
 }
 async function loadEQCurve(address, curve, name) {
   if (eqCompare.busy) return;
   const slots = settleEQ(address);
-  // Kept before writing, so a load that stops half way can be undone too, also
-  // after another try.
-  if (!slots.loading || !slots.undo) slots.undo = eqCurveNow(address);
+  // What the graph compares the load with, also after another try.
+  if (!slots.loading || !slots.replaced) slots.replaced = eqCurveNow(address);
   slots.loading = curve;
-  if (await writeEQCurve(address, curve) !== "applied") return;
+  const step = newStep(`${adiSectionName(address)} EQ ${name}`);
+  const done = await writeEQCurve(address, curve, step);
+  offerUndo("#eq-curve-undo", step);
+  if (done !== "applied") return;
   slots.loading = null;
   notify(`Loaded ${name}`);
-}
-async function undoEQLoad(address) {
-  const slots = eqSlots(address);
-  if (!slots.undo || eqCompare.busy) return;
-  if (await writeEQCurve(address, slots.undo) === "applied") Object.assign(slots, { undo: null, loading: null });
-  paintEQCompare();
 }
 function savedEQCurves() {
   try {
@@ -144,8 +140,6 @@ function paintEQCompare() {
   const says = $("#eq-state");
   setText(says, eqCompare.busy ? "Writing…" : waiting || (recent ? "Applied" : ""));
   says.dataset.warn = !eqCompare.busy && waiting ? "1" : "0";
-  $("#eq-curve-undo").hidden = !slots?.undo;
-  $("#eq-curve-undo").disabled = off;
   paintEQBypass(address);
 }
 function wireEQCompare() {
@@ -156,7 +150,6 @@ function wireEQCompare() {
     const curve = savedEQCurves().find((c) => c.name === event.target.value);
     if (curve && eqAddress() !== null) loadEQCurve(eqAddress(), curve.values, curve.name);
   });
-  $("#eq-curve-undo").addEventListener("click", () => { if (eqAddress() !== null) undoEQLoad(eqAddress()); });
   $("#eq-curve-save").addEventListener("click", () => {
     const address = eqAddress();
     const values = address === null ? {} : eqCurveNow(address);

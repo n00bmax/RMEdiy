@@ -269,7 +269,7 @@ const sandbox = {
   CSS: { escape: (s) => String(s).replace(/[^\w-]/g, "\\$&") },
   // vm contexts get no Node globals: without URL, app.js's build sniffer
   // throws and reports "unknown", which silently skips the self-heal path.
-  URL, URLSearchParams,
+  URL, URLSearchParams, crypto: globalThis.crypto,
   console,
   requestAnimationFrame: () => 1,
   cancelAnimationFrame() {},

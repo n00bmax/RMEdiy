@@ -425,7 +425,9 @@ function wireEQDrag() {
 
   canvas.addEventListener("pointerdown", (event) => {
     active = pick(event);
-    if (active) canvas.setPointerCapture(event.pointerId);
+    if (!active) return;
+    active.step = newStep(`${adiSectionName(active.band.roles.gain?.address ?? active.band.roles.freq?.address)} EQ band`);
+    canvas.setPointerCapture(event.pointerId);
   });
 
   canvas.addEventListener("pointermove", (event) => {
@@ -445,14 +447,14 @@ function wireEQDrag() {
       active.band.freq = value;
       showADIValue(roles.freq, value);
       queueWrite(`${roles.freq.address}.${roles.freq.index}`, "/api/adi/value",
-        { address: roles.freq.address, index: roles.freq.index, value }, "Freq", 60);
+        { address: roles.freq.address, index: roles.freq.index, value }, "Freq", 60, active.step);
     }
     if (roles.gain) {
       const value = clamp(db, roles.gain.min, roles.gain.max);
       active.band.gain = value;
       showADIValue(roles.gain, value);
       queueWrite(`${roles.gain.address}.${roles.gain.index}`, "/api/adi/value",
-        { address: roles.gain.address, index: roles.gain.index, value }, "Gain", 60);
+        { address: roles.gain.address, index: roles.gain.index, value }, "Gain", 60, active.step);
     }
     state.dirty.eq = true;
   });

@@ -33,7 +33,7 @@ async function toggleEQBypass(address) {
     eqBypassAt = performance.now();
   }
   const curve = was || Object.fromEntries(eqSwitches(address).map((m) => [m.index, 0]));
-  if (await writeEQCurve(address, curve) === "applied" && was) {
+  if (await writeEQCurve(address, curve, newStep(`${adiSectionName(address)} EQ bypass`)) === "applied" && was) {
     const rest = eqBypassStore();
     delete rest[id];
     localStorage.setItem(EQ_BYPASS_KEY, JSON.stringify(rest));

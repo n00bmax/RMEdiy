@@ -290,8 +290,8 @@ function railGlobals() {
   /* These three came with TotalMix FX 2.1, so they wait until this one has
      answered a refresh. */
   const desk = tmStatus().full_refresh ? [
-    railAction("/undo", "Undo", "Undo the last change in TotalMix"),
-    railAction("/redo", "Redo", "Redo in TotalMix"),
+    railAction("/undo", "TM undo", "Undo the last change in TotalMix"),
+    railAction("/redo", "TM redo", "Redo in TotalMix"),
     railAction("/sendall", "Refresh", "Read every setting from TotalMix again"),
   ].join("") : "";
   return rows || desk ? railBlock("Whole desk", (rows ? `<div class="rail-switches">${rows}</div>` : "")
@@ -351,7 +351,7 @@ async function sceneAction(act, id) {
       notify(`Saved ${saved.name}: ${saved.values} values`);
     } else if (act === "recall" && scene) {
       if (!await askSceneRecall(scene)) return;
-      const done = await request(`/api/scenes/${encodeURIComponent(id)}/recall`, { method: "POST" });
+      const done = await request(`/api/scenes/${encodeURIComponent(id)}/recall`, { method: "POST", step: newStep(`Scene ${scene.name}`) });
       notify(`Recalled ${scene.name}: ${done.applied} values`);
     } else if (act === "delete" && scene) {
       if (!confirm(`Delete the scene ${scene.name}?`)) return;

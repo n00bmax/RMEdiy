@@ -8,25 +8,28 @@ function notify(message, kind = "info") {
   clearTimeout(notify.timer);
   notify.timer = setTimeout(() => el.classList.remove("show"), kind === "error" ? 5200 : 2400);
 }
-async function request(path, options = {}) {
+/* `step` in the options ties writes together for undo. See undo.js. */
+async function request(path, { step, ...options } = {}) {
   const key = $("#api-key")?.value.trim() || "";
   const res = await fetch(path, {
     ...options,
     headers: {
       "Content-Type": "application/json",
       ...(key ? { "X-RMEdiy-Key": key } : {}),
+      ...undoHeaders(path, step),
       ...(options.headers || {}),
     },
   });
   const text = await res.text();
+  if (options.method === "POST") undoMayHaveChanged(path);
   let body;
   try { body = text ? JSON.parse(text) : null; } catch { body = { error: text }; }
   if (!res.ok) throw new Error(body?.error || res.statusText);
   return body;
 }
-async function post(path, payload, label) {
+async function post(path, payload, label, step) {
   try {
-    return await request(path, { method: "POST", body: JSON.stringify(payload) });
+    return await request(path, { method: "POST", body: JSON.stringify(payload), step });
   } catch (err) {
     notify(`${label}: ${err.message}`, "error");
     throw err;
@@ -60,9 +63,9 @@ function latestWrite(key, send, delay = 0) {
   })();
   return entry.done;
 }
-function queueWrite(key, path, payload, label, delay = 40) {
+function queueWrite(key, path, payload, label, delay = 40, step) {
   state.pending.set(key, typeof payload?.value === "number" ? payload.value : undefined);
   latestWrite(key, async () => {
-    try { await post(path, payload, label); } catch { /* reported */ }
+    try { await post(path, payload, label, step); } catch { /* reported */ }
   }, delay).then(() => { if (!writeQueue.has(key)) state.pending.delete(key); });
 }

@@ -1546,8 +1546,17 @@ The Setup page has what is needed:
 - **Events** lists changes to the desk, devices that stopped or came back, and
   levels that passed an alert. The search needs every word you type.
 - **This browser** chooses which parts the Overview shows.
-- **Undo** on the Overview takes back the last volume, mute or dim you changed there,
-  on an ADI-2 too. Press it again for the one before. A page that reloads forgets them.
+- **Undo** and **Redo** in the header, or Ctrl+Z and Ctrl+Shift+Z, work on every page.
+  They cover what was changed in this browser: the mixer, the control room, the ADI-2,
+  EQ and Room EQ. A drag is one step, and so is a scene, a copied submix, a loaded EQ,
+  an import or a restored backup. The small arrow beside them lists the last steps.
+  - RMEdiy asks first when the setting has changed since, when 48 V would come on, and
+    after a TotalMix snapshot. A level that would rise by more than 12 dB needs a second press.
+  - Not covered: TotalMix snapshots, ADI-2 EQ presets, names, and changes made in
+    TotalMix, on a unit or in Home Assistant. **Last changes** in the Mixer has a
+    **Put back** button for single mixer settings, whoever changed them.
+  - The steps survive a reload of the page, and end when RMEdiy restarts. They need
+    Global OSC. **TM undo** in the Mixer is TotalMix's own undo.
 - **Advanced settings** shows the fields that rarely need changing.
 - **API** lists every call. Readings can be run there. Changes are only shown as
   a command to copy.

@@ -70,6 +70,11 @@
           <a class="chip" id="login-link" href="/auth/login" hidden>Sign in</a>
           <button class="chip" id="logout-button" hidden>Sign out</button>
         </div>
+        <div class="undo-keys" role="group" aria-label="Undo">
+          <button id="undo" class="icon-button" aria-label="Undo" disabled>&#8630;</button>
+          <button id="redo" class="icon-button" aria-label="Redo" disabled>&#8631;</button>
+          <button id="undo-more" class="icon-button" title="The last steps" aria-label="The last steps" disabled>&#9662;</button>
+        </div>
         <button id="finder-open" class="icon-button" title="Find a page, channel or setting (Ctrl+K)" aria-label="Search">&#8981;</button>
         <button id="theme-toggle" class="icon-button" title="Toggle theme" aria-label="Toggle theme">◐</button>
         <details class="link-state" id="link-state" data-state="connecting">
@@ -98,7 +103,6 @@
             <button data-face="knobs" aria-pressed="true" class="is-active">Knobs</button>
             <button data-face="faders" aria-pressed="false">Faders</button>
           </div>
-          <button class="chip" id="monitor-undo" disabled>Undo</button>
           <select id="quick-scene" aria-label="Recall a scene" hidden></select>
           <div class="monitor-context">
             <span id="monitor-clock" hidden></span>
@@ -330,7 +334,7 @@
             <select id="submix-copy-src"></select>
           </label>
           <button class="chip" id="submix-copy" hidden>Copy into this submix</button>
-          <button class="chip" id="submix-undo" hidden>Undo copy</button>
+          <button class="chip" id="submix-undo" data-undo-here hidden>Undo copy</button>
         </div>
           <div id="mix-rail-blocks" hidden></div>
             <button type="button" id="rail-reset" class="chip" hidden>Usual order</button>
@@ -502,7 +506,7 @@
           <label class="field"><span>Saved curves</span><select id="eq-curves"></select></label>
           <button id="eq-curve-save" class="chip" type="button">Save as…</button>
           <button id="eq-curve-delete" class="chip" type="button" hidden>Delete…</button>
-          <button id="eq-curve-undo" class="chip" type="button" hidden>Undo load</button>
+          <button id="eq-curve-undo" class="chip" type="button" data-undo-here hidden>Undo load</button>
           <span class="hint" id="eq-state" role="status"></span>
           <span class="spacer"></span>
           <span class="hint" id="eq-hint"></span>
@@ -687,6 +691,7 @@
         </form>
       </dialog>
 
+      <div id="undo-list" class="strip-menu undo-list" popover aria-label="The last steps"></div>
       <dialog id="history-sheet" class="sheet sheet--wide">
         <form method="dialog">
           <header><h2>Last changes</h2><button class="chip" value="">Close</button></header>
@@ -924,7 +929,7 @@
         <div id="adi-restore-preview" class="eq-import-preview adi-restore-preview" aria-live="polite"></div>
       </div>
       <footer class="sheet-foot">
-        <button type="button" class="chip" id="adi-restore-undo" hidden>Undo</button>
+        <button type="button" class="chip" id="adi-restore-undo" data-undo-here hidden>Undo</button>
         <button type="button" class="primary" id="adi-restore-apply" disabled>Restore</button>
       </footer>
     </form>
@@ -958,7 +963,7 @@
         <div id="eq-import-preview" class="eq-import-preview"></div>
       </div>
       <footer class="sheet-foot">
-        <button type="button" class="chip" id="eq-import-undo" hidden>Undo</button>
+        <button type="button" class="chip" id="eq-import-undo" data-undo-here hidden>Undo</button>
         <button type="button" class="primary" id="eq-import-apply" disabled>Write</button>
       </footer>
     </form>
@@ -1348,6 +1353,7 @@
   <script src="/js/setting-names.js" defer></script>
   <script src="/js/scene-compare.js" defer></script>
   <script src="/js/history.js" defer></script>
+  <script src="/js/undo.js" defer></script>
   <script src="/js/submix.js" defer></script>
   <script src="/js/channel-marks.js" defer></script>
   <script src="/js/mixer-matrix.js" defer></script>
