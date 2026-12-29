@@ -113,11 +113,11 @@
 .monitor-bank .big-readout span { font-size: clamp(32px, 2.7vw, 44px); }
 .monitor-bank .monitor-buttons { gap: 8px; }
 .monitor-bank .monitor-buttons button { min-width: 0; padding-inline: clamp(10px, 1vw, 16px); }
-/* The first name sits level with the first control's. */
 /* Four as two and two, not three and one. */
 @media (min-width: 541px) {
   .over-grid .monitor-bank:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* The first name sits level with the first control's. */
 .over-grid .meter-bank { padding: 20px 12px; gap: 16px; }
 .meter-bank .monitor-signal { border: 0; padding: 0 4px; gap: 3px; }
 .meter-bank .monitor-signal + .monitor-signal { border-top: 1px solid var(--line); padding-top: 14px; }
