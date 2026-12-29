@@ -294,6 +294,28 @@ try {
   for (const { target, cells } of monitor.cards) {
     if (cells[0]?.keys[0] !== target.channel) throw Error(target.channel + " shows another channel's level");
   }
+  // Undo takes back the last change: a drag as one, and each control its own.
+  const mayWrite = state.canWrite;
+  state.canWrite = true;
+  monitor.selected = ["adi:3", "tm:" + state.devices.find((d) => d.kind === "totalmix" && d.primary).id];
+  updateMonitor();
+  const [unit, main] = monitor.cards;
+  for (const card of [unit, main]) card.input.isConnected = true;
+  const sent = (card, field) => state.pending.get(monitorKey(card.target, field));
+  for (const db of [-15, -15.5, -16]) overviewMonitor.write(unit, "volume", db);
+  overviewMonitor.write(main, "volume", -9);
+  overviewMonitor.undo();
+  if (sent(main, "volume") !== -6 || sent(unit, "volume") !== -16) throw Error("undo did not take back the last change alone");
+  overviewMonitor.undo();
+  if (sent(unit, "volume") !== -14.5) throw Error(`undo of a drag sent ${sent(unit, "volume")}, not where it began`);
+  // A large rise is confirmed, also when it is an undo.
+  overviewMonitor.write(main, "volume", -40);
+  overviewMonitor.undo();
+  if (sent(main, "volume") !== -40) throw Error("undo raised the volume by 34 dB without asking");
+  overviewMonitor.undo();
+  if (sent(main, "volume") !== -6) throw Error("a confirmed undo was not sent");
+  state.canWrite = mayWrite;
+  state.pending.clear();
   // A source belongs to one interface, by its id. An older note has its name.
   const desk0 = state.devices.find((d) => d.kind === "totalmix" && d.primary);
   const keptDevices = state.devices;

@@ -281,8 +281,47 @@ const overviewMonitor = (() => {
 
   function writeMonitor(card, field, value) {
     if (!card.input.isConnected) return;
-    const t = card.target;
-    if (!state.canWrite || monitorValue(t, field) == null) return;
+    const from = monitorValue(card.target, field);
+    if (!state.canWrite || from == null) return;
+    noteChange(card.target, field, from);
+    sendMonitor(card.target, field, value);
+    paintMonitor(card);
+  }
+
+  /* What was changed with these controls, the newest last. A drag is one change. */
+  const changes = [];
+  function noteChange(t, field, from, now = performance.now()) {
+    const key = monitorKey(t, field), last = changes[changes.length - 1];
+    if (last?.key === key && now - last.at < 1000) { last.at = now; return; }
+    changes.push({ key, field, from, at: now, name: t.name, off: Boolean(t.device) && from <= MIN_DB });
+    if (changes.length > 30) changes.shift();
+  }
+  const changeText = ({ name, field, from, off }) => `${name}: ${field} back to `
+    + (field === "volume" ? (off ? "off" : from.toFixed(1) + " dB") : from ? "on" : "off");
+  function undoChange() {
+    const last = changes[changes.length - 1];
+    if (!last || !state.canWrite) return;
+    const t = known.find((x) => (x[last.field] || x.output) && monitorKey(x, last.field) === last.key);
+    const now = t && monitorValue(t, last.field);
+    if (now == null) {
+      changes.pop();
+      notify(`Not undone: ${last.name} is not available now`, "error");
+      return;
+    }
+    if (last.field === "volume" && !riseAllowed("undo:" + last.key, now, last.from, t.volume?.min ?? MIN_DB)) return;
+    changes.pop();
+    sendMonitor(t, last.field, last.from);
+    notify(changeText(last));
+  }
+  function paintUndo() {
+    const button = $("#monitor-undo"), last = changes[changes.length - 1];
+    const off = !last || !state.canWrite;
+    if (button.disabled !== off) button.disabled = off;
+    const title = last ? changeText(last) : "Takes back the last volume, mute or dim changed on this page";
+    if (button.title !== title) button.title = title;
+  }
+
+  function sendMonitor(t, field, value) {
     const key = monitorKey(t, field);
     if (!t.device) {
       const { address, index } = t[field];
@@ -301,10 +340,10 @@ const overviewMonitor = (() => {
           { value: field === "mute" ? Boolean(value) : value }, action);
       }
     }
-    paintMonitor(card);
   }
 
   function wireMonitor() {
+    $("#monitor-undo").addEventListener("click", undoChange);
     // Both faces use the same range input, drag handling and hardware state.
     const faces = $$("#monitor-face button");
     function showFace(face) {
@@ -417,6 +456,7 @@ const overviewMonitor = (() => {
   }
 
   function paint(now) {
+    if (textFrame) paintUndo();
     for (const card of monitor.cards) {
       const t = card.target;
       if (textFrame && !refreshTarget(t)) { updateMonitor(); break; }
@@ -436,5 +476,5 @@ const overviewMonitor = (() => {
   }
 
   return { update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known,
-    model: monitor, value: monitorValue, key: monitorKey };
+    model: monitor, value: monitorValue, key: monitorKey, write: writeMonitor, undo: undoChange };
 })();

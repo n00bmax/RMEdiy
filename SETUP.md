@@ -1546,6 +1546,8 @@ The Setup page has what is needed:
 - **Events** lists changes to the desk, devices that stopped or came back, and
   levels that passed an alert. The search needs every word you type.
 - **This browser** chooses which parts the Overview shows.
+- **Undo** on the Overview takes back the last volume, mute or dim you changed there,
+  on an ADI-2 too. Press it again for the one before. A page that reloads forgets them.
 - **Advanced settings** shows the fields that rarely need changing.
 - **API** lists every call. Readings can be run there. Changes are only shown as
   a command to copy.
