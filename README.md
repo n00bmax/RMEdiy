@@ -36,10 +36,10 @@ RMEdiy has a reading for; click one to see what comes out of it.
 ### More of the console
 
 <details>
-<summary>Mixer, channel strips, submixes, meter faces, the surround scope and the dash</summary>
+<summary>Mixer, channels, submixes, meter faces, the surround scope and the dash</summary>
 
 **The mixer is TotalMix's three rows** — hardware in, software playback,
-hardware out — each scrolling sideways rather than wrapping. A strip can be
+hardware out — each scrolling sideways rather than wrapping. A channel can be
 narrowed, pinned, coloured or moved, and the Matrix view shows every send at once.
 
 ![The mixer](./docs/img/console-mixer.png)
@@ -83,7 +83,7 @@ a conventional bed, and the patch sheet reassigns any of them.
 bands over a live curve, a low cut, a compressor and expander, auto level,
 and on an output the nine-band room EQ. Nothing is hard-coded - a control
 TotalMix has not published for that channel is not drawn, so a playback
-strip shows the handful it really has instead of a page of disabled boxes.
+channel shows the handful it really has instead of a page of disabled boxes.
 
 ![A channel's EQ, dynamics and room EQ](./docs/img/console-channel.png)
 

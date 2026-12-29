@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "buildStrips",
+  ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "buildStrips",
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -156,6 +156,15 @@ if (!strip("in/0")) { console.error("  FAIL the strips were not built"); process
   app.state.channels = list(3);
   if (order() !== "in/0 in/1 in/2") fail("a channel that is gone", order());
   app.saveStripOrder("input", []);
+  // The blocks of the right-hand column. One that is not on screen keeps its place.
+  const rail = () => app.meterOpts.railOrder.join(" ");
+  app.saveRailOrder(["groups", "fx", "status"]);
+  app.saveRailOrder(["status", "groups"]);
+  if (rail() !== "status groups fx") fail("a block that is not shown", rail());
+  const placed = app.inSavedOrder(["c", "a"], ["a", "b", "c"]).join(" ");
+  if (placed !== "c a b") fail("a block that is new", placed);
+  app.saveRailOrder([]);
+  if (rail() !== "") fail("the usual order", rail());
   app.state.channels = keep;
   app.state.bus = "all";
   app.buildStrips();

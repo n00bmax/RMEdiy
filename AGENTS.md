@@ -3126,7 +3126,11 @@ speakers. With the scope gone they use their own again.
 
 **The header shows eight tabs.** One with `data-under` appears only while its group is
 open: Surround under Meters, EQ under ADI-2, OSC under Setup. Ctrl+K (`finder.js`)
-goes to any page, channel, dashboard or device. It never changes the desk.
+goes to any page, channel, dashboard, device or setting. It never changes the desk.
+It is plain word matching (`finder-match.js`) over a list built when it opens
+(`finder-items.js`). A language model was considered and left out: it would add tens
+of megabytes or more, and the list is a few hundred known things. A word such as
+"muted" is asked of the desk, so it never falls back to a similar name.
 
 **Pinned strips have their own container** beside the row (`STRIP_HOSTS`), with
 their own meter canvas. Held in place inside the scrolling row, their bars would lag

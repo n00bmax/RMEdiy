@@ -129,6 +129,22 @@ function wireADIDetail() {
   }
   show();
 }
+function openADIEQ(address) {
+  state.eqChannel = address;
+  switchView("eq");
+  buildEQControls();
+  state.dirty.eq = true;
+}
+/* Go to one setting, opening the full list if it is not an everyday one. */
+function showADISetting(meta) {
+  if (!ADI_EVERYDAY.has(meta.name) && adiDetail() === "everyday") $('#adi-detail [data-detail="all"]').click();
+  switchView("adi");
+  state.adiSection = "all";
+  buildADISections();
+  buildADIGroups();
+  const host = $("#adi-groups");
+  markFound([...adiControls].find((c) => c.meta.address === meta.address && c.meta.index === meta.index && host.contains(c.row))?.row);
+}
 function buildADISections() {
   const model = state.adiModel;
   if (!model) return;
@@ -273,12 +289,7 @@ function buildADISectionPanel(section, params, compact) {
     jump.className = "chip";
     jump.textContent = "EQ";
     jump.title = `Open the EQ page on ${section.name}`;
-    jump.addEventListener("click", () => {
-      state.eqChannel = section.address;
-      switchView("eq");
-      buildEQControls();
-      state.dirty.eq = true;
-    });
+    jump.addEventListener("click", () => openADIEQ(section.address));
     head.append(jump);
   }
   panel.append(head);

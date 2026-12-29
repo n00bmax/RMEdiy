@@ -329,8 +329,8 @@ function chanPanelMarkup(ch) {
     <header>
       <span class="chan-panel-title">${esc(ch.name)} &middot; ${esc(title)}</span>
       <button class="chan-panel-close" data-chansheet="1" title="All settings on one sheet" aria-label="All settings on one sheet">&#10530;</button>
-      <button class="chan-panel-close" data-chanmove="-1" title="Move left" aria-label="Move this strip left">&#9666;</button>
-      <button class="chan-panel-close" data-chanmove="1" title="Move right" aria-label="Move this strip right">&#9656;</button>
+      <button class="chan-panel-close" data-chanmove="-1" title="Move left" aria-label="Move this channel left">&#9666;</button>
+      <button class="chan-panel-close" data-chanmove="1" title="Move right" aria-label="Move this channel right">&#9656;</button>
       <button class="chan-panel-close" data-chanclose="1" aria-label="Close">&times;</button>
     </header>
     <nav class="chan-panel-tabs">${tabs}</nav>

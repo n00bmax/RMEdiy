@@ -70,7 +70,7 @@
           <a class="chip" id="login-link" href="/auth/login" hidden>Sign in</a>
           <button class="chip" id="logout-button" hidden>Sign out</button>
         </div>
-        <button id="finder-open" class="icon-button" title="Go to a page, channel or device (Ctrl+K)" aria-label="Search">&#8981;</button>
+        <button id="finder-open" class="icon-button" title="Find a page, channel or setting (Ctrl+K)" aria-label="Search">&#8981;</button>
         <button id="theme-toggle" class="icon-button" title="Toggle theme" aria-label="Toggle theme">◐</button>
         <details class="link-state" id="link-state" data-state="connecting">
           <summary><span class="dot" aria-hidden="true"></span><span id="link-label">connecting</span></summary>
@@ -298,7 +298,7 @@
         <aside class="mix-rail" id="mix-rail">
         <div class="toolbar toolbar--rail">
           <div class="segmented" id="mix-face" role="group" aria-label="Mixer view">
-            <button data-face="strips">Strips</button>
+            <button data-face="strips">Channels</button>
             <button data-face="matrix">Matrix</button>
           </div>
           <div class="segmented" id="bus-filter" role="tablist" title="Which rows to show">
@@ -310,8 +310,8 @@
           <input id="channel-search" type="search" placeholder="Find a channel" aria-label="Find a channel by name or number">
           <label class="field field--check"><input id="hide-silent" type="checkbox"><span>Hide silent</span></label>
           <label class="field field--check field--sub" id="hide-silent-loops" title="Keep an input on screen while the output looped back into it is playing" hidden><input type="checkbox"><span>Include loopbacks</span></label>
-          <label class="field field--check" title="Use the ⋯ on a strip to add it"><input id="only-favourites" type="checkbox"><span>Favourites only</span></label>
-          <label class="field" title="What to do with the strips that feed the chosen output"><span>Submix feeds</span>
+          <label class="field field--check" title="Use the ⋯ on a channel to add it"><input id="only-favourites" type="checkbox"><span>Favourites only</span></label>
+          <label class="field" title="What to do with the channels that feed the chosen output"><span>Submix feeds</span>
             <select id="mixer-feeds">
               <option value="mark">Mark</option>
               <option value="only">Show only these</option>
@@ -332,6 +332,7 @@
           <button class="chip" id="submix-undo" hidden>Undo copy</button>
         </div>
           <div id="mix-rail-blocks" hidden></div>
+            <button type="button" id="rail-reset" class="chip" hidden>Usual order</button>
         </aside>
         </div>
         <p class="empty" id="mixer-empty" hidden>No channels yet.</p>
@@ -692,7 +693,7 @@
       </dialog>
 
       <dialog id="finder" class="sheet finder" aria-label="Search">
-        <input id="finder-text" type="search" placeholder="Page, channel, dashboard or device" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="Go to">
+        <input id="finder-text" type="search" placeholder="Page, channel, setting, or muted, 48V, feeds main" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-label="Go to">
         <ul id="finder-list" role="listbox"></ul>
         <p class="hint">Press <kbd>?</kbd> on any page for the keyboard shortcuts.</p>
       </dialog>
@@ -875,7 +876,7 @@
               <label><input type="checkbox" value="signals"> Active signals</label>
               <label><input type="checkbox" value="tools"> Lighting and status</label>
             </div>
-            <p class="hint">Applies at once and is kept here only. The mixer's strips keep their size.</p>
+            <p class="hint">Applies at once and is kept here only. The mixer's channels keep their size.</p>
             <p class="hint" id="keep-awake-note" hidden>The browser allows keeping the screen on only over https, or on the computer that runs RMEdiy.</p>
           </fieldset>
 
@@ -1126,9 +1127,9 @@
       <label class="field field--check">
         <input id="opt-stereo" type="checkbox">
         <span>Pair stereo channels</span>
-        <small>Show a stereo pair as one strip with two bars, as TotalMix does.
+        <small>Show a stereo pair as one channel with two bars, as TotalMix does.
           Pairs come from how TotalMix groups its channels; click a
-          strip&rsquo;s ST badge to change one.</small>
+          channel&rsquo;s ST badge to change one.</small>
       </label>
 
       <label class="field"><span>LFE trim</span>
@@ -1335,6 +1336,7 @@
   <script src="/js/mixer-layout.js" defer></script>
   <script src="/js/mixer-meters.js" defer></script>
   <script src="/js/channel-groups.js" defer></script>
+  <script src="/js/rail-order.js" defer></script>
   <script src="/js/mixer-rail.js" defer></script>
   <script src="/js/setting-names.js" defer></script>
   <script src="/js/scene-compare.js" defer></script>
@@ -1366,6 +1368,8 @@
   <script src="/js/hardware-cables.js" defer></script>
   <script src="/js/devices.js" defer></script>
   <script src="/js/navigation.js" defer></script>
+  <script src="/js/finder-match.js" defer></script>
+  <script src="/js/finder-items.js" defer></script>
   <script src="/js/finder.js" defer></script>
   <script src="/js/shortcuts.js" defer></script>
   <script src="/js/display.js" defer></script>

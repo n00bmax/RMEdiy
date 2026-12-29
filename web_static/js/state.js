@@ -45,6 +45,7 @@ const meterOpts = {
   mixerFeeds: "mark",
   /* Which rail blocks are folded shut, by id. */
   railShut: [],
+  railOrder: [],             // the blocks of the mixer's right-hand column
   railOpen: [],              // parts of a rail block that start closed
   activeHold: 8,             // seconds a channel stays "active" after it goes quiet
   /* How often the meter faces repaint. The source is about 20 Hz, so the

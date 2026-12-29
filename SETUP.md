@@ -1126,14 +1126,21 @@ are in AGENTS.md if you want the numbers.
   choose its submix; the two rows above then light the channels that feed it,
   and the chosen output is marked distinctly from the sources. An output the
   matrix never names as a destination is marked unselectable rather than
-  offering a click that does nothing. The chip in a strip's header opens that
+  offering a click that does nothing. The EQ button beside a fader opens that
   channel's processing: three EQ bands over a live curve, a low cut, a
   compressor and expander, auto level, and on an output a nine-band room EQ.
   A control TotalMix has not published for that channel is not drawn, so a
-  playback strip shows the handful it really has rather than a page of
-  disabled boxes. The ⤢ button there, or "All settings" in the strip's ⋯ menu,
+  playback channel shows the handful it really has rather than a page of
+  disabled boxes. The ⤢ button there, or "All settings" in the channel's ⋯ menu,
   shows everything on one sheet. "Pin to the start of the row" in the same menu
-  keeps a strip in view while the rest of the row scrolls.
+  keeps a channel in view while the rest of the row scrolls.
+  The blocks in the right-hand column can be dragged by their headings into the
+  order you want, or moved with Alt and an arrow key. "Usual order" puts them back.
+- **Search** (Ctrl+K, on every page) — finds pages, channels, devices, dashboards
+  and settings, and shows what each is set to. It knows other words, so
+  "phantom" finds 48V, and answers for the desk as it is: "muted", "soloed",
+  "clipping", "playing", "48V", "EQ on" or "feeds main". It goes to things and
+  never changes them.
 - **Meters** — a meter bridge over every channel, with a selectable floor and
   peak hold. Beside it the session: the highest level of each channel, every time
   one reached full scale, and every time one passed a level you choose, as a list,
@@ -1142,7 +1149,7 @@ are in AGENTS.md if you want the numbers.
   when the page was opened, and only while it is open. Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
 - **Surround** — a polar scope and a per-speaker meter grid. Stereo and mono are
   told apart from how TotalMix addresses the channel in the send matrix, not from
-  its name; each strip carries an ST badge that overrides the guess. The LFE has
+  its name; each channel carries an ST badge that overrides the guess. The LFE has
   its own display offset, since it carries a band rather than a full-range mix.
 - **ADI-2** — generated parameters with live values, filterable by address.
 - **EQ** — the ADI-2's bands, with real frequency and gain scaling.
@@ -1215,7 +1222,7 @@ moved to the measured level, so compare its shape and not its height.
 The pages are in a bar at the bottom; **More** lists the rest, and every channel.
 The Overview begins with one large volume, with mute, dim and 1 dB steps. Swipe it
 sideways for the next one, and choose which ones there are under Choose controls.
-A swipe along a mixer row stops on a whole strip.
+A swipe along a mixer row stops on a whole channel.
 
 Use the browser's **Add to Home Screen** to open RMEdiy like an app. On Android a
 full app install needs https; over plain http you get a shortcut. **Setup, This
@@ -1419,7 +1426,7 @@ stands what the receiving unit reports, such as a lock. The list is kept in
 ## Named groups
 
 Beside TotalMix's own groups, RMEdiy keeps named ones in `rmediy-groups.json`. Make
-one in the mixer's right-hand column and add channels from the ⋯ menu on a strip.
+one in the mixer's right-hand column and add channels from the ⋯ menu on a channel.
 
 ```bash
 curl http://localhost:3333/api/groups
@@ -1539,6 +1546,7 @@ The Setup page has what is needed:
 - **Events** lists changes to the desk, devices that stopped or came back, and
   levels that passed an alert. The search needs every word you type.
 - **This browser** chooses which parts the Overview shows.
+- **Advanced settings** shows the fields that rarely need changing.
 - **API** lists every call. Readings can be run there. Changes are only shown as
   a command to copy.
 

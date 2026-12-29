@@ -521,7 +521,7 @@ function stripChipsMarkup(ch) {
       has("/loopback"), on("/loopback")],
     ["loopin", stripIcon("loop"),
       `Fed by loopback from ${outputNameAt(ch.index) || "the matching output"}`
-      + " - this strip is not carrying its own input socket",
+      + " - this channel is not carrying its own input socket",
       loopFromOutput !== null && Number(loopFromOutput) > 0.5, true],
     ["phase", stripIcon("phase"), "Phase invert", ctlHas(`${chanPrefix(ch)}/phase`),
       ctlOn(`${chanPrefix(ch)}/phase`)],

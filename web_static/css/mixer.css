@@ -257,6 +257,10 @@ code, pre, kbd, textarea, #osc table, #osc input { font-family: var(--mono); }
 .rail-desk { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; font-size: var(--fs-base); color: var(--text-dim); }
 .rail-desk b { font-weight: 600; color: var(--text); text-align: right; }
 .rail-more > summary { cursor: pointer; font-size: var(--fs-base); color: var(--text-dim); padding: 2px 0; }
+.rail-block { position: relative; }
+.rail-block[data-drop]::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; height: 3px; border-radius: 2px; background: var(--neon); }
+.rail-block[data-drop="after"]::before { top: auto; bottom: -5px; }
+.mix-rail[data-moving="1"], .mix-rail[data-moving="1"] * { cursor: grabbing !important; user-select: none; }
 .rail-block > h4 { border-bottom: 1px solid var(--line); margin: 0 0 6px; }
 .rail-block[data-hue="snap"] { --block-hue: var(--warn); }
 .rail-block[data-hue="scene"] { --block-hue: var(--ok); }
@@ -828,6 +832,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   background: var(--panel); border: 1px solid var(--line);
 }
 .toolbar--rail .segmented { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+.toolbar--rail .segmented:has(> :last-child:nth-child(2)) { grid-template-columns: repeat(2, 1fr); }
 .toolbar--rail .segmented button { padding: 4px 0; }
 .toolbar--rail .field { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .toolbar--rail .field--check { flex-direction: row; align-items: center; gap: 6px; }

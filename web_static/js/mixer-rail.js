@@ -96,11 +96,13 @@ function renderMixRail() {
   const blocks = [railGlobals(), railControlRoom(), railSnapshots(), railScenes(), railGroups(), railOwnGroups(),
     fxRackMarkup(), railDesk()].filter(Boolean).join("");
   slot.innerHTML = blocks;
+  orderRailBlocks(slot);
   slot.hidden = !blocks;
   // The strips too: a group pressed here lights the M of its members.
   wireControlHost(host, () => { renderMixRail(); updateStripValues(); });
   if (host.dataset.gWired !== "1") {
     host.dataset.gWired = "1";
+    wireRailOrder(host);
     wireChannelGroups(host);
     /* On input, not change: a colour picker streams while you drag
        through it, and watching the strips follow is the whole point. */
@@ -252,7 +254,7 @@ function railBlock(title, body, hue) {
     + ` data-shut="${shut ? 1 : 0}">`
     + `<h4><button class="rail-fold" data-railfold="${id}"`
     + ` aria-expanded="${shut ? "false" : "true"}"`
-    + ` title="${esc(shut ? `Show ${title}` : `Hide ${title}`)}">`
+    + ` title="${esc(`${shut ? "Show" : "Hide"} ${title}. Drag to move, or Alt and an arrow key`)}">`
     + `<i aria-hidden="true">\u25be</i>${esc(title)}</button></h4>`
     + `<div class="rail-body">${body}</div></section>`;
 }
@@ -277,7 +279,7 @@ function railDeskFacts() {
 }
 function railDesk() {
   const facts = railDeskFacts();
-  return facts ? `<section class="rail-block rail-desk">${facts}</section>` : "";
+  return railBlock("Status", facts && `<div class="rail-desk">${facts}</div>`);
 }
 function railGlobals() {
   const rows = [
@@ -292,10 +294,9 @@ function railGlobals() {
     railAction("/redo", "Redo", "Redo in TotalMix"),
     railAction("/sendall", "Refresh", "Read every setting from TotalMix again"),
   ].join("") : "";
-  return rows || desk ? `<section class="rail-block">`
-    + (rows ? `<div class="rail-switches">${rows}</div>` : "")
+  return rows || desk ? railBlock("Whole desk", (rows ? `<div class="rail-switches">${rows}</div>` : "")
     + (desk ? `<div class="rail-switches">${desk}</div>` : "")
-    + `<button class="rail-sw rail-history" data-history="1">Last changes</button></section>` : "";
+    + `<button class="rail-sw rail-history" data-history="1">Last changes</button>`) : "";
 }
 function railAction(address, label, title, confirmText = "") {
   return `<button class="rail-sw" data-ctl="${esc(address)}" data-ctl-kind="action"`

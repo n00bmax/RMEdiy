@@ -1,54 +1,17 @@
-/* Ctrl+K: go to a page, a channel, a dashboard or a device by typing part of
- * its name. It only goes to things and never changes the desk. */
+/* Ctrl+K: the search window. What can be found is in finder-items.js and how a
+ * word is matched in finder-match.js. */
 let finderShown = [];
 let finderAt = 0;
-function finderItems() {
-  const items = $$(".tab").filter((t) => t.dataset.view !== "device")
-    .map((t) => ({ kind: "Page", name: t.textContent.trim(), go: () => switchView(t.dataset.view) }));
-  for (const b of dashBoards()) {
-    items.push({ kind: "Dashboard", name: b.name, go: () => {
-      state.dashId = b.id;
-      saveDash();
-      buildBoardBar();
-      switchView("dash");
-    } });
-  }
-  for (const d of state.devices || []) {
-    if (d.status !== "absent") items.push({ kind: "Device", name: d.name, go: () => openDevice(d.id) });
-  }
-  items.push({ kind: "Help", name: "Keyboard shortcuts", go: openShortcuts });
-  const kinds = { input: "Input", playback: "Playback", output: "Output" };
-  for (const ch of allChannels()) {
-    if (kinds[ch.type]) items.push({ kind: kinds[ch.type], name: ch.name, go: () => goToStrip(ch) });
-  }
-  return items;
-}
-/* Every word has to be there. A name that begins with the text comes first,
- * then the shorter one; the given order breaks a tie. */
-function findMatches(items, text) {
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return items.filter((i) => i.kind === "Page" || i.kind === "Dashboard");
-  return items.map((item, order) => ({ item, order, name: item.name.toLowerCase() }))
-    .filter(({ item, name }) => words.every((w) => name.includes(w) || item.kind.toLowerCase().startsWith(w)))
-    .sort((a, b) => Number(b.name.startsWith(words[0])) - Number(a.name.startsWith(words[0]))
-      || a.name.length - b.name.length || a.order - b.order)
-    .slice(0, 12).map((m) => m.item);
-}
-function goToStrip(ch) {
-  switchView("mixer");
-  const strip = $(`#mixer .strip[data-key="${ch.key}"]`);
-  if (!strip) { notify(`${ch.name} is hidden by the mixer's filters`); return; }
-  strip.scrollIntoView({ block: "nearest", inline: "center" });
-  focusStrip(strip);
-  strip.dataset.found = "1";
-  setTimeout(() => { delete strip.dataset.found; }, 1600);
-}
+let finderAll = [];
+const FINDER_RECENT = "rmediy.recent";
+const recentlyFound = () => savedChoice(FINDER_RECENT).split("\n").filter(Boolean);
 function renderFinder() {
-  finderShown = findMatches(finderItems(), $("#finder-text").value);
+  const text = $("#finder-text").value;
+  finderShown = feedItems(text) || findMatches(finderAll, text, { view: state.view, recent: recentlyFound() });
   finderAt = 0;
   $("#finder-list").innerHTML = finderShown.map((item, i) =>
-    `<li role="option" id="finder-${i}" data-i="${i}" aria-selected="${i === 0}"><b>${esc(item.name)}</b><span>${esc(item.kind)}</span></li>`).join("")
-    || `<li class="empty">Nothing by that name</li>`;
+    `<li role="option" id="finder-${i}" data-i="${i}" aria-selected="${i === 0}"><b>${esc(item.name)}</b><span>${item.now ? `<em>${esc(item.now)}</em>` : ""}${esc(item.kind)}</span></li>`).join("")
+    || `<li class="empty">Nothing found</li>`;
   $("#finder-text").setAttribute("aria-activedescendant", finderShown.length ? "finder-0" : "");
 }
 function moveFinder(by) {
@@ -65,6 +28,7 @@ function wireFinder() {
   const open = () => {
     if (sheet.open || $("dialog[open]")) return;
     text.value = "";
+    finderAll = finderItems();
     renderFinder();
     sheet.showModal();
     // On a touch screen the keyboard would cover the list of pages.
@@ -74,6 +38,8 @@ function wireFinder() {
     const item = finderShown[i];
     if (!item) return;
     sheet.close();
+    const id = `${item.kind}|${item.name}`;
+    saveChoice(FINDER_RECENT, [id, ...recentlyFound().filter((r) => r !== id)].slice(0, 8).join("\n"));
     item.go();
   };
   $("#finder-open").addEventListener("click", open);

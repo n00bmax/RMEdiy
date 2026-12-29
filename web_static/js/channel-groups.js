@@ -39,7 +39,7 @@ function railOwnGroups() {
       + `<button class="rail-slot" data-group-act="up" aria-label="${name}: 1 dB up"${off}>+</button>`
       + `<button class="rail-slot" data-group-act="delete" aria-label="Delete the group ${name}"${lock}>\u00d7</button></div>`;
   }).join("");
-  return railBlock("Named groups", (rows || `<p class="hint">Add channels to a group from the \u22ef menu on a strip.</p>`)
+  return railBlock("Named groups", (rows || `<p class="hint">Add channels to a group from the \u22ef menu on a channel.</p>`)
     + `<button class="rail-slot own-group-new" data-group-act="new"${lock}>New group</button>`, "scene");
 }
 /* What a press on a group sends. The level of a source is its send into the

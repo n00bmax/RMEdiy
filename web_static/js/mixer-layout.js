@@ -6,14 +6,20 @@ function orderStrips(bus, leaders) {
   const saved = meterOpts.stripOrder?.[bus] || [];
   if (!saved.length) return leaders;
   const byKey = new Map(leaders.map((c) => [c.key, c]));
-  const out = saved.filter((key) => byKey.has(key));
+  return inSavedOrder(saved, [...byKey.keys()]).map((key) => byKey.get(key));
+}
+/* The keys in the order that was saved. One that is new since goes after the
+ * one it follows by default. */
+function inSavedOrder(saved, keys) {
+  if (!saved.length) return keys;
+  const out = saved.filter((key) => keys.includes(key));
   const placed = new Set(out);
-  leaders.forEach((ch, i) => {
-    if (placed.has(ch.key)) return;
-    out.splice(i ? out.indexOf(leaders[i - 1].key) + 1 : 0, 0, ch.key);
-    placed.add(ch.key);
+  keys.forEach((key, i) => {
+    if (placed.has(key)) return;
+    out.splice(i ? out.indexOf(keys[i - 1]) + 1 : 0, 0, key);
+    placed.add(key);
   });
-  return out.map((key) => byKey.get(key));
+  return out;
 }
 const rowStrips = (bus) =>
   orderStrips(bus, stripLeaders(state.channels.filter((c) => c.type === bus)));
@@ -287,7 +293,7 @@ function applyRowWidths() {
     const button = section.querySelector("[data-narrow-row]");
     if (button) {
       button.dataset.on = narrow ? "1" : "0";
-      button.title = narrow ? "Widen every strip in this row" : "Narrow every strip in this row";
+      button.title = narrow ? "Widen every channel in this row" : "Narrow every channel in this row";
       setPressed(button, narrow);
     }
   });

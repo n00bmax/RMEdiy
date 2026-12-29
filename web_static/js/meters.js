@@ -475,7 +475,7 @@ function renderOverviewMeters(now = performance.now()) {
         <div class="lvl-name" title="${esc(title)}">${esc(label)}<i class="lvl-st${
           group.stereo ? " is-on" : ""}" data-pair="${esc(pairKey(lead))}"${
           adjacentTo(lead) ? "" : " hidden"} title="${
-          group.stereo ? "Stereo pair - click for two mono strips" : "Mono - click to pair as stereo"
+          group.stereo ? "Stereo pair - click for two mono channels" : "Mono - click to pair as stereo"
         }">ST</i></div>
         <div class="lvl-track${group.stereo ? " lvl-track--stereo" : ""}" data-key="${esc(group.key)}">
           ${sides}

@@ -500,6 +500,15 @@ if (fire("opt-reset", "click")) {
   const found = (text) => app.findMatches(places, text).map((i) => i.name).join();
   if (found("ma") !== "Main,MA 1/2,Subwoofer Main") fail(`search: "ma" gave ${found("ma")}`);
   if (found("main out") !== "Main,Subwoofer Main") fail(`search: "main out" gave ${found("main out")}`);
+  if (found("subwofer") !== "Subwoofer Main") fail(`search: a typing mistake gave ${found("subwofer")}`);
+  const desk = [{ kind: "Input", name: "Mic 9", now: "48V on", view: "mixer" }, { kind: "Output", name: "Phones 1", now: "muted" },
+    { kind: "Output", name: "Phones 1 EQ", part: "eq" }, { kind: "ADI-2 Line Out", name: "Volume" }, { kind: "Setup Volume limit", name: "Limit volumes" }];
+  const says = (text, more) => app.findMatches(desk, text, more).map((i) => i.name).join();
+  for (const [text, want] of [["phantom", "Mic 9"], ["what is muted", "Phones 1"], ["headphones", "Phones 1"], ["headphones eq", "Phones 1 EQ"],
+    ["volume limit", "Limit volumes"], ["zzzz", ""]]) {
+    if (says(text) !== want) fail(`search: "${text}" gave "${says(text)}", not "${want}"`);
+  }
+  if (says("", { recent: ["Input|Mic 9"] }) !== "Mic 9") fail("search: what was opened last should come back first");
   if (found("") !== "Mixer") fail(`search: nothing typed should list the pages, got ${found("")}`);
   const press = (key, tagName, more) => app.shortcutFor({ key, target: { tagName, type: "text" }, ...more });
   for (const [got, want, what] of [

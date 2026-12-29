@@ -72,18 +72,19 @@ function fillPortSelect(selector, ports, active) {
 }
 /* Settings that are rarely touched stay out of the way until asked for. They are
  * saved with the rest either way. */
+function showSetupAdvanced(on) {
+  const button = $("#setup-advanced");
+  $("#setup-form").dataset.advanced = on ? "1" : "0";
+  button.setAttribute("aria-pressed", String(on));
+  button.classList.toggle("is-on", on);
+}
 function wireSetupAdvanced() {
   const button = $("#setup-advanced");
-  const show = (on) => {
-    $("#setup-form").dataset.advanced = on ? "1" : "0";
-    button.setAttribute("aria-pressed", String(on));
-    button.classList.toggle("is-on", on);
-  };
-  show(savedChoice("rmediy.setupAdvanced") === "1");
+  showSetupAdvanced(savedChoice("rmediy.setupAdvanced") === "1");
   button.addEventListener("click", () => {
     const on = button.getAttribute("aria-pressed") !== "true";
     saveChoice("rmediy.setupAdvanced", on ? "1" : "");
-    show(on);
+    showSetupAdvanced(on);
   });
 }
 async function saveConfig(event) {

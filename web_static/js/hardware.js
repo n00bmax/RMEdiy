@@ -362,7 +362,7 @@ function rigPortPanel(slug, portID) {
   const links = document.createElement("div");
   links.className = "rig-strips";
   for (const ch of strips) {
-    const go = Object.assign(document.createElement("button"), { type: "button", className: "chip", textContent: ch.name, title: "Show this strip in the mixer" });
+    const go = Object.assign(document.createElement("button"), { type: "button", className: "chip", textContent: ch.name, title: "Show this channel in the mixer" });
     go.addEventListener("click", () => goToStrip(ch));
     links.append(go);
   }
@@ -379,7 +379,7 @@ function rigPortPanel(slug, portID) {
         : `None of its ${lock.length} AES inputs is locked, so nothing is coming in on them.`);
     }
     bits.push("A 1:1 breakout - the panel prints this connector's MADI block, "
-      + "and the desk numbers MADI from in/30, so these are its strips.");
+      + "and the desk numbers MADI from in/30, so these are its channels.");
     if (sharedWithQS(Number(aesRange[1]))) {
       bits.push("These are also the ADI-8 QS's channels: whichever converter "
         + "is last in the MADI ring owns the return half.");

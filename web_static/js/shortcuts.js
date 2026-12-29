@@ -1,19 +1,19 @@
 /* Keyboard shortcuts. The list in the sheet is this table.
  *
- * The keys that change the desk act on the strip that has the focus, so a key
+ * The keys that change the desk act on the channel that has the focus, so a key
  * pressed by accident on another page, or with no strip chosen, does nothing. */
 const SHORTCUTS = [
   { keys: ["Ctrl", "K"], text: "Search for a page, channel, dashboard or device" },
   { key: "page", keys: ["1", "to", "9"], text: "Go to a page, in the order of the tabs" },
   { key: "/", text: "Find a channel in the mixer" },
   { key: "?", text: "This list" },
-  { key: ".", text: "Next strip", strip: true },
-  { key: ",", text: "Previous strip", strip: true },
+  { key: ".", text: "Next channel", strip: true },
+  { key: ",", text: "Previous channel", strip: true },
   { key: "m", text: "Mute", strip: true, once: true },
   { key: "s", text: "Solo, or cue on an output", strip: true, once: true },
   { key: "e", text: "EQ, or settings when it has none", strip: true, once: true },
   { key: "f", text: "Favourite", strip: true, once: true },
-  { keys: ["Enter"], text: "Type a level, on the strip just gone to", strip: true },
+  { keys: ["Enter"], text: "Type a level, on the channel just gone to", strip: true },
   { keys: ["\u2191", "\u2193"], text: "Move the fader by 0.5 dB, when the fader has the focus", strip: true },
 ];
 /* The key a press stands for, or null. A field that takes text keeps its keys. */
@@ -70,7 +70,7 @@ function shortcutRows(strip) {
 }
 function openShortcuts() {
   $("#shortcut-list").innerHTML = `<h3>Anywhere</h3><dl>${shortcutRows(false)}</dl>`
-    + `<h3>On a mixer strip</h3><p class="hint">These act on the strip that has the focus: the one last clicked, searched for or stepped to.</p>`
+    + `<h3>On a mixer channel</h3><p class="hint">These act on the channel that has the focus: the one last clicked, searched for or stepped to.</p>`
     + `<dl>${shortcutRows(true)}</dl>`;
   $("#shortcuts-sheet").showModal();
 }

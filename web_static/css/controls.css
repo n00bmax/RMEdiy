@@ -330,7 +330,9 @@ input[type="range"]::-moz-range-thumb {
 #finder-list li:hover { background: var(--key); }
 #finder-list li[aria-selected="true"] { background: var(--key-hot); }
 #finder-list b { font-weight: 500; }
-#finder-list span { color: var(--text-dim); font-size: var(--fs-base); }
+#finder-list span { color: var(--text-dim); font-size: var(--fs-base); text-align: right; }
+#finder-list em { font-style: normal; color: var(--text); margin-right: 10px; }
+:is(.ctl, label, details, .rail-block)[data-found="1"] { outline: 2px solid var(--neon); outline-offset: 3px; border-radius: 4px; }
 .strip[data-found="1"] { outline: 2px solid var(--neon); outline-offset: 1px; }
 .strip:has(:focus-visible) { outline: 1px solid var(--neon); }
 kbd {
