@@ -586,10 +586,11 @@ function setPanAngle(knob, pan) {
   const turn = (0.5 + Math.max(-1, Math.min(1, Number(pan) || 0)) * 0.375).toFixed(4);
   if (knob.style.getPropertyValue("--pan-turn") !== turn) {
     knob.style.setProperty("--pan-turn", turn);
+    knob.dataset.side = panSide(Number(pan) || 0);
   }
 }
 const panLabel = (pan) =>
-  Math.abs(pan) < 0.02 ? "C" : `${pan < 0 ? "L" : "R"}${Math.round(Math.abs(pan) * 100)}`;
+  panSide(pan) + (panSide(pan) === "C" ? "" : Math.round(Math.abs(pan) * 100));
 function updateStripValues() {
   if (meterOpts.mixerMatrix) { refreshMatrix(); return; }
   for (const [key, nodes] of stripNodes) {

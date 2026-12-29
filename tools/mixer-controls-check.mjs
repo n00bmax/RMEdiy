@@ -23,7 +23,7 @@ const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
   ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
-    "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
+    "handleFrame", "setPanAngle", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
     "setRowNarrow", "routeMenuMarkup", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setPinned", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
@@ -332,6 +332,13 @@ sandbox.window.dispatchEvent({ type: "pointerup" });
 const afterUp = Number(dragNode.value);
 sandbox.window.dispatchEvent({ type: "pointermove", clientY: 100 });
 if (Number(dragNode.value) !== afterUp) fail("the fader kept following the pointer after the release");
+
+// --- a pan is coloured by the side it leans to ---------------------------
+for (const [pan, side] of [[-0.4, "L"], [0.4, "R"], [0, "C"]]) {
+  const knob = strip("in/0").panKnob;
+  app.setPanAngle(knob, pan);
+  if (knob.dataset.side !== side) fail(`a pan of ${pan} is marked ${knob.dataset.side}, not ${side}`);
+}
 
 // --- double-click centres a pan, and leaves a fader alone ----------------
 {

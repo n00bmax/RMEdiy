@@ -82,6 +82,7 @@ function knobMarkup(spec, value) {
   const style = `--knob-turn:${frac(v).toFixed(4)};--knob-zero:${frac(zero).toFixed(4)}`
     + (hue ? `;--knob-hue:var(${hue})` : "");
   return `<label class="knob"${size ? ` data-size="${size}"` : ""} style="${style}"`
+    + (isPanAddress(addr) ? ` data-side="${panSide(v)}"` : "")
     + ` data-knob="${esc(addr)}" data-zero="${zero}" title="${esc(cap)}">`
     + `<span class="knob-dial"><span class="knob-val">${esc(knobText(v, spec))}</span></span>`
     + `<input type="range" min="${min}" max="${max}" step="${step}" value="${v}"`
@@ -89,6 +90,10 @@ function knobMarkup(spec, value) {
     + (cap ? `<span class="knob-cap">${esc(cap)}${unit ? ` ${unit}` : ""}</span>` : "")
     + `</label>`;
 }
+/* Which side a pan leans to: "L", "R", or "C" in the middle. Every pan is
+ * coloured and labelled by it. */
+const panSide = (pan) => (Math.abs(pan) < 0.02 ? "C" : pan < 0 ? "L" : "R");
+const isPanAddress = (addr) => String(addr).endsWith("/balpan");
 /* Where a value sits on a knob's travel, 0 to 1, and back. A wide range that
  * starts above zero - a frequency, a time - turns by ratio: straight, 20 Hz to
  * 20 kHz spent nine tenths of the knob above 2 kHz. */
@@ -130,6 +135,7 @@ function knobSet(node, value, spec) {
   const turn = knobFrac(v, min, max).toFixed(4);
   if (node.style.getPropertyValue("--knob-turn") !== turn) {
     node.style.setProperty("--knob-turn", turn);
+    if (isPanAddress(node.dataset.knob)) node.dataset.side = panSide(v);
   }
   /* The knob's own min goes into the spec, because callers do not pass
      one - wireControlHost builds it from the step and the caption - and

@@ -436,6 +436,10 @@ button.strip-send:hover { color: var(--neon); }
 .rail-slot[data-g] { --lit: var(--ghue); }
 
 
+/* Left and right of a pan each have a colour; the middle has neither. */
+:is(.strip-pan, .knob)[data-side="L"] { --pan-hue: var(--neon); }
+:is(.strip-pan, .knob)[data-side="R"] { --pan-hue: var(--neon-2); }
+.knob[data-side] { --knob-hue: var(--pan-hue, var(--text-dim)); }
 .strip-pan {
   --pan-turn: 0.5;
   position: relative;
@@ -447,7 +451,7 @@ button.strip-send:hover { color: var(--neon); }
      face covering the middle. At centre it shrinks to a mark at the top. */
   background: conic-gradient(from 180deg,
     transparent 0 calc(min(var(--pan-turn), 0.5) * 1turn - 0.012turn),
-    var(--neon) calc(min(var(--pan-turn), 0.5) * 1turn - 0.012turn)
+    var(--pan-hue, var(--text-dim)) calc(min(var(--pan-turn), 0.5) * 1turn - 0.012turn)
       calc(max(var(--pan-turn), 0.5) * 1turn + 0.012turn),
     transparent calc(max(var(--pan-turn), 0.5) * 1turn + 0.012turn));
   box-shadow: 0 0 0 1px var(--line);
@@ -465,7 +469,7 @@ button.strip-send:hover { color: var(--neon); }
 }
 .strip-pan span {
   position: relative; z-index: 1;
-  font-size: var(--fs-strip); color: var(--text-dim);
+  font-size: var(--fs-strip); color: var(--pan-hue, var(--text-dim));
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
 .strip-pan[data-nopan="1"] { background: none; box-shadow: none; cursor: default; }
