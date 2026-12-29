@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="/css/adi.css">
     <link rel="stylesheet" href="/css/meters.css">
     <link rel="stylesheet" href="/css/overview.css">
+    <link rel="stylesheet" href="/css/speakers.css">
     <link rel="stylesheet" href="/css/surround.css">
     <link rel="stylesheet" href="/css/lighting.css">
     <link rel="stylesheet" href="/css/devices.css">
@@ -89,6 +90,13 @@
       <section id="overview" class="view is-active">
         <div class="device-rail" id="device-rail" data-part="devices"></div>
 
+        <section class="panel speaker-bar" id="speaker-bar" data-part="monitor" aria-label="Speaker sets" hidden>
+          <div class="speaker-panel" id="speaker-panel"></div>
+          <div class="speaker-tools">
+            <button class="chip" id="speaker-follow" aria-pressed="false" title="Show the volume and meter of each output of the chosen set">Its outputs below</button>
+            <button class="chip" data-speaker-edit>Edit sets</button>
+          </div>
+        </section>
         <div class="monitor-bar" data-part="monitor">
           <h2>Monitor control</h2>
           <details id="monitor-picker">
@@ -103,6 +111,7 @@
             <button data-face="knobs" aria-pressed="true" class="is-active">Knobs</button>
             <button data-face="faders" aria-pressed="false">Faders</button>
           </div>
+          <button class="chip" id="speaker-start" data-speaker-edit title="Switch between several pairs or surround systems">Speaker sets</button>
           <select id="quick-scene" aria-label="Recall a scene" hidden></select>
           <div class="monitor-context">
             <span id="monitor-clock" hidden></span>
@@ -687,6 +696,18 @@
             <button class="primary" id="scene-go" value="go">Recall</button>
             <button type="button" class="chip" id="scene-file" title="Keep this scene as a file">Save as a file</button>
           </div>
+        </form>
+      </dialog>
+
+      <dialog id="speaker-sheet" class="sheet sheet--wide" aria-label="Speaker sets">
+        <form method="dialog" novalidate>
+          <header><h2>Speaker sets</h2><button class="chip" value="">Close</button></header>
+          <div id="speaker-edit"></div>
+          <div class="spk-common">
+            <label title="Without this, every set keeps the level it had"><input type="checkbox" id="speaker-match"> Same listening level on every set</label>
+            <label>Dim by <input type="number" id="speaker-dim" min="1" max="60" step="1"> dB</label>
+          </div>
+          <div><button type="button" class="primary" id="speaker-save">Save</button></div>
         </form>
       </dialog>
 
@@ -1371,6 +1392,8 @@
   <script src="/js/typed-value.js" defer></script>
   <script src="/js/monitor-targets.js" defer></script>
   <script src="/js/monitor.js" defer></script>
+  <script src="/js/speakers.js" defer></script>
+  <script src="/js/speaker-editor.js" defer></script>
   <script src="/js/lighting.js" defer></script>
   <script src="/js/osc.js" defer></script>
   <script src="/js/setup.js" defer></script>

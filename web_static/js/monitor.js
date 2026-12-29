@@ -15,6 +15,7 @@ const overviewMonitor = (() => {
       if (index) monitor.feeds[id] = "ch:out/" + index;
     }
     monitor.feedOn = JSON.parse(localStorage.getItem("rmediy.feedOn")) || {};
+    monitor.follow = JSON.parse(localStorage.getItem("rmediy.monitorFollow")) === true;
     monitor.into = JSON.parse(localStorage.getItem("rmediy.monitorInto")) || {};
   } catch { /* per-tab preferences */ }
 
@@ -60,7 +61,15 @@ const overviewMonitor = (() => {
   const standard = (targets) =>
     targets.filter((t) => t.main || t.id === "adi:3").map((t) => t.id);
   let known = [];
-  const chosen = () => monitor.selected || standard(known);
+  const picked = () => monitor.selected || standard(known);
+  // With this on, the cards are the outputs of the speaker set that is chosen.
+  const setOutputs = () => (monitor.follow && speakerSet()?.speakers.map((sp) => sp.target)) || [];
+  const chosen = () => (setOutputs().length ? setOutputs() : picked());
+  function follow(on) {
+    monitor.follow = on;
+    keep("rmediy.monitorFollow", on);
+    updateMonitor();
+  }
   let drawPicker = null;
 
   // The interface a source was chosen on, by its id in the config. The same
@@ -347,8 +356,8 @@ const overviewMonitor = (() => {
       });
     }
     const picker = $("#monitor-picker");
-    drawPicker = wireMonitorPicker($("#monitor-choices"), { targets: () => known, chosen,
-      choose: (ids) => { monitor.selected = ids; keep("rmediy.monitors", ids); updateMonitor(); } });
+    drawPicker = wireMonitorPicker($("#monitor-choices"), { targets: () => known, chosen: picked,
+      choose: (ids) => { monitor.selected = ids; keep("rmediy.monitors", ids); follow(false); } });
     picker.addEventListener("toggle", () => { if (picker.open) drawPicker(); });
     document.addEventListener("click", (event) => {
       if (picker.open && !picker.contains(event.target)) picker.open = false;
@@ -438,6 +447,6 @@ const overviewMonitor = (() => {
     return pair?.online && pair.output?.index === Number(index) ? pair[side] : undefined;
   }
 
-  return { update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known,
+  return { update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known, follow, following: () => Boolean(monitor.follow),
     model: monitor, value: monitorValue, key: monitorKey, write: writeMonitor };
 })();

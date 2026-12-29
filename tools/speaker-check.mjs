@@ -1,0 +1,91 @@
+/* Speaker sets in the console: what a set is said to be doing, what a press
+ * sends, and what the editor saves. The switching itself is tested in Go. */
+import { makeSandbox } from "./lib/sandbox.mjs";
+
+const failures = [];
+const fail = (m) => failures.push(m);
+const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "sendSpeakerLevel",
+  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "surroundState", "meterOpts"]);
+const sent = [];
+let reply = { ok: true };
+sandbox.fetch = async (path, o = {}) => {
+  if (o.method && o.method !== "GET") sent.push({ path, headers: o.headers, body: JSON.parse(o.body) });
+  return { ok: true, status: 200, text: async () => JSON.stringify(path.includes("/speakers/act") ? reply : {}) };
+};
+const settle = () => new Promise((r) => setTimeout(r, 80));
+await settle();
+const out = (index, level, mute) => ({ key: `out/${index}`, type: "output", index, name: index === 6 ? "Main <B>" : `Out ${index}`, level, mute });
+const desk = (...list) => { app.state.channels = list; app.state.channelsByKey = new Map(list.map((c) => [c.key, c])); };
+app.state.canWrite = true;
+app.state.controls = [];
+app.state.status = { totalmix: { online: true } };
+desk(out(0, -20, false), out(3, -26, false), out(6, -30, true));
+const view = { sets: [
+  { id: "a", name: "Studio", layout: "5.1", ref: -10, speakers: [{ target: "ch:out/3", role: "LFE", trim: 0 }, { target: "ch:out/0", role: "L", trim: -2 }] },
+  { id: "b", name: "Near", speakers: [{ target: "ch:out/6", trim: 0 }] }], match: true, dim_db: 20, selected: "a", dim: null };
+app.handleFrame({ type: "speakers", data: view });
+const now = (id = "a") => app.speakerState(app.speakerSet(id));
+
+if (now().level !== -18 || !now().playing || now().sub !== true) fail(`read from the wrong output: ${JSON.stringify(now())}`);
+if (!now("b").muted) fail("a muted set is not said to be muted");
+desk(out(0, -20, false), out(3, -26, true), out(6, -30, false));
+if (now().playing || !now().says.includes("Near")) fail("another set that is open too is not said");
+if (now().sub !== false) fail("a muted subwoofer reads as on");
+desk(out(0, -20, true), out(3, -26, true), out(6, -30, true));
+if (!now().muted) fail("muted in TotalMix, but the set is not shown as muted");
+app.state.status.totalmix.online = false;
+if (now().playing || now().muted || now().level !== undefined) fail("a set of a device that does not answer has readings");
+app.state.status.totalmix.online = true;
+
+// A dim is over once a level is not where it was left.
+desk(out(0, -40, false), out(3, -46, false), out(6, -30, true));
+app.setSpeakers({ ...view, dim: { set: "a", after: { "ch:out/0": -40, "ch:out/3": -46 } } });
+if (!now().dimmed) fail("a dimmed set is not shown as dimmed");
+desk(out(0, -25, false), out(3, -46, false), out(6, -30, true));
+if (now().dimmed) fail("still dimmed after the level was moved");
+
+// The first press asks when it would be much louder, the second one confirms.
+sent.length = 0;
+reply = { ok: false, rise: 18 };
+await app.chooseSpeakers("b", performance.now());
+await app.chooseSpeakers("b", performance.now());
+if (sent.length !== 2 || sent[0].body.confirm || !sent[1].body.confirm) fail(`confirming sent ${JSON.stringify(sent.map((s) => s.body))}`);
+if (!sent[0].headers["X-RMEdiy-Step"]) fail("a switch is not one step of undo");
+reply = { ok: true };
+await app.chooseSpeakers("a", performance.now());
+if (sent[2].body.confirm) fail("a press on another set counts as the second one");
+
+// A drag is one step of undo, and a later one is another.
+sent.length = 0;
+app.sendSpeakerLevel(-20, 1000); await settle();
+app.sendSpeakerLevel(-21, 1200); await settle();
+app.sendSpeakerLevel(-22, 5000); await settle();
+const steps = sent.map((s) => s.headers["X-RMEdiy-Step"]);
+if (sent.length !== 3 || steps[0] !== steps[1] || steps[1] === steps[2]) fail(`drag steps: ${steps}`);
+sent.length = 0;
+app.pressSpeakers("mute"); await settle();
+if (sent[0]?.body.mute !== true || sent[0]?.body.set !== "a") fail(`mute sent ${JSON.stringify(sent[0]?.body)}`);
+sent.length = 0;
+app.state.canWrite = false;
+await app.chooseSpeakers("b"); app.sendSpeakerLevel(-5); await settle();
+if (sent.length) fail("a viewer's press was sent");
+app.state.canWrite = true;
+
+// The editor.
+const set = { name: "x", layout: "", speakers: [{ target: "ch:out/6", role: "", trim: -3 }, { target: "ch:out/3", role: "LFE", trim: 1 }] };
+const rows = app.speakersForLayout(set, "5.1");
+if (rows.length !== 6 || rows[0].target !== "ch:out/6" || rows[0].trim !== -3 || rows.find((r) => r.role === "LFE").target !== "ch:out/3") fail(`the layout lost what was chosen: ${JSON.stringify(rows)}`);
+if (new Set(rows.filter((r) => r.target).map((r) => r.target)).size !== rows.filter((r) => r.target).length) fail("the layout uses an output twice");
+const saved = app.speakerDraftResult({ sets: [{ id: "", name: " Hi-Fi ", layout: "5.1", speakers: rows.map((r, i) => (i ? { ...r, target: "" } : r)) }], match: false, dim_db: 12 });
+if (saved.sets[0].name !== "Hi-Fi" || saved.sets[0].speakers.length !== 1 || saved.dim_db !== 12) fail(`saved ${JSON.stringify(saved)}`);
+for (const bad of [{ name: "", speakers: [{ target: "adi:3" }] }, { name: "A", speakers: [{ target: "" }] }, { name: "A", speakers: [{ target: "adi:3" }, { target: "adi:3" }] }]) {
+  let refused = false;
+  try { app.speakerDraftResult({ sets: [bad], match: false, dim_db: 20 }); } catch { refused = true; }
+  if (!refused) fail(`saved a set that cannot work: ${JSON.stringify(bad)}`);
+}
+app.setSpeakers({ ...view, sets: [{ ...view.sets[0], name: "<i>" }] });
+if (app.speakerPanelMarkup().includes("<i>")) fail("a set's name is not escaped");
+
+if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
+console.log("speaker check passed");
+process.exit(0);

@@ -1452,6 +1452,31 @@ shows what a backup would change. Nothing is written until you press Restore, an
 volume, mute and dim are left alone unless you include them. A backup only goes back
 to the same model.
 
+## Speaker sets
+
+A speaker set is the outputs that play together: a pair, or a whole surround system.
+They can be outputs of TotalMix and of the ADI-2. Make them with **Speaker sets** on
+the Overview. Choosing one mutes the outputs that only the other sets use, then opens
+its own. Outputs in no set are not written.
+
+- **Trim** evens out how loud the outputs are.
+- **Same listening level on every set** carries the level over, with the trims. Without
+  it every set keeps the level it had. A rise of more than 12 dB asks for a second press.
+- **Dim** lowers the set by the amount you choose. **Sub** mutes its subwoofer.
+  **Ref** goes to the reference level you gave it.
+- **Its outputs below** shows the volume and meter of each output of the chosen set.
+
+A fader group that is on in TotalMix moves its members together, including ones in no
+set. If a switch would need them to move by different amounts it is refused. The sets
+are also a dashboard card, and `rmediy-speakers.json` holds them.
+
+```bash
+curl http://localhost:3333/api/speakers
+curl -X POST http://localhost:3333/api/speakers/act -H "X-RMEdiy-Key: change-me" \
+  -d '{"select":true,"set":"<id>"}'
+curl -X POST http://localhost:3333/api/speakers/act -H "X-RMEdiy-Key: change-me" -d '{"dim":true}'
+```
+
 ## Scenes
 
 A scene is a copy of the desk's settings held by RMEdiy, in

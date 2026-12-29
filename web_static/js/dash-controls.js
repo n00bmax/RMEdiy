@@ -72,6 +72,15 @@ const DASH_CONTROLS = {
     name: "Volume and mute", w: 4, h: 6, opts: ["target"],
     mount: (host, o) => overviewMonitor.mount(host, o.target || ""),
   },
+  speakers: {
+    name: "Speaker sets", w: 6, h: 4, opts: [],
+    mount: (host) => {
+      const panel = document.createElement("div");
+      panel.className = "speaker-panel";
+      host.append(panel);
+      return mountSpeakers(panel, '<p class="empty">No speaker sets yet. Make them on the Overview.</p>');
+    },
+  },
   room: {
     name: "Control room", w: 4, h: 4, opts: [],
     mount: (host) => {

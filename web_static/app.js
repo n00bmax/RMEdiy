@@ -456,6 +456,8 @@ function wire() {
   });
 
   overviewMonitor.wire();
+  wireSpeakers();
+  wireSpeakerEditor();
 
   $("#logout-button").addEventListener("click", async () => {
     try {

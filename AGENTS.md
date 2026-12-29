@@ -573,6 +573,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `scene_scope.go` | what a recall leaves alone, protected outputs, `rmediy-protected.json` |
 | `connections.go` | when each device started and stopped answering, and when this computer slept |
+| `speakers.go` | speaker sets: which outputs play together, switching, their level and dim, `rmediy-speakers.json` |
 | `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
 | `madi_order.go` | which converter comes first on a shared MADI line, by timing |
 | `undo.go` | undo and redo for what the console changed, a list per browser, in memory |
@@ -629,6 +630,7 @@ node tools/eq-import-check.mjs    # imported filters land on bands that can hold
 node tools/adi-backup-check.mjs   # a backup goes back as it was
 node tools/undo-check.mjs         # undo names, asks and takes back the right step
 node tools/scene-check.mjs        # the recall window leaves out what it is told
+node tools/speaker-check.mjs      # a speaker set says what its outputs really do
 node tools/eq-compare-check.mjs   # A/B writes only what differs
 node tools/diagnostics-check.mjs  # the connection check names the link that failed
 node tools/rig-check.mjs          # every socket mark is backed by a reading
@@ -2934,6 +2936,14 @@ the members of a fader group together, so writing one member would also move a
 protected output: such a recall is refused, not done halfway. The automatic
 "Before ..." scene holds only what the recall replaced and ignores the protection,
 or an output protected afterwards would stay as the recall left it.
+
+**Speaker sets are mutes, in an order** (`speakers.go`): the other sets first, then
+levels, then the chosen set opens, so for a moment nothing plays and never both. What
+a set is doing is read from its outputs by the page, not remembered. The dim is ours,
+by lowering the levels, because the ADI-2 has only on and off. It counts as over once
+a level is not where it left it, and ending it then raises nothing. A switch whose
+levels would move members of one fader group apart is refused, since TotalMix moves
+them together.
 
 **A copy that replaces a submix starts with nothing chosen.** The source
 list restored its previous value through `Number(keep)`, and `Number("")`

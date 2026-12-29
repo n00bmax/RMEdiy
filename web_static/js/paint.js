@@ -249,6 +249,7 @@ function frame(now) {
       }
       updatePanelLamps(headerLamps);
       overviewMonitor.paint(now);
+      if (textFrame) paintSpeakerBar();
       renderOverviewMeters();
       state.dirty.overview = false;
     }

@@ -179,6 +179,9 @@ function controlsChanged() {
 }
 function handleFrame(frame) {
   switch (frame.type) {
+    case "speakers":
+      setSpeakers(frame.data);
+      break;
     case "monitors":
       overviewMonitor.setPairs(frame.data);
       break;

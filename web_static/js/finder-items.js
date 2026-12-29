@@ -119,6 +119,10 @@ function finderItems() {
     if (fold) fold.open = true;
     markFound(fold);
   } });
+  for (const set of speakerView.sets) {
+    items.push({ kind: "Speakers", name: set.name, words: "speaker set monitor", view: "overview", now: set.id === speakerView.selected ? speakerState(set).says : "",
+      go: () => { switchView("overview"); markFound($("#speaker-bar")); } });
+  }
   items.push({ kind: "Help", name: "Keyboard shortcuts", go: openShortcuts });
   return [...items, ...channelItems(), ...adiItems(), ...railItems(), ...setupItems()];
 }

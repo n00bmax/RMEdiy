@@ -169,12 +169,14 @@ const (
 	// TotalMix's own held peaks, from a second remote slot with Peak Hold
 	// on. Empty when that slot is not configured or has gone quiet.
 	topicHolds = "holds"
+	// The speaker sets, sent when one is chosen, dimmed or edited.
+	topicSpeakers = "speakers"
 )
 
 // topicOrder is the order topics go out in. Meters lead because they are the
 // only ones where a few milliseconds show.
 var topicOrder = []string{
-	topicMeters, topicHolds, topicStatus, topicMADI, topicChannels, topicSends, topicControls, topicADI,
+	topicMeters, topicHolds, topicStatus, topicMADI, topicChannels, topicSends, topicControls, topicADI, topicSpeakers,
 }
 
 // Keyed topics are too big to send whole on every change. On a UFX+ the
@@ -394,6 +396,12 @@ func (h *Hub) snapshot(topic string) (interface{}, bool) {
 		return apiStatusPayload(), true
 	case topicMADI:
 		return LastMADIScan(), true
+	case topicSpeakers:
+		if totalMix == nil || !totalMix.Enabled() {
+			return nil, false
+		}
+		view, err := totalMix.speakerView()
+		return view, err == nil
 	default:
 		return nil, false
 	}
