@@ -597,8 +597,8 @@
       <!-- OSC / control mirror ------------------------------------------ -->
       <section id="osc" class="view">
         <div class="toolbar">
-          <label class="field"><span>Filter</span><input id="osc-filter" placeholder="/mix/ or /status/"></label>
-          <label class="field field--check"><input id="osc-unmatched" type="checkbox"><span>Not used by RMEdiy</span></label>
+          <label class="field"><span>Filter</span><input id="osc-filter" placeholder="/mix/ or a channel name"></label>
+          <label class="field field--check"><input id="osc-unmatched" type="checkbox"><span>Mirrored only</span></label>
           <span class="spacer"></span>
           <span class="hint" id="osc-count"></span>
         </div>
@@ -611,7 +611,7 @@
             </p>
             <div class="scroll">
               <table class="rows">
-                <thead><tr><th>Address</th><th>Value</th><th>Type</th><th>Used for</th></tr></thead>
+                <thead><tr><th>Address</th><th>Value</th><th>Type</th><th>Meaning</th></tr></thead>
                 <tbody id="osc-rows"></tbody>
               </table>
             </div>
@@ -813,7 +813,7 @@
             <label>Bind IP <input name="device.server.ip"></label>
             <label>HTTP Port <input name="device.server.port"></label>
             <label>API Key <input name="device.server.api_key" type="password" placeholder="leave as configured to keep"></label>
-            <label>Disabled
+            <label data-advanced>Disabled
               <select name="device.server.disabled"><option value="false">No</option><option value="true">Yes</option></select>
             </label>
           </fieldset>
@@ -835,13 +835,13 @@
             <label>Port incoming <input name="totalmix.port" type="number"></label>
             <label>Port outgoing <input name="totalmix.listen_port" type="number"></label>
             <label title="Where a second OSC remote with Peak Hold ticked sends, so the meters can show TotalMix's own held peaks. 0 is off.">Peak hold port <input name="totalmix.hold_listen_port" type="number"></label>
-            <label>Main destination <input name="totalmix.main_destination" type="number"></label>
-            <label>Meters
+            <label data-advanced>Main destination <input name="totalmix.main_destination" type="number"></label>
+            <label data-advanced>Meters
               <select name="totalmix.meters"><option value="true">Yes</option><option value="false">No</option></select>
             </label>
-            <label>Meter interval (ms) <input name="totalmix.meter_interval" type="number"></label>
-            <label>Offline after (s) <input name="totalmix.offline_after" type="number"></label>
-            <label>Faders / bank <input name="totalmix.faders_per_bank" type="number"></label>
+            <label data-advanced>Meter interval (ms) <input name="totalmix.meter_interval" type="number"></label>
+            <label data-advanced>Offline after (s) <input name="totalmix.offline_after" type="number"></label>
+            <label data-advanced>Faders / bank <input name="totalmix.faders_per_bank" type="number"></label>
           </fieldset>
 
           <fieldset>
@@ -856,11 +856,11 @@
 
           <fieldset>
             <legend>Sync</legend>
-            <label>Status interval (s) <input name="sync.interval" type="number"></label>
+            <label data-advanced>Status interval (s) <input name="sync.interval" type="number"></label>
             <label>RGB sync
               <select name="sync.rgb.enabled"><option value="true">Yes</option><option value="false">No</option></select>
             </label>
-            <label>RGB refresh (ms) <input name="sync.rgb.refreshRate" type="number"></label>
+            <label data-advanced>RGB refresh (ms) <input name="sync.rgb.refreshRate" type="number"></label>
           </fieldset>
           <fieldset>
             <legend>This browser</legend>
@@ -883,6 +883,7 @@
           <div class="actions">
             <button type="submit" class="primary">Save config</button>
             <button type="button" id="reload-config" class="chip">Reload</button>
+            <button type="button" id="setup-advanced" class="chip" aria-pressed="false">Advanced settings</button>
             <span id="save-note" class="hint"></span>
           </div>
         </form>

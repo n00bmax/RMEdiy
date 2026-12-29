@@ -490,8 +490,8 @@ if (fire("opt-reset", "click")) {
   }
   // The single-board form this replaced has to keep loading.
   for (const [address, v, setting, value] of [
-    ["/output/90/roomeq/band4gain", -3.5, "Room EQ band 4 gain", "-3.5"], ["/output/90/volume", -12, "level", "-12.0 dB"],
-    ["/output/90/mute", 1, "mute", "on"], ["/mix/pb/90/91/balpan", -0.4, "pan", "L40"]]) {
+    ["/output/90/roomeq/band4gain", -3.5, "Room EQ band 4 gain", "-3.5 dB"], ["/output/90/volume", -12, "level", "-12.0 dB"],
+    ["/output/90/mute", 1, "mute", "on"], ["/controlroom/mainoutb", -1, "main out B", "none"], ["/mix/pb/90/91/balpan", -0.4, "pan", "L40"]]) {
     const got = [app.settingName(address).setting, app.settingValue(address, v)].join();
     if (got !== [setting, value].join()) fail(`scene: ${address} reads ${got}`);
   }

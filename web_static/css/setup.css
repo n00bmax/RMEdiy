@@ -15,6 +15,7 @@ fieldset label, label.stack {
   font-size: var(--fs-small); color: var(--text-dim);
 }
 fieldset label input, fieldset label select, label.stack input { text-transform: none; letter-spacing: 0; }
+#setup-form:not([data-advanced="1"]) [data-advanced] { display: none; }
 .actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 details.panel summary { cursor: pointer; font-size: var(--fs-small); color: var(--text-dim); }
 details.panel { display: block; padding: 9px 14px; margin-bottom: 12px; }

@@ -70,6 +70,22 @@ function fillPortSelect(selector, ports, active) {
     .join("");
   field.value = String(active ?? -1);
 }
+/* Settings that are rarely touched stay out of the way until asked for. They are
+ * saved with the rest either way. */
+function wireSetupAdvanced() {
+  const button = $("#setup-advanced");
+  const show = (on) => {
+    $("#setup-form").dataset.advanced = on ? "1" : "0";
+    button.setAttribute("aria-pressed", String(on));
+    button.classList.toggle("is-on", on);
+  };
+  show(savedChoice("rmediy.setupAdvanced") === "1");
+  button.addEventListener("click", () => {
+    const on = button.getAttribute("aria-pressed") !== "true";
+    saveChoice("rmediy.setupAdvanced", on ? "1" : "");
+    show(on);
+  });
+}
 async function saveConfig(event) {
   event.preventDefault();
   try {

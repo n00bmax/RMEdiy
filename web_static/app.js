@@ -535,6 +535,7 @@ function wire() {
   wireDashDrag();
 
   $("#setup-form").addEventListener("submit", saveConfig);
+  wireSetupAdvanced();
   $("#reload-config").addEventListener("click", loadConfig);
   $("#discover-adi").addEventListener("click", async () => {
     $("#discover-note").textContent = "probing...";
