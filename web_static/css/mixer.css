@@ -958,3 +958,23 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .strips-line > .strips--pinned { flex: 0 0 auto; max-width: 50%; margin-right: 6px; padding-inline-end: 6px; border-right: 2px solid var(--hue); }
 .strips--pinned[hidden] { display: none; }
 .rail-body > .hint { margin: 0 0 6px; }
+
+/* What a scene recall may change. */
+.scene-choice { display: grid; grid-template-columns: minmax(180px, 230px) minmax(0, 1fr); gap: 4px 24px; }
+.scene-choice[hidden] { display: none; }
+.scene-choice h3 { margin: 8px 0 4px; font-size: var(--fs-base); font-weight: 500; color: var(--text-dim); }
+.scope-outs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 0 16px; max-height: 208px; overflow: auto; }
+.scope-out { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.scope-tick { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 28px; font-size: var(--fs-body); }
+.scope-tick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scope-tick small { margin-left: auto; color: var(--text-faint); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.scope-out .chip { flex: none; padding: 2px 8px; font-size: var(--fs-small); color: var(--text-faint); }
+.scope-out[data-held="1"] :is(span, .chip) { color: var(--warn); }
+.scope-out[data-held="1"] .scope-tick { padding-left: 26px; }
+.scene-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.scene-foot .chip { margin-left: auto; }
+.scene-warn { margin: 10px 0 0; color: var(--warn); font-size: var(--fs-body); }
+.scene-open { position: relative; display: block; margin-top: 3px; text-align: center; cursor: pointer; }
+.scene-open input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.scene-open:focus-within { outline: 1px solid var(--neon); }
+@media (max-width: 640px) { .scene-choice { grid-template-columns: minmax(0, 1fr); } }

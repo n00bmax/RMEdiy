@@ -702,7 +702,8 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 	add(mcpTool{
 		Name: "scenes",
 		Description: "RMEdiy's own saved scenes. Without a name, lists them. With one, recalls it: " +
-			"only what differs is written, and the state it replaces is kept as \"Before ...\".",
+			"only what differs is written, without protected outputs and what the scene leaves alone, " +
+			"and the state it replaces is kept as \"Before ...\".",
 		Properties: map[string]interface{}{"recall": mcpString("Name of the scene to recall."), "confirm": mcpConfirm},
 		Run: func(a mcpArgs) (interface{}, error) {
 			s, err := pick(a)
@@ -714,10 +715,14 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				if err != nil {
 					return nil, err
 				}
-				if err := confirmed(a, fmt.Sprintf("Recalling %q changes %d values.", scene.Name, len(s.sceneWrites(scene)))); err != nil {
+				writes, err := s.sceneWrites(scene)
+				if err != nil {
 					return nil, err
 				}
-				applied, _, err := s.recallScene(scene.ID)
+				if err := confirmed(a, fmt.Sprintf("Recalling %q changes %d values.", scene.Name, len(writes))); err != nil {
+					return nil, err
+				}
+				applied, _, err := s.recallScene(scene.ID, nil, false)
 				return fmt.Sprintf("Recalled %s, %d values changed.", scene.Name, applied), err
 			}
 			sceneMu.Lock()

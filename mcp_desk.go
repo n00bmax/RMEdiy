@@ -285,7 +285,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if one := a.text("include"); one != "" {
 				parts = []string{one}
 			}
-			scene, _, err := s.saveScene(a.text("name"), parts)
+			scene, _, err := s.saveScene(Scene{Name: a.text("name"), Parts: parts})
 			if err != nil {
 				return nil, err
 			}

@@ -571,6 +571,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `api_docs.go` | the list of API calls. A test compares it with the router |
 | `cables.go` | cables the user noted, `rmediy-cables.json` |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
+| `scene_scope.go` | what a recall leaves alone, protected outputs, `rmediy-protected.json` |
 | `connections.go` | when each device started and stopped answering, and when this computer slept |
 | `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
 | `madi_order.go` | which converter comes first on a shared MADI line, by timing |
@@ -627,6 +628,7 @@ node tools/mixer-controls-check.mjs  # the faders and buttons do something, both
 node tools/eq-import-check.mjs    # imported filters land on bands that can hold them
 node tools/adi-backup-check.mjs   # a backup goes back as it was
 node tools/undo-check.mjs         # undo names, asks and takes back the right step
+node tools/scene-check.mjs        # the recall window leaves out what it is told
 node tools/eq-compare-check.mjs   # A/B writes only what differs
 node tools/diagnostics-check.mjs  # the connection check names the link that failed
 node tools/rig-check.mjs          # every socket mark is backed by a reading
@@ -2925,6 +2927,13 @@ differences is after a snapshot: TotalMix sends no feedback for one, so
 the mirror no longer describes the desk and everything is written.
 `noteSnapshot` watches both directions for that reason. A scenes file that
 will not parse is never overwritten.
+
+**What a recall leaves alone is decided on the server** (`scene_scope.go`), so the
+dashboard, MCP and the API follow it too. The window only shows it. TotalMix moves
+the members of a fader group together, so writing one member would also move a
+protected output: such a recall is refused, not done halfway. The automatic
+"Before ..." scene holds only what the recall replaced and ignores the protection,
+or an output protected afterwards would stay as the recall left it.
 
 **A copy that replaces a submix starts with nothing chosen.** The source
 list restored its previous value through `Number(keep)`, and `Number("")`

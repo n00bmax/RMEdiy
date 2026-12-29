@@ -15,30 +15,58 @@ function sceneTable(changes, column, limit = SCENE_ROWS) {
   const more = rows.length > limit ? `<p><button type="button" class="ghost" data-scene-all>Show all ${rows.length}</button></p>` : "";
   return `<table class="scene-table"><thead><tr><th>Channel</th><th>Setting</th><th>Now</th><th>${esc(column)}</th></tr></thead><tbody>${body}</tbody></table>${more}`;
 }
-/* Shows the changes and answers true when the button named `action` is pressed. */
-function askChanges({ title, note, changes, column, action }) {
+/* Shows the changes and waits for the button named `action`. A `choice` puts
+ * ticks above the list, which decide what is left in it. Answers null, or
+ * whether the choice is to be kept. */
+function askChanges({ title, note, changes, column, action, choice, keep = "", file = null }) {
   const sheet = $("#scene-sheet");
-  setText($("#scene-title"), title);
-  setText($("#scene-note"), note);
-  setText($("#scene-go"), action);
   const list = $("#scene-changes");
-  list.innerHTML = sceneTable(changes, column);
-  list.onclick = (event) => {
-    if (event.target.closest("[data-scene-all]")) list.innerHTML = sceneTable(changes, column, Infinity);
+  const ticks = $("#scene-choice");
+  const go = $("#scene-go");
+  let limit = SCENE_ROWS;
+  setText($("#scene-title"), title);
+  const draw = () => {
+    const left = choice ? choice.filter() : changes;
+    setText($("#scene-note"), choice ? choice.note(left) : note);
+    setText(go, action);
+    go.disabled = !left.length || Boolean(choice?.stop(left));
+    const warning = choice?.warn(left) || "";
+    setText($("#scene-warn"), warning);
+    $("#scene-warn").hidden = !warning;
+    list.hidden = !left.length;
+    list.innerHTML = sceneTable(left, column, limit);
   };
+  const redrawChoice = () => {
+    // Drawn again with the focus where it was: the counts change with every tick.
+    const at = document.activeElement?.dataset;
+    const again = at?.scope ? `[data-scope="${at.scope}"][value="${document.activeElement.value}"]`
+      : at?.protect ? `[data-protect="${at.protect}"]` : "";
+    const scroll = $(".scope-outs", ticks)?.scrollTop || 0;
+    ticks.innerHTML = choice ? choice.markup() : "";
+    if ($(".scope-outs", ticks)) $(".scope-outs", ticks).scrollTop = scroll;
+    if (again) $(again, ticks)?.focus({ preventScroll: true });
+  };
+  const chosen = async (event) => {
+    const target = event.target.closest("[data-scope], [data-protect]");
+    if (!target || !choice || (event.type === "click") !== Boolean(target.dataset.protect)) return;
+    if (await choice.act(target)) { redrawChoice(); draw(); }
+  };
+  ticks.hidden = !choice;
+  sheet.classList.toggle("sheet--wide", Boolean(choice));
+  ticks.onclick = ticks.onchange = chosen;
+  list.onclick = (event) => {
+    if (event.target.closest("[data-scene-all]")) { limit = Infinity; draw(); }
+  };
+  $("#scene-keep").checked = false;
+  $("#scene-keep-row").hidden = !keep;
+  setText($("#scene-keep-text"), keep);
+  $("#scene-file").hidden = !file;
+  $("#scene-file").onclick = file;
+  redrawChoice();
+  draw();
   sheet.returnValue = "";
   sheet.showModal();
   return new Promise((done) => {
-    sheet.addEventListener("close", () => done(sheet.returnValue === "go"), { once: true });
-  });
-}
-async function askSceneRecall(scene) {
-  const { changes, uncertain } = await request(`/api/scenes/${encodeURIComponent(scene.id)}/changes`);
-  if (!changes.length) { notify(`The desk already matches ${scene.name}`); return false; }
-  return askChanges({
-    title: scene.name, changes, column: "In the scene", action: "Recall",
-    note: uncertain
-      ? `A TotalMix snapshot was loaded, so the values now are not certain. All ${changes.length} settings are written.`
-      : `${changes.length} ${changes.length === 1 ? "setting changes" : "settings change"}. The desk as it is now is kept as a scene, so you can go back.`,
+    sheet.addEventListener("close", () => done(sheet.returnValue === "go" ? { keep: $("#scene-keep").checked } : null), { once: true });
   });
 }

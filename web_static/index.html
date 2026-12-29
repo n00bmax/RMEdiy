@@ -679,8 +679,14 @@
         <form method="dialog">
           <header><h2 id="scene-title"></h2><button class="chip" value="">Close</button></header>
           <p class="hint" id="scene-note"></p>
+          <div id="scene-choice" class="scene-choice"></div>
+          <p id="scene-warn" class="scene-warn" role="status" hidden></p>
           <div id="scene-changes" class="scene-changes"></div>
-          <button class="primary" id="scene-go" value="go">Recall</button>
+          <label id="scene-keep-row" class="scope-tick"><input type="checkbox" id="scene-keep"><span id="scene-keep-text"></span></label>
+          <div class="scene-foot">
+            <button class="primary" id="scene-go" value="go">Recall</button>
+            <button type="button" class="chip" id="scene-file" title="Keep this scene as a file">Save as a file</button>
+          </div>
         </form>
       </dialog>
 
@@ -1352,6 +1358,7 @@
   <script src="/js/mixer-rail.js" defer></script>
   <script src="/js/setting-names.js" defer></script>
   <script src="/js/scene-compare.js" defer></script>
+  <script src="/js/scene-recall.js" defer></script>
   <script src="/js/history.js" defer></script>
   <script src="/js/undo.js" defer></script>
   <script src="/js/submix.js" defer></script>

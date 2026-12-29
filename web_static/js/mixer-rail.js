@@ -116,6 +116,15 @@ function renderMixRail() {
       applyGroupColours();
       saveMeterOpts();
     });
+    host.addEventListener("change", async (event) => {
+      const file = event.target.closest(".scene-open input")?.files?.[0];
+      if (!file) return;
+      try {
+        const saved = await loadSceneFile(file);
+        if (saved) notify(`Added ${saved.name}: ${saved.values} values`);
+      } catch (err) { notify(`Scene: ${err.message}`, "error"); }
+      loadScenes();
+    });
     host.addEventListener("click", (event) => {
       if (event.target.closest("[data-history]")) { openHistory(); return; }
       const scene = event.target.closest("[data-scene-act]");
@@ -336,7 +345,9 @@ function railScenes() {
     + `<div class="rail-grid"><button class="rail-slot" data-scene-act="save"${lock}`
     + ` title="Every output's level, mute, EQ, Room EQ, dynamics and delay">Save outputs</button>`
     + `<button class="rail-slot" data-scene-act="save-mix"${lock}`
-    + ` title="The outputs and every send in the mix">Save + mix</button></div>`, "scene");
+    + ` title="The outputs and every send in the mix">Save + mix</button></div>`
+    + `<label class="rail-slot scene-open" title="Add a scene that was saved as a file">From a file`
+    + `<input type="file" accept=".json,application/json"${lock}></label>`, "scene");
 }
 async function sceneAction(act, id) {
   const scene = (scenes || []).find((s) => s.id === id);
@@ -346,13 +357,11 @@ async function sceneAction(act, id) {
       if (!name || !name.trim()) return;
       const parts = act === "save-mix" ? ["outputs", "mix"] : ["outputs"];
       const saved = await request("/api/scenes", {
-        method: "POST", body: JSON.stringify({ name: name.trim(), parts }),
+        method: "POST", body: JSON.stringify({ name: name.trim(), parts, submix: state.submix ?? undefined }),
       });
       notify(`Saved ${saved.name}: ${saved.values} values`);
     } else if (act === "recall" && scene) {
-      if (!await askSceneRecall(scene)) return;
-      const done = await request(`/api/scenes/${encodeURIComponent(id)}/recall`, { method: "POST", step: newStep(`Scene ${scene.name}`) });
-      notify(`Recalled ${scene.name}: ${done.applied} values`);
+      await recallScene(scene);
     } else if (act === "delete" && scene) {
       if (!confirm(`Delete the scene ${scene.name}?`)) return;
       await request(`/api/scenes/${encodeURIComponent(id)}`, { method: "DELETE" });

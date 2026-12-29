@@ -129,11 +129,7 @@ function wireADIBackup() {
   $("#adi-backup")?.addEventListener("click", () => {
     const data = adiBackupData();
     if (!data.settings.length) { notify("The ADI-2 has not reported its settings yet", "error"); return; }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-    link.download = `adi-2-${data.saved.slice(0, 16).replace(/[T:]/g, "-")}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    saveFile(`adi-2-${data.saved.slice(0, 16).replace(/[T:]/g, "-")}.json`, data);
     notify(`Saved ${data.settings.length} settings`);
   });
   $("#adi-restore")?.addEventListener("click", () => {

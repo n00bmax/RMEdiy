@@ -1472,6 +1472,20 @@ in the matrix. Preamp gain, 48 V and the control room are never saved, so a
 recall cannot change them. A recall first stores what it is about to replace as
 "Before ...", which can be recalled in turn.
 
+The recall window lists what would change. Take ticks off to leave out a kind of
+setting or an output, and tick "Use this choice every time" to keep that for the
+scene. **Protect** beside an output keeps every scene away from it, also from the
+dashboard, MCP and the API. If a fader group that is on in TotalMix would move a
+protected output along, the recall is refused.
+
+```bash
+curl -X POST http://localhost:3333/api/scenes/<id>/recall -H "X-RMEdiy-Key: change-me" \
+  -d '{"skip":{"kinds":["level","mute"],"outputs":[6]}}'
+```
+
+A scene remembers which submix was on screen. "Save as a file" in the recall window
+keeps it outside RMEdiy, and "From a file" in the mixer adds it again.
+
 ## MCP
 
 RMEdiy is an MCP server, so an assistant such as Claude can be told "mute group
