@@ -94,6 +94,17 @@ const surroundState = { layout: "5.1", bus: "out", base: 0, style: "digital" };
  * a dash card builds one from its options (dashSurroundCfg), so two scopes
  * can watch different speakers - the inputs on one, the outputs on another.
  * Anything a card leaves unset falls back to what the page does. */
+/* The loudest speaker of each scope. Another has to be clearly louder to take
+ * over, or the mark would jump between two equal ones. */
+const scopeLoudest = new WeakMap();
+function loudestSpeaker(canvas, spokes, floor) {
+  let best = null;
+  for (const sp of spokes) if (sp.present && sp.db > -floor && (!best || sp.db > best.db)) best = sp;
+  const held = spokes.find((sp) => sp.id === scopeLoudest.get(canvas));
+  if (best && held?.present && best.db - held.db < 1.5) best = held;
+  scopeLoudest.set(canvas, best?.id);
+  return best;
+}
 function surroundSpeakers(cfg = surroundState) {
   return SURROUND_LAYOUTS[cfg.layout] || SURROUND_LAYOUTS["5.1"];
 }
@@ -319,7 +330,7 @@ function paintSurroundScope(now, levels, target) {
   const ctx = hidpi(canvas, boxW, boxH);
   const cx = boxW / 2;
   const cy = boxH / 2;
-  const radius = Math.min(boxW, boxH) / 2 - 34;
+  const radius = Math.min(boxW, boxH) / 2 - 40;
 
   ctx.clearRect(0, 0, boxW, boxH);
   const t = theme();
@@ -344,6 +355,7 @@ function paintSurroundScope(now, levels, target) {
   const spokes = levels.filter((sp) => !sp.lfe);
   const points = [];
   const peaks = [];
+  const loudest = loudestSpeaker(canvas, spokes, floor);
 
   for (const speaker of spokes) {
     const rad = ((speaker.angle - 90) * Math.PI) / 180;
@@ -366,11 +378,12 @@ function paintSurroundScope(now, levels, target) {
     points.push({ rad, r: radius * fraction, angle: speaker.angle });
     peaks.push({ rad, r: radius * (meterPercent(peakDb, floor) / 100), angle: speaker.angle });
 
-    ctx.strokeStyle = line;
+    ctx.strokeStyle = speaker === loudest ? neon : line;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(rad) * radius, cy + Math.sin(rad) * radius);
     ctx.stroke();
+    ctx.strokeStyle = line;
 
     // Ticks along the spoke at each ring, so a radius can be read off the
     // axis it belongs to instead of counting circles.
@@ -384,12 +397,18 @@ function paintSurroundScope(now, levels, target) {
       ctx.stroke();
     }
 
-    const lx = cx + Math.cos(rad) * (radius + 16);
-    const ly = cy + Math.sin(rad) * (radius + 16);
-    ctx.fillStyle = speaker.present ? t["--text"] : dim;
+    // The name, and under it the level, "silent", or that no level arrives.
+    const lx = cx + Math.cos(rad) * (radius + 20);
+    const ly = cy + Math.sin(rad) * (radius + 20);
+    const heard = speaker.present && speaker.db > -floor;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(speaker.label, lx, ly);
+    ctx.fillStyle = speaker === loudest ? neon : speaker.present ? t["--text"] : dim;
+    ctx.font = `600 11px ${CANVAS_FONT}`;
+    ctx.fillText(speaker.label, lx, ly - 6);
+    ctx.font = `9px ${CANVAS_FONT}`;
+    ctx.fillStyle = heard ? t["--text"] : dim;
+    ctx.fillText(heard ? formatDB(speaker.db) : speaker.present ? "silent" : "no level", lx, ly + 6);
   }
 
   // Angular order, not channel order. Without this the path self-intersects.
@@ -458,7 +477,8 @@ function paintSurroundScope(now, levels, target) {
     note.push(`LFE ${lfe.present ? formatDB(trueDb) : "--"} dB${
       meterOpts.lfeTrim ? ` (+${meterOpts.lfeTrim} shown)` : ""}`);
   }
-  note.push(`${surroundState.bus}/${surroundState.base}\u2026`);
+  note.push(surroundIsPatched() ? "speakers patched"
+    : `${{ in: "inputs", pb: "playback", out: "outputs" }[surroundState.bus]} from channel ${surroundState.base + 1}`);
   const noteEl = $("#surround-note");
   if (noteEl) noteEl.textContent = note.join(" · ");
 }

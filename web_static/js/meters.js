@@ -16,7 +16,7 @@ function paintBridge(now) {
   const canvas = $("#bridge");
   const channels = bridgeChannels();
   const wide = hostWidth(canvas, 800) - 20;
-  const slot = Math.max(22, Math.min(60, (wide - 34) / Math.max(1, channels.length)));
+  const slot = Math.max(22, Math.min(96, (wide - 34) / Math.max(1, channels.length)));
   const cssW = Math.max(wide, channels.length * slot + 34);
   if (!bridgeHeight) {
     const above = canvas.getBoundingClientRect().top + (window.scrollY || 0);
@@ -56,9 +56,11 @@ function paintBridge(now) {
     return;
   }
 
-  const barWidth = Math.min(34, slot - 7);
+  const barWidth = Math.min(56, slot - 7);
   bridgeSlots = { width: slot, keys: channels.map((ch) => ch.key) };
   const groups = channelGroups().byKey;
+  const shown = new Set(bridgeSlots.keys);
+  const plainName = (c) => ownLabel(c.key) || c.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
   channels.forEach((ch, i) => {
     const x = 32 + i * slot;
     const values = meterValues(ch.key);
@@ -106,8 +108,9 @@ function paintBridge(now) {
     ctx.textAlign = "right";
     ctx.fillStyle = ch.mute ? colour("--bad") : over ? colour("--warn") : colour("--text-faint");
     const pair = groups.get(ch.key);
-    const label = pair && pair.members[0].key !== ch.key ? ""
-      : ownLabel(ch.key) || ch.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
+    // The right half goes without a name only while the left one stands beside it.
+    const left = pair && pair.members[0].key !== ch.key ? pair.members[0] : null;
+    const label = !left ? plainName(ch) : shown.has(left.key) ? "" : `${plainName(left)} R`;
     ctx.fillText(label.length > 15 ? `${label.slice(0, 14)}…` : label, 0, 0);
     ctx.restore();
   });

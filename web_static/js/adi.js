@@ -177,9 +177,10 @@ function adiStateHTML() {
   if (!dac) inputs.push(input("AES", io.aes));
 
   const plug = { 6: io.phones_1_plug, 9: dac ? undefined : io.phones_2_plug };
-  const outputs = model.sections.filter((s) => s.kind === "channel" && s.address !== 0).map((s) => {
+  const paths = model.sections.filter((s) => s.kind === "channel" && s.address !== 0).map((s) => {
     const at = s.address;
     const says = [];
+    const off = at === 6 ? adiPhonesOff("phones-12", st) : at === 3 ? adiLineOff(st) : "";
     // The one value of "active output" whose meaning is known.
     if (st.active_output === 1 && a.id === 0x72 && (at === 3 || at === 6)) says.push(at === 3 ? "on" : "off");
     if (isOn("Mute", at)) says.push("muted");
@@ -188,17 +189,28 @@ function adiStateHTML() {
     // On the Pro, Phones 1/2 play what the line output plays.
     const source = text("Source", at);
     const volume = adiNamed("Volume", at)?.value;
-    const dsp = [["EQ", "EQ Enable", at + 1], ["B/T", "Bass/Treble Enable", at + 1], ["Loudness", "Loudness Enable", at],
-      ["Crossfeed", "Crossfeed", at], ["Mono", "Mono", at]].filter(([, name, where]) => isOn(name, where)).map(([label]) => label);
-    return [s.name, says.join(", ") || "--", source === "--" && at === 6 ? text("Source", 3) : source,
-      text("Ref Level", at), Number.isFinite(volume) ? `${volume.toFixed(1)} dB` : "--", dsp.join(" + ") || "none"];
-  });
+    const have = [["EQ", "EQ Enable", at + 1], ["B/T", "Bass/Treble Enable", at + 1], ["Loudness", "Loudness Enable", at],
+      ["Crossfeed", "Crossfeed", at], ["Mono", "Mono", at]].filter(([, name, where]) => adiNamed(name, where));
+    const from = source === "--" && at === 6 ? text("Source", 3) : source;
+    // The state of the digital input this output plays. USB reports nothing.
+    const feed = from === "SPDIF" ? inputs[0] : from === "AES" && !dac ? inputs[1] : null;
+    const stops = [
+      [from === "--" ? "source not reported" : from, feed ? feed.slice(1, 4).filter((v) => v !== "--").join(" \u00b7 ") : ""],
+      null,
+      [Number.isFinite(volume) ? `${volume.toFixed(1)} dB` : "--", text("Ref Level", at)],
+    ];
+    const stop = ([main, sub]) => `<span class="path-stop"><b>${esc(main)}</b><small>${esc(sub)}</small></span>`;
+    const dsp = `<span class="path-stop path-dsp">${have.map(([label, name, where]) =>
+      `<i data-on="${isOn(name, where) ? 1 : 0}" title="${esc(`${label}: ${isOn(name, where) ? "on" : "off"}`)}">${label}</i>`).join("") || "<small>not reported</small>"}</span>`;
+    return `<li data-off="${off || isOn("Mute", at) ? 1 : 0}"><span class="path-name"><b>${esc(s.name)}</b><small>${esc(off || says.join(", "))}</small></span>`
+      + `${stop(stops[0])}${dsp}${stop(stops[2])}</li>`;
+  }).join("");
 
   const faults = (io.faults || []).map((f) => `<p class="adi-fault">${esc(f)}</p>`).join("");
   return faults + table("Device", ["Basic mode", "Clock", "Sample rate"],
     [[text("Basic Mode", 12), io.clock, io.rate || "--"]]) +
     table("Digital inputs", ["Input", "Sync", "Rate", "Format", "Bits", "SRC"], inputs) +
-    table("Outputs", ["Output", "State", "Source", "Reference", "Volume", "DSP"], outputs) +
+    `<div><h3>Signal path</h3><ul class="adi-path">${paths}</ul></div>` +
     (io.spdif?.sync_state === "unsteady" || io.aes?.sync_state === "unsteady"
       ? `<p class="hint adi-state-note">Sync drops out. That usually means the source and the ADI-2 are not on the same clock. Let one of them follow the other, or turn on SRC for this input.</p>` : "");
 }

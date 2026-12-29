@@ -3200,6 +3200,13 @@ stored at the dB address. So the page, scenes and the volume limit see one form.
 **One key and one lit key** are declared in `controls.css`. A button sets its size
 and, where the colour means something, `--lit`. It does not get a look of its own.
 
+**The driver's settings are not in Global OSC or in the registry.** Clock source, sample
+rate, lock per input, MADI and optical formats and buffer size are shown only by the
+MADIface settings program. While its window is open, its text can be read with
+`WM_GETTEXT` by control id (1565 clock source, 1584-1587 and 1596-1597 lock,
+1551-1554 rate). It was not found out whether the window can be read when closed.
+Not used yet.
+
 **How the console is laid out**, so new parts match:
 
 - Text is sentence case with no tracking, 11px or more outside the strips.
