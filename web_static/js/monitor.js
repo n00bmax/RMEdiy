@@ -154,7 +154,7 @@ const overviewMonitor = (() => {
       const moved = !t.device && id.startsWith("ch:") && on && feedOnID(t.id) !== on;
       const feed = t.device ? t : moved ? null : feeds.find((f) => f.id === id);
       const options = (t.device ? [t] : feeds).map((f) => [f.id, t.device ? f.name : "Fed by " + f.name]);
-      if (!t.device) options.unshift(["", "Choose what feeds it"]);
+      if (!t.device) options.unshift(["", "Choose meter source"]);
       if (t.device && monitor.layout === "grouped") {
         const index = t.output?.index;
         const kind = { input: "Input", playback: "Playback" }[t.output?.type] || "Output";
@@ -166,6 +166,7 @@ const overviewMonitor = (() => {
           ...options.filter(([o]) => o !== id));
       }
       card.unfed = !t.device && !id;
+      card.signal.dataset.unfed = card.unfed ? "1" : "0";
       monitorOptions(card.select, options, id);
       card.cells = (feed?.keys || []).map((key, j) => ({
         key: t.id + ":" + key, keys: [key], label: j ? "R" : feed.keys.length > 1 ? "L" : "",
@@ -185,7 +186,7 @@ const overviewMonitor = (() => {
     const card = { target, dial: $(".knob", dial), input: $("input", dial),
       readout: $(".big-readout span", root), ref: $(".monitor-ref", root), presets: $$("[data-level]", root), steps: $$("[data-step]", root),
       mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
-      canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $(".monitor-signal select", root) };
+      canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $(".monitor-signal select", root), signal: $(".monitor-signal", root) };
     const presets = $(".monitor-presets", root);
     card.dim.hidden = target.device ? !target.main : !target.dim;
     const into = $(".monitor-into", root);
@@ -357,19 +358,23 @@ const overviewMonitor = (() => {
   function paintMainVU(now, card) {
     const { cells, canvas, label } = card;
     const style = state.meterStyle;
-    setHidden(canvas, Boolean(card.unfed));
+    setHidden(canvas, !cells.length);
     if (card.unfed) {
       setHidden(label, false);
-      setText(label, "RMEdiy gets no level from this output. Choose the channel that feeds it to see one.");
+      setText(label, "This output reports its volume only, no level.");
       return;
     }
     const loudest = paintMeterCells(now, canvas, cells, style, {
-      minWidth: 200, fallbackWidth: 260, stackDorrough: true,
+      minWidth: 200, fallbackWidth: 260, stackDorrough: true, scale: true,
       forceCols: style === "digital" && !isVertical() ? 1 : 2,
     });
     if (textFrame) {
-      setHidden(label, style === "dorrough" && !isVertical() && cells.length === 2);
-      setText(label, loudest === null ? "No signal" : `${loudest.toFixed(1)} dBFS`);
+      // Nothing there, nothing sent and silence are three different things. A
+      // face that prints the level itself is not repeated below.
+      setHidden(label, loudest !== null && style === "dorrough" && !isVertical());
+      const inBars = style === "digital" && !isVertical() && meterOpts.readout;   // printed beside each bar
+      setText(label, !cells.length ? "Not connected" : loudest === null ? "No level reported"
+        : loudest <= -99 ? "Silent" : inBars ? "dBFS" : `${loudest.toFixed(1)} dBFS`);
     }
   }
 

@@ -172,7 +172,7 @@
             </label>
             <label class="field field--check"><input id="overview-peak-hold" type="checkbox" checked><span>Peak hold</span></label>
             <button class="chip" id="signal-pick" title="Show only the channels you choose">Channels</button>
-            <button class="chip" id="signal-reset">Reset over</button>
+            <button class="chip" id="signal-reset">Reset overloads</button>
             <button class="chip" id="meter-settings-open" title="Meter settings" aria-haspopup="dialog">&#9881; Settings</button>
           </div>
           <div class="lvl" id="overview-meters"></div>
@@ -261,17 +261,17 @@
         <div class="mix-stage">
         <div class="mix-rows" id="mix-rows">
           <section class="mix-row" data-bus="input">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button><span class="row-info" id="mix-info-input"></span><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="input" aria-label="Collapse Hardware Inputs">&#9662;</button>Hardware Inputs <span class="hint" id="mix-count-input"></span><button class="mix-reset" data-order-reset="input" title="Put this row back in TotalMix's order" hidden>Reset order</button><span class="mix-into"></span><span class="row-info" id="mix-info-input"></span><button class="mix-narrow" data-narrow-row="input" aria-label="Narrow Hardware Inputs" title="Narrow channels"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips-line"><div class="strips strips--pinned" id="pinned-input" hidden></div><div class="strips" id="strips-input"></div></div>
           </section>
           <section class="mix-row" data-bus="playback">
-            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button><span class="row-info" id="mix-info-playback"></span><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
+            <h3 class="mix-row-head"><button class="mix-fold" data-row="playback" aria-label="Collapse Software Playback">&#9662;</button>Software Playback <span class="hint" id="mix-count-playback"></span><button class="mix-reset" data-order-reset="playback" title="Put this row back in TotalMix's order" hidden>Reset order</button><span class="mix-into"></span><span class="row-info" id="mix-info-playback"></span><button class="mix-narrow" data-narrow-row="playback" aria-label="Narrow Software Playback" title="Narrow channels"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips-line"><div class="strips strips--pinned" id="pinned-playback" hidden></div><div class="strips" id="strips-playback"></div></div>
           </section>
           <section class="mix-row mix-row--out" data-bus="output">
             <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button>Hardware Outputs
               <span class="hint" id="mix-count-output"></span><button class="mix-reset" data-order-reset="output" title="Put this row back in TotalMix's order" hidden>Reset order</button>
-              <span class="submix-bar" id="submix-bar"><span id="submix-hint">Click an output to show and set what feeds it</span><button id="submix-clear" hidden>Done</button></span><span class="row-info" id="mix-info-output"></span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow strips"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
+              <span class="submix-bar" id="submix-bar"><span id="submix-hint">Click an output to show and set what feeds it</span><button id="submix-clear" hidden>Done</button></span><span class="row-info" id="mix-info-output"></span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow channels"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips-line"><div class="strips strips--pinned" id="pinned-output" hidden></div><div class="strips" id="strips-output"></div></div>
           </section>
         </div>
@@ -502,6 +502,7 @@
           <button id="eq-curve-save" class="chip" type="button">Save as…</button>
           <button id="eq-curve-delete" class="chip" type="button" hidden>Delete…</button>
           <button id="eq-curve-undo" class="chip" type="button" hidden>Undo load</button>
+          <span class="hint" id="eq-state" role="status"></span>
           <span class="spacer"></span>
           <span class="hint" id="eq-hint"></span>
           <button class="chip" type="button" data-eqimport="adi" title="Load filters exported by REW, Equalizer APO or AutoEq">Import filters</button>

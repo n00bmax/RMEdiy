@@ -3207,7 +3207,9 @@ back: an EQ that stopped half way is a mix of two curves and is never kept as ei
 **`faderlin` is turned into dB where it arrives** (`inDB`), with RME's own curve, and
 stored at the dB address. So the page, scenes and the volume limit see one form.
 
-**One key and one lit key** are declared in `controls.css`. A button sets its size
+**One key and one lit key** are declared in `controls.css`: a soft see-through shape with
+no box and no ridge round it, as in TotalMix. On a channel, mute and solo are one key in
+two halves, and a lit EQ or DYN lights its letters and a small lamp, not the whole key. A button sets its size
 and, where the colour means something, `--lit`. It does not get a look of its own.
 
 **The driver's settings are out of reach, by decision.** Clock source, lock per input,

@@ -4,7 +4,7 @@
  * into any output. Only what differs is written. Presets are left alone:
  * selecting one would load it over the bands. */
 const EQ_CURVES_KEY = "rmediy.eqCurves";
-const eqCompare = { slots: new Map(), busy: false };
+const eqCompare = { slots: new Map(), busy: false, appliedAt: -Infinity };
 function eqCurveParams(address) {
   return eqParams(address)
     .filter((m) => m.band || m.name === "EQ Enable" || m.name === "Bass/Treble Enable");
@@ -69,6 +69,10 @@ async function writeEQCurve(address, curve) {
     const left = eqCurveChanges(address, curve).length;
     if (left) for (const wait of [6000, 12000]) setTimeout(paintEQCompare, wait);
     if (left) notify(`Written, but the ADI-2 has not confirmed ${left} ${left === 1 ? "setting" : "settings"}`, "error");
+    if (!left) {
+      eqCompare.appliedAt = performance.now();
+      setTimeout(paintEQCompare, 4100);
+    }
     return left ? "unconfirmed" : "applied";
   } catch (err) {
     notify(`EQ not written: ${err.message}`, "error");
@@ -135,6 +139,11 @@ function paintEQCompare() {
     + names.map((n) => `<option>${esc(n)}</option>`).join("");
   pick.disabled = off || !names.length;
   $("#eq-curve-delete").hidden = !names.length;
+  const waiting = slots?.pending ? `${slots.pending} not confirmed` : slots?.loading ? "Load not confirmed" : "";
+  const recent = performance.now() - eqCompare.appliedAt < 4000;
+  const says = $("#eq-state");
+  setText(says, eqCompare.busy ? "Writing…" : waiting || (recent ? "Applied" : ""));
+  says.dataset.warn = !eqCompare.busy && waiting ? "1" : "0";
   $("#eq-curve-undo").hidden = !slots?.undo;
   $("#eq-curve-undo").disabled = off;
   paintEQBypass(address);

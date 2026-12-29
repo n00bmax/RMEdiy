@@ -93,7 +93,8 @@
   /* A key: the one look for everything on the mixer that can be pressed. */
   --key: #141e2b;
   --key-hot: #1c2a3b;
-  --key-line: #2a3b50; --ridge: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  --key-line: #2a3b50;
+  --key-soft: rgba(168, 200, 236, 0.09); --key-soft-hot: rgba(168, 200, 236, 0.17); --key-edge: rgba(168, 200, 236, 0.17);
 
   --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas,
     "Liberation Mono", monospace;
@@ -107,7 +108,8 @@
 :root[data-theme="light"] {
   --key: #f8fafc;
   --key-hot: #e6edf5;
-  --key-line: #b9c8d8; --ridge: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(20, 40, 70, 0.16);
+  --key-line: #b9c8d8;
+  --key-soft: rgba(24, 52, 88, 0.08); --key-soft-hot: rgba(24, 52, 88, 0.15); --key-edge: rgba(24, 52, 88, 0.22);
   color-scheme: light;
   --void: #e7ecf2;
   --bg: #eef2f7;

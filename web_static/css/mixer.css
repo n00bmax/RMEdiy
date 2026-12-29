@@ -60,6 +60,8 @@
   margin-left: auto; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   font-size: var(--fs-base); font-weight: 400; color: var(--text-dim); contain: layout;
 }
+.mix-into { font-size: var(--fs-base); font-weight: 400; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mix-into b { font-weight: 600; color: var(--text); box-shadow: 0 1px var(--neon-2); }
 .submix-bar {
   display: inline-flex; align-items: center; gap: 10px; min-width: 0;
   font-size: var(--fs-base); font-weight: 400; color: var(--text-faint);
@@ -411,7 +413,7 @@ button.strip-send:hover { color: var(--neon); }
 /* A ring round the button the group governs. No extra row on the strip:
    mute group membership belongs on M, solo on S, and the fader group is
    already the spine behind the fader. */
-.strip-switches button[data-g] { box-shadow: inset 0 -2px 0 var(--ghue, var(--text-faint)), var(--ridge); }
+.strip-switches button[data-g] { box-shadow: inset 0 -2px 0 var(--ghue, var(--text-faint)); }
 .strip-switches button[data-g="1"] { --ghue: var(--group-1, var(--group-def-1)); }
 .strip-switches button[data-g="2"] { --ghue: var(--group-2, var(--group-def-2)); }
 .strip-switches button[data-g="3"] { --ghue: var(--group-3, var(--group-def-3)); }
@@ -480,8 +482,14 @@ button.strip-send:hover { color: var(--neon); }
 }
 
 /* Mute and solo, side by side, as TotalMix puts M and CUE. */
-.strip-switches { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 6px 3px; }
-.strip-switches button { font-size: var(--fs-small); padding: 0; height: var(--strip-sw-h); line-height: 1; }
+.strip-switches { display: grid; grid-template-columns: 1fr 1fr; padding: 0 6px 3px; }
+/* Mute and solo are one key in two halves, as on TotalMix's strip. */
+.strip-switches button {
+  font-size: var(--fs-small); padding: 0; height: var(--strip-sw-h); line-height: 1;
+  border: 1px solid var(--key-edge); border-radius: 5px 0 0 5px;
+}
+.strip-switches button:not(.is-on, :hover) { background: none; }
+.strip-switches button + button { border-left: 0; border-radius: 0 5px 5px 0; }
 /* Muted or soloed by its group: the group's colour, not the channel's own. */
 .strip-switches button.is-on.is-by-group { --lit: var(--ghue); box-shadow: none; }
 
@@ -592,6 +600,7 @@ button.strip-send:hover { color: var(--neon); }
 /* No room beside an upright name: a right-click on it opens the same menu. */
 .strip[data-narrow="1"] .strip-more { display: none; }
 .strip[data-narrow="1"] .strip-switches { grid-template-columns: 1fr; gap: 1px; padding: 0 3px 3px; }
+.strip[data-narrow="1"] .strip-switches button { border: 1px solid var(--key-edge); border-radius: 4px; }
 .strip[data-narrow="1"] .strip-switches button[data-control="cue"] { font-size: 8px; }
 .strip[data-narrow="1"] .strip-body { grid-template-columns: 10px minmax(0, 1fr); padding: 2px; }
 .strip[data-narrow="1"] .strip-foot { grid-template: 1fr / 1fr; padding: 1px 2px; }
@@ -738,13 +747,17 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   position: relative; box-sizing: border-box; overflow: hidden;
   display: grid; place-items: center; padding: 0; flex: 0 1 18px; min-height: 11px;
   font: inherit; font-size: var(--fs-strip); font-weight: 600; line-height: 1; cursor: pointer;
-  appearance: none; color: var(--text-dim); background: var(--key);
-  border: 1px solid var(--key-line); border-radius: 3px; box-shadow: var(--ridge); --lit: var(--warn);
+  appearance: none; color: var(--text-dim); background: var(--key-soft);
+  border: 1px solid transparent; border-radius: 5px; --lit: var(--warn);
 }
-.strip-chips button:hover { color: var(--text); background: var(--key-hot); }
+.strip-chips button:hover { color: var(--text); background: var(--key-soft-hot); }
 .strip-chips :is(button, .chip-loop--in)[data-on="1"] {
-  color: var(--lit); border-color: color-mix(in srgb, var(--lit) 60%, transparent);
-  background: color-mix(in srgb, var(--lit) 15%, transparent);
+  /* The sign lights and a lamp beside it, not the whole key. */
+  color: var(--lit); background: var(--key-soft);
+}
+.strip-chips :is(button, .chip-loop--in)[data-on="1"]::after {
+  content: ""; position: absolute; right: 0; top: calc(50% - 3px); width: 2px; height: 6px;
+  border-radius: 1px; background: var(--lit);
 }
 
 .strip-foot {
@@ -799,6 +812,8 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   border-color: var(--neon-2);
   box-shadow: 0 0 0 1px var(--neon-2) inset, 0 0 14px color-mix(in srgb, var(--neon-2) 30%, transparent);
 }
+/* Where the two rows above are mixed to while no submix is chosen. */
+.strip[data-dest="1"]:not([data-selected="1"]) { border-color: color-mix(in srgb, var(--neon-2) 65%, var(--line)); }
 .strip[data-selected="1"] .strip-send { color: var(--neon-2); }
 /* An output the matrix never names as a destination cannot be a submix.
    It is marked by not offering the pointer and by a muted name rather

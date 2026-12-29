@@ -269,6 +269,7 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     cellW = Math.min(grid.maxW, (width - (cols - 1) * gap) / cols);
     cellH = cellHeightFor(style, cellW, isVertical(), pairs);
   }
+  if (opts.scale && style === "digital" && !isVertical()) cellH = 50;   // room for a scale
   const rows = Math.ceil(levels.length / cols) || 1;
   /* fillHeight: take the box's height rather than the cell's natural one.
    *
@@ -457,7 +458,8 @@ function renderOverviewMeters(now = performance.now()) {
       return `<span style="left:${left}%">${db}</span><i style="left:${left}%"></i>`;
     }).join("");
 
-    let html = `<div class="lvl-ruler">${ruler}</div><div></div><div></div>`;
+    let html = `<div class="lvl-ruler">${ruler}</div><div class="lvl-head-cell">dBFS</div>`
+      + `<div class="lvl-head-cell" title="How often a level reached 0 dBFS">Over</div>`;
     let bus = null;
     for (const group of strips) {
       const lead = group.members[0];
@@ -481,7 +483,7 @@ function renderOverviewMeters(now = performance.now()) {
           ${sides}
         </div>
         <div class="lvl-db">--</div>
-        <div class="lvl-over">OVR</div>`;
+        <div class="lvl-over"></div>`;
     }
     host.innerHTML = html;
 
@@ -536,7 +538,7 @@ function renderOverviewMeters(now = performance.now()) {
     // Written on change only: setting an attribute restyles the row even
     // when the value is the one it already had.
     if (row.db.dataset.over !== flag) { row.db.dataset.over = flag; row.over.dataset.over = flag; }
-    setText(row.over, over ? String(Math.min(over, 99)) : "OVR");
+    setText(row.over, over ? String(Math.min(over, 99)) : "");
     const silent = peak <= -99 ? "1" : "0";
     if (row.db.dataset.silent !== silent) { row.db.dataset.silent = silent; row.name.dataset.silent = silent; }
   }

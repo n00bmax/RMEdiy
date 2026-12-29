@@ -231,9 +231,10 @@ function applySubmixHighlight() {
   if (hint) {
     const name = chosenKey ? state.channelsByKey.get(chosenKey)?.name : null;
     $("#submix-bar").dataset.on = active ? "1" : "0";
+    for (const el of $$(".mix-into")) el.innerHTML = `Mix into <b>${esc(stripDestLabel())}</b> · mute acts on every mix`;
     hint.innerHTML = active
       ? `Submix <b>${esc(name || `output ${chosen + 1}`)}</b> · fed by <b>${esc(submixFeeders(sends))}</b>`
-      : `Faders set the mix into <b>${esc(stripDestLabel())}</b> · mute acts on every mix · click an output to change`;
+      : "Click an output to show and set what feeds it";
   }
 
   for (const [key, nodes] of stripNodes) {
@@ -243,6 +244,7 @@ function applySubmixHighlight() {
       // it is one of the others.
       nodes.root.dataset.routed = "0";
       nodes.root.dataset.selected = key === chosenKey ? "1" : "0";
+      nodes.root.dataset.dest = Number(key.split("/")[1]) === stripDestination() ? "1" : "0";
       /* An output is the destination, so it says so rather than
          printing a dash that reads as "nothing here". */
       if (nodes.send) nodes.send.textContent = key === chosenKey ? "submix" : "out";

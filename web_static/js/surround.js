@@ -397,7 +397,7 @@ function paintSurroundScope(now, levels, target) {
       ctx.stroke();
     }
 
-    // The name, and under it the level, "silent", or that no level arrives.
+    // The name, and under it the level, or "muted", "silent" or that none arrives.
     const lx = cx + Math.cos(rad) * (radius + 20);
     const ly = cy + Math.sin(rad) * (radius + 20);
     const heard = speaker.present && speaker.db > -floor;
@@ -408,7 +408,10 @@ function paintSurroundScope(now, levels, target) {
     ctx.fillText(speaker.label, lx, ly - 6);
     ctx.font = `9px ${CANVAS_FONT}`;
     ctx.fillStyle = heard ? t["--text"] : dim;
-    ctx.fillText(heard ? formatDB(speaker.db) : speaker.present ? "silent" : "no level", lx, ly + 6);
+    const ch = state.channelsByKey.get(speaker.key);
+    const muted = Boolean(ch && (ch.mute || groupHolding(ch, "mute")));
+    if (muted) ctx.fillStyle = t["--bad"];
+    ctx.fillText(muted ? "muted" : heard ? formatDB(speaker.db) : speaker.present ? "silent" : "no level", lx, ly + 6);
   }
 
   // Angular order, not channel order. Without this the path self-intersects.

@@ -183,8 +183,10 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   const readW = meterOpts.readout ? 44 : 0;
   const barX = x + padX + nameW;
   const barW = Math.max(12, w - padX * 2 - nameW - readW);
-  const barH = Math.max(7, Math.min(14, h - 10));
-  const barY = y + (h - barH) / 2;
+  const scaled = h >= 50;   // the Overview's outputs carry their own scale
+  const barH = scaled ? 22 : Math.max(7, Math.min(14, h - 10));
+  const barY = scaled ? y + 6 : y + (h - barH) / 2;
+  const midY = barY + barH / 2;
 
   ctx.save();
   ctx.fillStyle = t["--meter-track"];
@@ -218,12 +220,23 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
-  ctx.fillText(fitText(ctx, speaker.label, nameW - 6), x + padX, y + h / 2);
+  ctx.fillText(fitText(ctx, speaker.label, nameW - 6), x + padX, midY);
   if (meterOpts.readout) {
-    ctx.font = `9px ${CANVAS_FONT}`;
+    ctx.font = `${scaled ? 11 : 9}px ${CANVAS_FONT}`;
     ctx.textAlign = "right";
     ctx.fillStyle = t["--text-dim"];
-    ctx.fillText(speaker.db <= MIN_DB ? "--" : printedLevel(speaker.db, speaker).toFixed(1), x + w - padX, y + h / 2);
+    ctx.fillText(speaker.db <= MIN_DB ? "--" : printedLevel(speaker.db, speaker).toFixed(1), x + w - padX, midY);
+  }
+  if (scaled) {
+    ctx.font = `9px ${CANVAS_FONT}`;
+    ctx.textAlign = "center";
+    ctx.fillStyle = t["--text-faint"];
+    for (const db of SIGNAL_TICKS) {
+      if (db < -floor) continue;
+      const tx = barX + (meterPercent(db, floor) / 100) * barW;
+      ctx.fillRect(tx, barY + barH + 2, 1, 3);
+      ctx.fillText(String(db), tx, barY + barH + 12);
+    }
   }
   ctx.restore();
 }

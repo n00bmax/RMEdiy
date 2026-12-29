@@ -64,6 +64,8 @@
 
 /* The ruler sits in the bar column so its ticks line up with the scale. */
 .lvl-ruler { grid-column: 2 / 3; position: relative; height: 12px; }
+.lvl-head-cell { font-size: var(--fs-tiny); color: var(--text-faint); text-align: right; }
+.lvl-head-cell:nth-child(3) { text-align: center; }
 .lvl-ruler span {
   position: absolute; top: 0; transform: translateX(-50%);
   color: var(--text-faint); font-size: var(--fs-tiny);
@@ -110,8 +112,7 @@
 }
 .lvl-over {
   text-align: center; font-size: var(--fs-tiny);
-  color: var(--text-faint);
-  border: 1px solid transparent;
+  min-height: 1.4em; border: 1px solid transparent;
 }
 /* The grid has no row wrapper, so the over state is carried on the two cells
    that show it. */

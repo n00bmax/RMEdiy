@@ -113,10 +113,16 @@
 .monitor-bank .big-readout span { font-size: clamp(32px, 2.7vw, 44px); }
 .monitor-bank .monitor-buttons { gap: 8px; }
 .monitor-bank .monitor-buttons button { min-width: 0; padding-inline: clamp(10px, 1vw, 16px); }
-.over-grid .meter-bank { padding: 12px; gap: 10px; justify-content: center; }
+/* The first name sits level with the first control's. */
+/* Four as two and two, not three and one. */
+@media (min-width: 541px) {
+  .over-grid .monitor-bank:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.over-grid .meter-bank { padding: 20px 12px; gap: 16px; }
 .meter-bank .monitor-signal { border: 0; padding: 0 4px; gap: 3px; }
-.meter-bank .monitor-signal + .monitor-signal { border-top: 1px solid var(--line); padding-top: 12px; }
-.meter-bank label { padding-inline: 4px; }
+.meter-bank .monitor-signal + .monitor-signal { border-top: 1px solid var(--line); padding-top: 14px; }
+.meter-bank .main-out-meter { flex: none; }
+.meter-bank label { padding-inline: 4px; min-height: 26px; }
 .meter-bank label span { font-size: var(--fs-title); font-weight: 600; color: var(--text); }
 .monitor-bank h3::before, .meter-bank label span::before {
   content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px;
@@ -161,6 +167,10 @@
 .over-grid select {
   margin: 2px 0 0 -4px; border-color: transparent; background-color: transparent;
   padding: 3px; color: var(--text-dim); font-size: var(--fs-body); max-width: 100%; text-overflow: ellipsis;
+}
+/* Nothing chosen yet: the one thing to do here looks like it. */
+.over-grid .monitor-signal[data-unfed="1"] select {
+  color: var(--text); background-color: var(--key-soft); border-radius: 5px; padding: 4px 8px;
 }
 .over-grid select:enabled:hover { background-color: var(--panel-2); border-color: var(--line-hot); }
 .over-grid select:disabled { opacity: 1; appearance: none; }
@@ -215,7 +225,8 @@
 .monitor-buttons button::before { content: ""; width: 6px; height: 6px; display: inline-block; margin-right: 9px; border-radius: 50%; background: currentColor; }
 .monitor-mute { --lit: var(--bad); }
 .monitor-dim { --lit: var(--meter-peak); }
-.monitor-buttons button::before { color: var(--lit); }
+/* The dot is a lamp: dark until the button is on. */
+.monitor-buttons button:not([aria-pressed="true"])::before { color: var(--line-hot); }
 .main-out-meter { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; overflow: hidden; }
 
 .meter { display: flex; gap: 2px; }
