@@ -26,7 +26,7 @@
   /* The pages go to the bottom, within reach of a thumb. The rest is behind More. */
   .topbar { backdrop-filter: none; }
   /* One line for the header. */
-  #undo-more, #identity-user { display: none; }
+  #undo-more, #identity-user, .identity:not(:has(> .chip:not([hidden]))) { display: none; }
   .topbar-right { gap: 6px; }
   .view-nav {
     position: fixed; inset: auto 0 0; z-index: 30; background: var(--panel);
