@@ -650,13 +650,18 @@ func mergeMADIScan(before, scan MADIScan) MADIScan {
 // nameMADIUnits gives each unit its Key: model and device id, and the MIDI port
 // too for the second of two that agree in both. Two MADI lines can each hold,
 // say, an ADI-8 QS with ID 1, and they shared one set of meters and settings.
-// Most rigs have no such pair and keep the short key their dashboards use.
+// Most rigs have no such pair and keep the short key their dashboards use. A unit
+// that was once the second keeps its longer key when the first is unplugged.
 func nameMADIUnits(devices []MADIDevice) {
+	madiSecondMu.Lock()
+	defer madiSecondMu.Unlock()
 	taken := map[string]bool{}
 	for i := range devices {
 		d := &devices[i]
 		d.Key = madiKey(*d)
-		if taken[d.Key] {
+		unit := normalizePortName(d.PortName) + " " + d.Key
+		if taken[d.Key] || madiSecond[unit] {
+			madiSecond[unit] = true
 			d.Key += "@" + strings.Map(func(r rune) rune {
 				if unicode.IsLetter(r) || unicode.IsDigit(r) {
 					return r
@@ -667,6 +672,11 @@ func nameMADIUnits(devices []MADIDevice) {
 		taken[d.Key] = true
 	}
 }
+
+var (
+	madiSecondMu sync.Mutex
+	madiSecond   = map[string]bool{} // by port, model and device id
+)
 
 // unitKey is the unit's own key, which madiKey is not when two units share a
 // model and a device id.

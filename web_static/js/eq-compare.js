@@ -41,8 +41,21 @@ function eqBefore(address) {
 }
 /* A or B of the EQ on screen. The first press of B keeps what is playing. */
 function eqSlots(address) {
-  if (!eqCompare.slots.has(address)) eqCompare.slots.set(address, { on: "A", A: null, B: null, undo: null });
+  if (!eqCompare.slots.has(address)) {
+    // `pending` is a slot, and `loading` a curve, that was written and not confirmed.
+    eqCompare.slots.set(address, { on: "A", A: null, B: null, undo: null, pending: null, loading: null });
+  }
   return eqCompare.slots.get(address);
+}
+/* A confirmation that came after the wait for it was over. */
+function settleEQ(address) {
+  const slots = eqSlots(address);
+  if (slots.pending && !eqCurveChanges(address, slots[slots.pending]).length) {
+    slots.on = slots.pending;
+    slots.pending = null;
+  }
+  if (slots.loading && !eqCurveChanges(address, slots.loading).length) slots.loading = null;
+  return slots;
 }
 async function writeEQCurve(address, curve) {
   const changes = eqCurveChanges(address, curve);
@@ -54,6 +67,7 @@ async function writeEQCurve(address, curve) {
     // a quick second press would keep that one as the new one.
     for (let i = 0; i < 20 && eqCurveChanges(address, curve).length; i++) await new Promise((r) => setTimeout(r, 100));
     const left = eqCurveChanges(address, curve).length;
+    if (left) for (const wait of [6000, 12000]) setTimeout(paintEQCompare, wait);
     if (left) notify(`Written, but the ADI-2 has not confirmed ${left} ${left === 1 ? "setting" : "settings"}`, "error");
     return left ? "unconfirmed" : "applied";
   } catch (err) {
@@ -66,20 +80,34 @@ async function writeEQCurve(address, curve) {
   }
 }
 async function chooseEQSlot(address, to) {
-  const slots = eqSlots(address);
-  if (slots.on === to || eqCompare.busy) return;
+  if (eqCompare.busy) return;
+  const slots = settleEQ(address);
+  if (slots.on === to && !slots.pending) return;
   const now = eqCurveNow(address);
-  slots[slots.on] = now;
+  // After a switch that stopped half way the EQ is a mix of both, so neither is
+  // overwritten with it. The first one can still be chosen again.
+  if (!slots.pending) slots[slots.on] = now;
   slots[to] ||= now;
-  if (await writeEQCurve(address, slots[to])) slots.on = to;
+  slots.pending = to;
+  if (await writeEQCurve(address, slots[to]) === "applied") Object.assign(slots, { on: to, pending: null });
   paintEQCompare();
 }
 async function loadEQCurve(address, curve, name) {
   if (eqCompare.busy) return;
+  const slots = settleEQ(address);
+  // Kept before writing, so a load that stops half way can be undone too, also
+  // after another try.
+  if (!slots.loading || !slots.undo) slots.undo = eqCurveNow(address);
+  slots.loading = curve;
+  if (await writeEQCurve(address, curve) !== "applied") return;
+  slots.loading = null;
+  notify(`Loaded ${name}`);
+}
+async function undoEQLoad(address) {
   const slots = eqSlots(address);
-  // Kept before writing, so a load that stops half way can be undone too.
-  slots.undo = eqCurveNow(address);
-  if (await writeEQCurve(address, curve) === "applied") notify(`Loaded ${name}`);
+  if (!slots.undo || eqCompare.busy) return;
+  if (await writeEQCurve(address, slots.undo) === "applied") Object.assign(slots, { undo: null, loading: null });
+  paintEQCompare();
 }
 function savedEQCurves() {
   try {
@@ -93,7 +121,7 @@ function keepEQCurves(list) {
 }
 function paintEQCompare() {
   const address = eqAddress();
-  const slots = address === null ? null : eqSlots(address);
+  const slots = address === null ? null : settleEQ(address);
   const off = !slots || eqCompare.busy || !state.canWrite;
   for (const button of $$("#eq-ab button")) {
     const on = slots?.on === button.dataset.slot;
@@ -119,12 +147,7 @@ function wireEQCompare() {
     const curve = savedEQCurves().find((c) => c.name === event.target.value);
     if (curve && eqAddress() !== null) loadEQCurve(eqAddress(), curve.values, curve.name);
   });
-  $("#eq-curve-undo").addEventListener("click", async () => {
-    const address = eqAddress();
-    if (address === null || !eqSlots(address).undo) return;
-    if (await writeEQCurve(address, eqSlots(address).undo)) eqSlots(address).undo = null;
-    paintEQCompare();
-  });
+  $("#eq-curve-undo").addEventListener("click", () => { if (eqAddress() !== null) undoEQLoad(eqAddress()); });
   $("#eq-curve-save").addEventListener("click", () => {
     const address = eqAddress();
     const values = address === null ? {} : eqCurveNow(address);

@@ -49,7 +49,7 @@ function guideSteps({ tm, adi, madi, config, rate }) {
   });
   steps.push({
     title: "Limit the volume", done: config.limits?.enabled ? true : null, says: config.limits?.enabled ? "on" : "off",
-    html: "<p>A highest level for everything that goes through RMEdiy, under Volume limit on this page.</p>",
+    html: "<p>A highest level for the output volumes RMEdiy sends, under Volume limit on this page. It does not hold back a knob on the unit, TotalMix's own window or a snapshot.</p>",
   });
   return steps;
 }

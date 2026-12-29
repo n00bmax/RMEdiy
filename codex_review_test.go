@@ -52,6 +52,24 @@ func TestEqualUnitsOnTwoPortsStayApart(t *testing.T) {
 	}
 }
 
+// The second of two equal units keeps its key when the first is unplugged, so its
+// dashboards and meters do not turn into the first one's.
+func TestAnEqualConverterKeepsItsKey(t *testing.T) {
+	first := MADIDevice{ModelID: 0x41, DeviceID: 6, PortName: "UFX+ Midi Port 3 2"}
+	second := MADIDevice{ModelID: 0x41, DeviceID: 6, PortName: "UFX+ Midi Port 4 3"}
+	ports := []string{first.PortName, second.PortName}
+	scan := mergeMADIScan(MADIScan{}, MADIScan{Devices: []MADIDevice{first, second}, Scanned: ports})
+	short, long := scan.Devices[0].Key, scan.Devices[1].Key
+	alone := mergeMADIScan(scan, MADIScan{Devices: []MADIDevice{second}, Scanned: ports})
+	if len(alone.Devices) != 1 || alone.Devices[0].Key != long {
+		t.Errorf("alone it is %+v, want key %s", alone.Devices, long)
+	}
+	back := mergeMADIScan(alone, MADIScan{Devices: []MADIDevice{second, first}, Scanned: ports})
+	if len(back.Devices) != 2 || back.Devices[0].Key != short || back.Devices[1].Key != long {
+		t.Errorf("after both came back: %+v", back.Devices)
+	}
+}
+
 func TestAMonoMainHasNoRightMeter(t *testing.T) {
 	s := testService(TotalMixModeGlobal)
 	s.online = true
@@ -61,11 +79,11 @@ func TestAMonoMainHasNoRightMeter(t *testing.T) {
 	}{{"/level/out/0", -20}, {"/level/out/1", -30}, {"/controlroom/mainout", 0}, {"/output/0/stereo", 0}} {
 		s.recordOSC(m.address, []interface{}{m.v})
 	}
-	if p := s.monitorPair(); p.Left == nil || p.Right != nil {
+	if p := s.monitorPair(); p.Left == nil || p.Right != nil || p.Stereo == nil || *p.Stereo {
 		t.Errorf("left %v, right %v, want only a left", p.Left, p.Right)
 	}
 	s.recordOSC("/output/0/stereo", []interface{}{float32(1)})
-	if p := s.monitorPair(); p.Right == nil {
+	if p := s.monitorPair(); p.Right == nil || p.Stereo == nil || !*p.Stereo {
 		t.Error("a stereo main has no right meter")
 	}
 }

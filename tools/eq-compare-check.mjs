@@ -9,7 +9,7 @@ const same = (got, want, what) => {
     sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["state", "eqCurveNow", "eqCurveChanges", "eqSlots", "eqBefore", "toggleEQBypass", "eqBypassed"]);
+const { app } = makeSandbox(["state", "eqCurveNow", "eqCurveChanges", "eqSlots", "eqBefore", "toggleEQBypass", "eqBypassed", "chooseEQSlot", "loadEQCurve", "undoEQLoad"]);
 const p = (address, index, name, min, max, scale, band) => (
   { address, index, name, min, max, step: 1, scale, kind: "number", ...(band ? { band, role: name.split(" ").pop().toLowerCase() } : {}) });
 const eq = (address) => [p(address, 2, "EQ Enable", 0, 1, 1), p(address, 4, "Band 1 Gain", -12, 12, 2, 1),
@@ -58,6 +58,34 @@ const on = app.toggleEQBypass(4);
 shared(1);
 await on;
 same(app.eqBypassed(5), null, "restored from the other side");
+
+// Without a confirmation nothing is taken as done, and what was there is kept.
+const model = { device: "ADI-2 Pro", sections: [], params: { 7: eq(7) } };
+// Held in place: the page asks its stubbed server for a model while this waits.
+Object.defineProperty(app.state, "adiModel", { get: () => model, set() {} });
+const play = (gain) => { app.state.adiStatus = { 7: { 2: 1, 4: gain * 2, 5: 100, 28: 0 } }; };
+const gains = (s) => [s.on, s.pending, s.A?.[4], s.B?.[4]];
+const slots = app.eqSlots(7);
+play(1);
+await app.chooseEQSlot(7, "B");
+play(5);
+await app.chooseEQSlot(7, "A");
+same(gains(slots), ["B", "A", 1, 5], "an unconfirmed switch does not select A");
+play(3); // half way between the two
+await app.chooseEQSlot(7, "A");
+same(gains(slots), ["B", "A", 1, 5], "trying again keeps both curves");
+play(1); // the unit answers late
+await app.chooseEQSlot(7, "A");
+same(gains(slots), ["A", null, 1, 5], "a late confirmation selects A");
+await app.loadEQCurve(7, { 4: 6 }, "x");
+play(4);
+await app.loadEQCurve(7, { 4: 6 }, "x");
+same(slots.undo?.[4], 1, "a second try keeps the curve from before the first");
+await app.undoEQLoad(7);
+same(slots.undo?.[4], 1, "Undo stays until it is confirmed");
+play(1);
+await app.undoEQLoad(7);
+same(slots.undo, null, "Undo is over once confirmed");
 
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));

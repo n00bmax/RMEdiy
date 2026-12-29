@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "buildStrips",
+  ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "submixUndoFor", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -134,6 +134,42 @@ const send = (type, target) => rows.dispatchEvent({ type, target, stopPropagatio
 app.handleFrame({ type: "channels", data: frameOf() });
 const strip = (key) => app.stripNodes.get(key);
 if (!strip("in/0")) { console.error("  FAIL the strips were not built"); process.exit(1); }
+
+// --- typing a level: judged from where the level is at Enter -------------
+{
+  let level = -10, set = null, box = null;
+  const node = { replaceWith(el) { box = el; } };
+  const type = (text) => {
+    app.typeLevel(node, { now: () => level, min: -65, max: 6, label: "x", key: "x", apply: (db) => { set = db; } });
+    Object.assign(box, { value: text, replaceWith() {} });
+    return () => box.dispatchEvent({ type: "keydown", key: "Enter", preventDefault() {}, stopPropagation() {} });
+  };
+  const keep = app.state.canWrite;
+  app.state.canWrite = true;
+  let enter = type("-9");
+  level = -60;
+  enter();
+  if (set !== null) fail("a typed level was judged from where it was when the box opened");
+  enter();
+  if (set !== -9) fail("the second Enter did not confirm a typed rise");
+  set = null; level = -10;
+  enter = type("-9");
+  level = null;
+  enter();
+  if (set !== null) fail("a level was set on a control that had changed");
+  app.state.canWrite = keep;
+}
+// --- the search knows which output is on cue -------------------------------
+{
+  const keep = app.state.controls;
+  const out = (index) => ({ key: `out/${index}`, name: "x", type: "output", bus: "out", index });
+  const cued = (value) => {
+    app.state.controls = value === null ? [] : [{ address: "/controlroom/cuechan", value }];
+    return [0, 1].map((i) => app.channelNow(out(i)).includes("cue")).join();
+  };
+  if (cued(0) !== "true,false" || cued(1) !== "false,true" || cued(-1) !== "false,false" || cued(null) !== "false,false") fail("the search's cue state");
+  app.state.controls = keep;
+}
 
 // --- 0. the user's order -------------------------------------------------
 {

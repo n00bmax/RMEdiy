@@ -644,6 +644,7 @@ func (s *TotalMixService) Channels() []*TotalMixChannel {
 type monitorPair struct {
 	Online bool             `json:"online"`
 	Output *TotalMixChannel `json:"output,omitempty"`
+	Stereo *bool            `json:"stereo,omitempty"` // absent until TotalMix has said
 	Dim    *float32         `json:"dim,omitempty"`
 	Left   *float32         `json:"left,omitempty"`
 	Right  *float32         `json:"right,omitempty"`
@@ -677,6 +678,10 @@ func (s *TotalMixService) monitorPair() monitorPair {
 	}
 	// A mono output has no right half: the next one is another speaker.
 	stereo, known := mirroredNumber(s.controls[fmt.Sprintf("/output/%d/stereo", ch.Index)])
+	if known {
+		pair := stereo > 0.5
+		p.Stereo = &pair
+	}
 	if v, ok := s.meters[fmt.Sprintf("out/%d", ch.Index+1)]; ok && (!known || stereo > 0.5) {
 		p.Right = &v
 	}

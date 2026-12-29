@@ -22,8 +22,9 @@ function channelNow(ch) {
   const at = chanPrefix(ch);
   const now = [];
   if (ch.mute || groupHolding(ch, "mute")) now.push("muted");
-  const solo = soloAddress(ch);
-  if (solo && (ch.type === "output" ? Number(ctlValue(solo)) === ch.index : ctlOn(solo))) now.push(ch.type === "output" ? "cue" : "soloed");
+  if (ch.type === "output") {
+    if (ctlValue("/controlroom/cuechan") === ch.index) now.push("cue");
+  } else if (ctlOn(soloAddress(ch))) now.push("soloed");
   for (const [leaf, says] of [["48v", "48V on"], ["instrument", "instrument"], ["phase", "phase inverted"], ["loopback", "loopback on"], ["eq/enable", "EQ on"], ["roomeq/enable", "Room EQ on"]]) {
     if (ctlOn(`${at}/${leaf}`)) now.push(says);
   }

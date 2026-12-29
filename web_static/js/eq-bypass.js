@@ -18,30 +18,34 @@ function eqBypassed(address) {
   if (!was) return null;
   return eqSwitches(address).every((m) => !displayValue(m)) ? was : null;
 }
+let eqBypassAt = -Infinity;   // when a bypass was last written
 async function toggleEQBypass(address) {
   const id = eqBypassId(address), store = eqBypassStore();
   if (id === null) return;
   const was = eqBypassed(address);
-  if (was) delete store[id];
-  else {
+  if (!was) {
     const on = eqSwitches(address).filter((m) => displayValue(m));
     if (!on.length) { notify("This EQ is already off"); return; }
-    store[id] = Object.fromEntries(on.map((m) => [m.index, 1]));
+    // Noted before the write, and added to what an earlier try noted: one that
+    // stopped half way has some of the switches off already.
+    store[id] = { ...store[id], ...Object.fromEntries(on.map((m) => [m.index, 1])) };
+    localStorage.setItem(EQ_BYPASS_KEY, JSON.stringify(store));
+    eqBypassAt = performance.now();
   }
   const curve = was || Object.fromEntries(eqSwitches(address).map((m) => [m.index, 0]));
-  const before = localStorage.getItem(EQ_BYPASS_KEY);
-  // Noted before the write: if that stops half way, pressing again still restores.
-  if (!was) localStorage.setItem(EQ_BYPASS_KEY, JSON.stringify(store));
-  if (await writeEQCurve(address, curve)) localStorage.setItem(EQ_BYPASS_KEY, JSON.stringify(store));
-  else if (!was && before === null) localStorage.removeItem(EQ_BYPASS_KEY);
-  else if (!was) localStorage.setItem(EQ_BYPASS_KEY, before);
+  if (await writeEQCurve(address, curve) === "applied" && was) {
+    const rest = eqBypassStore();
+    delete rest[id];
+    localStorage.setItem(EQ_BYPASS_KEY, JSON.stringify(rest));
+  }
   paintEQCompare();
 }
 function paintEQBypass(address) {
   const button = $("#eq-bypass"), off = address === null || eqCompare.busy || !state.canWrite;
   const on = address !== null && !!eqBypassed(address);
-  // Switched on again somewhere else, so there is nothing left to restore.
-  if (!off && !on && eqSwitches(address).some((m) => displayValue(m))) {
+  // Switched on again somewhere else, so there is nothing left to restore. A
+  // bypass just written may still be on its way.
+  if (!off && !on && performance.now() - eqBypassAt > 15000 && eqSwitches(address).some((m) => displayValue(m))) {
     const store = eqBypassStore(), id = eqBypassId(address);
     if (store[id]) { delete store[id]; localStorage.setItem(EQ_BYPASS_KEY, JSON.stringify(store)); }
   }

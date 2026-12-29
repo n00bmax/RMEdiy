@@ -74,11 +74,12 @@ function paintMatrixCell(cell, level) {
 function typeMatrixLevel(cell) {
   const key = cell.dataset.send;
   const [bus, source, destination] = key.split("/");
-  const send = (state.sends || []).find((s) => matrixKey(s.bus, s.source, s.destination) === key);
+  const sendNow = () => (state.sends || []).find((s) => matrixKey(s.bus, s.source, s.destination) === key);
   typeLevel(cell, {
-    value: send ? send.level : MIN_DB, min: MIN_DB, max: MAX_DB, key: `mx:${key}`,
+    now: () => (tmStatus().online === false ? null : state.pending.get(`mx:${key}`) ?? sendNow()?.level ?? MIN_DB), min: MIN_DB, max: MAX_DB, key: `mx:${key}`,
     label: cell.getAttribute("aria-label"),
     apply: (db) => {
+      const send = sendNow();
       if (send) send.level = db;
       paintMatrixCell(cell, db);
       queueWrite(`mx:${key}`, `/api/totalmix/mix/${bus}/${source}/${destination}`, { value: db }, "Send");

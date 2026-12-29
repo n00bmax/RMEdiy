@@ -115,7 +115,7 @@ export function makeElement(id = "") {
       return v === undefined ? null : v;
     },
     hasAttribute(name) { return element._attrs[String(name)] !== undefined; },
-    focus() {}, blur() {}, scrollIntoView() {}, click() {
+    focus() {}, select() {}, blur() {}, scrollIntoView() {}, click() {
       element.dispatchEvent({ type: "click", target: element });
     },
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 400, right: 900, bottom: 400 }),

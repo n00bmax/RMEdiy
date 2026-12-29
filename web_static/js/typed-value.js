@@ -10,15 +10,19 @@ function readLevel(text, min, max, off = true) {
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
   return clamp(Number(t), min, max);
 }
-/* spec: { value, min, max, off, label, key, apply }. `key` names the control for the
- * check on large rises; without it there is none. */
+/* spec: { now, min, max, off, label, key, apply }. `now` reads the level the control
+ * has at that moment, or null when it is gone or works on something else. It is
+ * asked again at Enter: the level can move while the number is being typed, and a
+ * large rise is judged from where it is then. `key` names the control for that. */
 function typeLevel(node, spec) {
   if (typing || !state.canWrite) return;
+  const value = spec.now();
+  if (value == null) { notify("This level is not available now"); return; }
   const input = document.createElement("input");
   input.className = "typed-value";
   input.type = "text";
   input.inputMode = "text";
-  input.value = spec.value > spec.min || spec.off === false ? spec.value.toFixed(1) : "off";
+  input.value = value > spec.min || spec.off === false ? value.toFixed(1) : "off";
   input.setAttribute("aria-label", `${spec.label}, dB`);
   typing = input;
   const close = () => {
@@ -35,7 +39,13 @@ function typeLevel(node, spec) {
     const level = readLevel(input.value, spec.min, spec.max, spec.off);
     input.setAttribute("aria-invalid", level === null ? "true" : "false");
     if (level === null) return;
-    if (spec.key && !riseAllowed(spec.key, spec.value, level, spec.min)) return;
+    const from = spec.now();
+    if (from == null) {
+      close();
+      notify("Not set: this control has changed. Open it again.", "error");
+      return;
+    }
+    if (!riseAllowed(spec.key, from, level, spec.min)) return;
     close();
     spec.apply(level);
   });

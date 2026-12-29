@@ -294,6 +294,27 @@ try {
   for (const { target, cells } of monitor.cards) {
     if (cells[0]?.keys[0] !== target.channel) throw Error(target.channel + " shows another channel's level");
   }
+  // A source belongs to one interface, by its id. An older note has its name.
+  const desk0 = state.devices.find((d) => d.kind === "totalmix" && d.primary);
+  const keptDevices = state.devices;
+  monitor.selected = ["adi:3"];
+  monitor.feeds["adi:3"] = "ch:out/0";
+  const fed = (on) => { monitor.feedOn["adi:3"] = on; updateMonitor(); return monitor.cards[0].cells.length > 0; };
+  if (!fed(desk0.name) || monitor.feedOn["adi:3"] !== desk0.id) throw Error("a source kept by name was not carried over");
+  state.devices = [...keptDevices, { ...desk0, id: "second", primary: false }];
+  if (fed(desk0.name)) throw Error("a name two interfaces share was taken for one of them");
+  if (fed("second") || !fed(desk0.id)) throw Error("a source followed the wrong interface");
+  // The main out of a second desk has one meter when it is mono, two when not.
+  const out = { ...state.channels.find((c) => c.key === "out/0") };
+  const meters = (stereo) => {
+    overviewMonitor.setPairs({ second: { online: true, output: out, stereo } });
+    updateMonitor();
+    return overviewMonitor.targets().find((t) => t.id === "tm:second").keys.length;
+  };
+  if (meters(false) !== 1 || meters(true) !== 2 || meters(undefined) !== 2) throw Error("second desk's main meters");
+  overviewMonitor.setPairs({});
+  state.devices = keptDevices;
+  monitor.feedOn = {};
   Object.assign(state, original);
   monitor.selected = null;
   monitor.feeds = {};

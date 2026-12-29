@@ -21,7 +21,12 @@ function typeStripLevel(readout) {
   if (!ch) return;
   const send = submixSendFor(ch);
   typeLevel(readout, {
-    value: send ? send.level : ch.level, min: MIN_DB, max: MAX_DB, label: `${ch.name} level`,
+    now: () => {
+      const at = state.channelsByKey.get(ch.key), to = submixSendFor(at);
+      if (!at || tmStatus().online === false || to?.destination !== send?.destination) return null;
+      return to ? to.level : at.level;
+    },
+    min: MIN_DB, max: MAX_DB, label: `${ch.name} level`,
     key: `${ch.key}>${send ? send.destination : ""}`,
     apply: (db) => { setFader($(".fader", root), db); setStripLevel(root, db); },
   });

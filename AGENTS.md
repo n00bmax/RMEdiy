@@ -3189,14 +3189,20 @@ read all of a manual before drawing its unit:
   sent at all.
 
 **Two converters can agree in model and device id**, one on each MADI line. The
-second gets its MIDI port in its key (`nameMADIUnits`); everything that names a unit
+second gets its MIDI port in its key (`nameMADIUnits`) and keeps it when the first is
+unplugged, until RMEdiy restarts; everything that names a unit
 uses `unitKey` in Go and `madiKeyOf` in the page. The Hardware page finds a unit by
 its picture, so of two units of one model it still marks the first one's sockets on
 both.
 
 **A large volume rise is confirmed for one control, one mix and one level**, and is
 measured from the bottom of that control's own range: -114.5 dB on an ADI-2, not the
--65 of a TotalMix fader.
+-65 of a TotalMix fader. A typed level is judged from where the level is at Enter, not
+from where it was when the box opened (`typeLevel`).
+
+**Only a confirmed write counts as done.** `writeEQCurve` answers "applied",
+"unconfirmed" or false, and the last two both leave A/B, Undo and Bypass able to go
+back: an EQ that stopped half way is a mix of two curves and is never kept as either.
 
 **`faderlin` is turned into dB where it arrives** (`inDB`), with RME's own curve, and
 stored at the dB address. So the page, scenes and the volume limit see one form.

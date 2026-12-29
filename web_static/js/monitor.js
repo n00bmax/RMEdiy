@@ -63,9 +63,27 @@ const overviewMonitor = (() => {
   const chosen = () => monitor.selected || standard(known);
   let drawPicker = null;
 
-  // The interface a source was chosen on. The same channel number on another
-  // one is another signal.
-  const feedDevice = () => state.devices?.find((d) => d.kind === "totalmix" && d.primary)?.name || "";
+  // The interface a source was chosen on, by its id in the config. The same
+  // channel number on another one is another signal, and two can share a name.
+  const desks = () => (state.devices || []).filter((d) => d.kind === "totalmix");
+  const feedDevice = () => desks().find((d) => d.primary)?.id || "";
+  /* Its name was kept before. That still says which one when only one has it. */
+  function feedOnID(target) {
+    const kept = monitor.feedOn[target];
+    if (!kept || desks().some((d) => d.id === kept)) return kept;
+    const named = desks().filter((d) => d.name === kept);
+    if (named.length !== 1) return kept;
+    monitor.feedOn[target] = named[0].id;
+    keep("rmediy.feedOn", monitor.feedOn);
+    return named[0].id;
+  }
+  /* The meters of a desk's main out: one for a mono output, two for a pair. */
+  function mainMeters(device, output, online) {
+    if (!online || !output) return [];
+    if (device.primary) return mainOutKeys();
+    const at = (side) => `monitor/${encodeURIComponent(device.id)}/${side}/${output.index}`;
+    return monitor.pairs[device.id]?.stereo === false ? [at("left")] : [at("left"), at("right")];
+  }
 
   function updateMonitor() {
     updateContext();
@@ -90,10 +108,7 @@ const overviewMonitor = (() => {
       const output = primary ? state.channelsByKey.get("out/" + main) : pair?.output;
       const online = primary ? state.status?.totalmix?.online : pair?.online;
       const label = device.name + " · " + (output?.name || "Main");
-      const prefix = "monitor/" + encodeURIComponent(device.id);
-      const keys = !online || !output ? [] : primary
-        ? mainOutKeys()
-        : [prefix + "/left/" + output.index, prefix + "/right/" + output.index];
+      const keys = mainMeters(device, output, online);
       const target = { id: "tm:" + device.id, group: "Main out", main: true, name: label, online, device, output, keys,
         dim: primary ? ctlValue("/controlroom/dim") : pair?.dim };
       targets.push(target);
@@ -136,7 +151,7 @@ const overviewMonitor = (() => {
         monitor.feedOn[t.id] = on; // chosen before this was kept
         keep("rmediy.feedOn", monitor.feedOn);
       }
-      const moved = !t.device && id.startsWith("ch:") && on && monitor.feedOn[t.id] !== on;
+      const moved = !t.device && id.startsWith("ch:") && on && feedOnID(t.id) !== on;
       const feed = t.device ? t : moved ? null : feeds.find((f) => f.id === id);
       const options = (t.device ? [t] : feeds).map((f) => [f.id, t.device ? f.name : "Fed by " + f.name]);
       if (!t.device) options.unshift(["", "Choose what feeds it"]);
@@ -147,7 +162,7 @@ const overviewMonitor = (() => {
           : t.keys.length > 1 ? `${kind}${kind === "Playback" ? "" : "s"} ${index + 1}/${index + 2}` : `${kind} ${index + 1}`;
       }
       if (!feed && id) {
-        options.splice(0, options.length, [id, moved ? "Source was on " + monitor.feedOn[t.id] : "Source not connected"],
+        options.splice(0, options.length, [id, moved ? "Source was on " + (desks().find((d) => d.id === monitor.feedOn[t.id])?.name || monitor.feedOn[t.id]) : "Source not connected"],
           ...options.filter(([o]) => o !== id));
       }
       card.unfed = !t.device && !id;
@@ -205,10 +220,10 @@ const overviewMonitor = (() => {
         writeMonitor(card, field, monitorValue(card.target, field) ? 0 : 1));
     }
     card.readout.addEventListener("click", () => {
-      const level = monitorValue(card.target, "volume");
-      if (level == null) return;
-      typeLevel(card.readout, { value: level, min: Number(card.input.min), max: Number(card.input.max),
-        label: target.name + " volume", key: monitorKey(card.target, "volume"), off: Boolean(card.target.device), apply: (db) => writeMonitor(card, "volume", db) });
+      const key = monitorKey(card.target, "volume");
+      typeLevel(card.readout, {
+        now: () => (card.input.isConnected && monitorKey(card.target, "volume") === key ? monitorValue(card.target, "volume") : null), min: Number(card.input.min), max: Number(card.input.max),
+        label: target.name + " volume", key, off: Boolean(card.target.device), apply: (db) => writeMonitor(card, "volume", db) });
     });
     for (const button of card.steps) {
       button.addEventListener("click", () => {
@@ -358,15 +373,16 @@ const overviewMonitor = (() => {
     }
   }
 
-  /* The channel's present values. False when the main out is another output now,
-   * which needs the targets built again. */
+  /* The channel's present values. False when the main out is another output now, or
+   * became mono or stereo, which needs the targets built again. */
   function refreshTarget(t) {
     if (t.channel) {
       t.output = state.channelsByKey.get(t.channel) || t.output;
     } else if (t.device) {
       const pair = monitor.pairs[t.device.id];
       const next = t.device.primary ? state.channelsByKey.get("out/" + ctlValue("/controlroom/mainout")) : pair?.output;
-      if (next?.id !== t.output?.id) return false;
+      const online = t.device.primary ? state.status?.totalmix?.online : pair?.online;
+      if (next?.id !== t.output?.id || mainMeters(t.device, next, online).join() !== t.keys.join()) return false;
       t.output = next;
       t.dim = t.device.primary ? ctlValue("/controlroom/dim") : pair?.dim;
     }
