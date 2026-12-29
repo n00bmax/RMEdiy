@@ -1271,8 +1271,12 @@
 </dialog>
 
   <dialog id="surround-patch" class="sheet" aria-labelledby="surround-patch-title">
-    <form method="dialog">
-      <h2 id="surround-patch-title">Speaker patch</h2>
+    <form method="dialog" class="sheet-body">
+      <header class="sheet-head">
+        <h2 id="surround-patch-title">Speaker patch</h2>
+        <button class="chip" value="close" aria-label="Close">&times;</button>
+      </header>
+      <div class="patch-body">
       <p class="hint">
         Which channel each speaker is on. The default follows First channel in
         the layout's own order, which is how interfaces usually lay surround
@@ -1280,10 +1284,11 @@
       </p>
       <div id="surround-patch-rows" class="patch-rows"></div>
       <p class="hint" id="surround-patch-note"></p>
-      <menu>
+      </div>
+      <footer class="sheet-foot">
         <button type="button" class="chip" id="surround-patch-reset">Back to default</button>
         <button value="close" class="chip primary">Done</button>
-      </menu>
+      </footer>
     </form>
   </dialog>
 

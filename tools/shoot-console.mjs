@@ -20,8 +20,8 @@ const arg = (name, dflt) => {
 const BASE = arg("base", "http://127.0.0.1:3333");
 const OUT = arg("out", "docs/img");
 const SCALE = Number(arg("scale", "2"));   // 2 for a crisp capture, 1 to keep a repo small
-const ONLY = arg("only", "");              // part of a file name, for one picture
-const PORT = 9333;
+const ONLY = arg("only", "");              // parts of file names, with commas between them
+const PORT = Number(arg("port", "9333"));   // another one for each run at the same time
 
 const CHROME_CANDIDATES = [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -172,7 +172,7 @@ async function main() {
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
 
-  const shots = SHOTS.filter((s) => !ONLY || s.file.includes(ONLY));
+  const shots = SHOTS.filter((s) => !ONLY || ONLY.split(",").some((part) => s.file.includes(part)));
   for (const shot of shots) {
     await cdp.send("Emulation.setDeviceMetricsOverride",
       { width: shot.w, height: shot.h, deviceScaleFactor: SCALE, mobile: false });
