@@ -52,7 +52,7 @@ input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; p
 :is(.chip, .icon-button, .strip-switches button, .strip-sw, .rail-sw, .rail-slot, .fx-power, .ctl-toggle, .monitor-buttons button) {
   appearance: none; font: inherit; font-weight: 600; cursor: pointer;
   color: var(--text-dim); background: var(--key);
-  border: 1px solid var(--key-line); border-radius: var(--radius);
+  border: 1px solid var(--key-line); border-radius: var(--radius); box-shadow: var(--ridge);
 }
 :is(.chip, .icon-button, .strip-switches button, .strip-sw, .rail-sw, .rail-slot, .fx-power, .ctl-toggle, .monitor-buttons button):hover {
   color: var(--text); background: var(--key-hot);

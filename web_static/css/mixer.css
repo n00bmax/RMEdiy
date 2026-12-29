@@ -278,7 +278,7 @@ code, pre, kbd, textarea, #osc table, #osc input { font-family: var(--mono); }
 .rail-block[data-shut="1"] .rail-body { display: none; }
 
 .rail-switches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.rail-switches + .rail-switches { margin-top: 4px; }
+:is(.rail-switches, .rail-grid) + .rail-switches { margin-top: 4px; }
 .rail-switches > :last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
 .rail-sw, .rail-slot {
   font-size: var(--fs-small); padding: 0 3px; height: 25px; flex: 1 1 auto; min-width: 0;
@@ -407,7 +407,7 @@ button.strip-send:hover { color: var(--neon); }
 /* A ring round the button the group governs. No extra row on the strip:
    mute group membership belongs on M, solo on S, and the fader group is
    already the spine behind the fader. */
-.strip-switches button[data-g] { box-shadow: inset 0 -2px 0 var(--ghue, var(--text-faint)); }
+.strip-switches button[data-g] { box-shadow: inset 0 -2px 0 var(--ghue, var(--text-faint)), var(--ridge); }
 .strip-switches button[data-g="1"] { --ghue: var(--group-1, var(--group-def-1)); }
 .strip-switches button[data-g="2"] { --ghue: var(--group-2, var(--group-def-2)); }
 .strip-switches button[data-g="3"] { --ghue: var(--group-3, var(--group-def-3)); }
@@ -734,8 +734,8 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   position: relative; box-sizing: border-box; overflow: hidden;
   display: grid; place-items: center; padding: 0; flex: 0 1 18px; min-height: 11px;
   font: inherit; font-size: var(--fs-strip); font-weight: 600; line-height: 1; cursor: pointer;
-  appearance: none; color: var(--text-faint); background: none;
-  border: 1px solid transparent; border-radius: 3px; --lit: var(--warn);
+  appearance: none; color: var(--text-dim); background: var(--key);
+  border: 1px solid var(--key-line); border-radius: 3px; box-shadow: var(--ridge); --lit: var(--warn);
 }
 .strip-chips button:hover { color: var(--text); background: var(--key-hot); }
 .strip-chips :is(button, .chip-loop--in)[data-on="1"] {
