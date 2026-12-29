@@ -3209,7 +3209,8 @@ stored at the dB address. So the page, scenes and the volume limit see one form.
 
 **One key and one lit key** are declared in `controls.css`: a soft see-through shape with
 no box and no ridge round it, as in TotalMix. On a channel, mute and solo are one key in
-two halves, and a lit EQ or DYN lights its letters and a small lamp, not the whole key. A button sets its size
+two halves, and a lit EQ or DYN lights its letters and a small lamp, not the whole key. The signs beside
+the fader have a tile only under the pointer or while their page is open. A button sets its size
 and, where the colour means something, `--lit`. It does not get a look of its own.
 
 **The driver's settings are out of reach, by decision.** Clock source, lock per input,

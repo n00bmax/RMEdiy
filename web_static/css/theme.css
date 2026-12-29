@@ -94,7 +94,7 @@
   --key: #141e2b;
   --key-hot: #1c2a3b;
   --key-line: #2a3b50;
-  --key-soft: rgba(168, 200, 236, 0.09); --key-soft-hot: rgba(168, 200, 236, 0.17); --key-edge: rgba(168, 200, 236, 0.17);
+  --key-soft: rgba(168, 200, 236, 0.09); --key-soft-hot: rgba(168, 200, 236, 0.17); --key-edge: rgba(168, 200, 236, 0.12);
 
   --mono: ui-monospace, "JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas,
     "Liberation Mono", monospace;
@@ -109,7 +109,7 @@
   --key: #f8fafc;
   --key-hot: #e6edf5;
   --key-line: #b9c8d8;
-  --key-soft: rgba(24, 52, 88, 0.08); --key-soft-hot: rgba(24, 52, 88, 0.15); --key-edge: rgba(24, 52, 88, 0.22);
+  --key-soft: rgba(24, 52, 88, 0.08); --key-soft-hot: rgba(24, 52, 88, 0.15); --key-edge: rgba(24, 52, 88, 0.16);
   color-scheme: light;
   --void: #e7ecf2;
   --bg: #eef2f7;

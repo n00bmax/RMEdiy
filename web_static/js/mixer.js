@@ -550,7 +550,8 @@ function stripChipsMarkup(ch) {
           + ` aria-pressed="${!!lit}" aria-label="${esc(title)}"`
           + ` title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
       }
-      return `<button data-edit="${page}" aria-label="${esc(title)}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
+      const open = editorChannel === ch.key && editorPage === page;
+      return `<button data-edit="${page}" aria-label="${esc(title)}" aria-expanded="${open}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
     })
     .join("") + `</div>`;
 }
