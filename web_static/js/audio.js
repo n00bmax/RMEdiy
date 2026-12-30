@@ -1,4 +1,4 @@
-/* What the server measures in the audio that Windows plays and records, and the
+/* What the server measures in the audio that the computer plays and records, and the
  * spectrum of it. It measures while a page shows something of it, which
  * sayWhatIsShown (rms.js) tells it. */
 
@@ -28,6 +28,7 @@ function renderAudioState(audio) {
   if (!audio) return;
   const n = audio.channels.length;
   const why = audioTrouble();
+  $("#audio-mac").hidden = audio.system !== "macOS";
   $("#audio-state").textContent = why && (audio.enabled || !audio.built) ? why
     : !audio.enabled ? "Off."
     : `${n} channel${n === 1 ? "" : "s"} can be measured. ${audio.running ? "Listening now." : "Not listening: no open page shows one."}${audio.problem ? ` ${audio.problem}.` : ""}`;
@@ -68,7 +69,7 @@ function measuredField(o, cells) {
   return `<label class="field"><span>Channel</span><select data-dopt="chan"><option value="">Whatever plays first</option>`
     + (lost ? `<option value="${esc(o.chan)}" selected>${esc(o.chan)}, not measured now</option>` : "")
     + cells.map((c) => `<option value="${esc(c.key)}"${o.chan === c.key ? " selected" : ""}>${esc(c.label)}${{ in: " (input)", out: " (output)" }[c.key.split("/")[0]] || ""}</option>`).join("")
-    + `</select></label><p class="hint">What Windows plays, before TotalMix's faders and EQ`
+    + `</select></label><p class="hint">What the computer plays, before TotalMix's faders and EQ`
     + `${state.status.audio.inputs ? ", the hardware inputs, and the outputs that have Loopback on in TotalMix" : ""}.</p>`;
 }
 const SPECTRUM_TAU = 0.15;

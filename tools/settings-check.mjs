@@ -947,7 +947,7 @@ if (fire("opt-reset", "click")) {
   if (app.measuredElsewhere(["out/0", "out/1"]) !== "ADAT 1 and ADAT 2" || app.measuredElsewhere(["out/2"])) fail("the place of a measurement is wrong");
   const says = (index) => app.loopbackRemark(app.loopbackRows().find((r) => r.index === index), null)[0];
   if (says(0) !== "Same mix") fail(`a matching assignment says: ${says(0)}`);
-  if (!says(1).startsWith("Windows has no")) fail(`one that is not recorded says: ${says(1)}`);
+  if (!says(1).startsWith("The computer has no")) fail(`one that is not recorded says: ${says(1)}`);
   state.sends = state.sends.map((s) => (s.destination === 14 ? { ...s, level: -6 } : s));
   if (says(0) !== "The mixes differ now") fail(`after a change of the mix: ${says(0)}`);
   // Two outputs on one channel are that channel twice. A device without channels is no device.

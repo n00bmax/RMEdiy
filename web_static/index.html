@@ -964,7 +964,7 @@
           </fieldset>
           <fieldset>
             <legend>Audio measurement</legend>
-            <label>Measure what Windows plays
+            <label>Measure what this computer plays
               <select name="audio.enabled"><option value="false">No</option><option value="true">Yes</option></select>
             </label>
             <label title="An output with Loopback on in TotalMix arrives on the input of the same number, so it can be measured. RMEdiy does not switch Loopback.">Inputs, and outputs with Loopback on
@@ -972,7 +972,8 @@
             </label>
             <div><button type="button" class="chip" id="loopbacks-open">Outputs measured on another channel&hellip;</button></div>
             <p class="hint" id="audio-state"></p>
-            <p class="hint">For the Spectrum, Spectrogram, Phase and Loudness cards on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows one and keeps no audio. Windows may show its microphone sign for inputs.</p>
+            <p class="hint">For the Spectrum, Spectrogram, Phase and Loudness cards on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows one and keeps no audio. The computer may show its microphone sign for inputs.</p>
+            <p class="hint" id="audio-mac" hidden>macOS asks for permission the first time. Without it everything measured is silence, and macOS reports no error. It is under System Settings, Privacy &amp; Security: Screen &amp; System Audio Recording for playback, Microphone for inputs.</p>
           </fieldset>
 
 
@@ -1223,7 +1224,7 @@
         <span>Phase dots</span>
         <small>On Dorrough meters of a pair, also of two mono channels such as Front L and Front R, and between the speakers on the Surround page, where
           RMEdiy measures the audio. At the right both sides are the same. Left of the middle one side is turned round and mono loses sound.
-          An open audio stream can keep Windows awake. <span id="phase-dots-note"></span></small>
+          An open audio stream can keep the computer awake. <span id="phase-dots-note"></span></small>
       </label>
       <div class="field"><button type="button" class="chip" id="phase-links-open">Channels linked for the phase&hellip;</button></div>
 
@@ -1443,7 +1444,7 @@
         <div class="link-add">
           <select id="phase-link-a" aria-label="First channel"></select>
           <span>and</span>
-          <select id="phase-link-b" aria-label="Second channel" title="Channels of the same Windows device as the first one. Others cannot be compared."></select>
+          <select id="phase-link-b" aria-label="Second channel" title="Channels of the same audio device as the first one. Others cannot be compared."></select>
           <button type="button" class="chip" id="phase-link-add">Link</button>
         </div>
       </div>

@@ -134,6 +134,9 @@ import (
 // Built says whether this program can capture audio at all.
 const Built = true
 
+// System is whose audio it is.
+const System = "Windows"
+
 const maxEndpoints = 256
 
 func failed(what string, hr C.HRESULT) error {

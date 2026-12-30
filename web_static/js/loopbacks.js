@@ -33,9 +33,9 @@ function mixesOfOutputs() {
   for (const h of hiddenRoutes) add(h.destination, `${h.bus}${h.source}:${h.db.toFixed(1)}:${panText(h.pan)}`);
   return new Map([...mixes].map(([to, list]) => [to, list.sort().join()]));
 }
-/* The outputs with Loopback, and the inputs that Windows records. */
+/* The outputs with Loopback, and the inputs that the computer records. */
 function loopbackPlaces(mixes) {
-  // The server lists what Windows records, also while the inputs are switched off.
+  // The server lists what the computer records, also while the inputs are switched off.
   const known = new Set(state.status?.audio?.sources), by = assignedLoopbacks(), places = [];
   for (const g of channelGroups().groups) {
     const first = g.members[0], looped = first.bus === "out" && loopedOutput(first.index);
@@ -60,7 +60,7 @@ function loopbackRows() {
       offers: of.map((p) => ({ ...p, same: Boolean(mix) && p.mix === mix && !p.quiet })) };
   }).sort((a, b) => a.index - b.index);
 }
-/* What to fill in, out of what Windows records: of several with the same mix, the one
+/* What to fill in, out of what the computer records: of several with the same mix, the one
  * from the block that serves the most outputs, so that a set of speakers is measured
  * on one line. */
 function suggestedLoopbacks(rows) {
@@ -87,7 +87,7 @@ async function saveLoopbacks(next) {
   }
   renderLoopbacks();
 }
-const notRecorded = (p) => (p.heard ? "" : ", not recorded by Windows");
+const notRecorded = (p) => (p.heard ? "" : ", not recorded by the computer");
 /* What else tells two outputs apart: a mix is measured with the volume and the
  * processing of the output it is measured on. */
 function outputsDiffer(a, b) {
@@ -100,7 +100,7 @@ function loopbackRemark(row, use) {
   const same = row.offers.filter((p) => p.same), now = row.offers.find((p) => p.keys.join() === row.now);
   if (row.now && !now) return ["Its Loopback is off now, so nothing is measured.", "bad"];
   if (now) {
-    if (!now.heard) return ["Windows has no recording device for it, so nothing is measured.", "bad"];
+    if (!now.heard) return ["The computer has no recording device for it, so nothing is measured.", "bad"];
     if (now.same) return [[hiddenKnown === false ? "Same mix, as far as OSC shows" : "Same mix", outputsDiffer(row.index, now.index)].filter(Boolean).join(", "), "good"];
     return now.looped ? ["The mixes differ now", "bad"] : ["An input. Its mix is not known here.", ""];
   }
@@ -125,7 +125,7 @@ function loopedMarkup(places) {
   const mixes = mixesOfOutputs(), outs = channelGroups().groups.filter((g) => g.members[0].bus === "out");
   return places.map((p) => {
     const shared = p.mix ? outs.filter((g) => g.members[0].index !== p.index && g.members.length === p.keys.length && mixes.get(g.members[0].index) === p.mix).map((g) => g.name) : [];
-    const says = [p.heard ? "Can be measured itself" : "Windows has no recording device for it", p.quiet && "its volume is off", shared.length && `same mix as ${shared.join(", ")}`, !p.mix && "nothing is sent to it"];
+    const says = [p.heard ? "Can be measured itself" : "The computer has no recording device for it", p.quiet && "its volume is off", shared.length && `same mix as ${shared.join(", ")}`, !p.mix && "nothing is sent to it"];
     return `<div class="patch-row"><span class="patch-label">${esc(p.name)}</span><span class="patch-says" data-tone="${p.heard ? "good" : ""}">${esc(says.filter(Boolean).join(" \u00b7 "))}</span></div>`;
   }).join("");
 }

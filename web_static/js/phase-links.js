@@ -55,7 +55,7 @@ function saveLinks(links) {
   renderPhaseLinks();
 }
 
-/* Two channels can be compared where one Windows device has both: two devices do not
+/* Two channels can be compared where one audio device has both: two devices do not
  * start at the same moment. Both measured on one channel would be that channel compared
  * with itself. */
 function measuredTogether(keys) {

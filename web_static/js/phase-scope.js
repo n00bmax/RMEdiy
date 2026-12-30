@@ -1,6 +1,6 @@
 /* How the two sides of a pair belong together: the Phase card for dashboards.
  * A picture of the samples, with mono standing upright, and the correlation under
- * it. The samples come from the audio Windows has (audio.js). */
+ * it. The samples come from the audio the computer has (audio.js). */
 
 const phaseAt = new Map();    // cell -> when a card drew it
 const phaseData = new Map();  // cell -> { at, ll, rr, lr, f, mix, trail: [points, ...], gain }

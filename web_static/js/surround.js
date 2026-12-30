@@ -46,7 +46,7 @@ function surroundResolved(now, style = surroundState.style, cfg = null) {
  *
  * DigiCheck's panel is driven by audio: its goniometer, phase correlation
  * and spectrum all need samples. TotalMix's OSC feed carries peak levels per
- * channel and nothing else, so phase is only shown where Windows has the audio
+ * channel and nothing else, so phase is only shown where the computer has the audio
  * (phase-scope.js), and is not faked elsewhere. What levels do support is the part that matters most - where
  * the energy sits across the speaker layout - plus the level difference
  * between pairs, which is labelled as such rather than as correlation.

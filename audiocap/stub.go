@@ -1,4 +1,4 @@
-//go:build !windows || !audiocapture
+//go:build !audiocapture || !(windows || (darwin && cgo))
 
 package audiocap
 
@@ -7,7 +7,10 @@ import "errors"
 // Built says whether this program can capture audio at all.
 const Built = false
 
-var errNotBuilt = errors.New("this build cannot measure audio: it needs Windows and a build with -tags audiocapture")
+// System is whose audio it is.
+const System = ""
+
+var errNotBuilt = errors.New("this build cannot measure audio: it needs Windows or macOS and a build with -tags audiocapture")
 
 func Endpoints() ([]Endpoint, error) { return nil, errNotBuilt }
 

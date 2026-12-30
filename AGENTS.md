@@ -577,7 +577,8 @@ accepts any origin; it is meant for a trusted LAN.
 | `speakers.go` | speaker sets: which outputs play together, switching, their level and dim, `rmediy-speakers.json` |
 | `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
 | `madi_order.go` | which converter comes first on a shared MADI line, by timing |
-| `audiocap/` | Windows' audio through WASAPI, only with `-tags audiocapture` |
+| `audiocap/` | the computer's audio, WASAPI or Core Audio, only with `-tags audiocapture` |
+| `audio_devices.go` | which TotalMix channels an audio device carries |
 | `audio_measure.go`, `audio_bands.go` | the streams, the spectrum, and which channels a Windows device carries |
 | `audio_loudness.go` | LUFS blocks, true peak, and the samples for the phase picture |
 | `internal/tmremote/`, `totalmix_rms.go` | TotalMix's own RMS, read from its Network Remote server |
@@ -3437,6 +3438,13 @@ away from everybody else. Things to know:
   that is silent for two seconds and the other plays. Only devices somebody looks at
   are open. `admit` keeps what is being measured when more is asked for than there is
   room for, and the status names what was left out.
+- **On a Mac the interface is one device** with all 94 channels in TotalMix's order
+  (UFX+ manual, 15.4). Playback comes from a process tap on an output stream, inside a
+  private aggregate device that holds nothing else. Its callback runs on macOS' audio
+  thread, so it only copies into `ring.h`. A refused permission is silence without an
+  error. The texts for it are linked into the program (`Info_darwin.plist`), and the
+  tap functions have to stay weakly linked, or RMEdiy would not start before 14.2.
+  `mac.yml` compiles and checks this. It has not run on a Mac with an interface.
 - The bands are set from both edges. 20 kHz has no room above it and ends early.
 - Setup's panels are placed by `nth-of-type`. A new one goes last.
 

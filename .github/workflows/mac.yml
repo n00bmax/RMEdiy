@@ -1,0 +1,39 @@
+# Builds the Mac's audio code, which nobody here can compile otherwise.
+#
+# Apart from CI, because a Mac runner is not always to be had (see ci.yml) and
+# waiting for one must not turn main red.
+name: Mac
+
+on:
+  push:
+    paths: ['audiocap/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audio:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go vet -tags audiocapture ./audiocap .
+      # Lists the runner's devices. It opens none, so macOS asks nothing.
+      - run: go test -count=1 -v -tags audiocapture ./audiocap
+      - run: go test -count=1 -tags audiocapture .
+      - name: Build for both processors
+        run: |
+          for arch in arm64 amd64; do
+            clang_arch="${arch/amd64/x86_64}"
+            GOARCH=$arch CGO_ENABLED=1 CC="clang -arch $clang_arch" CXX="clang++ -arch $clang_arch" \
+              go build -tags audiocapture -o "rmediy-$arch" .
+            # Without this text macOS refuses the audio and does not ask.
+            otool -P "rmediy-$arch" | grep -q NSAudioCaptureUsageDescription
+            # The tap is newer than the oldest macOS this runs on. If it were not
+            # weak, RMEdiy would not start there at all.
+            nm -m "rmediy-$arch" | grep AudioHardwareCreateProcessTap | tee /dev/stderr | grep -q weak
+          done

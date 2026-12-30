@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>io.rmediy.server</string>
+	<key>CFBundleName</key>
+	<string>RMEdiy</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>RMEdiy measures the audio your interface plays, for the spectrum, loudness and phase. Nothing is recorded or kept.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>RMEdiy measures the inputs of your interface, for the spectrum, loudness and phase. Nothing is recorded or kept.</string>
+</dict>
+</plist>

@@ -643,8 +643,8 @@ RMEdiy only reads: it sends nothing that changes the mixer. Tested with TotalMix
 
 #### Audio measurement
 
-On Windows, RMEdiy can listen to what Windows plays to the interface and to its
-hardware inputs. Four elements for dashboards use it, and the EQ curve of a channel
+On Windows and macOS, RMEdiy can listen to what the computer plays to the interface and
+to its hardware inputs. Four elements for dashboards use it, and the EQ curve of a channel
 that can be measured shows its spectrum behind the curve:
 
 - **Spectrum**: 31 bands from 20 Hz to 20 kHz, with a line for the average since you
@@ -670,11 +670,12 @@ narrow for it.
 A short bar joins two mono meters that are linked this way, and one further away names its
 other side. Press the bar or the dot, or **Channels linked for the phase** in the meter
 settings, to unlink two channels, link them again, or link any two others. Only channels of
-one Windows device can be linked, because two devices do not start at the same moment. The
+one audio device can be linked, because two devices do not start at the same moment. The
 links are kept in this browser and change nothing in TotalMix.
 
-1. Use a build that has it. The Windows downloads have it from the release after 0.6.0. From
-   the repo it is `tools\install.ps1 -AudioCapture`. On Linux and macOS there is none.
+1. Use a build that has it. The Windows and macOS downloads have it from the release after
+   0.6.0. From the repo it is `tools\install.ps1 -AudioCapture`, or
+   `tools/install.sh --audio-capture` on a Mac. On Linux there is none.
 2. In Setup, under Audio measurement, choose Yes and save. It works at once.
 
 What to know about it:
@@ -697,12 +698,19 @@ What to know about it:
 - Up to 8 channels can have a spectrum, 16 a loudness and 4 pairs a phase picture at the same
   time, over all open pages. A card for which there is no room says so.
 - If audio was lost, the Loudness card counts the gaps under its table.
-- Only channels that have a Windows device, switched on in the RME driver's settings
+- On Windows, only channels that have a Windows device, switched on in the RME driver's settings
   under WDM Devices, are offered. That goes for the recording device of a Loopback too.
 - RMEdiy listens only while an open page shows one of these elements or a phase dot. An open audio
   stream can keep Windows from sleeping. Nothing is recorded. A page gets the figures it
   shows, and for the Phase card also about 160 samples of each side, twenty times a second,
   to draw. To keep readings from others on your network, see `require_auth_for_reads`.
+- **On a Mac** it needs macOS 14.2 or later for playback, and nobody has tried it on one yet.
+  The interface is a single device there with all its channels, so any two can be compared
+  and nothing has to be switched on in the driver. macOS asks for permission the first
+  time, for playback and for the inputs, and after each update of RMEdiy again. Without it all
+  is silence and no error is reported: look under System Settings, Privacy & Security, at
+  Screen & System Audio Recording and at Microphone. RMEdiy has to run in your
+  session for that, so `--audio-capture` cannot be combined with `--system`.
 - It knows the channel layout of the Fireface UFX+ up to 48 kHz. Other interfaces
   are left out rather than guessed at.
 

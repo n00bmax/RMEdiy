@@ -12,7 +12,7 @@
 # the sampler is there for whoever wants it. See AGENTS.md.
 
 TAGS_CAPTURE := screencapture
-# Audio measurement. It only adds code on Windows.
+# Audio measurement. It adds code on Windows and macOS only.
 TAGS_AUDIO   := audiocapture
 DIST         := dist
 # .exe on Windows, empty elsewhere - without it the release artifacts

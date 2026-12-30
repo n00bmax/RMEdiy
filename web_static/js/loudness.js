@@ -1,7 +1,7 @@
 /* Comparing channels by how loud they are: the Loudness card for dashboards.
  *
  * Two sources, and a figure is missing where its source is. TotalMix's own RMS
- * covers every channel. The audio Windows has gives the standard's figures, LUFS
+ * covers every channel. The audio the computer has gives the standard's figures, LUFS
  * and true peak, for the channels it carries. Pauses count for neither. */
 
 const LOUD_GATE = -70;

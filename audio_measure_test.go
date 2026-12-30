@@ -407,3 +407,34 @@ func TestAPairNeedsTwoChannelsOfOneDevice(t *testing.T) {
 		t.Errorf("devices: %v", got)
 	}
 }
+
+func TestAMacHasTheWholeInterfaceInOneDevice(t *testing.T) {
+	mac := func(uid, name string, render bool, first, count, total int) audiocap.Endpoint {
+		return audiocap.Endpoint{ID: fmt.Sprint(uid, render, first), Path: uid, Device: name, Render: render, Active: true, First: first, Count: count, Total: total}
+	}
+	const ufx = "Fireface UFX+ (23812345)"
+	one := []audiocap.Endpoint{
+		mac("built-in", "MacBook Pro Speakers", true, 0, 2, 2),
+		mac("a", ufx, false, 0, 94, 94), mac("a", ufx, true, 0, 30, 94), mac("a", ufx, true, 30, 64, 94),
+	}
+	got := audioBlocks(one, "Fireface UFX+", true)
+	if len(got) != 3 || got[0].side != "in" || got[0].count != 94 || got[2].side != "pb" || got[2].first != 30 || got[2].count != 64 {
+		t.Fatalf("got %+v", got)
+	}
+	if got[2].key(2, nil) != "pb/32" {
+		t.Errorf("the third MADI channel is %q", got[2].key(2, nil))
+	}
+	for _, b := range audioBlocks(one, "Fireface UFX+", false) {
+		if b.side != "pb" {
+			t.Error("an input was offered with inputs switched off")
+		}
+	}
+	for what, all := range map[string][]audiocap.Endpoint{
+		"another number of channels": {mac("a", ufx, true, 0, 24, 24)},
+		"two interfaces":             {mac("a", ufx, true, 0, 94, 94), mac("b", "Fireface UFX+ (2)", true, 0, 94, 94)},
+	} {
+		if n := len(audioBlocks(all, "Fireface UFX+", true)); n != 0 {
+			t.Errorf("%s: %d blocks, want none", what, n)
+		}
+	}
+}

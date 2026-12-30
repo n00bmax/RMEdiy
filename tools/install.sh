@@ -3,6 +3,7 @@
 #
 #   ./tools/install.sh                  default build, starts at login
 #   ./tools/install.sh --screen-capture adds the display sampler
+#   ./tools/install.sh --audio-capture  adds the audio measurement, on a Mac
 #   ./tools/install.sh --system         start at boot, no login needed
 #   ./tools/install.sh --uninstall
 #
@@ -21,6 +22,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CAPTURE=0
+AUDIO=0
 SYSTEM=0
 UNINSTALL=0
 NO_START=0
@@ -28,10 +30,11 @@ NO_START=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --screen-capture) CAPTURE=1 ;;
+    --audio-capture)  AUDIO=1 ;;
     --system)         SYSTEM=1 ;;
     --uninstall)      UNINSTALL=1 ;;
     --no-start)       NO_START=1 ;;
-    -h|--help)        sed -n '2,20p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help)        sed -n '2,21p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -55,6 +58,13 @@ in the log to say why. Pick one:
   --system           runs at boot, no login needed, no screen capture
 MSG
   exit 2
+fi
+
+if [ "$AUDIO" = 1 ] && [ "$OS" != mac ]; then
+  echo "--audio-capture is for macOS. RMEdiy cannot measure audio on Linux." >&2; exit 2
+fi
+if [ "$AUDIO" = 1 ] && [ "$SYSTEM" = 1 ]; then
+  echo "--system and --audio-capture cannot be combined: macOS asks for permission, and before a login there is nobody to ask." >&2; exit 2
 fi
 
 LABEL="io.rmediy.server"
@@ -101,10 +111,14 @@ if [ "$UNINSTALL" = 1 ]; then
 fi
 
 # ------------------------------------------------------------------ build
-TAGS=()
-[ "$CAPTURE" = 1 ] && TAGS=(-tags screencapture)
-step "build$([ "$CAPTURE" = 1 ] && echo ' (with screen capture)' || echo ' (default, no screen capture)')"
-( cd "$REPO" && CGO_ENABLED=1 go build "${TAGS[@]}" -o .tmp/rmediy . )
+TAGS=""
+[ "$CAPTURE" = 1 ] && TAGS=screencapture
+[ "$AUDIO" = 1 ] && TAGS="${TAGS:+$TAGS,}audiocapture"
+step "build (${TAGS:-default})"
+( cd "$REPO" && CGO_ENABLED=1 go build -tags "$TAGS" -o .tmp/rmediy . )
+# macOS keeps the permission to hear audio for this name and this build. A new
+# build is asked about again.
+[ "$AUDIO" = 1 ] && codesign --force --sign - --identifier "io.rmediy.server" "$REPO/.tmp/rmediy"
 
 # ---------------------------------------------------------------- install
 step "install to $PREFIX"

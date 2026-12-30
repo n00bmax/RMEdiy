@@ -1,4 +1,4 @@
-//go:build windows && audiocapture
+//go:build audiocapture && (windows || (darwin && cgo))
 
 package audiocap
 

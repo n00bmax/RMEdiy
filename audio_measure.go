@@ -6,11 +6,7 @@ import (
 	"maps"
 	"math"
 	"reflect"
-	"regexp"
 	"slices"
-	"sort"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -19,15 +15,14 @@ import (
 )
 
 // AudioConfig switches the measurements that need the audio: spectrum, loudness
-// and phase. TotalMix sends levels only, so the audio
-// itself has to come from Windows, which has what it plays and records. The
-// hardware outputs are mixed inside the interface, so Windows has only those with
-// Loopback on in TotalMix: they arrive on the input of the same number. RMEdiy
-// never switches it.
+// and phase. TotalMix sends levels only, so the audio itself has to come from
+// Windows or macOS, which has what it plays and records. The hardware outputs are
+// mixed inside the interface, so the computer has only those with Loopback on in
+// TotalMix: they arrive on the input of the same number. RMEdiy never switches it.
 type AudioConfig struct {
 	Enabled bool `yaml:"enabled" json:"enabled"`
 	// Inputs adds the hardware inputs, and the outputs that arrive on them.
-	// Windows shows its microphone sign then.
+	// The computer shows its microphone sign then.
 	Inputs bool `yaml:"inputs" json:"inputs"`
 }
 
@@ -84,104 +79,6 @@ const (
 	// taken instead.
 	audioPinned = 2 * time.Second
 )
-
-// audioFirst is where each kind of connector starts in TotalMix's channel
-// list. A device that is not here is not guessed at.
-var audioFirst = map[string]map[string]int{
-	"UFX+": {"Analog": 0, "AES": 12, "ADAT": 14, "MADI": 30},
-}
-
-var (
-	audioWave = regexp.MustCompile(`mfacewave(\d+)_`)
-	audioName = regexp.MustCompile(`^(Analog|AES|ADAT|MADI)(?: \((\d+)[-+](\d+)\))?$`)
-)
-
-// audioBlock is one Windows device and the TotalMix channels it carries.
-type audioBlock struct {
-	audiocap.Endpoint
-	side         string // pb or in
-	first, count int
-}
-
-// key says which TotalMix channel is heard there. An input carries the output of
-// the same number while that has Loopback on. Until TotalMix has said, it is not
-// known whose audio it is, and it has no name.
-func (b audioBlock) key(channel int, desk *TotalMixService) string {
-	side, n := b.side, b.first+channel
-	if side == "in" {
-		looped, known := desk.loopedBack(n)
-		if !known {
-			return ""
-		}
-		if looped {
-			side = "out"
-		}
-	}
-	return side + "/" + strconv.Itoa(n)
-}
-
-// audioBlocks finds the active devices of the interface TotalMix is showing.
-// The names say which channels a device carries, but anybody can rename one, and
-// Windows calls the first of them "Speakers". The driver keeps the same number
-// for the same channels, and another entry with that number has the real name.
-// Two devices can use one number, so the device is part of the comparison.
-func audioBlocks(all []audiocap.Endpoint, device string, inputs bool) []audioBlock {
-	var first map[string]int
-	model := ""
-	for name, f := range audioFirst {
-		if strings.Contains(device, name) {
-			model, first = name, f
-		}
-	}
-	if first == nil {
-		return nil
-	}
-	type span struct{ first, count int }
-	known := map[string]map[span]bool{}
-	wave := func(e audiocap.Endpoint) string {
-		m := audioWave.FindStringSubmatch(e.Path)
-		if m == nil || !strings.Contains(e.Device, model) {
-			return ""
-		}
-		return m[1]
-	}
-	for _, e := range all {
-		w, m := wave(e), audioName.FindStringSubmatch(e.Name)
-		if w == "" || m == nil {
-			continue
-		}
-		from, to := 1, 2
-		if m[2] != "" {
-			from, _ = strconv.Atoi(m[2])
-			to, _ = strconv.Atoi(m[3])
-		}
-		if known[w] == nil {
-			known[w] = map[span]bool{}
-		}
-		known[w][span{first[m[1]] + from - 1, to - from + 1}] = true
-	}
-	var out []audioBlock
-	for _, e := range all {
-		if !e.Active || (!e.Render && !inputs) {
-			continue
-		}
-		spans := known[wave(e)]
-		if len(spans) != 1 {
-			continue // no name to go by, or two that disagree
-		}
-		side := "in"
-		if e.Render {
-			side = "pb"
-		}
-		for s := range spans {
-			out = append(out, audioBlock{Endpoint: e, side: side, first: s.first, count: s.count})
-		}
-	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].side > out[j].side || (out[i].side == out[j].side && out[i].first < out[j].first)
-	})
-	return out
-}
 
 // loopedBack says whether an input carries an output instead of its socket, and
 // whether TotalMix has said so.
@@ -403,7 +300,7 @@ func (m *AudioMeter) Status() map[string]interface{} {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return map[string]interface{}{
-		"built": audiocap.Built, "enabled": cfg.Enabled, "inputs": cfg.Inputs,
+		"built": audiocap.Built, "system": audiocap.System, "enabled": cfg.Enabled, "inputs": cfg.Inputs,
 		"running": m.running, "problem": m.problem, "channels": append([]string{}, m.channels...),
 		"bands": audioBandCentres, "assigned": currentLoopbacks(), "sources": append([]string{}, m.sources...),
 		"devices": append([][]string{}, m.devices...), "left": append([]string{}, m.left...),
@@ -478,7 +375,7 @@ func (m *AudioMeter) run() {
 			case device == "":
 				problem = "waiting for TotalMix to say which interface it is"
 			case len(blocks) == 0:
-				problem = fmt.Sprintf("no Windows audio device of the %s was found, or its channel layout is not known", device)
+				problem = fmt.Sprintf("no audio device of the %s was found, or its channel layout is not known", device)
 			}
 		}
 
