@@ -654,7 +654,9 @@ that can be measured shows its spectrum behind the curve:
 - **Phase**: a picture of both sides of a pair, mono upright, and their correlation.
   Below 0, one side is turned round and mono loses sound.
 - **Loudness**: LUFS and true peak after ITU-R BS.1770, beside the average and the
-  dynamics that come from TotalMix's own RMS. The card works with either source.
+  dynamics that come from TotalMix's own RMS. The card works with either source. The
+  difference between channels is by LUFS, or by the average when one of them is measured
+  on another channel.
 
 **Phase dots** in the meter settings puts the same correlation on every Dorrough
 meter of a stereo pair or of two mono channels that belong together by name, such as

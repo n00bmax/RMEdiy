@@ -1040,6 +1040,11 @@ if (fire("opt-reset", "click")) {
   if (loudDifference(rows[1], rows, "average", null, "a") !== -6) fail("the difference to the first channel is wrong");
   if (loudDifference(rows[0], rows, "lufs", { basis: "average", levels: new Map([["a", -20]]) }) !== null) fail("LUFS was compared with a remembered average");
   if (!loudnessMarkup(rows.map((r) => ({ ...r, dynamics: 1, short: null, truePeak: null })), { before: null, chosen: null }).includes("\u22126.0")) fail("the card does not print the difference");
+  // One measured on another channel has that one's volume in its LUFS: the averages are compared.
+  const lent = [{ id: "a", name: "A", measured: true, on: "", average: -20, lufs: -20 }, { id: "b", name: "B", measured: true, on: "ADAT 3", average: -47.7, lufs: -30.9 }]
+    .map((r) => ({ ...r, dynamics: 1, short: null, truePeak: null }));
+  const lentShown = loudnessMarkup(lent, { before: null, chosen: null });
+  if (!lentShown.includes("\u221227.7") || lentShown.includes("\u221210.9") || !lentShown.includes("by average")) fail("the difference is taken from the volume of the channel it was measured on");
   if (loudnessWanted(clock + 5000).length) fail("a card that is gone still asks for loudness");
   near(correlationOf({ ll: 0.1, rr: 0.1, lr: -0.1 }), -1, "a reversed side");
   near(correlationOf({ ll: 0.2, rr: 0.05, lr: 0.1 }), 1, "a quieter side");

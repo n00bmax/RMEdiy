@@ -116,10 +116,11 @@ function loudFigures(card, cell, now) {
   };
 }
 
-/* What the difference is taken from: LUFS where every row has it, or else the
- * average. Never one row's against another's. */
+/* What the difference is taken from: LUFS where every row has its own, or else the
+ * average. Never one row's against another's. LUFS measured on another channel has
+ * that channel's volume in it, and says nothing about this one's. */
 function loudBasis(rows) {
-  return rows.length && rows.every((r) => r.lufs !== null) ? "lufs" : "average";
+  return rows.length && rows.every((r) => r.lufs !== null && !r.on) ? "lufs" : "average";
 }
 function loudDifference(row, rows, basis, before, chosen) {
   const from = before ? before.basis === basis ? before.levels.get(row.id) : undefined
