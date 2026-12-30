@@ -227,6 +227,7 @@ function totalmixBlocks(device) {
     devField("Cached", extra.restored ? "yes" : "no", extra.restored ? "idle" : "good"),
     devField("Peak hold",
       !extra.hold_feed?.port ? "held here"
+        : extra.hold_feed.live && extra.hold_feed.short ? "held here (TotalMix's is short)"
         : extra.hold_feed.live ? `TotalMix, from :${extra.hold_feed.port}`
         : `held here (nothing on :${extra.hold_feed.port})`,
       extra.hold_feed?.live ? "good" : "idle"),
