@@ -256,6 +256,7 @@ type AudioMeter struct {
 	mu       sync.Mutex
 	frame    audioFrame
 	channels []string
+	sources  []string // what could be measured with the inputs switched on
 	running  bool
 	problem  string
 	once     sync.Once
@@ -264,6 +265,7 @@ type AudioMeter struct {
 var audioMeter = &AudioMeter{}
 
 func (m *AudioMeter) Start() {
+	loadLoopbacks()
 	if audiocap.Built {
 		m.once.Do(func() { go m.run() })
 	}
@@ -284,17 +286,17 @@ func (m *AudioMeter) Status() map[string]interface{} {
 	return map[string]interface{}{
 		"built": audiocap.Built, "enabled": cfg.Enabled, "inputs": cfg.Inputs,
 		"running": m.running, "problem": m.problem, "channels": append([]string{}, m.channels...),
-		"bands": audioBandCentres,
+		"bands": audioBandCentres, "assigned": currentLoopbacks(), "sources": append([]string{}, m.sources...),
 	}
 }
 
-func (m *AudioMeter) report(channels []string, running bool, problem string) {
+func (m *AudioMeter) report(channels, sources []string, running bool, problem string) {
 	m.mu.Lock()
-	changed := !slices.Equal(m.channels, channels) || m.running != running || m.problem != problem
+	changed := !slices.Equal(m.channels, channels) || !slices.Equal(m.sources, sources) || m.running != running || m.problem != problem
 	if problem != "" && m.problem != problem {
 		klog.Warningf("audio measurement: %s", problem)
 	}
-	m.channels, m.running, m.problem = channels, running, problem
+	m.channels, m.sources, m.running, m.problem = channels, sources, running, problem
 	m.mu.Unlock()
 	if changed {
 		hub.Invalidate(topicStatus)
@@ -305,7 +307,7 @@ func (m *AudioMeter) report(channels []string, running bool, problem string) {
 func (m *AudioMeter) run() {
 	detach, err := audiocap.Attach()
 	if err != nil {
-		m.report(nil, false, err.Error())
+		m.report(nil, nil, false, err.Error())
 		return
 	}
 	defer detach()
@@ -313,11 +315,11 @@ func (m *AudioMeter) run() {
 	var (
 		open             = map[string]*audioStream{}
 		retry            = map[string]time.Time{}
-		blocks           []audioBlock
+		blocks, inputs   []audioBlock
 		problem          string
 		looked, wantedAt time.Time
 		framed, listed   time.Time
-		keys             []string
+		keys, sources    []string
 		was              AudioConfig
 	)
 	closeAll := func() {
@@ -330,7 +332,7 @@ func (m *AudioMeter) run() {
 		cfg, now := currentConfig().Audio, time.Now()
 		if !cfg.Enabled {
 			closeAll()
-			m.report(nil, false, "")
+			m.report(nil, nil, false, "")
 			looked = time.Time{}
 			time.Sleep(time.Second)
 			continue
@@ -343,6 +345,7 @@ func (m *AudioMeter) run() {
 			}
 			device := totalMix.deviceName()
 			blocks = audioBlocks(all, device, cfg.Inputs)
+			inputs = slices.DeleteFunc(audioBlocks(all, device, true), func(b audioBlock) bool { return b.side != "in" })
 			switch {
 			case problem != "":
 			case device == "":
@@ -352,7 +355,8 @@ func (m *AudioMeter) run() {
 			}
 		}
 
-		want := hub.shown()
+		shown, assigned := hub.shown(), currentLoopbacks()
+		want := assigned.sources(shown)
 		if want.audio() {
 			wantedAt = now
 		}
@@ -393,13 +397,13 @@ func (m *AudioMeter) run() {
 			}
 			if now.Sub(framed) >= audioFrameGap {
 				framed = now
-				m.publish(open, now)
+				m.publish(open, now, func(f audioFrame) audioFrame { return assigned.name(f, shown) })
 			}
 		}
 		if now.Sub(listed) > time.Second || fault != "" {
-			listed, keys = now, audioKeys(blocks, totalMix)
+			listed, keys, sources = now, assigned.keys(audioKeys(blocks, totalMix)), audioKeys(inputs, totalMix)
 		}
-		m.report(keys, listening && len(open) > 0, fault)
+		m.report(keys, sources, listening && len(open) > 0, fault)
 		if listening {
 			time.Sleep(10 * time.Millisecond)
 		} else {
@@ -448,7 +452,7 @@ func audioKeys(blocks []audioBlock, desk *TotalMixService) []string {
 	return out
 }
 
-func (m *AudioMeter) publish(open map[string]*audioStream, now time.Time) {
+func (m *AudioMeter) publish(open map[string]*audioStream, now time.Time, named func(audioFrame) audioFrame) {
 	f := audioFrame{Bands: map[string][]float64{}, Loud: map[string]loudReading{}, Phase: map[string]phaseReading{}, Sides: map[string]sidesReading{}}
 	for _, a := range open {
 		late := a.frames == 0 && now.Sub(a.last) < audioLate
@@ -487,7 +491,7 @@ func (m *AudioMeter) publish(open map[string]*audioStream, now time.Time) {
 		a.name(totalMix)
 	}
 	m.mu.Lock()
-	m.frame = f
+	m.frame = named(f)
 	m.mu.Unlock()
 	hub.Invalidate(topicAudio)
 }

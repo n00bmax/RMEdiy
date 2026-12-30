@@ -47,6 +47,7 @@ function wire() {
   wireAsk();
   wireUndo();
   wireShown();
+  wireLoopbacks();
   wireShortcuts();
   const rigConns = $("#rig-conns");
   if (rigConns) {

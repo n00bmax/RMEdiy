@@ -154,7 +154,7 @@ function spectrumBehind(ch, now) {
   const cell = audioCells().find((c) => c.keys.includes(ch.key)), raw = cell && bandLevels(cell);
   if (!raw) return null;
   return { hz: state.status.audio.bands, levels: smoothBands(cell, raw, now), floor: 80,
-    note: { pb: "spectrum before the EQ", out: "spectrum of the output", in: "spectrum as recorded" }[ch.key.split("/")[0]] || "spectrum" };
+    note: measuredElsewhere(cell.keys) ? `spectrum of ${measuredElsewhere(cell.keys)}` : { pb: "spectrum before the EQ", out: "spectrum of the output", in: "spectrum as recorded" }[ch.key.split("/")[0]] || "spectrum" };
 }
 function drawSpectrum(canvas, levels, centres, key, now, lines = []) {
   const width = hostWidth(canvas, 300);

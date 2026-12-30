@@ -80,6 +80,8 @@ var apiRoutes = []apiRoute{
 	{"POST", "/api/groups", "Makes a group, or changes the one with that id", `{"name":"Stage","members":["out/0","out/1"]}`, true},
 	{"POST", "/api/groups/:id/act", "Mutes a group, or moves its levels by up to 6 dB", `{"mute":true}`, true},
 	{"DELETE", "/api/groups/:id", "Deletes a group. Its channels stay as they are", "", true},
+	{"GET", "/api/audio/loopbacks", "Which channel each output is measured on, where that is not its own", "", false},
+	{"PUT", "/api/audio/loopbacks", "Replaces that list. Only the audio measurement uses it", `{"loopbacks":[{"output":"out/0","source":"out/30"}]}`, true},
 	{"GET", "/api/cables", "The cables you noted", "", false},
 	{"PUT", "/api/cables", "Replaces the list of noted cables", `{"cables":[{"from":{"unit":"ufx","socket":"aes-out"},"to":{"name":"DAC"}}]}`, true},
 

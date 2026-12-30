@@ -1090,6 +1090,8 @@ func initRmediator() {
 	router.GET("/api/history", readGate(APIHistory))
 	router.GET("/api/undo", readGate(APIUndoList))
 	router.POST("/api/undo", APIUndo)
+	router.GET("/api/audio/loopbacks", readGate(APIAudioLoopbacks))
+	router.PUT("/api/audio/loopbacks", APIAudioLoopbacksSave)
 	router.GET("/api/cables", readGate(APICables))
 	router.PUT("/api/cables", APICablesSave)
 	router.GET("/api/totalmix/hidden", readGate(APITotalMixHidden))

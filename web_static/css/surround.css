@@ -42,6 +42,8 @@
 .patch-body { padding: 12px 14px; }
 .patch-rows { display: grid; gap: 6px; margin: 10px 0; }
 .patch-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 10px; }
+.loopback-fill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 12px; }
+.patch-rows--names .patch-row { grid-template-columns: 130px minmax(0, 1fr); }
 .patch-label {
   font-size: var(--fs-small);
   color: var(--text-dim);

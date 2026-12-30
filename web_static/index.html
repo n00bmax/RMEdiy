@@ -965,6 +965,7 @@
             <label title="An output with Loopback on in TotalMix arrives on the input of the same number, so it can be measured. RMEdiy does not switch Loopback.">Inputs, and outputs with Loopback on
               <select name="audio.inputs"><option value="false">No</option><option value="true">Yes</option></select>
             </label>
+            <div><button type="button" class="chip" id="loopbacks-open">Outputs measured on another channel&hellip;</button></div>
             <p class="hint" id="audio-state"></p>
             <p class="hint">For the Spectrum, Spectrogram, Phase and Loudness cards on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows one and keeps no audio. Windows may show its microphone sign for inputs.</p>
           </fieldset>
@@ -1391,6 +1392,30 @@
   </form>
 </dialog>
 
+  <dialog id="loopback-sheet" class="sheet" aria-labelledby="loopback-title">
+    <form method="dialog" class="sheet-body">
+      <header class="sheet-head">
+        <h2 id="loopback-title">Outputs measured on another channel</h2>
+        <button class="chip" value="close" aria-label="Close">&times;</button>
+      </header>
+      <div class="patch-body">
+        <p class="hint">
+          An output without Loopback can be measured on one that has it and carries the
+          same mix. For the spectrum, phase and loudness only: meters keep the output's
+          own level. The other channel's volume and EQ are in the measurement, not this
+          output's. RMEdiy does not switch Loopback or change the routing.
+        </p>
+        <div class="loopback-fill">
+          <button type="button" class="chip" id="loopback-fill" title="Of several, the one from the block that serves the most outputs. What you chose stays.">Fill in those with the same mix</button>
+          <span class="hint" id="loopback-note" role="status"></span>
+        </div>
+        <div id="loopback-rows" class="patch-rows patch-rows--names"></div>
+      </div>
+      <footer class="sheet-foot">
+        <button value="close" class="chip primary">Done</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="surround-patch" class="sheet" aria-labelledby="surround-patch-title">
     <form method="dialog" class="sheet-body">
       <header class="sheet-head">
@@ -1449,6 +1474,7 @@
   <script src="/js/meters.js" defer></script>
   <script src="/js/rms.js" defer></script>
   <script src="/js/audio.js" defer></script>
+  <script src="/js/loopbacks.js" defer></script>
   <script src="/js/loudness.js" defer></script>
   <script src="/js/phase-scope.js" defer></script>
   <script src="/js/watches.js" defer></script>

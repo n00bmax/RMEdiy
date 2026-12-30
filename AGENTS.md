@@ -569,6 +569,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
 | `adi_backups.go` | named ADI-2 backups, `rmediy-adi-backups.json` |
 | `api_docs.go` | the list of API calls. A test compares it with the router |
+| `audio_loopbacks.go` | outputs measured on another channel, `rmediy-loopbacks.json` |
 | `cables.go` | cables the user noted, `rmediy-cables.json` |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `scene_scope.go` | what a recall leaves alone, protected outputs, `rmediy-protected.json` |
@@ -3396,6 +3397,10 @@ away from everybody else. Things to know:
 - A page says over its websocket what it drew in the last second and a half
   (`sayWhatIsShown`). Streams are open only for that, and the `rms` and `audio`
   frames go only to pages that show them.
+- An output can be assigned another channel to be measured on (`audio_loopbacks.go`,
+  `loopbacks.js`). The names are swapped only around the measurement: `sources` before
+  it, `name` after it. Levels and RMS never go through it, since TotalMix sends the
+  output's own. Whatever shows such a measurement says where it was taken.
 - A phase dot (`pairCorrelation`, `drawPhaseDot`) asks for `sides`: the correlation
   without the samples to draw, so a whole wall can have it where the Phase card is
   limited to four. It is off by default, because it keeps an audio stream open.

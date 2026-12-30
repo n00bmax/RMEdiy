@@ -490,6 +490,10 @@ function dashSubText(item) {
     if (ch) bits.push(ch.name || ch.key);
   } else if (["spectrum", "spectrogram", "phase"].includes(item.t)) bits.push(measuredName(item.t));
   else if (["analyser", "stereo"].includes(item.t)) bits.push(pastCell(item.o)?.label);
+  if (["spectrum", "spectrogram", "phase"].includes(item.t)) {
+    const cell = measuredCell(item.o, item.t === "phase" ? phaseCells() : audioCells(), item.t), at = cell && measuredElsewhere(cell.keys);
+    if (at) bits.push(`measured on ${at}`);
+  }
   if (DASH_ELEMENTS[item.t].opts.includes("minutes")) bits.push(`${pastSeconds(item.o) / 60} min`);
   const scope = linkedScope(item.o);
   if (scope) bits.push(`with ${scopeName(scope)}`);

@@ -108,10 +108,11 @@ function loudnessMarkup(rows, card) {
     const diff = loudDifference(r, rows, basis, card.before, first.id);
     return `<tr${!card.before && r === first ? ' data-chosen="1"' : ""}><td><button type="button" data-loud-from="${esc(r.id)}">${esc(r.name)}</button></td>`
       + `<td>${loudText(r.average)}</td><td>${loudText(r.dynamics)}</td>`
-      + (measured ? `<td>${loudText(r.lufs)}</td><td>${loudText(r.short)}</td><td>${loudText(r.truePeak)}</td>` : "")
+      + (measured ? `<td${r.on ? ` title="Measured on ${esc(r.on)}"` : ""}>${loudText(r.lufs)}${r.on ? "*" : ""}</td><td>${loudText(r.short)}</td><td>${loudText(r.truePeak)}</td>` : "")
       + `<td><b>${signedText(diff)}</b></td></tr>`;
   }).join("");
-  return `<div class="session-list loud-list"><table><thead><tr>${head.map(([name, title]) => `<th title="${esc(title)}">${name}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const on = rows.filter((r) => r.measured && r.on).map((r) => `${r.name} on ${r.on}`);
+  return `<div class="session-list loud-list"><table><thead><tr>${head.map(([name, title]) => `<th title="${esc(title)}">${name}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>${on.length ? `<p class="hint">* LUFS and true peak measured on another channel, with its volume: ${esc(on.join(", "))}.</p>` : ""}</div>`;
 }
 /* Why there are no figures, or "". */
 function loudTrouble() {
@@ -136,7 +137,7 @@ function mountLoudness(host, o) {
   const rowsNow = () => {
     const now = performance.now(), known = audioKeys();
     if (state.status?.totalmix?.rms_feed?.port) askForRMS();
-    return cells().map((cell) => ({ id: cellID(cell), name: cell.label, measured: cell.keys.every((key) => known.has(key)), ...loudFigures(cell, now) }));
+    return cells().map((cell) => ({ id: cellID(cell), name: cell.label, measured: cell.keys.every((key) => known.has(key)), on: measuredElsewhere(cell.keys), ...loudFigures(cell, now) }));
   };
   const again = () => {
     for (const cell of cells()) loudCells.set(cellID(cell), newLoudCell(cell.keys));

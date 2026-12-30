@@ -28,6 +28,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "setMeterStyle", "activeFloor", "meterFloor",
   "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
+  "loopbackRows", "suggestedLoopbacks", "measuredElsewhere",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
@@ -911,6 +912,28 @@ if (fire("opt-reset", "click")) {
   const at = (rms) => dorroughValues({ key: "out/90", db: -30, peak: -20, rms }, 5000).hold;
   if (at(true) !== -20 || at(false) !== -3) fail(`held marks: ${at(true)} beside an RMS, ${at(false)} without`);
   [state.holds, state.holdsAt, state.peakHold, meterOpts.dorroughMode] = was;
+}
+
+/* An output measured on another one: only the same mix is suggested, only where Windows
+ * records it, and a set of speakers on one line. */
+{
+  const { state } = app, was = [state.channels, state.controls, state.sends, state.status];
+  const out = (index, name, level = 0) => ({ key: `out/${index}`, bus: "out", type: "output", index, name, level });
+  state.channels = [out(0, "Front L"), out(1, "Front R"), out(2, "Center"), out(14, "ADAT 1"), out(15, "ADAT 2"), out(16, "ADAT 3"), out(30, "MADI 1"), out(31, "MADI 2")];
+  state.controls = state.channels.flatMap((c) => [{ address: `/output/${c.index}/stereo`, value: 0 }, { address: `/output/${c.index}/loopback`, value: c.index >= 14 ? 1 : 0 }]);
+  const mix = { 0: 1, 1: 2, 2: 3, 14: 1, 15: 2, 16: 9, 30: 1, 31: 2 };
+  state.sends = Object.entries(mix).map(([to, source]) => ({ bus: "pb", source, destination: Number(to), level: 0, pan: 0 }));
+  const audio = (sources, assigned = {}) => { state.status = { ...state.status, audio: { built: true, enabled: true, inputs: true, channels: [], sources, assigned, problem: "" } }; };
+  const suggested = () => JSON.stringify(app.suggestedLoopbacks(app.loopbackRows()));
+  audio(["out/14", "out/15", "out/16"]);
+  if (suggested() !== '{"out/0":"out/14","out/1":"out/15"}') fail(`suggested loopbacks: ${suggested()}`);
+  audio(["out/14", "out/30", "out/31"]);
+  if (suggested() !== '{"out/0":"out/30","out/1":"out/31"}') fail(`one line is not preferred: ${suggested()}`);
+  audio([]);
+  if (suggested() !== "{}") fail("a channel that Windows does not record is suggested");
+  audio(["out/14"], { "out/0": "out/14", "out/1": "out/15" });
+  if (app.measuredElsewhere(["out/0", "out/1"]) !== "ADAT 1 and ADAT 2" || app.measuredElsewhere(["out/2"])) fail("the place of a measurement is wrong");
+  [state.channels, state.controls, state.sends, state.status] = was;
 }
 
 /* The Loudness and Phase cards. The figures are checked against ones worked out by
