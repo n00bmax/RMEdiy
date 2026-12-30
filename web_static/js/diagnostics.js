@@ -19,7 +19,7 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
       const hold = tm.hold_feed;
       const rms = tm.rms_feed;
       if (rms?.port) {
-        add("RMS levels", Boolean(rms.live), rms.live ? `TotalMix Remote on port ${rms.port}` : rms.error || `nothing on port ${rms.port}`,
+        add("RMS levels", Boolean(rms.live), rms.live ? `TotalMix Remote on port ${rms.port}, taken ${rms.post_fx ? "after" : "before"} the EQ` : rms.error || `nothing on port ${rms.port}`,
           "In TotalMix, switch on Network Remote with this port. It has to run on the same computer as RMEdiy, with Global OSC.");
       }
       const seen = rms?.live && tm.remote_check;

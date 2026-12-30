@@ -265,8 +265,8 @@ function dorroughValues(speaker, now) {
    * with audio. An offset copied from one was tried and taken out: it is a
    * property of the music, not a constant, so the bar would be made up. */
   if (!speaker.rms) return { lo, avg, peak, hold: heldOver(peak), key: speaker.key };
-  /* TotalMix takes its RMS before the channel's EQ and OSC's peak after it, so the
-   * peak can be the lower one. Then it is drawn where it is, inside the bar. */
+  /* When TotalMix gives only the RMS before the channel's EQ, OSC's peak after it can
+   * be the lower one. Then it is drawn where it is, inside the bar. */
   const read = clamp(src ?? lo, lo, DORROUGH_HI);
   return { lo, avg, peak: read, hold: heldOver(read), key: speaker.key, rms: true };
 }

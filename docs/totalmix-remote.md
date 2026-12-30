@@ -66,7 +66,7 @@ Each `?t=all` opens a session with the next number. Five in a row beside the run
 1. **Live changes.** The initial dump is a point-in-time read. The meter capture did not establish how to apply incremental control changes, handle missing updates or refresh renamed slots. Compare before/after reads during ordinary desk use before treating Remote as a live mixer mirror.
 2. **Quick Workspaces, layouts and permissions.** [RME documents](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=94) host workspace recall, layout sync, multiple hosts and access limited to viewing or a particular submix. RMEdiy has no Remote implementation for these. The bank held `<Empty>` thirty times, and needs verification on a host with a populated slot. RME also distinguishes local GUI settings from the shared mixer state.
 3. **DURec.** Global field 36 in family 5 contained a `.wav` suffix, with two numeric fields nearby. These might include [recorder metadata](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=104). No file, duration or storage interpretation has been verified. Keep raw dumps and filenames private.
-4. **Meter position and flags.** In 142 frames the low byte was zero across all 40,896 meter words. Each row had 96 slots for 94 physical channel indices. The last two slots never varied. Their function and any overload indicators are unresolved. The feed is taken before low cut and EQ. No sample stream was found in the observed responses.
+4. **Meter position and flags.** In 142 frames the low byte was zero across all 40,896 meter words. Each row had 96 slots for 94 physical channel indices. The last two slots never varied. Their function and any overload indicators are unresolved. No sample stream was found in the observed responses.
 
 ## The peak beside the RMS
 
@@ -74,6 +74,6 @@ The Remote feed sends an RMS and a held peak. For a moving dot RMEdiy takes OSC'
 
 **A matching output as a reference was considered and left out.** On this desk some digital outputs carry the same mix as the analogue ones, without EQ. After allowing for the volumes, their OSC peak agreed with the Remote peak of the analogue output with a median error of 0.04 dB, against 1.39 dB for the output's own. But it only works for outputs that somebody mirrors, it has to be checked again after every change, and the dot would no longer show the signal that leaves the output. The dot is what warns of overloads, so it has to be the output's own.
 
-**TotalMix's [Post FX](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=68) switch does not help.** With it on, the feed still equalled the outputs without EQ, see the [measurements](ufx-metering.md).
+**TotalMix's own [Post FX](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=68) button does not move the feed, the session's own setting does.** RMEdiy sets it since 30 December 2026, see [Post FX](ufx-metering.md).
 
 The Remote feed arrives about 20 ms after OSC. Beside an average over 200 ms that cannot be seen.

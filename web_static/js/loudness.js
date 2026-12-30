@@ -105,7 +105,7 @@ const signedText = (v) => (v === null ? "--" : Math.abs(v) < 0.05 ? "0.0" : `${v
 function loudnessMarkup(rows, card) {
   const basis = loudBasis(rows), measured = rows.some((r) => r.measured);
   const first = rows.find((r) => r.id === card.chosen) || rows[0];
-  const head = [["Channel", ""], ["Average", "TotalMix's RMS since the start, pauses left out, in dBFS, before the channel's own low cut and EQ. A pair is the mean of both sides."],
+  const head = [["Channel", ""], ["Average", `TotalMix's RMS since the start, pauses left out, in dBFS${state.status?.totalmix?.rms_feed?.post_fx === false ? ", before the channel's own low cut and EQ" : ""}. A pair is the mean of both sides.`],
     ["Dynamics", "The highest peak above that average, in dB. Small means strongly compressed."],
     ...(measured ? [["LUFS", "Loudness since the start, after ITU-R BS.1770, before TotalMix's faders for playback"], ["3 s", "Loudness of the last three seconds, in LUFS"],
       ["True peak", "The highest level between the samples too, in dBTP"]] : []),

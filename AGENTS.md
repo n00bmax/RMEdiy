@@ -3350,13 +3350,16 @@ times a second, on an undocumented protocol. Compared with captured audio: peaks
 equal, RMS with a full scale sine at 0 dBFS, a 200 ms average of power. The page
 must not average it again. Its peak is held for two seconds. It was used as the dot
 for a day, so that both came from one feed, and the dot stood still: that was
-reported as the meter working very badly. The RMS is taken before a channel's
-low cut and EQ and OSC's peak after them, whatever TotalMix's Post FX switch says, so
-they can be a few dB apart, and the peak can be the lower one. The Dorrough then draws the
-dot inside the bar. Raising it to the end of the bar hid that. Both feeds go through the same
+reported as the meter working very badly. TotalMix keeps
+Post FX for each session, and a new one gets the RMS before low cut and EQ, where OSC's
+peak is after them: the Subwoofer's peak was below its RMS half the time. The button in
+TotalMix's window says nothing about our session. `postFX` asks for it as RME's Remote app
+does, which was found by passing that app's traffic through a relay. Should TotalMix not
+answer, `post_fx` in the status is false and the peak can be the lower one. The Dorrough
+then draws the dot inside the bar. Raising it to the end of the bar hid that. Both feeds go through the same
 delay (`noteArrivals`). TotalMix's held peaks are not drawn beside an RMS. A real RMS keeps
 its own distance from the peak, so the gap setting only darkens one LED there. The
-client sends GETs and a heartbeat and nothing else; keep it that way.
+client sends GETs, a heartbeat and this one setting of its own session. Keep it that way.
 
 **The state from the same server is a picture, not a mirror.** It is read when a
 session starts, when Setup's list is opened, and every five minutes while a page is

@@ -1,6 +1,7 @@
 // Package tmremote reads meter frames from a local TotalMix Network Remote
 // host. The wire format is unofficial, observed on TotalMix FX 2.1 / UFX+.
-// This client sends only the two GETs that open a session, and the heartbeat.
+// This client sends the two GETs that open a session, the heartbeat, and one
+// setting of its own session: Post FX. No mixer control is ever sent.
 package tmremote
 
 import (
@@ -23,7 +24,25 @@ const (
 	hostIP   = "127.0.0.1"
 	period   = 50 * time.Millisecond
 	Stale    = time.Second
+
+	postFXKey   = 0xb000001e
+	postFXTries = 20 // a try goes out with every fifth heartbeat
 )
+
+// postFX asks for levels after low cut, EQ and dynamics, which is where OSC takes its
+// own. It is what the Post FX button in RME's Remote app sends. TotalMix keeps it for
+// each session, so its own window and other clients stay as they are.
+func postFX(id uint16) []byte {
+	b := []byte{5, 0x5a, 0, 0, 1, 0, 16, 0}
+	le.PutUint16(b[2:], id)
+	b = le.AppendUint32(b, postFXKey)
+	return le.AppendUint32(b, math.Float32bits(1))
+}
+
+// postFXSet says whether a packet is TotalMix's answer to that.
+func postFXSet(b []byte, id uint16) bool {
+	return len(b) == 8 && le.Uint16(b) == 0x5a09 && le.Uint16(b[2:]) == id && le.Uint16(b[4:]) == 1
+}
 
 // Reading keeps the bar and peak from the same point in the mixer.
 // The second field follows TotalMix's peak hold on the tested desk.
@@ -133,7 +152,8 @@ func session(ctx context.Context, port int, device string) (uint16, State, error
 
 // Listen runs one session. Replies arrive from an ephemeral source port
 // at the same port number the host listens on. Keep the two IPs distinct.
-func Listen(ctx context.Context, port int, device string, started func(State), publish func(Rows)) error {
+// publish also gets whether the levels are taken after the effects.
+func Listen(ctx context.Context, port int, device string, started func(State), publish func(Rows, bool)) error {
 	if port < 1 || port > 65535 {
 		return errors.New("invalid TotalMix Remote port")
 	}
@@ -152,13 +172,18 @@ func Listen(ctx context.Context, port int, device string, started func(State), p
 	beat := []byte{1, 0x5a, 0, 0, 0, 0, 8, 0}
 	le.PutUint16(beat[2:], id)
 	buf := make([]byte, 8192)
-	last := time.Now()
-	for ctx.Err() == nil {
+	last, post := time.Now(), false
+	for n := 0; ctx.Err() == nil; n++ {
 		if time.Since(last) > Stale {
 			return errors.New("TotalMix Remote meter timeout")
 		}
 		if _, err = c.WriteTo(beat, host); err != nil {
 			return err
+		}
+		if !post && n%5 == 0 && n/5 < postFXTries {
+			if _, err = c.WriteTo(postFX(id), host); err != nil {
+				return err
+			}
 		}
 		next := time.Now().Add(period)
 		if err = c.SetReadDeadline(next); err != nil {
@@ -175,9 +200,11 @@ func Listen(ctx context.Context, port int, device string, started func(State), p
 			if !addr.(*net.UDPAddr).IP.Equal(host.IP) {
 				continue
 			}
-			if rows, ok := decode(buf[:n], id); ok {
+			if postFXSet(buf[:n], id) {
+				post = true
+			} else if rows, ok := decode(buf[:n], id); ok {
 				last = time.Now()
-				publish(rows)
+				publish(rows, post)
 			}
 		}
 	}

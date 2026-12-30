@@ -609,10 +609,11 @@ feed stops, the meters go back to smoothed peaks and the mark disappears.
 The surround balance and the dot on the scope use these averages too, when
 every speaker shown has one. Otherwise all of them are compared by peaks.
 
-**The RMS is taken before the channel's own low cut and EQ**, and the dot after them,
-so on such a channel the distance between the two can be off by a few dB. TotalMix's
-Post FX switch does not change that. The dot is the one that shows what leaves the
-output.
+**The RMS and the dot are both taken after the channel's low cut, EQ and dynamics.**
+RMEdiy asks TotalMix for that on its own connection, so it does not matter whether
+**post fx** is on in TotalMix's window. If TotalMix does not agree, the RMS is the one
+before them, and the distance between the two can be off by a few dB. **RMS levels** in
+the connection check says which one it is.
 
 The same connection gives more, read when it starts and every five minutes while a
 page is open:
@@ -692,8 +693,7 @@ What to know about it:
 **To compare the same music before and after a change**, such as a setting in the
 player, play a passage, press **Remember and compare** on the Loudness card, make the
 change and play the passage again. The last column shows the change, so the louder of
-the two does not win only for being louder. The average is taken before the channel's
-own low cut and EQ, so it does not show what those do.
+the two does not win only for being louder.
 
 Prefer Global OSC. It addresses channels absolutely and meters all of them;
 the classic layout has to navigate bus and bank first and only meters the bank

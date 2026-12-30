@@ -16,6 +16,7 @@ type rmsFeed struct {
 	at      time.Time
 	problem string
 	frames  uint64
+	post    bool // taken after low cut, EQ and dynamics, as OSC's peaks are
 	// The mixer as the host sent it, once. Its device is in stateOf.
 	state   tmremote.State
 	stateOf string
@@ -31,7 +32,7 @@ func (s *TotalMixService) rmsLiveLocked() bool {
 func (s *TotalMixService) rmsStatus() map[string]any {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return map[string]any{"port": s.cfg.RMSPort, "live": s.rmsLiveLocked(), "frames": s.rms.frames, "error": s.rms.problem}
+	return map[string]any{"port": s.cfg.RMSPort, "live": s.rmsLiveLocked(), "frames": s.rms.frames, "error": s.rms.problem, "post_fx": s.rms.post}
 }
 
 // rmsSnapshot is the RMS and the held peak of every channel, in that order.
@@ -86,14 +87,15 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 		delay := time.Second
 		if online && device != "" {
 			session, end := context.WithCancel(ctx)
-			err := tmremote.Listen(session, s.cfg.RMSPort, device, func(st tmremote.State) { s.keepRemoteState(device, st) }, func(rows tmremote.Rows) {
+			err := tmremote.Listen(session, s.cfg.RMSPort, device, func(st tmremote.State) { s.keepRemoteState(device, st) }, func(rows tmremote.Rows, post bool) {
 				s.mu.Lock()
 				if !s.online || s.device != device {
 					s.mu.Unlock()
 					end()
 					return
 				}
-				first := s.rms.frames == 0 || s.rms.device == ""
+				first := s.rms.frames == 0 || s.rms.device == "" || s.rms.post != post
+				s.rms.post = post
 				s.rms.device, s.rms.rows, s.rms.at, s.rms.problem = device, rows, time.Now(), ""
 				s.rms.frames++
 				s.mu.Unlock()
@@ -104,7 +106,7 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 			})
 			end()
 			s.mu.Lock()
-			s.rms.device, s.rms.rows, s.rms.at, s.rms.problem = "", tmremote.Rows{}, time.Time{}, ""
+			s.rms.device, s.rms.rows, s.rms.at, s.rms.problem, s.rms.post = "", tmremote.Rows{}, time.Time{}, "", false
 			if err != nil && err != context.Canceled {
 				s.rms.problem = err.Error()
 			}

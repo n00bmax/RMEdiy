@@ -13,7 +13,7 @@ import (
 )
 
 // A local fake mixer. Verify the request sequence and heartbeat, including
-// the shared port on distinct IPs. Do not send any mixer control messages.
+// the shared port on distinct IPs, and that the only setting sent is Post FX.
 func TestRemoteSubscription(t *testing.T) {
 	host, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.ParseIP(hostIP)})
 	if err != nil {
@@ -33,9 +33,9 @@ func TestRemoteSubscription(t *testing.T) {
 	udp.SetDeadline(deadline)
 	done := make(chan error, 1)
 	go func() {
-		done <- Listen(ctx, port, "Fireface UFX+ (1)", func(State) {}, func(rows Rows) {
-			if rows[2][0].RMS != -36.5 {
-				t.Errorf("unexpected RMS: %+v", rows)
+		done <- Listen(ctx, port, "Fireface UFX+ (1)", func(State) {}, func(rows Rows, post bool) {
+			if rows[2][0].RMS != -36.5 || !post {
+				t.Errorf("unexpected RMS: %+v, after the effects: %v", rows, post)
 			}
 			cancel()
 		})
@@ -67,6 +67,23 @@ func TestRemoteSubscription(t *testing.T) {
 	n, addr, err := udp.ReadFromUDP(packet[:])
 	if err != nil || addr.Port != port || addr.IP.String() != clientIP || !bytes.Equal(packet[:n], []byte{1, 90, 15, 1, 0, 0, 8, 0}) {
 		t.Fatalf("unexpected heartbeat %x from %v, %v", packet[:n], addr, err)
+	}
+	// An answer that got lost is asked for again.
+	want := []byte{5, 90, 15, 1, 1, 0, 16, 0, 30, 0, 0, 176, 0, 0, 128, 63}
+	for asked := 0; asked < 2; {
+		if n, addr, err = udp.ReadFromUDP(packet[:]); err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Equal(packet[:n], want) {
+			asked++
+		} else if packet[0] != 1 {
+			t.Fatalf("sent something else: %x", packet[:n])
+		}
+	}
+	for _, answer := range [][]byte{{9, 90, 16, 1, 1, 0, 8, 0}, {9, 90, 15, 1, 1, 0, 8, 0}} { // another session's, and ours
+		if _, err = udp.WriteToUDP(answer, addr); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err = udp.WriteToUDP([]byte{3, 90, 15, 1, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 7, 205, 54, 105}, addr); err != nil {
 		t.Fatal(err)
@@ -114,8 +131,11 @@ func TestLocalRemote(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	count := 0
-	err := Listen(ctx, 7009, device, func(State) {}, func(rows Rows) {
+	err := Listen(ctx, 7009, device, func(State) {}, func(rows Rows, post bool) {
 		count++
+		if count == 20 && !post {
+			t.Error("the levels are not taken after the effects")
+		}
 		if count == 1 {
 			t.Logf("rows %d/%d/%d; first output %+v", len(rows[0]), len(rows[1]), len(rows[2]), rows[2][0])
 		}
