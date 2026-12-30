@@ -70,6 +70,9 @@ func main() {
 	StartConnectionLog()
 	StartREWSessions()
 	audioMeter.Start()
+	if err := StartLevelWatches(); err != nil {
+		klog.Warningf("level watches: %v", err)
+	}
 	if !config.Rmediator.Disabled {
 		initRmediator()
 	}

@@ -603,24 +603,43 @@ too, for inputs, playback and hardware outputs, without Loopback.
 3. For the Dorrough, choose **Bar and peak dot** in the meter settings. The VU
    needs no setting.
 
-Channels that have it are marked **RMS**. The dot is then the peak TotalMix holds
-beside it, not the one from OSC, because the two are taken at different points: on
-analogue outputs they can be a few dB apart. When the feed stops, the meters go
-back to smoothed peaks and the mark disappears.
+Channels that have it are marked **RMS**. The dot stays OSC's live peak. When the
+feed stops, the meters go back to smoothed peaks and the mark disappears.
+
+The surround balance and the pink dot on the scope use these averages too, when
+every speaker shown has one. Otherwise all of them are compared by peaks.
+
+**The RMS is taken before the channel's own low cut and EQ**, and the dot after them,
+so on such a channel the distance between the two can be off by a few dB. TotalMix's
+Post FX switch does not change that. The dot is the one that shows what leaves the
+output.
+
+The same connection gives two more things, read once when it starts:
+
+- the names you gave the snapshots in TotalMix. A name changed later appears after
+  the next start of RMEdiy or of TotalMix.
+- **Open sends that OSC does not show**, a list in Setup. A channel hidden in
+  TotalMix keeps its routing and still plays, but OSC and so the mixer here leave it
+  out. The list is only for reading.
 
 RME does not document this protocol, so an update of TotalMix can break it.
 RMEdiy only reads: it sends nothing that changes the mixer. Tested with TotalMix FX
 2.1 and a Fireface UFX+ on Windows; details are in
 [docs/ufx-metering.md](docs/ufx-metering.md). It works for the first TotalMix host.
 
-#### Spectrum
+#### Audio measurement
 
 On Windows, RMEdiy can listen to what Windows plays to the interface and to its
-hardware inputs. The **Spectrum** element for dashboards then shows 31 bands from
-20 Hz to 20 kHz.
+hardware inputs. Three elements for dashboards use it:
+
+- **Spectrum**: 31 bands from 20 Hz to 20 kHz.
+- **Phase**: a picture of both sides of a pair, mono upright, and their correlation.
+  Below 0, one side is turned round and mono loses sound.
+- **Loudness**: LUFS and true peak after ITU-R BS.1770, beside the average and the
+  dynamics that come from TotalMix's own RMS. The card works with either source.
 
 1. Install a build that has it: `tools\install.ps1 -AudioCapture`.
-2. In Setup, under Spectrum, choose Yes and save. It works at once.
+2. In Setup, under Audio measurement, choose Yes and save. It works at once.
 
 What to know about it:
 
@@ -631,10 +650,16 @@ What to know about it:
   through ASIO do not pass through Windows and are not seen.
 - Only channels that have a Windows device, switched on in the RME driver, are
   offered.
-- RMEdiy listens only while an open page shows a spectrum. An open audio stream can
-  keep Windows from sleeping. Nothing is recorded or sent on, only levels.
+- RMEdiy listens only while an open page shows one of these elements. An open audio
+  stream can keep Windows from sleeping. Nothing is recorded or sent on, only figures.
 - It knows the channel layout of the Fireface UFX+ up to 48 kHz. Other interfaces
   are left out rather than guessed at.
+
+**To compare the same music before and after a change**, such as a setting in the
+player, play a passage, press **Remember and compare** on the Loudness card, make the
+change and play the passage again. The last column shows the change, so the louder of
+the two does not win only for being louder. The average is taken before the channel's
+own low cut and EQ, so it does not show what those do.
 
 Prefer Global OSC. It addresses channels absolutely and meters all of them;
 the classic layout has to navigate bus and bank first and only meters the bank
@@ -1195,7 +1220,11 @@ are in AGENTS.md if you want the numbers.
   one reached full scale, and every time one passed a level you choose, as a list,
   a message or a browser notification. Click a channel to give it its own level
   and label and to see its peaks over up to an hour. All of this is counted from
-  when the page was opened, and only while it is open. Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
+  when the page was opened, and only while it is open. **Watched** is different:
+  RMEdiy keeps it with no page open. It tells you when a channel has been silent for a
+  time, or when its average has been over a level for a time, which needs TotalMix's
+  RMS. Each is a sensor in Home Assistant, and Setup lists when it began and ended.
+  Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
 - **Surround** — a polar scope and a per-speaker meter grid. The pink dot shows
   where the levels lean: in the centre when all speakers are equal. The meter
   settings can turn it off. Stereo and mono are
@@ -1301,6 +1330,8 @@ themselves. **Add element** puts something on the current one:
 | Equipment | which devices answer, and what dropped out or came back |
 | Surround meters | the surround bed as meter faces |
 | EQ curve | one channel's EQ |
+| Loudness | average, dynamics, and where measured LUFS and true peak, and how channels differ |
+| Spectrum, Phase | from the [audio measurement](#audio-measurement) |
 | ADI-2 status | clock, settings read, last reply and last change |
 | Note | a heading and a line of text |
 

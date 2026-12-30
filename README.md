@@ -198,6 +198,11 @@ only shows up when you need it.
   which output is which speaker. On the dash each surround card can have its
   own layout and speakers, so one scope can watch the inputs and another the
   outputs; a speaker you leave unset follows the Surround page.
+- **Loudness you can compare.** Average and dynamics of any channel, from TotalMix's
+  own RMS, and what a change did to them. On Windows also LUFS, true peak, a spectrum
+  and a phase scope, for playback, inputs and outputs with Loopback on.
+- **Watches that need no open page.** A channel that went silent, or one that was
+  loud for too long, as a message and as a sensor in Home Assistant.
 - **Meter settings per browser.** Floor, orientation, columns, peak hold,
   paint rate, smoothing per face and all five ballistics constants, with Fast,
   Standard and Slow presets. Two people watching the same desk can each have it their way.
@@ -420,6 +425,9 @@ Running with `auth.mode: open` stays supported, and will not be taken away.
 | POST | `/api/totalmix/channel/:id/:action` | `level`, `pan`, `mute`, `solo` |
 | POST | `/api/totalmix/control` | any mirrored OSC address, including sends |
 | POST | `/api/totalmix/controls` | several mirrored addresses in one request, `{"writes":[{"address":"...","value":0}]}` |
+| GET | `/api/totalmix/hidden` | open sends of channels that TotalMix does not show over OSC |
+| GET/POST | `/api/watches` | list the level watches, or save one: `{"name":"TV","channels":["in/0"],"kind":"silent","db":-60,"seconds":60}` |
+| DELETE | `/api/watches/:id` | delete one |
 | GET/POST | `/api/scenes` | list scenes, or save one: `{"name":"Evening","parts":["outputs","mix"]}` |
 | GET | `/api/rew` | whether REW's API can be reached, and its measurements |
 | GET | `/api/rew/measurements/:id/:kind` | a curve from REW: `measured`, `predicted` or `target` |

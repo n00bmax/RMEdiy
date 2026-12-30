@@ -87,6 +87,7 @@ func apiStatusPayload() map[string]interface{} {
 		"totalmix":   totalMixStatus(),
 		"limits":     cfg.Limits,
 		"audio":      audioMeter.Status(),
+		"watches":    levelWatches.Status(),
 		"meter_sync": rgbSync.State(),
 		"auth": map[string]interface{}{
 			"mode":               cfg.Auth.Mode,
@@ -1091,6 +1092,10 @@ func initRmediator() {
 	router.POST("/api/undo", APIUndo)
 	router.GET("/api/cables", readGate(APICables))
 	router.PUT("/api/cables", APICablesSave)
+	router.GET("/api/totalmix/hidden", readGate(APITotalMixHidden))
+	router.GET("/api/watches", readGate(APIWatches))
+	router.POST("/api/watches", APIWatchSave)
+	router.DELETE("/api/watches/:id", APIWatchDelete)
 	router.GET("/api/groups", readGate(APIGroups))
 	router.POST("/api/groups", APIGroupSave)
 	router.POST("/api/groups/:id/act", APIGroupAct)

@@ -1,9 +1,8 @@
 /* TotalMix's own RMS, read by the server from TotalMix's Network Remote. OSC
  * sends peaks only, so without this feed an average is smoothed peaks.
  *
- * A reading is a pair: the RMS and the peak TotalMix holds beside it. They are
- * drawn together or not at all, because OSC's peaks are taken at another point:
- * on the analogue outputs of the desk this was built on they are 3 dB apart. */
+ * A reading is a pair, the RMS and a peak. Only the RMS is drawn: that peak is
+ * held for two seconds, and the live one comes over OSC. */
 
 const RMS_STALE_MS = 1000;
 /* TotalMix already averages over 200 ms. This only fills in the frames between
@@ -15,7 +14,7 @@ let rmsShownAt = -1e9;
 let shownSaid = "";
 function sayWhatIsShown() {
   const now = performance.now();
-  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, bands: spectrumShown(now) } });
+  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, bands: spectrumShown(now), loud: loudnessWanted(now), phase: phaseWanted(now) } });
   if (shown === shownSaid || liveSocket?.readyState !== 1) return;
   shownSaid = shown;
   liveSocket.send(shown);
@@ -23,6 +22,9 @@ function sayWhatIsShown() {
 /* A new connection knows nothing of what the last one was told. */
 function shownAnew() {
   shownSaid = "";
+}
+function askForRMS() {
+  rmsShownAt = performance.now();
 }
 function wireShown() {
   setInterval(sayWhatIsShown, 500);
@@ -41,20 +43,19 @@ function powerAverage(key, db, tau, now) {
   return out.db;
 }
 
-/* The pair for a channel, or for the louder of several. Null unless every one of
+/* The RMS of a channel, or of the louder of several. Null unless every one of
  * them has a reading: the caller then has OSC's peaks. */
 function rmsReading(keys, now) {
   if (!state.status?.totalmix?.rms_feed?.port) return null;
-  rmsShownAt = performance.now();
+  askForRMS();
   if (rmsShownAt - state.rmsAt > RMS_STALE_MS) return null;
-  let avg = -Infinity, peak = -Infinity;
+  let avg = -Infinity;
   for (const key of keys) {
     const pair = state.rms[key];
     if (!pair) return null;
     avg = Math.max(avg, powerAverage(`rms:${key}`, pair[0], RMS_GLIDE, now));
-    peak = Math.max(peak, pair[1]);
   }
-  return { avg, peak };
+  return { avg };
 }
 
 /* Marks a meter that shows it, where the name leaves room. */

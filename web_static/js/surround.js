@@ -113,7 +113,7 @@ function loudestSpeaker(canvas, spokes, floor) {
 function levelLean(spokes, floor) {
   const at = spokes.map((sp) => {
     const rad = (sp.angle * Math.PI) / 180;
-    return { x: Math.sin(rad), y: Math.cos(rad), p: sp.present && sp.db > -floor ? 10 ** (sp.db / 10) : 0 };
+    return { x: Math.sin(rad), y: Math.cos(rad), p: sp.present && balanceLevel(sp) > -floor ? 10 ** (balanceLevel(sp) / 10) : 0 };
   });
   const total = (list, f) => list.reduce((sum, s) => sum + f(s), 0);
   const front = total(at, (s) => Math.max(0, s.y)), rear = total(at, (s) => Math.max(0, -s.y));
@@ -251,12 +251,25 @@ function surroundIsPatched() {
 }
 function surroundLevels(now, cfg = surroundState, face = "digital") {
   const speakers = surroundSpeakers(cfg);
-  return speakers.map((speaker, i) => {
+  return addAverages(speakers.map((speaker, i) => {
     const key = surroundKeyFor(speaker, i, cfg);
     const raw = meterLevel(key, face);
     return { ...speaker, key, db: raw ?? MIN_DB, present: raw !== undefined };
-  });
+  }), now);
 }
+/* The level differences and the dot compare averages where TotalMix's RMS is there
+ * for every speaker, because a balance is heard by average and not by peak. One
+ * without it, and all are compared by peak: never one kind with the other. */
+const BALANCE_TAU = 0.4;
+function addAverages(speakers, now) {
+  const compared = speakers.filter((sp) => sp.present && !sp.lfe);
+  const averages = compared.map((sp) => rmsReading([sp.key], now)?.avg);
+  if (averages.every((db) => db !== undefined)) {
+    compared.forEach((sp, i) => { sp.mean = powerAverage(`balance:${sp.key}`, averages[i], BALANCE_TAU, now); });
+  }
+  return speakers;
+}
+const balanceLevel = (sp) => Math.max(MIN_DB, sp.mean ?? sp.db);
 /* The polar scope: a spoke per speaker, its length the level, and the
  * enclosing polygon filled so the shape of the mix is readable at a glance. */
 /* The surround scope, modelled on DigiCheck's.
@@ -519,7 +532,7 @@ function paintSurroundScope(now, levels, target) {
     ctx.lineWidth = 2;
     ctx.stroke();
   }
-  canvas.title = !meterOpts.scopeDot ? "" : "The pink dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase.";
+  canvas.title = !meterOpts.scopeDot ? "" : "The pink dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase" + (spokes.some((sp) => sp.mean !== undefined) ? ", and from TotalMix's RMS." : ", and from peaks.");
 
   const note = [];
   const live = levels.filter((sp) => sp.present).length;
@@ -616,9 +629,10 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
       return;
     }
 
-    const quiet = left.db <= MIN_DB && right.db <= MIN_DB;
+    const l = balanceLevel(left), r = balanceLevel(right);
+    const quiet = l <= MIN_DB && r <= MIN_DB;
     // +-24 dB across the track; beyond that one side is effectively silent.
-    const diff = quiet ? 0 : clamp(right.db - left.db, -24, 24);
+    const diff = quiet ? 0 : clamp(r - l, -24, 24);
     const px = trackX + ((diff + 24) / 48) * trackW;
 
     ctx.fillStyle = quiet ? t["--text-faint"] : t["--neon"];

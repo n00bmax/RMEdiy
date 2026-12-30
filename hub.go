@@ -174,7 +174,7 @@ const (
 	// The speaker sets, sent when one is chosen, dimmed or edited.
 	topicSpeakers = "speakers"
 	// These two go only to the pages that show them, so not in topicOrder:
-	// TotalMix's own RMS and the peak beside it, and the measured spectrum.
+	// TotalMix's own RMS and the peak beside it, and what was measured in the audio.
 	topicRMS   = "rms"
 	topicAudio = "audio"
 )
@@ -308,7 +308,7 @@ func (h *Hub) flush(now time.Time) {
 
 	h.flushShown(clients, dirty, topicRMS, now, func(s shownRequest) bool { return s.RMS },
 		func() interface{} { return totalMix.rmsSnapshot() })
-	h.flushShown(clients, dirty, topicAudio, now, func(s shownRequest) bool { return len(s.Bands) > 0 },
+	h.flushShown(clients, dirty, topicAudio, now, shownRequest.audio,
 		func() interface{} { return audioMeter.Frame() })
 
 	for _, topic := range topicOrder {

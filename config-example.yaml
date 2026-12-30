@@ -114,7 +114,7 @@ limits:
   outputs_db: 0
   adi_db: 0
 
-# A spectrum, measured from what Windows plays and, with
+# Spectrum, phase, loudness and true peak, measured from what Windows plays and, with
 # inputs, records. Outputs with Loopback on in TotalMix arrive as inputs. Needs a
 # Windows build made with -tags audiocapture.
 audio:

@@ -279,7 +279,7 @@ function railDeskFacts() {
   const parts = [];
   for (let i = 1; i <= 8; i += 1) {
     const mark = snapshotMark(`/snapshot/load/${i}`);
-    if (mark) parts.push(["Snapshot", `${i}${mark === "changed" ? ", changed since" : ""}`]);
+    if (mark) parts.push(["Snapshot", `${i}${snapshotName(i) && ` ${snapshotName(i)}`}${mark === "changed" ? ", changed since" : ""}`]);
   }
   if (ctlHas("/status/dsp")) parts.push(["DSP load", ctlValue("/status/dsp")]);
   const limit = state.status?.limits;

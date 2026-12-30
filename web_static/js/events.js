@@ -13,10 +13,11 @@ function deskEvent(c) {
   const how = from === to ? `changed and went back to ${to}` : `${from} to ${to}`;
   return { name: s.channel, what: `${s.setting ? `${s.setting}: ` : ""}${how}, in ${by}` };
 }
-function collectEvents({ changes = [], links = [], levels = [] }) {
+function collectEvents({ changes = [], links = [], levels = [], watches = [] }) {
   return [
     ...changes.map((c) => ({ at: Date.parse(c.at), kind: "desk", ...deskEvent(c) })),
     ...links.map((e) => ({ at: Date.parse(e.at), kind: "link", name: e.name, what: linkEventText(e), bad: !e.up })),
+    ...watches.map((e) => ({ at: Date.parse(e.at), kind: "level", bad: e.on, name: e.name, what: e.text })),
     ...levels.map((e) => ({
       at: e.at, kind: "level", bad: Boolean(e.clip),
       name: ownLabel(e.key) || state.channelsByKey.get(e.key)?.name || e.key,
@@ -48,9 +49,10 @@ function paintEvents() {
 }
 /* A desk without TotalMix has no history, and still has connections. */
 async function refreshEvents(links) {
-  let changes = [];
+  let changes = [], watches = [];
   try { changes = (await request("/api/history")).changes || []; } catch { /* no mixer */ }
-  eventRows = collectEvents({ changes, links, levels: session.events });
+  try { watches = (await request("/api/watches")).events || []; } catch { /* the rest is still worth showing */ }
+  eventRows = collectEvents({ changes, links, watches, levels: session.events });
   paintEvents();
 }
 function wireEvents() {

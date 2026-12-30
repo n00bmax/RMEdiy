@@ -176,6 +176,14 @@ const ELEMENTS = {
     name: "Spectrum", w: 6, h: 7, opts: ["measured"],
     paint: (now, canvas, o) => paintSpectrum(now, canvas, o),
   },
+  phase: {
+    name: "Phase", w: 4, h: 8, opts: ["measuredpair"],
+    paint: (now, canvas, o) => paintPhase(canvas, o),
+  },
+  loudness: {
+    name: "Loudness", w: 6, h: 6, opts: ["chans"],
+    mount: (host, o) => mountLoudness(host, o),
+  },
   ...DASH_CONTROLS,
   note: {
     name: "Note", w: 4, h: 3, opts: ["text"],
@@ -452,12 +460,12 @@ function dashSubText(item) {
   if (item.o.chan) {
     const ch = allChannels().find((c) => c.key === item.o.chan);
     if (ch) bits.push(ch.name || ch.key);
-  }
+  } else if (item.t === "spectrum" || item.t === "phase") bits.push(measuredName(item.t));
   const scope = linkedScope(item.o);
   if (scope) bits.push(`with ${scopeName(scope)}`);
   if (item.o.bus && item.o.bus !== "active") bits.push(item.o.bus);
   if (item.o.face) bits.push(item.o.face);
-  return bits.join(" · ");
+  return bits.filter(Boolean).join(" · ");
 }
 let dashSubAt = 0;
 function refreshDashSubs(items, now) {
@@ -652,7 +660,8 @@ function surroundCardField(o) {
 function dashOptField(kind, item) {
   const o = item.o;
   if (kind === "target") return dashTargetField(o);
-  if (kind === "measured") return spectrumField(o);
+  if (kind === "measured") return measuredField(o, audioCells());
+  if (kind === "measuredpair") return measuredField(o, phaseCells());
   if (kind === "link") return scopeLinkField(o);
   if (kind === "surround") return surroundCardField(o);
   if (kind === "face") {
@@ -719,7 +728,7 @@ function dashOptField(kind, item) {
         `<span>${on ? `<b>${rank.get(c.key) + 1}.</b> ` : ""}${esc(c.name || c.key)}` +
         ` <span class="hint">${esc(c.key)}</span></span></label>`;
     }).join("");
-    return `<div class="field"><span>Meters on this card` +
+    return `<div class="field"><span>Channels on this card` +
       `<span class="hint"> · ${chosen.length} chosen, in order</span></span>` +
       `<input type="search" id="dash-chan-filter" placeholder="filter by name or key">` +
       `<div class="dash-chans">${rows || '<p class="empty">No channels yet.</p>'}</div></div>`;

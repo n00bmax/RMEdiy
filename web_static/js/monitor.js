@@ -51,7 +51,7 @@ const overviewMonitor = (() => {
       }
     }
     if (snapshot.dataset.mark !== mark) snapshot.dataset.mark = mark;
-    setText(snapshot, slot ? "Snapshot " + slot + (mark === "changed" ? " · modified" : "") : "");
+    setText(snapshot, slot ? "Snapshot " + slot + (snapshotName(slot) && " " + snapshotName(slot)) + (mark === "changed" ? " · modified" : "") : "");
     setHidden(snapshot, !slot);
   }
 

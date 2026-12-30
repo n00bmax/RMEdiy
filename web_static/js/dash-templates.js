@@ -22,6 +22,8 @@ const DASH_TEMPLATES = [
   { name: "Streaming", note: "What the computer plays, the microphones and one volume", items: [
     { t: "signal", x: 0, y: 0, w: 8, h: 7, o: { bus: "pb", title: "Playback" } }, { t: "signal", x: 0, y: 7, w: 8, h: 7, o: { bus: "in", title: "Inputs" } },
     { t: "volume", x: 8, y: 0, w: 4, h: 7 }, { t: "room", x: 8, y: 7, w: 4, h: 4 }, { t: "main", x: 8, y: 11, w: 4, h: 3 }] },
+  { name: "Loudness", note: "Compare channels, with the spectrum and phase of one", items: [
+    { t: "loudness", x: 0, y: 0, w: 12, h: 7 }, { t: "spectrum", x: 0, y: 7, w: 8, h: 8 }, { t: "phase", x: 8, y: 7, w: 4, h: 8 }] },
   { name: "Equipment", note: "What is connected, what dropped out, and the ADI-2", items: [
     { t: "equipment", x: 0, y: 0, w: 6, h: 9 }, { t: "adi", x: 6, y: 0, w: 6, h: 5 }, { t: "main", x: 6, y: 5, w: 6, h: 4 }] },
   { name: "Home Assistant", note: "Small enough for a webpage card", items: [

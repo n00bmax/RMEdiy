@@ -235,11 +235,11 @@ function dorroughValues(speaker, now) {
   const lo = dorroughLo();
   const avgDB = speaker.db;
   const avg = avgDB === -Infinity ? lo : avgDB;
+  /* Beside a real RMS the maximum is held here: TotalMix's own hold keeps to its
+   * own times, so it hung above a dot that had long moved on. */
   const heldOver = (level) => (state.peakHold
-    ? deviceHold(speaker.key, level, speaker.lfe) ?? dorroughPeak(`dor:${speaker.key}`, level, now)
+    ? (speaker.rms ? undefined : deviceHold(speaker.key, level, speaker.lfe)) ?? dorroughPeak(`dor:${speaker.key}`, level, now)
     : null);
-  // The dot is the peak TotalMix holds, so there is no second held mark.
-  if (speaker.rms) return { lo, avg, peak: clamp(Math.max(speaker.peak, avg), lo, DORROUGH_HI), hold: null, key: speaker.key, rms: true };
   // One reading, so no dot: a peak at the bottom of the scale is not drawn.
   if (dorroughIsLevel()) return { lo, avg, peak: lo, hold: heldOver(clamp(avg, lo, DORROUGH_HI)) };
   /* speaker.peak is the detector resolveLevel ran; speaker.raw is the bare
@@ -264,7 +264,7 @@ function dorroughValues(speaker, now) {
    * more. Those are peaks, so it sits closer to the dot than on a meter fed
    * with audio. An offset copied from one was tried and taken out: it is a
    * property of the music, not a constant, so the bar would be made up. */
-  return { lo, avg, peak, hold: heldOver(peak), key: speaker.key };
+  return { lo, avg, peak, hold: heldOver(peak), key: speaker.key, rms: speaker.rms };
 }
 /* The tick list in drawing order: most important first, so a crowded
  * scale thins from the middle and keeps its ends. Sorted once per scale
@@ -359,6 +359,9 @@ function dorroughPanel(ctx, t, x, y, w, h) {
 /* Upright, for a row of channels side by side. A pair is drawn as the
  * hardware is: a scale down each outside edge and the fine scale between the
  * bars. The text stays horizontal; rotated labels are unreadable at 8px. */
+/* An RMS under the scale is still a reading. Printed as "--" it blinked on every
+ * beat of a channel that sits at the bottom of the scale. */
+const dorroughFigure = (db, lo, speaker) => (db <= lo && !speaker.rms ? "--" : printedText(db, speaker));
 function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   const t = theme();
   const own = dorroughValues(speaker, now);
@@ -420,7 +423,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
     const shown = dorroughIsLevel() || speaker.rms ? avg : peak; // what the mark above says
     // Under the bar, not the cell: at the 62px an upright cell is, the
     // cell's centre puts the number under the scale's bottom label.
-    ctx.fillText(shown <= lo ? "--" : printedText(shown, speaker), barX + barW / 2, y + h - 7);
+    ctx.fillText(dorroughFigure(shown, lo, speaker), barX + barW / 2, y + h - 7);
   }
   ctx.restore();
 }
@@ -498,11 +501,11 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.textAlign = "right";
   ctx.font = `9px ${CANVAS_FONT}`;
   ctx.fillStyle = t["--text-dim"];
-  const figure = (v) => (v <= lo ? "--" : printedText(v, speaker));
+  const figure = (v) => (v <= lo ? "--" : printedText(v, speaker));   // those are cut off at the scale
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
     // Smoothed peaks would pass for an average that nobody measured, so the
     // bar has a figure only where it is TotalMix's RMS.
-    : `${speaker.rms ? `rms ${figure(avg)}  ` : ""}pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
+    : `${speaker.rms ? `rms ${dorroughFigure(avg, lo, speaker)}  ` : ""}pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
 
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
   const barY = y + 22;

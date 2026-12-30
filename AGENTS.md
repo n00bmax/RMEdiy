@@ -577,8 +577,11 @@ accepts any origin; it is meant for a trusted LAN.
 | `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
 | `madi_order.go` | which converter comes first on a shared MADI line, by timing |
 | `audiocap/` | Windows' audio through WASAPI, only with `-tags audiocapture` |
-| `audio_spectrum.go`, `audio_bands.go` | the spectrum from it, and which channels a Windows device carries |
+| `audio_measure.go`, `audio_bands.go` | the streams, the spectrum, and which channels a Windows device carries |
+| `audio_loudness.go` | LUFS blocks, true peak, and the samples for the phase picture |
 | `internal/tmremote/`, `totalmix_rms.go` | TotalMix's own RMS, read from its Network Remote server |
+| `totalmix_hidden.go` | from the same server: snapshot names, and open sends that OSC does not show |
+| `level_watches.go` | channels watched with no page open, `rmediy-watches.json` |
 | `undo.go` | undo and redo for what the console changed, a list per browser, in memory |
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
@@ -3330,17 +3333,34 @@ level have their own key each, or moving one drops the other.
 **In Home Assistant a name does not mean the unit answers.** `adi_available` is for
 building entities, `adi_online` for whether they are available.
 
-**The RMS comes from TotalMix's Network Remote, never mixed with OSC**
+**The RMS comes from TotalMix's Network Remote, the dot beside it from OSC**
 (`internal/tmremote`, `rms.js`, `docs/ufx-metering.md`). OSC has peaks only. The
-server for RME's Remote app sends an RMS and a held peak for all three rows, about
-20 times a second, on an undocumented protocol. Compared with captured audio: peaks
+server for RME's Remote app sends an RMS and a peak for all three rows, about 20
+times a second, on an undocumented protocol. Compared with captured audio: peaks
 equal, RMS with a full scale sine at 0 dBFS, a 200 ms average of power. The page
-must not average it again. On the analogue outputs its peaks are 2 to 3 dB below
-OSC's, so a channel's bar and dot both come from it or both from OSC. A real RMS
-keeps its own distance from the peak, so the gap setting only darkens one LED there.
-The client sends two GETs and a heartbeat and nothing else; keep it that way.
+must not average it again. Its peak is held for two seconds. It was used as the dot
+for a day, so that both came from one feed, and the dot stood still: that was
+reported as the meter working very badly. The RMS is taken before a channel's
+low cut and EQ and OSC's peak after them, whatever TotalMix's Post FX switch says, so
+they can be a few dB apart. TotalMix's held peaks are not drawn beside an RMS. A real RMS keeps
+its own distance from the peak, so the gap setting only darkens one LED there. The
+client sends GETs and a heartbeat and nothing else; keep it that way.
 
-**The spectrum is measured from Windows' audio** (`audio_spectrum.go`, `audio.js`).
+**The state from the same server is a picture, not a mirror.** It is read when a
+session starts, and again when Setup's list is opened. Controls keep coming from
+OSC. Destination byte 0 of a send is a summary and byte 2 is output 0. A channel
+counts as hidden when OSC has no send of it at all, so the list needs a full mirror.
+
+**Averages are compared with averages.** `addAverages` gives the surround balance an
+RMS for every speaker or for none, and the Loudness card counts only frames above
+-70 dBFS. LUFS is gated in the page, from the 0.1 s blocks the server sends, because
+each card starts its own count.
+
+**A watch is judged on the server** (`level_watches.go`), so it works with no page
+open. "Loud" is the mean power over its whole time and needs the RMS feed; without it
+the watch says so and its sensor is unavailable, never off.
+
+**Spectrum, phase and LUFS are measured from Windows' audio** (`audio_measure.go`, `audio.js`).
 WASAPI has what Windows plays and records. The outputs are not in it, nor in the
 ASIO driver's list, whose outputs are the playback channels. The exception is an
 output with TotalMix Loopback on, which arrives on the input of the same number and

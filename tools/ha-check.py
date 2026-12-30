@@ -61,13 +61,24 @@ got=[]; off=c.async_add_meter_listener(lambda:got.append(1)); c._last_meter_noti
 class BE:
     @property
     def state(s): return s.is_on
-mod('homeassistant.components.binary_sensor',BinarySensorDeviceClass=types.SimpleNamespace(CONNECTIVITY=1),BinarySensorEntity=BE)
+mod('homeassistant.components.binary_sensor',BinarySensorDeviceClass=types.SimpleNamespace(CONNECTIVITY=1,PROBLEM=2),BinarySensorEntity=BE)
 mod('homeassistant.components.switch',SwitchEntity=BE)
 B=importlib.import_module('rm.binary_sensor'); S=importlib.import_module('rm.switch')
 o=B.TotalMixOnlineBinarySensor(c); y=S.MeterColorSyncSwitch(c); c.L=[o._handle_coordinator_update,y._handle_coordinator_update]
 for e in(o,y): e.async_write_ha_state()
 st=lambda t,on:{'type':'status','data':{'totalmix':{'online':on,'last_feedback':t}}}
 n(st('1',True)); assert n(st('2',True))==0 and n(st('3',False))>=1 and o in W and y not in W
+
+# A watch is a sensor from the moment it is made, and unavailable when it is gone
+# or cannot be judged.
+made=[]; subs=[]; ent=types.SimpleNamespace(async_on_unload=lambda f:None); c.async_add_listener=lambda f:subs.append(f)
+wf=lambda *ws:{'type':'status','data':{'totalmix':{'online':True},'watches':list(ws)}}
+w1={'id':'w1','name':'TV','kind':'silent','channels':['in/0'],'db':-60,'seconds':30,'active':False,'problem':''}
+c._handle_frame(wf()); B.add_watch_entities(ent,c,made.extend); assert not made
+c.L=subs; c._handle_frame(wf(w1)); c._handle_frame(wf(w1)); assert len(made)==1 and made[0].available and not made[0].is_on
+c.L=[made[0]._handle_coordinator_update]; made[0].async_write_ha_state(); assert n(wf(w1))==0 and n(wf({**w1,'active':True}))==1 and made[0].is_on
+assert n(wf({**w1,'problem':'x'}))==1 and not made[0].available; c._handle_frame(wf()); assert not made[0].available
+c.L=[]
 
 # The meter colour is the pushed value, "Synced" ends when the unit stops
 # answering, and the main output follows the status frames.

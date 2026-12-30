@@ -34,6 +34,7 @@ here — a fix on the server reaches Home Assistant on the next restart.
 | `sensor` | Level Meter per channel in dBFS (disabled by default) |
 | `sensor` | **OSC Mode** — dialect, host, channel/send counts, mirrored address count, DSP |
 | `binary_sensor` | **Online** — whether TotalMix is answering over OSC |
+| `binary_sensor` | One for every watch made on the Meters page, on while the channel is silent, or loud on average. Unavailable when the watch is deleted or cannot be judged |
 
 Channels are whatever RMEdiy discovered, so this works with any RME interface
 rather than a fixed model list.

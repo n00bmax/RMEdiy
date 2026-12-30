@@ -373,3 +373,5 @@ kbd {
 #shortcut-list dt { min-width: 92px; white-space: nowrap; color: var(--text-dim); font-size: var(--fs-base); }
 #shortcut-list dd { margin: 0; }
 .finder .hint { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }
+.ask #ask-field:has(.field) { display: grid; gap: 10px; }
+.ask #ask-field .field { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; }

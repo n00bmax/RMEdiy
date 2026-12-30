@@ -33,7 +33,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
-  "audioCells", "audioTrouble", "drawSpectrum"];
+  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "phaseWanted", "paintPhase", "correlationOf", "balanceLevel"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -862,9 +862,11 @@ if (fire("opt-reset", "click")) {
   const got = read("pb/62", 60016);
   if (!got.rms || Math.abs(got.db + 24) > 0.01) fail(`an RMS of -24 reads ${got.db}`);
   const drawn = dorroughValues(got, 60016);
-  if (Math.abs(drawn.avg + 24) > 0.01 || drawn.peak !== -15 || drawn.hold !== null) fail("the bar and its peak are not one reading: " + JSON.stringify(drawn));
+  if (Math.abs(drawn.avg + 24) > 0.01 || drawn.peak !== -10 || drawn.hold === null) fail("an RMS bar lost its live dot or its held mark: " + JSON.stringify(drawn));
+  const fallen = resolveLevel({ key: "pb/62", db: -22, label: "" }, 60600, "dorrough");
+  if (!(dorroughValues(fallen, 60600).peak < -11)) fail("the dot over an RMS bar stands still when the level falls");
   const pair = read("tm:desk:x", 60016, "dorrough", ["pb/62", "pb/63"]);
-  if (Math.abs(pair.db + 20) > 0.01 || pair.peak !== -15 || pair.sides.map((s) => Math.round(s.db)).join() !== "-24,-20") fail("a pair reads " + JSON.stringify(pair));
+  if (Math.abs(pair.db + 20) > 0.01 || pair.peak !== -10 || pair.sides.map((s) => Math.round(s.db)).join() !== "-24,-20") fail("a pair reads " + JSON.stringify(pair));
   if (read("out/0", 60016).rms) fail("a channel without a reading counted as RMS");
   if (read("tm:desk:y", 60016, "dorrough", ["pb/62", "out/0"]).rms) fail("half a pair counted as RMS");
   if (read("pb/62", 60016, "digital").rms) fail("the digital face took the RMS for its peak");
@@ -891,6 +893,72 @@ if (fire("opt-reset", "click")) {
   }
   state.status = status;
   meterOpts.dorroughMode = mode;
+  sandbox.performance.now = realNow;
+}
+
+/* The number under a quiet channel does not blink, and beside a real RMS the
+ * maximum is not TotalMix's. */
+{
+  const { dorroughFigure, dorroughValues, state, meterOpts } = app;
+  if (dorroughFigure(-72.4, -60, { rms: true }) !== "-72.4") fail("an RMS under the scale is not printed");
+  if (dorroughFigure(-60, -60, {}) !== "--") fail("a level cut off at the scale is printed as one");
+  const was = [state.holds, state.holdsAt, state.peakHold, meterOpts.dorroughMode];
+  Object.assign(state, { holds: { "out/90": -3 }, holdsAt: sandbox.performance.now(), peakHold: true });
+  meterOpts.dorroughMode = "loudness";
+  const at = (rms) => dorroughValues({ key: "out/90", db: -30, peak: -20, rms }, 5000).hold;
+  if (at(true) !== -20 || at(false) !== -3) fail(`held marks: ${at(true)} beside an RMS, ${at(false)} without`);
+  [state.holds, state.holdsAt, state.peakHold, meterOpts.dorroughMode] = was;
+}
+
+/* The Loudness and Phase cards. The figures are checked against ones worked out by
+ * hand, and a card nobody shows asks for nothing. */
+{
+  const { state, handleFrame, loudCell, loudFigures, loudDifference, loudnessMarkup, loudnessWanted, phaseWanted, correlationOf, balanceLevel, surroundLevels, meterOpts } = app;
+  const near = (a, b, what) => { if (a === null || Math.abs(a - b) > 0.06) fail(`${what}: ${a}, want ${b}`); };
+  const status = state.status, realNow = sandbox.performance.now;
+  let clock = 90000;
+  sandbox.performance.now = () => clock;
+  state.status = { ...status, totalmix: { ...status?.totalmix, rms_feed: { port: 7009, live: true } },
+    audio: { built: true, enabled: true, channels: ["pb/62", "pb/63"], bands: [], problem: "" } };
+  const cell = { keys: ["pb/62", "pb/63"] }, id = "pb/62,pb/63";
+  loudFigures(cell, clock);
+  if (loudnessWanted(clock).join() !== id) fail(`the card asks for "${loudnessWanted(clock)}"`);
+  handleFrame({ type: "rms", data: { "pb/62": [-20, -8], "pb/63": [-20, -10] } });
+  handleFrame({ type: "rms", data: { "pb/62": [-200, -8], "pb/63": [-200, -10] } });   // a pause
+  // EBU Tech 3341, case 3: quiet passages at -36 LUFS do not pull -23 down.
+  const send = (b, tp = -9) => { clock += 100; handleFrame({ type: "audio", data: { bands: {}, loud: { [id]: { b, tp } }, phase: {} } }); };
+  for (let i = 0; i < 100; i++) send([-36]);
+  for (let i = 0; i < 600; i++) send([-23]);
+  for (let i = 0; i < 100; i++) send([-36], -1.5);
+  const f = loudFigures(cell, clock);
+  near(f.average, -20, "the average");
+  near(f.dynamics, 12, "the dynamics");
+  near(f.lufs, -23, "integrated loudness");
+  near(f.short, -36, "the last three seconds");
+  near(f.truePeak, -1.5, "the true peak");
+  clock += 1500;
+  if (loudFigures(cell, clock).short !== null) fail("a channel that stopped still shows its last three seconds");
+  const rows = [{ id: "a", name: "A", average: -20, lufs: -23, measured: true }, { id: "b", name: "B", average: -26, lufs: null, measured: false }];
+  if (loudDifference(rows[1], rows, "average", null, "a") !== -6) fail("the difference to the first channel is wrong");
+  if (loudDifference(rows[0], rows, "lufs", { basis: "average", levels: new Map([["a", -20]]) }) !== null) fail("LUFS was compared with a remembered average");
+  if (!loudnessMarkup(rows.map((r) => ({ ...r, dynamics: 1, short: null, truePeak: null })), { before: null, chosen: null }).includes("\u22126.0")) fail("the card does not print the difference");
+  if (loudnessWanted(clock + 5000).length) fail("a card that is gone still asks for loudness");
+  near(correlationOf({ ll: 0.1, rr: 0.1, lr: -0.1 }), -1, "a reversed side");
+  near(correlationOf({ ll: 0.2, rr: 0.05, lr: 0.1 }), 1, "a quieter side");
+  if (correlationOf({ ll: 0.1, rr: 0, lr: 0 }) !== null) fail("one side alone has a correlation");
+  if (phaseWanted(clock).length) fail("phase is asked for with no card");
+  /* The surround balance compares averages for all speakers, or peaks for all. */
+  const layout = app.surroundState;
+  const keys = surroundLevels(200000).map((s) => s.key);
+  const meters = Object.fromEntries(keys.map((k) => [k, -10]));
+  handleFrame({ type: "meters", data: meters });
+  handleFrame({ type: "rms", data: Object.fromEntries(keys.map((k, i) => [k, [-20 - i, -5]])) });
+  const all = surroundLevels(200100).filter((s) => !s.lfe && s.present);
+  if (!all.length || all.some((s) => s.mean === undefined) || balanceLevel(all[1]) === balanceLevel(all[0])) fail("the balance does not follow the RMS: " + JSON.stringify(all));
+  handleFrame({ type: "rms", data: { [all[0].key]: [-20, -5] } });
+  if (surroundLevels(200200).some((s) => s.mean !== undefined)) fail("some speakers are compared by RMS and others by peak");
+  handleFrame({ type: "rms", data: {} });
+  state.status = status;
   sandbox.performance.now = realNow;
 }
 

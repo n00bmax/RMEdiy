@@ -102,10 +102,15 @@ function tellPassed(events, at) {
   const name = ownLabel(first.key) || state.channelsByKey.get(first.key)?.name || first.key;
   const text = `${name} ${first.clip ? "reached full scale" : `passed ${alarmName(first.limit)}, at ${formatDB(first.db)}`}`
     + (events.length > 1 ? `, and ${events.length - 1} more` : "");
+  tellLevel(text, first.clip);
+}
+/* One message, the way that was chosen. */
+function tellLevel(text, bad) {
+  if (meterOpts.alarmTell === "list") return;
   if (meterOpts.alarmTell === "browser" && document.hidden && window.Notification?.permission === "granted") {
     // Chrome on Android has the class and refuses to make one from a page.
-    try { new Notification("RMEdiy", { body: text, tag: "rmediy-level" }); } catch { notify(text, first.clip ? "error" : "info"); }
-  } else notify(text, first.clip ? "error" : "info");
+    try { new Notification("RMEdiy", { body: text, tag: "rmediy-level" }); } catch { notify(text, bad ? "error" : "info"); }
+  } else notify(text, bad ? "error" : "info");
 }
 async function chooseAlarmTell(select) {
   let how = select.value;

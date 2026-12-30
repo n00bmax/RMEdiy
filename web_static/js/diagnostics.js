@@ -96,6 +96,7 @@ async function runChecks() {
   $("#check-list").innerHTML = checkItems(shownChecks.list);
 }
 function wireChecks() {
+  wireHidden();
   $("#check-copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(checksText(shownChecks.list, shownChecks.version, shownChecks.events));

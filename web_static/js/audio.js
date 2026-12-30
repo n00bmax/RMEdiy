@@ -1,5 +1,6 @@
-/* The spectrum of what Windows plays and records, measured by the server. It
- * measures while a page shows one, which sayWhatIsShown (rms.js) tells it. */
+/* What the server measures in the audio that Windows plays and records, and the
+ * spectrum of it. It measures while a page shows something of it, which
+ * sayWhatIsShown (rms.js) tells it. */
 
 const AUDIO_STALE_MS = 400;
 let audioKeyList = null;
@@ -36,8 +37,8 @@ function renderAudioState(audio) {
 function audioTrouble() {
   const audio = state.status?.audio;
   if (!audio) return "Waiting for RMEdiy.";
-  if (!audio.built) return "This copy of RMEdiy was built without the spectrum.";
-  if (!audio.enabled) return "The spectrum is off. Turn it on in Setup.";
+  if (!audio.built) return "This copy of RMEdiy was built without the audio measurement.";
+  if (!audio.enabled) return "The audio measurement is off. Turn it on in Setup.";
   return audio.problem && !audio.channels.length ? `Cannot measure: ${audio.problem}.` : "";
 }
 function audioCells() {
@@ -45,12 +46,23 @@ function audioCells() {
   return signalCells(allChannels().filter((c) => known.has(c.key)))
     .filter((cell) => cell.keys.every((key) => known.has(key)));
 }
-function spectrumField(o) {
+/* The cell a card measures: the chosen one, or while none is chosen the first that
+ * plays, which it keeps, so that it does not jump at every pause. */
+const measuredFound = new Map();
+function measuredCell(o, cells, kind) {
+  if (o.chan) return cells.find((c) => c.key === o.chan);
+  const found = cells.find((c) => c.key === measuredFound.get(kind))
+    || cells.find((c) => c.keys.some((key) => Math.max(...meterValues(key), MIN_DB) > -60));
+  if (found) measuredFound.set(kind, found.key);
+  return found;
+}
+/* What such a card says it shows. */
+const measuredName = (kind) => allChannels().find((c) => c.key === measuredFound.get(kind))?.name || "";
+function measuredField(o, cells) {
   const why = audioTrouble();
   if (why) return `<p class="hint">${esc(why)}</p>`;
-  const cells = audioCells();
   const lost = o.chan && !cells.some((c) => c.key === o.chan);
-  return `<label class="field"><span>Channel</span><select data-dopt="chan"><option value="">Choose a channel</option>`
+  return `<label class="field"><span>Channel</span><select data-dopt="chan"><option value="">Whatever plays first</option>`
     + (lost ? `<option value="${esc(o.chan)}" selected>${esc(o.chan)}, not measured now</option>` : "")
     + cells.map((c) => `<option value="${esc(c.key)}"${o.chan === c.key ? " selected" : ""}>${esc(c.label)}${{ in: " (input)", out: " (output)" }[c.key.split("/")[0]] || ""}</option>`).join("")
     + `</select></label><p class="hint">What Windows plays, before TotalMix's faders and EQ`
@@ -60,16 +72,16 @@ const SPECTRUM_TAU = 0.15;
 const spectrumLabel = (hz) => (hz >= 1000 ? `${+(hz / 1000).toFixed(2)}k` : String(hz));
 function paintSpectrum(now, canvas, o = {}) {
   const why = audioTrouble();
-  const cell = why ? null : audioCells().find((c) => c.key === o.chan);
+  const cell = why ? null : measuredCell(o, audioCells(), "spectrum");
   if (!cell) {
-    dashPlaceholder(canvas, why || (o.chan ? "This channel cannot be measured now." : "No channel chosen yet - open Options."));
+    dashPlaceholder(canvas, why || (o.chan ? "This channel cannot be measured now." : "Nothing plays right now."));
     return;
   }
   const at = performance.now();
   for (const key of cell.keys) audioBandsAt.set(key, at);
   dashPlaceholder(canvas, null);
   const centres = state.status.audio.bands;
-  const sides = audioIsFresh() ? cell.keys.map((key) => state.audio?.[key]) : [];
+  const sides = audioIsFresh() ? cell.keys.map((key) => state.audio.bands?.[key]) : [];
   const live = sides.length > 0 && sides.every(Boolean);
   /* A pair is one picture: the mean of both sides' power. */
   const levels = centres.map((_, i) => (live

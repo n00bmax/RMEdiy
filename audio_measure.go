@@ -15,7 +15,8 @@ import (
 	"k8s.io/klog/v2"
 )
 
-// AudioConfig switches the spectrum. TotalMix sends levels only, so the audio
+// AudioConfig switches the measurements that need the audio: spectrum, loudness
+// and phase. TotalMix sends levels only, so the audio
 // itself has to come from Windows, which has what it plays and records. The
 // hardware outputs are mixed inside the interface, so Windows has only those with
 // Loopback on in TotalMix: they arrive on the input of the same number. RMEdiy
@@ -27,19 +28,29 @@ type AudioConfig struct {
 	Inputs bool `yaml:"inputs" json:"inputs"`
 }
 
-// audioFrame is the power in each band since the last frame, per channel, in
-// dBFS where a full scale sine reads 0.
-type audioFrame map[string][]float64
+// audioFrame is what was measured since the last frame. Bands are the power in
+// each band per channel, in dBFS where a full scale sine reads 0.
+type audioFrame struct {
+	Bands map[string][]float64    `json:"bands"`
+	Loud  map[string]loudReading  `json:"loud"`
+	Phase map[string]phaseReading `json:"phase"`
+}
 
 // shownRequest is what one page is showing at the moment.
 type shownRequest struct {
 	RMS   bool     `json:"rms"`
 	Bands []string `json:"bands"`
+	Loud  []string `json:"loud"`
+	Phase []string `json:"phase"`
 }
+
+func (r shownRequest) audio() bool { return len(r.Bands)+len(r.Loud)+len(r.Phase) > 0 }
 
 const (
 	audioSilence  = -120.0
 	audioMaxBands = 8 // channels with a spectrum, over all pages
+	audioMaxLoud  = 16
+	audioMaxPhase = 4
 	audioFrameGap = 50 * time.Millisecond
 	audioIdle     = 3 * time.Second // kept open while a page changes its mind
 	// A device that plays nothing sends nothing, which is not the same as a
@@ -171,7 +182,9 @@ type audioStream struct {
 	block  audioBlock
 	stream *audiocap.Stream
 	bands  []*bandBank // per channel, nil while nobody shows it
-	keys   []string    // whose audio each channel is; "" is not known
+	loud   map[string]*loudBank
+	phase  map[string]*phaseBank
+	keys   []string // whose audio each channel is; "" is not known
 	frames int
 	last   time.Time
 }
@@ -182,6 +195,7 @@ func (a *audioStream) name(desk *TotalMixService) {
 	for c := range a.keys {
 		if key := a.block.key(c, desk); key != a.keys[c] {
 			a.keys[c], a.bands[c] = key, nil
+			a.loud, a.phase = nil, nil
 		}
 	}
 }
@@ -196,10 +210,27 @@ func (a *audioStream) take(samples []float32, frames int, now time.Time) {
 			bank.silence(frames)
 		default:
 			for i := c; i < len(samples); i += len(a.bands) {
-				if v := float64(samples[i]); math.Abs(v) < 1e6 { // a number, and not nonsense
-					bank.add(v)
-				}
+				bank.add(soundSample(samples[i]))
 			}
+		}
+	}
+	if len(a.loud)+len(a.phase) == 0 {
+		return
+	}
+	size := len(a.keys)
+	frame := make([]float32, size) // silence, when there are no samples
+	for i := range frames {
+		if samples != nil {
+			if (i+1)*size > len(samples) {
+				return
+			}
+			frame = samples[i*size : (i+1)*size]
+		}
+		for _, bank := range a.loud {
+			bank.add(frame)
+		}
+		for _, bank := range a.phase {
+			bank.add(frame)
 		}
 	}
 }
@@ -314,8 +345,8 @@ func (m *AudioMeter) run() {
 			}
 		}
 
-		want := hub.shown().Bands
-		if len(want) > 0 {
+		want := hub.shown()
+		if want.audio() {
 			wantedAt = now
 		}
 		listening := now.Sub(wantedAt) < audioIdle
@@ -343,7 +374,7 @@ func (m *AudioMeter) run() {
 			for id, a := range open {
 				err := error(nil)
 				if here[id] {
-					a.wantBands(want)
+					a.want(want)
 					err = a.stream.Read(func(samples []float32, frames int) { a.take(samples, frames, now) })
 				}
 				if err != nil || !here[id] {
@@ -383,9 +414,11 @@ func openAudio(b audioBlock) (*audioStream, error) {
 	return &audioStream{block: b, stream: s, bands: make([]*bandBank, s.Channels), keys: make([]string, s.Channels)}, nil
 }
 
-func (a *audioStream) wantBands(keys []string) {
+func (a *audioStream) want(r shownRequest) {
+	a.loud = cellsHere(a.loud, r.Loud, a.keys, 1, func(at []int) *loudBank { return newLoudBank(at, a.stream.Rate) })
+	a.phase = cellsHere(a.phase, r.Phase, a.keys, 2, func(at []int) *phaseBank { return newPhaseBank(at, a.stream.Rate) })
 	for c, key := range a.keys {
-		wanted := key != "" && slices.Contains(keys, key)
+		wanted := key != "" && slices.Contains(r.Bands, key)
 		if !wanted {
 			a.bands[c] = nil
 		} else if a.bands[c] == nil {
@@ -408,7 +441,7 @@ func audioKeys(blocks []audioBlock, desk *TotalMixService) []string {
 }
 
 func (m *AudioMeter) publish(open map[string]*audioStream, now time.Time) {
-	f := audioFrame{}
+	f := audioFrame{Bands: map[string][]float64{}, Loud: map[string]loudReading{}, Phase: map[string]phaseReading{}}
 	for _, a := range open {
 		late := a.frames == 0 && now.Sub(a.last) < audioLate
 		for c, bank := range a.bands {
@@ -417,8 +450,23 @@ func (m *AudioMeter) publish(open map[string]*audioStream, now time.Time) {
 			}
 			// The same channels can be on two devices, eight at once and in
 			// pairs. The one that plays is the one that counts.
-			if got := bank.read(late); len(f[a.keys[c]]) == 0 || slices.Max(got) > slices.Max(f[a.keys[c]]) {
-				f[a.keys[c]] = got
+			if got := bank.read(late); len(f.Bands[a.keys[c]]) == 0 || slices.Max(got) > slices.Max(f.Bands[a.keys[c]]) {
+				f.Bands[a.keys[c]] = got
+			}
+		}
+		// A device that sent nothing has nothing to add to these.
+		if a.frames > 0 {
+			for cell, bank := range a.loud {
+				got := bank.read()
+				if had, ok := f.Loud[cell]; !ok || got.louder(had) {
+					f.Loud[cell] = got
+				}
+			}
+			for cell, bank := range a.phase {
+				got := bank.read()
+				if had, ok := f.Phase[cell]; !ok || got.LL+got.RR > had.LL+had.RR {
+					f.Phase[cell] = got
+				}
 			}
 		}
 		a.frames = 0
@@ -433,9 +481,10 @@ func (m *AudioMeter) publish(open map[string]*audioStream, now time.Time) {
 // noteShown keeps what a page is showing. It counts until the page says
 // otherwise or its connection ends.
 func (h *Hub) noteShown(c *hubClient, r shownRequest) {
-	if len(r.Bands) > audioMaxBands {
-		r.Bands = r.Bands[:audioMaxBands]
-	}
+	notCell := func(cell string) bool { return !audioCell(cell) }
+	r.Bands = r.Bands[:min(len(r.Bands), audioMaxBands)]
+	r.Loud = slices.DeleteFunc(r.Loud, notCell)
+	r.Phase = slices.DeleteFunc(r.Phase, notCell)
 	h.mu.Lock()
 	c.shown = r
 	h.mu.Unlock()
@@ -448,13 +497,21 @@ func (h *Hub) shown() shownRequest {
 	var all shownRequest
 	for c := range h.clients {
 		all.RMS = all.RMS || c.shown.RMS
-		for _, key := range c.shown.Bands {
-			if len(all.Bands) < audioMaxBands && !slices.Contains(all.Bands, key) {
-				all.Bands = append(all.Bands, key)
-			}
-		}
+		all.Bands = addUpTo(audioMaxBands, all.Bands, c.shown.Bands)
+		all.Loud = addUpTo(audioMaxLoud, all.Loud, c.shown.Loud)
+		all.Phase = addUpTo(audioMaxPhase, all.Phase, c.shown.Phase)
 	}
 	return all
+}
+
+// addUpTo joins two lists without repeats, up to a length.
+func addUpTo(most int, list, more []string) []string {
+	for _, key := range more {
+		if len(list) < most && !slices.Contains(list, key) {
+			list = append(list, key)
+		}
+	}
+	return list
 }
 
 // deviceName is the interface TotalMix says it is showing.

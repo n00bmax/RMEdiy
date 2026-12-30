@@ -16,6 +16,10 @@ type rmsFeed struct {
 	at      time.Time
 	problem string
 	frames  uint64
+	// The mixer as the host sent it, once. Its device is in stateOf.
+	state   tmremote.State
+	stateOf string
+	stateAt time.Time
 }
 
 func (s *TotalMixService) rmsLiveLocked() bool {
@@ -79,7 +83,7 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 		delay := time.Second
 		if online && device != "" {
 			session, end := context.WithCancel(ctx)
-			err := tmremote.Listen(session, s.cfg.RMSPort, device, func(rows tmremote.Rows) {
+			err := tmremote.Listen(session, s.cfg.RMSPort, device, func(st tmremote.State) { s.keepRemoteState(device, st) }, func(rows tmremote.Rows) {
 				s.mu.Lock()
 				if !s.online || s.device != device {
 					s.mu.Unlock()
@@ -87,7 +91,8 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 					return
 				}
 				first := s.rms.frames == 0 || s.rms.device == ""
-				s.rms = rmsFeed{device: device, rows: rows, at: time.Now(), frames: s.rms.frames + 1}
+				s.rms.device, s.rms.rows, s.rms.at, s.rms.problem = device, rows, time.Now(), ""
+				s.rms.frames++
 				s.mu.Unlock()
 				if first {
 					hub.Invalidate(topicStatus)
@@ -96,7 +101,7 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 			})
 			end()
 			s.mu.Lock()
-			s.rms = rmsFeed{frames: s.rms.frames}
+			s.rms.device, s.rms.rows, s.rms.at, s.rms.problem = "", tmremote.Rows{}, time.Time{}, ""
 			if err != nil && err != context.Canceled {
 				s.rms.problem = err.Error()
 			}

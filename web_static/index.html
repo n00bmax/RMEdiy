@@ -409,6 +409,8 @@
                 <option value="list">List only</option><option value="page">Show a message</option><option value="browser">Browser notification</option>
               </select></header>
             <div class="session-list" id="session-events"></div>
+            <header><h3 title="Kept by RMEdiy, with no page open. Each is a sensor in Home Assistant.">Watched</h3><button type="button" id="watch-new" class="chip">Watch a channel</button></header>
+            <ul class="watch-list" id="watch-list" hidden></ul>
           </aside>
         </div>
         <details class="panel meters-text" id="meters-text">
@@ -484,7 +486,7 @@
           <section class="panel">
             <h2>Level balance <span class="hint">between pairs</span></h2>
             <div><canvas id="surround-balance" class="balance-list"></canvas></div>
-            <p class="hint">Level differences, not phase: TotalMix sends levels and no audio.</p>
+            <p class="hint">Level differences, not phase. For phase, add the Phase card to a dashboard.</p>
           </section>
           <section class="panel speakers">
             <header><h2>Speakers <span class="hint" id="speakers-since"></span></h2><button id="speakers-reset" class="chip">Reset</button></header>
@@ -854,6 +856,12 @@
             <input id="event-find" type="search" placeholder="Find, such as mute main" aria-label="Find an event" autocomplete="off"></header>
           <ul id="event-list" class="event-list"></ul>
         </section>
+        <details class="panel hidden-routes" id="hidden-routes">
+          <summary>Open sends that OSC does not show <span class="hint" id="hidden-count"></span></summary>
+          <p class="hint">A channel hidden in TotalMix keeps its routing and still plays, but the mixer here does not get it. To change one, show the channel in TotalMix.</p>
+          <div id="hidden-list"></div>
+          <button type="button" class="chip" id="hidden-again">Read again</button>
+        </details>
         <form id="setup-form" class="setup-grid">
           <fieldset>
             <legend>ADI-2</legend>
@@ -950,7 +958,7 @@
             <p class="hint" id="keep-awake-note" hidden>The browser allows keeping the screen on only over https, or on the computer that runs RMEdiy.</p>
           </fieldset>
           <fieldset>
-            <legend>Spectrum</legend>
+            <legend>Audio measurement</legend>
             <label>Measure what Windows plays
               <select name="audio.enabled"><option value="false">No</option><option value="true">Yes</option></select>
             </label>
@@ -958,7 +966,7 @@
               <select name="audio.inputs"><option value="false">No</option><option value="true">Yes</option></select>
             </label>
             <p class="hint" id="audio-state"></p>
-            <p class="hint">For the Spectrum card on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows it and keeps no audio. Windows may show its microphone sign for inputs.</p>
+            <p class="hint">For the Spectrum, Phase and Loudness cards on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows one and keeps no audio. Windows may show its microphone sign for inputs.</p>
           </fieldset>
 
 
@@ -1178,7 +1186,7 @@
           <option value="fine">Fine, &plusmn;2 dB around the reference</option>
         </select>
         <small>Bar moves exactly as the digital meter does. Bar and peak dot is
-          laid out as on the hardware. Channels marked RMS show the RMS and the held peak that TotalMix
+          laid out as on the hardware. On channels marked RMS the bar is the RMS that TotalMix
           itself reports (Setup, Network Remote port). On the others the bar is the peak, smoothed, and
           stays close to the dot. Fine uses the scale between the
           two bars, for setting a level to the reference exactly.</small>
@@ -1420,6 +1428,10 @@
   <script src="/js/meters.js" defer></script>
   <script src="/js/rms.js" defer></script>
   <script src="/js/audio.js" defer></script>
+  <script src="/js/loudness.js" defer></script>
+  <script src="/js/phase-scope.js" defer></script>
+  <script src="/js/watches.js" defer></script>
+  <script src="/js/hidden-routes.js" defer></script>
   <script src="/js/dash-controls.js" defer></script>
   <script src="/js/dashboard.js" defer></script>
   <script src="/js/dash-templates.js" defer></script>

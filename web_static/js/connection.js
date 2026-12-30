@@ -196,6 +196,7 @@ function handleFrame(frame) {
       if (state.adiModel?.available === false && frame.data.adi?.status_loaded) loadADI().then(loadDevices);
       state.dirty.adi = true;
       renderStatus();
+      watchesChanged();
       if (tmStatus().full_refresh !== could) renderMixRail();
       break;
     }
@@ -242,10 +243,13 @@ function handleFrame(frame) {
     case "audio":
       state.audio = frame.data || {};
       state.audioAt = performance.now();
+      noteLoudness(state.audio.loud, state.audioAt);
+      notePhase(state.audio.phase, state.audioAt);
       break;
     case "rms":
       state.rms = frame.data || {};
       state.rmsAt = performance.now();
+      noteRMSFrame(state.rms, state.rmsAt);
       break;
     case "holds":
       state.holds = frame.data || {};

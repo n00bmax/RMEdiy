@@ -51,3 +51,33 @@ func TestRemoteRMSIsOptInAndLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestHiddenSendsAreThoseOSCDoesNotHave(t *testing.T) {
+	s := NewTotalMixService(TotalMixConfig{Mode: TotalMixModeGlobal, RMSPort: 7009, Enabled: true})
+	if _, err := s.hiddenSends(); err == nil {
+		t.Error("compared before anything was read")
+	}
+	s.device = "UFX"
+	s.keepRemoteState("UFX", tmremote.State{
+		Snapshots: []string{"Mix 1", "Movie"},
+		Names:     [3]map[int]string{{}, {28: "Synth"}, {}},
+		Sends:     []tmremote.Send{{Row: 1, Source: 28, Destination: 28, DB: 0}, {Row: 1, Source: 2, Destination: 6, DB: -3}, {Row: 0, Source: 26, Destination: 0, DB: -1}},
+		Volumes:   map[int]float32{28: -4},
+	})
+	if _, err := s.hiddenSends(); err == nil {
+		t.Error("everything counted as hidden while OSC had sent no routing")
+	}
+	s.recordOSC("/mix/pb/2/0/fader", []interface{}{float32(-300)})
+	s.applyOSC("/mix/pb/2/0/fader", []interface{}{float32(-300)})
+	got, err := s.hiddenSends()
+	if err != nil || len(got) != 2 || got[0].Name != "Input 27" || got[0].Volume != nil || got[1].Name != "Synth" || *got[1].Volume != -4 {
+		t.Errorf("hidden %+v, %v", got, err)
+	}
+	if names := s.snapshotNames(); names[0] != "" || names[1] != "Movie" || len(names) != 8 {
+		t.Errorf("snapshot names %q", names)
+	}
+	s.device = "Another"
+	if names := s.snapshotNames(); names[1] != "" {
+		t.Error("another interface got this one's names")
+	}
+}

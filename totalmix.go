@@ -602,13 +602,14 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		// The console's Level source control reads this back. Without it the
 		// select would show its markup default while the wire carried
 		// something else, which is the peak-versus-RMS confusion all over.
-		"meter_source": source,
-		"hold_feed":    s.holdStatus(),
-		"rms_feed":     s.rmsStatus(),
-		"full_refresh": s.refreshAnswered.Load(),
-		"online":       online,
-		"device":       device,
-		"master":       master,
+		"meter_source":   source,
+		"hold_feed":      s.holdStatus(),
+		"rms_feed":       s.rmsStatus(),
+		"snapshot_names": s.snapshotNames(),
+		"full_refresh":   s.refreshAnswered.Load(),
+		"online":         online,
+		"device":         device,
+		"master":         master,
 	} // Absent until TotalMix has sent a routing, because 0 is a real output.
 	if destinationKnown {
 		status["main_destination"] = destination

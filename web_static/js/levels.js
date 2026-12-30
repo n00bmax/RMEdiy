@@ -364,8 +364,9 @@ function resolveLevel(speaker, now, asked) {
   if (isADI8QSKey(speaker.key)) return { ...speaker, raw, db: raw, dbTrue: raw, peak: raw, lfe: isLfe };
   let db;
   let peak;
-  /* TotalMix's own RMS and the peak beside it, where the server reads them. A
-   * level shown as a level stays OSC's peak. */
+  /* TotalMix's own RMS, where the server reads it. A level shown as a level stays
+   * OSC's peak, and so does the peak beside an RMS: the one that comes with the
+   * RMS is a held peak, which stands still for two seconds at a time. */
   const averages = style === "analogue" || (style === "dorrough" && !dorroughIsLevel());
   const real = averages && speaker.key ? rmsReading(speaker.keys?.length ? speaker.keys : [speaker.key], now) : null;
   if (style === "analogue") {
@@ -385,7 +386,7 @@ function resolveLevel(speaker, now, asked) {
      * other's integrator - the fault paintSurround was built to avoid.
      * Resolved here because resolveLevel is the one place a raw level
      * becomes a displayed one, once per channel per frame. */
-    peak = real?.peak ?? ballistic(`dpk:${speaker.key}`, raw, now) ?? MIN_DB;
+    peak = ballistic(`dpk:${speaker.key}`, raw, now) ?? MIN_DB;
   } else {
     db = ballistic(`pk:${speaker.key}`, raw, now) ?? MIN_DB;
   }
@@ -398,18 +399,18 @@ function resolveLevel(speaker, now, asked) {
       const values = meterValues(key, style);
       const sraw = values.length ? Math.max(...values) : undefined;
       const input = sraw === undefined ? MIN_DB : sraw;
-      const pair = real && rmsReading([key], now);
-      let sdb = pair?.avg;
+      const own = real && rmsReading([key], now);
+      let sdb = own?.avg;
       let speak;
       if (style === "dorrough") {
         sdb ??= averageBallistic(`avg:${key}`, input, now);
-        speak = pair?.peak ?? ballistic(`dpk:${key}`, input, now) ?? MIN_DB;
+        speak = ballistic(`dpk:${key}`, input, now) ?? MIN_DB;
       } else if (style === "analogue") {
         sdb ??= vuBallistic(`vu:${key}`, input, now);
       } else {
         sdb = ballistic(`pk:${key}`, input, now) ?? MIN_DB;
       }
-      return { key, lfe: isLfe, rms: !!pair, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
+      return { key, lfe: isLfe, rms: !!own, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
         peak: speak === undefined ? undefined : lfeTrimmed(speak, isLfe),
         present: sraw !== undefined, side: i ? "R" : "L" };
     });

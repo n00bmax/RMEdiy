@@ -124,3 +124,10 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 .path-also { margin-top: 12px; }
 .path-also summary { cursor: pointer; font-size: var(--fs-small); color: var(--text-dim); }
 .path-also div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hidden-routes { margin-bottom: 12px; }
+.hidden-routes summary { cursor: pointer; font-weight: 600; }
+.hidden-routes table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); margin-bottom: 10px; }
+.hidden-routes :is(th, td) { text-align: left; padding: 3px 12px 3px 0; }
+.hidden-routes th { font-weight: 500; color: var(--text-dim); }
+.hidden-routes tr + tr td { border-top: 1px solid var(--line); }
+#hidden-list { overflow-x: auto; }

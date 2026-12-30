@@ -64,10 +64,13 @@ func TestAnInputFedByAnOutputIsThatOutput(t *testing.T) {
 	// Loopback is switched off: what was heard so far was the output.
 	a := &audioStream{block: block[0], stream: &audiocap.Stream{Rate: 48000}, bands: make([]*bandBank, 4), keys: make([]string, 4)}
 	a.name(s)
-	a.wantBands([]string{"out/14", "in/16"})
+	a.want(shownRequest{Bands: []string{"out/14", "in/16"}, Loud: []string{"out/14,out/15", "in/16", "pb/3"}})
+	if len(a.loud) != 2 {
+		t.Errorf("measures the loudness of %d cells, want the 2 on this device", len(a.loud))
+	}
 	s.rememberControl("/output/14/loopback", []interface{}{float32(0)}, "")
 	a.name(s)
-	if a.keys[0] != "in/14" || a.bands[0] != nil || a.bands[2] == nil {
+	if a.keys[0] != "in/14" || a.bands[0] != nil || a.bands[2] == nil || a.loud != nil {
 		t.Errorf("after the switch: %v, %v", a.keys, a.bands)
 	}
 }
@@ -127,5 +130,92 @@ func TestFeedsAreWantedOnlyWhileAPageShowsThem(t *testing.T) {
 	h.noteShown(b, shownRequest{})
 	if got := h.shown(); got.RMS || len(got.Bands) > 0 {
 		t.Error("still wanted after the pages stopped")
+	}
+}
+
+// loudnessOf plays a tone into both sides of a pair, or into one channel.
+func loudnessOf(rate, sides int, hz, db float64, shift float64) loudReading {
+	channels := []int{0, 1}[:sides]
+	b := newLoudBank(channels, rate)
+	frame := make([]float32, 2)
+	for i := range 2 * rate {
+		if i == rate {
+			b.read() // the filters have settled
+		}
+		v := float32(math.Pow(10, db/20) * math.Sin(2*math.Pi*hz*float64(i)/float64(rate)+shift))
+		frame[0], frame[1] = v, v
+		b.add(frame)
+	}
+	return b.read()
+}
+
+// The standard's own check: 997 Hz at 0 dBFS in one channel reads -3.01 LKFS.
+// EBU Tech 3341 has the same tone at -23 dBFS in both sides read -23 LUFS.
+func TestLoudnessReadsTheStandardsTones(t *testing.T) {
+	for _, rate := range []int{44100, 48000} {
+		for _, c := range []struct {
+			sides    int
+			hz       float64
+			db, want float64
+		}{{1, 997, 0, -3.01}, {2, 1000, -23, -23}, {2, 1000, -36, -36}, {2, 20, -23, -37}} {
+			r := loudnessOf(rate, c.sides, c.hz, c.db, 0)
+			if len(r.Blocks) != 10 {
+				t.Fatalf("%d blocks in a second", len(r.Blocks))
+			}
+			sum := 0.0
+			for _, b := range r.Blocks {
+				sum += math.Pow(10, b/10)
+			}
+			got, within := 10*math.Log10(sum/10), 0.1
+			if c.hz == 20 {
+				within = 1.5 // only that the low cut is there
+			}
+			if math.Abs(got-c.want) > within {
+				t.Errorf("%g Hz at %g dBFS, %d Hz: %.2f LUFS, want %.2f", c.hz, c.db, rate, got, c.want)
+			}
+		}
+	}
+}
+
+// A quarter of the sample rate, halfway between the samples, peaks 3 dB above
+// every one of them.
+func TestTruePeakFindsWhatIsBetweenTheSamples(t *testing.T) {
+	for _, c := range []struct{ hz, shift, want float64 }{{12000, math.Pi / 4, -6}, {997, 0, -6}, {8000, math.Pi / 6, -6}} {
+		if got := loudnessOf(48000, 1, c.hz, -6, c.shift).Peak; math.Abs(got-c.want) > 0.25 {
+			t.Errorf("%g Hz: true peak %.2f, want %.2f", c.hz, got, c.want)
+		}
+	}
+}
+
+func TestPhaseTellsMonoFromAReversedSide(t *testing.T) {
+	for _, c := range []struct{ right, want float32 }{{1, 1}, {-1, -1}, {0.5, 1}} {
+		b := newPhaseBank([]int{0, 1}, 48000)
+		for _, v := range sine(1000, -6, 48000, 2400) {
+			b.add([]float32{v, v * c.right})
+		}
+		r := b.read()
+		if got := r.LR / math.Sqrt(r.LL*r.RR); math.Abs(got-float64(c.want)) > 0.001 {
+			t.Errorf("a right side at %g: correlation %.3f", c.right, got)
+		}
+		if len(r.Points) != 2*phasePoints {
+			t.Errorf("%d numbers to draw, want %d", len(r.Points), 2*phasePoints)
+		}
+	}
+}
+
+func TestSilenceStillEndsItsTenths(t *testing.T) {
+	a := &audioStream{keys: []string{"pb/0", "pb/1"}, stream: &audiocap.Stream{Rate: 48000}, bands: make([]*bandBank, 2)}
+	a.want(shownRequest{Loud: []string{"pb/0,pb/1"}, Phase: []string{"pb/0,pb/1", "pb/0"}})
+	if len(a.phase) != 1 {
+		t.Errorf("%d phase readings, want only the pair", len(a.phase))
+	}
+	a.take(nil, 4800, adiNow())
+	a.take([]float32{float32(math.NaN()), 1, 1}, 2, adiNow()) // a short packet
+	r := a.loud["pb/0,pb/1"].read()
+	if len(r.Blocks) != 1 || r.Blocks[0] != audioSilence {
+		t.Errorf("a silent tenth of a second reads %v", r.Blocks)
+	}
+	if !audioCell("in/3,in/4") || audioCell("in/3,in/4,in/5") || audioCell("madi/65/0/ad/1") || audioCell("") {
+		t.Error("a page can ask for what is not a cell")
 	}
 }

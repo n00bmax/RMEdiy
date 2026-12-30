@@ -28,7 +28,7 @@ function settingName(address, known) {
   if (SETTING_BUSES[area]) {
     return { channel: settingChannel(area, a, known), setting: c ? `${SETTING_BLOCKS[b] || b} ${settingWord(c)}`.trim() : settingWord(b) };
   }
-  if (area === "snapshot") return { channel: `Snapshot ${b}`, setting: "loaded" };
+  if (area === "snapshot") return { channel: `Snapshot ${b}${snapshotName(b) && ` ${snapshotName(b)}`}`, setting: "loaded" };
   if (/group$/.test(area)) return { channel: `${SETTING_DESK[area]} ${a}`, setting: "" };
   if (SETTING_DESK[area]) return { channel: SETTING_DESK[area], setting: settingWord(a) };
   return { channel: "Desk", setting: { globalmute: "global mute", globalsolo: "global solo" }[area] || area };

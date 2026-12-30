@@ -23,6 +23,58 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     if coordinator.totalmix.get("enabled"):
         entities.append(TotalMixOnlineBinarySensor(coordinator))
     async_add_entities(entities)
+    add_watch_entities(entry, coordinator, async_add_entities)
+
+
+def add_watch_entities(entry, coordinator: RmeDiyCoordinator, async_add_entities) -> None:
+    """One sensor for every level watch, now and as more are made."""
+    known: set[str] = set()
+
+    def _sync() -> None:
+        fresh = [w for w in coordinator.watches if w["id"] not in known]
+        if fresh:
+            known.update(w["id"] for w in fresh)
+            async_add_entities([LevelWatchBinarySensor(coordinator, w) for w in fresh])
+
+    _sync()
+    entry.async_on_unload(coordinator.async_add_listener(_sync))
+
+
+class LevelWatchBinarySensor(QuietEntity, BinarySensorEntity):
+    """On while a watched channel is silent, or too loud on average."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: RmeDiyCoordinator, watch: dict) -> None:
+        super().__init__(coordinator)
+        self.watch_id = str(watch["id"])
+        self._attr_unique_id = f"{DOMAIN}_watch_{self.watch_id}"
+        self._attr_name = f"{watch['name']} {watch['kind']}"
+        self._attr_device_info = totalmix_device_info(coordinator)
+
+    @property
+    def watch(self) -> dict:
+        return next((w for w in self.coordinator.watches if w["id"] == self.watch_id), {})
+
+    @property
+    def available(self) -> bool:
+        # Deleted, or RMEdiy cannot judge it now: the desk is asleep, or the
+        # average it needs does not arrive.
+        return super().available and bool(self.watch) and not self.watch.get("problem")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.watch.get("active"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str | int | float]:
+        watch = self.watch
+        return {
+            "channels": ", ".join(watch.get("channels") or []),
+            "level_db": float(watch.get("db", 0)),
+            "seconds": int(watch.get("seconds", 0)),
+        }
 
 
 class TotalMixOnlineBinarySensor(QuietEntity, BinarySensorEntity):

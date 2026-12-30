@@ -1,6 +1,6 @@
 // Package tmremote reads meter frames from a local TotalMix Network Remote
 // host. The wire format is unofficial, observed on TotalMix FX 2.1 / UFX+.
-// This client sends only two initial GETs and the meter heartbeat.
+// This client sends only the two GETs that open a session, and the heartbeat.
 package tmremote
 
 import (
@@ -91,19 +91,19 @@ func query(ctx context.Context, port int, target string, limit int64) ([]byte, e
 	return io.ReadAll(r.Body)
 }
 
-func session(ctx context.Context, port int, device string) (uint16, error) {
+func session(ctx context.Context, port int, device string) (uint16, State, error) {
 	if len(device) == 0 || len(device) > 99 || strings.IndexFunc(device, func(c rune) bool {
 		return !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune(" ._+()-", c))
 	}) >= 0 {
-		return 0, errors.New("unsupported TotalMix device name")
+		return 0, State{}, errors.New("unsupported TotalMix device name")
 	}
 	list, err := query(ctx, port, "?t=deviceList", 16384)
 	if err != nil {
-		return 0, err
+		return 0, State{}, err
 	}
 	var items []json.RawMessage
 	if json.Unmarshal(list, &items) != nil {
-		return 0, errors.New("invalid TotalMix Remote device list")
+		return 0, State{}, errors.New("invalid TotalMix Remote device list")
 	}
 	matches := 0
 	for _, item := range items {
@@ -113,27 +113,27 @@ func session(ctx context.Context, port int, device string) (uint16, error) {
 		}
 	}
 	if matches != 1 {
-		return 0, errors.New("OSC device has no unique TotalMix Remote match")
+		return 0, State{}, errors.New("OSC device has no unique TotalMix Remote match")
 	}
 	// The first record of the initial mixer dump identifies this session.
-	// No controls in the remainder of the dump are applied to RMEdiy.
+	// The rest is read once, for names and open sends (state.go).
 	b, err := query(ctx, port, "totalmix/"+strings.ReplaceAll(device, " ", "-")+"?t=all", 4<<20)
 	if err != nil {
-		return 0, err
+		return 0, State{}, err
 	}
 	if len(b) < 8 || le.Uint32(b) != 0xd0000000 {
-		return 0, errors.New("missing TotalMix Remote session record")
+		return 0, State{}, errors.New("missing TotalMix Remote session record")
 	}
 	id := math.Float32frombits(le.Uint32(b[4:]))
 	if !(id >= 1 && id <= 65535 && float32(uint16(id)) == id) {
-		return 0, errors.New("invalid TotalMix Remote session number")
+		return 0, State{}, errors.New("invalid TotalMix Remote session number")
 	}
-	return uint16(id), nil
+	return uint16(id), parseState(b), nil
 }
 
 // Listen runs one session. Replies arrive from an ephemeral source port
 // at the same port number the host listens on. Keep the two IPs distinct.
-func Listen(ctx context.Context, port int, device string, publish func(Rows)) error {
+func Listen(ctx context.Context, port int, device string, started func(State), publish func(Rows)) error {
 	if port < 1 || port > 65535 {
 		return errors.New("invalid TotalMix Remote port")
 	}
@@ -143,10 +143,11 @@ func Listen(ctx context.Context, port int, device string, publish func(Rows)) er
 		return err
 	}
 	defer c.Close()
-	id, err := session(ctx, port, device)
+	id, state, err := session(ctx, port, device)
 	if err != nil {
 		return err
 	}
+	started(state)
 	host := &net.UDPAddr{IP: net.ParseIP(hostIP), Port: port}
 	beat := []byte{1, 0x5a, 0, 0, 0, 0, 8, 0}
 	le.PutUint16(beat[2:], id)

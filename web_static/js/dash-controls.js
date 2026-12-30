@@ -30,7 +30,7 @@ function dashScenesMarkup() {
   const lock = state.canWrite ? "" : " disabled";
   const slots = [];
   for (let i = 1; i <= 8; i += 1) {
-    if (ctlHas(`/snapshot/load/${i}`)) slots.push(`<button class="rail-slot" data-ctl="/snapshot/load/${i}" data-ctl-kind="action" data-snap="" title="Load snapshot ${i}"${lock}>${i}</button>`);
+    if (ctlHas(`/snapshot/load/${i}`)) slots.push(`<button class="rail-slot" data-ctl="/snapshot/load/${i}" data-ctl-kind="action" data-snap="" title="${esc(snapshotTitle(i))}"${lock}>${i}${snapshotName(i) && ` ${esc(snapshotName(i))}`}</button>`);
   }
   const saved = (scenes || []).map((s) =>
     `<button class="rail-slot" data-dash-scene="${esc(s.id)}"${lock}>${esc(s.name)}</button>`).join("");

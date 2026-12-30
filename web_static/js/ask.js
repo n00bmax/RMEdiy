@@ -25,6 +25,11 @@ async function askName(title, value = "", ok = "Save") {
 async function askOne(title, names, ok, danger) {
   return (await askSheet(title, `<select id="ask-input" aria-labelledby="ask-title">${names.map((n) => `<option>${esc(n)}</option>`).join("")}</select>`, ok, danger))?.value || null;
 }
+/* Several fields at once, by their names. */
+async function askForm(title, fields, ok, note = "") {
+  if (!await askSheet(title, fields, ok, false, note)) return null;
+  return Object.fromEntries($$("#ask-field [name]").map((el) => [el.name, el.value]));
+}
 async function askYes(title, ok = "Continue", { note = "", danger = false } = {}) {
   return Boolean(await askSheet(title, "", ok, danger, note));
 }

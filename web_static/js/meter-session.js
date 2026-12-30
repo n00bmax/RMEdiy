@@ -128,6 +128,7 @@ function wireSession() {
   });
   for (const id of ["#session-reset", "#speakers-reset"]) $(id).addEventListener("click", resetSession);
   wireMeterChannel();
+  wireWatches();
   wireFullScreen($("#meters-full"), $("#meters"));
   setInterval(() => { if (["meters", "surround"].includes(state.view) && !document.hidden) paintSession(); }, 1000);
 }

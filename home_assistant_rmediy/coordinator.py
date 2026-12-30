@@ -218,6 +218,12 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
         return value if isinstance(value, dict) else {}
 
     @property
+    def watches(self) -> list[dict[str, Any]]:
+        """The level watches. A server older than 0.7 has none."""
+        value = self.status.get("watches")
+        return value if isinstance(value, list) else []
+
+    @property
     def totalmix_online(self) -> bool:
         return bool(self.totalmix.get("online"))
 
