@@ -17,6 +17,8 @@ type rmsFeed struct {
 	problem string
 	frames  uint64
 	post    bool // taken after low cut, EQ and dynamics, as OSC's peaks are
+	hold    holdWatch
+	heard   map[string]bool
 	// The mixer as the host sent it, once. Its device is in stateOf.
 	state   tmremote.State
 	stateOf string
@@ -32,7 +34,7 @@ func (s *TotalMixService) rmsLiveLocked() bool {
 func (s *TotalMixService) rmsStatus() map[string]any {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return map[string]any{"port": s.cfg.RMSPort, "live": s.rmsLiveLocked(), "frames": s.rms.frames, "error": s.rms.problem, "post_fx": s.rms.post}
+	return map[string]any{"port": s.cfg.RMSPort, "live": s.rmsLiveLocked(), "frames": s.rms.frames, "error": s.rms.problem, "post_fx": s.rms.post, "levels": s.remoteLevelsLocked()}
 }
 
 // rmsSnapshot is the RMS and the held peak of every channel, in that order.
@@ -46,6 +48,12 @@ func (s *TotalMixService) rmsSnapshot() map[string][2]float32 {
 	if !s.rmsLiveLocked() {
 		return out
 	}
+	s.eachRemoteLocked(func(key string, rms, peak float32) { out[key] = [2]float32{rms, peak} })
+	return out
+}
+
+// eachRemoteLocked goes through the last frame, channel by channel.
+func (s *TotalMixService) eachRemoteLocked(do func(key string, rms, peak float32)) {
 	for _, ch := range s.channels {
 		var row []tmremote.Reading
 		switch ch.Bus {
@@ -57,10 +65,9 @@ func (s *TotalMixService) rmsSnapshot() map[string][2]float32 {
 			row = s.rms.rows[2]
 		}
 		if ch.Index >= 0 && ch.Index < len(row) {
-			out[ch.Key] = [2]float32{row[ch.Index].RMS, row[ch.Index].Peak}
+			do(ch.Key, row[ch.Index].RMS, row[ch.Index].Peak)
 		}
 	}
-	return out
 }
 
 func (s *TotalMixService) startRMSFeed() {
@@ -98,20 +105,29 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 				s.rms.post = post
 				s.rms.device, s.rms.rows, s.rms.at, s.rms.problem = device, rows, time.Now(), ""
 				s.rms.frames++
+				had := s.remoteLevelsLocked()
+				s.noteRemoteLevelsLocked(s.rms.at)
+				levels := s.remoteLevelsLocked()
 				s.mu.Unlock()
-				if first {
+				if levels {
+					hub.Invalidate(topicMeters)
+				}
+				if first || had != levels {
 					hub.Invalidate(topicStatus)
 				}
 				hub.Invalidate(topicRMS)
+				hub.FlushNow()
 			})
 			end()
 			s.mu.Lock()
 			s.rms.device, s.rms.rows, s.rms.at, s.rms.problem, s.rms.post = "", tmremote.Rows{}, time.Time{}, "", false
+			s.rms.hold = holdWatch{}
 			if err != nil && err != context.Canceled {
 				s.rms.problem = err.Error()
 			}
 			s.mu.Unlock()
 			hub.Invalidate(topicRMS)
+			hub.Invalidate(topicMeters)
 			hub.Invalidate(topicStatus)
 			delay = 5 * time.Second
 		}

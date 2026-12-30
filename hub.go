@@ -29,6 +29,7 @@ type Hub struct {
 	// InvalidateKey.
 	changed  map[string]map[string]struct{}
 	interval time.Duration
+	now      chan struct{} // FlushNow
 	stopCh   chan struct{}
 	once     sync.Once
 
@@ -206,6 +207,7 @@ func NewHub(interval time.Duration) *Hub {
 		changed:  map[string]map[string]struct{}{},
 		interval: interval,
 		stopCh:   make(chan struct{}),
+		now:      make(chan struct{}, 1),
 	}
 }
 
@@ -259,7 +261,16 @@ func (h *Hub) Clients() int {
 	return len(h.clients)
 }
 
-// flushLoop emits whatever is dirty, at most once per interval.
+// FlushNow sends what is waiting without waiting for the tick. For a feed with a steady
+// pace of its own: two clocks beside each other lost three of its twenty frames a second.
+func (h *Hub) FlushNow() {
+	select {
+	case h.now <- struct{}{}:
+	default:
+	}
+}
+
+// flushLoop emits whatever is dirty, at most once per interval, and at FlushNow.
 //
 // The interval is a ceiling on how often a frame goes out, not a pace: a tick
 // with nothing dirty sends nothing. Its real cost is queuing delay - a level
@@ -275,6 +286,9 @@ func (h *Hub) flushLoop() {
 			return
 		case <-ticker.C:
 			h.flush(time.Now())
+		case <-h.now:
+			h.flush(time.Now())
+			ticker.Reset(h.interval)
 		}
 	}
 }

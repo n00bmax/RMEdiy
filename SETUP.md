@@ -603,8 +603,17 @@ too, for inputs, playback and hardware outputs, without Loopback.
 3. For the Dorrough, choose **Bar and peak dot** in the meter settings. The VU
    needs no setting.
 
-Channels that have it are marked **RMS**. The dot stays OSC's live peak. When the
-feed stops, the meters go back to smoothed peaks and the mark disappears.
+4. In TotalMix press F2 and set **Peak Hold Time** to `0.1` s. The peaks of this feed
+   are then live, and RMEdiy takes all TotalMix levels from it: twenty evenly spaced
+   readings a second, from the same moment as the RMS. **Levels from** in the connection
+   check says which one is in use. With a longer time the levels stay OSC's.
+
+The hold time also applies to TotalMix's own window, and to the held peaks of a second
+OSC slot. When it is short RMEdiy holds peaks itself, for the **Hold time** in its meter
+settings.
+
+Channels that have it are marked **RMS**. When the feed stops, the levels come from OSC
+again, the meters go back to smoothed peaks and the mark disappears.
 
 The surround balance and the dot on the scope use these averages too, when
 every speaker shown has one. Otherwise all of them are compared by peaks.
@@ -615,8 +624,7 @@ RMEdiy asks TotalMix for that on its own connection, so it does not matter wheth
 before them, and the distance between the two can be off by a few dB. **RMS levels** in
 the connection check says which one it is.
 
-The same connection gives more, read when it starts and every five minutes while a
-page is open:
+The same connection gives more, and follows changes made in TotalMix:
 
 - the names you gave the snapshots, layouts and presets in TotalMix. They appear on the
   snapshot buttons, in the lists behind **Presets** and **Layouts**, and for an assistant

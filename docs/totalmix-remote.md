@@ -4,7 +4,7 @@ Observed on a Fireface UFX+ with TotalMix FX 2.1 on Windows, 29 December 2026. T
 
 ## What RMEdiy uses
 
-[The local client](../internal/tmremote/meters.go) matches the OSC device against the Remote device list, requests the initial mixer state and reads the session ID from its first record. It then requests RMS and held peaks over UDP. From the same state it [decodes](../internal/tmremote/state.go) the names of the snapshots, layouts and presets, channel names, output volumes and open sends. [The service](../totalmix_hidden.go) lists the open sends of channels that OSC leaves out, in Setup. While a page is open the state is read again every five minutes, for renamed slots and for a [comparison](../totalmix_remote_check.go) of all open levels with OSC. A level that differs in two readings two seconds apart makes RMEdiy send `/sendall`, at most every half hour. Nothing from it is applied to the mixer. Controls, write permissions and liveness still come through OSC. See the [meter measurements](ufx-metering.md#network-remote).
+[The local client](../internal/tmremote/meters.go) matches the OSC device against the Remote device list, requests the initial mixer state and reads the session ID from its first record. It then requests RMS and held peaks over UDP. From the same state it [decodes](../internal/tmremote/state.go) the names of the snapshots, layouts and presets, channel names, output volumes and open sends. [The service](../totalmix_hidden.go) lists the open sends of channels that OSC leaves out, in Setup. Renamed slots and moved faders follow live. While a page is open the state is read again every five minutes for a [comparison](../totalmix_remote_check.go) of all open levels with OSC. A level that differs in two readings two seconds apart makes RMEdiy send `/sendall`, at most every half hour. Nothing from it is applied to the mixer. Controls, write permissions and liveness still come through OSC. See the [meter measurements](ufx-metering.md#network-remote).
 
 ## What the initial state adds
 
@@ -61,16 +61,25 @@ For masked keys of the form `0x5000CCSS`, group the four-byte payloads by slot `
 
 Each `?t=all` opens a session with the next number. Five in a row beside the running meter session cost one gap of 0.2 s in the RMS feed and nothing else. Loading a preset or a layout goes over OSC (`loadpreset`, `/layout/load/N`), from RME's table, and has not been tried on the desk.
 
+## Live changes
+
+Recorded on 30 December 2026 with a session that sent only the heartbeat and acknowledgements. The host reports a change made in its own window within a frame, as a packet of the same eight-byte records: `0b 5a <session> <number> <length>`. RME's Remote app answers `0e 5a <session> <number> 08 00`, and so does RMEdiy.
+
+- Renaming a channel sent the four pieces of its name, renaming a layout all eight of its slot.
+- With **Trim** on, moving one fader sent every open send of that source, each moved by the same number of dB. Trim itself is not reported, and pressing it in the Remote app sent nothing. It is a way of moving faders in that window.
+- A fader moved in the Remote app goes the other way as type `05` with one record for each step. The host then repeats the last value as `0b` a second later.
+- The app's RMS button sent nothing. It only changes what the app draws.
+
 ## Still open
 
-1. **Live changes.** The initial dump is a point-in-time read. The meter capture did not establish how to apply incremental control changes, handle missing updates or refresh renamed slots. Compare before/after reads during ordinary desk use before treating Remote as a live mixer mirror.
+1. **Which changes are reported live.** Names, layout presets and faders were seen. Mutes, hiding a channel and renamed snapshots were not recorded yet.
 2. **Quick Workspaces, layouts and permissions.** [RME documents](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=94) host workspace recall, layout sync, multiple hosts and access limited to viewing or a particular submix. RMEdiy has no Remote implementation for these. The bank held `<Empty>` thirty times, and needs verification on a host with a populated slot. RME also distinguishes local GUI settings from the shared mixer state.
 3. **DURec.** Global field 36 in family 5 contained a `.wav` suffix, with two numeric fields nearby. These might include [recorder metadata](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=104). No file, duration or storage interpretation has been verified. Keep raw dumps and filenames private.
 4. **Meter position and flags.** In 142 frames the low byte was zero across all 40,896 meter words. Each row had 96 slots for 94 physical channel indices. The last two slots never varied. Their function and any overload indicators are unresolved. No sample stream was found in the observed responses.
 
 ## The peak beside the RMS
 
-The Remote feed sends an RMS and a held peak. For a moving dot RMEdiy takes OSC's live peak. On channels without low cut, EQ or dynamics the two feeds agree within 0.1 dB. On channels with low cut or EQ on, the held peaks were apart by 1 to 2 dB either way, because the filter changes the shape of the wave.
+The Remote feed sends an RMS and a held peak. With a short Peak Hold Time RMEdiy takes both from it, see [metering](ufx-metering.md). Otherwise the moving dot is OSC's live peak. On channels without low cut, EQ or dynamics the two feeds agree within 0.1 dB. On channels with low cut or EQ on, the held peaks were apart by 1 to 2 dB either way, because the filter changes the shape of the wave.
 
 **A matching output as a reference was considered and left out.** On this desk some digital outputs carry the same mix as the analogue ones, without EQ. After allowing for the volumes, their OSC peak agreed with the Remote peak of the analogue output with a median error of 0.04 dB, against 1.39 dB for the output's own. But it only works for outputs that somebody mirrors, it has to be checked again after every change, and the dot would no longer show the signal that leaves the output. The dot is what warns of overloads, so it has to be the output's own.
 

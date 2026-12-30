@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -31,13 +32,19 @@ func TestRemoteSubscription(t *testing.T) {
 	deadline, _ := ctx.Deadline()
 	host.SetDeadline(deadline)
 	udp.SetDeadline(deadline)
-	done := make(chan error, 1)
+	done, names := make(chan error, 1), make(chan string, 9)
+	var renamed atomic.Bool
 	go func() {
-		done <- Listen(ctx, port, "Fireface UFX+ (1)", func(State) {}, func(rows Rows, post bool) {
+		done <- Listen(ctx, port, "Fireface UFX+ (1)", func(st State) {
+			names <- st.Slots["layout"][0]
+			renamed.Store(st.Slots["layout"][0] == "Layout test")
+		}, func(rows Rows, post bool) {
 			if rows[2][0].RMS != -36.5 || !post {
 				t.Errorf("unexpected RMS: %+v, after the effects: %v", rows, post)
 			}
-			cancel()
+			if renamed.Load() {
+				cancel()
+			}
 		})
 	}()
 	dump := make([]byte, 8)
@@ -85,11 +92,29 @@ func TestRemoteSubscription(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err = udp.WriteToUDP([]byte{3, 90, 15, 1, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 7, 205, 54, 105}, addr); err != nil {
+	// A layout was renamed on the host, as recorded on a desk.
+	rename := []byte{11, 90, 15, 1, 3, 0, 32, 0}
+	rename = append(rename, "\x14\x20\x00\x50Layo\x14\x21\x00\x50ut t\x14\x22\x00\x50est\x00"...)
+	if _, err = udp.WriteToUDP(rename, addr); err != nil {
 		t.Fatal(err)
+	}
+	for !bytes.Equal(packet[:n], []byte{14, 90, 15, 1, 3, 0, 8, 0}) {
+		if n, _, err = udp.ReadFromUDP(packet[:]); err != nil {
+			t.Fatalf("a change was not acknowledged: %v", err)
+		}
+	}
+	frame := []byte{3, 90, 15, 1, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 7, 205, 54, 105}
+	for ctx.Err() == nil {
+		if _, err = udp.WriteToUDP(frame, addr); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	if err = <-done; err != context.Canceled {
 		t.Fatalf("listener: %v", err)
+	}
+	if len(names) != 2 || <-names != "" || <-names != "Layout test" {
+		t.Error("the new name of the layout was not passed on")
 	}
 }
 
@@ -164,7 +189,7 @@ func TestStateNamesAndOpenSends(t *testing.T) {
 	level(0x411c0000, 0)     // the summary, not an output
 	level(0x411c1e01, 0.5)   // its pan
 	level(0x421c0000, -3)
-	st := parseState(append(b, 1, 2, 3)) // and a record cut short
+	st := parseState(records(append(b, 1, 2, 3))) // and a record cut short
 	if st.Slots["snapshot"][0] != "Movie" || st.Slots["snapshot"][1] != "K\u00fcch" || len(st.Slots["snapshot"]) != 8 || st.Names[0][26] != "Mic" {
 		t.Errorf("names %q %v", st.Slots, st.Names)
 	}

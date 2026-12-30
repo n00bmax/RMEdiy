@@ -204,9 +204,12 @@ function delayFor(asked) {
 /* The RMS goes through the same buffer as the peak beside it, so that both are drawn
  * as they were at the same moment. */
 const rmsHist = new Map();
-const noteMeterArrivals = (data, t) => noteArrivals(meterHist, data, t, (v) => v);
-const noteRMSArrivals = (data, t) => noteArrivals(rmsHist, data, t, (pair) => pair[0]);
-function noteArrivals(hist, data, t, of) {
+const levelsAreRemote = () => !!state.status?.totalmix?.rms_feed?.levels;
+const noteMeterArrivals = (data, t) => noteArrivals(meterHist, data, t, (v) => v, levelsAreRemote());
+const noteRMSArrivals = (data, t) => noteArrivals(rmsHist, data, t, (pair) => pair[0], true);
+/* A steady feed reports every channel twenty times a second, so a level that did not
+ * change was measured to be the same. OSC says nothing then, or misses a beat. */
+function noteArrivals(hist, data, t, of, steady) {
   if (!(delayFor("digital") || delayFor("analogue") || delayFor("dorrough"))) {
     if (hist.size) hist.clear();
     return;
@@ -220,7 +223,7 @@ function noteArrivals(hist, data, t, of) {
     // The snapshot repeats a channel nothing new arrived for.
     if (n && h.v[n - 1] === v) continue;
     // A long pause was a level holding, not a slow ramp towards the next one.
-    if (n && t - h.t[n - 1] > 250) { h.t.push(t - 50); h.v.push(h.v[n - 1]); }
+    if (n && t - h.t[n - 1] > (steady ? 80 : 250)) { h.t.push(t - 50); h.v.push(h.v[n - 1]); }
     h.t.push(t);
     h.v.push(v);
     if (h.t.length > METER_HIST_LEN) {
@@ -377,8 +380,7 @@ function resolveLevel(speaker, now, asked) {
   let db;
   let peak;
   /* TotalMix's own RMS, where the server reads it. A level shown as a level stays
-   * OSC's peak, and so does the peak beside an RMS: the one that comes with the
-   * RMS is a held peak, which stands still for two seconds at a time. */
+   * the peak in state.meters, and so does the peak beside an RMS. */
   const averages = style === "analogue" || (style === "dorrough" && !dorroughIsLevel());
   const real = averages && speaker.key ? rmsReading(speaker.keys?.length ? speaker.keys : [speaker.key], now, style) : null;
   if (style === "analogue") {

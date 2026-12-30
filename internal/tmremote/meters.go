@@ -44,6 +44,15 @@ func postFXSet(b []byte, id uint16) bool {
 	return len(b) == 8 && le.Uint16(b) == 0x5a09 && le.Uint16(b[2:]) == id && le.Uint16(b[4:]) == 1
 }
 
+// changes reads a packet with values that changed on the host, and gives the answer
+// RME's Remote app sends for it. A name comes whole, a fader several times a second.
+func changes(b []byte, id uint16) (map[uint32][4]byte, []byte) {
+	if len(b) < 16 || le.Uint16(b) != 0x5a0b || le.Uint16(b[2:]) != id || int(le.Uint16(b[6:])) != len(b) {
+		return nil, nil
+	}
+	return records(b[8:]), []byte{0x0e, 0x5a, b[2], b[3], b[4], b[5], 8, 0}
+}
+
 // Reading keeps the bar and peak from the same point in the mixer.
 // The second field follows TotalMix's peak hold on the tested desk.
 type Reading struct {
@@ -110,19 +119,19 @@ func query(ctx context.Context, port int, target string, limit int64) ([]byte, e
 	return io.ReadAll(r.Body)
 }
 
-func session(ctx context.Context, port int, device string) (uint16, State, error) {
+func session(ctx context.Context, port int, device string) (uint16, map[uint32][4]byte, error) {
 	if len(device) == 0 || len(device) > 99 || strings.IndexFunc(device, func(c rune) bool {
 		return !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune(" ._+()-", c))
 	}) >= 0 {
-		return 0, State{}, errors.New("unsupported TotalMix device name")
+		return 0, nil, errors.New("unsupported TotalMix device name")
 	}
 	list, err := query(ctx, port, "?t=deviceList", 16384)
 	if err != nil {
-		return 0, State{}, err
+		return 0, nil, err
 	}
 	var items []json.RawMessage
 	if json.Unmarshal(list, &items) != nil {
-		return 0, State{}, errors.New("invalid TotalMix Remote device list")
+		return 0, nil, errors.New("invalid TotalMix Remote device list")
 	}
 	matches := 0
 	for _, item := range items {
@@ -132,28 +141,29 @@ func session(ctx context.Context, port int, device string) (uint16, State, error
 		}
 	}
 	if matches != 1 {
-		return 0, State{}, errors.New("OSC device has no unique TotalMix Remote match")
+		return 0, nil, errors.New("OSC device has no unique TotalMix Remote match")
 	}
 	// The first record of the initial mixer dump identifies this session.
-	// The rest is read once, for names and open sends (state.go).
+	// The rest gives names and open sends (state.go).
 	b, err := query(ctx, port, "totalmix/"+strings.ReplaceAll(device, " ", "-")+"?t=all", 4<<20)
 	if err != nil {
-		return 0, State{}, err
+		return 0, nil, err
 	}
 	if len(b) < 8 || le.Uint32(b) != 0xd0000000 {
-		return 0, State{}, errors.New("missing TotalMix Remote session record")
+		return 0, nil, errors.New("missing TotalMix Remote session record")
 	}
 	id := math.Float32frombits(le.Uint32(b[4:]))
 	if !(id >= 1 && id <= 65535 && float32(uint16(id)) == id) {
-		return 0, State{}, errors.New("invalid TotalMix Remote session number")
+		return 0, nil, errors.New("invalid TotalMix Remote session number")
 	}
-	return uint16(id), parseState(b), nil
+	return uint16(id), records(b), nil
 }
 
 // Listen runs one session. Replies arrive from an ephemeral source port
 // at the same port number the host listens on. Keep the two IPs distinct.
-// publish also gets whether the levels are taken after the effects.
-func Listen(ctx context.Context, port int, device string, started func(State), publish func(Rows, bool)) error {
+// publish also gets whether the levels are taken after the effects. state gets the
+// mixer as it is at the start, and again no more than once a second while it changes.
+func Listen(ctx context.Context, port int, device string, state func(State), publish func(Rows, bool)) error {
 	if port < 1 || port > 65535 {
 		return errors.New("invalid TotalMix Remote port")
 	}
@@ -163,11 +173,12 @@ func Listen(ctx context.Context, port int, device string, started func(State), p
 		return err
 	}
 	defer c.Close()
-	id, state, err := session(ctx, port, device)
+	id, mixer, err := session(ctx, port, device)
 	if err != nil {
 		return err
 	}
-	started(state)
+	state(parseState(mixer))
+	told, changed := time.Now(), false
 	host := &net.UDPAddr{IP: net.ParseIP(hostIP), Port: port}
 	beat := []byte{1, 0x5a, 0, 0, 0, 0, 8, 0}
 	le.PutUint16(beat[2:], id)
@@ -179,6 +190,10 @@ func Listen(ctx context.Context, port int, device string, started func(State), p
 		}
 		if _, err = c.WriteTo(beat, host); err != nil {
 			return err
+		}
+		if changed && time.Since(told) >= time.Second {
+			state(parseState(mixer))
+			told, changed = time.Now(), false
 		}
 		if !post && n%5 == 0 && n/5 < postFXTries {
 			if _, err = c.WriteTo(postFX(id), host); err != nil {
@@ -202,6 +217,14 @@ func Listen(ctx context.Context, port int, device string, started func(State), p
 			}
 			if postFXSet(buf[:n], id) {
 				post = true
+			} else if rec, answer := changes(buf[:n], id); rec != nil {
+				if _, err = c.WriteTo(answer, host); err != nil {
+					return err
+				}
+				for key, v := range rec {
+					mixer[key] = v
+				}
+				changed = true
 			} else if rows, ok := decode(buf[:n], id); ok {
 				last = time.Now()
 				publish(rows, post)

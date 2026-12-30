@@ -8,8 +8,8 @@ import (
 	"unicode/utf8"
 )
 
-// State is what RMEdiy reads from the mixer state a host sends once, at the
-// start of a session. It is a picture of that moment and does not follow changes.
+// State is what RMEdiy reads from the mixer state a host sends at the start of a
+// session. While the session lasts, the host reports what changes (Listen).
 type State struct {
 	Slots   map[string][]string // the names of the snapshots, layouts and presets
 	Names   [3]map[int]string   // inputs, playback, outputs; only those with a name
@@ -70,8 +70,7 @@ func balance(v [4]byte) float32 {
 	return p
 }
 
-func parseState(b []byte) State {
-	rec := records(b)
+func parseState(rec map[uint32][4]byte) State {
 	st := State{Volumes: map[int]float32{}, Slots: map[string][]string{}}
 	for kind, at := range slots {
 		for i := range at[1] {
@@ -102,6 +101,6 @@ func parseState(b []byte) State {
 
 // ReadState asks for the state once more.
 func ReadState(ctx context.Context, port int, device string) (State, error) {
-	_, st, err := session(ctx, port, device)
-	return st, err
+	_, rec, err := session(ctx, port, device)
+	return parseState(rec), err
 }

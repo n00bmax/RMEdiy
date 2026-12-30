@@ -1,8 +1,9 @@
 /* TotalMix's own RMS, read by the server from TotalMix's Network Remote. OSC
  * sends peaks only, so without this feed an average is smoothed peaks.
  *
- * A reading is a pair, the RMS and a peak. Only the RMS is drawn: that peak is
- * held for two seconds, and the live one comes over OSC. */
+ * A reading is a pair, the RMS and a peak. Only the RMS is drawn from here. The peak
+ * is held for as long as TotalMix's Peak Hold Time says. When that is short enough for
+ * a live level, the server sends it as the channel's level (level_source.go). */
 
 const RMS_STALE_MS = 1000;
 /* TotalMix already averages over 200 ms. Without a smoothing delay this fills in the

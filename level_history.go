@@ -146,12 +146,11 @@ func (s *TotalMixService) peaksSince() map[string]float32 {
 	if !s.online {
 		return nil
 	}
-	out := make(map[string]float32, len(s.meters))
-	for key, db := range s.meters {
+	out := s.levelsLocked()
+	for key, db := range out {
 		if t, ok := top[key]; ok && t > db {
-			db = t
+			out[key] = t
 		}
-		out[key] = db
 	}
 	return out
 }

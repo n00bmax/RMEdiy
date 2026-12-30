@@ -544,8 +544,13 @@ func (s *TotalMixService) watchdog() {
 			s.online = !s.lastFeedback.IsZero() && time.Since(s.lastFeedback) < timeout
 			changed := wasOnline != s.online
 			online := s.online
+			if changed && !online {
+				// The last levels it sent are not levels any more.
+				s.meters, s.tops = map[string]float32{}, nil
+			}
 			s.mu.Unlock()
 			if changed {
+				hub.Invalidate(topicMeters)
 				if online {
 					klog.Infof("TotalMix %s is responding", s.cfg.Name)
 				} else {
@@ -686,7 +691,8 @@ func (s *TotalMixService) monitorPair() monitorPair {
 			p.Dim = &d
 		}
 	}
-	if v, ok := s.meters[ch.Key]; ok {
+	levels := s.levelsLocked()
+	if v, ok := levels[ch.Key]; ok {
 		p.Left = &v
 	}
 	// A mono output has no right half: the next one is another speaker.
@@ -695,7 +701,7 @@ func (s *TotalMixService) monitorPair() monitorPair {
 		pair := stereo > 0.5
 		p.Stereo = &pair
 	}
-	if v, ok := s.meters[fmt.Sprintf("out/%d", ch.Index+1)]; ok && (!known || stereo > 0.5) {
+	if v, ok := levels[fmt.Sprintf("out/%d", ch.Index+1)]; ok && (!known || stereo > 0.5) {
 		p.Right = &v
 	}
 	return p
@@ -707,11 +713,7 @@ func (s *TotalMixService) Meters() map[string]float32 {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	out := make(map[string]float32, len(s.meters))
-	for k, v := range s.meters {
-		out[k] = v
-	}
-	return out
+	return s.levelsLocked()
 }
 
 // Control -----------------------------------------------------------------
@@ -1536,19 +1538,17 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 		s.noteDialect(normalised)
 		s.mu.Lock()
 		s.meters[key] = level
-		if top, ok := s.tops[key]; !ok || level > top {
-			if s.tops == nil {
-				s.tops = map[string]float32{}
-			}
-			s.tops[key] = level
-		}
+		s.noteTopLocked(key, level)
+		remote := s.remoteLevelsLocked()
 		s.mu.Unlock()
 		// A meter is evidence the channel exists, so create it. Without this
 		// a device that streams levels but has not yet sent its routing dump
 		// reports meters for channels nobody knows about, and the mixer and
 		// meter bridge - which both iterate channels - render nothing.
 		s.ensureFromMeterKey(key)
-		hub.Invalidate(topicMeters)
+		if !remote {
+			hub.Invalidate(topicMeters)
+		}
 		return "meter " + key
 	}
 	if id, control, ok := s.feedbackTarget(address); ok {

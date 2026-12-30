@@ -23,6 +23,9 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
           "In TotalMix, switch on Network Remote with this port. It has to run on the same computer as RMEdiy, with Global OSC.");
       }
       const seen = rms?.live && tm.remote_check;
+      if (rms?.live) {
+        add("Levels from", null, rms.levels ? "TotalMix Remote, twenty times a second" : "OSC. For TotalMix Remote's steadier levels, set Peak Hold Time to 0.1 s in TotalMix's preferences (F2)");
+      }
       if (seen) {
         // Only what a finished comparison found is good or bad. Pans, mutes and EQ are not compared.
         add("Faders and volumes", seen.pending ? null : !seen.different, seen.pending
@@ -30,7 +33,7 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
           : seen.different ? `${seen.different} of ${seen.compared} differ from TotalMix` : `${seen.compared} agree with TotalMix`, "Press Refresh under Whole desk in the mixer.");
       }
       if (hold?.port) {
-        add("Held peaks", Boolean(hold.live), hold.live ? `${hold.channels} channels on port ${hold.port}` : `nothing on port ${hold.port}`,
+        add("Held peaks", Boolean(hold.live), hold.live ? (hold.short ? "held here, because TotalMix's Peak Hold Time is short" : `${hold.channels} channels on port ${hold.port}`) : `nothing on port ${hold.port}`,
           "The second remote controller in TotalMix needs In Use, Peak Hold and Send status cyclic.");
       }
       if (tm.parse_errors) add("OSC errors", false, `${tm.parse_errors} messages could not be read`, "Check that only TotalMix sends to this port.");

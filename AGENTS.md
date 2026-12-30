@@ -581,6 +581,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `audio_measure.go`, `audio_bands.go` | the streams, the spectrum, and which channels a Windows device carries |
 | `audio_loudness.go` | LUFS blocks, true peak, and the samples for the phase picture |
 | `internal/tmremote/`, `totalmix_rms.go` | TotalMix's own RMS, read from its Network Remote server |
+| `level_source.go` | which feed the levels come from: Network Remote while its peak is live, otherwise OSC |
 | `totalmix_hidden.go` | from the same server: snapshot names, and open sends that OSC does not show |
 | `level_history.go` | the last 30 minutes of every channel, a value a second, in memory |
 | `level_watches.go` | channels watched with no page open, `rmediy-watches.json` |
@@ -3343,7 +3344,7 @@ level have their own key each, or moving one drops the other.
 **In Home Assistant a name does not mean the unit answers.** `adi_available` is for
 building entities, `adi_online` for whether they are available.
 
-**The RMS comes from TotalMix's Network Remote, the dot beside it from OSC**
+**The RMS comes from TotalMix's Network Remote, the dot beside it from the levels**
 (`internal/tmremote`, `rms.js`, `docs/ufx-metering.md`). OSC has peaks only. The
 server for RME's Remote app sends an RMS and a peak for all three rows, about 20
 times a second, on an undocumented protocol. Compared with captured audio: peaks
@@ -3361,8 +3362,17 @@ delay (`noteArrivals`). TotalMix's held peaks are not drawn beside an RMS. A rea
 its own distance from the peak, so the gap setting only darkens one LED there. The
 client sends GETs, a heartbeat and this one setting of its own session. Keep it that way.
 
-**The state from the same server is a picture, not a mirror.** It is read when a
-session starts, when Setup's list is opened, and every five minutes while a page is
+**With TotalMix's Peak Hold Time at 0.1 s the levels are Remote's, not OSC's**
+(`level_source.go`). Its peak is the highest of the hold time, so nothing between two
+frames is lost, and the frames are even. `holdWatch` finds out from the levels: a held
+peak cannot fall right after it rose. The same setting shortens the held marks of the
+second OSC slot, which is why `Holds()` is empty then and the page holds peaks itself.
+`FlushNow` sends these frames as they come; on the hub's own tick three of twenty were
+lost. OSC's levels are kept beside them for the moment the feed stops.
+
+**The state from the same server is only shown, not a mirror.** The host reports changes
+as they happen (type `0b`), and `Listen` merges them. Everything is read again when
+Setup's list is opened, and every five minutes while a page is
 open, which also compares its levels with OSC (`totalmix_remote_check.go`). A check that could not
 finish is pending, not good, and so is one that made TotalMix send everything again. Controls keep coming from
 OSC. Destination byte 0 of a send is a summary and byte 2 is output 0. A channel

@@ -39,6 +39,7 @@ type holdFeed struct {
 	listener *net.UDPConn
 	values   map[string]float32
 	lastAt   time.Time
+	watch    holdWatch
 	packets  atomic.Uint64
 	levels   atomic.Uint64
 	dropped  atomic.Uint64
@@ -113,6 +114,7 @@ func (s *TotalMixService) listenHold(listener *net.UDPConn) {
 			}
 			s.hold.levels.Add(1)
 			s.hold.values[key] = value
+			s.hold.watch.note(key, value, s.hold.lastAt)
 		}
 		s.hold.mu.Unlock()
 		// A frame on every packet, status included, so a page can tell a
@@ -132,8 +134,8 @@ func (s *TotalMixService) HoldsLive() bool {
 	return !s.hold.lastAt.IsZero() && time.Since(s.hold.lastAt) < holdFeedStale
 }
 
-// Holds returns TotalMix's held peaks, or nothing when the slot is not
-// live - so a client that falls back on an empty map falls back exactly
+// Holds returns TotalMix's held peaks, or nothing when the slot is not live or
+// TotalMix's Peak Hold Time is so short that its marks do not stand still - so a client that falls back on an empty map falls back exactly
 // when it should.
 func (s *TotalMixService) Holds() map[string]float32 {
 	out := map[string]float32{}
@@ -142,6 +144,9 @@ func (s *TotalMixService) Holds() map[string]float32 {
 	}
 	s.hold.mu.RLock()
 	defer s.hold.mu.RUnlock()
+	if s.hold.watch.short {
+		return out
+	}
 	for k, v := range s.hold.values {
 		out[k] = v
 	}
@@ -153,6 +158,7 @@ func (s *TotalMixService) holdStatus() map[string]interface{} {
 	listening := s.hold.listener != nil
 	last := s.hold.lastAt
 	count := len(s.hold.values)
+	short := s.hold.watch.short
 	s.hold.mu.RUnlock()
 	out := map[string]interface{}{
 		"port":      s.cfg.HoldListenPort,
@@ -161,6 +167,7 @@ func (s *TotalMixService) holdStatus() map[string]interface{} {
 		"packets":   s.hold.packets.Load(),
 		"levels":    s.hold.levels.Load(),
 		"channels":  count,
+		"short":     short,
 		"dropped":   s.hold.dropped.Load(),
 	}
 	if !last.IsZero() {
