@@ -831,6 +831,9 @@ channel. `tools/scope-check.mjs` flattens the recorded path and fails on any
 crossing of non-adjacent segments, across four layouts and four deliberately
 lopsided level sets.
 
+Stereo has no speaker behind the listener, so its field is a fan and not a circle:
+two points enclose no area, and the outline was a single line.
+
 **The Dorrough's scale is a setting, not a constant.** A real 40-A runs -25 to
 +14 VU, which at the -18 dBFS alignment bottoms out at -43 dBFS - above where
 most of this desk's channels sit, so the meter read empty on perfectly good

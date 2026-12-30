@@ -301,23 +301,17 @@ const balanceLevel = (sp) => Math.max(MIN_DB, sp.mean ?? sp.db);
  * from the middle meets it exactly once - so it is always simple, however
  * lopsided the mix. The smoothing is a Catmull-Rom on r over the angle gaps,
  * clamped to the samples so the curve never reads higher than the data. */
-function radialOutline(ctx, cx, cy, samples, steps = 14) {
+function radialOutline(ctx, cx, cy, samples, fan = false, steps = 14) {
   const n = samples.length;
   if (n === 0) return;
-  if (n < 3) {
-    samples.forEach((p, i) => {
-      const x = cx + Math.cos(p.rad) * p.r;
-      const y = cy + Math.sin(p.rad) * p.r;
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    });
-    return;
-  }
-  const at = (i) => samples[((i % n) + n) % n];
+  // A fan has two ends: it starts at the origin and does not go round behind.
+  const at = (i) => samples[fan ? clamp(i, 0, n - 1) : ((i % n) + n) % n];
   // Angles unwrapped so the step from the last sample back to the first is a
   // forward arc rather than a sweep all the way round backwards.
   const TAU = Math.PI * 2;
-  let first = true;
-  for (let i = 0; i < n; i++) {
+  let first = !fan;
+  if (fan) ctx.moveTo(cx, cy);
+  for (let i = 0; i < (fan ? n - 1 : n); i++) {
     const a = at(i);
     const b = at(i + 1);
     const r0 = at(i - 1).r;
@@ -371,9 +365,20 @@ function paintSurroundScope(now, levels, target) {
     boxH = boxW;
   }
   const ctx = hidpi(canvas, boxW, boxH);
+  const spokes = levels.filter((sp) => !sp.lfe);
+  /* With every speaker in front, as in stereo, there is nothing to draw behind
+   * the listener, and two speakers enclose no area. The field is then a fan with
+   * the listener at the bottom. */
+  const widest = Math.max(...spokes.map((sp) => Math.abs(sp.angle)));
+  const fan = widest < 90;
   const cx = boxW / 2;
-  const cy = boxH / 2;
-  const radius = Math.min(boxW, boxH) / 2 - 40;
+  let radius = Math.min(boxW, boxH) / 2 - 40;
+  let cy = boxH / 2;
+  if (fan) {
+    radius = Math.min(boxH - 64, (boxW / 2 - 40) / Math.sin((widest * Math.PI) / 180));
+    cy = (boxH + 40 + radius) / 2 - 8;
+  }
+  const edge = (degrees) => ((degrees - 90) * Math.PI) / 180;
 
   ctx.clearRect(0, 0, boxW, boxH);
   const t = theme();
@@ -390,18 +395,17 @@ function paintSurroundScope(now, levels, target) {
     const r = (radius * i) / 4;
     ctx.strokeStyle = line;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r, fan ? edge(-widest) : 0, fan ? edge(widest) : Math.PI * 2);
     ctx.stroke();
   }
 
   const floor = meterFloor(now);
-  const spokes = levels.filter((sp) => !sp.lfe);
   const points = [];
   const peaks = [];
   const loudest = loudestSpeaker(canvas, spokes, floor);
 
   for (const speaker of spokes) {
-    const rad = ((speaker.angle - 90) * Math.PI) / 180;
+    const rad = edge(speaker.angle);
     const fraction = meterPercent(speaker.db, floor) / 100;
     /* The scope holds its own peaks rather than taking TotalMix's.
      *
@@ -473,7 +477,7 @@ function paintSurroundScope(now, levels, target) {
       // dashed stroke here read as a selection marquee rather than as a
       // reading.
       ctx.beginPath();
-      radialOutline(ctx, cx, cy, peaks);
+      radialOutline(ctx, cx, cy, peaks, fan);
       ctx.closePath();
       ctx.strokeStyle = holdColour(t) || t["--meter-high"];
       ctx.globalAlpha = 0.55;
@@ -482,7 +486,7 @@ function paintSurroundScope(now, levels, target) {
       ctx.globalAlpha = 1;
     }
     ctx.beginPath();
-    radialOutline(ctx, cx, cy, points);
+    radialOutline(ctx, cx, cy, points, fan);
     ctx.closePath();
     ctx.fillStyle = t.scopeFill;
     ctx.fill();
@@ -522,7 +526,11 @@ function paintSurroundScope(now, levels, target) {
 
   const lean = meterOpts.scopeDot ? leanNow(canvas, spokes, floor, now) : null;
   if (lean) {
-    const dx = cx + lean.x * radius, dy = cy - lean.y * radius;
+    // In a fan the levels lean only to a side, so the dot runs along the outline.
+    const aim = edge(lean.x * widest);
+    const reach = fan ? points[0].r + (points.at(-1).r - points[0].r) * (lean.x + 1) / 2 : 0;
+    const dx = cx + (fan ? Math.cos(aim) * reach : lean.x * radius);
+    const dy = cy + (fan ? Math.sin(aim) * reach : -lean.y * radius);
     // Pink is the dot's alone here, so the sub under it is purple.
     ctx.fillStyle = t["--neon-2"];
     ctx.beginPath();
@@ -584,9 +592,10 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
   const width = Math.max(200, hostWidth(canvas, 420));
   const rowH = 26;
   const height = Math.max(rowH, pairs.length * rowH);
-  const ctx = hidpi(canvas, width, hostHeight(canvas, height));
+  const drawn = hostHeight(canvas, height);
+  const ctx = hidpi(canvas, width, drawn);
   const t = theme();
-  ctx.clearRect(0, 0, width, height);
+  ctx.clearRect(0, 0, width, Math.max(drawn, height));
 
   if (!pairs.length) {
     ctx.fillStyle = t["--text-faint"];

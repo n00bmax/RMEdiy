@@ -320,8 +320,10 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     return;
   }
   const height = rows * cellH + (rows - 1) * gap;
-  const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
-  ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
+  // The whole canvas: a dash card is taller than its rows, and rows that are gone stayed on it.
+  const drawn = hostHeight(canvas, Math.max(opts.minHeight || 0, height));
+  const ctx = hidpi(canvas, width, drawn);
+  ctx.clearRect(0, 0, width, Math.max(drawn, height));
   if (shown < levels.length) {
     ctx.fillStyle = cssVar("--text-dim", "#9bb0c4");
     ctx.font = `11px ${CANVAS_FONT}`;

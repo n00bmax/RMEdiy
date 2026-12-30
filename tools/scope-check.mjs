@@ -165,6 +165,10 @@ for (const [layout, speakers] of Object.entries(api.SURROUND_LAYOUTS)) {
     // The outline is the longest path in the frame; the spokes and ticks are
     // one segment each, and the rings are arcs, which are not recorded.
     const outline = paths.reduce((a, b) => (b.length > a.length ? b : a), []);
+    if (outline.length < 10) {
+      failures++;
+      console.error(`  FAIL  ${layout} / ${name}: the outline has ${outline.length} segments and encloses nothing`);
+    }
     let hits = 0;
     for (let i = 0; i < outline.length; i++) {
       for (let j = i + 2; j < outline.length; j++) {

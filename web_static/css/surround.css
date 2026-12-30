@@ -20,9 +20,8 @@
  * turned the round scope into an ellipse. */
 .scope-wrap canvas { display: block; max-width: 100%; }
 
-/* Now a canvas, drawn by paintBalance, so it needs a box rather than a grid
-   of rows. The .balance-row rules below are dead and kept out of the way. */
-.balance-list { display: block; width: 100%; min-height: 60px; }
+/* Its height comes from paintBalance. A minimum here stretched a single row. */
+.balance-list { display: block; width: 100%; }
 
 /* The analogue face of the Main Out meter, shown in place of the ladder. */
 .main-vu { display: block; margin: 0 auto; }

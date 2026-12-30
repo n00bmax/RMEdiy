@@ -7,7 +7,8 @@ import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app, sandbox } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
   "riseAllowed", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
-  "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells", "queueSend", "queueSendLevel", "patchSends"]);
+  "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells", "queueSend", "queueSendLevel", "patchSends",
+  "paintFaceGrid", "paintBalance", "invalidateWidths"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -145,6 +146,17 @@ const fail = (m) => failures.push(m);
     app.queueSend("pb/1:pan", both, "pan", 0.5, "/api/totalmix/control", { value: 0.5 }, "Pan")]);
   if (!seen.includes(-10) || !seen.includes(0.5)) fail("moving pan and level together lost one of them");
   if (both.level !== -10 || both.pan !== 0) fail(`a refused pan stayed at ${both.pan}`);
+}
+{
+  // A dash card is taller than its rows, so what an earlier frame drew lower down has to go too.
+  const cleared = [];
+  const ctx = new Proxy({}, { get: (_, k) => (k === "clearRect" ? (x, y, w, h) => cleared.push(h)
+    : k === "measureText" ? () => ({ width: 10 }) : /Gradient$/.test(k) ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const canvas = { dataset: { dash: "1" }, style: {}, className: "", getContext: () => ctx, parentElement: { clientWidth: 600, clientHeight: 400 } };
+  const levels = ["L", "R"].map((id, i) => ({ id, label: id, key: `out/${i}`, db: -30, raw: -30, present: true }));
+  app.paintFaceGrid(100, canvas, levels, "digital");
+  app.paintBalance(100, levels, canvas, "stereo");
+  if (cleared.length < 2 || cleared.some((h) => h < 400)) fail(`a card 400 high clears only ${cleared} of itself`);
 }
 if (failures.length) { console.error(failures.map((f) => "FAIL " + f).join("\n")); process.exit(1); }
 console.log("ok   settings, levels and connections read the same everywhere");
