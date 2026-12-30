@@ -765,6 +765,7 @@ them.
 | Setting | What it does |
 | --- | --- |
 | Face | Digital ladder, true VU, or Dorrough |
+| Dorrough peak gap | With Bar and peak dot, or Fine: how many LEDs stay dark under the peak dot, 0 to 12. The preview shows a steady signal. With the bar alone there is no dot, and one LED under the held peak stays dark |
 | Orientation | Upright or horizontal, for the digital and Dorrough faces |
 | Columns | 0 fits them to the width |
 

@@ -239,7 +239,22 @@ function wire() {
     const hc = $("#opt-hold-colour");
     if (hc) hc.value = String(meterOpts.holdColour ?? "peak");
     const dg = $("#opt-dorrough-gap");
-    if (dg) dg.value = String(meterOpts.dorroughGap ?? 5);
+    if (dg) {
+      dg.value = String(dorroughGapWidth());
+      dg.disabled = dorroughIsLevel();
+      const example = $("#dorrough-gap-example");
+      example.hidden = dg.disabled;
+      if (!example.hidden) drawDorroughGapExample(example);
+      const note = $("#dorrough-gap-note");
+      if (dg.disabled) {
+        note.textContent = "Choose Bar and peak dot or Fine to adjust the gap. Bar alone follows the digital level.";
+      } else if (dg.value === "0") {
+        note.textContent = "Preview at a steady level. With the gap off, the bar can meet the peak dot.";
+      } else {
+        note.textContent = "Preview at a steady level. The bar shortens to leave this many dark LEDs below the dot." +
+          (state.peakHold ? " The held peak uses the space above the dot." : "");
+      }
+    }
     const dm = $("#opt-dorrough-mode");
     if (dm) dm.value = meterOpts.dorroughMode;
     check("#opt-auto-scale", meterOpts.autoScale);
@@ -353,7 +368,7 @@ function wire() {
       applyMeterOpts({ rebuild: false });
     });
     bindSelect("#opt-dorrough-gap", (v) => {
-      meterOpts.dorroughGap = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(v) || 0));
+      meterOpts.dorroughGap = dorroughGapWidth(v);
       applyMeterOpts({ rebuild: false });
     });
     bindSelect("#opt-paint-fps", (v) => {

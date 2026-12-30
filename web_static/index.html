@@ -1171,8 +1171,8 @@
           two bars, for setting a level to the reference exactly.</small>
       </label>
 
-      <label class="field"><span>Dorrough gap</span>
-        <select id="opt-dorrough-gap">
+      <label class="field"><span>Dorrough peak gap</span>
+        <select id="opt-dorrough-gap" aria-describedby="dorrough-gap-note">
           <option value="0">Off</option>
           <option value="1">1 LED</option>
           <option value="2">2 LEDs</option>
@@ -1180,13 +1180,15 @@
           <option value="4">4 LEDs</option>
           <option value="5">5 LEDs</option>
           <option value="6">6 LEDs</option>
+          <option value="7">7 LEDs</option>
           <option value="8">8 LEDs</option>
+          <option value="9">9 LEDs</option>
           <option value="10">10 LEDs</option>
+          <option value="11">11 LEDs</option>
           <option value="12">12 LEDs</option>
         </select>
-        <small>Dark LEDs under the peak dot and the held mark. The bar gives way to
-          keep them dark. With &ldquo;Bar, like digital&rdquo; there is no dot, so any
-          setting but Off keeps one dark LED under the held mark.</small>
+        <canvas id="dorrough-gap-example" width="480" height="28" aria-hidden="true" hidden></canvas>
+        <small id="dorrough-gap-note"></small>
       </label>
 
       <label class="field field--check">

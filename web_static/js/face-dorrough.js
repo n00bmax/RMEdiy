@@ -155,19 +155,10 @@ function dorroughGlow(key, dotAt, now) {
   g.dot = dotAt;
   return (db) => Math.max(g.led.get(db) || 0, dotAt === null ? 0 : DORROUGH_SPILL[Math.abs(db - dotAt)] || 0);
 }
-/* The dark LEDs under the dot and under the held mark.
- *
- * When the bar and the dot come closer than this many LEDs the bar gives way, so the dot is
- * always separate, and nothing glows inside the gap. The held mark's gap stops above the dot.
- * With no dot the bar is the live level, so it gives way by one LED only: more would leave it
- * standing still whenever the level is close to its held peak. */
+/* Count display segments, including on the fine scale. Resolve once per lane. */
 const DORROUGH_GAP_MAX = 12;
-function dorroughGap(db, dotAt, holdAt) {
-  const width = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(meterOpts.dorroughGap) || 0));
-  if (!width) return false;
-  if (dotAt !== null && db < dotAt && db >= dotAt - width) return true;
-  if (holdAt === null || db >= holdAt) return false;
-  return db >= (dotAt === null ? holdAt - 1 : Math.max(holdAt - width, dotAt + 1));
+function dorroughGapWidth(value = meterOpts.dorroughGap) {
+  return clamp(Math.round(Number(value) || 0), 0, DORROUGH_GAP_MAX);
 }
 /* The bands lie symmetrically about the reference: three LEDs on it, ten of
  * amber either side, red above and green below. On a 380-D set to -20 that
@@ -300,22 +291,45 @@ function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, over
   const topLit = Math.floor(v.avg);
   const dotAt = v.peak > v.lo ? Math.floor(v.peak) : null;
   const holdAt = v.hold !== null && v.hold > v.lo ? Math.floor(v.hold) : null;
-  const glow = dorroughIsLevel() ? null : dorroughGlow(v.key, dotAt, now);
+  const levelOnly = dorroughIsLevel();
+  const glow = levelOnly ? null : dorroughGlow(v.key, dotAt, now);
+  /* Only the bar may give way. A nearby hold must never erase the live dot.
+   * Without a dot the bar is the live level, so it gives way by one LED only:
+   * more would leave it standing still whenever it is near its held peak. */
+  const width = levelOnly ? 0 : dorroughGapWidth();
+  const dotStart = dotAt === null ? null : dotAt - width;
+  const holdStart = holdAt === null ? null : levelOnly ? holdAt - 1 : Math.max(holdAt - width, (dotAt ?? topLit) + 1);
   for (let db = v.lo; db <= DORROUGH_HI; db += 1) {
     const isDot = dotAt === db;
     const isHold = holdAt === db && !isDot;
-    const gapped = !isDot && !isHold && dorroughGap(db, dotAt, holdAt);
-    const lit = !gapped && db <= topLit && v.avg > v.lo;
+    const gapped = (dotStart !== null && db >= dotStart && db < dotAt) ||
+      (holdStart !== null && db >= holdStart && db < holdAt);
+    const lit = db <= topLit && v.avg > v.lo;
     const held = isHold ? holdColour(t) : null;
     ctx.fillStyle = held || dorroughColour(db);
-    ctx.globalAlpha = held ? 0.9 : dorroughAlpha(db, lit, isDot || isHold || (lit && db === topLit));
-    if (glow && !held && !isDot && !gapped) ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.65 * glow(db));
+    // Apply the mask after considering both markers. Neither afterglow
+    // nor the brighter reference LEDs should fill the separation back in.
+    if (gapped && !isHold && !isDot) {
+      ctx.globalAlpha = 0.1;
+    } else {
+      ctx.globalAlpha = held ? 0.9 : dorroughAlpha(db, lit, isDot || isHold || (lit && db === topLit));
+      if (glow && !held && !isDot) ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.65 * glow(db));
+    }
     const start = at + (db - v.lo) * step + (step < 0 ? step : 0);
     if (upright) ctx.fillRect(across, start, thick, len);
     else if (overview) ctx.fillRect(Math.round(start), across, Math.max(1, Math.round(start + step) - Math.round(start) - gap), thick);
     else ctx.fillRect(start, across, len, thick);
   }
   ctx.globalAlpha = 1;
+}
+/* A stationary example in LED coordinates. Its glow never shares a key
+ * with a real channel or advances a peak detector. */
+const dorroughExampleKey = Symbol("Dorrough gap example");
+function drawDorroughGapExample(canvas) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const lane = { key: dorroughExampleKey, lo: -39, avg: -12, peak: -12, hold: state.peakHold ? -4 : null };
+  drawDorroughLeds(ctx, theme(), lane, false, 0, canvas.width / 40, 0, canvas.height, 0, true);
 }
 /* The labels that fit, the important ones first. */
 function dorroughFit(marks, pos, half) {

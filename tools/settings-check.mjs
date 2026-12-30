@@ -32,7 +32,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
-  "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
+  "deviceHold", "handleFrame", "drawDorroughLeds", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -100,7 +100,10 @@ const CASES = [
   ["opt-active-hold", "change", "20", () => app.meterOpts.activeHold === 20],
   ["opt-paint-fps", "change", "30", () => app.meterOpts.paintFps === 30],
   ["opt-delay-digital", "change", "30", () => app.meterOpts.delayDigital === 30],
-  ["opt-dorrough-gap", "change", "5", () => app.meterOpts.dorroughGap === 5],
+  ["opt-dorrough-mode", "change", "loudness", () => !$("opt-dorrough-gap").disabled && !$("dorrough-gap-example").hidden],
+  ["opt-dorrough-gap", "change", "7", () => app.meterOpts.dorroughGap === 7],
+  ["opt-dorrough-mode", "change", "level", () => app.meterOpts.dorroughMode === "level" && $("opt-dorrough-gap").disabled && $("dorrough-gap-example").hidden],
+  ["opt-dorrough-mode", "change", "fine", () => !$("opt-dorrough-gap").disabled && $("opt-dorrough-gap").value === "7"],
   ["opt-dorrough-mode", "change", "level", () => app.meterOpts.dorroughMode === "level"],
   ["opt-hold-source", "change", "local", () => app.meterOpts.holdSource === "local"],
   ["opt-delay-analogue", "change", "150", () => app.meterOpts.delayAnalogue === 150],
@@ -860,23 +863,47 @@ if (fire("opt-reset", "click")) {
   if (g(-10) !== 0) fail("the afterglow does not fade");
 }
 
-/* The Dorrough gap is exactly as many LEDs as the setting says under a dot, and
- * one under a held mark without a dot. */
+/* Inspect the final LED brightness. Checking just the mask would miss
+ * afterglow and reference lights painting back over an otherwise valid gap. */
 {
-  const { dorroughGap, dorroughFine, meterOpts } = app;
+  const { drawDorroughLeds, dorroughFine, meterOpts } = app;
   const saved = meterOpts.dorroughGap;
-  const gapped = (dot, hold) => {
-    const out = [];
-    for (let db = -30; db <= -10; db += 1) if (db !== dot && db !== hold && dorroughGap(db, dot, hold)) out.push(db);
-    return out.join(",");
+  const mode = meterOpts.dorroughMode;
+  const render = (key, avg, peak, hold, now, upright = false) => {
+    const alpha = {};
+    const ctx = { fillRect(x, y) { alpha[upright ? -y / 4 : x / 4 - 40] = this.globalAlpha; } };
+    drawDorroughLeds(ctx, {}, { key, lo: -40, avg, peak, hold }, upright, upright ? 164 : 0, upright ? -4 : 4, 0, 12, now);
+    return alpha;
   };
-  const want = (what, got, exp) => { if (got !== exp) fail(`Dorrough gap, ${what}: got [${got}], want [${exp}]`); };
+  for (const face of ["loudness", "fine"]) for (const vertical of [false, true]) {
+    meterOpts.dorroughMode = face;
+    for (let width = 0; width <= 12; width++) {
+      meterOpts.dorroughGap = width;
+      const key = [face, vertical, width].join("-");
+      for (const top of [-30, -17, -15]) {
+        // A recent jump puts a bright trace inside even a one-LED gap.
+        render(key, -18, -16, -12, 1000, vertical);
+        const leds = render(key, top, -15, -12, 1000, vertical);
+        if (!(leds[-15] > 0.8 && leds[-12] > 0.8)) fail(key + " lost a peak marker");
+        for (let n = 1; n <= width; n++) {
+          if (!(leds[-15 - n] <= 0.1)) fail(key + " lit a dark LED at " + (-15 - n));
+        }
+        if (top === -15 && !(leds[-16 - width] > 0.8)) fail(key + " shortened the bar too far");
+        if (width === 0 && top === -30 && !(leds[-16] > 0.5)) fail(key + " lost the unmasked afterglow");
+      }
+      render(key, -20, -13, -12, 1001, vertical);
+      const fall = render(key, -20, -15, -12, 1010, vertical);
+      if (width && !(fall[-13] <= 0.1)) fail(key + " relit the held peak gap");
+      if (width > 1 && !(fall[-14] <= 0.1 && fall[-15] > 0.8)) fail(key + " merged the markers");
+    }
+  }
   meterOpts.dorroughGap = 5;
-  want("under the dot", gapped(-15, null), "-20,-19,-18,-17,-16");
-  want("hold above the dot", gapped(-18, -15), "-23,-22,-21,-20,-19,-17,-16");
-  want("hold and no dot", gapped(null, -14), "-15");
-  meterOpts.dorroughGap = 0;
-  want("off", gapped(-15, -12), "");
+  const nearFloor = render("low", -39, -39, -39, 1000);
+  if (!(nearFloor[-40] <= 0.1 && nearFloor[-39] > 0.8)) fail("gap lost the shared peak near the floor");
+  meterOpts.dorroughMode = "level";
+  const level = render("level", -20, -40, -19, 1000);
+  if (!(level[-19] > 0.8 && level[-20] <= 0.1 && level[-21] > 0.8)) fail("the bar alone does not leave one dark LED under the held mark");
+  meterOpts.dorroughMode = mode;
   // The fine scale: LEDs at 0.1, 0.2, 0.4 ... 2.0 dB from the reference.
   const ref = meterOpts.reference;
   meterOpts.reference = -20;
