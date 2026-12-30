@@ -95,7 +95,7 @@ func waitForSignal() {
 func initRmediy() {
 	go StatusBroker.Start()
 
-	if !adiAvailable {
+	if !adiAvailable.Load() {
 		// No ADI-2: skip the SysEx plumbing rather than talking to a port that
 		// is not there. TotalMix, the API and the console still run.
 		restoreLogging()
@@ -114,7 +114,7 @@ func initRmediy() {
 		// application may be holding it. Carry on so the console can report
 		// what happened and still drive TotalMix.
 		klog.ErrorS(err, "could not reach the ADI-2; continuing without it")
-		adiAvailable = false
+		adiAvailable.Store(false)
 	}
 	restoreLogging()
 }
@@ -138,11 +138,11 @@ func init() {
 	}
 	// initialize klog early so any init-time logs are configured
 	initKlog()
-	if adiAvailable {
+	if adiAvailable.Load() {
 		var err error
 		if out, err = midi.OutPort(config.ADI.OutPort); err != nil {
 			klog.ErrorS(err, "cannot open the ADI-2 MIDI out port", "port", config.ADI.OutPort)
-			adiAvailable = false
+			adiAvailable.Store(false)
 		}
 	}
 }

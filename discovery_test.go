@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestNormalizePortNameDropsTheTrailingIndex(t *testing.T) {
 	// gomidi appends the port number to every name, and the input and output
@@ -111,5 +114,50 @@ func TestSavedPortsFollowTheUnitByName(t *testing.T) {
 	// Behind an ordinary interface no port carries the unit's name.
 	if in, out, moved := movedADIPorts(ADI2DAC, 5, 6, ins, outs); moved || in != 5 || out != 6 {
 		t.Fatalf("a saved port was changed without a better one: in %d, out %d", in, out)
+	}
+}
+
+// Windows moved the converters' port, and the same unit stood in the list twice
+// or was asked on another device's port.
+func TestAConverterFollowsItsPortsName(t *testing.T) {
+	ins := []MIDIPort{{Number: 2, Name: "Desktop-RTP-midi 2"}, {Number: 3, Name: "UFX+ Midi Port 3 3"}}
+	outs := []MIDIPort{{Number: 3, Name: "Desktop-RTP-midi 3"}, {Number: 4, Name: "UFX+ Midi Port 3 4"}}
+	if in, out, ok := madiPortsNow("UFX+ Midi Port 3 2", ins, outs); !ok || in != 3 || out != 4 {
+		t.Fatalf("got in %d, out %d, %v", in, out, ok)
+	}
+	if _, _, ok := madiPortsNow("UFX+ Midi Port 4 3", ins, outs); ok {
+		t.Fatal("a port that is gone was found")
+	}
+	before := MADIScan{Devices: []MADIDevice{{ModelID: 0x41, DeviceID: 4, PortName: "UFX+ Midi Port 3 2"}}}
+	now := MADIScan{Devices: []MADIDevice{{ModelID: 0x41, DeviceID: 4, PortName: "UFX+ Midi Port 3 3"}}, Scanned: []string{"UFX+ Midi Port 3 3"}}
+	if got := mergeMADIScan(before, now).Devices; len(got) != 1 {
+		t.Fatalf("one unit is listed %d times", len(got))
+	}
+}
+
+func TestARememberedConverterHasNotAnswered(t *testing.T) {
+	d := MADIDevice{ModelID: 0x41, DeviceID: 125, FirstSeen: startedAt.Add(-time.Hour)}
+	if madiAnswering(d, time.Now()) {
+		t.Fatal("a converter from an earlier run counts as answering")
+	}
+}
+
+func TestALateADIIsFound(t *testing.T) {
+	ins := []MIDIPort{{Number: 4, Name: "ADI-2 Pro Midi Port 1 4"}, {Number: 5, Name: "Desktop-RTP-midi 5"}}
+	outs := []MIDIPort{{Number: 5, Name: "ADI-2 Pro Midi Port 1 5"}, {Number: 6, Name: "Desktop-RTP-midi 6"}}
+	var none, saved Config
+	none.ADI.InPort, none.ADI.OutPort = -1, -1
+	saved.ADI.ID, saved.ADI.InPort, saved.ADI.OutPort = ADI2Pro, 5, 6
+	for name, cfg := range map[string]Config{"no ADI-2 at the start": none, "saved ports of another device": saved} {
+		if id, in, out, ok := lateADI(cfg, ins, outs, name != "no ADI-2 at the start"); !ok || id != ADI2Pro || in != 4 || out != 5 {
+			t.Errorf("%s: got %#x on in %d, out %d, %v", name, id, in, out, ok)
+		}
+	}
+	saved.ADI.InPort, saved.ADI.OutPort = 4, 5
+	if _, _, _, ok := lateADI(saved, ins, outs, true); ok {
+		t.Error("the right ports were opened again")
+	}
+	if _, _, _, ok := lateADI(none, ins[1:], outs[1:], false); ok {
+		t.Error("something was found where there is no ADI-2")
 	}
 }

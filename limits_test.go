@@ -57,7 +57,7 @@ func TestVolumeLimitIsOffByDefault(t *testing.T) {
 }
 
 func TestAConverterThatStopsAnsweringIsNotOnline(t *testing.T) {
-	d := MADIDevice{ModelID: 0x41, DeviceID: 126}
+	d := MADIDevice{ModelID: 0x41, DeviceID: 126, FirstSeen: time.Now()}
 	now := time.Now()
 	if !madiAnswering(d, now) {
 		t.Error("a converter the scan has just found counts as silent")

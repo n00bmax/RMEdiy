@@ -63,7 +63,7 @@ type ADIDiscovery struct {
 	Inputs   []MIDIPort `json:"inputs"`
 	Outputs  []MIDIPort `json:"outputs"`
 	Detail   string     `json:"detail"`
-	Detected time.Time  `json:"detected_at"`
+	Detected time.Time  `json:"detected_at,omitzero"`
 }
 
 var (

@@ -101,7 +101,7 @@ func (s *RGBSyncService) State() RGBSyncState {
 	defer s.mu.RUnlock()
 	state := s.state
 	state.Enabled = s.enabled
-	state.Available = adiAvailable
+	state.Available = adiAvailable.Load()
 	state.RefreshRate = s.refreshRate()
 	state.Source = currentConfig().Sync.RGB.ColourSource()
 	if state.LastPush != nil {
@@ -202,7 +202,7 @@ func pulseInterval() time.Duration {
 
 // startPulse walks the configured colours on a timer.
 func (s *RGBSyncService) startPulse() error {
-	if !adiAvailable {
+	if !adiAvailable.Load() {
 		return fmt.Errorf("no ADI-2 is connected, so there is nothing to pulse")
 	}
 	s.mu.Lock()
@@ -256,7 +256,7 @@ func (s *RGBSyncService) stopPulse() {
 // Push records a colour set by something other than the sampler - today, the
 // SignalRGB device plugin - and applies it to the ADI-2.
 func (s *RGBSyncService) Push(r, g, b int, by string) (int, error) {
-	if !adiAvailable {
+	if !adiAvailable.Load() {
 		return 0, fmt.Errorf("no ADI-2 is connected, so there is nothing to colour")
 	}
 	index := rgbToClosestColorIndex(r, g, b)
@@ -302,7 +302,7 @@ func (s *RGBSyncService) write(index int) error {
 // need nothing: a push arrives by itself, and manual has nothing to do.
 func (s *RGBSyncService) Resume() {
 	rgb := currentConfig().Sync.RGB
-	if !adiAvailable {
+	if !adiAvailable.Load() {
 		return
 	}
 	var err error
@@ -350,7 +350,7 @@ func rawMeterColor() int {
 
 // Set starts or stops the sync loop.
 func (s *RGBSyncService) Set(enabled bool) error {
-	if enabled && !adiAvailable {
+	if enabled && !adiAvailable.Load() {
 		return fmt.Errorf("no ADI-2 is connected, so there is nothing to sync")
 	}
 	// One read, so the message cannot name a different source from the one

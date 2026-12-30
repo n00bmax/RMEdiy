@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
@@ -90,7 +91,7 @@ var out drivers.Out
 // adiAvailable reports whether an ADI-2 was identified at startup. When it is
 // false RMEdiy still runs: the TotalMix backend, the REST API and the console
 // work on their own, which is what a machine with only a Fireface needs.
-var adiAvailable bool
+var adiAvailable atomic.Bool
 
 type ParameterKey struct {
 	Index int
@@ -444,6 +445,13 @@ func resolveADIDevice() {
 	}
 }
 
+// setADIDevice records which ADI-2 is in use and on which ports.
+func setADIDevice(id DeviceID, in, out int) {
+	configMu.Lock()
+	defer configMu.Unlock()
+	config.ID, config.Name, config.InPort, config.OutPort = id, ADIDevices[id], in, out
+}
+
 // movedADIPorts finds the ADI-2 by name when the saved numbers no longer lead
 // to it. A port number is only a place in a list that Windows builds again at
 // every start, so after a restart the saved one can belong to another device.
@@ -548,7 +556,7 @@ func getConfig() error {
 	// A missing ADI-2 is not fatal. A machine that only has a Fireface still
 	// gets the TotalMix backend, the REST API and the console.
 	_, found := ADIDevices[config.ID]
-	adiAvailable = found
+	adiAvailable.Store(found)
 	if found {
 		config.Name = ADIDevices[config.ID]
 		klog.Infof("ADI-2: %v (id %#x) on MIDI in %d, out %d", config.Name, uint8(config.ID), config.InPort, config.OutPort)

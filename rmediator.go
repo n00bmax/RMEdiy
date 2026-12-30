@@ -545,7 +545,7 @@ func APIADIModel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		"sections":  adiModel.Sections,
 		"params":    ModelForDevice(),
 		"device":    currentConfig().ADI.Name,
-		"available": adiAvailable,
+		"available": adiAvailable.Load(),
 	})
 }
 

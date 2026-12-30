@@ -277,7 +277,7 @@ func ListenMADI(seconds int) MADIScan {
 		if !madiSearches(name) {
 			continue
 		}
-		if adiAvailable && in.Number() == currentConfig().ADI.InPort {
+		if adiAvailable.Load() && in.Number() == currentConfig().ADI.InPort {
 			continue
 		}
 		port, err := midi.InPort(in.Number())
@@ -368,7 +368,7 @@ func scanMADI(full bool) MADIScan {
 		}
 		// Skip the port the ADI-2 is already using; it is held open by the
 		// SysEx listener and is not a MADI transport anyway.
-		if adiAvailable && in.Number() == currentConfig().ADI.InPort {
+		if adiAvailable.Load() && in.Number() == currentConfig().ADI.InPort {
 			continue
 		}
 		out, ok := matchingOutPort(name, outList)
@@ -618,19 +618,21 @@ func rescanMADI() {
 // mergeMADIScan carries a previously known device forward when the port it
 // was found on could not be probed this time.
 func mergeMADIScan(before, scan MADIScan) MADIScan {
+	// Without the number at the end of a port's name. Windows can change that,
+	// and then the same unit stood in the list twice.
 	scanned := map[string]bool{}
 	for _, name := range scan.Scanned {
-		scanned[name] = true
+		scanned[normalizePortName(name)] = true
 	}
 	seen := map[string]bool{}
 	for _, device := range scan.Devices {
-		seen[device.PortName+madiKey(device)] = true
+		seen[normalizePortName(device.PortName)+madiKey(device)] = true
 	}
 	carried := 0
 	for _, device := range before.Devices {
 		// Present again, or its port really was looked at and stayed quiet:
 		// either way this scan is authoritative for it.
-		if seen[device.PortName+madiKey(device)] || scanned[device.PortName] {
+		if seen[normalizePortName(device.PortName)+madiKey(device)] || scanned[normalizePortName(device.PortName)] {
 			continue
 		}
 		scan.Devices = append(scan.Devices, device)

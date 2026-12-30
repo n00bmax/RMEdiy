@@ -33,7 +33,7 @@ func TestLinearFaderFeedbackIsReadAsLevels(t *testing.T) {
 // Two converters of one model with one id, each on its own MADI line.
 func TestEqualUnitsOnTwoPortsStayApart(t *testing.T) {
 	qs := func(port string) MADIDevice { return MADIDevice{ModelID: 0x41, DeviceID: 4, PortName: port} }
-	both := []MADIDevice{qs("UFX+ Midi Port 3"), qs("UFX+ Midi Port 4")}
+	both := []MADIDevice{qs("UFX+ Midi Port 3 2"), qs("UFX+ Midi Port 4 3")}
 	scan := mergeMADIScan(MADIScan{}, MADIScan{Devices: both, Scanned: []string{both[0].PortName, both[1].PortName}})
 	a, b := scan.Devices[0], scan.Devices[1]
 	if a.unitKey() != "65/4" || b.unitKey() == a.unitKey() {

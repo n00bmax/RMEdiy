@@ -14,8 +14,8 @@ func madiDev(model, device int, port string) MADIDevice {
 // the converter out of the device rail and it would look like a disconnect.
 func TestARescanKeepsADeviceWhosePortWasBusy(t *testing.T) {
 	before := MADIScan{
-		Scanned: []string{"UFX+ Midi Port 3"},
-		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+		Scanned: []string{"UFX+ Midi Port 3 2"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3 2")},
 	}
 	// The port is busy this time, so it is not in Scanned and nothing replied.
 	now := MADIScan{Busy: []string{"UFX+ Midi Port 3 (in use)"}, Detail: "no ports"}
@@ -31,10 +31,10 @@ func TestARescanKeepsADeviceWhosePortWasBusy(t *testing.T) {
 // as present forever.
 func TestARescanDropsADeviceWhosePortWasQuiet(t *testing.T) {
 	before := MADIScan{
-		Scanned: []string{"UFX+ Midi Port 3"},
-		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+		Scanned: []string{"UFX+ Midi Port 3 2"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3 2")},
 	}
-	now := MADIScan{Scanned: []string{"UFX+ Midi Port 3"}, Detail: "nothing answered"}
+	now := MADIScan{Scanned: []string{"UFX+ Midi Port 3 2"}, Detail: "nothing answered"}
 
 	merged := mergeMADIScan(before, now)
 	if len(merged.Devices) != 0 {
@@ -45,12 +45,12 @@ func TestARescanDropsADeviceWhosePortWasQuiet(t *testing.T) {
 // A device that answers again must not be duplicated by the carry-forward.
 func TestARescanDoesNotDuplicateADeviceThatAnsweredAgain(t *testing.T) {
 	before := MADIScan{
-		Scanned: []string{"UFX+ Midi Port 3"},
-		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+		Scanned: []string{"UFX+ Midi Port 3 2"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3 2")},
 	}
 	now := MADIScan{
-		Scanned: []string{"UFX+ Midi Port 3"},
-		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+		Scanned: []string{"UFX+ Midi Port 3 2"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3 2")},
 	}
 	merged := mergeMADIScan(before, now)
 	if len(merged.Devices) != 1 {
@@ -62,13 +62,13 @@ func TestARescanDoesNotDuplicateADeviceThatAnsweredAgain(t *testing.T) {
 // still be reported, alongside the one carried forward.
 func TestARescanReportsANewDeviceWhileKeepingABusyOne(t *testing.T) {
 	before := MADIScan{
-		Scanned: []string{"UFX+ Midi Port 3"},
-		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3")},
+		Scanned: []string{"UFX+ Midi Port 3 2"},
+		Devices: []MADIDevice{madiDev(0x63, 0, "UFX+ Midi Port 3 2")},
 	}
 	now := MADIScan{
-		Scanned: []string{"UFX+ Midi Port 4"},
+		Scanned: []string{"UFX+ Midi Port 4 3"},
 		Busy:    []string{"UFX+ Midi Port 3 (in use)"},
-		Devices: []MADIDevice{madiDev(0x64, 2, "UFX+ Midi Port 4")},
+		Devices: []MADIDevice{madiDev(0x64, 2, "UFX+ Midi Port 4 3")},
 	}
 	merged := mergeMADIScan(before, now)
 	if len(merged.Devices) != 2 {
@@ -83,13 +83,13 @@ func TestTurningTheRescanOffSurvivesASave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, oldADI := currentConfig(), adiAvailable
+	old, oldADI := currentConfig(), adiAvailable.Load()
 	defer func() {
 		_ = os.Chdir(dir)
 		configMu.Lock()
 		config = old
 		configMu.Unlock()
-		adiAvailable = oldADI
+		adiAvailable.Store(oldADI)
 	}()
 	if err := os.Chdir(t.TempDir()); err != nil {
 		t.Fatal(err)

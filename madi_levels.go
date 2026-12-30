@@ -343,7 +343,25 @@ func madiAnswering(d MADIDevice, now time.Time) bool {
 	madiHeardMu.Lock()
 	defer madiHeardMu.Unlock()
 	last, ok := madiHeard[d.unitKey()]
-	return !ok || now.Sub(last) < 45*time.Second
+	if !ok {
+		// Remembered from an earlier run and silent in this one is not an answer.
+		return !d.FirstSeen.Before(startedAt)
+	}
+	return now.Sub(last) < 45*time.Second
+}
+
+var startedAt = time.Now()
+
+// madiPortsNow finds the two sides of a MIDI port by the name it had in a scan.
+func madiPortsNow(name string, ins, outs []MIDIPort) (in, out int, ok bool) {
+	for _, port := range ins {
+		if normalizePortName(port.Name) != normalizePortName(name) {
+			continue
+		}
+		pair, found := matchingOutPort(port.Name, outs)
+		return port.Number, pair.Number, found
+	}
+	return 0, 0, false
 }
 
 func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan struct{}) bool {
@@ -351,13 +369,21 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		return true
 	}
 	port := devs[0]
-	in, err := midi.InPort(port.InPort)
+	// By name: the saved number is from the last scan, perhaps before a restart
+	// of the PC, and Windows may have given it to another device since.
+	ins, outs := ListMIDIPorts()
+	inPort, outPort, found := madiPortsNow(port.PortName, ins, outs)
+	if !found {
+		klog.V(2).Infof("MADI poll: %s is not there", port.PortName)
+		return true
+	}
+	in, err := midi.InPort(inPort)
 	if err != nil {
 		klog.Warningf("MADI poll: cannot open %s in: %v", port.PortName, err)
 		return true
 	}
 	defer in.Close()
-	out, err := midi.OutPort(port.OutPort)
+	out, err := midi.OutPort(outPort)
 	if err != nil {
 		klog.Warningf("MADI poll: cannot open %s out: %v", port.PortName, err)
 		return true

@@ -334,6 +334,65 @@ func GetRMEStatus() error {
 	return nil
 }
 
+// adiLookEvery is how often an ADI-2 that never answered is looked for.
+const adiLookEvery = 30 * time.Second
+
+// lateADI says which ADI-2 to use when the one from the start never answered:
+// it was switched on later, or Windows started RMEdiy before the USB devices.
+// It goes by port name only and sends nothing.
+func lateADI(cfg Config, ins, outs []MIDIPort, available bool) (id DeviceID, in, out int, ok bool) {
+	if _, known := ADIDevices[cfg.ADI.ID]; known && !cfg.ADI.Auto {
+		in, out, moved := movedADIPorts(cfg.ADI.ID, cfg.ADI.InPort, cfg.ADI.OutPort, ins, outs)
+		return cfg.ADI.ID, in, out, moved || !available
+	}
+	for _, port := range ins {
+		found, named := matchSignature(port.Name)
+		if !named {
+			continue
+		}
+		if pair, paired := matchingOutPort(port.Name, outs); paired {
+			same := available && found == cfg.ADI.ID && port.Number == cfg.ADI.InPort && pair.Number == cfg.ADI.OutPort
+			return found, port.Number, pair.Number, !same
+		}
+	}
+	return 0, 0, 0, false
+}
+
+func lookForADI() {
+	ins, outs := ListMIDIPorts()
+	was := adiAvailable.Load()
+	id, in, outNumber, ok := lateADI(currentConfig(), ins, outs, was)
+	if !ok || in < 0 || outNumber < 0 {
+		return
+	}
+	port, err := midi.OutPort(outNumber)
+	if err != nil {
+		klog.V(2).InfoS("the ADI-2 MIDI out port does not open yet", "port", outNumber, "err", err)
+		return
+	}
+	setADIDevice(id, in, outNumber)
+	adiOutMu.Lock()
+	if out != nil {
+		_ = out.Close()
+	}
+	out = port
+	setSysexBase()
+	adiOutMu.Unlock()
+	listenMu.Lock()
+	listenName = "" // the name belongs to the port that never answered
+	listenMu.Unlock()
+	if err := RestartSysExListener(); err != nil {
+		klog.V(2).InfoS("cannot listen for the ADI-2 yet", "err", err)
+		return
+	}
+	adiAvailable.Store(true)
+	klog.Infof("ADI-2: %s on MIDI in %d, out %d, found after the start", ADIDevices[id], in, outNumber)
+	if !was {
+		rgbSync.Resume()
+	}
+	hub.Invalidate(topicStatus)
+}
+
 // StartADIStatusPolling asks the ADI-2 for its full parameter state on a
 // ticker, for as long as the process runs.
 //
@@ -343,9 +402,6 @@ func GetRMEStatus() error {
 // written from the console reached the hardware and then read back as the old
 // one, which looked exactly like a write that had failed.
 func StartADIStatusPolling() {
-	if !adiAvailable {
-		return
-	}
 	interval := adiPollInterval()
 	/* The poll is also the listener's watchdog. The ADI-2 answers every
 	 * request, so a request that went out and produced no reply for several
@@ -357,7 +413,15 @@ func StartADIStatusPolling() {
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
+		looked := time.Now()
 		for range ticker.C {
+			if adiLastUpdate().IsZero() && time.Since(looked) >= adiLookEvery {
+				looked = time.Now()
+				lookForADI()
+			}
+			if !adiAvailable.Load() {
+				continue
+			}
 			if err := GetRMEStatus(); err != nil {
 				klog.V(2).ErrorS(err, "ADI-2 status poll failed")
 				continue

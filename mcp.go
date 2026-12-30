@@ -123,7 +123,7 @@ func mcpTools() []mcpTool {
 	if len(mixers) > 0 {
 		tools = append(tools, mixerTools(mixers)...)
 	}
-	if adiAvailable {
+	if adiAvailable.Load() {
 		tools = append(tools, adiTools()...)
 	}
 	return append(tools, deviceTools()...)
@@ -176,7 +176,7 @@ func mcpStatusSummary() map[string]interface{} {
 		mixers = append(mixers, m)
 	}
 	out["mixers"] = mixers
-	if status := GetADIStatus(); adiAvailable && status.IOStatus1 != 0 {
+	if status := GetADIStatus(); adiAvailable.Load() && status.IOStatus1 != 0 {
 		out["adi_2_inputs"] = status.IO
 	}
 	return out

@@ -170,7 +170,7 @@ func adiEntry() DeviceEntry {
 		Primary:   true,
 		Transport: "MIDI SysEx",
 	}
-	if !adiAvailable {
+	if !adiAvailable.Load() {
 		entry.Name = "not detected"
 		entry.Status = "absent"
 		entry.Detail = "connect one, or set device.id"
