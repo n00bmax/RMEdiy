@@ -12,7 +12,7 @@
  */
 import { source as src } from "./lib/console-source.mjs";
 import vm from "node:vm";
-import { makeStyle, makeElement } from "./lib/sandbox.mjs";
+import { makeStyle, makeElement, makeSandbox } from "./lib/sandbox.mjs";
 
 
 /* Records the path instead of rasterising it, flattening each bezier into
@@ -180,6 +180,21 @@ for (const [layout, speakers] of Object.entries(api.SURROUND_LAYOUTS)) {
       console.log(`  ok    ${layout.padEnd(7)} ${name.padEnd(12)} ${String(outline.length).padStart(3)} segments, simple`);
     }
   }
+}
+
+// The mark names a speaker only when it clearly leads.
+const { app } = makeSandbox(["loudestSpeaker"]);
+const scope = {};
+const mark = (levels) => app.loudestSpeaker(scope, Object.entries(levels).map(([id, db]) => ({ id, db, present: true })), 60)?.id ?? null;
+for (const [levels, want, why] of [
+  [{ L: -30.4, R: -32.4, SL: -30.7 }, null, "nearly equal speakers"],
+  [{ L: -34, R: -34, C: -30 }, "C", "a centre that leads"],
+  [{ L: -31, R: -34, C: -30 }, "C", "a lead that got smaller"],
+  [{ L: -30.2, R: -34, C: -30 }, null, "a lead that is gone"],
+  [{ L: -90, R: -90 }, null, "silence"],
+]) {
+  const got = mark(levels);
+  if (got !== want) { failures++; console.error(`  FAIL  ${why}: marked ${got}, not ${want}`); }
 }
 
 if (failures) {

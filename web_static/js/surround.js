@@ -94,14 +94,14 @@ const surroundState = { layout: "5.1", bus: "out", base: 0, style: "digital" };
  * a dash card builds one from its options (dashSurroundCfg), so two scopes
  * can watch different speakers - the inputs on one, the outputs on another.
  * Anything a card leaves unset falls back to what the page does. */
-/* The loudest speaker of each scope. Another has to be clearly louder to take
- * over, or the mark would jump between two equal ones. */
+/* The speaker that is clearly louder than all others, or none: between nearly
+ * equal ones a mark would name a side that the sound does not have. It takes
+ * 1.5 dB to get the mark and 0.5 dB to keep it, so it does not flicker. */
 const scopeLoudest = new WeakMap();
 function loudestSpeaker(canvas, spokes, floor) {
-  let best = null;
-  for (const sp of spokes) if (sp.present && sp.db > -floor && (!best || sp.db > best.db)) best = sp;
-  const held = spokes.find((sp) => sp.id === scopeLoudest.get(canvas));
-  if (best && held?.present && best.db - held.db < 1.5) best = held;
+  const [first, second] = spokes.filter((sp) => sp.present && sp.db > -floor).sort((a, b) => b.db - a.db);
+  const lead = first ? first.db - (second ? second.db : -floor) : 0;
+  const best = lead >= (first?.id === scopeLoudest.get(canvas) ? 0.5 : 1.5) ? first : null;
   scopeLoudest.set(canvas, best?.id);
   return best;
 }
