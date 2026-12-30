@@ -39,6 +39,15 @@ const show = (list) => Array.from(list, (v) => (Number.isNaN(v) ? "-" : v.toFixe
   if (!(a > 0 && a < b && b < c) || app.meterPercent(undefined, 90) !== 0 || app.meterPercent(app.levelNow("out/none"), 90) !== 0 || app.meterPercent(-100, 90) !== 0) failures.push("no reading lights a meter, or -65 dB does not");
 }
 
+// A channel the server no longer has: its seconds of half an hour ago must not come round.
+{
+  app.keepPast(frame(2000001, { "out/0": [[-20], [-10]], "out/7": [[-20], [-10]] }));
+  app.keepPast(frame(2000002, { "out/0": [Array(1800).fill(-30), Array(1800).fill(-20)] }));
+  if (Array.from(app.pastOf(["out/7"], "rms", 1800)).some((v) => !Number.isNaN(v))) failures.push("a channel that is gone shows levels of half an hour ago");
+  Object.assign(app.levelPast, { last: 0, first: 0 });
+  app.levelPast.rows.clear();
+}
+
 const start = 1000003;
 app.keepPast(frame(start, { "out/0": [[-20, -30, null], [-10, -12, -99]], "out/1": [[-20, -40, null], [-9, -20, -99]] }));
 if (show(app.pastOf(["out/0"], "rms", 4)) !== "- -20.0 -30.0 -") failures.push(`one channel reads ${show(app.pastOf(["out/0"], "rms", 4))}`);

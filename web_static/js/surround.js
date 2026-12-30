@@ -744,7 +744,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
       drawPhaseDot(ctx, phaseX, y, phaseW - 60, phases[i]);
       ctx.font = `10px ${CANVAS_FONT}`;
       ctx.textAlign = "right";
-      ctx.fillStyle = phases[i] === null ? t["--text-faint"] : phases[i] < 0 ? t["--bad"] : t["--text"];
+      ctx.fillStyle = phases[i] === null ? t["--text-faint"] : phaseAgainst(phases[i]) ? t["--bad"] : t["--text"];
       ctx.fillText(correlationText(phases[i]), width, y);
     }
     const left = byId.get(a);

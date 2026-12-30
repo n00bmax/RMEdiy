@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -444,6 +445,8 @@ func (m *AudioMeter) run() {
 		shown            shownRequest
 		left             []string
 		carried          map[string][]string // the channels of each device
+		shows            map[string]bool     // whether a page shows something of it
+		showsFor         shownRequest
 		pins             = audioPins{}
 	)
 	closeAll := func() {
@@ -484,6 +487,7 @@ func (m *AudioMeter) run() {
 			for _, b := range blocks {
 				carried[b.ID] = audioKeys([]audioBlock{b}, totalMix)
 			}
+			shows = nil
 		}
 		assigned := currentLoopbacks()
 		shown, left = admit(shown, hub.shown())
@@ -493,8 +497,11 @@ func (m *AudioMeter) run() {
 		}
 		listening := now.Sub(wantedAt) < audioIdle
 		fault := problem
-		show := func(id string) bool {
-			return slices.ContainsFunc(want.cells(), func(cell string) bool { return cellChannels(cell, carried[id]) != nil })
+		if shows == nil || !reflect.DeepEqual(want, showsFor) {
+			shows, showsFor = map[string]bool{}, want
+			for id, keys := range carried {
+				shows[id] = slices.ContainsFunc(want.cells(), func(cell string) bool { return cellChannels(cell, keys) != nil })
+			}
 		}
 		if !listening {
 			closeAll()
@@ -503,9 +510,8 @@ func (m *AudioMeter) run() {
 			for _, b := range blocks {
 				id := b.ID
 				here[id] = true
-				shows := show(id)
 				if a := open[id]; a != nil {
-					if shows {
+					if shows[id] {
 						a.needed = now
 					} else if now.Sub(a.needed) > audioIdle {
 						a.stream.Close()
@@ -513,7 +519,7 @@ func (m *AudioMeter) run() {
 					}
 					continue
 				}
-				if !shows || now.Before(retry[id]) {
+				if !shows[id] || now.Before(retry[id]) {
 					continue
 				}
 				a, err := openAudio(b)

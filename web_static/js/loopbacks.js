@@ -88,7 +88,6 @@ async function saveLoopbacks(next) {
   renderLoopbacks();
 }
 const notRecorded = (p) => (p.heard ? "" : ", not recorded by Windows");
-/* What is known about a row, and the channel its button fills in. */
 /* What else tells two outputs apart: a mix is measured with the volume and the
  * processing of the output it is measured on. */
 function outputsDiffer(a, b) {
@@ -96,6 +95,7 @@ function outputsDiffer(a, b) {
   const own = (n) => ["lowcut", "eq", "dynamics", "roomeq"].filter((block) => ctlOn(`/output/${n}/${block}/enable`)).join();
   return [Math.abs(gap) >= 0.1 && `${Math.abs(gap).toFixed(1)} dB ${gap > 0 ? "louder" : "quieter"}`, own(a) !== own(b) && "other EQ or dynamics"].filter(Boolean).join(", ");
 }
+/* What is known about a row, and how it reads: good, bad or neither. */
 function loopbackRemark(row, use) {
   const same = row.offers.filter((p) => p.same), now = row.offers.find((p) => p.keys.join() === row.now);
   if (row.now && !now) return ["Its Loopback is off now, so nothing is measured.", "bad"];

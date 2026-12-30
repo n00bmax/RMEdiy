@@ -36,7 +36,8 @@ function correlationOf(d) {
 const oneSided = (d) => Math.min(d.ll, d.rr) <= powerOf(-70);
 /* Red is for sides that work against each other. A little below 0 is common in wide
  * stereo, so the colour waits for more than that. */
-const phaseColour = (t, c) => t[c < -0.1 ? "--bad" : "--neon"];
+const phaseAgainst = (c) => c !== null && c < -0.1;
+const phaseColour = (t, c) => t[phaseAgainst(c) ? "--bad" : "--neon"];
 /* The phase dots: on a Dorrough pair, and between two speakers. They need the
  * correlation only, so a whole wall of pairs can have one. */
 const sidesAt = new Map();
@@ -154,6 +155,6 @@ function drawPhase(canvas, d) {
   ctx.fillStyle = t["--text-dim"];
   ctx.fillText("\u22121", left, y + 15);
   ctx.fillText("+1", left + run, y + 15);
-  ctx.fillStyle = c !== null && c < -0.1 ? t["--bad"] : t["--text"];
+  ctx.fillStyle = phaseAgainst(c) ? t["--bad"] : t["--text"];
   ctx.fillText(c === null ? "no signal" : oneSided(d.mix) ? "one side is silent" : `correlation ${correlationText(c)}`, cx, y + 15);
 }

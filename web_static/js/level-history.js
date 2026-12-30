@@ -35,6 +35,10 @@ function keepPast(data) {
     const row = pastRow(key);
     for (const what of ["rms", "peak"]) unpackLevels(data.channels[key][what]).forEach((v, i) => { row[what][(data.first + i) % PAST_SECONDS] = v; });
   }
+  // One the server has nothing of would show what stood in these places half an hour ago.
+  for (const [key, row] of levelPast.rows) {
+    if (!data.channels[key]) for (let s = Math.max(data.first, data.last - PAST_SECONDS + 1); s <= data.last; s++) row.rms[s % PAST_SECONDS] = row.peak[s % PAST_SECONDS] = NaN;
+  }
   levelPast.last = data.last;
 }
 /* Called by whatever draws history, as often as it draws. */
