@@ -191,13 +191,11 @@ function snapshotSlots(cls, label) {
     if (!ctlHas(addr)) continue;
     const mark = snapshotMark(addr);
     out.push(`<button class="${cls}" data-ctl="${addr}" data-ctl-kind="action" data-snap="${mark}"`
-      + ` title="${esc(snapshotTitle(i))}"${state.canWrite ? "" : " disabled"}>${label}${i}</button>`);
+      + ` title="${esc(snapshotTitle(i))}"${state.canWrite ? "" : " disabled"}>${esc(snapshotName(i) || `${label}${i}`)}</button>`);
   }
   return out.join("");
 }
-/* What the user called a snapshot in TotalMix, or "" when it has no name of its
- * own or Network Remote is not set up. */
-const snapshotName = (i) => tmStatus().snapshot_names?.[i - 1] || "";
+const snapshotName = (i) => slotName("snapshot", i);
 const snapshotTitle = (i) => `Load snapshot ${i}${snapshotName(i) ? `, ${snapshotName(i)}` : ""}`;
 function snapshotMark(address) {
   const v = Number(ctlValue(address));

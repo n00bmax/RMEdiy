@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/julienschmidt/httprouter"
@@ -29,23 +30,48 @@ func (s *TotalMixService) keepRemoteState(device string, st tmremote.State) {
 }
 
 // TotalMix's own names for slots nobody named.
-var plainSnapshot = regexp.MustCompile(`^Mix \d$`)
+var plainSlot = regexp.MustCompile(`^((Mix|Layout|(EQ|Dynamics|Reverb|Echo|Room EQ) Preset) \d+|<Empty>)$`)
 
-// snapshotNames is what the user called the eight snapshots, "" for one without
-// a name of its own. Names changed since the last reading are not known.
-func (s *TotalMixService) snapshotNames() []string {
+// slotNames is what the user called the snapshots, layouts and presets, "" for one
+// without a name of its own. A kind with no such name is left out.
+func (s *TotalMixService) slotNames() map[string][]string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	out := make([]string, 8)
+	out := map[string][]string{}
 	if s.device == "" || s.rms.stateOf != s.device {
 		return out
 	}
-	for i, name := range s.rms.state.Snapshots {
-		if i < len(out) && !plainSnapshot.MatchString(name) {
-			out[i] = name
+	for kind, names := range s.rms.state.Slots {
+		own, any := make([]string, len(names)), false
+		for i, name := range names {
+			if !plainSlot.MatchString(name) {
+				own[i], any = name, any || name != ""
+			}
+		}
+		if any {
+			out[kind] = own
 		}
 	}
 	return out
+}
+
+// slotList says the names in one line, for a description: "2 Movie, 5 Night".
+func (s *TotalMixService) slotList(kind string) string {
+	var out []string
+	for i, name := range s.slotNames()[kind] {
+		if name != "" {
+			out = append(out, fmt.Sprintf("%d %s", i+1, name))
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// slotNamed is a slot with its name, "2 (Movie)", or only the number.
+func (s *TotalMixService) slotNamed(kind string, n int) string {
+	if names := s.slotNames()[kind]; n >= 1 && n <= len(names) && names[n-1] != "" {
+		return fmt.Sprintf("%d (%s)", n, names[n-1])
+	}
+	return fmt.Sprint(n)
 }
 
 type hiddenSend struct {

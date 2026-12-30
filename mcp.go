@@ -678,7 +678,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 	if has("/snapshot/load/1") {
 		add(mcpTool{
 			Name:        "load_snapshot",
-			Description: "Load one of TotalMix's eight snapshots. Replaces the whole mix.",
+			Description: "Load one of TotalMix's eight snapshots. Replaces the whole mix." + slotNote("The user's names", "snapshot"),
 			Properties: map[string]interface{}{
 				"number": map[string]interface{}{"type": "integer", "minimum": 1, "maximum": 8}, "confirm": mcpConfirm},
 			Required: []string{"number"},
@@ -692,10 +692,10 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				if _, ok := s.controlValue(address); !ok {
 					return nil, fmt.Errorf("there is no snapshot %v", n)
 				}
-				if err := confirmed(a, fmt.Sprintf("Snapshot %d replaces every level and routing.", int(n))); err != nil {
+				if err := confirmed(a, fmt.Sprintf("Snapshot %s replaces every level and routing.", s.slotNamed("snapshot", int(n)))); err != nil {
 					return nil, err
 				}
-				return fmt.Sprintf("Loaded snapshot %d.", int(n)), s.Send(address, float32(1))
+				return fmt.Sprintf("Loaded snapshot %s.", s.slotNamed("snapshot", int(n))), s.Send(address, float32(1))
 			},
 		})
 	}

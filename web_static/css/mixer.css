@@ -943,7 +943,8 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .history-table td:nth-child(4) { color: var(--text-dim); }
 .history-table td:nth-child(5) { color: var(--neon); }
 .history-table td:is(:first-child, :last-child) { color: var(--text-dim); }
-.rail-history { width: 100%; margin-top: 4px; }
+.rail-switches > .rail-history:nth-child(3n + 2) { grid-column: span 2; }
+.fx-card header [data-preset] { margin-left: auto; }
 .own-group { display: grid; grid-template-columns: minmax(0, 1fr) auto repeat(3, 26px) 20px; gap: 3px; align-items: center; margin-bottom: 3px; }
 .own-group b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-base); font-weight: 500; }
 .own-group i { font-style: normal; font-size: var(--fs-small); color: var(--text-faint); padding-right: 3px; }

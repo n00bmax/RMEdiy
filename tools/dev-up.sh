@@ -14,7 +14,7 @@ BIN=rmediy_run.exe
 BASE="${RMEDIY_BASE:-http://127.0.0.1:3333}"
 
 echo "==> gofmt / vet"
-gofmt -l . | tee /tmp/.fmt.$$ ; test ! -s /tmp/.fmt.$$ || { echo "   unformatted files above"; rm -f /tmp/.fmt.$$; exit 1; }
+gofmt -l $(git ls-files -co --exclude-standard -- "*.go" ":!tools/asiometers") | tee /tmp/.fmt.$$ ; test ! -s /tmp/.fmt.$$ || { echo "   unformatted files above"; rm -f /tmp/.fmt.$$; exit 1; }
 rm -f /tmp/.fmt.$$
 go vet ./...
 

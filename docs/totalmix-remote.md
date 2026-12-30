@@ -4,7 +4,7 @@ Observed on a Fireface UFX+ with TotalMix FX 2.1 on Windows, 29 December 2026. T
 
 ## What RMEdiy uses
 
-[The local client](../internal/tmremote/meters.go) matches the OSC device against the Remote device list, requests the initial mixer state and reads the session ID from its first record. It then requests RMS and held peaks over UDP. From the same state it [decodes](../internal/tmremote/state.go) the snapshot names, channel names, output volumes and open sends. [The service](../totalmix_hidden.go) lists the open sends of channels that OSC leaves out, in Setup. Nothing from it is applied to the mixer. Controls, write permissions and liveness still come through OSC. See the [meter measurements](ufx-metering.md#network-remote).
+[The local client](../internal/tmremote/meters.go) matches the OSC device against the Remote device list, requests the initial mixer state and reads the session ID from its first record. It then requests RMS and held peaks over UDP. From the same state it [decodes](../internal/tmremote/state.go) the names of the snapshots, layouts and presets, channel names, output volumes and open sends. [The service](../totalmix_hidden.go) lists the open sends of channels that OSC leaves out, in Setup. While a page is open the state is read again every five minutes, for renamed slots and for a [comparison](../totalmix_remote_check.go) of all open levels with OSC. A level that differs in two readings two seconds apart makes RMEdiy send `/sendall`, at most every half hour. Nothing from it is applied to the mixer. Controls, write permissions and liveness still come through OSC. See the [meter measurements](ufx-metering.md#network-remote).
 
 ## What the initial state adds
 
@@ -57,10 +57,14 @@ For masked keys of the form `0x5000CCSS`, group the four-byte payloads by slot `
 | 192–221 | 0–7 | Thirty identical empty markers, possibly Quick Workspaces |
 | 224–239 | 0–7 | Room EQ presets |
 
+## Reading it again
+
+Each `?t=all` opens a session with the next number. Five in a row beside the running meter session cost one gap of 0.2 s in the RMS feed and nothing else. Loading a preset or a layout goes over OSC (`loadpreset`, `/layout/load/N`), from RME's table, and has not been tried on the desk.
+
 ## Still open
 
 1. **Live changes.** The initial dump is a point-in-time read. The meter capture did not establish how to apply incremental control changes, handle missing updates or refresh renamed slots. Compare before/after reads during ordinary desk use before treating Remote as a live mixer mirror.
-2. **Quick Workspaces, layouts and permissions.** [RME documents](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=94) host workspace recall, layout sync, multiple hosts and access limited to viewing or a particular submix. RMEdiy has no Remote implementation for these. The empty bank needs verification on a host with a populated slot. RME also distinguishes local GUI settings from the shared mixer state.
+2. **Quick Workspaces, layouts and permissions.** [RME documents](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=94) host workspace recall, layout sync, multiple hosts and access limited to viewing or a particular submix. RMEdiy has no Remote implementation for these. The bank held `<Empty>` thirty times, and needs verification on a host with a populated slot. RME also distinguishes local GUI settings from the shared mixer state.
 3. **DURec.** Global field 36 in family 5 contained a `.wav` suffix, with two numeric fields nearby. These might include [recorder metadata](https://rme-audio.de/downloads/fface_ufxplus_e.pdf#page=104). No file, duration or storage interpretation has been verified. Keep raw dumps and filenames private.
 4. **Meter position and flags.** In 142 frames the low byte was zero across all 40,896 meter words. Each row had 96 slots for 94 physical channel indices. The last two slots never varied. Their function and any overload indicators are unresolved. The feed is taken before low cut and EQ. No sample stream was found in the observed responses.
 

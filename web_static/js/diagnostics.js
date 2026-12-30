@@ -22,6 +22,12 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
         add("RMS levels", Boolean(rms.live), rms.live ? `TotalMix Remote on port ${rms.port}` : rms.error || `nothing on port ${rms.port}`,
           "In TotalMix, switch on Network Remote with this port. It has to run on the same computer as RMEdiy, with Global OSC.");
       }
+      const seen = rms?.live && tm.remote_check;
+      if (seen?.compared) {
+        add("Mixer state", !seen.different || Boolean(seen.asked), seen.different
+          ? `${seen.different} of ${seen.compared} levels differed from TotalMix${seen.asked ? ", so everything was read again" : ""}`
+          : `${seen.compared} levels agree with TotalMix`, "Press Refresh under Whole desk in the mixer.");
+      }
       if (hold?.port) {
         add("Held peaks", Boolean(hold.live), hold.live ? `${hold.channels} channels on port ${hold.port}` : `nothing on port ${hold.port}`,
           "The second remote controller in TotalMix needs In Use, Peak Hold and Send status cyclic.");

@@ -22,8 +22,8 @@ function askSheet(title, field, ok, danger, note) {
 async function askName(title, value = "", ok = "Save") {
   return (await askSheet(title, `<input id="ask-input" type="text" maxlength="60" required autocomplete="off" aria-labelledby="ask-title" value="${esc(value)}">`, ok))?.value || null;
 }
-async function askOne(title, names, ok, danger) {
-  return (await askSheet(title, `<select id="ask-input" aria-labelledby="ask-title">${names.map((n) => `<option>${esc(n)}</option>`).join("")}</select>`, ok, danger))?.value || null;
+async function askOne(title, names, ok, danger, note) {
+  return (await askSheet(title, `<select id="ask-input" aria-labelledby="ask-title">${names.map((n) => `<option>${esc(n)}</option>`).join("")}</select>`, ok, danger, note))?.value || null;
 }
 /* Several fields at once, by their names. */
 async function askForm(title, fields, ok, note = "") {

@@ -116,7 +116,7 @@ function ctlKnobRow(specs) {
  * and about 50px saying the title twice - and the panel sits beside the
  * strip, where vertical space is the whole budget. In the heading the
  * switch is also where the eye already is when it reads the title. */
-function chanBlock(title, rows, extra = "", page = "settings", enable = null) {
+function chanBlock(title, rows, extra = "", page = "settings", enable = null, preset = "") {
   const body = rows.filter(Boolean).join("");
   if (!body && !extra) return "";
   const sw = enable && ctlHas(enable)
@@ -125,7 +125,7 @@ function chanBlock(title, rows, extra = "", page = "settings", enable = null) {
       + ` title="${esc(`${title} on or off`)}"${state.canWrite ? "" : " disabled"}`
       + `>${ctlOn(enable) ? "ON" : "OFF"}</button>`
     : "";
-  return `<section class="dev-block" data-page="${page}"><h4>${esc(title)}${sw}</h4>
+  return `<section class="dev-block" data-page="${page}"><h4>${esc(title)}${preset}${sw}</h4>
     ${body ? `<div class="dev-grid">${body}</div>` : ""}${extra}</section>`;
 }
 /* Flowed down the shared column grid, a band's four fields land in four
@@ -190,7 +190,8 @@ function chanEQBlock(ch, prefix) {
   const bands = tmixBands(prefix, 3);
   if (!bands.length) return "";
   return chanBlock("EQ", [],
-    eqSplit("eq", prefix, bands, 0.5), "eq", `${prefix}/eq/enable`);
+    eqSplit("eq", prefix, bands, 0.5), "eq", `${prefix}/eq/enable`,
+    presetButton("eq", `${prefix}/eq/loadpreset`));
 }
 function chanRoomEQBlocks(ch, prefix) {
   if (ch.type !== "output" || !ctlHas(`${prefix}/roomeq/enable`)) return [];
@@ -208,7 +209,8 @@ function chanRoomEQBlocks(ch, prefix) {
       + `<button class="chip" type="button" data-eqimport="${esc(p)}"${state.canWrite ? "" : " disabled"}`
       + ` title="Load filters exported by REW, Equalizer APO or AutoEq">Import filters</button>`
       + `<button class="chip" type="button" data-roomcorr="${esc(p)}" data-enable="${esc(prefix)}/roomeq/enable"`
-      + ` title="Measure this speaker with REW and correct it">Measure with REW</button></div>`, "eq", i ? null : `${prefix}/roomeq/enable`);
+      + ` title="Measure this speaker with REW and correct it">Measure with REW</button></div>`, "eq",
+      i ? null : `${prefix}/roomeq/enable`, i ? "" : presetButton("roomeq", `${prefix}/roomeq/loadpreset`));
   });
 }
 /* The curve beside its bands, so both stay visible on a short row. */
@@ -292,7 +294,7 @@ function chanBlocks(ch) {
           cap: "attack", unit: "ms" },
         { addr: `${p}/dynamics/release`, min: 100, max: 999, step: 1,
           cap: "release", unit: "ms" },
-      ]), "dyn", `${p}/dynamics/enable`),
+      ]), "dyn", `${p}/dynamics/enable`, presetButton("dynamics", `${p}/dynamics/loadpreset`)),
     chanBlock("Auto level", [],
       ctlKnobRow([
         { addr: `${p}/autolevel/maxgain`, min: 0, max: 18, step: 0.1,

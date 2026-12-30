@@ -110,6 +110,18 @@ func (s *TotalMixService) planControl(a, one mcpArgs) (controlChange, error) {
 	return change, nil
 }
 
+// slotNote adds the names the user gave to stored settings to a description. They
+// are the first mixer's, which is the one Network Remote is read from.
+func slotNote(title, kind string) string {
+	if totalMix == nil {
+		return ""
+	}
+	if list := totalMix.slotList(kind); list != "" {
+		return " " + title + ": " + list + "."
+	}
+	return ""
+}
+
 // asWrites is the changes without what they replace.
 func asWrites(changes []controlChange) []sceneWrite {
 	writes := make([]sceneWrite, len(changes))
@@ -356,7 +368,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 		},
 	}, {
 		Name:        "load_layout",
-		Description: "Load one of TotalMix's channel layout presets, which decide which channels are shown.",
+		Description: "Load one of TotalMix's channel layout presets, which decide which channels are shown." + slotNote("The user's names", "layout"),
 		Properties:  map[string]interface{}{"number": mcpInteger("", 1, 8), "confirm": mcpConfirm},
 		Required:    []string{"number"},
 		Run: func(a mcpArgs) (interface{}, error) {
@@ -371,7 +383,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if err := confirmed(a, "Channels the layout hides may no longer be controlled from here."); err != nil {
 				return nil, err
 			}
-			return fmt.Sprintf("Sent layout %d. TotalMix does not confirm it.", n), s.Send(fmt.Sprintf("/layout/load/%d", n), float32(1))
+			return fmt.Sprintf("Sent layout %s. TotalMix does not confirm it.", s.slotNamed("layout", n)), s.Send(fmt.Sprintf("/layout/load/%d", n), float32(1))
 		},
 	}}
 
@@ -427,8 +439,9 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 	}
 	sort.Strings(presets)
 	return append(tools, mcpTool{
-		Name:        "load_preset",
-		Description: "Load a numbered preset from TotalMix's own preset lists. eq, dynamics and room_eq need a channel.",
+		Name: "load_preset",
+		Description: "Load a numbered preset from TotalMix's own preset lists. eq, dynamics and room_eq need a channel." +
+			slotNote("EQ", "eq") + slotNote("Dynamics", "dynamics") + slotNote("Room EQ", "roomeq") + slotNote("Reverb", "reverb") + slotNote("Echo", "echo"),
 		Properties: map[string]interface{}{"what": mcpString("", presets...), "number": mcpInteger("As counted in TotalMix's list.", 1, 128),
 			"channel": channel, "type": kind, "confirm": mcpConfirm},
 		Required: []string{"what", "number"},
@@ -442,21 +455,21 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 				return nil, err
 			}
 			what, on := a.text("what"), ""
-			base := "/" + what
+			base, slot := "/"+what, what
 			if block, ok := channelPresets[what]; ok {
 				ch, err := s.mcpChannel(a.text("channel"), a.text("type"))
 				if err != nil {
 					return nil, err
 				}
-				base, on = fmt.Sprintf("/%s/%d/%s", ch.Type, ch.Index, block), " of "+ch.Name
+				base, on, slot = fmt.Sprintf("/%s/%d/%s", ch.Type, ch.Index, block), " of "+ch.Name, block
 			}
 			if _, ok := s.controlValue(base + "/enable"); !ok {
 				return nil, fmt.Errorf("there is no %s%s", what, on)
 			}
-			if err := confirmed(a, fmt.Sprintf("This replaces the %s settings%s.", what, on)); err != nil {
+			if err := confirmed(a, fmt.Sprintf("Preset %s replaces the %s settings%s.", s.slotNamed(slot, n), what, on)); err != nil {
 				return nil, err
 			}
-			return fmt.Sprintf("Sent %s preset %d%s. TotalMix does not say whether it exists.", what, n, on), s.Send(base+"/loadpreset", float32(n))
+			return fmt.Sprintf("Sent %s preset %s%s. TotalMix does not say whether it exists.", what, s.slotNamed(slot, n), on), s.Send(base+"/loadpreset", float32(n))
 		},
 	})
 }

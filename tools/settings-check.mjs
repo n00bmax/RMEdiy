@@ -34,7 +34,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
-  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "phaseWanted", "pairCorrelation", "monoPair", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
+  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "phaseWanted", "pairCorrelation", "monoPair", "phaseColour", "presetButton", "slotName", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -976,7 +976,17 @@ if (fire("opt-reset", "click")) {
   if (loudnessWanted(clock + 5000).length) fail("a card that is gone still asks for loudness");
   near(correlationOf({ ll: 0.1, rr: 0.1, lr: -0.1 }), -1, "a reversed side");
   near(correlationOf({ ll: 0.2, rr: 0.05, lr: 0.1 }), 1, "a quieter side");
-  if (correlationOf({ ll: 0.1, rr: 0, lr: 0 }) !== null) fail("one side alone has a correlation");
+  if (correlationOf({ ll: 0.1, rr: 0, lr: 0 }) !== 0) fail("one side alone does not stand in the middle");
+  if (correlationOf({ ll: 0, rr: 0, lr: 0 }) !== null) fail("silence has a correlation");
+  const inks = { "--bad": "bad", "--neon": "neon" };
+  if (app.phaseColour(inks, 0.4) !== "neon" || app.phaseColour(inks, -0.5) !== "bad") fail("the phase dot does not turn red with reversed sides");
+  const before = state.status;
+  state.status = { totalmix: { slot_names: { eq: ["", "Vox"] } } };
+  if (app.presetButton("eq", "/output/0/eq/loadpreset")) fail("presets are offered before TotalMix 2.1 answered");
+  state.status = { totalmix: { full_refresh: true, slot_names: { eq: ["", "Vox"] } } };
+  if (!app.presetButton("eq", "/output/0/eq/loadpreset").includes('data-preset="eq"')) fail("no button for the EQ presets");
+  if (app.slotName("eq", 2) !== "Vox" || app.slotName("eq", 1) || app.slotName("layout", 1)) fail("a slot has the wrong name");
+  state.status = before;
   if (phaseWanted(clock).length) fail("phase is asked for with no card");
   /* The phase dots ask for a pair only while they are switched on, and only where it is measured. */
   const pair = ["pb/62", "pb/63"], dots = meterOpts.phaseDots;

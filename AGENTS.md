@@ -3355,7 +3355,8 @@ its own distance from the peak, so the gap setting only darkens one LED there. T
 client sends GETs and a heartbeat and nothing else; keep it that way.
 
 **The state from the same server is a picture, not a mirror.** It is read when a
-session starts, and again when Setup's list is opened. Controls keep coming from
+session starts, when Setup's list is opened, and every five minutes while a page is
+open, which also compares its levels with OSC (`totalmix_remote_check.go`). Controls keep coming from
 OSC. Destination byte 0 of a send is a summary and byte 2 is output 0. A channel
 counts as hidden when OSC has no send of it at all, so the list needs a full mirror.
 

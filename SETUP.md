@@ -614,10 +614,14 @@ so on such a channel the distance between the two can be off by a few dB. TotalM
 Post FX switch does not change that. The dot is the one that shows what leaves the
 output.
 
-The same connection gives two more things, read once when it starts:
+The same connection gives more, read when it starts and every five minutes while a
+page is open:
 
-- the names you gave the snapshots in TotalMix. A name changed later appears after
-  the next start of RMEdiy or of TotalMix.
+- the names you gave the snapshots, layouts and presets in TotalMix. They appear on the
+  snapshot buttons, in the lists behind **Presets** and **Layouts**, and for an assistant
+  over MCP. A slot you never named has only its number.
+- a check that the levels here are TotalMix's. **Mixer state** in the connection check
+  says how many agree. When some differ, RMEdiy asks TotalMix for everything again.
 - **Open sends that OSC does not show**, a list in Setup. A channel hidden in
   TotalMix keeps its routing and still plays, but OSC and so the mixer here leave it
   out. The list is only for reading.
@@ -644,10 +648,11 @@ that can be measured shows its spectrum behind the curve:
 
 **Phase dots** in the meter settings puts the same correlation on every Dorrough
 meter of a stereo pair or of two mono channels that belong together by name, such as
-AN 1 and AN 2 or Front L and Front R. It also stands beside the level balance of the speaker pairs on the
-Surround page and the Channel difference card. The dot is at the right when both sides
-are the same, in the middle when they have nothing in common, and on the left when one side is
-turned round. A pair that cannot be measured has no dot, nor has a meter that is too
+AN 1 and AN 2 or Front L and Front R. It also stands beside the level balance of the
+speaker pairs on the Surround page and the Channel difference card. The dot is at the right
+when both sides are the same, in the middle when they have nothing in common or only one
+plays, and on the left when one side is turned round. It turns red below -0.1, where the
+sides work against each other. A pair that cannot be measured has no dot, nor has a meter that is too
 narrow for it.
 
 1. Install a build that has it: `tools\install.ps1 -AudioCapture`.
@@ -1255,6 +1260,9 @@ are in AGENTS.md if you want the numbers.
   its name; each channel carries an ST badge that overrides the guess. The LFE has
   its own display offset, since it carries a band rather than a full-range mix.
 - **ADI-2** — generated parameters with live values, filterable by address.
+- **Presets** in the heading of a channel's EQ, dynamics and Room EQ, and of the reverb
+  and echo, load a preset stored in TotalMix. **Layouts** under Whole desk loads one of
+  its channel layouts. Undo here does not cover either.
 - **EQ** — the ADI-2's bands, with real frequency and gain scaling.
 - **OSC** — arbitrary OSC and SysEx, with a feed of what was sent and a
   diagnostics ring tagging what RMEdiy made of each inbound address. Anything

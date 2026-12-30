@@ -135,6 +135,8 @@ func TestStateNamesAndOpenSends(t *testing.T) {
 	put(0x50000014, []byte("Movi"))
 	put(0xd0000114, []byte("e\x00xx")) // with the parity bit
 	put(0x50000015, []byte("K\xfcch"))
+	put(0x50002015, []byte("Live")) // the second layout shares its slot with a snapshot
+	put(0x50000082, []byte("Vox\x00"))
 	put(0x01a00001, []byte("Mic\x00"))
 	level(0x401a0200, 0)     // input 26 to output 0
 	level(0x411c1e00, -12.5) // playback 28 to output 28
@@ -143,8 +145,11 @@ func TestStateNamesAndOpenSends(t *testing.T) {
 	level(0x411c1e01, 1)     // its pan
 	level(0x421c0000, -3)
 	st := parseState(append(b, 1, 2, 3)) // and a record cut short
-	if st.Snapshots[0] != "Movie" || st.Snapshots[1] != "K\u00fcch" || len(st.Snapshots) != 8 || st.Names[0][26] != "Mic" {
-		t.Errorf("names %q %v", st.Snapshots, st.Names)
+	if st.Slots["snapshot"][0] != "Movie" || st.Slots["snapshot"][1] != "K\u00fcch" || len(st.Slots["snapshot"]) != 8 || st.Names[0][26] != "Mic" {
+		t.Errorf("names %q %v", st.Slots, st.Names)
+	}
+	if st.Slots["layout"][1] != "Live" || len(st.Slots["layout"]) != 6 || st.Slots["eq"][2] != "Vox" || len(st.Slots["roomeq"]) != 16 {
+		t.Errorf("slots %q", st.Slots)
 	}
 	want := map[Send]bool{{0, 26, 0, 0}: true, {1, 28, 28, -12.5}: true}
 	if len(st.Sends) != 2 || !want[st.Sends[0]] || !want[st.Sends[1]] || st.Volumes[28] != -3 {

@@ -75,7 +75,7 @@ function fxRackMarkup() {
       <header><button class="fx-power" data-ctl="${esc(fx.enable)}" data-ctl-kind="toggle"
         aria-pressed="${ctlOn(fx.enable)}"${state.canWrite ? "" : " disabled"}
         title="${esc(fx.title)} on or off">${ctlOn(fx.enable) ? "ON" : "OFF"}</button>
-        <h4>${esc(fx.title)}</h4></header>
+        <h4>${esc(fx.title)}</h4>${presetButton(fx.id, `/${fx.id}/loadpreset`)}</header>
       ${selects}<div class="fx-knobs">${knobs}</div></section>`;
   }).join("");
   return cards ? railBlock("FX", cards, "fx") : "";
@@ -302,10 +302,10 @@ function railGlobals() {
     railAction("/undo", "TM undo", "Undo the last change in TotalMix"),
     railAction("/redo", "TM redo", "Redo in TotalMix"),
     railAction("/sendall", "Refresh", "Read every setting from TotalMix again"),
+    presetButton("layout", "/layout/load", "rail-sw"),
   ].join("") : "";
   return rows || desk ? railBlock("Whole desk", (rows ? `<div class="rail-switches">${rows}</div>` : "")
-    + (desk ? `<div class="rail-switches">${desk}</div>` : "")
-    + `<button class="rail-sw rail-history" data-history="1">Last changes</button>`) : "";
+    + `<div class="rail-switches">${desk}<button class="rail-sw rail-history" data-history="1">Last changes</button></div>`) : "";
 }
 function railAction(address, label, title, confirmText = "") {
   return `<button class="rail-sw" data-ctl="${esc(address)}" data-ctl-kind="action"`

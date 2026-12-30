@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
 // mcpScenes keeps a test's scenes out of the real file.
@@ -38,6 +40,14 @@ func TestMCPDeskToolsWrite(t *testing.T) {
 		if got := sent(); failed || got != c.address {
 			t.Errorf("%s %s sent %q, want %s (%s)", c.tool, c.args, got, c.address, text)
 		}
+	}
+	s.device = "UFX"
+	s.keepRemoteState("UFX", tmremote.State{Slots: map[string][]string{"eq": {"EQ Preset 1", "Vox"}}})
+	if text, _ := mcpCall(t, "load_preset", `{"what":"eq","channel":"input 1","number":2}`); !strings.Contains(text, "2 (Vox)") {
+		t.Errorf("a named preset is asked about as %q", text)
+	}
+	if got := sent(); got != "" {
+		t.Errorf("asking sent %s", got)
 	}
 	if ch, _ := s.mcpChannel("vocal", ""); ch == nil {
 		t.Error("the new name is not known here")

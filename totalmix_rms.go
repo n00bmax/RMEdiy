@@ -20,6 +20,8 @@ type rmsFeed struct {
 	state   tmremote.State
 	stateOf string
 	stateAt time.Time
+	check   remoteCheck
+	asked   time.Time // when a difference last led to a refresh
 }
 
 func (s *TotalMixService) rmsLiveLocked() bool {
@@ -73,6 +75,7 @@ func (s *TotalMixService) startRMSFeed() {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { <-s.stopCh; cancel() }()
 	go s.runRMS(ctx)
+	go s.runRemoteChecks(ctx)
 }
 
 func (s *TotalMixService) runRMS(ctx context.Context) {

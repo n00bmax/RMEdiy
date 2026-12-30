@@ -26,11 +26,16 @@ function notePhase(frame, now) {
   }
 }
 /* From +1, both sides the same, through 0, nothing in common, to -1, one side
- * turned round. Null while there is no signal on both sides. */
+ * turned round. One side alone has nothing in common with silence. Null while both
+ * are silent. */
 function correlationOf(d) {
   const quiet = powerOf(-70);
-  return d && d.ll > quiet && d.rr > quiet ? clamp(d.lr / Math.sqrt(d.ll * d.rr), -1, 1) : null;
+  if (!d || Math.max(d.ll, d.rr) <= quiet) return null;
+  return Math.min(d.ll, d.rr) > quiet ? clamp(d.lr / Math.sqrt(d.ll * d.rr), -1, 1) : 0;
 }
+/* Red is for sides that work against each other. A little below 0 is common in wide
+ * stereo, so the colour waits for more than that. */
+const phaseColour = (t, c) => t[c < -0.1 ? "--bad" : "--neon"];
 /* The phase dots: on a Dorrough pair, and between two speakers. They need the
  * correlation only, so a whole wall of pairs can have one. */
 const sidesAt = new Map();
@@ -50,7 +55,7 @@ function pairCorrelation(keys) {
   const d = sidesData.get(id);
   return d && now - d.at < AUDIO_STALE_MS ? correlationOf(glideSides(d, now)) : null;
 }
-/* From -1 to +1 with the red dot on it; no dot while the pair is silent. Nothing
+/* From -1 to +1 with the dot on it; no dot while the pair is silent. Nothing
  * where nothing is measured, or in a place too narrow to read it. */
 const PHASE_DOT_MIN = 14;
 function drawPhaseDot(ctx, x, middle, width, c) {
@@ -61,7 +66,7 @@ function drawPhaseDot(ctx, x, middle, width, c) {
   ctx.fillStyle = t["--line-hot"];
   ctx.fillRect(x + width / 2 - 0.5, middle - 4, 1, 8);
   if (c === null) return;
-  ctx.fillStyle = t["--bad"];
+  ctx.fillStyle = phaseColour(t, c);
   ctx.beginPath();
   ctx.arc(x + 3 + ((c + 1) / 2) * (width - 6), middle, 3, 0, Math.PI * 2);
   ctx.fill();
@@ -145,7 +150,7 @@ function drawPhase(canvas, d) {
   ctx.fillRect(left + run / 2 - 0.5, y - 6, 1, 12);
   if (c !== null) {
     const at = left + ((c + 1) / 2) * run;
-    ctx.fillStyle = t["--bad"];
+    ctx.fillStyle = phaseColour(t, c);
     ctx.fillRect(Math.min(at, left + run / 2), y - 1.5, Math.abs(at - left - run / 2), 3);
     ctx.beginPath();
     ctx.arc(at, y, 4, 0, Math.PI * 2);
@@ -154,6 +159,6 @@ function drawPhase(canvas, d) {
   ctx.fillStyle = t["--text-dim"];
   ctx.fillText("\u22121", left, y + 15);
   ctx.fillText("+1", left + run, y + 15);
-  ctx.fillStyle = c !== null && c < 0 ? t["--bad"] : t["--text"];
-  ctx.fillText(c === null ? "no signal on both sides" : `correlation ${correlationText(c)}`, cx, y + 15);
+  ctx.fillStyle = c !== null && c < -0.1 ? t["--bad"] : t["--text"];
+  ctx.fillText(c === null ? "no signal" : `correlation ${correlationText(c)}`, cx, y + 15);
 }

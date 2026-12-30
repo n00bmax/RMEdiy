@@ -11,15 +11,22 @@ import (
 // State is what RMEdiy reads from the mixer state a host sends once, at the
 // start of a session. It is a picture of that moment and does not follow changes.
 type State struct {
-	Snapshots []string          // the names of the eight snapshots
-	Names     [3]map[int]string // inputs, playback, outputs; only those with a name
-	Sends     []Send            // the open ones
-	Volumes   map[int]float32   // of the outputs, dB
+	Slots   map[string][]string // the names of the snapshots, layouts and presets
+	Names   [3]map[int]string   // inputs, playback, outputs; only those with a name
+	Sends   []Send              // the open ones
+	Volumes map[int]float32     // of the outputs, dB
 }
 
 type Send struct {
 	Row, Source, Destination int // Row 0 is an input, 1 is playback
 	DB                       float32
+}
+
+// slots is where each kind of stored setting keeps its names: the first slot, how
+// many there are, and the number of the first piece of text.
+var slots = map[string][3]uint32{
+	"snapshot": {20, 8, 0}, "layout": {20, 6, 32}, "eq": {128, 16, 0}, "dynamics": {144, 16, 0},
+	"reverb": {160, 16, 0}, "echo": {176, 16, 0}, "roomeq": {224, 16, 0},
 }
 
 // off is where TotalMix's faders end.
@@ -56,9 +63,11 @@ func text(rec map[uint32][4]byte, key uint32, pieces int) string {
 
 func parseState(b []byte) State {
 	rec := records(b)
-	st := State{Volumes: map[int]float32{}}
-	for slot := range uint32(8) {
-		st.Snapshots = append(st.Snapshots, text(rec, 0x50000000|(20+slot), 8))
+	st := State{Volumes: map[int]float32{}, Slots: map[string][]string{}}
+	for kind, at := range slots {
+		for i := range at[1] {
+			st.Slots[kind] = append(st.Slots[kind], text(rec, 0x50000000|at[2]<<8|(at[0]+i), 8))
+		}
 	}
 	for row := range st.Names {
 		st.Names[row] = map[int]string{}

@@ -151,6 +151,8 @@ function wireControlHost(host, redraw) {
   if (!host || host.dataset.ctlWired === "1") return;
   host.dataset.ctlWired = "1";
   host.addEventListener("click", async (event) => {
+    const preset = event.target.closest("[data-preset]");
+    if (preset) { choosePreset(preset.dataset.preset, preset.dataset.at); return; }
     const el = event.target.closest("[data-ctl]");
     if (!el || el.disabled) return;
     const kind = el.dataset.ctlKind;

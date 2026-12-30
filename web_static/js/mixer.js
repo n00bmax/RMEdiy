@@ -65,7 +65,7 @@ function controlMarkupSignature(channels) {
     out += `${ctlOn(`/${c.type}/${c.index}/phase`) ? "1" : "0"}`;
   }
   out += `|cue${ctlValue("/controlroom/cuechan") ?? ""}`;
-  return out;
+  return out + JSON.stringify(tmStatus().slot_names?.snapshot || "");
 }
 let builtChannelSig = null;
 function channelSignature(channels) {
