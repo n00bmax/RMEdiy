@@ -3272,6 +3272,20 @@ failure within a minute shows a page instead of looping.
 this folder. `dev-up.sh` updates whichever holds the port. Check the build before
 looking for a fault in the page.
 
+**A port is remembered by its name, for the converters too** (`madiPortsNow`,
+`mergeMADIScan`). A converter remembered from an earlier run does not count as
+answering until it has answered in this one. An ADI-2 switched on after the start is
+looked for every 30 seconds while none has ever answered (`lookForADI`), and the page
+then loads its settings list again.
+
+**Active signals holds every device that sends a level** (`signal-devices.js`). The
+devices left out are what is saved, so a new one is shown. An ADI-8 QS row prints its
+band and is not smoothed, because there is no reading between two bands.
+
+**Questions are asked with `ask.js`**: a name, one of a list, or yes and no. It gives a
+promise. `module-check` refuses the browser's own boxes. When something is deleted or
+48 V is turned on, Cancel has the focus.
+
 **How the console is laid out**, so new parts match:
 
 - Text is sentence case with no tracking, 11px or more outside the strips.
