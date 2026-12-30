@@ -300,7 +300,8 @@ if (!writes("/api/totalmix/channel/5/level").length) fail("an output fader stopp
 // A source that never fed this submix still gets a fader, at the bottom.
 if (levelOf("pb/1") > -64) fail("a source with no send into the submix shows a level");
 app.selectSubmix(1);
-if (levelOf("in/0") !== -10) fail("clearing the submix did not put the channel's own level back");
+// The -20 written above was accepted, so that is its level now and not the -10 it had before.
+if (levelOf("in/0") !== -20) fail("clearing the submix did not put the channel's own level back");
 
 // --- a click does not move a fader; a drag does --------------------------
 /* A range input jumps to wherever you press, so before this a stray click

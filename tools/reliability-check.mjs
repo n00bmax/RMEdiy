@@ -99,7 +99,7 @@ const fail = (m) => failures.push(m);
   const key = "madi/65/4/da/0";
   app.resolveLevel({ key, db: -60 }, 0);
   const next = app.resolveLevel({ key, db: -12 }, 16);
-  if (next.db !== -12 || next.peak !== -12) fail(`an ADI-8 QS bar is drawn at ${next.db}, a level it never sent`);
+  if (next.db !== -12 || next.peak !== -12) fail(`a converter's bar is drawn at ${next.db}, a level it never sent`);
   app.state.meters = { "out/0": -20, "madi/65/4/da/0": -12 };
   if (app.totalMixMeters() !== 1) fail("a converter's level counts as one of TotalMix");
   // The right side of a pair has only a generated name.
@@ -112,25 +112,25 @@ const fail = (m) => failures.push(m);
   // Finish the sandbox's boot requests before replacing its transport.
   await new Promise(setImmediate);
   const send = { bus: "pb", source: 0, destination: 0, level: -36 };
-  const key = "mx:pb/0/0";
+  const sendKey = "mx:pb/0/0";
   const reply = (ok) => ({ ok, status: ok ? 200 : 503, text: async () => ok ? "{}" : '{"error":"offline"}' });
   app.state.sends = [send];
   sandbox.fetch = async () => reply(false);
-  const refused = app.queueSendLevel(key, send, -29);
-  if (app.state.pending.get(key) !== -29 || send.level !== -36) fail("pending and accepted levels were mixed");
+  const refused = app.queueSendLevel(sendKey, send, -29);
+  if (app.state.pending.get(sendKey) !== -29 || send.level !== -36) fail("pending and accepted levels were mixed");
   await refused;
-  if (app.state.pending.has(key) || send.level !== -36) fail("a refused send changed the level");
+  if (app.state.pending.has(sendKey) || send.level !== -36) fail("a refused send changed the level");
   const requests = [];
   sandbox.fetch = async (path, init) => {
     if (path === "/api/undo") return reply(true);
     requests.push([path, JSON.parse(init.body).value]);
     return reply(requests.length === 1);
   };
-  await Promise.all([-35, -34, -33].map(db => app.queueSendLevel(key, send, db, "?device=ufx")));
-  if (send.level !== -35 || app.state.pending.has(key) || requests.map(r => r[1]).join() !== "-35,-33"
+  await Promise.all([-35, -34, -33].map(db => app.queueSendLevel(sendKey, send, db, "?device=ufx")));
+  if (send.level !== -35 || app.state.pending.has(sendKey) || requests.map(r => r[1]).join() !== "-35,-33"
       || requests[0][0] !== "/api/totalmix/mix/pb/0/0?device=ufx") fail("the last accepted send was lost during a drag");
   sandbox.fetch = async () => reply(true);
-  const late = app.queueSendLevel(key, send, -28);
+  const late = app.queueSendLevel(sendKey, send, -28);
   app.patchSends([{ ...send, level: -44 }]);
   await late;
   if (app.state.sends[0].level !== -44) fail("a late HTTP reply replaced newer desk feedback");

@@ -359,9 +359,9 @@ function resolveLevel(speaker, now, asked) {
   const style = levelFace(asked);
   const raw = speaker.db;
   const isLfe = !!speaker.lfe || lfeKeys().has(speaker.key);
-  /* An ADI-8 QS reports a band and nothing between two bands, so a bar on its
+  /* A converter reports a band and nothing between two bands, so a bar on its
    * way from one to the next would show a level it never sent. */
-  if (isADI8QSKey(speaker.key)) return { ...speaker, raw, db: raw, dbTrue: raw, peak: raw, lfe: isLfe };
+  if (String(speaker.key).startsWith("madi/")) return { ...speaker, raw, db: raw, dbTrue: raw, peak: raw, lfe: isLfe };
   let db;
   let peak;
   /* TotalMix's own RMS, where the server reads it. A level shown as a level stays
