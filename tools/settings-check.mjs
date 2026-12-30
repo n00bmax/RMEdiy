@@ -960,7 +960,7 @@ if (fire("opt-reset", "click")) {
   const sides = (lr) => { clock += 50; handleFrame({ type: "audio", data: { sides: { [id]: { ll: 0.1, rr: 0.1, lr } } } }); };
   sides(-0.1);
   near(app.pairCorrelation(pair), -1, "the dot of a reversed side");
-  for (let i = 0; i < 100; i++) sides(0.1);
+  for (let i = 0; i < 100; i++) { sides(0.1); app.pairCorrelation(pair); }
   near(app.pairCorrelation(pair), 1, "the dot once both sides agree");
   clock += 1000;
   if (app.pairCorrelation(pair) !== null) fail("a phase dot stays after the measurement stopped");

@@ -3215,7 +3215,9 @@ mixer shows TotalMix's names.
 
 **A dashboard card is drawn or mounted.** A drawn one has `paint` and gets a canvas
 every frame. A mounted one (`dash-controls.js`) builds its nodes once and returns a
-function that updates them, so a button is not replaced while it is pressed. Its
+function that updates them, so a button is not replaced while it is pressed. That
+function runs ten times a second, which is right for figures. One that draws something
+moving sets `everyFrame`, or it looks late: the Stereo balance did. Its
 volume is the Overview's own (`overviewMonitor.mount`).
 
 **The ADI-8 QS does not report its REMOTE key**, so the OPTN lamp is the one lamp lit

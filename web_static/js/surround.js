@@ -326,7 +326,7 @@ function surroundLevels(now, cfg = surroundState, face = "digital") {
 /* The level differences and the dot compare averages where TotalMix's RMS is there
  * for every speaker, because a balance is heard by average and not by peak. One
  * without it, and all are compared by peak: never one kind with the other. */
-const BALANCE_TAU = 0.4;
+const BALANCE_TAU = 0.15; // TotalMix has averaged over 0.2 s already
 function addAverages(speakers, now) {
   const compared = speakers.filter((sp) => sp.present && !sp.lfe);
   const averages = compared.map((sp) => rmsReading([sp.key], now)?.avg);

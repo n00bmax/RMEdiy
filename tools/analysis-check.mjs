@@ -1,6 +1,6 @@
 /* The cards that show a stretch of time: what the server kept arrives in the right
  * second, a gap stays a gap, and the figures are worked out from power. */
-import { makeSandbox } from "./lib/sandbox.mjs";
+import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
@@ -113,6 +113,13 @@ for (const t of app.DASH_TEMPLATES) {
 // An option without a field would leave an empty sheet, with no error.
 for (const [type, spec] of Object.entries(app.DASH_ELEMENTS)) {
   for (const kind of spec.opts || []) if (kind !== "link" && app.dashOptField(kind, { t: type, o: {} }) === "") failures.push(`${type}: no field for ${kind}`);
+}
+
+// These draw something that moves. At the rate of the figures they look late.
+for (const type of ["stereo", "spectrum"]) {
+  const host = makeElement();
+  host.querySelector = () => makeElement();
+  if (!app.DASH_ELEMENTS[type].mount(host, {}).everyFrame) failures.push(`${type} is not drawn on every frame`);
 }
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

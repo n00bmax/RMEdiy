@@ -57,7 +57,7 @@ function paintAnalyser(now, canvas, o = {}) {
   const means = sides.map((s) => (s.rms === undefined ? undefined : powerAverage(`balance:${s.key}`, s.rms, BALANCE_TAU, now)));
   const lean = pair && means.every((m) => m !== undefined) && Math.max(...means) > PAST_QUIET ? means[0] - means[1] : null;
   if (track) drawBalanceTrack(ctx, left, bottom + 28, width - left - 8, lean, 12, t);
-  if (figures) drawFigures(ctx, 0, height - 30, width, analyserFigures(past.figures, sides, lean, pair), t);
+  if (figures) drawFigures(ctx, 0, height - 30, width, heldFigures(canvas, () => analyserFigures(past.figures, sides, lean, pair)), t);
 }
 function analyserFigures(f, sides, lean, pair) {
   const rms = sides.every((s) => s.rms !== undefined) ? dbOf(sides.reduce((sum, s) => sum + powerOf(s.rms), 0) / sides.length) : null;
@@ -66,6 +66,12 @@ function analyserFigures(f, sides, lean, pair) {
     ["Average", loudText(f.average)], ["Dynamics", loudText(f.dynamics)],
     ...(pair ? [["Louder side", lean === null ? "--" : differenceText("L", "R", -lean)]] : []),
     ["Loudest second", loudText(f.loudest)], ["Quietest second", loudText(f.quietest)]];
+}
+/* Figures change ten times a second, or nobody can read them. */
+const figuresShown = new WeakMap();
+function heldFigures(canvas, read) {
+  if (textFrame || !figuresShown.has(canvas)) figuresShown.set(canvas, read());
+  return figuresShown.get(canvas);
 }
 /* As many as there is room for, the most useful first. */
 function drawFigures(ctx, x, y, width, list, t) {
@@ -82,16 +88,28 @@ function drawFigures(ctx, x, y, width, list, t) {
   });
 }
 /* Worked out once a second, not once a frame. */
-const analyserKept = new WeakMap();
-function analyserPast(canvas, cell, seconds, columns) {
-  const signature = `${levelPast.last}|${levelPast.first}|${cell.keys}|${seconds}|${columns}`;
-  let kept = analyserKept.get(canvas);
-  if (kept?.signature !== signature) {
-    kept = { signature, figures: pastFigures(cell.keys, seconds),
-      rms: pastColumns(pastOf(cell.keys, "rms", seconds), columns, "rms"), peak: pastColumns(pastOf(cell.keys, "peak", seconds), columns, "peak") };
-    analyserKept.set(canvas, kept);
-  }
+const pastKept = new WeakMap();
+function keptPast(canvas, keys, seconds, columns, work) {
+  const signature = `${levelPast.last}|${levelPast.first}|${keys}|${seconds}|${columns}`;
+  let kept = pastKept.get(canvas);
+  if (kept?.signature !== signature) pastKept.set(canvas, kept = { signature, ...work() });
   return kept;
+}
+const analyserPast = (canvas, cell, seconds, columns) => keptPast(canvas, cell.keys, seconds, columns, () => ({
+  figures: pastFigures(cell.keys, seconds),
+  rms: pastColumns(pastOf(cell.keys, "rms", seconds), columns, "rms"), peak: pastColumns(pastOf(cell.keys, "peak", seconds), columns, "peak") }));
+/* Several seconds in a pixel give the one furthest out. */
+function balancePast(canvas, keys, seconds, columns) {
+  return keptPast(canvas, keys, seconds, columns, () => {
+    const past = pastBalance(keys, seconds), step = seconds / columns, at = new Float32Array(columns).fill(NaN);
+    for (let x = 0; x < columns; x++) {
+      for (let i = Math.floor(x * step); i < Math.max(Math.floor(x * step) + 1, Math.floor((x + 1) * step)); i++) {
+        const v = past.diff[i];
+        if (!Number.isNaN(v) && !(Math.abs(v) <= Math.abs(at[x]))) at[x] = v;
+      }
+    }
+    return { average: past.average, most: past.most, at };
+  });
 }
 /* The average as an area and the peaks as a line over it. */
 function drawAnalyserPast(ctx, past, x, y, bottom, floor, t) {
@@ -143,13 +161,17 @@ function mountStereoBalance(host, o) {
   const canvas = $("canvas", host), note = $(".hint", host), watch = $('[data-act="watch"]', host);
   watchSize(canvas.parentElement);
   watch.addEventListener("click", () => { const cell = pastCell(o, true); if (cell) watchBalance(cell); });
-  return () => {
-    const cell = pastCell(o, true), rms = pastHasRMS();
+  let cell, rms;
+  const update = () => {
+    if (textFrame || cell === undefined) { cell = pastCell(o, true) || null; rms = pastHasRMS(); }
+    if (!textFrame) { if (cell && rms) drawStereoBalance(canvas, cell, pastSeconds(o), balanceRange(o)); return; }
     setText(note, !rms ? "Needs TotalMix's RMS: set the Network Remote port in Setup." : !cell ? "Choose a pair in Options." : `${cell.label}, by TotalMix's RMS`);
     watch.disabled = !cell || !rms || !state.canWrite;
     canvas.hidden = !cell || !rms;
     if (!canvas.hidden) drawStereoBalance(canvas, cell, pastSeconds(o), balanceRange(o));
   };
+  update.everyFrame = true;
+  return update;
 }
 function drawStereoBalance(canvas, cell, seconds, range) {
   askForPast(seconds);
@@ -157,13 +179,14 @@ function drawStereoBalance(canvas, cell, seconds, range) {
   ctx.clearRect(0, 0, width, height);
   const means = cell.keys.map((key) => { const r = rmsReading([key], now); return r && powerAverage(`balance:${key}`, r.avg, BALANCE_TAU, now); });
   const lean = means.every((m) => m !== null) && Math.max(...means) > PAST_QUIET ? means[0] - means[1] : null;
-  const past = pastBalance(cell.keys, seconds);
+  const left = 26, plot = width - left;
+  const past = balancePast(canvas, cell.keys, seconds, Math.max(10, Math.floor(plot)));
   drawBalanceTrack(ctx, 0, 10, width, lean, range, t);
   const said = (v) => (v === null ? "--" : differenceText("L", "R", -v));
-  drawFigures(ctx, 0, 22, Math.min(width, 420), [["Now", said(lean)], [`Average of ${seconds / 60} min`, said(past.average)], ["Furthest", said(past.most)]], t);
+  drawFigures(ctx, 0, 22, Math.min(width, 420), heldFigures(canvas, () => [["Now", said(lean)], [`Average of ${seconds / 60} min`, said(past.average)], ["Furthest", said(past.most)]]), t);
   const top = 62, bottom = height - 16, mid = (top + bottom) / 2;
   if (bottom - top < 30) return;
-  const left = 26, plot = width - left, y = (v) => mid - (clamp(v, -range, range) / range) * ((bottom - top) / 2);
+  const y = (v) => mid - (clamp(v, -range, range) / range) * ((bottom - top) / 2);
   ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textBaseline = "middle";
   for (const v of [range, range / 2, 0, -range / 2, -range]) {
@@ -174,12 +197,9 @@ function drawStereoBalance(canvas, cell, seconds, range) {
     ctx.textAlign = "right";
     ctx.fillText(v ? `${v > 0 ? "L" : "R"} ${Math.abs(v)}` : "0", left - 4, clamp(y(v), top + 5, bottom - 5));
   }
-  /* Several seconds in a pixel give the one furthest out. */
-  const step = seconds / plot;
   ctx.fillStyle = t["--neon"];
-  for (let x = 0; x < plot; x++) {
-    let v = NaN;
-    for (let i = Math.floor(x * step); i < Math.max(Math.floor(x * step) + 1, Math.floor((x + 1) * step)); i++) if (!(Math.abs(past.diff[i]) <= Math.abs(v))) v = Number.isNaN(past.diff[i]) ? v : past.diff[i];
+  for (let x = 0; x < past.at.length; x++) {
+    const v = past.at[x];
     if (Number.isNaN(v)) continue;
     const at = y(v);
     ctx.globalAlpha = 0.35;

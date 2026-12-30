@@ -3,14 +3,16 @@
  * it. The samples come from the audio Windows has (audio.js). */
 
 const phaseAt = new Map();    // cell -> when a card drew it
-const phaseData = new Map();  // cell -> { at, ll, rr, lr, trail: [points, ...], gain }
+const phaseData = new Map();  // cell -> { at, ll, rr, lr, f, mix, trail: [points, ...], gain }
 const PHASE_TRAIL = 4;
-const PHASE_TAU = 0.3;
+const PHASE_TAU = 0.2;
 function phaseWanted(now) {
   for (const [id, at] of phaseAt) if (now - at > SHOWN_MS) { phaseAt.delete(id); phaseData.delete(id); }
   return [...phaseAt.keys()].sort();
 }
-/* What a frame says of a pair, smoothed with what was there before. */
+/* The newest reading of a pair, smoothed towards on every frame drawn: twenty readings
+ * a second would be seen as steps. */
+const glideSides = (d, now) => (d.mix = mixSides(d.mix, d.f, now));
 function mixSides(had, f, now) {
   const k = had ? 1 - Math.exp(-Math.min(1, (now - had.at) / 1000) / PHASE_TAU) : 1;
   const mix = (name) => (had ? had[name] + (f[name] - had[name]) * k : f[name]);
@@ -20,7 +22,7 @@ function notePhase(frame, now) {
   for (const id in frame || {}) {
     if (!phaseAt.has(id)) continue;
     const f = frame[id], had = phaseData.get(id);
-    phaseData.set(id, { ...mixSides(had, f, now), trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0 });
+    phaseData.set(id, { at: now, f, mix: had?.mix, trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0 });
   }
 }
 /* From +1, both sides the same, through 0, nothing in common, to -1, one side
@@ -38,7 +40,7 @@ function sidesWanted(now) {
   return [...sidesAt.keys()].sort();
 }
 function noteSides(frame, now) {
-  for (const id in frame || {}) if (sidesAt.has(id)) sidesData.set(id, mixSides(sidesData.get(id), frame[id], now));
+  for (const id in frame || {}) if (sidesAt.has(id)) sidesData.set(id, { at: now, f: frame[id], mix: sidesData.get(id)?.mix });
 }
 /* Undefined where the pair cannot be measured, null while it is silent. */
 function pairCorrelation(keys) {
@@ -46,7 +48,7 @@ function pairCorrelation(keys) {
   const now = performance.now(), id = cellID({ keys });
   sidesAt.set(id, now);
   const d = sidesData.get(id);
-  return d && now - d.at < AUDIO_STALE_MS ? correlationOf(d) : null;
+  return d && now - d.at < AUDIO_STALE_MS ? correlationOf(glideSides(d, now)) : null;
 }
 /* From -1 to +1 with the red dot on it; no dot while the pair is silent. Nothing
  * where nothing is measured, or in a place too narrow to read it. */
@@ -117,7 +119,7 @@ function drawPhase(canvas, d) {
     });
     ctx.globalAlpha = 1;
   }
-  const c = correlationOf(d), left = 20, run = width - 40, y = height - foot + 14;
+  const c = d ? correlationOf(glideSides(d, performance.now())) : null, left = 20, run = width - 40, y = height - foot + 14;
   ctx.fillStyle = t["--meter-track"];
   ctx.fillRect(left, y - 3, run, 6);
   ctx.fillStyle = t["--line"];
