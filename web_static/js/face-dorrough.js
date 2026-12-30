@@ -401,7 +401,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
     const shown = dorroughIsLevel() ? avg : peak;
     // Under the bar, not the cell: at the 62px an upright cell is, the
     // cell's centre puts the number under the scale's bottom label.
-    ctx.fillText(shown <= lo ? "--" : printedLevel(shown, speaker).toFixed(1), barX + barW / 2, y + h - 7);
+    ctx.fillText(shown <= lo ? "--" : printedText(shown, speaker), barX + barW / 2, y + h - 7);
   }
   ctx.restore();
 }
@@ -478,11 +478,11 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.textAlign = "right";
   ctx.font = `9px ${CANVAS_FONT}`;
   ctx.fillStyle = t["--text-dim"];
-  const figure = (v) => (v <= lo ? "--" : printedLevel(v, speaker).toFixed(1));
+  const figure = (v) => (v <= lo ? "--" : printedText(v, speaker));
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
     // The bar is smoothed peaks, so its figure would pass for an average that
     // nobody measured. These two are what TotalMix sent.
-    : `pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
+    : `pk ${figure(peak)}${own.hold === null || speaker.band ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
 
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
   const barY = y + 22;

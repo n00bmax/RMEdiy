@@ -3280,7 +3280,9 @@ then loads its settings list again.
 
 **Active signals holds every device that sends a level** (`signal-devices.js`). The
 devices left out are what is saved, so a new one is shown. An ADI-8 QS row prints its
-band and is not smoothed, because there is no reading between two bands.
+band and is not smoothed, because there is no reading between two bands. On a wall with
+other channels its cells take that wall's face (`bandCell`); its own ladder is for a wall
+of its own channels.
 
 **Questions are asked with `ask.js`**: a name, one of a list, or yes and no. It gives a
 promise. `module-check` refuses the browser's own boxes. When something is deleted or

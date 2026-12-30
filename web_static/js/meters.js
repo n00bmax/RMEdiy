@@ -233,22 +233,25 @@ function signalCells(channels) {
  * cell sizes and the minimum height all had to be kept in step by hand.
  */
 /* Whether a meter key is one of an ADI-8 QS's channels. The converter
- * reports a band, not a level, so its channels are drawn with its own
- * ladder whatever face the wall around them uses: a Dorrough over one
- * printed "avg -12.0 pk -12.0", a reading made of a band edge the unit
- * never sent, which is the thing drawADI8QS exists to stop. */
+ * reports a band, not a level, so its channels get its own ladder
+ * on a wall of their own. Among other channels they take the face of that
+ * wall, so the cells match, and print the band instead of a figure. */
 function isADI8QSKey(key) {
   const parts = String(key || "").split("/");
   if (parts.length !== 5 || parts[0] !== "madi" || (parts[3] !== "ad" && parts[3] !== "da")) return false;
   const unit = madiUnitFor(`${parts[1]}/${parts[2]}`);
   return !!unit && /adi-?8\s*qs/i.test(unit.model || "");
 }
+/* A narrow name column has to keep the socket's number, so the rest is shortened. */
+function bandCell(level) {
+  return { ...level, label: level.label.replace(/ \u00b7 MADI \d+$/, "").replace(/^ADI-(?=8 QS )/, ""),
+    band: level.present ? adi8qsBandShort(adi8qsStep(level.raw ?? level.db)) : "" };
+}
 function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   if (!canvas || !canvas.parentElement) return;
-  // A wall of nothing but converter channels takes the ladder's own cell
-  // size; a mixed wall keeps the chosen face's and fits the ladder in it.
-  const qs = levels.map((l) => isADI8QSKey(l.key));
-  const style = levels.length && qs.every(Boolean) ? "adi8qs" : chosenStyle;
+  const own = levels.length > 0 && levels.every((l) => isADI8QSKey(l.key));
+  const style = own ? "adi8qs" : chosenStyle;
+  if (!own) levels = levels.map((l) => (isADI8QSKey(l.key) ? bandCell(l) : l));
   const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
   const pairs = levels.some(dorroughIsPair);
   const grid = meterGrid(width, levels.length, style, pairs);
@@ -261,7 +264,10 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   // A horizontal Dorrough is a wide strip, so a narrow wall stacks it
   // rather than sitting two side by side. An upright one is a narrow bar,
   // and stacking it gave the one bar the whole width of the card.
-  const stack = opts.stackDorrough && style === "dorrough" && !uprightFace(style);
+  // In a dash card too low for that they stay side by side, or the second is cut off.
+  const box = canvas.dataset.dash === undefined ? 0 : hostHeight(canvas, 0);
+  const tall = levels.length * (cellHeightFor(style, width, isVertical(), pairs) + gap) - gap;
+  const stack = opts.stackDorrough && style === "dorrough" && !uprightFace(style) && !(box > 0 && box < tall);
   if (stack) cols = 1;
   cols = Math.max(1, Math.min(cols, Math.max(1, levels.length)));
   let cellW = grid.cellW;
@@ -296,7 +302,6 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
    * the quiet end of the bar. An upright face shrinks to the room, down
    * to the shortest it still reads at; horizontal and needle faces keep
    * their height, because what is in them is text with no slack. */
-  const box = canvas.dataset.dash === undefined ? 0 : hostHeight(canvas, 0);
   if (box > 0 && uprightFace(style)) {
     const fit = (box - (rows - 1) * gap) / rows;
     if (fit < cellH) cellH = Math.max(UPRIGHT_MIN_H, fit);
@@ -311,7 +316,7 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
   levels.forEach((level, i) => {
     drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
-      cellW, cellH, level, now, qs[i] ? "adi8qs" : style);
+      cellW, cellH, level, now, style);
   });
 }
 /* A wall over meter keys: resolve each cell, then hand the grid the levels. */

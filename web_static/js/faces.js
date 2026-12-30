@@ -2,9 +2,8 @@
 
 function drawFace(ctx, x, y, w, h, speaker, now, style) {
   // The dial has no orientation to have - it is round.
-  /* The converter's own ladder is not a style the user picks. It is what
-   * the ADI-8 QS reports, and every other face would turn its eight bands
-   * into a number it never sent. */
+  /* The converter's own ladder is not a style the user picks: a wall of only
+   * ADI-8 QS channels gets it (paintFaceGrid). */
   if (style === "adi8qs") return drawADI8QS(ctx, x, y, w, h, speaker, now);
   if (style === "analogue") return drawVU(ctx, x, y, w, h, speaker, now);
   if (style === "dorrough") return drawDorrough(ctx, x, y, w, h, speaker, now);
@@ -225,7 +224,7 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
     ctx.font = `${scaled ? 11 : 9}px ${CANVAS_FONT}`;
     ctx.textAlign = "right";
     ctx.fillStyle = t["--text-dim"];
-    ctx.fillText(speaker.db <= MIN_DB ? "--" : printedLevel(speaker.db, speaker).toFixed(1), x + w - padX, midY);
+    ctx.fillText(printedText(speaker.db, speaker), x + w - padX, midY);
   }
   if (scaled) {
     ctx.font = `9px ${CANVAS_FONT}`;
@@ -282,6 +281,6 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   ctx.fillText(speaker.label, x + w / 2, y + 11);
   ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
   ctx.font = `9px ${CANVAS_FONT}`;
-  ctx.fillText(speaker.db <= MIN_DB ? "--" : printedLevel(speaker.db, speaker).toFixed(1), x + w / 2, y + h - 10);
+  ctx.fillText(printedText(speaker.db, speaker), x + w / 2, y + h - 10);
   ctx.restore();
 }

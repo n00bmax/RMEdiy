@@ -31,7 +31,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
-  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "signalSource", "signalMatches", "frame",
+  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "bandCell", "printedText", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
@@ -773,6 +773,8 @@ if (fire("opt-reset", "click")) {
   const units = app.state.madi, channels = app.state.channels;
   app.state.madi = { devices: [{ model: "ADI-8 QS", model_id: 65, device_id: 4, key: "65/4" }] };
   if (!app.isADI8QSKey("madi/65/4/da/0")) fail("isADI8QSKey: the unit's own channel is not drawn with its own ladder");
+  const cell = app.bandCell({ key: "madi/65/4/da/0", label: "ADI-8 QS Out 1 \u00b7 MADI 33", raw: -30, db: -31, present: true });
+  if (cell.label !== "8 QS Out 1" || app.printedText(cell.db, cell) !== "-30\u2026-12") fail(`a converter among other channels reads ${cell.label} ${app.printedText(cell.db, cell)}`);
   app.state.channels = [{ key: "in/0", bus: "in", type: "input", index: 0, name: "Mic" }];
   app.state.meters["in/0"] = -20;
   const listed = (bus) => app.signalSource().filter((c) => app.signalMatches(c, bus, 1e6)).map((c) => c.key).join();
