@@ -17,6 +17,11 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
       else add("Levels", rate > 0, `${Math.round(rate)} messages a second`,
         "Tick Send Peak Level Data in TotalMix's OSC settings.");
       const hold = tm.hold_feed;
+      const rms = tm.rms_feed;
+      if (rms?.port) {
+        add("RMS levels", Boolean(rms.live), rms.live ? `TotalMix Remote on port ${rms.port}` : rms.error || `nothing on port ${rms.port}`,
+          "In TotalMix, switch on Network Remote with this port. It has to run on the same computer as RMEdiy, with Global OSC.");
+      }
       if (hold?.port) {
         add("Held peaks", Boolean(hold.live), hold.live ? `${hold.channels} channels on port ${hold.port}` : `nothing on port ${hold.port}`,
           "The second remote controller in TotalMix needs In Use, Peak Hold and Send status cyclic.");

@@ -69,6 +69,7 @@ func main() {
 	StartMADIDiscovery()
 	StartConnectionLog()
 	StartREWSessions()
+	audioMeter.Start()
 	if !config.Rmediator.Disabled {
 		initRmediator()
 	}

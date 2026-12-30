@@ -22,6 +22,8 @@ same(bad({ tm: { ...good.tm, online: false } }), ["TotalMix"], "TotalMix asleep 
 same(bad({ tm: { ...good.tm, mode_mismatch: true, observed_mode: "classic" } }), ["OSC mode"], "the wrong OSC mode");
 same(bad({ rate: 0 }), ["Levels"], "no levels");
 same(bad({ rate: undefined }), [], "no rate yet is not a problem");
+same(bad({ tm: { ...good.tm, rms_feed: { port: 7009, live: false } } }), ["RMS levels"], "a silent Network Remote");
+same(bad({ tm: { ...good.tm, rms_feed: { port: 0, live: false } } }), [], "the RMS feed is optional");
 same(bad({ tm: { ...good.tm, hold_feed: { port: 9002, live: false } } }), ["Held peaks"], "a silent second remote");
 same(bad({ tm: { enabled: false } }), [], "TotalMix switched off is a choice");
 same(bad({ adi: null }), [], "no ADI-2 is not a fault");

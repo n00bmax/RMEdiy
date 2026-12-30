@@ -105,6 +105,7 @@ type totalMixCore struct {
 	conn     *net.UDPConn
 	listener *net.UDPConn
 	hold     holdFeed
+	rms      rmsFeed
 
 	mu       sync.RWMutex
 	channels map[int]*TotalMixChannel
@@ -603,6 +604,7 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		// something else, which is the peak-versus-RMS confusion all over.
 		"meter_source": source,
 		"hold_feed":    s.holdStatus(),
+		"rms_feed":     s.rmsStatus(),
 		"full_refresh": s.refreshAnswered.Load(),
 		"online":       online,
 		"device":       device,

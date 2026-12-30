@@ -116,6 +116,8 @@ type hubClient struct {
 	// Asked for ?delta=1, so keyed topics arrive as patches.
 	delta    bool
 	monitors bool // Overview also needs the main pair of secondary desks.
+	// What this page shows of the feeds that only go to pages that show them.
+	shown shownRequest
 	// Topics this client needs in full: all of them when it connects, and
 	// any whose frame it was too slow to take. Without the second half a
 	// dropped patch would leave a page wrong until something moved again.
@@ -171,6 +173,10 @@ const (
 	topicHolds = "holds"
 	// The speaker sets, sent when one is chosen, dimmed or edited.
 	topicSpeakers = "speakers"
+	// These two go only to the pages that show them, so not in topicOrder:
+	// TotalMix's own RMS and the peak beside it, and the measured spectrum.
+	topicRMS   = "rms"
+	topicAudio = "audio"
 )
 
 // topicOrder is the order topics go out in. Meters lead because they are the
@@ -299,6 +305,11 @@ func (h *Hub) flush(now time.Time) {
 			h.send(monitors, "monitors", "monitors", pairs, now)
 		}
 	}
+
+	h.flushShown(clients, dirty, topicRMS, now, func(s shownRequest) bool { return s.RMS },
+		func() interface{} { return totalMix.rmsSnapshot() })
+	h.flushShown(clients, dirty, topicAudio, now, func(s shownRequest) bool { return len(s.Bands) > 0 },
+		func() interface{} { return audioMeter.Frame() })
 
 	for _, topic := range topicOrder {
 		_, all := dirty[topic]
@@ -510,10 +521,28 @@ const (
 	wsPingPeriod = 25 * time.Second
 )
 
+// flushShown sends a topic to the pages that show it.
+func (h *Hub) flushShown(clients []*hubClient, dirty map[string]struct{}, topic string, now time.Time, wants func(shownRequest) bool, data func() interface{}) {
+	if _, changed := dirty[topic]; !changed {
+		return
+	}
+	var showing []*hubClient
+	h.mu.Lock()
+	for _, c := range clients {
+		if wants(c.shown) {
+			showing = append(showing, c)
+		}
+	}
+	h.mu.Unlock()
+	if len(showing) > 0 {
+		h.send(showing, topic, topic, data(), now)
+	}
+}
+
 // readLoop drains incoming frames. The console never sends commands over the
-// socket (writes go through the authenticated REST endpoints), so anything
-// received is discarded; the loop exists to notice disconnects and to keep
-// pong deadlines moving.
+// socket (writes go through the authenticated REST endpoints). The one thing it
+// says is which of the feeds above it is showing. Beyond that the loop notices
+// disconnects and keeps pong deadlines moving.
 func (c *hubClient) readLoop() {
 	defer c.hub.remove(c)
 	c.conn.SetReadLimit(4096)
@@ -522,8 +551,15 @@ func (c *hubClient) readLoop() {
 		return c.conn.SetReadDeadline(time.Now().Add(wsPongWait))
 	})
 	for {
-		if _, _, err := c.conn.ReadMessage(); err != nil {
+		_, data, err := c.conn.ReadMessage()
+		if err != nil {
 			return
+		}
+		var said struct {
+			Shown *shownRequest `json:"shown"`
+		}
+		if json.Unmarshal(data, &said) == nil && said.Shown != nil {
+			c.hub.noteShown(c, *said.Shown)
 		}
 	}
 }

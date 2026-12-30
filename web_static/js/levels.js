@@ -364,12 +364,16 @@ function resolveLevel(speaker, now, asked) {
   if (isADI8QSKey(speaker.key)) return { ...speaker, raw, db: raw, dbTrue: raw, peak: raw, lfe: isLfe };
   let db;
   let peak;
+  /* TotalMix's own RMS and the peak beside it, where the server reads them. A
+   * level shown as a level stays OSC's peak. */
+  const averages = style === "analogue" || (style === "dorrough" && !dorroughIsLevel());
+  const real = averages && speaker.key ? rmsReading(speaker.keys?.length ? speaker.keys : [speaker.key], now) : null;
   if (style === "analogue") {
     // A real VU integrates the signal, not its level, and 300 ms is the
     // standard. It is slow on purpose; that is what a VU is.
-    db = vuBallistic(`vu:${speaker.key}`, raw, now);
+    db = real?.avg ?? vuBallistic(`vu:${speaker.key}`, raw, now);
   } else if (style === "dorrough") {
-    db = averageBallistic(`avg:${speaker.key}`, raw, now);
+    db = real?.avg ?? averageBallistic(`avg:${speaker.key}`, raw, now);
     /* The Dorrough's second reading is an instantaneous *peak*, which on
      * the hardware is a detector - fast attack, defined release - not the
      * bare sample. Drawn from the bare sample it sat below the average
@@ -381,7 +385,7 @@ function resolveLevel(speaker, now, asked) {
      * other's integrator - the fault paintSurround was built to avoid.
      * Resolved here because resolveLevel is the one place a raw level
      * becomes a displayed one, once per channel per frame. */
-    peak = ballistic(`dpk:${speaker.key}`, raw, now) ?? MIN_DB;
+    peak = real?.peak ?? ballistic(`dpk:${speaker.key}`, raw, now) ?? MIN_DB;
   } else {
     db = ballistic(`pk:${speaker.key}`, raw, now) ?? MIN_DB;
   }
@@ -394,17 +398,18 @@ function resolveLevel(speaker, now, asked) {
       const values = meterValues(key, style);
       const sraw = values.length ? Math.max(...values) : undefined;
       const input = sraw === undefined ? MIN_DB : sraw;
-      let sdb;
+      const pair = real && rmsReading([key], now);
+      let sdb = pair?.avg;
       let speak;
       if (style === "dorrough") {
-        sdb = averageBallistic(`avg:${key}`, input, now);
-        speak = ballistic(`dpk:${key}`, input, now) ?? MIN_DB;
+        sdb ??= averageBallistic(`avg:${key}`, input, now);
+        speak = pair?.peak ?? ballistic(`dpk:${key}`, input, now) ?? MIN_DB;
       } else if (style === "analogue") {
-        sdb = vuBallistic(`vu:${key}`, input, now);
+        sdb ??= vuBallistic(`vu:${key}`, input, now);
       } else {
         sdb = ballistic(`pk:${key}`, input, now) ?? MIN_DB;
       }
-      return { key, lfe: isLfe, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
+      return { key, lfe: isLfe, rms: !!pair, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
         peak: speak === undefined ? undefined : lfeTrimmed(speak, isLfe),
         present: sraw !== undefined, side: i ? "R" : "L" };
     });
@@ -421,7 +426,7 @@ function resolveLevel(speaker, now, asked) {
    * at 21 Hz with no stalls, but two marks on one channel being drawn
    * against different scales. */
   return {
-    ...speaker, raw, db: lfeTrimmed(db, isLfe), dbTrue: db, lfe: isLfe, sides,
+    ...speaker, raw, db: lfeTrimmed(db, isLfe), dbTrue: db, lfe: isLfe, sides, rms: !!real,
     peak: peak === undefined ? undefined : lfeTrimmed(peak, isLfe),
   };
 }

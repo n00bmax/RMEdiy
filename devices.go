@@ -63,6 +63,7 @@ func startTotalMixServices() {
 	// existing client and the Home Assistant integration working unchanged.
 	if len(totalMixes) > 0 {
 		totalMix = totalMixes[0]
+		totalMix.startRMSFeed()
 	}
 }
 

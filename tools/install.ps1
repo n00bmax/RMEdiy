@@ -28,6 +28,10 @@ param(
     # need it for sync.rgb.source = "screen"; the signalrgb and manual sources
     # work in the default build.
     [switch]$ScreenCapture,
+
+    # Measures a true average and a spectrum from Windows' audio. Off until it is
+    # switched on in Setup.
+    [switch]$AudioCapture,
     # Start at boot as SYSTEM instead of at your logon, so RMEdiy is up
     # before anyone signs in. Needs an elevated shell. Cannot be combined
     # with -ScreenCapture: a boot-time task has no desktop session, so the
@@ -88,7 +92,10 @@ try {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $tags = @()
-    if ($ScreenCapture) { $tags = @('-tags', 'screencapture') }
+    $features = @()
+    if ($ScreenCapture) { $features += 'screencapture' }
+    if ($AudioCapture) { $features += 'audiocapture' }
+    if ($features) { $tags = @('-tags', ($features -join ',')) }
     $log = (& go build @tags -o $out . 2>&1 | Out-String)
     $code = $LASTEXITCODE
     $ErrorActionPreference = $prev
@@ -203,5 +210,5 @@ Write-Output "Installed : $InstallDir"
 Write-Output "Config    : $cfg"
 Write-Output ("Variant   : " + $(if ($ScreenCapture) { "screen capture included" } else { "default, no screen capture" }))
 Write-Output ("Starts    : " + $(if ($AtStartup) { "at boot as SYSTEM (no sign-in needed)" } else { "at your logon, in your session" }))
-Write-Output "Update    : run this script again (keep the same -ScreenCapture choice)"
+Write-Output "Update    : run this script again (keep the same -ScreenCapture and -AudioCapture choice)"
 Write-Output "Remove    : tools\install.ps1 -Uninstall"

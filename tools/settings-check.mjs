@@ -32,7 +32,8 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
-  "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
+  "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
+  "audioCells", "audioTrouble", "drawSpectrum"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -843,6 +844,54 @@ if (fire("opt-reset", "click")) {
   meterOpts.dorroughMode = "loudness";
   if (read("dm/c", "dorrough").peak === undefined) fail("the average and peak mode lost its peak");
   meterOpts.dorroughMode = kept;
+}
+
+/* TotalMix's RMS replaces the smoothed bar, with its own peak, where and while
+ * there is any. */
+{
+  const { state, meterOpts, resolveLevel, dorroughValues, handleFrame, audioTrouble, audioCells } = app;
+  const mode = meterOpts.dorroughMode, status = state.status, realNow = sandbox.performance.now;
+  let clock = 50000;
+  sandbox.performance.now = () => clock;
+  meterOpts.dorroughMode = "loudness";
+  const audio = { built: true, enabled: true, inputs: false, running: true, problem: "", bands: [100, 1000], channels: ["pb/62"] };
+  state.status = { ...status, audio, totalmix: { ...status?.totalmix, rms_feed: { port: 7009, live: true } } };
+  const read = (key, now, style = "dorrough", keys) => resolveLevel({ key, keys, db: -10, label: key }, now, style);
+  if (read("pb/62", 60000).rms) fail("a level counted as RMS before any arrived");
+  handleFrame({ type: "rms", data: { "pb/62": [-24, -15], "pb/63": [-20, -17] } });
+  const got = read("pb/62", 60016);
+  if (!got.rms || Math.abs(got.db + 24) > 0.01) fail(`an RMS of -24 reads ${got.db}`);
+  const drawn = dorroughValues(got, 60016);
+  if (Math.abs(drawn.avg + 24) > 0.01 || drawn.peak !== -15 || drawn.hold !== null) fail("the bar and its peak are not one reading: " + JSON.stringify(drawn));
+  const pair = read("tm:desk:x", 60016, "dorrough", ["pb/62", "pb/63"]);
+  if (Math.abs(pair.db + 20) > 0.01 || pair.peak !== -15 || pair.sides.map((s) => Math.round(s.db)).join() !== "-24,-20") fail("a pair reads " + JSON.stringify(pair));
+  if (read("out/0", 60016).rms) fail("a channel without a reading counted as RMS");
+  if (read("tm:desk:y", 60016, "dorrough", ["pb/62", "out/0"]).rms) fail("half a pair counted as RMS");
+  if (read("pb/62", 60016, "digital").rms) fail("the digital face took the RMS for its peak");
+  if (!read("pb/62", 60016, "analogue").rms) fail("the VU did not take the RMS");
+  meterOpts.dorroughMode = "level";
+  if (read("pb/62", 60032).rms) fail("level mode shows the peak and took the RMS");
+  meterOpts.dorroughMode = "loudness";
+  handleFrame({ type: "rms", data: { "pb/62": [-14, -9] } });
+  const mid = read("pb/62", 60032).db;
+  if (!(mid > -24 && mid < -14) || read("pb/62", 60032).db !== mid) fail(`the RMS jumped, or moved twice in a frame: ${mid}`);
+  clock += 1100;
+  if (read("pb/62", 60200).rms) fail("an RMS that stopped arriving is still shown");
+  handleFrame({ type: "rms", data: { "pb/62": [-14, -9] } });
+  state.status.totalmix.rms_feed.port = 0;
+  if (read("pb/62", 60300).rms) fail("the feed is off and still shown");
+  handleFrame({ type: "rms", data: {} });
+  const channels = state.channels;
+  state.channels = [{ key: "pb/62", bus: "pb", index: 62, name: "Spotify" }, { key: "out/0", bus: "out", index: 0, name: "Front L" }];
+  if (audioCells().map((c) => c.key).join() !== "pb/62") fail(`the spectrum offers "${audioCells().map((c) => c.key).join()}", not just the measured channel; the desk has ${state.channels.map((c) => c.key).join()}`);
+  state.channels = channels;
+  for (const [change, want] of [[{ built: false }, "without"], [{ enabled: false }, "Setup"], [{ problem: "x", channels: [] }, "Cannot"]]) {
+    state.status = { ...status, audio: { ...audio, ...change } };
+    if (!audioTrouble().includes(want)) fail(`the reason for no audio reads "${audioTrouble()}"`);
+  }
+  state.status = status;
+  meterOpts.dorroughMode = mode;
+  sandbox.performance.now = realNow;
 }
 
 /* The dot is one LED with an afterglow that fades by the clock. */

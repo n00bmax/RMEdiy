@@ -127,8 +127,8 @@ function dorroughSides(speaker, now, own) {
   const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : null;
   const lanes = sides ? sides.map((side) => dorroughValues(side, now)) : [own];
   if (!dorroughIsFine()) return lanes;
-  return lanes.map(({ lo, avg, peak, hold, key }) => ({
-    lo, key, avg: dorroughFine(avg, lo), peak: dorroughFine(peak, lo),
+  return lanes.map(({ lo, avg, peak, hold, key, rms }) => ({
+    lo, key, rms, avg: dorroughFine(avg, lo), peak: dorroughFine(peak, lo),
     hold: hold === null ? null : dorroughFine(hold, lo),
   }));
 }
@@ -238,6 +238,8 @@ function dorroughValues(speaker, now) {
   const heldOver = (level) => (state.peakHold
     ? deviceHold(speaker.key, level, speaker.lfe) ?? dorroughPeak(`dor:${speaker.key}`, level, now)
     : null);
+  // The dot is the peak TotalMix holds, so there is no second held mark.
+  if (speaker.rms) return { lo, avg, peak: clamp(Math.max(speaker.peak, avg), lo, DORROUGH_HI), hold: null, key: speaker.key, rms: true };
   // One reading, so no dot: a peak at the bottom of the scale is not drawn.
   if (dorroughIsLevel()) return { lo, avg, peak: lo, hold: heldOver(clamp(avg, lo, DORROUGH_HI)) };
   /* speaker.peak is the detector resolveLevel ran; speaker.raw is the bare
@@ -258,8 +260,8 @@ function dorroughValues(speaker, now) {
   const peak = clamp(
     Math.max(src === undefined || src === null ? lo : src, avg),
     lo, DORROUGH_HI);
-  /* The bar is the average of TotalMix's readings and nothing more. Those are
-   * peaks - OSC has no RMS - so it sits closer to the dot than on a meter fed
+  /* Without the RMS feed the bar is the average of OSC's readings and nothing
+   * more. Those are peaks, so it sits closer to the dot than on a meter fed
    * with audio. An offset copied from one was tried and taken out: it is a
    * property of the music, not a constant, so the bar would be made up. */
   return { lo, avg, peak, hold: heldOver(peak), key: speaker.key };
@@ -295,8 +297,9 @@ function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, over
   const glow = levelOnly ? null : dorroughGlow(v.key, dotAt, now);
   /* Only the bar may give way. A nearby hold must never erase the live dot.
    * Without a dot the bar is the live level, so it gives way by one LED only:
-   * more would leave it standing still whenever it is near its held peak. */
-  const width = levelOnly ? 0 : dorroughGapWidth();
+   * more would leave it standing still whenever it is near its held peak. A real
+   * RMS keeps its own distance, so there one LED is enough as well. */
+  const width = levelOnly ? 0 : v.rms ? Math.min(1, dorroughGapWidth()) : dorroughGapWidth();
   const dotStart = dotAt === null ? null : dotAt - width;
   const holdStart = holdAt === null ? null : levelOnly ? holdAt - 1 : Math.max(holdAt - width, (dotAt ?? topLit) + 1);
   for (let db = v.lo; db <= DORROUGH_HI; db += 1) {
@@ -370,6 +373,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   ctx.textAlign = "center";
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
   ctx.fillText(speaker.label, x + w / 2, y + 10);
+  if (speaker.rms && !dorroughIsLevel()) drawRMSMark(ctx, x + w - 5, y + 10, x + w / 2 + textWidth(ctx, speaker.label) / 2);
 
   const top = y + 19;
   const bottom = y + h - (meterOpts.readout ? 13 : 3);
@@ -413,7 +417,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
     ctx.font = `9px ${CANVAS_FONT}`;
     ctx.textAlign = "center";
     ctx.fillStyle = t["--text-dim"];
-    const shown = dorroughIsLevel() ? avg : peak;
+    const shown = dorroughIsLevel() || speaker.rms ? avg : peak; // what the mark above says
     // Under the bar, not the cell: at the 62px an upright cell is, the
     // cell's centre puts the number under the scale's bottom label.
     ctx.fillText(shown <= lo ? "--" : printedText(shown, speaker), barX + barW / 2, y + h - 7);
@@ -444,10 +448,11 @@ function drawMonitorPair(canvas, width, levels, now) {
     ctx.fillStyle = t["--text"];
     ctx.textAlign = "center";
     ctx.fillText(level.label, 17, y + thick / 2);
-    const db = dorroughIsLevel() ? v.avg : v.peak;
+    const db = dorroughIsLevel() || v.rms ? v.avg : v.peak;
     ctx.fillStyle = db >= 0 ? t["--meter-clip"] : t["--text"];
     ctx.textAlign = "right";
     ctx.fillText(db <= lo ? "--" : db.toFixed(1), width - 12, y + thick / 2);
+    if (level.rms && !dorroughIsLevel()) drawRMSMark(ctx, width - 12, y + thick / 2 + 12, right);
   });
   ctx.font = `11px ${CANVAS_FONT}`;
   ctx.fillStyle = t["--text-dim"];
@@ -495,9 +500,9 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = t["--text-dim"];
   const figure = (v) => (v <= lo ? "--" : printedText(v, speaker));
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
-    // The bar is smoothed peaks, so its figure would pass for an average that
-    // nobody measured. These two are what TotalMix sent.
-    : `pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
+    // Smoothed peaks would pass for an average that nobody measured, so the
+    // bar has a figure only where it is TotalMix's RMS.
+    : `${speaker.rms ? `rms ${figure(avg)}  ` : ""}pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
 
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
   const barY = y + 22;

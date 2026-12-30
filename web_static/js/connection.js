@@ -7,7 +7,7 @@ function connect() {
   liveSocket = socket;
   renderLink();
 
-  socket.addEventListener("open", () => { state.retry = 0; renderLink(); });
+  socket.addEventListener("open", () => { state.retry = 0; shownAnew(); renderLink(); });
   socket.addEventListener("message", (event) => {
     let frame;
     try { frame = JSON.parse(event.data); } catch { return; }
@@ -17,6 +17,7 @@ function connect() {
   socket.addEventListener("close", () => {
     // Nothing is arriving, so nothing is shown: a level left standing looks live.
     state.meters = {};
+    state.rms = {};
     overviewMonitor.setPairs(null);
     overviewMonitor.updateContext(false);
     state.dirty.strips = state.dirty.bridge = state.dirty.overview = true;
@@ -237,6 +238,14 @@ function handleFrame(frame) {
       state.adiStatus = frame.data || {};
       state.dirty.adi = true;
       state.dirty.eq = true;
+      break;
+    case "audio":
+      state.audio = frame.data || {};
+      state.audioAt = performance.now();
+      break;
+    case "rms":
+      state.rms = frame.data || {};
+      state.rmsAt = performance.now();
       break;
     case "holds":
       state.holds = frame.data || {};

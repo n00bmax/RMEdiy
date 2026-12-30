@@ -221,6 +221,8 @@ const state = {
   devices: [],
   devicesLoaded: false,
   meters: {},
+  rms: {}, // [RMS, held peak] per channel, from TotalMix's Network Remote
+  rmsAt: -1e9,
   peaks: new Map(),
   view: "overview",
   bus: "all",

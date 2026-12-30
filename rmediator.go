@@ -86,6 +86,7 @@ func apiStatusPayload() map[string]interface{} {
 		},
 		"totalmix":   totalMixStatus(),
 		"limits":     cfg.Limits,
+		"audio":      audioMeter.Status(),
 		"meter_sync": rgbSync.State(),
 		"auth": map[string]interface{}{
 			"mode":               cfg.Auth.Mode,

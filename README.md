@@ -314,6 +314,7 @@ totalmix:
   port: 7002        # TotalMix "Port incoming"
   listen_port: 9002 # TotalMix "Port outgoing"
   hold_listen_port: 0 # a second remote with Peak Hold on sends here; 0 = off
+  rms_port: 0         # TotalMix's own RMS from its Network Remote, usually 7009; 0 = off
   channel_base: 0
   meters: true
   meter_interval: 50   # ms between meter frames sent to clients

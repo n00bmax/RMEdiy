@@ -146,6 +146,7 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = cssVar("--text", "#d8e6f2");
   ctx.font = `10px ${CANVAS_FONT}`;
   ctx.fillText(speaker.label, cx, y + labelBand / 2);
+  if (speaker.rms) drawRMSMark(ctx, x + w - 7, y + labelBand / 2, cx + textWidth(ctx, speaker.label) / 2);
   ctx.restore();
 }
 /* The digital face: a segmented dBFS bar with peak hold, matching the rest

@@ -13,6 +13,7 @@ function renderStatus() {
   renderDeviceQuick();
   if (s.meter_sync?.source) markSource(s.meter_sync.source);
 
+  renderAudioState(s.audio);
   $("#brand-sub").textContent = `${adi.name || "No ADI-2"} · ${tm.enabled ? (tm.device || tm.name) : "TotalMix off"}`;
   $("#status-json").textContent = JSON.stringify(s, null, 2);
   /* How many channels there are is not a fact about the desk - it is a

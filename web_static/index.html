@@ -905,6 +905,7 @@
             <label>Port incoming <input name="totalmix.port" type="number"></label>
             <label>Port outgoing <input name="totalmix.listen_port" type="number"></label>
             <label title="Where a second OSC remote with Peak Hold ticked sends, so the meters can show TotalMix's own held peaks. 0 is off.">Peak hold port <input name="totalmix.hold_listen_port" type="number"></label>
+            <label title="Reads TotalMix's own RMS for the Dorrough and VU meters from its Network Remote, on this computer only. Usually 7009. 0 is off.">Network Remote port <input name="totalmix.rms_port" type="number" min="0" max="65535"></label>
             <label data-advanced>Main destination <input name="totalmix.main_destination" type="number"></label>
             <label data-advanced>Meters
               <select name="totalmix.meters"><option value="true">Yes</option><option value="false">No</option></select>
@@ -947,6 +948,17 @@
             </div>
             <p class="hint">Applies at once and is kept here only. The mixer's channels keep their size.</p>
             <p class="hint" id="keep-awake-note" hidden>The browser allows keeping the screen on only over https, or on the computer that runs RMEdiy.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Spectrum</legend>
+            <label>Measure what Windows plays
+              <select name="audio.enabled"><option value="false">No</option><option value="true">Yes</option></select>
+            </label>
+            <label title="An output with Loopback on in TotalMix arrives on the input of the same number, so it can be measured. RMEdiy does not switch Loopback.">Inputs, and outputs with Loopback on
+              <select name="audio.inputs"><option value="false">No</option><option value="true">Yes</option></select>
+            </label>
+            <p class="hint" id="audio-state"></p>
+            <p class="hint">For the Spectrum card on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows it and keeps no audio. Windows may show its microphone sign for inputs.</p>
           </fieldset>
 
 
@@ -1166,8 +1178,9 @@
           <option value="fine">Fine, &plusmn;2 dB around the reference</option>
         </select>
         <small>Bar moves exactly as the digital meter does. Bar and peak dot is
-          laid out as on the hardware, but TotalMix sends no true average, so its bar is
-          the peak, smoothed, and stays close to the dot. Fine uses the scale between the
+          laid out as on the hardware. Channels marked RMS show the RMS and the held peak that TotalMix
+          itself reports (Setup, Network Remote port). On the others the bar is the peak, smoothed, and
+          stays close to the dot. Fine uses the scale between the
           two bars, for setting a level to the reference exactly.</small>
       </label>
 
@@ -1405,6 +1418,8 @@
   <script src="/js/surround.js" defer></script>
   <script src="/js/signal-devices.js" defer></script>
   <script src="/js/meters.js" defer></script>
+  <script src="/js/rms.js" defer></script>
+  <script src="/js/audio.js" defer></script>
   <script src="/js/dash-controls.js" defer></script>
   <script src="/js/dashboard.js" defer></script>
   <script src="/js/dash-templates.js" defer></script>

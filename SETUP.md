@@ -302,6 +302,7 @@ totalmix:
   port: 7001
   listen_port: 9001
   hold_listen_port: 0   # optional, see "TotalMix's own held peaks"
+  rms_port: 0           # optional, see "TotalMix's own RMS"
   channel_base: 0
   meters: true
   meter_interval: 50
@@ -587,8 +588,53 @@ The held marks on every meter then come from TotalMix and match its own
 window. If that slot is off or goes quiet for three seconds, RMEdiy holds
 peaks itself again; the meter settings say which is in use.
 
-TotalMix sends only peak levels over OSC. The RMS value in its own window is not
-available, so the Dorrough's bar is a smoothed peak and not a true average.
+TotalMix sends only peak levels over OSC, so without the feed below the
+Dorrough's bar is a smoothed peak and not an average.
+
+#### TotalMix's own RMS
+
+TotalMix sends its RMS levels to RME's TotalMix Remote app. RMEdiy can read them
+too, for inputs, playback and hardware outputs, without Loopback.
+
+1. RMEdiy has to run on the same computer as TotalMix, with Global OSC and host
+   `127.0.0.1`. In TotalMix, Network Remote has to be on.
+2. In Setup, enter `7009` as **Network Remote port**, save and restart.
+   `0` turns it off.
+3. For the Dorrough, choose **Bar and peak dot** in the meter settings. The VU
+   needs no setting.
+
+Channels that have it are marked **RMS**. The dot is then the peak TotalMix holds
+beside it, not the one from OSC, because the two are taken at different points: on
+analogue outputs they can be a few dB apart. When the feed stops, the meters go
+back to smoothed peaks and the mark disappears.
+
+RME does not document this protocol, so an update of TotalMix can break it.
+RMEdiy only reads: it sends nothing that changes the mixer. Tested with TotalMix FX
+2.1 and a Fireface UFX+ on Windows; details are in
+[docs/ufx-metering.md](docs/ufx-metering.md). It works for the first TotalMix host.
+
+#### Spectrum
+
+On Windows, RMEdiy can listen to what Windows plays to the interface and to its
+hardware inputs. The **Spectrum** element for dashboards then shows 31 bands from
+20 Hz to 20 kHz.
+
+1. Install a build that has it: `tools\install.ps1 -AudioCapture`.
+2. In Setup, under Spectrum, choose Yes and save. It works at once.
+
+What to know about it:
+
+- **A hardware output needs Loopback on** in TotalMix. Outputs are mixed inside the
+  interface, and Loopback sends one back in place of the input with the same number.
+  RMEdiy uses the ones that are on, shows them as outputs, and never switches it.
+- Playback is measured before TotalMix's faders and EQ. Programs that play
+  through ASIO do not pass through Windows and are not seen.
+- Only channels that have a Windows device, switched on in the RME driver, are
+  offered.
+- RMEdiy listens only while an open page shows a spectrum. An open audio stream can
+  keep Windows from sleeping. Nothing is recorded or sent on, only levels.
+- It knows the channel layout of the Fireface UFX+ up to 48 kHz. Other interfaces
+  are left out rather than guessed at.
 
 Prefer Global OSC. It addresses channels absolutely and meters all of them;
 the classic layout has to navigate bus and bank first and only meters the bank
@@ -745,8 +791,8 @@ them.
 | --- | --- |
 | Peak attack | How fast the bar rises. Deliberately not instant: an instant rise makes the bar sit still for five frames and then jump, which reads as lag even though the paint loop is healthy |
 | Peak release | How fast it falls, in dB per second |
-| Dorrough smoothing | Smoothing of the Dorrough's bar, in the dB domain |
-| VU integration | The true-VU time constant. 300 ms is the standard and it is slow on purpose |
+| Dorrough smoothing | Smoothing of the Dorrough's bar, in the dB domain. Channels marked RMS have TotalMix's own 200 ms instead |
+| VU integration | The true-VU time constant. 300 ms is the standard and it is slow on purpose. Channels marked RMS have TotalMix's own 200 ms instead |
 | Peak fall rate | How fast a held peak slides once its hold expires |
 
 **Scale and readout**

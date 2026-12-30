@@ -73,6 +73,9 @@ totalmix:
   host: 127.0.0.1
   port: 7001
   listen_port: 9001
+  # TotalMix's own RMS, read from its Network Remote on this computer. Usually
+  # 7009; 0 is off.
+  rms_port: 0
   channel_base: 0
   meters: true
   meter_interval: 20
@@ -110,6 +113,13 @@ limits:
   enabled: false
   outputs_db: 0
   adi_db: 0
+
+# A spectrum, measured from what Windows plays and, with
+# inputs, records. Outputs with Loopback on in TotalMix arrive as inputs. Needs a
+# Windows build made with -tags audiocapture.
+audio:
+  enabled: false
+  inputs: false
 
 sync:
   interval: 10

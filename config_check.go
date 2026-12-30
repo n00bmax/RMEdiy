@@ -49,6 +49,7 @@ func checkConfig(next Config) error {
 			{"port", host.Port, 65535},
 			{"listen_port", host.ListenPort, 65535},
 			{"hold_listen_port", host.HoldListenPort, 65535},
+			{"rms_port", host.RMSPort, 65535},
 			{"meter_interval", host.MeterInterval, 60000},
 			{"offline_after", host.OfflineAfter, 86400},
 			{"max_channels", host.MaxChannels, 4096},

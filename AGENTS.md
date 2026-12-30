@@ -576,6 +576,9 @@ accepts any origin; it is meant for a trusted LAN.
 | `speakers.go` | speaker sets: which outputs play together, switching, their level and dim, `rmediy-speakers.json` |
 | `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
 | `madi_order.go` | which converter comes first on a shared MADI line, by timing |
+| `audiocap/` | Windows' audio through WASAPI, only with `-tags audiocapture` |
+| `audio_spectrum.go`, `audio_bands.go` | the spectrum from it, and which channels a Windows device carries |
+| `internal/tmremote/`, `totalmix_rms.go` | TotalMix's own RMS, read from its Network Remote server |
 | `undo.go` | undo and redo for what the console changed, a list per browser, in memory |
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
@@ -1072,12 +1075,11 @@ because its bar is an RMS, which OSC does not carry. The figure is not touched.
 **The bar is an average of peaks, and OSC offers nothing better.** RME's table
 gives `/level` as "Peak level" and has no RMS command. `/set/level/rms` was
 tried both ways round on the live desk and changed nothing: the same maxima to
-0.1 dB. TotalMix computes RMS only for its own window, and DIGICheck gets it
-from the driver. So the bar sits near the dot, 0.0 dB apart in the median on
+0.1 dB. So without the RMS feed the bar sits near the dot, 0.0 dB apart in the median on
 music, where a recording of a real 380-D has 6 to 11 dB. Drawing it a fixed 8 dB
 lower was tried and taken out, because that distance belongs to the music. A
-true average needs the audio itself. No figure is printed for the bar, because
-"avg" beside it was read, rightly, as a measurement.
+true average comes from the RMS feed. Without it no figure is printed for the bar,
+because "avg" beside it was read, rightly, as a measurement.
 
 That recording, read LED by LED over 633 frames, also shows the dot: one LED,
 jumping up at once and falling about 30 dB/s, with an afterglow on the LEDs
@@ -3327,6 +3329,34 @@ level have their own key each, or moving one drops the other.
 
 **In Home Assistant a name does not mean the unit answers.** `adi_available` is for
 building entities, `adi_online` for whether they are available.
+
+**The RMS comes from TotalMix's Network Remote, never mixed with OSC**
+(`internal/tmremote`, `rms.js`, `docs/ufx-metering.md`). OSC has peaks only. The
+server for RME's Remote app sends an RMS and a held peak for all three rows, about
+20 times a second, on an undocumented protocol. Compared with captured audio: peaks
+equal, RMS with a full scale sine at 0 dBFS, a 200 ms average of power. The page
+must not average it again. On the analogue outputs its peaks are 2 to 3 dB below
+OSC's, so a channel's bar and dot both come from it or both from OSC. A real RMS
+keeps its own distance from the peak, so the gap setting only darkens one LED there.
+The client sends two GETs and a heartbeat and nothing else; keep it that way.
+
+**The spectrum is measured from Windows' audio** (`audio_spectrum.go`, `audio.js`).
+WASAPI has what Windows plays and records. The outputs are not in it, nor in the
+ASIO driver's list, whose outputs are the playback channels. The exception is an
+output with TotalMix Loopback on, which arrives on the input of the same number and
+is listed as the output it is. RMEdiy never switches Loopback: it takes that input
+away from everybody else. Things to know:
+
+- A Windows device is matched to channels by the driver's own number in its path.
+  The name alone is not enough, because Windows calls the first one "Speakers".
+  Another entry with the same number has the real name. The UFX+ and the ADI-2 both
+  use number 027, so the device is compared as well.
+- An input is not listed until TotalMix has said whether it carries an output.
+- A page says over its websocket what it drew in the last second and a half
+  (`sayWhatIsShown`). Streams are open only for that, and the `rms` and `audio`
+  frames go only to pages that show them.
+- A device that plays nothing sends no packets. After 150 ms that is silence.
+- Setup's panels are placed by `nth-of-type`. A new one goes last.
 
 **How the console is laid out**, so new parts match:
 

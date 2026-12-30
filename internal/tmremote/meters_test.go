@@ -1,0 +1,129 @@
+package tmremote
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"math"
+	"net"
+	"os"
+	"testing"
+	"time"
+)
+
+// A local fake mixer. Verify the request sequence and heartbeat, including
+// the shared port on distinct IPs. Do not send any mixer control messages.
+func TestRemoteSubscription(t *testing.T) {
+	host, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.ParseIP(hostIP)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	port := host.Addr().(*net.TCPAddr).Port
+	udp, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.ParseIP(hostIP), Port: port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer udp.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	host.SetDeadline(deadline)
+	udp.SetDeadline(deadline)
+	done := make(chan error, 1)
+	go func() {
+		done <- Listen(ctx, port, "Fireface UFX+ (1)", func(rows Rows) {
+			if rows[2][0].RMS != -36.5 {
+				t.Errorf("unexpected RMS: %+v", rows)
+			}
+			cancel()
+		})
+	}()
+	dump := make([]byte, 8)
+	le.PutUint32(dump, 0xd0000000)
+	le.PutUint32(dump[4:], math.Float32bits(271))
+	for _, req := range []struct{ path, body string }{
+		{"?t=deviceList", `["Fireface UFX+ (1)",123]`},
+		{"totalmix/Fireface-UFX+-(1)?t=all", string(dump)},
+	} {
+		c, err := host.AcceptTCP()
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.SetDeadline(deadline)
+		line, err := bufio.NewReader(c).ReadString('\n')
+		if err != nil || line != "GET "+req.path+" HTTP/1.1\r\n" || c.RemoteAddr().(*net.TCPAddr).IP.String() != clientIP {
+			c.Close()
+			t.Fatalf("unexpected request %q, %v", line, err)
+		}
+		_, err = fmt.Fprintf(c, "HTTP/1.1 200 OK\r\nContent-length: %d\r\n\r\n%s", len(req.body), req.body)
+		c.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var packet [100]byte
+	n, addr, err := udp.ReadFromUDP(packet[:])
+	if err != nil || addr.Port != port || addr.IP.String() != clientIP || !bytes.Equal(packet[:n], []byte{1, 90, 15, 1, 0, 0, 8, 0}) {
+		t.Fatalf("unexpected heartbeat %x from %v, %v", packet[:n], addr, err)
+	}
+	if _, err = udp.WriteToUDP([]byte{3, 90, 15, 1, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 7, 205, 54, 105}, addr); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-done; err != context.Canceled {
+		t.Fatalf("listener: %v", err)
+	}
+}
+
+func TestMeterFrame(t *testing.T) {
+	// One channel per row. The output has flags, RMS -36.5 and held peak -30.7.
+	b := []byte{3, 90, 15, 1, 0, 0, 32, 0, 1, 0, 0, 0, 0, 0, 8, 128, 1, 0, 0, 0, 0, 48, 0, 3, 1, 0, 0, 0, 7, 205, 54, 105}
+	rows, ok := decode(b, 271)
+	if !ok || rows[0][0] != (Reading{0, 0}) || rows[1][0] != (Reading{-200, -200}) || rows[2][0] != (Reading{-36.5, -30.7}) {
+		t.Fatalf("unexpected decode %+v", rows)
+	}
+	if _, ok := decode(b, 272); ok {
+		t.Fatal("accepted someone else's meter packet")
+	}
+	for i := 0; i < len(b); i++ {
+		cut := append([]byte{}, b[:i]...)
+		if i >= 8 {
+			le.PutUint16(cut[6:], uint16(i))
+		}
+		if _, ok := decode(cut, 271); ok {
+			t.Fatalf("accepted truncated frame %d", i)
+		}
+	}
+	for _, at := range []int{0, 6, 8, 16, 24} {
+		bad := append([]byte{}, b...)
+		le.PutUint16(bad[at:], 65535)
+		if _, ok := decode(bad, 271); ok {
+			t.Fatalf("accepted invalid field at offset %d", at)
+		}
+	}
+}
+
+// Run only when explicitly requested on a local test rig. It never starts
+// the RMEdiy server, opens MIDI, sends OSC, or changes mixer settings.
+func TestLocalRemote(t *testing.T) {
+	device := os.Getenv("RMEDIY_TEST_REMOTE_DEVICE")
+	if device == "" {
+		t.Skip("set RMEDIY_TEST_REMOTE_DEVICE to the exact device name to check port 7009")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	count := 0
+	err := Listen(ctx, 7009, device, func(rows Rows) {
+		count++
+		if count == 1 {
+			t.Logf("rows %d/%d/%d; first output %+v", len(rows[0]), len(rows[1]), len(rows[2]), rows[2][0])
+		}
+		if count == 20 {
+			cancel()
+		}
+	})
+	if count < 20 || err != context.Canceled {
+		t.Fatalf("%d frames: %v", count, err)
+	}
+}

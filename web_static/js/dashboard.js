@@ -172,6 +172,10 @@ const ELEMENTS = {
         enabled: ctlOn(`${prefix}/eq/enable`), lowCut: lowCutOf(prefix) });
     },
   },
+  spectrum: {
+    name: "Spectrum", w: 6, h: 7, opts: ["measured"],
+    paint: (now, canvas, o) => paintSpectrum(now, canvas, o),
+  },
   ...DASH_CONTROLS,
   note: {
     name: "Note", w: 4, h: 3, opts: ["text"],
@@ -648,6 +652,7 @@ function surroundCardField(o) {
 function dashOptField(kind, item) {
   const o = item.o;
   if (kind === "target") return dashTargetField(o);
+  if (kind === "measured") return spectrumField(o);
   if (kind === "link") return scopeLinkField(o);
   if (kind === "surround") return surroundCardField(o);
   if (kind === "face") {

@@ -128,6 +128,7 @@ type Config struct {
 	} `yaml:"sync" json:"sync"`
 	MADI   MADIConfig  `yaml:"madi" json:"madi"`
 	Limits LimitConfig `yaml:"limits" json:"limits"`
+	Audio  AudioConfig `yaml:"audio" json:"audio"`
 }
 
 // MADIConfig controls discovery of Premium Line converters over MIDI.
@@ -302,6 +303,9 @@ type TotalMixConfig struct {
 	// off, and so is a slot that stops talking: the console then holds
 	// peaks itself. See totalmix_hold.go.
 	HoldListenPort int `yaml:"hold_listen_port" json:"hold_listen_port"`
+	// RMSPort reads TotalMix's own RMS from its Network Remote on this
+	// computer, normally 7009. 0 is off. See totalmix_rms.go.
+	RMSPort int `yaml:"rms_port" json:"rms_port"`
 	// ChannelBase is the index of the first channel in Global OSC addresses.
 	// RME's own examples are zero based (/input/0/mute); set to 1 if your
 	// build numbers from one.

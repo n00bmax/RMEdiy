@@ -22,7 +22,8 @@ echo "==> console modules"
 node tools/module-check.mjs
 
 echo "==> build"
-go build -o .tmp/rmediy.exe .
+# RMEDIY_TAGS=audiocapture builds the optional parts in.
+go build -tags "${RMEDIY_TAGS:-}" -o .tmp/rmediy.exe .
 
 # Once RMEdiy is installed as a logon task there are two ways to run it, and
 # they fight over port 3333. Starting a second instance does not fail loudly:

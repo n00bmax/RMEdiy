@@ -46,6 +46,7 @@ function wire() {
   wireHistory();
   wireAsk();
   wireUndo();
+  wireShown();
   wireShortcuts();
   const rigConns = $("#rig-conns");
   if (rigConns) {
@@ -252,7 +253,8 @@ function wire() {
         note.textContent = "Preview at a steady level. With the gap off, the bar can meet the peak dot.";
       } else {
         note.textContent = "Preview at a steady level. The bar shortens to leave this many dark LEDs below the dot." +
-          (state.peakHold ? " The held peak uses the space above the dot." : "");
+          (state.peakHold ? " The held peak uses the space above the dot." : "") +
+          (state.status?.totalmix?.rms_feed?.live ? " A channel marked RMS is not shortened: only one LED under its dot is dark." : "");
       }
     }
     const dm = $("#opt-dorrough-mode");
