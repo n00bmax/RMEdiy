@@ -3258,6 +3258,20 @@ MADI and optical formats and buffer size are not in Global OSC or in the registr
 Only RME's MADIface settings window shows them, and reading another program's window
 was ruled out as too invasive. The UFX+ lamps they would light stay "not reported".
 
+**A saved MIDI port number is checked by name at every start** (`movedADIPorts`).
+After a restart of the PC the ADI-2's saved numbers led to a network MIDI port, and
+the console still said "sync", because a written value counted as something the unit
+had said. `statusLoaded` now needs a real answer as well. Ports without the unit's
+name are left as saved, for a unit behind an ordinary MIDI interface.
+
+**An unknown login attempt begins again by itself** (`restartLogin`). Attempts live in
+memory for ten minutes, so a restart of RMEdiy or an old tab loses them. A second
+failure within a minute shows a page instead of looping.
+
+**After a restart of the PC the installed copy is the one that runs**, not the one in
+this folder. `dev-up.sh` updates whichever holds the port. Check the build before
+looking for a fault in the page.
+
 **How the console is laid out**, so new parts match:
 
 - Text is sentence case with no tracking, 11px or more outside the strips.
