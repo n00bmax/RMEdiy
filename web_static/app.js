@@ -200,7 +200,7 @@ function wire() {
       hsNote.textContent = meterOpts.holdSource === "local"
         ? "Peaks are held here, using Hold time below."
         : holdFeedLive()
-          ? "Using TotalMix's held peaks now. TotalMix sets how long they hold and how fast they fall."
+          ? "Using TotalMix's held peaks now. TotalMix sets how long they hold and how fast they fall. Beside an RMS, peaks are held here."
           : "No peak hold feed from TotalMix, so peaks are held here. To use TotalMix's, " +
             "turn on a second OSC remote with Peak Hold ticked and point it at RMEdiy.";
     }

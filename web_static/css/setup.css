@@ -70,7 +70,7 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 .event-list :is(time, small) { color: var(--text-dim); font-size: inherit; }
 .event-list b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-list li[data-bad="1"] span { color: var(--bad); }
-@media (max-width: 700px) { .event-list li { grid-template-columns: auto 1fr; gap: 2px 10px; } .event-list span { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .event-list li { grid-template-columns: 72px 1fr; gap: 2px 10px; } .event-list :is(b, span) { grid-column: 1 / -1; } }
 .guide-steps { list-style: none; margin: 0; padding: 14px; display: grid; gap: 8px; font-size: var(--fs-body); }
 .guide-steps li { border: 1px solid var(--line); border-left: 3px solid var(--line-hot); border-radius: var(--radius); padding: 10px 12px; }
 .guide-steps li[data-state="ok"] { border-left-color: var(--ok); }

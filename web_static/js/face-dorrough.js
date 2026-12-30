@@ -356,12 +356,12 @@ function dorroughPanel(ctx, t, x, y, w, h) {
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
 }
-/* Upright, for a row of channels side by side. A pair is drawn as the
- * hardware is: a scale down each outside edge and the fine scale between the
- * bars. The text stays horizontal; rotated labels are unreadable at 8px. */
 /* An RMS under the scale is still a reading. Printed as "--" it blinked on every
  * beat of a channel that sits at the bottom of the scale. */
 const dorroughFigure = (db, lo, speaker) => (db <= lo && !speaker.rms ? "--" : printedText(db, speaker));
+/* Upright, for a row of channels side by side. A pair is drawn as the
+ * hardware is: a scale down each outside edge and the fine scale between the
+ * bars. The text stays horizontal; rotated labels are unreadable at 8px. */
 function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   const t = theme();
   const own = dorroughValues(speaker, now);

@@ -122,7 +122,7 @@ func (s *watchState) step(now time.Time, levels, rms []float64) {
 	w := s.watch
 	if w.Kind == "silent" {
 		if levels == nil {
-			s.reset("TotalMix is not answering")
+			s.reset("TotalMix sends no level for it")
 			return
 		}
 		s.problem = ""

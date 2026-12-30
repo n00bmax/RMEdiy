@@ -118,6 +118,7 @@ function loudTrouble() {
   if (state.status?.totalmix?.rms_feed?.live || !audioTrouble()) return "";
   return "Needs TotalMix's RMS (Network Remote port in Setup) or the audio measurement (also in Setup).";
 }
+const loudEmpty = (o) => (o.chans ? "None of the chosen channels is there now." : "Nothing plays right now. Channels can be chosen in Options.");
 function mountLoudness(host, o) {
   const card = { before: null, chosen: null, since: Date.now() };
   host.innerHTML = `<div class="loud-body"></div><div class="dash-keys dash-keys--small loud-keys"><button type="button" class="chip" data-loud="again">Start again</button>`
@@ -143,7 +144,7 @@ function mountLoudness(host, o) {
   };
   const paint = () => {
     const why = loudTrouble(), rows = why ? [] : rowsNow();
-    const html = why || !rows.length ? `<p class="empty">${esc(why || o.chans ? "None of the chosen channels is there now." : "Nothing plays right now. Channels can be chosen in Options.")}</p>` : loudnessMarkup(rows, card);
+    const html = why || !rows.length ? `<p class="empty">${esc(why || loudEmpty(o))}</p>` : loudnessMarkup(rows, card);
     if (body._html !== html) body.innerHTML = body._html = html;
     setText(note, `since ${clockTime(card.since)}`);
     setText(button, card.before ? "Forget the remembered" : "Remember and compare");
