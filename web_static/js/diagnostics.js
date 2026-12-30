@@ -23,10 +23,11 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
           "In TotalMix, switch on Network Remote with this port. It has to run on the same computer as RMEdiy, with Global OSC.");
       }
       const seen = rms?.live && tm.remote_check;
-      if (seen?.compared) {
-        add("Mixer state", !seen.different || Boolean(seen.asked), seen.different
-          ? `${seen.different} of ${seen.compared} levels differed from TotalMix${seen.asked ? ", so everything was read again" : ""}`
-          : `${seen.compared} levels agree with TotalMix`, "Press Refresh under Whole desk in the mixer.");
+      if (seen) {
+        // Only what a finished comparison found is good or bad. Pans, mutes and EQ are not compared.
+        add("Faders and volumes", seen.pending ? null : !seen.different, seen.pending
+          ? (seen.asked ? `${seen.different} of ${seen.compared} differed from TotalMix. Everything was read again and is being compared` : "The last comparison with TotalMix was not finished")
+          : seen.different ? `${seen.different} of ${seen.compared} differ from TotalMix` : `${seen.compared} agree with TotalMix`, "Press Refresh under Whole desk in the mixer.");
       }
       if (hold?.port) {
         add("Held peaks", Boolean(hold.live), hold.live ? `${hold.channels} channels on port ${hold.port}` : `nothing on port ${hold.port}`,

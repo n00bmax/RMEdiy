@@ -263,3 +263,19 @@ func TestSilenceStillEndsItsTenths(t *testing.T) {
 		t.Error("a page can ask for what is not a cell")
 	}
 }
+
+func TestAPairNeedsTwoChannelsOfOneDevice(t *testing.T) {
+	cell := loopbackMap{"out/0": "out/14"}.cell("out/0,out/14")
+	if at := cellChannels(cell, []string{"out/14", "out/15"}); at != nil {
+		t.Errorf("two outputs measured on one channel became the pair %v", at)
+	}
+	if at := cellChannels("out/14,out/15", []string{"out/14", "out/15"}); len(at) != 2 {
+		t.Errorf("a real pair gave %v", at)
+	}
+	// Nothing is known about loopback on the first inputs, so that device has no channels yet.
+	s := NewTotalMixService(TotalMixConfig{Enabled: true})
+	got := audioDevices([]audioBlock{{side: "in", first: 0, count: 2}, {side: "pb", first: 8, count: 2}}, s)
+	if len(got) != 1 || len(got[0]) != 2 {
+		t.Errorf("devices: %v", got)
+	}
+}

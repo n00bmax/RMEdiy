@@ -90,8 +90,7 @@ function activeFloor() {
 }
 /* The mixer reads none of these meter settings; see drawLanes. */
 function meterPercent(db, floor) {
-  // MIN_DB stands for no reading, and some scales go below it.
-  if (db === undefined || db === null || db === MIN_DB) return 0;
+  if (db === undefined || db === null || db <= NO_LEVEL) return 0;
   const base = meterCurve(-Math.abs(floor));
   if (base >= 1) return 0;
   return clamp(((meterCurve(db) - base) / (1 - base)) * 100, 0, 100);
@@ -202,16 +201,21 @@ function delayFor(asked) {
     : meterOpts.delayDigital;
   return Number(ms) > 0 ? Number(ms) : 0;
 }
-function noteMeterArrivals(data, t) {
+/* The RMS goes through the same buffer as the peak beside it, so that both are drawn
+ * as they were at the same moment. */
+const rmsHist = new Map();
+const noteMeterArrivals = (data, t) => noteArrivals(meterHist, data, t, (v) => v);
+const noteRMSArrivals = (data, t) => noteArrivals(rmsHist, data, t, (pair) => pair[0]);
+function noteArrivals(hist, data, t, of) {
   if (!(delayFor("digital") || delayFor("analogue") || delayFor("dorrough"))) {
-    if (meterHist.size) meterHist.clear();
+    if (hist.size) hist.clear();
     return;
   }
   for (const key in data) {
-    const v = data[key];
+    const v = of(data[key]);
     if (typeof v !== "number" || key.startsWith("madi/")) continue;
-    let h = meterHist.get(key);
-    if (!h) { h = { t: [], v: [] }; meterHist.set(key, h); }
+    let h = hist.get(key);
+    if (!h) { h = { t: [], v: [] }; hist.set(key, h); }
     const n = h.t.length;
     // The snapshot repeats a channel nothing new arrived for.
     if (n && h.v[n - 1] === v) continue;
@@ -224,13 +228,14 @@ function noteMeterArrivals(data, t) {
       h.v.splice(0, h.v.length - METER_HIST_LEN);
     }
   }
-  for (const key of meterHist.keys()) if (!(key in data)) meterHist.delete(key);
+  for (const key of hist.keys()) if (!(key in data)) hist.delete(key);
 }
 function meterLevel(key, face = "digital") {
   if (key.startsWith("monitor/")) return overviewMonitor.level(key);
-  const latest = state.meters[key];
-  const delay = delayFor(face);
-  const h = meterHist.get(key);
+  return levelAt(meterHist.get(key), state.meters[key], delayFor(face));
+}
+/* A reading as it was `delay` ms ago, on the line between two that arrived. */
+function levelAt(h, latest, delay) {
   if (latest === undefined || !h || !(delay > 0)) return latest;
   // A converter's meter is not TotalMix's stream: the ADI-8 QS reports one
   // of eight bands, and a line between two band edges crosses bands the
@@ -251,15 +256,14 @@ function meterLevel(key, face = "digital") {
 function meterValues(key, face = "digital") {
   const l = meterLevel(`${key}L`, face);
   const r = meterLevel(`${key}R`, face);
-  if (l !== undefined || r !== undefined) return [l ?? MIN_DB, r ?? MIN_DB];
+  if (l !== undefined || r !== undefined) return [l ?? NO_LEVEL, r ?? NO_LEVEL];
   const mono = meterLevel(key, face);
   return mono === undefined ? [] : [mono];
 }
-/* What a channel has now, the louder of two, or MIN_DB without a reading. A reading
- * can be lower than that. */
+/* What a channel has now, the louder of two, or NO_LEVEL. */
 function levelNow(key) {
   const values = meterValues(key);
-  return values.length ? Math.max(...values) : MIN_DB;
+  return values.length ? Math.max(...values) : NO_LEVEL;
 }
 /* TotalMix's own held peak for a meter key, when there is one to use.
  *
@@ -376,7 +380,7 @@ function resolveLevel(speaker, now, asked) {
    * OSC's peak, and so does the peak beside an RMS: the one that comes with the
    * RMS is a held peak, which stands still for two seconds at a time. */
   const averages = style === "analogue" || (style === "dorrough" && !dorroughIsLevel());
-  const real = averages && speaker.key ? rmsReading(speaker.keys?.length ? speaker.keys : [speaker.key], now) : null;
+  const real = averages && speaker.key ? rmsReading(speaker.keys?.length ? speaker.keys : [speaker.key], now, style) : null;
   if (style === "analogue") {
     // A real VU integrates the signal, not its level, and 300 ms is the
     // standard. It is slow on purpose; that is what a VU is.
@@ -394,9 +398,9 @@ function resolveLevel(speaker, now, asked) {
      * other's integrator - the fault paintSurround was built to avoid.
      * Resolved here because resolveLevel is the one place a raw level
      * becomes a displayed one, once per channel per frame. */
-    peak = ballistic(`dpk:${speaker.key}`, raw, now) ?? MIN_DB;
+    peak = ballistic(`dpk:${speaker.key}`, raw, now) ?? NO_LEVEL;
   } else {
-    db = ballistic(`pk:${speaker.key}`, raw, now) ?? MIN_DB;
+    db = ballistic(`pk:${speaker.key}`, raw, now) ?? NO_LEVEL;
   }
   // A stereo cell is two mono meters side by side, the way TotalMix draws it -
   // not one bar showing the louder half. Each side integrates under its own
@@ -406,17 +410,17 @@ function resolveLevel(speaker, now, asked) {
     sides = speaker.keys.map((key, i) => {
       const values = meterValues(key, style);
       const sraw = values.length ? Math.max(...values) : undefined;
-      const input = sraw === undefined ? MIN_DB : sraw;
-      const own = real && rmsReading([key], now);
+      const input = sraw === undefined ? NO_LEVEL : sraw;
+      const own = real && rmsReading([key], now, style);
       let sdb = own?.avg;
       let speak;
       if (style === "dorrough") {
         sdb ??= averageBallistic(`avg:${key}`, input, now);
-        speak = ballistic(`dpk:${key}`, input, now) ?? MIN_DB;
+        speak = ballistic(`dpk:${key}`, input, now) ?? NO_LEVEL;
       } else if (style === "analogue") {
         sdb ??= vuBallistic(`vu:${key}`, input, now);
       } else {
-        sdb = ballistic(`pk:${key}`, input, now) ?? MIN_DB;
+        sdb = ballistic(`pk:${key}`, input, now) ?? NO_LEVEL;
       }
       return { key, lfe: isLfe, rms: !!own, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
         peak: speak === undefined ? undefined : lfeTrimmed(speak, isLfe),
@@ -442,27 +446,27 @@ function resolveLevel(speaker, now, asked) {
 /* A flat offset, the same at every level, so the sub moves exactly as its
  * data does - one dB of signal is one dB of bar.
  *
- * Two earlier versions each made the sub stutter. All or nothing at MIN_DB
- * (-65) jumped ten dB every time the level crossed it, and a sub's peak
+ * Two earlier versions each made the sub stutter. All or nothing at
+ * -65 jumped ten dB every time the level crossed it, and a sub's peak
  * reading is a sawtooth that decays through -65 after every note. Fading the
  * trim in over -65..-55 removed the jump but drew every dB in that band as
  * two, which is where a quiet sub lives, and it looked worse.
  *
  * Only "no data" is exempt: a channel with no reading resolves to exactly
- * MIN_DB, and lifting that would float an LFE that is not there onto the
+ * NO_LEVEL, and lifting that would float an LFE that is not there onto the
  * scale. A real reading below -65 is lifted like any other and simply stays
  * under the floor. */
 function lfeTrimmed(db, isLfe) {
   const trim = meterOpts.lfeTrim || 0;
-  if (!isLfe || !trim || db === MIN_DB || !(db > -Infinity)) return db;
+  if (!isLfe || !trim || !(db > NO_LEVEL)) return db;
   return db + trim;
 }
 /* The level to print. The trim moves the marks on the face, never a figure:
  * a number is read as what the device reported. */
 function printedLevel(db, speaker) {
-  return speaker.lfe && db !== MIN_DB ? db - (meterOpts.lfeTrim || 0) : db;
+  return speaker.lfe && db > NO_LEVEL ? db - (meterOpts.lfeTrim || 0) : db;
 }
-const printedText = (db, speaker) => (db === MIN_DB || !(db > -99) ? "--" : printedLevel(db, speaker).toFixed(1));
+const printedText = (db, speaker) => (!(db > -99) ? "--" : printedLevel(db, speaker).toFixed(1));
 /* Split a bar run into one lane per side. Two mono meters in a stereo cell
  * share the cell's bar rectangle rather than each getting a full-width one,
  * so a stereo strip stays the same width as a mono strip beside it. */
@@ -487,7 +491,7 @@ const averageLevels = new Map();
 function averageBallistic(key, db, now) {
   if (steppedThisFrame("a|", key, now) && averageLevels.has(key)) return averageLevels.get(key);
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
-  const target = db === undefined || db === null ? MIN_DB : db;
+  const target = db === undefined || db === null ? NO_LEVEL : db;
   const previous = averageLevels.get(key);
   if (previous === undefined || dt <= 0) {
     averageLevels.set(key, target);

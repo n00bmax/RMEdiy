@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -190,7 +191,8 @@ func soundSample(v float32) float64 {
 	return 0
 }
 
-// cellChannels finds a cell among a device's channels.
+// cellChannels finds a cell among a device's channels. Two outputs measured on the
+// same channel are no pair: it would be compared with itself.
 func cellChannels(cell string, keys []string) []int {
 	var out []int
 	for _, key := range strings.Split(cell, ",") {
@@ -200,7 +202,7 @@ func cellChannels(cell string, keys []string) []int {
 				at = c
 			}
 		}
-		if at < 0 {
+		if at < 0 || slices.Contains(out, at) {
 			return nil
 		}
 		out = append(out, at)

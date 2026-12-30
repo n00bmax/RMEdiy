@@ -92,9 +92,9 @@ const fail = (m) => failures.push(m);
   if (overs !== 2) fail(`two overs were counted as ${overs}`);
 }
 {
-  // Below the end of the faders a level is still a level; only -65 itself means none.
+  // Below the end of the faders a level is still a level; -65 is one of them.
   const level = [-65, -70.2, -99, -12].map(app.formatLevel).join();
-  if (level !== "-∞,-70.2,-∞,-12.0") fail(`levels are printed as ${level}`);
+  if (level !== "-65.0,-70.2,-∞,-12.0") fail(`levels are printed as ${level}`);
   if (app.formatValue({ unit: "Hz" }, 1000) !== "1 kHz") fail("1000 Hz is not printed as 1 kHz");
   // A converter reports a band, so nothing between two bands may be drawn.
   const key = "madi/65/4/da/0";

@@ -2,6 +2,9 @@
 const $ = (q, root = document) => root.querySelector(q);
 const $$ = (q, root = document) => Array.from(root.querySelectorAll(q));
 const MIN_DB = -65;
+/* A meter without a reading. Below any level a device sends: -65 is the end of a
+ * fader, and as a level it is a reading like any other. */
+const NO_LEVEL = -200;
 const MAX_DB = 6;
 /* Peak ballistics are defaults, not constants: the hold time is a meter
  * setting. peakHoldMs() is read per frame rather than captured, so changing

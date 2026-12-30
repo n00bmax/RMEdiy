@@ -5,8 +5,8 @@
  * held for two seconds, and the live one comes over OSC. */
 
 const RMS_STALE_MS = 1000;
-/* TotalMix already averages over 200 ms. This only fills in the frames between
- * two of its twenty readings a second. */
+/* TotalMix already averages over 200 ms. Without a smoothing delay this fills in the
+ * frames between two of its twenty readings a second. */
 const RMS_GLIDE = 0.03;
 /* What was drawn lately is what the page asks for. */
 const SHOWN_MS = 1500;
@@ -45,15 +45,16 @@ function powerAverage(key, db, tau, now) {
 
 /* The RMS of a channel, or of the louder of several. Null unless every one of
  * them has a reading: the caller then has OSC's peaks. */
-function rmsReading(keys, now) {
+function rmsReading(keys, now, face = "digital") {
   if (!state.status?.totalmix?.rms_feed?.port) return null;
   askForRMS();
   if (rmsShownAt - state.rmsAt > RMS_STALE_MS) return null;
   let avg = -Infinity;
+  const delay = delayFor(face);
   for (const key of keys) {
     const pair = state.rms[key];
     if (!pair) return null;
-    avg = Math.max(avg, powerAverage(`rms:${key}`, pair[0], RMS_GLIDE, now));
+    avg = Math.max(avg, delay > 0 ? levelAt(rmsHist.get(key), pair[0], delay) : powerAverage(`rms:${key}`, pair[0], RMS_GLIDE, now));
   }
   return { avg };
 }

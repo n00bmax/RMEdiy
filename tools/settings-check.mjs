@@ -28,7 +28,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "setMeterStyle", "activeFloor", "meterFloor",
   "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
-  "loopbackRows", "suggestedLoopbacks", "loopbackRemark", "measuredElsewhere",
+  "loopbackRows", "openLoopbacks", "delayFor", "suggestedLoopbacks", "loopbackRemark", "measuredElsewhere",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
@@ -878,9 +878,19 @@ if (fire("opt-reset", "click")) {
   meterOpts.dorroughMode = "level";
   if (read("pb/62", 60032).rms) fail("level mode shows the peak and took the RMS");
   meterOpts.dorroughMode = "loudness";
+  // Drawn as late as the peak beside it: halfway between two readings at half the time.
+  clock += 50;
   handleFrame({ type: "rms", data: { "pb/62": [-14, -9] } });
+  clock += app.delayFor("dorrough") - 25;
   const mid = read("pb/62", 60032).db;
-  if (!(mid > -24 && mid < -14) || read("pb/62", 60032).db !== mid) fail(`the RMS jumped, or moved twice in a frame: ${mid}`);
+  if (Math.abs(mid + 19) > 0.01) fail(`the RMS is not drawn at the moment of its peak: ${mid}`);
+  const late = meterOpts.delayDorrough;
+  meterOpts.delayDorrough = 0;
+  read("pb/62", 60040);
+  handleFrame({ type: "rms", data: { "pb/62": [-30, -9] } });
+  const glide = read("pb/62", 60056).db;
+  if (!(glide > -30 && glide < -14) || read("pb/62", 60056).db !== glide) fail(`the RMS jumped, or moved twice in a frame: ${glide}`);
+  meterOpts.delayDorrough = late;
   clock += 1100;
   if (read("pb/62", 60200).rms) fail("an RMS that stopped arriving is still shown");
   handleFrame({ type: "rms", data: { "pb/62": [-14, -9] } });
@@ -910,7 +920,7 @@ if (fire("opt-reset", "click")) {
   Object.assign(state, { holds: { "out/90": -3 }, holdsAt: sandbox.performance.now(), peakHold: true });
   meterOpts.dorroughMode = "loudness";
   const below = dorroughValues({ key: "out/91", db: -18, peak: -35, rms: true }, 4000);
-  if (below.read !== -35 || below.peak !== -18 || (below.held !== null && below.held !== -35)) fail(`a peak below the RMS is printed as ${JSON.stringify(below)}`);
+  if (below.peak !== -35 || (below.hold !== null && below.hold !== -35)) fail(`a peak below the RMS is printed as ${JSON.stringify(below)}`);
   const at = (rms) => dorroughValues({ key: "out/90", db: -30, peak: -20, rms }, 5000).hold;
   if (at(true) !== -20 || at(false) !== -3) fail(`held marks: ${at(true)} beside an RMS, ${at(false)} without`);
   [state.holds, state.holdsAt, state.peakHold, meterOpts.dorroughMode] = was;
@@ -940,6 +950,30 @@ if (fire("opt-reset", "click")) {
   if (!says(1).startsWith("Windows has no")) fail(`one that is not recorded says: ${says(1)}`);
   state.sends = state.sends.map((s) => (s.destination === 14 ? { ...s, level: -6 } : s));
   if (says(0) !== "The mixes differ now") fail(`after a change of the mix: ${says(0)}`);
+  // Two outputs on one channel are that channel twice. A device without channels is no device.
+  state.channelsByKey = new Map(state.channels.map((c) => [c.key, c]));
+  state.status.audio.channels = ["out/0", "out/14", "out/15"];
+  state.status.audio.devices = [null, [], ["out/14", "out/15"]];
+  if (app.measuredTogether(["out/0", "out/14"]) || !app.measuredTogether(["out/0", "out/15"])) fail("an output is compared with its own loopback, or not with the other side");
+  // Until the hidden channels are compared nothing can be filled in, and without them nothing is offered.
+  audio(["out/14", "out/15"]);
+  state.sends = Object.entries(mix).map(([to, source]) => ({ bus: "pb", source, destination: Number(to), level: 0, pan: 0 }));
+  const fetchWas = sandbox.fetch, html = () => sandbox.document.querySelector("#loopback-rows").innerHTML, writer = state.canWrite;
+  state.canWrite = true;
+  let answer;
+  sandbox.fetch = (path) => (!String(path).includes("/totalmix/hidden") ? new Promise(() => {}) : new Promise((done, fail2) => { answer = { done: (sends) => done({ ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => ({ sends }), text: async () => JSON.stringify({ sends }) }), fail: () => fail2(new Error("no answer")) }; }));
+  const here = state.channels, sent = state.sends, controls = state.controls, status = state.status;
+  await new Promise((r) => setTimeout(r, 30)); // answers to earlier checks
+  Object.assign(state, { channels: here, sends: sent, controls, status });
+  let open = app.openLoopbacks();
+  if (!/data-loop-use="out\/14"[^>]*disabled/.test(html())) fail("a suggestion can be used before the hidden channels are compared");
+  answer.done([]); await open;
+  if (!/data-loop-use="out\/14"/.test(html()) || /data-loop-use="out\/14"[^>]*disabled/.test(html())) fail("a compared suggestion cannot be used");
+  open = app.openLoopbacks(); answer.fail(); await open;
+  if (/data-loop-use/.test(html()) || !html().includes("as far as OSC shows")) fail("a mix is suggested although the hidden channels were not compared");
+  if (!sandbox.document.querySelector("#loopback-fill").disabled) fail("all suggestions can be filled in without a comparison");
+  sandbox.fetch = fetchWas;
+  state.canWrite = writer;
   [state.channels, state.controls, state.sends, state.status] = was;
 }
 

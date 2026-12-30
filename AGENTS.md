@@ -3039,8 +3039,8 @@ switches the mutes that are set off and on again. Turning it off brings back
 every muted channel, so MCP asks first.
 
 **One value has one printer.** `formatLevel` is for levels and `formatDB` for faders:
--65 is the end of a fader and also stands for "no reading", while levels go down to
--99. A frequency goes through `eqHz`. A list of channels meant for reading goes
+-65 is the end of a fader (`MIN_DB`), while levels go down to -99. A meter without a
+reading has `NO_LEVEL`, never -65: that is a level like any other. A frequency goes through `eqHz`. A list of channels meant for reading goes
 through `signalCells`, because the right side of a pair has only a generated name
 ("Output 64"). `totalMixMeters` leaves out the converters' levels.
 
@@ -3352,13 +3352,16 @@ must not average it again. Its peak is held for two seconds. It was used as the 
 for a day, so that both came from one feed, and the dot stood still: that was
 reported as the meter working very badly. The RMS is taken before a channel's
 low cut and EQ and OSC's peak after them, whatever TotalMix's Post FX switch says, so
-they can be a few dB apart. TotalMix's held peaks are not drawn beside an RMS. A real RMS keeps
+they can be a few dB apart, and the peak can be the lower one. The Dorrough then draws the
+dot inside the bar. Raising it to the end of the bar hid that. Both feeds go through the same
+delay (`noteArrivals`). TotalMix's held peaks are not drawn beside an RMS. A real RMS keeps
 its own distance from the peak, so the gap setting only darkens one LED there. The
 client sends GETs and a heartbeat and nothing else; keep it that way.
 
 **The state from the same server is a picture, not a mirror.** It is read when a
 session starts, when Setup's list is opened, and every five minutes while a page is
-open, which also compares its levels with OSC (`totalmix_remote_check.go`). Controls keep coming from
+open, which also compares its levels with OSC (`totalmix_remote_check.go`). A check that could not
+finish is pending, not good, and so is one that made TotalMix send everything again. Controls keep coming from
 OSC. Destination byte 0 of a send is a summary and byte 2 is output 0. A channel
 counts as hidden when OSC has no send of it at all, so the list needs a full mirror.
 
@@ -3404,7 +3407,8 @@ away from everybody else. Things to know:
   (`sayWhatIsShown`). Streams are open only for that, and the `rms` and `audio`
   frames go only to pages that show them.
 - An output can be assigned another channel to be measured on (`audio_loopbacks.go`,
-  `loopbacks.js`). The names are swapped only around the measurement: `sources` before
+  `loopbacks.js`). Two outputs measured on one channel are never a pair: the correlation
+  would be +1. Same mixes are only suggested once the hidden channels were compared. The names are swapped only around the measurement: `sources` before
   it, `name` after it. Levels and RMS never go through it, since TotalMix sends the
   output's own. Whatever shows such a measurement says where it was taken.
 - Which mono channels are a pair is decided in `phase-links.js`: the user's link, or else the

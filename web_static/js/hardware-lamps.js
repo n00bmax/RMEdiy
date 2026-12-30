@@ -164,7 +164,7 @@ function interfaceLamp(slug, id, label) {
       return { lit: inst === 1, why: `${label}: ${inst === null || inst === undefined ? "not reported" : inst === 1 ? "in use" : "off"}` };
     }
     const lv = meterValues(`in/${src}`);
-    const db = lv.length ? Math.max(...lv) : MIN_DB;
+    const db = lv.length ? Math.max(...lv) : NO_LEVEL;
     const lit = kind === "clip" ? db >= 0 : db > -60;
     // The UFX+ has one lamp for both: green for signal, red for overload.
     const over = slug === "ufx" && kind === "sig" && db >= 0;

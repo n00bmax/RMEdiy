@@ -4,7 +4,7 @@ import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
-const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
+const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
   "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "noteBandMean", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField"]);
 await new Promise((r) => setTimeout(r, 80));
 
@@ -34,7 +34,10 @@ const show = (list) => Array.from(list, (v) => (Number.isNaN(v) ? "-" : v.toFixe
   Object.assign(app.levelPast, { last: 0, first: 0, askedAt: -Infinity });
   app.levelPast.rows.clear();
 }
-if (app.meterPercent(-65, 90) !== 0 || !(app.meterPercent(-80, 90) > 0) || app.meterPercent(-100, 90) !== 0) failures.push("no reading lights a meter, or a low one does not");
+{
+  const [a, b, c] = [-65.1, -65, -64.9].map((db) => app.meterPercent(db, 90));
+  if (!(a > 0 && a < b && b < c) || app.meterPercent(undefined, 90) !== 0 || app.meterPercent(app.levelNow("out/none"), 90) !== 0 || app.meterPercent(-100, 90) !== 0) failures.push("no reading lights a meter, or -65 dB does not");
+}
 
 const start = 1000003;
 app.keepPast(frame(start, { "out/0": [[-20, -30, null], [-10, -12, -99]], "out/1": [[-20, -40, null], [-9, -20, -99]] }));

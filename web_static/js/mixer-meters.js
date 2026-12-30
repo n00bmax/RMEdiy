@@ -198,8 +198,8 @@ function paintStripMeters(now) {
     }
     nodes.meter.classList.toggle("is-clipped", clipped);
     if (textFrame) {
-      const row = rows[nodes.bus] ??= { live: 0, best: MIN_DB, key: null };
-      const top = Math.max(...values.map((v) => v ?? MIN_DB));
+      const row = rows[nodes.bus] ??= { live: 0, best: NO_LEVEL, key: null };
+      const top = Math.max(...values.map((v) => v ?? NO_LEVEL));
       if (nodes.levels.slice(0, nodes.lanes * 2).some((q, i) => i % 2 === 0 && q > 0)) row.live += 1;
       if (top > row.best) { row.best = top; row.key = key; }
     }

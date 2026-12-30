@@ -620,8 +620,9 @@ page is open:
 - the names you gave the snapshots, layouts and presets in TotalMix. They appear on the
   snapshot buttons, in the lists behind **Presets** and **Layouts**, and for an assistant
   over MCP. A slot you never named has only its number.
-- a check that the levels here are TotalMix's. **Mixer state** in the connection check
-  says how many agree. When some differ, RMEdiy asks TotalMix for everything again.
+- a check that the faders and volumes here are TotalMix's. **Faders and volumes** in the
+  connection check says how many agree. When some differ, RMEdiy asks TotalMix for
+  everything again and compares once more. Pans, mutes and EQ are not compared.
 - **Open sends that OSC does not show**, a list in Setup. A channel hidden in
   TotalMix keeps its routing and still plays, but OSC and so the mixer here leave it
   out. The list is only for reading.

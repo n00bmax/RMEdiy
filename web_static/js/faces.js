@@ -201,9 +201,9 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   const fillStyle = meterGradient(ctx, barX, 0, barX + barW, 0, t);
   sides.forEach((side, si) => {
     const { start: ly, extent: lh } = lanes[si];
-    const peak = !state.peakHold ? MIN_DB
+    const peak = !state.peakHold ? NO_LEVEL
       : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
-    const mark = peak > MIN_DB ? (meterPercent(peak, floor) / 100) * barW : null;
+    const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * barW : null;
     const run = barBelowPeak((meterPercent(side.db, floor) / 100) * barW, mark, barW);
     if (run > 0.5) {
       ctx.fillStyle = fillStyle;
@@ -259,9 +259,9 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   const fillStyle = meterGradient(ctx, 0, by + bh, 0, by, theme());
   sides.forEach((side, s) => {
     const { start: lx, extent: lw } = lanes[s];
-    const peak = !state.peakHold ? MIN_DB
+    const peak = !state.peakHold ? NO_LEVEL
       : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
-    const mark = peak > MIN_DB ? (meterPercent(peak, floor) / 100) * bh : null;
+    const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * bh : null;
     const run = barBelowPeak((meterPercent(side.db, floor) / 100) * bh, mark, bh);
     if (run > 0.5) {
       ctx.fillStyle = fillStyle;

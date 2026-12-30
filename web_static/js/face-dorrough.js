@@ -266,10 +266,9 @@ function dorroughValues(speaker, now) {
    * property of the music, not a constant, so the bar would be made up. */
   if (!speaker.rms) return { lo, avg, peak, hold: heldOver(peak), key: speaker.key };
   /* TotalMix takes its RMS before the channel's EQ and OSC's peak after it, so the
-   * peak can be the lower one. Then the dot stands at the end of the bar, where it
-   * can be seen, and the figures are still what was measured. */
-  const read = clamp(src ?? lo, lo, DORROUGH_HI), held = heldOver(read);
-  return { lo, avg, peak, hold: held === null ? null : Math.max(held, peak), key: speaker.key, rms: true, read, held };
+   * peak can be the lower one. Then it is drawn where it is, inside the bar. */
+  const read = clamp(src ?? lo, lo, DORROUGH_HI);
+  return { lo, avg, peak: read, hold: heldOver(read), key: speaker.key, rms: true };
 }
 /* The tick list in drawing order: most important first, so a crowded
  * scale thins from the middle and keeps its ends. Sorted once per scale
@@ -306,12 +305,14 @@ function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, over
    * RMS keeps its own distance, so there one LED is enough as well. */
   const width = levelOnly ? 0 : v.rms ? Math.min(1, dorroughGapWidth()) : dorroughGapWidth();
   const dotStart = dotAt === null ? null : dotAt - width;
+  // A mark inside the bar has a dark LED on either side, or it could not be told from it.
+  const inBar = (at, db) => at !== null && at < topLit && db === at + 1;
   const holdStart = holdAt === null ? null : levelOnly ? holdAt - 1 : Math.max(holdAt - width, (dotAt ?? topLit) + 1);
   for (let db = v.lo; db <= DORROUGH_HI; db += 1) {
     const isDot = dotAt === db;
     const isHold = holdAt === db && !isDot;
     const gapped = (dotStart !== null && db >= dotStart && db < dotAt) ||
-      (holdStart !== null && db >= holdStart && db < holdAt);
+      (holdStart !== null && db >= holdStart && db < holdAt) || (v.rms && (inBar(dotAt, db) || inBar(holdAt, db)));
     const lit = db <= topLit && v.avg > v.lo;
     const held = isHold ? holdColour(t) : null;
     ctx.fillStyle = held || dorroughColour(db);
@@ -529,7 +530,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   // bar has a figure only where it is TotalMix's RMS.
   const says = (level, top, held) => (dorroughIsLevel() ? `${level} dBFS`
     : `${speaker.rms ? `rms ${level}  ` : ""}pk ${top}${held === null ? "" : `  hold ${held}`} dBFS`);
-  ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(own.read ?? peak), own.hold === null ? null : figure(own.held ?? own.hold)), right, labelY);
+  ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold)), right, labelY);
   const phase = pairCorrelation(phasePair(speaker));
   if (phase !== undefined) {
     // Left of the longest figures there can be, so it does not move with them.

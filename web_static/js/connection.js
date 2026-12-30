@@ -250,6 +250,7 @@ function handleFrame(frame) {
     case "rms":
       state.rms = frame.data || {};
       state.rmsAt = performance.now();
+      noteRMSArrivals(state.rms, state.rmsAt);
       noteRMSFrame(state.rms, state.rmsAt);
       break;
     case "holds":

@@ -299,7 +299,7 @@ function rigPortState(slug, port, device, madi) {
   }
   const own = madiSocketKeys(slug, port.id);
   if (own.length) {
-    const best = Math.max(...own.map((k) => Math.max(MIN_DB, ...meterValues(k))));
+    const best = Math.max(...own.map((k) => Math.max(NO_LEVEL, ...meterValues(k))));
     const what = madiSocket(slug, port.id).side === "ad" ? "A/D" : "D/A";
     if (best > -100) return { state: "live", why: `${what} - passing ${formatDB(best)}` };
     return { state: "candidate", why: `${what} - the unit reports silence` };

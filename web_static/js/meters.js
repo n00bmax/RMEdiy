@@ -74,7 +74,7 @@ function paintBridge(now) {
     const half = halves.length > 1 ? (barWidth - 1) / 2 : barWidth;
     halves.forEach((rawDB, side) => {
       const db = ballistic(`bridge:${ch.key}:${side}`, rawDB, now);
-      const peak = !state.peakHold ? MIN_DB
+      const peak = !state.peakHold ? NO_LEVEL
         : deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
           ?? peakFor(`bridge:${ch.key}:${side}`, db, now);
       const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * height : null;
@@ -354,7 +354,7 @@ function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}
     const level = resolveLevel({
       key: cell.key,
       keys: cell.keys,
-      db: raw === undefined ? MIN_DB : raw,
+      db: raw === undefined ? NO_LEVEL : raw,
       label: cell.label,
       present: raw !== undefined,
     }, now, style);
@@ -573,7 +573,7 @@ function renderOverviewMeters(now = performance.now()) {
           pip.style.opacity = held > -200 ? "0.9" : "0";
           pip.style.transform = `translateX(calc(${meterPercent(held, floor).toFixed(2)}% - 2px))`;
           // As barBelowPeak, in terms the browser can work out: no layout read.
-          if (held > MIN_DB) short = `max(${short}, calc(${(100 - meterPercent(held, floor)).toFixed(2)}% + 2px + clamp(3px, 1%, 10px)))`;
+          if (held > -floor) short = `max(${short}, calc(${(100 - meterPercent(held, floor)).toFixed(2)}% + 2px + clamp(3px, 1%, 10px)))`;
         } else pip.style.opacity = "0";
       }
       if (bar) bar.style.clipPath = `inset(0 ${short} 0 0)`;

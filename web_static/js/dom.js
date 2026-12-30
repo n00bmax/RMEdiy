@@ -8,11 +8,10 @@ function formatDB(db) {
   if (db <= MIN_DB) return "-∞";
   return (db > 0 ? "+" : "") + db.toFixed(1);
 }
-/* A level as text. MIN_DB stands for "no reading"; anything else is printed as
- * the device sent it, below the end of the faders too. */
+/* A level as text, as the device sent it, below the end of the faders too. */
 function formatLevel(db) {
   if (db === undefined || db === null || Number.isNaN(db)) return "--";
-  return db === MIN_DB || db <= -99 ? "-\u221e" : (db > 0 ? "+" : "") + db.toFixed(1);
+  return db <= -99 ? "-\u221e" : (db > 0 ? "+" : "") + db.toFixed(1);
 }
 /* For a scale. eqHz writes a frequency out in text. */
 function formatHz(hz) {

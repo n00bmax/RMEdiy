@@ -16,6 +16,7 @@ import (
 
 const (
 	remoteCheckEvery = 5 * time.Minute
+	remoteCheckSoon  = time.Minute      // after one that settled nothing
 	remoteCheckAgain = 2 * time.Second  // a level that is being moved differs once
 	remoteAskEvery   = 30 * time.Minute // a difference that stays is not asked about each time
 	remoteSameDB     = 0.1
@@ -25,7 +26,8 @@ type remoteCheck struct {
 	At        time.Time `json:"at"`
 	Compared  int       `json:"compared"`
 	Different int       `json:"different"`
-	Asked     bool      `json:"asked"` // TotalMix was asked for everything because of it
+	Asked     bool      `json:"asked"`   // TotalMix was asked for everything because of it
+	Pending   bool      `json:"pending"` // it could not be finished, or what TotalMix sent since is not compared yet
 }
 
 func (s *TotalMixService) remoteCheck() *remoteCheck {
@@ -91,7 +93,11 @@ func (s *TotalMixService) runRemoteChecks(ctx context.Context) {
 		case <-tick.C:
 		}
 		s.mu.RLock()
-		due := s.rmsLiveLocked() && len(s.sends) > 0 && time.Since(s.rms.check.At) >= remoteCheckEvery
+		every := remoteCheckEvery
+		if s.rms.check.Pending {
+			every = remoteCheckSoon
+		}
+		due := s.rmsLiveLocked() && len(s.sends) > 0 && time.Since(s.rms.check.At) >= every
 		device := s.device
 		s.mu.RUnlock()
 		if due && hub.Stats().Browser > 0 {
@@ -105,7 +111,7 @@ func (s *TotalMixService) runRemoteChecks(ctx context.Context) {
 }
 
 func (s *TotalMixService) checkRemote(ctx context.Context, read func() (tmremote.State, error), device string, again time.Duration) {
-	note := remoteCheck{At: time.Now()}
+	note := remoteCheck{At: time.Now(), Pending: true}
 	defer func() {
 		s.mu.Lock()
 		s.rms.check = note
@@ -119,6 +125,7 @@ func (s *TotalMixService) checkRemote(ctx context.Context, read func() (tmremote
 	s.keepRemoteState(device, st)
 	var first map[string]float32
 	if note.Compared, first = s.remoteDiffers(st); len(first) == 0 {
+		note.Pending = false
 		return
 	}
 	select {
@@ -137,6 +144,7 @@ func (s *TotalMixService) checkRemote(ctx context.Context, read func() (tmremote
 	}
 	s.mu.Lock()
 	note.Asked = note.Different > 0 && time.Since(s.rms.asked) > remoteAskEvery
+	note.Pending = note.Asked
 	if note.Asked {
 		s.rms.asked = time.Now()
 	}

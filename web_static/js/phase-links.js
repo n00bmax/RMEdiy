@@ -56,11 +56,13 @@ function saveLinks(links) {
 }
 
 /* Two channels can be compared where one Windows device has both: two devices do not
- * start at the same moment. */
+ * start at the same moment. Both measured on one channel would be that channel compared
+ * with itself. */
 function measuredTogether(keys) {
   const known = audioKeys(), devices = state.status?.audio?.devices, by = assignedLoopbacks();
-  if (!keys.every((key) => known.has(key))) return false;
-  return !devices || devices.some((d) => keys.every((key) => d.includes(by[key] || key)));
+  const at = keys.map((key) => by[key] || key);
+  if (!keys.every((key) => known.has(key)) || new Set(at).size < at.length) return false;
+  return !devices || devices.some((d) => Array.isArray(d) && at.every((key) => d.includes(key)));
 }
 const linkName = (key) => ownLabel(key) || channelInWords(key);
 

@@ -43,7 +43,7 @@ function drawLEDWindow(ctx, w, h, now, spec, scan) {
   for (let c = 0; c < spec.count; c += 1) {
     const base = `madi/${madiKeyOf(scan)}`;
     const lv = meterValues(`${base}/${spec.side}/${spec.from + c}`);
-    const db = lv.length ? Math.max(...lv) : MIN_DB;
+    const db = lv.length ? Math.max(...lv) : NO_LEVEL;
     const reduction = Number(state.meters?.[`${base}/gr/${spec.from + c}`]) || 0;
     spec.rows.forEach((row, r) => {
       const lit = row === "lim" ? reduction > 0 : db >= row;
@@ -172,7 +172,7 @@ function screenLevels(bus, now = performance.now()) {
     const key = `${bus}/${i}`;
     if (state.meters?.[key] === undefined) break;
     const values = meterValues(key, "digital");
-    const raw = values.length ? Math.max(...values) : MIN_DB;
+    const raw = values.length ? Math.max(...values) : NO_LEVEL;
     out.push(ballistic(`screen:${key}`, raw, now));
   }
   return out;

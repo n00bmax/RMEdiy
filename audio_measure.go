@@ -477,7 +477,9 @@ func audioKeys(blocks []audioBlock, desk *TotalMixService) []string {
 func audioDevices(blocks []audioBlock, desk *TotalMixService) [][]string {
 	var out [][]string
 	for _, b := range blocks {
-		out = append(out, audioKeys([]audioBlock{b}, desk))
+		if keys := audioKeys([]audioBlock{b}, desk); len(keys) > 0 {
+			out = append(out, keys)
+		}
 	}
 	return out
 }
