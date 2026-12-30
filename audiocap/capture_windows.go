@@ -108,14 +108,16 @@ static HRESULT rm_open(const WCHAR *id, int render, rm_stream *s) {
 }
 
 // The next packet, if there is one. Silent packets come without data.
-static HRESULT rm_next(rm_stream *s, float **data, UINT32 *n) {
+static HRESULT rm_next(rm_stream *s, float **data, UINT32 *n, int *gap) {
 	DWORD flags = 0;
 	*data = NULL;
 	*n = 0;
+	*gap = 0;
 	HRESULT hr = IAudioCaptureClient_GetNextPacketSize(s->capture, n);
 	if (FAILED(hr) || !*n) return hr;
 	hr = IAudioCaptureClient_GetBuffer(s->capture, (BYTE **)data, n, &flags, NULL, NULL);
 	if (flags & AUDCLNT_BUFFERFLAGS_SILENT) *data = NULL;
+	*gap = (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0;
 	return hr;
 }
 static HRESULT rm_done(rm_stream *s, UINT32 n) { return IAudioCaptureClient_ReleaseBuffer(s->capture, n); }
@@ -203,19 +205,21 @@ func Open(e Endpoint) (*Stream, error) {
 
 // Read hands over every packet that has arrived, one sample per channel in
 // turn. The slice is only valid during the call, and nil for silence. A device
-// that plays nothing gives no packets at all.
-func (s *Stream) Read(use func(samples []float32, frames int)) error {
+// that plays nothing gives no packets at all. gap says that audio is missing
+// between the packet before and this one.
+func (s *Stream) Read(use func(samples []float32, frames int, gap bool)) error {
 	for {
 		var data *C.float
 		var n C.UINT32
-		if err := failed("read audio", C.rm_next(&s.c, &data, &n)); err != nil || n == 0 {
+		var gap C.int
+		if err := failed("read audio", C.rm_next(&s.c, &data, &n, &gap)); err != nil || n == 0 {
 			return err
 		}
 		var samples []float32
 		if data != nil {
 			samples = unsafe.Slice((*float32)(unsafe.Pointer(data)), int(n)*s.Channels)
 		}
-		use(samples, int(n))
+		use(samples, int(n), gap != 0)
 		if err := failed("read audio", C.rm_done(&s.c, n)); err != nil {
 			return err
 		}

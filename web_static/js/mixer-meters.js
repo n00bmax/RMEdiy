@@ -166,7 +166,7 @@ function paintStripMeters(now) {
       const raw = values[i];
       if (raw === undefined) { setLevel(nodes, i, 0, null); continue; }
       const db = ballistic(`strip:${key}:${i}`, raw, now);
-      if (db >= -0.2) clipped = true;
+      if (Math.max(raw, db) >= FULL_SCALE_DB) clipped = true;
       let peak = null;
       if (state.peakHold) {
         const held = deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)

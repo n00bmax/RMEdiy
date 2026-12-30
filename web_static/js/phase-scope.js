@@ -22,7 +22,7 @@ function notePhase(frame, now) {
   for (const id in frame || {}) {
     if (!phaseAt.has(id)) continue;
     const f = frame[id], had = phaseData.get(id);
-    phaseData.set(id, { at: now, f, mix: had?.mix, trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0 });
+    phaseData.set(id, { at: now, f, mix: had?.mix, trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0, drawn: had?.drawn });
   }
 }
 /* From +1, both sides the same, through 0, nothing in common, to -1, one side
@@ -31,8 +31,9 @@ function notePhase(frame, now) {
 function correlationOf(d) {
   const quiet = powerOf(-70);
   if (!d || Math.max(d.ll, d.rr) <= quiet) return null;
-  return Math.min(d.ll, d.rr) > quiet ? clamp(d.lr / Math.sqrt(d.ll * d.rr), -1, 1) : 0;
+  return oneSided(d) ? 0 : clamp(d.lr / Math.sqrt(d.ll * d.rr), -1, 1);
 }
+const oneSided = (d) => Math.min(d.ll, d.rr) <= powerOf(-70);
 /* Red is for sides that work against each other. A little below 0 is common in wide
  * stereo, so the colour waits for more than that. */
 const phaseColour = (t, c) => t[c < -0.1 ? "--bad" : "--neon"];
@@ -91,10 +92,10 @@ function paintPhase(canvas, o = {}) {
     dashPlaceholder(canvas, why || (o.chan ? "This pair cannot be measured now." : "No pair plays right now."));
     return;
   }
-  dashPlaceholder(canvas, null);
   const id = cellID(cell);
   phaseAt.set(id, now);
   const d = phaseData.get(id);
+  dashPlaceholder(canvas, !d && audioLeftOut([id]) ? AUDIO_FULL : null);
   drawPhase(canvas, d && now - d.at < AUDIO_STALE_MS ? d : null);
 }
 function drawPhase(canvas, d) {
@@ -119,10 +120,14 @@ function drawPhase(canvas, d) {
   const rim = (r + 9) * Math.SQRT1_2;
   ctx.fillText("L", cx - rim, cy - rim);
   ctx.fillText("R", cx + rim, cy - rim);
+  const now = performance.now();
   if (d) {
     // The picture fills the circle whatever the level: it is about the shape.
     const top = Math.max(1, ...d.trail.flat().map(Math.abs)) * Math.SQRT2;
-    d.gain = d.gain && 1 / top > d.gain ? d.gain + (1 / top - d.gain) * 0.05 : 1 / top;
+    // Smaller at once, larger over a third of a second, however often it is drawn.
+    const grow = 1 - Math.exp(-(now - (d.drawn ?? now)) / 325);
+    d.gain = d.gain && 1 / top > d.gain ? d.gain + (1 / top - d.gain) * grow : 1 / top;
+    d.drawn = now;
     ctx.fillStyle = t["--neon"];
     d.trail.forEach((points, age) => {
       ctx.globalAlpha = 0.75 * (1 - age / PHASE_TRAIL);
@@ -133,7 +138,7 @@ function drawPhase(canvas, d) {
     });
     ctx.globalAlpha = 1;
   }
-  const c = d ? correlationOf(glideSides(d, performance.now())) : null, left = 20, run = width - 40, y = height - foot + 14;
+  const c = d ? correlationOf(glideSides(d, now)) : null, left = 20, run = width - 40, y = height - foot + 14;
   ctx.fillStyle = t["--meter-track"];
   ctx.fillRect(left, y - 3, run, 6);
   ctx.fillStyle = t["--line"];
@@ -150,5 +155,5 @@ function drawPhase(canvas, d) {
   ctx.fillText("\u22121", left, y + 15);
   ctx.fillText("+1", left + run, y + 15);
   ctx.fillStyle = c !== null && c < -0.1 ? t["--bad"] : t["--text"];
-  ctx.fillText(c === null ? "no signal" : `correlation ${correlationText(c)}`, cx, y + 15);
+  ctx.fillText(c === null ? "no signal" : oneSided(d.mix) ? "one side is silent" : `correlation ${correlationText(c)}`, cx, y + 15);
 }

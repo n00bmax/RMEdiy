@@ -19,26 +19,57 @@ type bandFilter struct {
 type bandBank struct {
 	filters []bandFilter
 	frames  int
+	quiet   int // frames of silence in a row
+	ring    int // frames after which nothing rings any more
 	last    []float64
 }
 
 func newBandBank(rate int) *bandBank {
-	b := &bandBank{filters: make([]bandFilter, len(audioBandCentres)), last: make([]float64, len(audioBandCentres))}
+	b := &bandBank{filters: make([]bandFilter, len(audioBandCentres)), last: make([]float64, len(audioBandCentres)), ring: 4 * rate}
 	for i, hz := range audioBandCentres {
 		b.last[i] = audioSilence
-		w := 2 * math.Pi * hz / float64(rate)
-		// Two equal filters in a row, together 3 dB down a sixth of an octave
-		// below the centre. Set from that edge, because a digital filter is
-		// squeezed towards half the sample rate and the top bands come out wide.
-		r := math.Tan(w*math.Pow(2, -1.0/6)/2) / math.Tan(w/2)
-		alpha := math.Sin(w) * (1/r - r) / 2 / math.Sqrt(math.Sqrt2-1)
-		b.filters[i] = bandFilter{b0: alpha / (1 + alpha), a1: -2 * math.Cos(w) / (1 + alpha), a2: (1 - alpha) / (1 + alpha)}
+		if hz >= float64(rate)/2 {
+			continue // there is nothing up there at this sample rate
+		}
+		b.filters[i] = newBandFilter(hz, float64(rate))
 	}
 	return b
 }
 
+// newBandFilter makes two equal filters in a row, together 3 dB down a sixth of an
+// octave to either side of the centre. A digital filter is squeezed towards half the
+// sample rate, so both edges are set and the middle follows. The band at 20 kHz has
+// no room above it. It is set from its centre and lower edge, and ends early.
+func newBandFilter(hz, rate float64) bandFilter {
+	at := func(hz float64) float64 { return math.Tan(math.Pi * hz / rate) }
+	low, mid := at(hz*math.Pow(2, -1.0/6)), at(hz)
+	high := mid * mid / low
+	if up := hz * math.Pow(2, 1.0/6); up < 0.42*rate {
+		high = at(up)
+	}
+	square, width := low*high, (high-low)/math.Sqrt(math.Sqrt2-1)
+	// The highest point is then a little above the centre. Half of what the centre
+	// loses is given back, so that neither it nor the edges are off by a tenth of a dB.
+	off := (mid*mid - square) / (width * mid)
+	gain := math.Pow(1+off*off, 0.25)
+	a := 1 + width + square
+	return bandFilter{b0: gain * width / a, a1: 2 * (square - 1) / a, a2: (1 - width + square) / a}
+}
+
+// reset forgets what was heard, after a gap.
+func (b *bandBank) reset() {
+	for i := range b.filters {
+		b.filters[i].z = [2][2]float64{}
+	}
+}
+
 func (b *bandBank) add(v float64) {
 	b.frames++
+	if v != 0 {
+		b.quiet = 0
+	} else if b.quiet++; b.quiet == b.ring {
+		b.reset() // or it goes on with numbers too small to be quick
+	}
 	for i := range b.filters {
 		f := &b.filters[i]
 		x := v
@@ -52,9 +83,9 @@ func (b *bandBank) add(v float64) {
 	}
 }
 
-// silence lets the filters ring out, for as long as that matters.
+// silence lets the filters ring out.
 func (b *bandBank) silence(frames int) {
-	for range min(frames, 2048) {
+	for range frames {
 		b.add(0)
 	}
 }

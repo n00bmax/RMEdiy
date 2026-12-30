@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -111,6 +112,7 @@ type hubClient struct {
 	agent string
 	addr  string
 	since time.Time
+	order uint64 // counts connections: two can come within one tick of the clock
 
 	// Guarded by hub.mu, like the hub-wide counters beside them.
 	sent    uint64
@@ -502,9 +504,11 @@ func (h *Hub) remove(client *hubClient) {
 // Controls has to be among them. It was once left out for its size, and every
 // panel built on the mirror stayed blank on a desk nobody was touching, which
 // reads exactly like "this desk has no such control".
+var hubClients atomic.Uint64
+
 func newHubClient(h *Hub, conn *websocket.Conn) *hubClient {
 	c := &hubClient{
-		conn: conn, sendCh: make(chan []byte, 16), hub: h, since: time.Now(),
+		conn: conn, sendCh: make(chan []byte, 16), hub: h, since: time.Now(), order: hubClients.Add(1),
 		stale: map[string]struct{}{}, wholeAt: map[string]time.Time{},
 	}
 	for _, topic := range topicOrder {

@@ -11,24 +11,27 @@ function paintSpectrogram(now, canvas, o = {}) {
     dashPlaceholder(canvas, why || (o.chan ? "This channel cannot be measured now." : "Nothing plays right now."));
     return;
   }
-  dashPlaceholder(canvas, null);
   const seconds = pastSeconds(o), centres = state.status.audio.bands, floor = meterFloor(now), levels = bandLevels(cell);
-  const signature = `${cell.key}|${seconds}|${floor}|${spectroTheme}`;
+  dashPlaceholder(canvas, !levels && audioLeftOut(cell.keys) ? AUDIO_FULL : null);
+  const signature = `${measuredKey(cell)}|${seconds}|${floor}|${spectroTheme}`;
   let s = spectrograms.get(canvas);
   if (s?.signature !== signature) {
     const sheet = document.createElement("canvas");
     sheet.width = SPECTRO_COLUMNS;
     sheet.height = centres.length;
-    s = { signature, sheet, pen: sheet.getContext("2d"), last: null };
+    s = { signature, sheet, pen: sheet.getContext("2d"), last: null, mean: null };
     spectrograms.set(canvas, s);
   }
   const column = Math.floor((now / 1000 / seconds) * SPECTRO_COLUMNS);
+  // A column is the mean of everything that came while it was the newest one.
+  if (s.last !== column) s.mean = newBandMean("", centres.length);
+  noteBandMean(s.mean, levels);
   // Time in which nothing was drawn, as behind another tab, stays empty.
   const missed = s.last !== null && (column - s.last) * seconds > 0.5 * SPECTRO_COLUMNS;
-  for (let c = Math.max(s.last === null ? column : s.last + 1, column - SPECTRO_COLUMNS + 1); c <= column; c++) {
+  for (let c = Math.max(s.last === null ? column : Math.min(s.last + 1, column), column - SPECTRO_COLUMNS + 1); c <= column; c++) {
     const x = c % SPECTRO_COLUMNS;
     s.pen.clearRect(x, 0, 1, centres.length);
-    if (!missed || c === column) levels?.forEach((db, i) => { s.pen.fillStyle = heatCSS((db + floor) / floor); s.pen.fillRect(x, centres.length - 1 - i, 1, 1); });
+    if (levels && (!missed || c === column)) (bandMean(s.mean) || levels).forEach((db, i) => { s.pen.fillStyle = heatCSS((db + floor) / floor); s.pen.fillRect(x, centres.length - 1 - i, 1, 1); });
   }
   s.last = column;
 

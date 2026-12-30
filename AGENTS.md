@@ -3430,6 +3430,14 @@ away from everybody else. Things to know:
   without the samples to draw, so a whole wall can have it where the Phase card is
   limited to four. It is off by default, because it keeps an audio stream open.
 - A device that plays nothing sends no packets. After 150 ms that is silence.
+- Loudness goes out as the last five tenths of a second, with a count and a run. So a
+  page that misses a frame loses nothing, sees when it missed more, and never joins
+  blocks across a pause or a loss (`newTenths`). Windows says when it lost audio.
+- Two Windows devices can carry the same channel. `audioPins` keeps a cell on one until
+  that is silent for two seconds and the other plays. Only devices somebody looks at
+  are open. `admit` keeps what is being measured when more is asked for than there is
+  room for, and the status names what was left out.
+- The bands are set from both edges. 20 kHz has no room above it and ends early.
 - Setup's panels are placed by `nth-of-type`. A new one goes last.
 
 **How the console is laid out**, so new parts match:

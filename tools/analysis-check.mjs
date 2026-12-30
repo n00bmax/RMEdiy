@@ -116,7 +116,7 @@ const mean = app.newBandMean("x", 2);
 app.state.audioAt = 1; app.noteBandMean(mean, [-20, -40]); app.noteBandMean(mean, [-20, -40]);
 app.state.audioAt = 2; app.noteBandMean(mean, [-90, -95]);
 app.state.audioAt = 3; app.noteBandMean(mean, [-30, -40]);
-if (mean.n !== 2) failures.push(`${mean.n} frames in the average, want 2 without the repeat and the pause`);
+near("the seconds in the average, without the repeat and the pause", mean.n, 0.1);
 near("the average band", app.bandMean(mean)[0], -22.6);
 near("two equal bands together", app.bandsLoudness([-20, -20]), -17);
 if (app.heatRGB(0).join() === app.heatRGB(1).join() || app.heatRGB(NaN) === undefined && app.heatRGB(2) === undefined) failures.push("the colours do not tell levels apart");

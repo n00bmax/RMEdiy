@@ -8,7 +8,7 @@ import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 const { app, sandbox } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
   "riseAllowed", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
   "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells", "queueSend", "queueSendLevel", "patchSends",
-  "paintFaceGrid", "paintBalance", "invalidateWidths", "forgetPeaks", "peakFor", "dorroughPeak", "autoFloor"]);
+  "paintFaceGrid", "paintBalance", "invalidateWidths", "forgetPeaks", "peakFor", "dorroughPeak", "autoFloor", "dorroughValues", "printedText", "curveAt"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -180,6 +180,22 @@ const fail = (m) => failures.push(m);
   app.paintFaceGrid(100, canvas, levels, "digital");
   app.paintBalance(100, levels, canvas, "stereo");
   if (cleared.length < 2 || cleared.some((h) => h < 400)) fail(`a card 400 high clears only ${cleared} of itself`);
+}
+{
+  // The trim lifts an LFE's marks past the top of the scale, never its figures.
+  const { dorroughMode, lfeTrim } = app.meterOpts, held = app.state.peakHold;
+  Object.assign(app.meterOpts, { dorroughMode: "loudness", lfeTrim: 10 });
+  app.state.peakHold = true;
+  const v = app.dorroughValues({ key: "out/3", lfe: true, db: -2, peak: 6, raw: -4 }, 500);
+  const said = [v.peak, v.hold].map((db) => app.printedText(db, { lfe: true })).join();
+  if (said !== "-4.0,-4.0") fail(`an LFE peak of -4 is printed as ${said}`);
+  Object.assign(app.meterOpts, { dorroughMode, lfeTrim });
+  app.state.peakHold = held;
+}
+{
+  const curve = { start: 100, ppo: 1, db: [0, 1, 2, 3] };
+  const read = [100, 141.42135, 800, 99, 810].map((hz) => app.curveAt(curve, hz)?.toFixed(2)).join();
+  if (read !== "0.00,0.50,3.00,,") fail(`a REW curve reads ${read} at its ends`);
 }
 if (failures.length) { console.error(failures.map((f) => "FAIL " + f).join("\n")); process.exit(1); }
 console.log("ok   settings, levels and connections read the same everywhere");

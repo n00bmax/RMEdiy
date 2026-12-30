@@ -1,9 +1,9 @@
 /* The frequency response graph of the Room correction page: the curves REW
  * sends, how far they are from the target, and the readout under the pointer. */
 const curveAt = (curve, hz) => {
-  const i = Math.log2(hz / curve.start) * curve.ppo;
-  const lo = Math.floor(i);
-  if (lo < 0 || lo + 1 >= curve.db.length) return null;
+  const i = Math.log2(hz / curve.start) * curve.ppo, last = curve.db.length - 1;
+  if (last < 1 || !(i > -1e-6 && i < last + 1e-6)) return null;   // the ends belong to it
+  const lo = clamp(Math.floor(i), 0, last - 1);
   return curve.db[lo] + (curve.db[lo + 1] - curve.db[lo]) * (i - lo);
 };
 /* How far a response is from the target over a range, in dB: the average (RMS)

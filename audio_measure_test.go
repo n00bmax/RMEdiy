@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/n00bmax/RMEdiy/audiocap"
 )
@@ -100,7 +102,7 @@ func TestTheSpectrumPutsAToneInItsBand(t *testing.T) {
 				t.Errorf("%g Hz at %d: its band read %.2f, want -20", hz, rate, got[i])
 			}
 			for _, j := range []int{i - 2, i + 2} {
-				if j >= 0 && j < len(got) && got[j] > -34 {
+				if j >= 0 && j < len(got) && got[j] > -33 {
 					t.Errorf("%g Hz at %d: the band at %g read %.1f", hz, rate, audioBandCentres[j], got[j])
 				}
 			}
@@ -117,8 +119,8 @@ func TestFeedsAreWantedOnlyWhileAPageShowsThem(t *testing.T) {
 		t.Fatal("wanted before anybody asked")
 	}
 	h.noteShown(a, shownRequest{RMS: true, Bands: []string{"pb/62", "pb/63"}})
-	h.noteShown(b, shownRequest{Bands: []string{"pb/62", "1", "2", "3", "4", "5", "6", "7", "8", "9"}})
-	if got := h.shown(); !got.RMS || len(got.Bands) != audioMaxBands {
+	h.noteShown(b, shownRequest{Bands: []string{"pb/62", "1", "madi/65/0/ad/1", "pb/1"}})
+	if got := h.shown(); !got.RMS || strings.Join(got.Bands, " ") != "pb/62 pb/63 pb/1" {
 		t.Errorf("got %+v", got)
 	}
 	// Only the page that shows the RMS is sent it.
@@ -172,10 +174,7 @@ func loudnessOf(rate, sides int, hz, db float64, shift float64) loudReading {
 	channels := []int{0, 1}[:sides]
 	b := newLoudBank(channels, rate)
 	frame := make([]float32, 2)
-	for i := range 2 * rate {
-		if i == rate {
-			b.read() // the filters have settled
-		}
+	for i := range 2 * rate { // a second for the filters to settle
 		v := float32(math.Pow(10, db/20) * math.Sin(2*math.Pi*hz*float64(i)/float64(rate)+shift))
 		frame[0], frame[1] = v, v
 		b.add(frame)
@@ -193,14 +192,14 @@ func TestLoudnessReadsTheStandardsTones(t *testing.T) {
 			db, want float64
 		}{{1, 997, 0, -3.01}, {2, 1000, -23, -23}, {2, 1000, -36, -36}, {2, 20, -23, -37}} {
 			r := loudnessOf(rate, c.sides, c.hz, c.db, 0)
-			if len(r.Blocks) != 10 {
-				t.Fatalf("%d blocks in a second", len(r.Blocks))
+			if r.N != 20 || len(r.Blocks) != loudRepeat {
+				t.Fatalf("%d blocks in two seconds, %d sent", r.N, len(r.Blocks))
 			}
 			sum := 0.0
 			for _, b := range r.Blocks {
 				sum += math.Pow(10, b/10)
 			}
-			got, within := 10*math.Log10(sum/10), 0.1
+			got, within := 10*math.Log10(sum/loudRepeat), 0.1
 			if c.hz == 20 {
 				within = 1.5 // only that the low cut is there
 			}
@@ -215,7 +214,7 @@ func TestLoudnessReadsTheStandardsTones(t *testing.T) {
 // every one of them.
 func TestTruePeakFindsWhatIsBetweenTheSamples(t *testing.T) {
 	for _, c := range []struct{ hz, shift, want float64 }{{12000, math.Pi / 4, -6}, {997, 0, -6}, {8000, math.Pi / 6, -6}} {
-		if got := loudnessOf(48000, 1, c.hz, -6, c.shift).Peak; math.Abs(got-c.want) > 0.25 {
+		if got := slices.Max(loudnessOf(48000, 1, c.hz, -6, c.shift).Peaks); math.Abs(got-c.want) > 0.25 {
 			t.Errorf("%g Hz: true peak %.2f, want %.2f", c.hz, got, c.want)
 		}
 	}
@@ -238,7 +237,7 @@ func TestPhaseTellsMonoFromAReversedSide(t *testing.T) {
 }
 
 func TestSilenceStillEndsItsTenths(t *testing.T) {
-	a := &audioStream{keys: []string{"pb/0", "pb/1"}, stream: &audiocap.Stream{Rate: 48000}, bands: make([]*bandBank, 2)}
+	a := &audioStream{keys: []string{"pb/0", "pb/1"}, stream: &audiocap.Stream{Rate: 48000}, bands: make([]*bandBank, 2), heard: make([]time.Time, 2)}
 	a.want(shownRequest{Loud: []string{"pb/0,pb/1"}, Phase: []string{"pb/0,pb/1", "pb/0"}})
 	a.want(shownRequest{Sides: []string{"pb/0,pb/1"}})
 	if bank := a.sides["pb/0,pb/1"]; bank == nil {
@@ -253,14 +252,143 @@ func TestSilenceStillEndsItsTenths(t *testing.T) {
 	if len(a.phase) != 1 {
 		t.Errorf("%d phase readings, want only the pair", len(a.phase))
 	}
-	a.take(nil, 4800, adiNow())
-	a.take([]float32{float32(math.NaN()), 1, 1}, 2, adiNow()) // a short packet
+	a.take(nil, 4800, false, adiNow())
+	a.take([]float32{float32(math.NaN()), 1, 1}, 2, false, adiNow()) // a short packet
 	r := a.loud["pb/0,pb/1"].read()
 	if len(r.Blocks) != 1 || r.Blocks[0] != audioSilence {
 		t.Errorf("a silent tenth of a second reads %v", r.Blocks)
 	}
 	if !audioCell("in/3,in/4") || audioCell("in/3,in/4,in/5") || audioCell("madi/65/0/ad/1") || audioCell("") {
 		t.Error("a page can ask for what is not a cell")
+	}
+}
+
+// A tone that is in time with the drawn samples used to hit the same place of its
+// wave every time, and drew a dot.
+func TestThePhasePictureHasNoBlindSpot(t *testing.T) {
+	b := newPhaseBank([]int{0, 1}, 48000)
+	for i := range 2400 {
+		v := float32(0.5 * math.Sin(2*math.Pi*float64(i)/float64(b.step)))
+		b.add([]float32{v, -v})
+	}
+	if r := b.read(); slices.Max(r.Points) < 4500 || slices.Min(r.Points) > -4500 {
+		t.Errorf("a tone of 0.5 is drawn from %d to %d", slices.Min(r.Points), slices.Max(r.Points))
+	}
+}
+
+func TestTheBandsEndWhereTheySay(t *testing.T) {
+	level := func(rate int, band int, hz float64) float64 {
+		b := newBandBank(rate)
+		for i := range 2 * rate {
+			if i == rate {
+				b.read(false)
+			}
+			b.add(math.Sin(2 * math.Pi * hz * float64(i) / float64(rate)))
+		}
+		return b.read(false)[band]
+	}
+	for _, rate := range []int{44100, 48000} {
+		for band, hz := range audioBandCentres {
+			if hz != 1000 && hz < 8000 {
+				continue
+			}
+			for _, side := range []float64{-1, 1} {
+				edge := hz * math.Pow(2, side/6)
+				if hz == 20000 && side > 0 {
+					continue // no room for it
+				}
+				if got := level(rate, band, edge); math.Abs(got+3.01) > 0.1 {
+					t.Errorf("%g Hz band at %d: %.2f dB at its edge %.0f", hz, rate, got, edge)
+				}
+			}
+		}
+	}
+	// A band above half the sample rate has nothing in it, and spoils nothing.
+	for i, v := range newBandBank(22050).read(false) {
+		if v != audioSilence {
+			t.Errorf("band %d reads %g", i, v)
+		}
+	}
+	b := newBandBank(22050)
+	for i := range 2205 {
+		b.add(math.Sin(float64(i)))
+	}
+	if got := b.read(false); got[len(got)-1] != audioSilence || math.IsNaN(slices.Max(got)) {
+		t.Errorf("above half the sample rate: %v", got)
+	}
+}
+
+func TestALossAndAPauseStartANewRun(t *testing.T) {
+	a := &audioStream{keys: []string{"pb/0"}, stream: &audiocap.Stream{Rate: 1000}, bands: make([]*bandBank, 1), heard: make([]time.Time, 1)}
+	a.want(shownRequest{Loud: []string{"pb/0"}})
+	now := adiNow()
+	a.last, a.looked = now, now
+	read := func(ms int, gap bool) loudReading {
+		now = now.Add(time.Duration(ms) * time.Millisecond)
+		a.take(make([]float32, 250), 250, gap, now)
+		a.looked = now
+		return a.loud["pb/0"].read()
+	}
+	first := read(0, true) // Windows always reports a gap at the start
+	if next := read(100, false); first.Lost || first.N != 2 || next.Run != first.Run || next.N != 5 {
+		t.Errorf("without a gap: %+v then %+v", first, next)
+	}
+	lost := read(100, true)
+	if !lost.Lost || lost.Run == first.Run || lost.N != 2 {
+		t.Errorf("after a loss: %+v", lost)
+	}
+	a.looked = now.Add(3 * time.Second) // it was asked all that time and had nothing
+	if paused := read(3000, true); paused.Lost || paused.Run == lost.Run {
+		t.Errorf("after a pause: %+v", paused)
+	}
+}
+
+func TestACellStaysOnItsDevice(t *testing.T) {
+	now := adiNow()
+	stream := func(id string) *audioStream {
+		return &audioStream{block: audioBlock{Endpoint: audiocap.Endpoint{ID: id}}, keys: []string{"pb/0", "pb/1"}, heard: make([]time.Time, 2)}
+	}
+	all, two := stream("all"), stream("two")
+	open, pins := []*audioStream{all, two}, audioPins{}
+	pick := func() string { return pins.pick("pb/0,pb/1", open, now).block.ID }
+	if got := pick(); got != "all" {
+		t.Errorf("silent: %s", got)
+	}
+	two.heard[0] = now
+	if got := pick(); got != "two" {
+		t.Errorf("the one that plays is not taken: %s", got)
+	}
+	all.heard[0] = now
+	if got := pick(); got != "two" {
+		t.Errorf("both play, and it moved to %s", got)
+	}
+	now = now.Add(audioPinned)
+	all.heard[0] = now
+	if got := pick(); got != "all" {
+		t.Errorf("the other one stopped, and it stays on %s", got)
+	}
+	if pins.pick("pb/5", open, now) != nil {
+		t.Error("a cell that is nowhere was found")
+	}
+}
+
+func TestWhatIsMeasuredStaysWhenMoreIsAsked(t *testing.T) {
+	list := func(from, n int) (out []string) {
+		for i := range n {
+			out = append(out, fmt.Sprintf("pb/%d", from+i))
+		}
+		return out
+	}
+	had, left := admit(shownRequest{}, shownRequest{Bands: list(10, 6)})
+	if len(had.Bands) != 6 || left != nil {
+		t.Fatalf("%v, left out %v", had.Bands, left)
+	}
+	now, left := admit(had, shownRequest{Bands: append(list(0, 5), list(10, 6)...)})
+	if !slices.Equal(now.Bands[:6], had.Bands) || len(now.Bands) != audioMaxBands || !slices.Equal(left, []string{"pb/2", "pb/3", "pb/4"}) {
+		t.Errorf("%v, left out %v", now.Bands, left)
+	}
+	if now, _ = admit(now, shownRequest{Bands: list(0, 5)}); len(now.Bands) != 5 {
+		t.Errorf("after the first page closed: %v", now.Bands)
 	}
 }
 

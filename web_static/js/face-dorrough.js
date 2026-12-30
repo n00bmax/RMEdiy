@@ -241,7 +241,7 @@ function dorroughValues(speaker, now) {
     ? (speaker.rms ? undefined : deviceHold(speaker.key, level, speaker.lfe)) ?? dorroughPeak(`dor:${speaker.key}`, level, now)
     : null);
   // One reading, so no dot: a peak at the bottom of the scale is not drawn.
-  if (dorroughIsLevel()) return { lo, avg, peak: lo, hold: heldOver(clamp(avg, lo, DORROUGH_HI)) };
+  if (dorroughIsLevel()) return { lo, avg, peak: lo, hold: heldOver(Math.max(avg, lo)) };
   /* speaker.peak is the detector resolveLevel ran; speaker.raw is the bare
    * sample, kept as the fallback for a caller that hands this face a level
    * it resolved itself. */
@@ -257,9 +257,7 @@ function dorroughValues(speaker, now) {
    * negative crest factor, which is the one reading this display exists
    * to show and cannot produce. Clamping here rather than forcing the
    * two constants into a fixed order keeps both settings free. */
-  const peak = clamp(
-    Math.max(src === undefined || src === null ? lo : src, avg),
-    lo, DORROUGH_HI);
+  const peak = Math.max(src ?? lo, avg, lo);
   /* Without the RMS feed the bar is the average of OSC's readings and nothing
    * more. Those are peaks, so it sits closer to the dot than on a meter fed
    * with audio. An offset copied from one was tried and taken out: it is a
@@ -267,7 +265,7 @@ function dorroughValues(speaker, now) {
   if (!speaker.rms) return { lo, avg, peak, hold: heldOver(peak), key: speaker.key };
   /* When TotalMix gives only the RMS before the channel's EQ, OSC's peak after it can
    * be the lower one. Then it is drawn where it is, inside the bar. */
-  const read = clamp(src ?? lo, lo, DORROUGH_HI);
+  const read = Math.max(src ?? lo, lo);
   return { lo, avg, peak: read, hold: heldOver(read), key: speaker.key, rms: true };
 }
 /* The tick list in drawing order: most important first, so a crowded
@@ -295,8 +293,11 @@ function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, over
   const gap = overview ? Math.max(1, Math.round(size * 0.2)) : (size > 3 ? 1 : 0);
   const len = Math.max(1, size - gap);
   const topLit = Math.floor(v.avg);
-  const dotAt = v.peak > v.lo ? Math.floor(v.peak) : null;
-  const holdAt = v.hold !== null && v.hold > v.lo ? Math.floor(v.hold) : null;
+  // The top LED is for everything above it. An LFE with its trim can be there, and its
+  // figure still needs the level as it is.
+  const led = (db) => Math.min(Math.floor(db), DORROUGH_HI);
+  const dotAt = v.peak > v.lo ? led(v.peak) : null;
+  const holdAt = v.hold !== null && v.hold > v.lo ? led(v.hold) : null;
   const levelOnly = dorroughIsLevel();
   const glow = levelOnly ? null : dorroughGlow(v.key, dotAt, now);
   /* Only the bar may give way. A nearby hold must never erase the live dot.

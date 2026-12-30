@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 // Loudness and true peak after ITU-R BS.1770, and how the two sides of a pair
@@ -71,13 +72,23 @@ func (t *truePeak) add(v float64) {
 	}
 }
 
-// loudReading is what a cell did since the last frame: the loudness of each
-// tenth of a second that ended, and the highest true peak. The page makes the
-// longer figures from it, because it knows when somebody started them.
+// loudReading has the last tenths of a second that ended: their loudness and
+// their highest true peak. The page makes the longer figures from it, because it
+// knows when somebody started them. Each tenth is sent several times, so a frame
+// that a page misses costs nothing. N counts them, so one that is missing is
+// noticed. Within one Run they follow each other without a break. Lost says that
+// the run began because audio was lost, and not after a pause.
 type loudReading struct {
+	Run    int64     `json:"run"`
+	Lost   bool      `json:"lost,omitempty"`
+	N      int       `json:"n"`
 	Blocks []float64 `json:"b"`
-	Peak   float64   `json:"tp"`
+	Peaks  []float64 `json:"p"`
 }
+
+const loudRepeat = 5 // tenths of a second in each frame
+
+var loudRuns atomic.Int64
 
 type loudBank struct {
 	channels []int
@@ -86,7 +97,7 @@ type loudBank struct {
 	sum      float64
 	frames   int
 	block    int // frames in a tenth of a second
-	blocks   []float64
+	now      loudReading
 }
 
 func newLoudBank(channels []int, rate int) *loudBank {
@@ -94,7 +105,20 @@ func newLoudBank(channels []int, rate int) *loudBank {
 	for i := range b.filters {
 		b.filters[i] = kWeighting(rate)
 	}
+	b.broken(false)
 	return b
+}
+
+// broken starts a new run: what comes next does not follow what came before.
+func (b *loudBank) broken(lost bool) {
+	b.now = loudReading{Run: loudRuns.Add(1), Lost: lost}
+	b.sum, b.frames = 0, 0
+	for i := range b.filters {
+		for s := range b.filters[i] {
+			b.filters[i][s].z1, b.filters[i][s].z2 = 0, 0
+		}
+		b.peaks[i] = truePeak{}
+	}
 }
 
 // add takes one frame, which holds a sample for every channel of the device.
@@ -108,31 +132,27 @@ func (b *loudBank) add(frame []float32) {
 	if b.frames++; b.frames < b.block {
 		return
 	}
-	db := audioSilence
+	db, peak := audioSilence, 0.0
 	if mean := b.sum / float64(b.frames); mean > 0 {
 		db = math.Max(db, -0.691+10*math.Log10(mean))
 	}
-	b.blocks = append(b.blocks, math.Round(100*db)/100)
-	b.sum, b.frames = 0, 0
-}
-
-func (b *loudBank) read() loudReading {
-	peak := 0.0
 	for i := range b.peaks {
 		peak = max(peak, b.peaks[i].max)
 		b.peaks[i].max = 0
 	}
-	r := loudReading{Blocks: append([]float64{}, b.blocks...), Peak: audioSilence}
-	if peak > 0 {
-		r.Peak = math.Round(100*math.Max(audioSilence, 20*math.Log10(peak))) / 100
-	}
-	b.blocks = b.blocks[:0]
-	return r
+	b.now.N++
+	// Fine enough that rounding does not decide on which side of a gate it is.
+	b.now.Blocks = lastOf(loudRepeat, append(b.now.Blocks, math.Round(1e4*db)/1e4))
+	b.now.Peaks = lastOf(loudRepeat, append(b.now.Peaks, math.Round(100*math.Max(audioSilence, 20*math.Log10(peak)))/100))
+	b.sum, b.frames = 0, 0
 }
 
-// louder says which of two devices with the same channels is the one playing.
-func (r loudReading) louder(than loudReading) bool {
-	return r.Peak > than.Peak || (r.Peak == than.Peak && len(r.Blocks) > len(than.Blocks))
+func lastOf(n int, list []float64) []float64 { return list[max(0, len(list)-n):] }
+
+func (b *loudBank) read() loudReading {
+	r := b.now
+	r.Blocks, r.Peaks = append([]float64{}, r.Blocks...), append([]float64{}, r.Peaks...)
+	return r
 }
 
 const phasePoints = 160 // drawn from each frame, of about 2400 samples
@@ -152,17 +172,16 @@ type phaseReading struct {
 	Points []int `json:"p"`
 }
 
-func (r sidesReading) louder(than sidesReading) bool { return r.LL+r.RR > than.LL+than.RR }
-
 type phaseBank struct {
 	left, right, step int // step 0 keeps no samples to draw
 	ll, rr, lr        float64
-	frames            int
+	frames, pick      int
+	random            uint32
 	points            []int
 }
 
 func newPhaseBank(channels []int, rate int) *phaseBank {
-	return &phaseBank{left: channels[0], right: channels[1], step: max(1, rate/20/phasePoints)}
+	return &phaseBank{left: channels[0], right: channels[1], step: max(1, rate/20/phasePoints), random: 1}
 }
 
 func (b *phaseBank) add(frame []float32) {
@@ -170,8 +189,19 @@ func (b *phaseBank) add(frame []float32) {
 	b.ll += l * l
 	b.rr += r * r
 	b.lr += l * r
-	if b.step > 0 && b.frames%b.step == 0 && len(b.points) < 4*phasePoints {
-		b.points = append(b.points, int(math.Round(l*1e4)), int(math.Round(r*1e4)))
+	if b.step > 0 {
+		// One sample out of each step, at a place that changes. Always the same
+		// place would miss a tone that is in time with it.
+		at := b.frames % b.step
+		if at == 0 {
+			b.random ^= b.random << 13
+			b.random ^= b.random >> 17
+			b.random ^= b.random << 5
+			b.pick = int(b.random % uint32(b.step))
+		}
+		if at == b.pick && len(b.points) < 4*phasePoints {
+			b.points = append(b.points, int(math.Round(l*1e4)), int(math.Round(r*1e4)))
+		}
 	}
 	b.frames++
 }

@@ -994,7 +994,10 @@ if (fire("opt-reset", "click")) {
   handleFrame({ type: "rms", data: { "pb/62": [-20, -8], "pb/63": [-20, -10] } });
   handleFrame({ type: "rms", data: { "pb/62": [-200, -8], "pb/63": [-200, -10] } });   // a pause
   // EBU Tech 3341, case 3: quiet passages at -36 LUFS do not pull -23 down.
-  const send = (b, tp = -9) => { clock += 100; loudFigures(card, cell, clock); handleFrame({ type: "audio", data: { bands: {}, loud: { [id]: { b, tp } }, phase: {} } }); };
+  let run = 1, n = 0, had = [];
+  const say = () => handleFrame({ type: "audio", data: { s: 0.05, bands: {}, loud: { [id]: { run, n, b: had.map((x) => x[0]), p: had.map((x) => x[1]) } }, phase: {} } });
+  const send = ([db], tp = -9, arrives = true) => { clock += 100; n += 1; had = [...had, [db, tp]].slice(-5); loudFigures(card, cell, clock); if (arrives) { say(); say(); } };
+  say();   // what was there before the card
   for (let i = 0; i < 100; i++) send([-36]);
   for (let i = 0; i < 600; i++) send([-23]);
   for (let i = 0; i < 100; i++) send([-36], -1.5);
@@ -1006,6 +1009,31 @@ if (fire("opt-reset", "click")) {
   near(f.lufs, -23, "integrated loudness");
   near(f.short, -36, "the last three seconds");
   near(f.truePeak, -1.5, "the true peak");
+  // Frames that were missed are made up for by the next one, up to half a second.
+  for (let i = 0; i < 4; i++) send([-20], -9, false);
+  send([-20]);
+  if (loudFigures(card, cell, clock).missed || loudFigures(card, cell, clock).short === null) fail("four lost frames left a gap");
+  for (let i = 0; i < 9; i++) send([-20], -9, false);
+  send([-20]);
+  if (loudFigures(card, cell, clock).missed !== 1 || loudFigures(card, cell, clock).short !== null) fail("a second without frames is joined as if nothing were missing");
+  run = 2; n = 0; had = [];
+  send([-20]);
+  if (loudFigures(card, cell, clock).missed !== 1) fail("a pause counts as a loss");
+  // Ten quiet blocks beside one at -10: up to -30 they are 10 below the mean, and out.
+  const mixed = (quiet) => {
+    const c = { cells: new Map() };
+    loudFigures(c, cell, clock);
+    say();
+    for (let i = 0; i < 11; i++) {
+      run += 1; n = 4; clock += 100;
+      had = Array(4).fill([i ? quiet : -10, -9]);
+      loudFigures(c, cell, clock);
+      say();
+    }
+    return loudFigures(c, cell, clock).lufs;
+  };
+  near(mixed(-30.001), -10, "integrated loudness with quiet blocks just under the gate");
+  near(mixed(-29.99), -20, "integrated loudness with quiet blocks just over the gate");
   clock += 1500;
   if (loudFigures(card, cell, clock).short !== null) fail("a channel that stopped still shows its last three seconds");
   const rows = [{ id: "a", name: "A", average: -20, lufs: -23, measured: true }, { id: "b", name: "B", average: -26, lufs: null, measured: false }];

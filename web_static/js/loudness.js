@@ -10,7 +10,7 @@ const LOUD_GATE = -70;
 const loudLive = new Set();
 const cellID = (cell) => cell.keys.join(",");
 function newLoudCell(keys) {
-  return { id: keys.join(","), on: measuredElsewhere(keys), keys, at: -1e9, power: 0, n: 0, held: -Infinity, recent: [], blockAt: -1e9, bins: new Map(), truePeak: -Infinity };
+  return { id: keys.join(","), on: measuredElsewhere(keys), keys, at: -1e9, power: 0, n: 0, held: -Infinity, recent: [], blockAt: -1e9, run: null, seen: 0, missed: 0, bins: new Map(), truePeak: -Infinity };
 }
 /* One measured on another channel from now on starts again. */
 function loudCell(card, cell) {
@@ -42,39 +42,65 @@ function noteRMSFrame(frame, now) {
     c.held = Math.max(c.held, ...sides.map((s) => s[1]));
   }
 }
+/* The tenths of a second a reading adds to what a cell had. Each comes in several
+ * frames, so one lost frame loses nothing. What was there when the cell began is not
+ * counted. After a break nothing may be joined across it: `recent` starts again. */
+function newTenths(c, r) {
+  const begun = c.run !== null;
+  if (c.run !== r.run) {
+    if (begun && r.lost) c.missed += 1;
+    c.run = r.run;
+    c.recent = [];
+    c.seen = begun ? 0 : r.n;
+  }
+  const fresh = r.n - c.seen;
+  c.seen = r.n;
+  if (fresh > r.b.length) {
+    c.missed += 1;
+    c.recent = [];
+  }
+  return Math.min(fresh, r.b.length);
+}
 /* The loudness of finished tenths of a second. The standard judges 0.4 s at a
  * time, each starting a tenth after the one before. */
 function noteLoudness(frame, now) {
   for (const c of loudShown(now)) {
-    const id = c.id;
-    if (!frame?.[id]) continue;
-    c.truePeak = Math.max(c.truePeak, frame[id].tp);
-    if (now - c.blockAt > 1000) c.recent = [];   // there was a break
-    if (frame[id].b.length) c.blockAt = now;
-    for (const block of frame[id].b) {
+    const r = frame?.[c.id], fresh = r ? newTenths(c, r) : 0;
+    if (!fresh) continue;
+    c.blockAt = now;
+    c.truePeak = Math.max(c.truePeak, ...r.p.slice(-fresh));
+    for (const block of r.b.slice(-fresh)) {
       c.recent.push(powerOf(block));
       if (c.recent.length > 30) c.recent.shift();
       if (c.recent.length < 4) continue;
       const power = c.recent.slice(-4).reduce((a, b) => a + b, 0) / 4;
       if (dbOf(power) <= LOUD_GATE) continue;
-      const bin = Math.round(dbOf(power) * 10);
-      const had = c.bins.get(bin) || { n: 0, power: 0 };
-      had.n += 1;
-      had.power += power;
-      c.bins.set(bin, had);
+      const key = Math.floor(dbOf(power) * 10);
+      const bin = c.bins.get(key) || { power: 0, low: Infinity, high: 0, all: [] };
+      bin.power += power;
+      bin.low = Math.min(bin.low, power);
+      bin.high = Math.max(bin.high, power);
+      bin.all.push(power);
+      c.bins.set(key, bin);
     }
   }
 }
-/* Integrated loudness: the mean of everything that is not more than 10 LU below
- * the mean of everything. */
+/* Integrated loudness: the mean of everything that is less than 10 LU below the mean
+ * of everything. The bins only save time. The one the gate falls into is looked at
+ * one by one, so rounding never decides what counts. */
 function integratedLoudness(bins) {
-  const mean = (from) => {
+  const mean = (gate) => {
     let n = 0, power = 0;
-    for (const [bin, b] of bins) if (bin >= from) { n += b.n; power += b.power; }
-    return n ? dbOf(power / n) : null;
+    for (const b of bins.values()) {
+      if (b.high <= gate) continue;
+      const over = b.low > gate ? b.all : b.all.filter((p) => p > gate);
+      n += over.length;
+      power += over === b.all ? b.power : over.reduce((x, y) => x + y, 0);
+    }
+    return n ? power / n : 0;
   };
-  const all = mean(-Infinity);
-  return all === null ? null : mean((all - 10) * 10);
+  const all = mean(0);
+  return all ? dbOf(mean(all / 10)) : null;
 }
 function loudFigures(card, cell, now) {
   const c = loudCell(card, cell);
@@ -86,7 +112,7 @@ function loudFigures(card, cell, now) {
   return {
     average, dynamics: average === null ? null : c.held - average,
     lufs: integratedLoudness(c.bins), short: short !== null && short > LOUD_GATE ? short : null,
-    truePeak: c.truePeak > -100 ? c.truePeak : null,
+    truePeak: c.truePeak > -100 ? c.truePeak : null, missed: c.missed,
   };
 }
 
@@ -106,7 +132,7 @@ function loudnessMarkup(rows, card) {
   const basis = loudBasis(rows), measured = rows.some((r) => r.measured);
   const first = rows.find((r) => r.id === card.chosen) || rows[0];
   const head = [["Channel", ""], ["Average", `TotalMix's RMS since the start, pauses left out, in dBFS${state.status?.totalmix?.rms_feed?.post_fx === false ? ", before the channel's own low cut and EQ" : ""}. A pair is the mean of both sides.`],
-    ["Dynamics", "The highest peak above that average, in dB. Small means strongly compressed."],
+    ["Dynamics", "The highest peak above that average, in dB. Small means strongly compressed. TotalMix's RMS of a full scale sine is 0 dBFS, so a sine reads 0 here and not 3."],
     ...(measured ? [["LUFS", "Loudness since the start, after ITU-R BS.1770, before TotalMix's faders for playback"], ["3 s", "Loudness of the last three seconds, in LUFS"],
       ["True peak", "The highest level between the samples too, in dBTP"]] : []),
     [card.before ? "Change" : "Difference", card.before ? `From the remembered figures, by ${basis === "lufs" ? "LUFS" : "average"}` : `From ${first.name}, by ${basis === "lufs" ? "LUFS" : "average"}. Press a channel to compare with that one.`]];
@@ -154,7 +180,8 @@ function mountLoudness(host, o) {
     const why = loudTrouble(), rows = why ? [] : rowsNow();
     const html = why || !rows.length ? `<p class="empty">${esc(why || loudEmpty(o))}</p>` : loudnessMarkup(rows, card);
     if (body._html !== html) body.innerHTML = body._html = html;
-    setText(note, `since ${clockTime(card.since)}`);
+    const missed = Math.max(0, ...rows.map((r) => r.missed)), left = rows.some((r) => r.measured && audioLeftOut([r.id]));
+    setText(note, `since ${clockTime(card.since)}${missed ? `. LUFS: ${missed} gap${missed === 1 ? "" : "s"} in the measurement` : ""}${left ? `. ${AUDIO_FULL}` : ""}`);
     setText(button, card.before ? "Forget the remembered" : "Remember and compare");
   };
   // The list is rewritten as figures change, so a press is taken on its way down.

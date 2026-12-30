@@ -15,7 +15,7 @@ type Stream struct {
 	Channels, Rate int
 }
 
-func Open(Endpoint) (*Stream, error)              { return nil, errNotBuilt }
-func (s *Stream) Read(func([]float32, int)) error { return errNotBuilt }
-func (s *Stream) Close()                          {}
-func Attach() (detach func(), err error)          { return func() {}, errNotBuilt }
+func Open(Endpoint) (*Stream, error)                    { return nil, errNotBuilt }
+func (s *Stream) Read(func([]float32, int, bool)) error { return errNotBuilt }
+func (s *Stream) Close()                                {}
+func Attach() (detach func(), err error)                { return func() {}, errNotBuilt }

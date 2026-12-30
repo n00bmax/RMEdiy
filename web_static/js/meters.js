@@ -379,16 +379,12 @@ function paintSignalVU(now, canvas, channels, style = state.meterStyle, forceCol
  * channels actually passing signal, and reads by shape rather than by number. */
 
 const SIGNAL_TICKS = [-60, -50, -40, -30, -20, -12, -6, 0];
-const OVER_DB = -0.2;
 const overCounts = new Map();
 const oversNow = new Set();
-/* Counts once for each time a level goes over, not once a frame. */
-function countOver(key, peak) {
-  if (peak < OVER_DB) oversNow.delete(key);
-  else if (!oversNow.has(key)) {
-    oversNow.add(key);
-    overCounts.set(key, (overCounts.get(key) || 0) + 1);
-  }
+/* Counts once for each time a level reaches full scale, not once a frame. By the level
+ * that came, not the bar: a bar on its way up may not get there. */
+function countOver(key, level) {
+  if (passes(oversNow, key, level, FULL_SCALE_DB)) overCounts.set(key, (overCounts.get(key) || 0) + 1);
   return overCounts.get(key) || 0;
 }
 /* Which channels the Signal panel shows.
@@ -553,7 +549,7 @@ function renderOverviewMeters(now = performance.now()) {
   for (const row of host._rows || []) {
     // One bar per member, so a stereo strip shows both sides moving
     // independently - which is the entire reason to pair them.
-    let loudest = null;
+    let loudest = null, top = NO_LEVEL;
     row.keys.forEach((key, i) => {
       const values = meterValues(key);
       const raw = values.length ? Math.max(...values) : null;
@@ -563,6 +559,7 @@ function renderOverviewMeters(now = performance.now()) {
       // Only the digital face reaches here - the other two paint a canvas and
       // return above - so this is always peak ballistics.
       const peak = ballistic(`signal:${key}`, raw, now);
+      top = Math.max(top, raw);
       loudest = loudest === null ? peak : Math.max(loudest, peak);
       // Clipped, not resized: a width is a layout per bar per frame, and it
       // squeezed the whole colour ramp into however long the bar was.
@@ -583,7 +580,7 @@ function renderOverviewMeters(now = performance.now()) {
     if (textFrame) setText(row.db, peak <= -99 ? "-∞" : peak.toFixed(1));
 
     // OVER latches until reset, the way a real meter bridge behaves.
-    const over = countOver(row.key, peak);
+    const over = countOver(row.key, top);
     const flag = over ? "1" : "0";
     // Written on change only: setting an attribute restyles the row even
     // when the value is the one it already had.

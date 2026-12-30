@@ -1326,7 +1326,7 @@
     </div>
 
     <h3 class="sheet-section">Ballistics</h3>
-    <p class="sheet-note">How quickly the meters rise and fall.</p>
+    <p class="sheet-note">How quickly the meters rise and fall. On channels marked RMS the average comes from TotalMix, over 200 ms, and Dorrough smoothing and VU integration do not change it.</p>
     <div class="sheet-grid">
       <label class="field"><span>Response</span>
         <select id="opt-ballistics-preset">
@@ -1371,12 +1371,13 @@
 
       <label class="field"><span>VU integration</span>
         <select id="opt-vu-tau">
+          <option value="65">65 ms (as a hardware VU)</option>
           <option value="150">150 ms</option>
-          <option value="300">300 ms (standard)</option>
+          <option value="300">300 ms</option>
           <option value="600">600 ms</option>
         </select>
-        <small>How fast the VU needle responds. 300 ms is the standard for a
-          VU meter.</small>
+        <small>The time the VU needle takes for two thirds of a step. A hardware
+          VU gets to 99% in 300 ms, which is 65 ms here.</small>
       </label>
 
       <label class="field"><span>Peak fall</span>

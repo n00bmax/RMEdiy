@@ -91,7 +91,7 @@ func (l loopbackMap) sources(r shownRequest) shownRequest {
 
 // name gives what was measured to the cells it was measured for.
 func (l loopbackMap) name(f audioFrame, r shownRequest) audioFrame {
-	return audioFrame{Bands: named(l, f.Bands, r.Bands), Loud: named(l, f.Loud, r.Loud),
+	return audioFrame{Seconds: f.Seconds, Bands: named(l, f.Bands, r.Bands), Loud: named(l, f.Loud, r.Loud),
 		Phase: named(l, f.Phase, r.Phase), Sides: named(l, f.Sides, r.Sides)}
 }
 

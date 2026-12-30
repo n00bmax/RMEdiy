@@ -41,6 +41,9 @@ function audioTrouble() {
   if (!audio.enabled) return "The audio measurement is off. Turn it on in Setup.";
   return audio.problem && !audio.channels.length ? `Cannot measure: ${audio.problem}.` : "";
 }
+/* More is on screen than the server measures at once. */
+const AUDIO_FULL = "Too many channels are measured at once. Close another card that measures.";
+const audioLeftOut = (cells) => cells.some((cell) => state.status?.audio?.left?.includes(cell));
 function audioCells() {
   const known = audioKeys();
   return signalCells(allChannels().filter((c) => known.has(c.key)))
@@ -97,13 +100,17 @@ function keepSpectrumReference(ref) {
   spectrumRef = ref;
   try { if (ref) localStorage.setItem(SPECTRUM_REF, JSON.stringify(ref)); else localStorage.removeItem(SPECTRUM_REF); } catch { /* private mode */ }
 }
+/* A channel, and where it is measured: from another place it is another sound. */
+const measuredKey = (cell) => `${cell.key}|${measuredElsewhere(cell.keys)}`;
 const newBandMean = (key, bands) => ({ key, power: new Float64Array(bands), n: 0, at: 0, since: Date.now() });
-/* Pauses are left out, so a break between two songs does not pull it down. */
+/* Pauses are left out, so a break between two songs does not pull it down. A frame
+ * counts for as long as it lasted. */
 function noteBandMean(mean, levels) {
   if (!levels || mean.at === state.audioAt || Math.max(...levels) < LOUD_GATE) return;
   mean.at = state.audioAt;
-  mean.n += 1;
-  levels.forEach((db, i) => { mean.power[i] += powerOf(db); });
+  const seconds = state.audio?.s || 0.05;
+  mean.n += seconds;
+  levels.forEach((db, i) => { mean.power[i] += powerOf(db) * seconds; });
 }
 const bandMean = (mean) => (mean.n ? Array.from(mean.power, (p) => dbOf(p / mean.n)) : null);
 /* How far the reference has to move to be as loud as the average, so that only the
@@ -129,10 +136,10 @@ function mountSpectrum(host, o) {
       dashPlaceholder(canvas, why || (o.chan ? "This channel cannot be measured now." : "Nothing plays right now."));
       return;
     }
-    dashPlaceholder(canvas, null);
-    name = cell.label;
     const centres = state.status.audio.bands, raw = bandLevels(cell);
-    if (mean?.key !== cell.key) mean = newBandMean(cell.key, centres.length);
+    dashPlaceholder(canvas, !raw && audioLeftOut(cell.keys) ? AUDIO_FULL : null);
+    name = cell.label;
+    if (mean?.key !== measuredKey(cell)) mean = newBandMean(measuredKey(cell), centres.length);
     noteBandMean(mean, raw);
     const average = bandMean(mean), ref = spectrumReference()?.levels.length === centres.length ? spectrumReference() : null;
     const shift = ref && average && o.ref !== "as" ? bandsLoudness(average) - bandsLoudness(ref.levels) : 0;

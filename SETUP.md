@@ -689,6 +689,11 @@ What to know about it:
   window says that they differ. The list is kept in `rmediy-loopbacks.json` beside the state file.
 - Playback is measured before TotalMix's faders and EQ. Programs that play
   through ASIO do not pass through Windows and are not seen.
+- Windows can offer the same channels twice, as eight together and as pairs. RMEdiy measures
+  the device that plays. When programs play to both at once, it measures one of them.
+- Up to 8 channels can have a spectrum, 16 a loudness and 4 pairs a phase picture at the same
+  time, over all open pages. A card for which there is no room says so.
+- If audio was lost, the Loudness card counts the gaps under its table.
 - Only channels that have a Windows device, switched on in the RME driver's settings
   under WDM Devices, are offered. That goes for the recording device of a Loopback too.
 - RMEdiy listens only while an open page shows one of these elements or a phase dot. An open audio
