@@ -67,8 +67,27 @@ function drawPhaseDot(ctx, x, middle, width, c) {
   ctx.fill();
 }
 const correlationText = (c) => (c === null ? "--" : `${c < 0 ? "\u2212" : "+"}${Math.abs(c).toFixed(2)}`);
+/* Two mono channels whose names belong together, such as AN 1 and AN 2 or Front L and
+ * Front R, are a left and a right as well. Null for any other channel. */
+function monoPair(key) {
+  const [bus, n] = key.split("/"), first = n - (n % 2);
+  const pair = [`${bus}/${first}`, `${bus}/${first + 1}`], names = pair.map((k) => state.channelsByKey.get(k)?.name);
+  if (!names[0] || !names[1] || pair.some((k) => channelGroups().byKey.get(k)?.stereo)) return null;
+  const [l, r] = names.map((name) => name.trim().match(/^(.*?)(\d+|L|R|Left|Right)$/i));
+  if (!l || !r || l[1] !== r[1]) return null;
+  const ends = `${l[2]} ${r[2]}`.toLowerCase();
+  return ends === "l r" || ends === "left right" || (l[2] % 2 === 1 && Number(r[2]) === Number(l[2]) + 1) ? pair : null;
+}
+/* The two channels whose phase belongs on a meter. */
+const phasePair = (speaker) => (speaker.sides?.length === 2 ? speaker.sides.map((s) => s.key) : monoPair(speaker.key) || []);
 function phaseCells() {
-  return audioCells().filter((cell) => cell.keys.length === 2);
+  const known = audioKeys(), cells = audioCells();
+  return cells.flatMap((cell) => {
+    if (cell.keys.length === 2) return [cell];
+    const pair = monoPair(cell.key);
+    if (pair?.[0] !== cell.key || !known.has(pair[1])) return [];
+    return [{ key: cell.key, keys: pair, label: pair.map((k) => cells.find((c) => c.key === k)?.label || k).join(" and ") }];
+  });
 }
 function paintPhase(canvas, o = {}) {
   const why = audioTrouble(), now = performance.now();

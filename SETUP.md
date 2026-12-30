@@ -643,7 +643,8 @@ that can be measured shows its spectrum behind the curve:
   dynamics that come from TotalMix's own RMS. The card works with either source.
 
 **Phase dots** in the meter settings puts the same correlation on every Dorrough
-meter of a stereo pair, and beside the level balance of the speaker pairs on the
+meter of a stereo pair or of two mono channels that belong together by name, such as
+AN 1 and AN 2 or Front L and Front R. It also stands beside the level balance of the speaker pairs on the
 Surround page and the Channel difference card. The dot is at the right when both sides
 are the same, in the middle when they have nothing in common, and on the left when one side is
 turned round. A pair that cannot be measured has no dot, nor has a meter that is too

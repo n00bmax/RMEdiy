@@ -378,13 +378,6 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   ctx.fillText(speaker.label, x + w / 2, y + 10);
   if (speaker.rms && !dorroughIsLevel()) drawRMSMark(ctx, x + w - 5, y + 10, x + w / 2 + textWidth(ctx, speaker.label) / 2);
 
-  const phase = lanes.length === 2 ? pairCorrelation(speaker.sides.map((s) => s.key)) : undefined;
-  // At the foot beside the figure, or without one beside the name.
-  if (phase !== undefined) {
-    const beside = meterOpts.readout ? 26 : textWidth(ctx, speaker.label);
-    drawPhaseDot(ctx, x + 5, meterOpts.readout ? y + h - 7 : y + 10, Math.min(40, w / 2 - beside / 2 - 9), phase);
-  }
-
   const top = y + 19;
   const bottom = y + h - (meterOpts.readout ? 13 : 3);
   const segH = Math.max(1, bottom - top) / (DORROUGH_HI - lo + 1);
@@ -396,6 +389,12 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   const scaleW = w >= 46 ? 20 : 0;
   const barX = left + (centre ? scaleW : 0);
   const barW = Math.max(6, room - (centre ? 10 + 2 * scaleW : 14 + scaleW));
+  const phase = pairCorrelation(phasePair(speaker));
+  // At the foot beside the figure, or without one beside the name.
+  if (phase !== undefined) {
+    const beside = meterOpts.readout ? 26 : textWidth(ctx, speaker.label);
+    drawPhaseDot(ctx, x + 5, meterOpts.readout ? y + h - 7 : y + 10, Math.min(40, (meterOpts.readout ? barX + barW / 2 - x : w / 2) - beside / 2 - 9), phase);
+  }
   const lane = barLanes(barX, barW, lanes.length, centre || 2);
   lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent, now));
 
@@ -522,7 +521,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   const says = (level, top, held) => (dorroughIsLevel() ? `${level} dBFS`
     : `${speaker.rms ? `rms ${level}  ` : ""}pk ${top}${held === null ? "" : `  hold ${held}`} dBFS`);
   ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold)), right, labelY);
-  const phase = lanes.length === 2 ? pairCorrelation(speaker.sides.map((s) => s.key)) : undefined;
+  const phase = pairCorrelation(phasePair(speaker));
   if (phase !== undefined) {
     // Left of the longest figures there can be, so it does not move with them.
     const end = right - textWidth(ctx, says("-88.8", "-88.8", own.hold === null ? null : "-88.8")) - 10;

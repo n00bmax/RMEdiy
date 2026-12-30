@@ -34,7 +34,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
-  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "phaseWanted", "pairCorrelation", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
+  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "phaseWanted", "pairCorrelation", "monoPair", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -994,6 +994,11 @@ if (fire("opt-reset", "click")) {
   if (app.pairCorrelation(pair) !== null) fail("a phase dot stays after the measurement stopped");
   if (app.sidesWanted(clock + 5000).length) fail("a phase dot that is gone still asks for audio");
   meterOpts.phaseDots = dots;
+  const byKey = state.channelsByKey, called = (l, r) => { state.channelsByKey = new Map([["pb/90", { name: l }], ["pb/91", { name: r }]]); return Boolean(app.monoPair("pb/91")); };
+  for (const [l, r, want] of [["AN 1", "AN 2", true], ["Front(TV) L", "Front(TV) R", true], ["Center", "Subwoofer", false], ["AN 2", "AN 3", false], ["Mic 9", "Line 10", false], ["Main L", "Main 2", false]]) {
+    if (called(l, r) !== want) fail(`${l} and ${r} ${want ? "are not" : "are"} taken for a pair`);
+  }
+  state.channelsByKey = byKey;
   /* The surround balance compares averages for all speakers, or peaks for all. */
   const layout = app.surroundState;
   const keys = surroundLevels(200000).map((s) => s.key);

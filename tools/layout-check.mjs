@@ -266,6 +266,7 @@ for (const orientation of ORIENTATIONS) {
     const x = 40;            // a non-zero origin catches absolute coordinates
     const y = 25;
     if (dots) {
+      api.state.channelsByKey = new Map([["out/0", { name: "Front L" }], ["out/1", { name: "Front R" }]]);
       api.state.status = { ...api.state.status, audio: { built: true, enabled: true, channels: ["out/0", "out/1"], problem: "" } };
     }
     api.drawFace(ctx, x, y, cell.w, cell.h, { ...speaker("out/0", "Front L"),
