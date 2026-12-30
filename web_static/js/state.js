@@ -63,6 +63,7 @@ const meterOpts = {
   /* "loudness" is the instrument: an average bar with the peak floating above
    * it. "level" draws the digital meter's reading on the same face. */
   dorroughMode: "level",
+  phaseLinks: {},        // channel -> its other side for the phase, "" for none; else by name
   phaseDots: false,      // the correlation of a pair as a dot; it opens an audio stream
   dorroughGap: 5,            // unlit LEDs under the Dorrough's dot and held mark
   // Where a held peak comes from: "device" uses TotalMix's own, from a second

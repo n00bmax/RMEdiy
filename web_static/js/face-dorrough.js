@@ -398,7 +398,11 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   // At the foot beside the figure, or without one beside the name.
   if (phase !== undefined) {
     const beside = meterOpts.readout ? 26 : textWidth(ctx, speaker.label);
-    drawPhaseDot(ctx, x + 5, meterOpts.readout ? y + h - 7 : y + 10, Math.min(40, (meterOpts.readout ? barX + barW / 2 - x : w / 2) - beside / 2 - 9), phase);
+    const foot = meterOpts.readout ? y + h - 7 : y + 10, middle = meterOpts.readout ? barX + barW / 2 : x + w / 2;
+    const before = middle - x - beside / 2 - 9, after = x + w - middle - beside / 2 - 9;
+    // One bar has its figure left of the middle, and the room right of it.
+    if (after > before + 1) drawPhaseDot(ctx, x + w - 5 - Math.min(40, after), foot, Math.min(40, after), phase, shownLink(speaker));
+    else drawPhaseDot(ctx, x + 5, foot, Math.min(40, before), phase, shownLink(speaker));
   }
   const lane = barLanes(barX, barW, lanes.length, centre || 2);
   lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent, now));
@@ -531,9 +535,14 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
     // Left of the longest figures there can be, so it does not move with them.
     const end = right - textWidth(ctx, says("-88.8", "-88.8", own.hold === null ? null : "-88.8")) - 10;
     ctx.font = `10px ${CANVAS_FONT}`;
-    const room = end - left - textWidth(ctx, speaker.label) - 10;
+    const name = textWidth(ctx, speaker.label) + 10, room = end - left - name, other = linkText(speaker);
     const wide = Math.min(60, room);
-    drawPhaseDot(ctx, end - wide, labelY, wide, phase);
+    drawPhaseDot(ctx, end - wide, labelY, wide, phase, shownLink(speaker));
+    if (other && textWidth(ctx, other) + 8 < room - wide) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = t["--text-faint"];
+      ctx.fillText(other, left + name, labelY);
+    }
   }
 
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));

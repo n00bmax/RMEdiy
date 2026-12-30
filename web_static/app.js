@@ -48,6 +48,7 @@ function wire() {
   wireUndo();
   wireShown();
   wireLoopbacks();
+  wirePhaseLinks();
   wireShortcuts();
   const rigConns = $("#rig-conns");
   if (rigConns) {
@@ -454,7 +455,7 @@ function wire() {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
           orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "level", holdSource: "device", holdColour: "peak", reference: -18,
-          holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true, scopeDot: true, scopeTrail: true, scopeFit: true, phaseDots: false,
+          holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true, scopeDot: true, scopeTrail: true, scopeFit: true, phaseDots: false, phaseLinks: {},
           stereo: true, pairOverrides: {}, lfeTrim: 10, floorPerFace: false, floorBy: {},
           ...BALLISTIC_DEFAULTS,
         });

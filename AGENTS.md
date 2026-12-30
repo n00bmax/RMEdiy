@@ -3405,6 +3405,8 @@ away from everybody else. Things to know:
   `loopbacks.js`). The names are swapped only around the measurement: `sources` before
   it, `name` after it. Levels and RMS never go through it, since TotalMix sends the
   output's own. Whatever shows such a measurement says where it was taken.
+- Which mono channels are a pair is decided in `phase-links.js`: the user's link, or else the
+  names. Both must be on one Windows device (`devices` in the audio status).
 - A phase dot (`pairCorrelation`, `drawPhaseDot`) asks for `sides`: the correlation
   without the samples to draw, so a whole wall can have it where the Phase card is
   limited to four. It is off by default, because it keeps an audio stream open.

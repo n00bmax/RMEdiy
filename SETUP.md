@@ -655,6 +655,12 @@ plays, and on the left when one side is turned round. It turns red below -0.1, w
 sides work against each other. A pair that cannot be measured has no dot, nor has a meter that is too
 narrow for it.
 
+A short bar joins two mono meters that are linked this way, and one further away names its
+other side. Press the bar or the dot, or **Channels linked for the phase** in the meter
+settings, to unlink two channels, link them again, or link any two others. Only channels of
+one Windows device can be linked, because two devices do not start at the same moment. The
+links are kept in this browser and change nothing in TotalMix.
+
 1. Install a build that has it: `tools\install.ps1 -AudioCapture`.
 2. In Setup, under Audio measurement, choose Yes and save. It works at once.
 

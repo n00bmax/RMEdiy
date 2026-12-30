@@ -34,7 +34,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
-  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "phaseWanted", "pairCorrelation", "monoPair", "phaseColour", "presetButton", "slotName", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
+  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "linkedPair", "setLink", "unlink", "linkByName", "measuredTogether", "phaseWanted", "pairCorrelation", "monoPair", "phaseColour", "presetButton", "slotName", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -1013,6 +1013,24 @@ if (fire("opt-reset", "click")) {
   for (const [l, r, want] of [["AN 1", "AN 2", true], ["Front(TV) L", "Front(TV) R", true], ["Center", "Subwoofer", false], ["AN 2", "AN 3", false], ["Mic 9", "Line 10", false], ["Main L", "Main 2", false]]) {
     if (called(l, r) !== want) fail(`${l} and ${r} ${want ? "are not" : "are"} taken for a pair`);
   }
+  /* Links: by name, taken apart, made by hand, and back. */
+  const were = [state.status, meterOpts.phaseLinks];
+  state.channelsByKey = new Map([["pb/90", "AN 1"], ["pb/91", "AN 2"], ["pb/92", "AN 3"], ["pb/93", "AN 4"], ["pb/94", "Talk"]].map(([key, name]) => [key, { key, name }]));
+  state.status = { audio: { built: true, enabled: true, channels: ["pb/90", "pb/91", "pb/92", "pb/93", "pb/94"], devices: [["pb/90", "pb/91", "pb/92", "pb/93"], ["pb/94"]] } };
+  meterOpts.phaseLinks = {};
+  const all4 = () => ["pb/90", "pb/91", "pb/92", "pb/93"].map((key) => (app.linkedPair(key) || ["pb/-"]).map((k) => k.slice(3)).join("+")).join(" ");
+  const step = (what, want) => { if (all4() !== want) fail(`links ${what}: ${all4()}, want ${want}`); };
+  step("by name", "90+91 90+91 92+93 92+93");
+  app.unlink("pb/90", "pb/91");
+  step("after unlinking", "- - 92+93 92+93");
+  app.setLink("pb/92", "pb/91");
+  step("made by hand", "- 91+92 91+92 -");
+  app.setLink("pb/92", "pb/93");
+  step("made again", "- - 92+93 92+93");
+  app.linkByName("pb/90", "pb/91");
+  step("back by name", "90+91 90+91 92+93 92+93");
+  if (app.measuredTogether(["pb/90", "pb/94"]) || !app.measuredTogether(["pb/90", "pb/92"])) fail("channels of two Windows devices can be linked");
+  [state.status, meterOpts.phaseLinks] = were;
   state.channelsByKey = byKey;
   /* The surround balance compares averages for all speakers, or peaks for all. */
   const layout = app.surroundState;

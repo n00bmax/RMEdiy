@@ -49,7 +49,7 @@ function noteSides(frame, now) {
 }
 /* Undefined where the pair cannot be measured, null while it is silent. */
 function pairCorrelation(keys) {
-  if (!meterOpts.phaseDots || keys.length !== 2 || audioTrouble() || !keys.every((key) => audioKeys().has(key))) return undefined;
+  if (!meterOpts.phaseDots || keys.length !== 2 || audioTrouble() || !measuredTogether(keys)) return undefined;
   const now = performance.now(), id = cellID({ keys });
   sidesAt.set(id, now);
   const d = sidesData.get(id);
@@ -58,8 +58,9 @@ function pairCorrelation(keys) {
 /* From -1 to +1 with the dot on it; no dot while the pair is silent. Nothing
  * where nothing is measured, or in a place too narrow to read it. */
 const PHASE_DOT_MIN = 14;
-function drawPhaseDot(ctx, x, middle, width, c) {
+function drawPhaseDot(ctx, x, middle, width, c, pair) {
   if (c === undefined || width < PHASE_DOT_MIN) return;
+  notePhaseSpot(ctx, { x, y: middle - 4, w: width, h: 8 }, pair);
   const t = theme();
   ctx.fillStyle = t["--line"];
   ctx.fillRect(x, middle - 1.5, width, 3);
@@ -72,25 +73,14 @@ function drawPhaseDot(ctx, x, middle, width, c) {
   ctx.fill();
 }
 const correlationText = (c) => (c === null ? "--" : `${c < 0 ? "\u2212" : "+"}${Math.abs(c).toFixed(2)}`);
-/* Two mono channels whose names belong together, such as AN 1 and AN 2 or Front L and
- * Front R, are a left and a right as well. Null for any other channel. */
-function monoPair(key) {
-  const [bus, n] = key.split("/"), first = n - (n % 2);
-  const pair = [`${bus}/${first}`, `${bus}/${first + 1}`], names = pair.map((k) => state.channelsByKey.get(k)?.name);
-  if (!names[0] || !names[1] || pair.some((k) => channelGroups().byKey.get(k)?.stereo)) return null;
-  const [l, r] = names.map((name) => name.trim().match(/^(.*?)(\d+|L|R|Left|Right)$/i));
-  if (!l || !r || l[1] !== r[1]) return null;
-  const ends = `${l[2]} ${r[2]}`.toLowerCase();
-  return ends === "l r" || ends === "left right" || (l[2] % 2 === 1 && Number(r[2]) === Number(l[2]) + 1) ? pair : null;
-}
 /* The two channels whose phase belongs on a meter. */
-const phasePair = (speaker) => (speaker.sides?.length === 2 ? speaker.sides.map((s) => s.key) : monoPair(speaker.key) || []);
+const phasePair = (speaker) => (speaker.sides?.length === 2 ? speaker.sides.map((s) => s.key) : linkedPair(speaker.key) || []);
 function phaseCells() {
-  const known = audioKeys(), cells = audioCells();
+  const cells = audioCells();
   return cells.flatMap((cell) => {
     if (cell.keys.length === 2) return [cell];
-    const pair = monoPair(cell.key);
-    if (pair?.[0] !== cell.key || !known.has(pair[1])) return [];
+    const pair = linkedPair(cell.key);
+    if (pair?.[0] !== cell.key || !measuredTogether(pair)) return [];
     return [{ key: cell.key, keys: pair, label: pair.map((k) => cells.find((c) => c.key === k)?.label || k).join(" and ") }];
   });
 }

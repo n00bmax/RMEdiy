@@ -1220,6 +1220,7 @@
           RMEdiy measures the audio. At the right both sides are the same. Left of the middle one side is turned round and mono loses sound.
           An open audio stream can keep Windows awake. <span id="phase-dots-note"></span></small>
       </label>
+      <div class="field"><button type="button" class="chip" id="phase-links-open">Channels linked for the phase&hellip;</button></div>
 
       <label class="field field--check">
         <input id="opt-readout" type="checkbox">
@@ -1419,6 +1420,34 @@
       </footer>
     </form>
   </dialog>
+  <dialog id="phase-links-sheet" class="sheet" aria-labelledby="phase-links-title">
+    <form method="dialog" class="sheet-body">
+      <header class="sheet-head">
+        <h2 id="phase-links-title">Channels linked for the phase</h2>
+        <button class="chip" value="close" aria-label="Close">&times;</button>
+      </header>
+      <div class="patch-body">
+        <p class="hint">
+          Two mono channels as a left and a right, for the phase dots and the Phase card.
+          Only in this browser: nothing changes in TotalMix. Its stereo channels are
+          always a pair. A linked channel keeps its own meter.
+        </p>
+        <div id="phase-links-rows" class="link-rows"></div>
+        <p class="hint" id="phase-links-note" role="status"></p>
+        <div class="link-add">
+          <select id="phase-link-a" aria-label="First channel"></select>
+          <span>and</span>
+          <select id="phase-link-b" aria-label="Second channel" title="Channels of the same Windows device as the first one. Others cannot be compared."></select>
+          <button type="button" class="chip" id="phase-link-add">Link</button>
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button type="button" class="chip" id="phase-links-reset">Link by name only</button>
+        <span class="spacer"></span>
+        <button value="close" class="chip primary">Done</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="surround-patch" class="sheet" aria-labelledby="surround-patch-title">
     <form method="dialog" class="sheet-body">
       <header class="sheet-head">
@@ -1479,6 +1508,7 @@
   <script src="/js/audio.js" defer></script>
   <script src="/js/loopbacks.js" defer></script>
   <script src="/js/loudness.js" defer></script>
+  <script src="/js/phase-links.js" defer></script>
   <script src="/js/phase-scope.js" defer></script>
   <script src="/js/watches.js" defer></script>
   <script src="/js/hidden-routes.js" defer></script>

@@ -273,6 +273,7 @@ type AudioMeter struct {
 	frame    audioFrame
 	channels []string
 	sources  []string // what could be measured with the inputs switched on
+	devices  [][]string
 	running  bool
 	problem  string
 	once     sync.Once
@@ -303,16 +304,17 @@ func (m *AudioMeter) Status() map[string]interface{} {
 		"built": audiocap.Built, "enabled": cfg.Enabled, "inputs": cfg.Inputs,
 		"running": m.running, "problem": m.problem, "channels": append([]string{}, m.channels...),
 		"bands": audioBandCentres, "assigned": currentLoopbacks(), "sources": append([]string{}, m.sources...),
+		"devices": append([][]string{}, m.devices...),
 	}
 }
 
-func (m *AudioMeter) report(channels, sources []string, running bool, problem string) {
+func (m *AudioMeter) report(channels, sources []string, devices [][]string, running bool, problem string) {
 	m.mu.Lock()
-	changed := !slices.Equal(m.channels, channels) || !slices.Equal(m.sources, sources) || m.running != running || m.problem != problem
+	changed := !slices.Equal(m.channels, channels) || !slices.Equal(m.sources, sources) || !slices.EqualFunc(m.devices, devices, slices.Equal) || m.running != running || m.problem != problem
 	if problem != "" && m.problem != problem {
 		klog.Warningf("audio measurement: %s", problem)
 	}
-	m.channels, m.sources, m.running, m.problem = channels, sources, running, problem
+	m.channels, m.sources, m.devices, m.running, m.problem = channels, sources, devices, running, problem
 	m.mu.Unlock()
 	if changed {
 		hub.Invalidate(topicStatus)
@@ -323,7 +325,7 @@ func (m *AudioMeter) report(channels, sources []string, running bool, problem st
 func (m *AudioMeter) run() {
 	detach, err := audiocap.Attach()
 	if err != nil {
-		m.report(nil, nil, false, err.Error())
+		m.report(nil, nil, nil, false, err.Error())
 		return
 	}
 	defer detach()
@@ -336,6 +338,7 @@ func (m *AudioMeter) run() {
 		looked, wantedAt time.Time
 		framed, listed   time.Time
 		keys, sources    []string
+		devices          [][]string
 		was              AudioConfig
 	)
 	closeAll := func() {
@@ -348,7 +351,7 @@ func (m *AudioMeter) run() {
 		cfg, now := currentConfig().Audio, time.Now()
 		if !cfg.Enabled {
 			closeAll()
-			m.report(nil, nil, false, "")
+			m.report(nil, nil, nil, false, "")
 			looked = time.Time{}
 			time.Sleep(time.Second)
 			continue
@@ -418,8 +421,9 @@ func (m *AudioMeter) run() {
 		}
 		if now.Sub(listed) > time.Second || fault != "" {
 			listed, keys, sources = now, assigned.keys(audioKeys(blocks, totalMix)), audioKeys(inputs, totalMix)
+			devices = audioDevices(blocks, totalMix)
 		}
-		m.report(keys, sources, listening && len(open) > 0, fault)
+		m.report(keys, sources, devices, listening && len(open) > 0, fault)
 		if listening {
 			time.Sleep(10 * time.Millisecond)
 		} else {
@@ -464,6 +468,16 @@ func audioKeys(blocks []audioBlock, desk *TotalMixService) []string {
 				out = append(out, key)
 			}
 		}
+	}
+	return out
+}
+
+// audioDevices lists the channels of each Windows device. Two channels can only be
+// compared within one: devices do not start at the same moment.
+func audioDevices(blocks []audioBlock, desk *TotalMixService) [][]string {
+	var out [][]string
+	for _, b := range blocks {
+		out = append(out, audioKeys([]audioBlock{b}, desk))
 	}
 	return out
 }

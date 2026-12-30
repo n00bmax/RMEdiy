@@ -332,10 +332,17 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     ctx.fillText(`+${levels.length - shown} more`, (shown % cols) * (cellW + gap) + cellW / 2,
       Math.floor(shown / cols) * (cellH + gap) + cellH / 2);
   }
-  levels.slice(0, shown).forEach((level, i) => {
-    drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
-      cellW, cellH, level, now, own[i] ? "adi8qs" : style);
-  });
+  const place = (i) => ({ x: (i % cols) * (cellW + gap), y: Math.floor(i / cols) * (cellH + gap), w: cellW, h: cellH });
+  const inView = levels.slice(0, shown), links = style === "dorrough";
+  clearPhaseSpots(canvas);
+  const draw = (level, i) => {
+    const { x, y } = place(i);
+    drawFace(ctx, x, y, cellW, cellH, level, now, own[i] ? "adi8qs" : style);
+  };
+  if (links) for (const level of inView) level.clasped = false;
+  if (links) markClasped(inView, place);
+  inView.forEach(draw);
+  if (links) drawPhaseLinks(ctx, inView, place);
 }
 /* A wall over meter keys: resolve each cell, then hand the grid the levels. */
 function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}) {
