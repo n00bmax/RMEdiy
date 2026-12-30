@@ -909,6 +909,8 @@ if (fire("opt-reset", "click")) {
   const was = [state.holds, state.holdsAt, state.peakHold, meterOpts.dorroughMode];
   Object.assign(state, { holds: { "out/90": -3 }, holdsAt: sandbox.performance.now(), peakHold: true });
   meterOpts.dorroughMode = "loudness";
+  const below = dorroughValues({ key: "out/91", db: -18, peak: -35, rms: true }, 4000);
+  if (below.read !== -35 || below.peak !== -18 || (below.held !== null && below.held !== -35)) fail(`a peak below the RMS is printed as ${JSON.stringify(below)}`);
   const at = (rms) => dorroughValues({ key: "out/90", db: -30, peak: -20, rms }, 5000).hold;
   if (at(true) !== -20 || at(false) !== -3) fail(`held marks: ${at(true)} beside an RMS, ${at(false)} without`);
   [state.holds, state.holdsAt, state.peakHold, meterOpts.dorroughMode] = was;
@@ -952,23 +954,26 @@ if (fire("opt-reset", "click")) {
   state.status = { ...status, totalmix: { ...status?.totalmix, rms_feed: { port: 7009, live: true } },
     audio: { built: true, enabled: true, channels: ["pb/62", "pb/63"], bands: [], problem: "" } };
   const cell = { keys: ["pb/62", "pb/63"] }, id = "pb/62,pb/63";
-  loudFigures(cell, clock);
+  const card = { cells: new Map() }, second = { cells: new Map() };
+  loudFigures(card, cell, clock);
   if (loudnessWanted(clock).join() !== id) fail(`the card asks for "${loudnessWanted(clock)}"`);
   handleFrame({ type: "rms", data: { "pb/62": [-20, -8], "pb/63": [-20, -10] } });
   handleFrame({ type: "rms", data: { "pb/62": [-200, -8], "pb/63": [-200, -10] } });   // a pause
   // EBU Tech 3341, case 3: quiet passages at -36 LUFS do not pull -23 down.
-  const send = (b, tp = -9) => { clock += 100; handleFrame({ type: "audio", data: { bands: {}, loud: { [id]: { b, tp } }, phase: {} } }); };
+  const send = (b, tp = -9) => { clock += 100; loudFigures(card, cell, clock); handleFrame({ type: "audio", data: { bands: {}, loud: { [id]: { b, tp } }, phase: {} } }); };
   for (let i = 0; i < 100; i++) send([-36]);
   for (let i = 0; i < 600; i++) send([-23]);
   for (let i = 0; i < 100; i++) send([-36], -1.5);
-  const f = loudFigures(cell, clock);
+  const fresh = loudFigures(second, cell, clock);
+  if (fresh.average !== null || fresh.truePeak !== null) fail("a new Loudness card starts with another card's figures");
+  const f = loudFigures(card, cell, clock);
   near(f.average, -20, "the average");
   near(f.dynamics, 12, "the dynamics");
   near(f.lufs, -23, "integrated loudness");
   near(f.short, -36, "the last three seconds");
   near(f.truePeak, -1.5, "the true peak");
   clock += 1500;
-  if (loudFigures(cell, clock).short !== null) fail("a channel that stopped still shows its last three seconds");
+  if (loudFigures(card, cell, clock).short !== null) fail("a channel that stopped still shows its last three seconds");
   const rows = [{ id: "a", name: "A", average: -20, lufs: -23, measured: true }, { id: "b", name: "B", average: -26, lufs: null, measured: false }];
   if (loudDifference(rows[1], rows, "average", null, "a") !== -6) fail("the difference to the first channel is wrong");
   if (loudDifference(rows[0], rows, "lufs", { basis: "average", levels: new Map([["a", -20]]) }) !== null) fail("LUFS was compared with a remembered average");

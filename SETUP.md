@@ -676,7 +676,9 @@ What to know about it:
 - Only channels that have a Windows device, switched on in the RME driver's settings
   under WDM Devices, are offered. That goes for the recording device of a Loopback too.
 - RMEdiy listens only while an open page shows one of these elements or a phase dot. An open audio
-  stream can keep Windows from sleeping. Nothing is recorded or sent on, only figures.
+  stream can keep Windows from sleeping. Nothing is recorded. A page gets the figures it
+  shows, and for the Phase card also about 160 samples of each side, twenty times a second,
+  to draw. To keep readings from others on your network, see `require_auth_for_reads`.
 - It knows the channel layout of the Fireface UFX+ up to 48 kHz. Other interfaces
   are left out rather than guessed at.
 

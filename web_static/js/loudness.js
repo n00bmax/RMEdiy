@@ -5,29 +5,34 @@
  * and true peak, for the channels it carries. Pauses count for neither. */
 
 const LOUD_GATE = -70;
-/* What each cell has done since it was started, by its channels: "pb/62,pb/63". */
-const loudCells = new Map();
+/* The cells that cards drew lately. Each card has its own, since each was started at
+ * its own time, and a cell is known by its channels: "pb/62,pb/63". */
+const loudLive = new Set();
 const cellID = (cell) => cell.keys.join(",");
 function newLoudCell(keys) {
-  return { keys, at: -1e9, power: 0, n: 0, held: -Infinity, recent: [], blockAt: -1e9, bins: new Map(), truePeak: -Infinity };
+  return { id: keys.join(","), on: measuredElsewhere(keys), keys, at: -1e9, power: 0, n: 0, held: -Infinity, recent: [], blockAt: -1e9, bins: new Map(), truePeak: -Infinity };
 }
-function loudCell(cell) {
+/* One measured on another channel from now on starts again. */
+function loudCell(card, cell) {
   const id = cellID(cell);
-  if (!loudCells.has(id)) loudCells.set(id, newLoudCell(cell.keys));
-  return loudCells.get(id);
+  if (card.cells.get(id)?.on !== measuredElsewhere(cell.keys)) card.cells.set(id, newLoudCell(cell.keys));
+  return card.cells.get(id);
 }
-/* Cells a card drew lately, so that one nobody looks at costs nothing. */
-const loudShown = (now) => [...loudCells].filter(([, c]) => now - c.at < SHOWN_MS);
+/* One nobody looks at costs nothing. */
+function loudShown(now) {
+  for (const c of loudLive) if (now - c.at >= SHOWN_MS) loudLive.delete(c);
+  return [...loudLive];
+}
 function loudnessWanted(now) {
   const known = audioKeys();
-  return loudShown(now).filter(([, c]) => c.keys.every((key) => known.has(key))).map(([id]) => id).sort();
+  return [...new Set(loudShown(now).filter((c) => c.keys.every((key) => known.has(key))).map((c) => c.id))].sort();
 }
 const powerOf = (db) => 10 ** (db / 10);
 const dbOf = (power) => 10 * Math.log10(power);
 
 /* A frame of TotalMix's RMS. A pair is the mean of both sides' power. */
 function noteRMSFrame(frame, now) {
-  for (const [, c] of loudShown(now)) {
+  for (const c of loudShown(now)) {
     const sides = c.keys.map((key) => frame[key]);
     if (!sides.every(Boolean)) continue;
     const power = sides.reduce((sum, s) => sum + powerOf(s[0]), 0) / sides.length;
@@ -40,9 +45,9 @@ function noteRMSFrame(frame, now) {
 /* The loudness of finished tenths of a second. The standard judges 0.4 s at a
  * time, each starting a tenth after the one before. */
 function noteLoudness(frame, now) {
-  for (const id in frame || {}) {
-    const c = loudCells.get(id);
-    if (!c) continue;
+  for (const c of loudShown(now)) {
+    const id = c.id;
+    if (!frame?.[id]) continue;
     c.truePeak = Math.max(c.truePeak, frame[id].tp);
     if (now - c.blockAt > 1000) c.recent = [];   // there was a break
     if (frame[id].b.length) c.blockAt = now;
@@ -71,9 +76,10 @@ function integratedLoudness(bins) {
   const all = mean(-Infinity);
   return all === null ? null : mean((all - 10) * 10);
 }
-function loudFigures(cell, now) {
-  const c = loudCell(cell);
+function loudFigures(card, cell, now) {
+  const c = loudCell(card, cell);
   c.at = now;
+  loudLive.add(c);
   const average = c.n ? dbOf(c.power / c.n) : null;
   const fresh = now - c.blockAt < 1000 && c.recent.length === 30;
   const short = fresh ? dbOf(c.recent.reduce((a, b) => a + b, 0) / 30) : null;
@@ -121,7 +127,7 @@ function loudTrouble() {
 }
 const loudEmpty = (o) => (o.chans ? "None of the chosen channels is there now." : "Nothing plays right now. Channels can be chosen in Options.");
 function mountLoudness(host, o) {
-  const card = { before: null, chosen: null, since: Date.now() };
+  const card = { cells: new Map(), before: null, chosen: null, since: Date.now() };
   host.innerHTML = `<div class="loud-body"></div><div class="dash-keys dash-keys--small loud-keys"><button type="button" class="chip" data-loud="again">Start again</button>`
     + `<button type="button" class="chip" data-loud="remember" title="Keep these figures and start again, to compare the same music before and after a change">Remember and compare</button><span class="hint"></span></div>`;
   const body = $(".loud-body", host), note = $(".hint", host), button = $('[data-loud="remember"]', host);
@@ -137,10 +143,11 @@ function mountLoudness(host, o) {
   const rowsNow = () => {
     const now = performance.now(), known = audioKeys();
     if (state.status?.totalmix?.rms_feed?.port) askForRMS();
-    return cells().map((cell) => ({ id: cellID(cell), name: cell.label, measured: cell.keys.every((key) => known.has(key)), on: measuredElsewhere(cell.keys), ...loudFigures(cell, now) }));
+    return cells().map((cell) => ({ id: cellID(cell), name: cell.label, measured: cell.keys.every((key) => known.has(key)), on: measuredElsewhere(cell.keys), ...loudFigures(card, cell, now) }));
   };
   const again = () => {
-    for (const cell of cells()) loudCells.set(cellID(cell), newLoudCell(cell.keys));
+    for (const c of card.cells.values()) loudLive.delete(c);
+    card.cells.clear();
     card.since = Date.now();
   };
   const paint = () => {

@@ -81,6 +81,7 @@ type hiddenSend struct {
 	Destination int      `json:"destination"`
 	Output      string   `json:"output"`
 	DB          float32  `json:"db"`
+	Pan         float32  `json:"pan"`
 	Volume      *float32 `json:"volume"` // of the output, null when that is closed
 }
 
@@ -115,7 +116,7 @@ func (s *TotalMixService) hiddenSends() ([]hiddenSend, error) {
 			continue
 		}
 		h := hiddenSend{Bus: buses[send.Row], Source: send.Source, Name: name(send.Row, send.Source),
-			Destination: send.Destination, Output: name(2, send.Destination), DB: send.DB}
+			Destination: send.Destination, Output: name(2, send.Destination), DB: send.DB, Pan: send.Pan}
 		if v, open := st.Volumes[send.Destination]; open {
 			h.Volume = &v
 		}

@@ -19,7 +19,7 @@ type State struct {
 
 type Send struct {
 	Row, Source, Destination int // Row 0 is an input, 1 is playback
-	DB                       float32
+	DB, Pan                  float32
 }
 
 // slots is where each kind of stored setting keeps its names: the first slot, how
@@ -61,6 +61,15 @@ func text(rec map[uint32][4]byte, key uint32, pieces int) string {
 	return strings.TrimSpace(string(s))
 }
 
+// balance is the pan of a send, -1 to 1.
+func balance(v [4]byte) float32 {
+	p := math.Float32frombits(le.Uint32(v[:]))
+	if !(p >= -1 && p <= 1) {
+		return 0
+	}
+	return p
+}
+
 func parseState(b []byte) State {
 	rec := records(b)
 	st := State{Volumes: map[int]float32{}, Slots: map[string][]string{}}
@@ -83,7 +92,7 @@ func parseState(b []byte) State {
 		case field != 0 || !(db > off && db <= 12):
 			// Closed, or not a level.
 		case (kind == 0x40 || kind == 0x41) && d >= 2:
-			st.Sends = append(st.Sends, Send{int(kind - 0x40), a, d - 2, db})
+			st.Sends = append(st.Sends, Send{int(kind - 0x40), a, d - 2, db, balance(rec[key|1])})
 		case kind == 0x42:
 			st.Volumes[a] = db
 		}

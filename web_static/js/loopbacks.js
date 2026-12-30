@@ -22,14 +22,15 @@ const loopedOutput = (index) => {
   return Number(ctlValue(`/output/${pair ? pair.members[0].index : index}/loopback`) ?? 0) > 0.5;
 };
 /* Channels that TotalMix hides keep their routing, and OSC does not show them. The
- * window asks for those once, when it opens. */
-let hiddenRoutes = [];
+ * window asks for those once, when it opens: null until the answer is there. */
+let hiddenRoutes = [], hiddenKnown = null;
+const panText = (pan) => ((pan || 0) + 0).toFixed(2).replace("-0.00", "0.00");
 /* Everything sent to an output, as one text. "" for nothing. */
 function mixesOfOutputs() {
   const mixes = new Map();
   const add = (to, what) => { if (!mixes.has(to)) mixes.set(to, []); mixes.get(to).push(what); };
-  for (const s of state.sends || []) if (sendIsOpen(s)) add(s.destination, `${s.bus}${s.source}:${s.level.toFixed(1)}:${(s.pan || 0).toFixed(2)}`);
-  for (const h of hiddenRoutes) add(h.destination, `${h.bus}${h.source}:${h.db.toFixed(1)}:hidden`);
+  for (const s of state.sends || []) if (sendIsOpen(s)) add(s.destination, `${s.bus}${s.source}:${s.level.toFixed(1)}:${panText(s.pan)}${s.solo ? ":solo" : ""}`);
+  for (const h of hiddenRoutes) add(h.destination, `${h.bus}${h.source}:${h.db.toFixed(1)}:${panText(h.pan)}`);
   return new Map([...mixes].map(([to, list]) => [to, list.sort().join()]));
 }
 /* The outputs with Loopback, and the inputs that Windows records. */
@@ -88,17 +89,24 @@ async function saveLoopbacks(next) {
 }
 const notRecorded = (p) => (p.heard ? "" : ", not recorded by Windows");
 /* What is known about a row, and the channel its button fills in. */
+/* What else tells two outputs apart: a mix is measured with the volume and the
+ * processing of the output it is measured on. */
+function outputsDiffer(a, b) {
+  const volume = (n) => Number(ctlValue(`/output/${n}/volume`) ?? 0), gap = volume(b) - volume(a);
+  const own = (n) => ["lowcut", "eq", "dynamics", "roomeq"].filter((block) => ctlOn(`/output/${n}/${block}/enable`)).join();
+  return [Math.abs(gap) >= 0.1 && `${Math.abs(gap).toFixed(1)} dB ${gap > 0 ? "louder" : "quieter"}`, own(a) !== own(b) && "other EQ or dynamics"].filter(Boolean).join(", ");
+}
 function loopbackRemark(row, use) {
   const same = row.offers.filter((p) => p.same), now = row.offers.find((p) => p.keys.join() === row.now);
   if (row.now && !now) return ["Its Loopback is off now, so nothing is measured.", "bad"];
   if (now) {
     if (!now.heard) return ["Windows has no recording device for it, so nothing is measured.", "bad"];
-    if (now.same) return ["Same mix", "good"];
+    if (now.same) return [["Same mix", outputsDiffer(row.index, now.index)].filter(Boolean).join(", "), "good"];
     return now.looped ? ["The mixes differ now", "bad"] : ["An input. Its mix is not known here.", ""];
   }
   if (!same.length) return ["", ""];
-  const others = same.filter((p) => p !== use).map((p) => p.name + notRecorded(p));
-  return [`${use ? "" : "Same mix: "}${use && others.length ? "or " : ""}${others.join("; ")}`, ""];
+  const others = same.filter((p) => p !== use).map((p) => p.name + notRecorded(p)), apart = use && outputsDiffer(row.index, use.index);
+  return [[apart, `${use ? "" : "Same mix: "}${use && others.length ? "or " : ""}${others.join("; ")}`].filter(Boolean).join("; "), ""];
 }
 function loopbackRowMarkup(row, best, locked) {
   const option = (p) => `<option value="${p.keys.join()}"${p.keys.join() === row.now ? " selected" : ""}>${esc(p.name)}${notRecorded(p)}</option>`;
@@ -133,18 +141,22 @@ function renderLoopbacks() {
   setText($("#loopback-others-title"), `Outputs without a match (${others.length})`);
   setText($("#loopback-looped-title"), `Outputs with Loopback on (${looped.length})`);
   const more = rows.filter((row) => !row.now && bestFor(row)).length;
-  $("#loopback-fill").disabled = !more || !state.canWrite;
+  $("#loopback-fill").disabled = !more || !state.canWrite || hiddenKnown === null;
   setText($("#loopback-note"), !looped.length ? "No output has Loopback on in TotalMix."
     : audioTrouble() || (!audio.inputs && Object.keys(by).length ? "Nothing is measured yet: under Audio measurement, set Inputs, and outputs with Loopback on, to Yes and save."
-      : more ? `${more} suggestion${more === 1 ? "" : "s"}` : ""));
+      : hiddenKnown === null ? "Comparing the mixes\u2026"
+        : [more && `${more} suggestion${more === 1 ? "" : "s"}`, !hiddenKnown && "Channels hidden in TotalMix could not be compared."].filter(Boolean).join(". ")));
   $("#loopback-wdm").hidden = !rows.some((row) => row.offers.some((p) => p.same && !p.heard));
 }
 async function openLoopbacks() {
   const sheet = $("#loopback-sheet");
+  hiddenKnown = null;
   renderLoopbacks();
   if (!sheet.open) sheet.showModal();
   // Without Network Remote there is no such list, and OSC's routing has to do.
-  hiddenRoutes = (await request("/api/totalmix/hidden").catch(() => null))?.sends || [];
+  const got = await request("/api/totalmix/hidden").catch(() => null);
+  hiddenRoutes = got?.sends || [];
+  hiddenKnown = Boolean(got);
   renderLoopbacks();
 }
 function wireLoopbacks() {

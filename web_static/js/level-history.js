@@ -6,7 +6,7 @@ const PAST_SECONDS = 1800;
 const PAST_NONE = -32768;
 /* Under this a second counts as a pause, in averages and in balances. */
 const PAST_QUIET = -70;
-const levelPast = { rows: new Map(), first: 0, last: 0, wanted: 0, askedAt: -Infinity, busy: false };
+const levelPast = { rows: new Map(), first: 0, last: 0, wanted: 0, fetched: 0, askedAt: -Infinity, busy: false };
 
 function pastRow(key) {
   let row = levelPast.rows.get(key);
@@ -40,13 +40,15 @@ function keepPast(data) {
 /* Called by whatever draws history, as often as it draws. */
 async function askForPast(seconds) {
   const now = performance.now();
+  // Noted first: the longest card may always be the one that asks second.
+  levelPast.wanted = Math.max(levelPast.wanted, seconds);
   if (levelPast.busy || now - levelPast.askedAt < 1000) return;
   levelPast.askedAt = now;
-  const more = seconds > levelPast.wanted;
+  const want = levelPast.wanted, more = want > levelPast.fetched;
   levelPast.busy = true;
   try {
-    const data = await request(`/api/levels/history?${more || !levelPast.last ? `seconds=${Math.max(seconds, levelPast.wanted)}` : `since=${levelPast.last}`}`);
-    if (more) { levelPast.last = 0; levelPast.wanted = seconds; }
+    const data = await request(`/api/levels/history?${more || !levelPast.last ? `seconds=${want}` : `since=${levelPast.last}`}`);
+    if (more) { levelPast.last = 0; levelPast.fetched = want; }
     if (data?.channels) keepPast(data);
   } catch { /* it is asked for again in a second */ } finally { levelPast.busy = false; }
 }

@@ -4,7 +4,7 @@ import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
-const { app, sandbox } = makeSandbox(["state", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
+const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
   "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "noteBandMean", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField"]);
 await new Promise((r) => setTimeout(r, 80));
 
@@ -20,6 +20,21 @@ const frame = (first, rows) => {
   return { first, last: first + n - 1, channels };
 };
 const show = (list) => Array.from(list, (v) => (Number.isNaN(v) ? "-" : v.toFixed(1))).join(" ");
+
+// The longest card may ask second, just after a shorter one.
+{
+  const asked = [], was = sandbox.fetch, clock = sandbox.performance.now;
+  let now = 500000;
+  sandbox.performance.now = () => now;
+  sandbox.fetch = async (path) => { asked.push(String(path)); return { ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => ({}), text: async () => "{}" }; };
+  for (let i = 0; i < 3; i++) { now += 1010; app.askForPast(60); app.askForPast(1800); await new Promise((r) => setTimeout(r, 5)); }
+  if (!asked.some((path) => path.includes("seconds=1800"))) failures.push(`the half hour was never asked for: ${asked}`);
+  sandbox.fetch = was;
+  sandbox.performance.now = clock;
+  Object.assign(app.levelPast, { last: 0, first: 0, askedAt: -Infinity });
+  app.levelPast.rows.clear();
+}
+if (app.meterPercent(-65, 90) !== 0 || !(app.meterPercent(-80, 90) > 0) || app.meterPercent(-100, 90) !== 0) failures.push("no reading lights a meter, or a low one does not");
 
 const start = 1000003;
 app.keepPast(frame(start, { "out/0": [[-20, -30, null], [-10, -12, -99]], "out/1": [[-20, -40, null], [-9, -20, -99]] }));

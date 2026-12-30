@@ -15,7 +15,7 @@ function paintAnalyser(now, canvas, o = {}) {
   const ctx = hidpi(canvas, width, height), t = theme(), floor = meterFloor(now), pair = cell.keys.length === 2;
   ctx.clearRect(0, 0, width, height);
   const sides = cell.keys.map((key) => {
-    const peak = ballistic(`an:${key}`, Math.max(MIN_DB, ...meterValues(key)), now);
+    const peak = ballistic(`an:${key}`, levelNow(key), now);
     return { key, peak, held: state.peakHold ? peakFor(`an:${key}`, peak, now) : null, rms: rmsReading([key], now)?.avg };
   });
   const figures = height >= 130 ? 36 : 0, track = pair && height >= 190 ? 26 : 0;
@@ -46,8 +46,8 @@ function paintAnalyser(now, canvas, o = {}) {
     ctx.fillStyle = meterGradient(ctx, 0, bottom, 0, top, t);
     ctx.fillRect(x, y(level), bar, bottom - y(level));
     // Over an average the live peak is a line of its own, and the held one another.
-    if (s.rms !== undefined && s.peak > -floor) { ctx.fillStyle = t["--text"]; ctx.fillRect(x, y(s.peak) - 1, bar, 2); }
-    if (s.held > -floor) { ctx.fillStyle = holdColour(t) || t["--meter-peak"]; ctx.fillRect(x, y(s.held) - 1, bar, 2); }
+    if (s.rms !== undefined && s.peak !== MIN_DB && s.peak > -floor) { ctx.fillStyle = t["--text"]; ctx.fillRect(x, y(s.peak) - 1, bar, 2); }
+    if (s.held !== null && s.held !== MIN_DB && s.held > -floor) { ctx.fillStyle = holdColour(t) || t["--meter-peak"]; ctx.fillRect(x, y(s.held) - 1, bar, 2); }
     ctx.fillStyle = t["--text-dim"];
     ctx.font = `10px ${CANVAS_FONT}`;
     ctx.textAlign = "center";

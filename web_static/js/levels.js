@@ -90,7 +90,8 @@ function activeFloor() {
 }
 /* The mixer reads none of these meter settings; see drawLanes. */
 function meterPercent(db, floor) {
-  if (db === undefined || db === null) return 0;
+  // MIN_DB stands for no reading, and some scales go below it.
+  if (db === undefined || db === null || db === MIN_DB) return 0;
   const base = meterCurve(-Math.abs(floor));
   if (base >= 1) return 0;
   return clamp(((meterCurve(db) - base) / (1 - base)) * 100, 0, 100);
@@ -253,6 +254,12 @@ function meterValues(key, face = "digital") {
   if (l !== undefined || r !== undefined) return [l ?? MIN_DB, r ?? MIN_DB];
   const mono = meterLevel(key, face);
   return mono === undefined ? [] : [mono];
+}
+/* What a channel has now, the louder of two, or MIN_DB without a reading. A reading
+ * can be lower than that. */
+function levelNow(key) {
+  const values = meterValues(key);
+  return values.length ? Math.max(...values) : MIN_DB;
 }
 /* TotalMix's own held peak for a meter key, when there is one to use.
  *

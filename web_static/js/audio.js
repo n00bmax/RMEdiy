@@ -52,7 +52,7 @@ const measuredFound = new Map();
 function measuredCell(o, cells, kind) {
   if (o.chan) return cells.find((c) => c.key === o.chan);
   const found = cells.find((c) => c.key === measuredFound.get(kind))
-    || cells.find((c) => c.keys.some((key) => Math.max(...meterValues(key), MIN_DB) > -60));
+    || cells.find((c) => c.keys.some((key) => levelNow(key) > -60));
   if (found) measuredFound.set(kind, found.key);
   return found;
 }

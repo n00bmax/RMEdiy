@@ -3365,6 +3365,9 @@ RMS for every speaker or for none, and the Loudness card counts only frames abov
 -70 dBFS. LUFS is gated in the page, from the 0.1 s blocks the server sends, because
 each card starts its own count.
 
+**Each page gets its own part of the audio frame** (`audioFrame.only`), and each
+Loudness card its own count. A review found both shared.
+
 **The past comes from the server** (`level_history.go`, `level-history.js`): a ring per
 channel, tenths of a dB, with a marker for "no reading". A gap stays a gap and is never
 drawn as silence. Averages over time or over a pair are means of power, not of dB. After a

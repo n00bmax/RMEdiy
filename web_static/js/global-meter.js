@@ -25,9 +25,9 @@ function paintGlobalMeter(now, canvas) {
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     for (const ch of list) {
-      const x = left + ch.index * slot, db = ballistic(`pk:${ch.key}`, Math.max(MIN_DB, ...meterValues(ch.key)), now);
+      const x = left + ch.index * slot, db = ballistic(`pk:${ch.key}`, levelNow(ch.key), now);
       const held = state.peakHold ? peakFor(`gm:${ch.key}`, db, now) : MIN_DB;
-      const mark = held > -floor ? (meterPercent(held, floor) / 100) * run : null;
+      const mark = held !== MIN_DB && held > -floor ? (meterPercent(held, floor) / 100) * run : null;
       const lit = Math.max(0, barBelowPeak((meterPercent(db, floor) / 100) * run, mark, run));
       ctx.fillStyle = colour;
       ctx.fillRect(x, bottom - lit, bar, lit);
@@ -49,7 +49,7 @@ function wireGlobalMeter(canvas) {
   canvas.style.cursor = "pointer";
   canvas.addEventListener("pointermove", (event) => {
     const ch = globalMeterAt(canvas, event);
-    const title = ch ? `${ch.name}: ${formatLevel(Math.max(MIN_DB, ...meterValues(ch.key)))} dBFS. Press to go to it in the mixer.` : "";
+    const title = ch ? `${ch.name}: ${formatLevel(levelNow(ch.key))} dBFS. Press to go to it in the mixer.` : "";
     if (canvas.title !== title) canvas.title = title;
   });
   canvas.addEventListener("click", (event) => {

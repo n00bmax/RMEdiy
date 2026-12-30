@@ -142,7 +142,7 @@ func TestStateNamesAndOpenSends(t *testing.T) {
 	level(0x411c1e00, -12.5) // playback 28 to output 28
 	level(0x411c1f00, -65)   // closed
 	level(0x411c0000, 0)     // the summary, not an output
-	level(0x411c1e01, 1)     // its pan
+	level(0x411c1e01, 0.5)   // its pan
 	level(0x421c0000, -3)
 	st := parseState(append(b, 1, 2, 3)) // and a record cut short
 	if st.Slots["snapshot"][0] != "Movie" || st.Slots["snapshot"][1] != "K\u00fcch" || len(st.Slots["snapshot"]) != 8 || st.Names[0][26] != "Mic" {
@@ -151,7 +151,7 @@ func TestStateNamesAndOpenSends(t *testing.T) {
 	if st.Slots["layout"][1] != "Live" || len(st.Slots["layout"]) != 6 || st.Slots["eq"][2] != "Vox" || len(st.Slots["roomeq"]) != 16 {
 		t.Errorf("slots %q", st.Slots)
 	}
-	want := map[Send]bool{{0, 26, 0, 0}: true, {1, 28, 28, -12.5}: true}
+	want := map[Send]bool{{0, 26, 0, 0, 0}: true, {1, 28, 28, -12.5, 0.5}: true}
 	if len(st.Sends) != 2 || !want[st.Sends[0]] || !want[st.Sends[1]] || st.Volumes[28] != -3 {
 		t.Errorf("sends %v, volumes %v", st.Sends, st.Volumes)
 	}

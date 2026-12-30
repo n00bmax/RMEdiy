@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/n00bmax/RMEdiy/audiocap"
@@ -122,7 +123,7 @@ func TestFeedsAreWantedOnlyWhileAPageShowsThem(t *testing.T) {
 	}
 	// Only the page that shows the RMS is sent it.
 	h.flushShown([]*hubClient{a, b}, map[string]struct{}{topicRMS: {}}, topicRMS, adiNow(),
-		func(s shownRequest) bool { return s.RMS }, func() interface{} { return 1 })
+		func(s shownRequest) bool { return s.RMS }, func(shownRequest) interface{} { return 1 })
 	if len(a.sendCh) != 1 || len(b.sendCh) != 0 {
 		t.Errorf("%d frames to the page that shows it, %d to the other", len(a.sendCh), len(b.sendCh))
 	}
@@ -130,6 +131,39 @@ func TestFeedsAreWantedOnlyWhileAPageShowsThem(t *testing.T) {
 	h.noteShown(b, shownRequest{})
 	if got := h.shown(); got.RMS || len(got.Bands) > 0 {
 		t.Error("still wanted after the pages stopped")
+	}
+}
+
+func TestAPageGetsOnlyTheAudioItShows(t *testing.T) {
+	h := NewHub(0)
+	bands, phase, same, none := newHubClient(h, nil), newHubClient(h, nil), newHubClient(h, nil), newHubClient(h, nil)
+	all := []*hubClient{bands, phase, same, none}
+	for _, c := range all {
+		h.add(c)
+	}
+	h.noteShown(bands, shownRequest{Bands: []string{"pb/0"}})
+	h.noteShown(phase, shownRequest{Phase: []string{"pb/2,pb/3"}})
+	h.noteShown(same, shownRequest{Phase: []string{"pb/2,pb/3"}})
+	f := audioFrame{Bands: map[string][]float64{"pb/0": {-20}}, Phase: map[string]phaseReading{"pb/2,pb/3": {Points: []int{77, 78}}}}
+	h.flushShown(all, map[string]struct{}{topicAudio: {}}, topicAudio, adiNow(), shownRequest.audio,
+		func(r shownRequest) interface{} { return f.only(r) })
+	if len(none.sendCh) != 0 {
+		t.Error("a page that shows no audio was sent some")
+	}
+	got := func(c *hubClient) string {
+		select {
+		case b := <-c.sendCh:
+			return string(b)
+		default:
+			return ""
+		}
+	}
+	if s := got(bands); !strings.Contains(s, `"pb/0":[-20]`) || strings.Contains(s, "pb/2") {
+		t.Errorf("the spectrum page got %s", s)
+	}
+	one, two := got(phase), got(same)
+	if !strings.Contains(one, "[77,78]") || strings.Contains(one, "pb/0") || one != two {
+		t.Errorf("the phase pages got %s and %s", one, two)
 	}
 }
 

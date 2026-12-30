@@ -37,6 +37,22 @@ type audioFrame struct {
 	Sides map[string]sidesReading `json:"sides"`
 }
 
+// only is the part of a frame that one page shows. All pages are measured together,
+// and what another one shows is none of its business.
+func (f audioFrame) only(r shownRequest) audioFrame {
+	return audioFrame{Bands: onlyKeys(f.Bands, r.Bands), Loud: onlyKeys(f.Loud, r.Loud), Phase: onlyKeys(f.Phase, r.Phase), Sides: onlyKeys(f.Sides, r.Sides)}
+}
+
+func onlyKeys[T any](from map[string]T, keys []string) map[string]T {
+	out := make(map[string]T, len(keys))
+	for _, key := range keys {
+		if v, ok := from[key]; ok {
+			out[key] = v
+		}
+	}
+	return out
+}
+
 // shownRequest is what one page is showing at the moment.
 type shownRequest struct {
 	RMS   bool     `json:"rms"`

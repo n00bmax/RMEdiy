@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -307,9 +309,9 @@ func (h *Hub) flush(now time.Time) {
 	}
 
 	h.flushShown(clients, dirty, topicRMS, now, func(s shownRequest) bool { return s.RMS },
-		func() interface{} { return totalMix.rmsSnapshot() })
+		func(shownRequest) interface{} { return totalMix.rmsSnapshot() })
 	h.flushShown(clients, dirty, topicAudio, now, shownRequest.audio,
-		func() interface{} { return audioMeter.Frame() })
+		func(r shownRequest) interface{} { return audioMeter.Frame().only(r) })
 
 	for _, topic := range topicOrder {
 		_, all := dirty[topic]
@@ -521,21 +523,31 @@ const (
 	wsPingPeriod = 25 * time.Second
 )
 
-// flushShown sends a topic to the pages that show it.
-func (h *Hub) flushShown(clients []*hubClient, dirty map[string]struct{}, topic string, now time.Time, wants func(shownRequest) bool, data func() interface{}) {
+// flushShown sends a topic to the pages that show it, each what it asked for. Pages
+// that show the same get one frame.
+func (h *Hub) flushShown(clients []*hubClient, dirty map[string]struct{}, topic string, now time.Time, wants func(shownRequest) bool, data func(shownRequest) interface{}) {
 	if _, changed := dirty[topic]; !changed {
 		return
 	}
-	var showing []*hubClient
+	type group struct {
+		shown   shownRequest
+		clients []*hubClient
+	}
+	var groups []*group
 	h.mu.Lock()
 	for _, c := range clients {
-		if wants(c.shown) {
-			showing = append(showing, c)
+		if !wants(c.shown) {
+			continue
 		}
+		at := slices.IndexFunc(groups, func(g *group) bool { return topic == topicRMS || reflect.DeepEqual(g.shown, c.shown) })
+		if at < 0 {
+			at, groups = len(groups), append(groups, &group{shown: c.shown})
+		}
+		groups[at].clients = append(groups[at].clients, c)
 	}
 	h.mu.Unlock()
-	if len(showing) > 0 {
-		h.send(showing, topic, topic, data(), now)
+	for _, g := range groups {
+		h.send(g.clients, topic, topic, data(g.shown), now)
 	}
 }
 

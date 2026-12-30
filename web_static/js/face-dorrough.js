@@ -264,7 +264,12 @@ function dorroughValues(speaker, now) {
    * more. Those are peaks, so it sits closer to the dot than on a meter fed
    * with audio. An offset copied from one was tried and taken out: it is a
    * property of the music, not a constant, so the bar would be made up. */
-  return { lo, avg, peak, hold: heldOver(peak), key: speaker.key, rms: speaker.rms };
+  if (!speaker.rms) return { lo, avg, peak, hold: heldOver(peak), key: speaker.key };
+  /* TotalMix takes its RMS before the channel's EQ and OSC's peak after it, so the
+   * peak can be the lower one. Then the dot stands at the end of the bar, where it
+   * can be seen, and the figures are still what was measured. */
+  const read = clamp(src ?? lo, lo, DORROUGH_HI), held = heldOver(read);
+  return { lo, avg, peak, hold: held === null ? null : Math.max(held, peak), key: speaker.key, rms: true, read, held };
 }
 /* The tick list in drawing order: most important first, so a crowded
  * scale thins from the middle and keeps its ends. Sorted once per scale
@@ -520,7 +525,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   // bar has a figure only where it is TotalMix's RMS.
   const says = (level, top, held) => (dorroughIsLevel() ? `${level} dBFS`
     : `${speaker.rms ? `rms ${level}  ` : ""}pk ${top}${held === null ? "" : `  hold ${held}`} dBFS`);
-  ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold)), right, labelY);
+  ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(own.read ?? peak), own.hold === null ? null : figure(own.held ?? own.hold)), right, labelY);
   const phase = pairCorrelation(phasePair(speaker));
   if (phase !== undefined) {
     // Left of the longest figures there can be, so it does not move with them.
