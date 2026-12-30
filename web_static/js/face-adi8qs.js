@@ -50,12 +50,20 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
-  ctx.fillText(speaker.label, x + 8, y + 6);
+  // A cell sized for another face can be narrow: the name and band are then short.
+  const short = w < 240;
+  const name = short ? speaker.label.replace(/ \u00b7 MADI \d+$/, "").replace(/^ADI-(?=8 QS )/, "") : speaker.label;
+  const words = short ? adi8qsBandShort(step) : adi8qsBand(step);
+  if (w < 120 && h > w) return drawADI8QSUpright(ctx, x, y, w, h, name.replace(/^8 QS /, ""), step, words, t);
+  const note = gr ? `${words}  lim -${gr.toFixed(0)}` : words;
+  ctx.font = `10px ${CANVAS_FONT}`;
+  const noteW = ctx.measureText(note).width + 10;
+  ctx.font = `600 10px ${CANVAS_FONT}`;
+  ctx.fillText(fitText(ctx, name, w - 16 - noteW), x + 8, y + 6);
 
   ctx.textAlign = "right";
   ctx.fillStyle = t["--text-dim"];
   ctx.font = `10px ${CANVAS_FONT}`;
-  const note = gr ? `${adi8qsBand(step)}  lim -${gr.toFixed(0)}` : adi8qsBand(step);
   ctx.fillText(note, x + w - 8, y + 6);
 
   const left = x + 8;
@@ -105,4 +113,22 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
       ctx.fillText(ADI8QS_LABELS[i], left + i * segW + (segW - gap) / 2, ty);
     }
   }
+}
+/* The same eight segments standing up, as they do on the unit itself. */
+function drawADI8QSUpright(ctx, x, y, w, h, name, step, words, t) {
+  const count = ADI8QS_LABELS.length;
+  const top = y + 21, segH = (h - 44) / count, barW = Math.min(16, w - 12);
+  for (let i = 0; i < count; i += 1) {
+    ctx.fillStyle = adi8qsSegColour(t, i + 1);
+    ctx.globalAlpha = step >= i + 1 ? 1 : 0.22;
+    ctx.fillRect(x + (w - barW) / 2, top + (count - 1 - i) * segH, barW, Math.max(1, segH - 2));
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "center";
+  ctx.font = `600 10px ${CANVAS_FONT}`;
+  ctx.fillStyle = t["--text"];
+  ctx.fillText(fitText(ctx, name, w - 6), x + w / 2, y + 6);
+  ctx.font = `9px ${CANVAS_FONT}`;
+  ctx.fillStyle = t["--text-dim"];
+  ctx.fillText(fitText(ctx, words, w - 6), x + w / 2, y + h - 16);
 }

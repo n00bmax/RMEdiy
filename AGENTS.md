@@ -1076,7 +1076,9 @@ true average needs the audio itself. No figure is printed for the bar, because
 
 That recording, read LED by LED over 633 frames, also shows the dot: one LED,
 jumping up at once and falling about 30 dB/s, with an afterglow on the LEDs
-beside it. `dorroughGlow` fades that by the clock, not per call. TotalMix's own
+beside it. `dorroughGlow` fades that by the clock, not per call. It never lights an LED inside
+the gap. Without a dot (`level` mode) the bar gives way by one LED only, or it would
+stand still whenever the level is near its held peak. TotalMix's own
 peaks fall at about 17 dB/s, so ours cannot fall faster. The gap setting is only the least distance: when the two
 come closer, the bar gives way.
 
@@ -3294,10 +3296,11 @@ looked for every 30 seconds while none has ever answered (`lookForADI`), and the
 then loads its settings list again.
 
 **Active signals holds every device that sends a level** (`signal-devices.js`). The
-devices left out are what is saved, so a new one is shown. An ADI-8 QS row prints its
-band and is not smoothed, because there is no reading between two bands. On a wall with
-other channels its cells take that wall's face (`bandCell`); its own ladder is for a wall
-of its own channels.
+devices left out are what is saved, so a new one is shown. An ADI-8 QS channel
+always has its own ladder, on every wall and whatever the chosen face, and is not smoothed,
+because there is no reading between two bands. In Active signals its channels are a block of
+their own under the others. Giving them the wall's face was tried and rejected: a bar on a dB
+scale looks like a level the unit sent.
 
 **The dot on the surround scope is worked out, not measured** (`levelLean`): the
 speakers' directions weighted with their power. A plain sum would lean to the front

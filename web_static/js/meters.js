@@ -234,25 +234,20 @@ function signalCells(channels) {
  * cell sizes and the minimum height all had to be kept in step by hand.
  */
 /* Whether a meter key is one of an ADI-8 QS's channels. The converter
- * reports a band, not a level, so its channels get its own ladder
- * on a wall of their own. Among other channels they take the face of that
- * wall, so the cells match, and print the band instead of a figure. */
+ * reports a band, not a level, so its channels are drawn with its own
+ * ladder whatever face the meters around them use. */
 function isADI8QSKey(key) {
   const parts = String(key || "").split("/");
   if (parts.length !== 5 || parts[0] !== "madi" || (parts[3] !== "ad" && parts[3] !== "da")) return false;
   const unit = madiUnitFor(`${parts[1]}/${parts[2]}`);
   return !!unit && /adi-?8\s*qs/i.test(unit.model || "");
 }
-/* A narrow name column has to keep the socket's number, so the rest is shortened. */
-function bandCell(level) {
-  return { ...level, label: level.label.replace(/ \u00b7 MADI \d+$/, "").replace(/^ADI-(?=8 QS )/, ""),
-    band: level.present ? adi8qsBandShort(adi8qsStep(level.raw ?? level.db)) : "" };
-}
 function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   if (!canvas || !canvas.parentElement) return;
-  const own = levels.length > 0 && levels.every((l) => isADI8QSKey(l.key));
-  const style = own ? "adi8qs" : chosenStyle;
-  if (!own) levels = levels.map((l) => (isADI8QSKey(l.key) ? bandCell(l) : l));
+  // A wall of nothing but converter channels takes the ladder's own cell
+  // size; a mixed one keeps the chosen face's and fits the ladder in it.
+  const own = levels.map((l) => isADI8QSKey(l.key));
+  const style = levels.length && own.every(Boolean) ? "adi8qs" : chosenStyle;
   const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
   const pairs = levels.some(dorroughIsPair);
   const grid = meterGrid(width, levels.length, style, pairs);
@@ -338,7 +333,7 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   }
   levels.slice(0, shown).forEach((level, i) => {
     drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
-      cellW, cellH, level, now, style);
+      cellW, cellH, level, now, own[i] ? "adi8qs" : style);
   });
 }
 /* A wall over meter keys: resolve each cell, then hand the grid the levels. */
@@ -423,7 +418,7 @@ function renderOverviewMeters(now = performance.now()) {
   // A chosen set wins over the bus filter: it is the whole point of choosing.
   const chosen = meterOpts.signalChans
     ? dashChannels(meterOpts.signalChans) : null;
-  const channels = chosen && chosen.length ? chosen : signalChannels(now);
+  let channels = chosen && chosen.length ? chosen : signalChannels(now);
   const floor = meterFloor(now);
 
   // A pair is one meter, so it counts once.
@@ -438,6 +433,15 @@ function renderOverviewMeters(now = performance.now()) {
    * The toggle used to reach only the Main Out meter and the surround view,
    * so the list that is actually on screen never changed at all. */
   const style = state.meterStyle;
+  // A converter that reports bands has no digital, needle or Dorrough form,
+  // so its channels are a block of their own under the others.
+  const bands = channels.filter((ch) => isADI8QSKey(ch.key));
+  const ladder = $("#overview-bands");
+  setHidden(ladder, !bands.length);
+  if (bands.length) {
+    paintSignalVU(now, ladder, bands);
+    channels = channels.filter((ch) => !isADI8QSKey(ch.key));
+  }
   // The Signal list *is* the horizontal digital face, built in DOM so its
   // rows can carry the ruler and the OVER flags. Every other combination is
   // drawn on the canvas wall.
@@ -445,7 +449,7 @@ function renderOverviewMeters(now = performance.now()) {
   const vu = $("#overview-vu");
   if (vu) {
     setHidden(vu, !drawn || !channels.length);
-    setHidden(host, drawn && channels.length > 0);
+    setHidden(host, !channels.length ? bands.length > 0 : drawn);
     if (drawn && channels.length) {
       paintSignalVU(now, vu, channels, style);
       return;
@@ -453,6 +457,7 @@ function renderOverviewMeters(now = performance.now()) {
   }
 
   if (!channels.length) {
+    if (bands.length) return;
     if (host.dataset.empty !== "1") {
       host.innerHTML = `<p class="hint" style="grid-column:1/-1">no channel above −${floor} dB</p>`;
       host.dataset.empty = "1";
@@ -527,7 +532,6 @@ function renderOverviewMeters(now = performance.now()) {
       const sides = $$(".lvl-side", track);
       return {
         key: group.key,
-        band: isADI8QSKey(group.key),
         keys: group.members.map((m) => m.key),
         bars: sides.map((side) => $(".lvl-bar", side)),
         peaks: sides.map((side) => $(".lvl-peak", side)),
@@ -550,8 +554,7 @@ function renderOverviewMeters(now = performance.now()) {
       if (raw === null) { if (bar) bar.style.clipPath = "inset(0 100% 0 0)"; if (pip) pip.style.opacity = "0"; return; }
       // Only the digital face reaches here - the other two paint a canvas and
       // return above - so this is always peak ballistics.
-      // A band stays where the unit puts it: between two there is no reading.
-      const peak = row.band ? raw : ballistic(`signal:${key}`, raw, now);
+      const peak = ballistic(`signal:${key}`, raw, now);
       loudest = loudest === null ? peak : Math.max(loudest, peak);
       // Clipped, not resized: a width is a layout per bar per frame, and it
       // squeezed the whole colour ramp into however long the bar was.
@@ -566,8 +569,7 @@ function renderOverviewMeters(now = performance.now()) {
     });
     if (loudest === null) continue;
     const peak = loudest;
-    // An ADI-8 QS says which band a channel is in and no figure.
-    if (textFrame) setText(row.db, row.band ? adi8qsBandShort(adi8qsStep(Math.max(...meterValues(row.key)))) : peak <= -99 ? "-∞" : peak.toFixed(1));
+    if (textFrame) setText(row.db, peak <= -99 ? "-∞" : peak.toFixed(1));
 
     // OVER latches until reset, the way a real meter bridge behaves.
     const over = countOver(row.key, peak);

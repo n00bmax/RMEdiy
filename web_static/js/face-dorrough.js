@@ -158,15 +158,16 @@ function dorroughGlow(key, dotAt, now) {
 /* The dark LEDs under the dot and under the held mark.
  *
  * When the bar and the dot come closer than this many LEDs the bar gives way, so the dot is
- * always separate. The average in figures is not touched. The held mark's gap stops above the dot, or above the bar
- * when there is no dot. */
+ * always separate, and nothing glows inside the gap. The held mark's gap stops above the dot.
+ * With no dot the bar is the live level, so it gives way by one LED only: more would leave it
+ * standing still whenever the level is close to its held peak. */
 const DORROUGH_GAP_MAX = 12;
-function dorroughGap(db, topLit, dotAt, holdAt) {
+function dorroughGap(db, dotAt, holdAt) {
   const width = Math.max(0, Math.min(DORROUGH_GAP_MAX, Number(meterOpts.dorroughGap) || 0));
   if (!width) return false;
   if (dotAt !== null && db < dotAt && db >= dotAt - width) return true;
-  const below = dotAt === null ? topLit : dotAt;
-  return holdAt !== null && db < holdAt && db >= Math.max(holdAt - width, below + 1);
+  if (holdAt === null || db >= holdAt) return false;
+  return db >= (dotAt === null ? holdAt - 1 : Math.max(holdAt - width, dotAt + 1));
 }
 /* The bands lie symmetrically about the reference: three LEDs on it, ten of
  * amber either side, red above and green below. On a 380-D set to -20 that
@@ -303,12 +304,12 @@ function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, over
   for (let db = v.lo; db <= DORROUGH_HI; db += 1) {
     const isDot = dotAt === db;
     const isHold = holdAt === db && !isDot;
-    const gapped = !isDot && !isHold && dorroughGap(db, topLit, dotAt, holdAt);
+    const gapped = !isDot && !isHold && dorroughGap(db, dotAt, holdAt);
     const lit = !gapped && db <= topLit && v.avg > v.lo;
-    const held = isHold && !lit ? holdColour(t) : null;
+    const held = isHold ? holdColour(t) : null;
     ctx.fillStyle = held || dorroughColour(db);
     ctx.globalAlpha = held ? 0.9 : dorroughAlpha(db, lit, isDot || isHold || (lit && db === topLit));
-    if (glow && !held && !isDot) ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.65 * glow(db));
+    if (glow && !held && !isDot && !gapped) ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.65 * glow(db));
     const start = at + (db - v.lo) * step + (step < 0 ? step : 0);
     if (upright) ctx.fillRect(across, start, thick, len);
     else if (overview) ctx.fillRect(Math.round(start), across, Math.max(1, Math.round(start + step) - Math.round(start) - gap), thick);
@@ -482,7 +483,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
     // The bar is smoothed peaks, so its figure would pass for an average that
     // nobody measured. These two are what TotalMix sent.
-    : `pk ${figure(peak)}${own.hold === null || speaker.band ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
+    : `pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
 
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
   const barY = y + 22;

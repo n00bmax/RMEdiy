@@ -31,7 +31,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
-  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "bandCell", "printedText", "signalSource", "signalMatches", "frame",
+  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
@@ -774,8 +774,14 @@ if (fire("opt-reset", "click")) {
   const units = app.state.madi, channels = app.state.channels;
   app.state.madi = { devices: [{ model: "ADI-8 QS", model_id: 65, device_id: 4, key: "65/4" }] };
   if (!app.isADI8QSKey("madi/65/4/da/0")) fail("isADI8QSKey: the unit's own channel is not drawn with its own ladder");
-  const cell = app.bandCell({ key: "madi/65/4/da/0", label: "ADI-8 QS Out 1 \u00b7 MADI 33", raw: -30, db: -31, present: true });
-  if (cell.label !== "8 QS Out 1" || app.printedText(cell.db, cell) !== "-30\u2026-12") fail(`a converter among other channels reads ${cell.label} ${app.printedText(cell.db, cell)}`);
+  for (const face of ["digital", "analogue", "dorrough"]) {
+    app.state.meterStyle = face;
+    app.state.channels = [];
+    app.state.meters = { "madi/65/4/ad/0": -30, "madi/65/4/da/0": -20 };
+    app.renderOverviewMeters();
+    if ($("overview-bands").hidden || !$("overview-vu").hidden) fail(`with the ${face} face a converter's channel is not on its own ladder`);
+  }
+  app.state.meterStyle = "digital";
   app.state.channels = [{ key: "in/0", bus: "in", type: "input", index: 0, name: "Mic" }];
   app.state.meters["in/0"] = -20;
   const listed = (bus) => app.signalSource().filter((c) => app.signalMatches(c, bus, 1e6)).map((c) => c.key).join();
@@ -854,25 +860,23 @@ if (fire("opt-reset", "click")) {
   if (g(-10) !== 0) fail("the afterglow does not fade");
 }
 
-/* The Dorrough gap is exactly as many LEDs as the setting says, whatever the
- * bar is doing, and the held mark's gap stops above the dot. */
+/* The Dorrough gap is exactly as many LEDs as the setting says under a dot, and
+ * one under a held mark without a dot. */
 {
   const { dorroughGap, dorroughFine, meterOpts } = app;
   const saved = meterOpts.dorroughGap;
-  const gapped = (top, dot, hold) => {
+  const gapped = (dot, hold) => {
     const out = [];
-    for (let db = -30; db <= -10; db += 1) if (db !== dot && db !== hold && dorroughGap(db, top, dot, hold)) out.push(db);
+    for (let db = -30; db <= -10; db += 1) if (db !== dot && db !== hold && dorroughGap(db, dot, hold)) out.push(db);
     return out.join(",");
   };
   const want = (what, got, exp) => { if (got !== exp) fail(`Dorrough gap, ${what}: got [${got}], want [${exp}]`); };
   meterOpts.dorroughGap = 5;
-  want("bar far below", gapped(-28, -15, null), "-20,-19,-18,-17,-16");
-  want("bar 2 below the dot", gapped(-17, -15, null), "-20,-19,-18,-17,-16");
-  want("bar at the dot", gapped(-15, -15, null), "-20,-19,-18,-17,-16");
-  want("hold above the dot", gapped(-20, -18, -15), "-23,-22,-21,-20,-19,-17,-16");
-  want("hold and no dot", gapped(-20, null, -14), "-19,-18,-17,-16,-15");
+  want("under the dot", gapped(-15, null), "-20,-19,-18,-17,-16");
+  want("hold above the dot", gapped(-18, -15), "-23,-22,-21,-20,-19,-17,-16");
+  want("hold and no dot", gapped(null, -14), "-15");
   meterOpts.dorroughGap = 0;
-  want("off", gapped(-20, -15, -12), "");
+  want("off", gapped(-15, -12), "");
   // The fine scale: LEDs at 0.1, 0.2, 0.4 ... 2.0 dB from the reference.
   const ref = meterOpts.reference;
   meterOpts.reference = -20;

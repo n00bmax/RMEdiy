@@ -1122,7 +1122,7 @@ are in AGENTS.md if you want the numbers.
   under `localStorage` key `rmediy.meterOpts`, not in `config.yaml`, so two
   people watching the same RMEdiy can disagree about them.
   **Devices** chooses which units the panel shows. An ADI-8 QS sends a band, not a
-  level, so its rows print the band. An ADI-2 and an ADI-6432 send no level.
+  level, so its channels always have their own ladder, under the others. An ADI-2 and an ADI-6432 send no level.
 - **Mixer** — TotalMix's three rows: hardware in, software playback, hardware
   out. Each row scrolls sideways and folds from its header. Click an output to
   choose its submix; the two rows above then light the channels that feed it,

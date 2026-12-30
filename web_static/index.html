@@ -200,6 +200,7 @@
           </div>
           <div class="lvl" id="overview-meters"></div>
           <div class="signal-wall"><canvas id="overview-vu" class="signal-vu" hidden></canvas></div>
+          <div class="signal-wall"><canvas id="overview-bands" class="signal-vu" hidden></canvas></div>
         </section>
         </div>
 
@@ -1183,8 +1184,9 @@
           <option value="10">10 LEDs</option>
           <option value="12">12 LEDs</option>
         </select>
-        <small>Dark LEDs under the peak dot and the held mark. It is always this
-          many: when the bar comes closer than that, it gives way.</small>
+        <small>Dark LEDs under the peak dot and the held mark. The bar gives way to
+          keep them dark. With &ldquo;Bar, like digital&rdquo; there is no dot, so any
+          setting but Off keeps one dark LED under the held mark.</small>
       </label>
 
       <label class="field field--check">

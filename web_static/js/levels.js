@@ -440,8 +440,7 @@ function lfeTrimmed(db, isLfe) {
 function printedLevel(db, speaker) {
   return speaker.lfe && db !== MIN_DB ? db - (meterOpts.lfeTrim || 0) : db;
 }
-/* The same as text. A unit that reports a band has that printed instead. */
-const printedText = (db, speaker) => speaker.band || (db === MIN_DB || !(db > -99) ? "--" : printedLevel(db, speaker).toFixed(1));
+const printedText = (db, speaker) => (db === MIN_DB || !(db > -99) ? "--" : printedLevel(db, speaker).toFixed(1));
 /* Split a bar run into one lane per side. Two mono meters in a stereo cell
  * share the cell's bar rectangle rather than each getting a full-width one,
  * so a stereo strip stays the same width as a mono strip beside it. */

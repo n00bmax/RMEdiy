@@ -2,8 +2,8 @@
 
 function drawFace(ctx, x, y, w, h, speaker, now, style) {
   // The dial has no orientation to have - it is round.
-  /* The converter's own ladder is not a style the user picks: a wall of only
-   * ADI-8 QS channels gets it (paintFaceGrid). */
+  /* The converter's own ladder is not a style the user picks: every ADI-8 QS
+   * channel gets it (paintFaceGrid). */
   if (style === "adi8qs") return drawADI8QS(ctx, x, y, w, h, speaker, now);
   if (style === "analogue") return drawVU(ctx, x, y, w, h, speaker, now);
   if (style === "dorrough") return drawDorrough(ctx, x, y, w, h, speaker, now);
