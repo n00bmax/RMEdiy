@@ -8,9 +8,7 @@ function setStripLevel(root, db) {
   $(".fader", root).setAttribute("aria-valuetext", `${formatDB(db)} dB`);
   setText($(".strip-readout", root), formatDB(db));
   if (send) {
-    if (!send.missing) send.level = db;
-    queueWrite(key, `/api/totalmix/mix/${send.bus}/${send.source}/${send.destination}`,
-      { value: db }, "Send");
+    queueSendLevel(key, send, db);
   } else {
     queueWrite(key, `/api/totalmix/channel/${root.dataset.id}/level`, { value: db }, "Level");
   }

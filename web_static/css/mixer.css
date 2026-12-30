@@ -886,7 +886,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
  * layout` then stops the re-measure escaping into the page. Without this a
  * single strip's dB readout relaid out all 196 strips. tabular-nums keeps the
  * digits from shifting as the value moves. */
-.strip-readout, .lvl-db, .strip-pan span, .big-readout span, .meter-scale-label {
+.strip-readout, .lvl-db, .strip-pan span, .big-readout :is(span, .monitor-value), .meter-scale-label {
   contain: layout;
   font-variant-numeric: tabular-nums;
 }

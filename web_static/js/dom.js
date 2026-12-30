@@ -8,6 +8,13 @@ function formatDB(db) {
   if (db <= MIN_DB) return "-∞";
   return (db > 0 ? "+" : "") + db.toFixed(1);
 }
+/* A level as text. MIN_DB stands for "no reading"; anything else is printed as
+ * the device sent it, below the end of the faders too. */
+function formatLevel(db) {
+  if (db === undefined || db === null || Number.isNaN(db)) return "--";
+  return db === MIN_DB || db <= -99 ? "-\u221e" : (db > 0 ? "+" : "") + db.toFixed(1);
+}
+/* For a scale. eqHz writes a frequency out in text. */
 function formatHz(hz) {
   if (hz >= 1000) return `${(hz / 1000).toFixed(hz % 1000 === 0 ? 0 : 2)}k`;
   return `${Math.round(hz)}`;
@@ -19,7 +26,7 @@ function formatValue(meta, value) {
     return options[Math.round(value)] ?? String(value);
   }
   if (meta.kind === "toggle") return value ? "ON" : "OFF";
-  if (meta.unit === "Hz") return `${formatHz(value)} Hz`;
+  if (meta.unit === "Hz") return eqHz(value);
   const decimals = meta.step >= 1 ? 0 : meta.step >= 0.1 ? 1 : 2;
   const text = value.toFixed(decimals);
   return meta.unit ? `${text} ${meta.unit}` : text;

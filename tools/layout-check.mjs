@@ -141,7 +141,7 @@ sandbox.document = {
 };
 vm.createContext(sandbox);
 vm.runInContext(
-  src + "\n;globalThis.__api = { drawFace, drawMonitorPair, surroundState, resolveLevel, meterGrid, meterOpts, state, holdColour, UPRIGHT_MIN_H };",
+  src + "\n;globalThis.__api = { drawFace, drawMonitorPair, surroundState, resolveLevel, meterGrid, meterOpts, state, holdColour, UPRIGHT_MIN_H, DIAL_MIN_H };",
   sandbox,
   { filename: "app.js" },
 );
@@ -215,6 +215,10 @@ function cellsFor(style, pairs) {
       if (api.meterOpts.orientation === "vertical" && (style === "digital" || style === "dorrough")) {
         const short = `${w}x${api.UPRIGHT_MIN_H}`;
         if (!seen.has(short)) seen.set(short, { label: `${g.cols}-up @${width} squeezed`, w, h: api.UPRIGHT_MIN_H });
+      }
+      if (style === "analogue") {
+        const low = `${w}x${api.DIAL_MIN_H}`;
+        if (!seen.has(low)) seen.set(low, { label: `${g.cols}-up @${width} squeezed`, w, h: api.DIAL_MIN_H });
       }
     }
   }

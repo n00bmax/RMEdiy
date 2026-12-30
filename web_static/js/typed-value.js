@@ -28,8 +28,10 @@ function typeLevel(node, spec) {
   const close = () => {
     if (typing !== input) return;
     typing = null;
+    const restoreFocus = document.activeElement === input;
     input.replaceWith(node);
     releaseStrips();
+    if (restoreFocus && node.isConnected) node.focus({ preventScroll: true });
   };
   input.addEventListener("keydown", (event) => {
     event.stopPropagation();

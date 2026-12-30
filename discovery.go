@@ -235,6 +235,20 @@ func matchingOutPort(inName string, outs []MIDIPort) (MIDIPort, bool) {
 	return best, bestScore > 0
 }
 
+// shownPortName is a port's name for people: as the system writes it, without
+// the number gomidi adds.
+func shownPortName(name string) string {
+	fields := strings.Fields(name)
+	if n := len(fields); n > 2 {
+		_, last := strconv.Atoi(fields[n-1])
+		_, before := strconv.Atoi(fields[n-2])
+		if last == nil && before == nil {
+			fields = fields[:n-1]
+		}
+	}
+	return strings.Join(fields, " ")
+}
+
 // normalizePortName strips the decoration host MIDI stacks add, so the two
 // sides of one device compare equal:
 //

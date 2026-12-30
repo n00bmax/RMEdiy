@@ -489,10 +489,9 @@ async function applyRegion() {
     current.sync.rgb = current.sync.rgb || {};
     current.sync.rgb.display = regionState.display;
     current.sync.rgb.region = { ...regionState.rect };
-    const saved = await request("/api/config", {
+    await request("/api/config", {
       method: "PUT", body: JSON.stringify(current),
     });
-    $("#config-editor").value = JSON.stringify(saved.config, null, 2);
     notify(`Capture region · display ${regionState.display}`);
     $("#region-note").textContent = regionState.rect.width
       ? `Saved: ${regionState.rect.width}\u00d7${regionState.rect.height} at ` +

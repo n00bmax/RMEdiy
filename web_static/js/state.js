@@ -219,6 +219,7 @@ const state = {
   adiStatus: {},
   controls: [],
   devices: [],
+  devicesLoaded: false,
   meters: {},
   peaks: new Map(),
   view: "overview",

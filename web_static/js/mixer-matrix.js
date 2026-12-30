@@ -79,10 +79,8 @@ function typeMatrixLevel(cell) {
     now: () => (tmStatus().online === false ? null : state.pending.get(`mx:${key}`) ?? sendNow()?.level ?? MIN_DB), min: MIN_DB, max: MAX_DB, key: `mx:${key}`,
     label: cell.getAttribute("aria-label"),
     apply: (db) => {
-      const send = sendNow();
-      if (send) send.level = db;
       paintMatrixCell(cell, db);
-      queueWrite(`mx:${key}`, `/api/totalmix/mix/${bus}/${source}/${destination}`, { value: db }, "Send");
+      queueSendLevel(`mx:${key}`, sendNow() || { bus, source, destination, missing: true }, db);
     },
   });
 }

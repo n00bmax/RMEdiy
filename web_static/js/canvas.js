@@ -148,6 +148,7 @@ const THEME_KEYS = [
   "--neon", "--neon-2", "--ok", "--warn", "--bad", "--sunken", "--panel",
   "--meter-low", "--meter-mid", "--meter-high", "--meter-clip",
   "--meter-track", "--meter-peak",
+  "--band-1", "--band-2", "--band-3", "--band-4", "--band-5", "--band-6", "--band-7", "--band-8", "--band-9",
 ];
 function theme() {
   if (themeCache) return themeCache;

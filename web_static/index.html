@@ -43,21 +43,21 @@
         <button class="tab-scroll" id="tabs-prev" aria-label="Scroll views left" hidden>‹</button>
         <div class="tabs" role="tablist" aria-label="Views">
           <!-- A tab with data-under shows only while its own group is open. -->
-          <button class="tab is-active" role="tab" data-view="overview">Overview</button>
-          <button class="tab" role="tab" data-view="mixer">Mixer</button>
-          <button class="tab" role="tab" data-view="meters">Meters</button>
+          <button class="tab is-active" role="tab" data-view="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="8" rx="1"/><rect x="14" y="3" width="7" height="8" rx="1"/><rect x="3" y="15" width="18" height="6" rx="1"/></svg>Overview</button>
+          <button class="tab" role="tab" data-view="mixer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v5m0 4v9M12 3v11m0 4v3M19 3v3m0 4v11"/><circle cx="5" cy="10" r="2"/><circle cx="12" cy="16" r="2"/><circle cx="19" cy="8" r="2"/></svg>Mixer</button>
+          <button class="tab" role="tab" data-view="meters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-7m5 7V5m5 15V9m5 11V3" stroke-width="2.5"/></svg>Meters</button>
           <button class="tab" role="tab" data-view="surround" data-under="meters" hidden>Surround</button>
-          <button class="tab" role="tab" data-view="adi">ADI-2</button>
+          <button class="tab" role="tab" data-view="adi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="16" cy="12" r="3"/><path d="M6 10h3m-3 4h3"/></svg>ADI-2</button>
           <button class="tab" role="tab" data-view="eq" data-under="adi" hidden>EQ</button>
           <button class="tab" role="tab" data-view="room" data-more>Room correction</button>
-          <button class="tab" role="tab" data-view="dash">Dashboards</button>
+          <button class="tab" role="tab" data-view="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M11 3v18m0-10h10"/></svg>Dashboards</button>
           <button class="tab" role="tab" data-view="hardware" data-more>Hardware</button>
           <button class="tab" role="tab" data-view="device" data-under="hardware" hidden>Device</button>
           <button class="tab" role="tab" data-view="setup" data-more>Setup</button>
           <button class="tab" role="tab" data-view="osc" data-under="setup" hidden>OSC</button>
         </div>
         <button class="tab-scroll" id="tabs-next" aria-label="Scroll views right" hidden>›</button>
-        <button class="tab-more" id="tabs-more">More</button>
+        <button class="tab-more" id="tabs-more" aria-haspopup="dialog" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3.5"/></svg>More</button>
       </nav>
 
       <div class="topbar-right">
@@ -72,20 +72,28 @@
           <button class="chip" id="logout-button" hidden>Sign out</button>
         </div>
         <div class="undo-keys" role="group" aria-label="Undo">
-          <button id="undo" class="icon-button" aria-label="Undo" disabled>&#8630;</button>
-          <button id="redo" class="icon-button" aria-label="Redo" disabled>&#8631;</button>
+          <button id="undo" class="icon-button" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 0 1 6 6v3"/></svg></button>
+          <button id="redo" class="icon-button" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 6 6-6 6m6-6H9a6 6 0 0 0-6 6v3"/></svg></button>
           <button id="undo-more" class="icon-button" title="The last steps" aria-label="The last steps" disabled>&#9662;</button>
         </div>
-        <button id="finder-open" class="icon-button" title="Find a page, channel or setting (Ctrl+K)" aria-label="Search">&#8981;</button>
-        <button id="theme-toggle" class="icon-button" title="Toggle theme" aria-label="Toggle theme">◐</button>
+        <button id="finder-open" class="icon-button" title="Find a page, channel or setting (Ctrl+K)" aria-label="Search" aria-haspopup="dialog" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+        <button id="theme-toggle" class="icon-button" title="Toggle theme" aria-label="Toggle theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></svg></button>
         <details class="link-state" id="link-state" data-state="connecting">
           <summary><span class="dot" aria-hidden="true"></span><span id="link-label">connecting</span></summary>
-          <ul id="link-list" class="link-list"></ul>
+          <div class="link-panel">
+            <ul id="link-list" class="link-list"></ul>
+            <button class="chip" id="link-check">Check connections</button>
+          </div>
         </details>
       </div>
     </header>
 
     <main>
+      <nav id="phone-pages" aria-label="Related pages" hidden></nav>
+      <section class="panel connection-help" id="connection-help" hidden>
+        <div role="status"><h2 id="help-title"></h2><p id="help-detail"></p></div>
+        <button class="chip" id="help-setup">Open setup guide</button>
+      </section>
       <!-- Overview ------------------------------------------------------ -->
       <section id="overview" class="view is-active">
         <div class="device-rail" id="device-rail" data-part="devices"></div>
@@ -145,7 +153,7 @@
               <div class="monitor-body">
                 <div class="monitor-dial"></div>
                 <div class="monitor-controls">
-                  <div class="big-readout"><span>--</span><small>dB</small></div>
+                  <div class="big-readout"><button type="button" class="monitor-value" disabled>--</button><small>dB</small></div>
                   <p class="monitor-ref"></p>
                   <div class="monitor-buttons">
                     <button class="chip monitor-mute" aria-pressed="false" disabled>Mute</button>
@@ -159,7 +167,7 @@
               </div>
             </div>
             <div class="monitor-signal">
-              <label><span>Main signal</span> <select></select></label>
+              <label><span>Signal</span> <select></select></label>
               <div class="main-out-meter"><canvas class="main-vu"></canvas></div>
               <span class="meter-scale-label"></span>
             </div>
@@ -793,7 +801,7 @@
           </div>
           <span class="hint" id="rig-hint"></span>
           <span class="spacer"></span>
-          <button class="chip" id="rig-face">Rear panels</button>
+          <button class="chip" id="rig-face">Front panels</button>
           <!-- On until turned off; the choice is kept in this browser. -->
           <button class="chip" id="rig-conns" title="Outline the sockets that are carrying something">Show sockets in use</button>
           <button class="chip" id="rig-rescan">Rescan MADI</button>
@@ -945,7 +953,7 @@
             <button type="submit" class="primary">Save config</button>
             <button type="button" id="reload-config" class="chip">Reload</button>
             <button type="button" id="setup-advanced" class="chip" aria-pressed="false">Advanced settings</button>
-            <span id="save-note" class="hint"></span>
+            <span id="save-note" class="hint" role="status"></span>
           </div>
         </form>
 
@@ -957,7 +965,8 @@
         </details>
         <details class="panel">
           <summary>Raw config JSON</summary>
-          <textarea id="config-editor" aria-label="Raw configuration (YAML)" spellcheck="false"></textarea>
+          <p class="hint">Save config applies both the form and JSON edits. If you change the same field in both, the values must agree.</p>
+          <textarea id="config-editor" aria-label="Raw configuration (JSON)" spellcheck="false"></textarea>
         </details>
       </section>
     </main>

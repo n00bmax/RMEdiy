@@ -33,7 +33,7 @@ function buildControl(meta, opts = {}) {
        pressed state either. */
     button.setAttribute("aria-label", String(opts.label ?? meta.name));
     button.setAttribute("aria-pressed", "false");
-    if (/mute/i.test(meta.name)) button.dataset.danger = "1";
+    if (meta.name === "Mute") button.dataset.danger = "1";
     button.addEventListener("click", () => {
       const next = !button.classList.contains("is-on");
       button.classList.toggle("is-on", next);

@@ -210,7 +210,7 @@ function paintStripMeters(now) {
       const db = values[i];
       const over = db !== undefined && db >= -0.2;
       if (!textFrame && !over) continue;
-      const text = db === undefined ? "" : db <= -99 ? "-∞" : db.toFixed(1);
+      const text = db === undefined || db <= -99 ? "" : db.toFixed(1);
       if (nodes.texts[i] === text) continue;
       nodes.texts[i] = text;
       lanesDirty = true;

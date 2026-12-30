@@ -5,9 +5,9 @@
  */
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
-const { app } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
+const { app, sandbox } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
   "riseAllowed", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
-  "mainOutKeys", "countOver"]);
+  "mainOutKeys", "countOver", "queueSendLevel", "patchSends"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -89,6 +89,33 @@ const fail = (m) => failures.push(m);
   // One over is one, however many frames it lasts.
   const overs = [0, 0, 0, -20, 0, 0].map((db) => app.countOver("out/0", db)).at(-1);
   if (overs !== 2) fail(`two overs were counted as ${overs}`);
+}
+{
+  // Finish the sandbox's boot requests before replacing its transport.
+  await new Promise(setImmediate);
+  const send = { bus: "pb", source: 0, destination: 0, level: -36 };
+  const key = "mx:pb/0/0";
+  const reply = (ok) => ({ ok, status: ok ? 200 : 503, text: async () => ok ? "{}" : '{"error":"offline"}' });
+  app.state.sends = [send];
+  sandbox.fetch = async () => reply(false);
+  const refused = app.queueSendLevel(key, send, -29);
+  if (app.state.pending.get(key) !== -29 || send.level !== -36) fail("pending and accepted levels were mixed");
+  await refused;
+  if (app.state.pending.has(key) || send.level !== -36) fail("a refused send changed the level");
+  const requests = [];
+  sandbox.fetch = async (path, init) => {
+    if (path === "/api/undo") return reply(true);
+    requests.push([path, JSON.parse(init.body).value]);
+    return reply(requests.length === 1);
+  };
+  await Promise.all([-35, -34, -33].map(db => app.queueSendLevel(key, send, db, "?device=ufx")));
+  if (send.level !== -35 || app.state.pending.has(key) || requests.map(r => r[1]).join() !== "-35,-33"
+      || requests[0][0] !== "/api/totalmix/mix/pb/0/0?device=ufx") fail("the last accepted send was lost during a drag");
+  sandbox.fetch = async () => reply(true);
+  const late = app.queueSendLevel(key, send, -28);
+  app.patchSends([{ ...send, level: -44 }]);
+  await late;
+  if (app.state.sends[0].level !== -44) fail("a late HTTP reply replaced newer desk feedback");
 }
 if (failures.length) { console.error(failures.map((f) => "FAIL " + f).join("\n")); process.exit(1); }
 console.log("ok   settings, levels and connections read the same everywhere");

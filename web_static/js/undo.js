@@ -50,7 +50,7 @@ const adiUndoMeta = (address) => {
 function undoSetting(c, value) {
   if (c.device) {
     const s = settingName(c.address);
-    return { name: `${s.channel} ${s.setting}`, value: settingValue(c.address, value) };
+    return { name: `${s.channel} ${s.setting}`.trim(), value: settingValue(c.address, value) };
   }
   const meta = adiUndoMeta(c.address);
   return meta ? { name: `${adiSectionName(meta.address)} ${meta.name}`, value: adiValueText(meta, value) }

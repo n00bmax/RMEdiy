@@ -101,7 +101,7 @@ function drawRoomCorr() {
   paintRoomLegend(traces);
   if (!traces.length) {
     ctx.textAlign = "center";
-    ctx.fillText("Measure in REW, or tick a measurement below, and it appears here", w / 2, h / 2);
+    ctx.fillText("Measure in REW or select a measurement below.", w / 2, h / 2, Math.max(1, w - 24));
     return;
   }
   ctx.save();

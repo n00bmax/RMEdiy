@@ -85,7 +85,9 @@ async function runChecks() {
   refreshEvents(shownChecks.events);
   paintGuide();
   const problems = shownChecks.list.filter((c) => c.state === "bad").length;
-  setText($("#check-summary"), problems ? `${problems} ${problems === 1 ? "problem" : "problems"}` : "everything answers");
+  const summary = $("#check-summary");
+  summary.dataset.state = problems ? "bad" : "ok";
+  setText(summary, problems ? `${problems} ${problems === 1 ? "problem" : "problems"}` : "No problems detected");
   $("#check-list").innerHTML = checkItems(shownChecks.list);
 }
 function wireChecks() {

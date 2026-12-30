@@ -1,11 +1,7 @@
 /* What changes on a phone. */
 
 
-/* The second overview column. Placed here and not inline, so one column can
-   undo it. */
-
-/* Phone. The mixer gives its width to the strips and the rail follows them;
-   the tabs become one line that scrolls. */
+/* The mixer gives its width to the strips and the rail follows them. */
 @media (max-width: 760px) {
   .mix-stage { grid-template-columns: minmax(0, 1fr); }
   /* The rail opens up, so its search and filters go above the rows and its
@@ -24,21 +20,37 @@
 
 @media (max-width: 760px) {
   /* The pages go to the bottom, within reach of a thumb. The rest is behind More. */
-  .topbar { backdrop-filter: none; }
-  /* One line for the header. */
+  .topbar { backdrop-filter: none; background: var(--void); gap: 6px; }
+  .brand { gap: 6px; }
+  .brand .logo { width: 54px; }
   #undo-more, #identity-user, .identity:not(:has(> .chip:not([hidden]))) { display: none; }
-  .topbar-right { gap: 6px; }
+  .topbar-right { gap: 4px; justify-content: flex-end; }
+  .topbar-right .field--key { flex-direction: row; align-items: center; gap: 8px; }
+  .field--key input { width: min(38vw, 160px); }
+  .link-state summary { gap: 5px; padding-inline: 7px; }
+  #link-label { max-width: 18vw; }
+  .link-panel { width: min(310px, 90vw); }
   .view-nav {
     position: fixed; inset: auto 0 0; z-index: 30; background: var(--panel);
     border-top: 1px solid var(--line-hot); padding-bottom: env(safe-area-inset-bottom);
   }
   .view-nav .tab-scroll { display: none; }
-  .tabs { mask-image: none; }
-  .tab, .tab-more { flex: 1 0 auto; min-height: 52px; padding: 0 6px; font-size: var(--fs-base); }
-  .tab.is-active { box-shadow: inset 0 2px var(--neon); }
-  .tab[data-more]:not(.is-active) { display: none; }
-  .tab-more { display: block; flex: none; padding: 0 14px; appearance: none; border: 0; background: none; font-family: inherit; font-weight: 500; color: var(--text-dim); }
-  body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+  .tabs { mask-image: none; gap: 0; }
+  .view-nav svg { display: block; width: 19px; height: 19px; }
+  .tab, .tab-more {
+    flex: 1 0 auto; min-height: 58px; padding: 5px 2px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; font: 500 var(--fs-base) var(--ui);
+  }
+  .tab-more { flex: 0 0 16%; appearance: none; border: 0; background: none; color: var(--text-dim); }
+  .tab[data-more], .tab[data-under] { display: none; }
+  .tab.is-active, .tab.is-parent, .view-nav:has(.tab[data-more].is-active, .tab[data-more].is-parent) .tab-more {
+    box-shadow: inset 0 2px var(--neon); color: var(--neon); border-radius: 0;
+    background: color-mix(in srgb, var(--neon) 9%, transparent);
+  }
+  body:not([data-embed="1"]) #phone-pages { display: flex; align-items: center; margin-bottom: 10px; gap: 4px; }
+  #phone-pages a { padding: 9px 14px; color: var(--text-dim); font-weight: 600; text-decoration: none; border-radius: var(--radius); }
+  #phone-pages a[aria-current="page"] { color: var(--neon); background: var(--key-soft); }
+  body { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
   body[data-embed="1"] { padding-bottom: 0; }
   #toast { bottom: calc(68px + env(safe-area-inset-bottom)); }
 
@@ -53,7 +65,7 @@
   .monitor-bank .monitor-section:only-child { flex-basis: 100%; }
   .monitor-bank .monitor-section .monitor-body, .monitor-bank .monitor-section:only-child .monitor-body { flex-flow: column; }
   .monitor-bank .monitor-dial .knob { --knob-d: min(58vw, 240px, 32vh); }
-  .monitor-bank .big-readout span { font-size: 52px; }
+  #monitor-grid .monitor-bank .monitor-value { font-size: clamp(36px, 12vw, 52px); }
   .monitor-bank .monitor-buttons button { min-width: 112px; min-height: 48px; }
   .monitor-steps { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
   .monitor-steps button { min-width: 112px; min-height: 48px; font-size: var(--fs-title); }
@@ -62,6 +74,27 @@
   .strips { scroll-snap-type: x proximity; }
   .strips > .strip { scroll-snap-align: start; }
 }
+@media (max-width: 499px) {
+  .tab[data-view="dash"] { display: none; }
+  .view-nav:has(.tab[data-view="dash"].is-active) .tab-more { color: var(--neon); box-shadow: inset 0 2px var(--neon); }
+  .tab-more { flex-basis: 18%; }
+  .tab[data-view="overview"] { padding-inline: 5px; }
+  #overview .monitor-bar { gap: 6px; }
+  #overview-style { flex: 1 1 100%; }
+  #overview-style button { flex: 1; }
+  #overview .lvl-head h2 { flex-basis: 100%; }
+  #overview .lvl-head .spacer { display: none; }
+  #signal-filter { flex: 1 1 100%; }
+  #signal-filter button { flex: 1; }
+  #monitor-grid .monitor-bank .monitor-dial .knob { --knob-d: min(52vw, 210px, 28vh); }
+  #monitor-grid .monitor-bank .monitor-ref:empty { display: none; }
+  #monitor-grid .monitor-bank .big-readout:has(+ .monitor-ref:empty) { margin-bottom: 8px; }
+}
+@media (max-width: 360px) {
+  .brand .logo { width: 46px; }
+  .brand .mark { display: none; }
+  .tab, .tab-more { font-size: var(--fs-small); }
+}
 
 /* A drag up or down moves the control, sideways swipes the row. Chrome does this
    without being told; it is written down for the other browsers. */
@@ -69,6 +102,8 @@
 
 /* Fingers need more than a pointer does. */
 @media (pointer: coarse) {
-  .chip, .segmented button, .rail-slot, .rail-sw, .strip-switches button { min-height: 40px; }
+  .chip, .segmented button, .rail-slot, .rail-sw, .strip-switches button,
+  #overview .segmented button, #overview .lvl-head .chip, #monitor-picker summary, .monitor-bar > .chip,
+  .pick-shown button, .pick-add { min-height: 40px; }
   input[type="checkbox"] { width: 20px; height: 20px; }
 }
