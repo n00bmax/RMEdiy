@@ -169,12 +169,40 @@ const ELEMENTS = {
       }
       dashPlaceholder(canvas, null);
       drawEQCurve(canvas, bands, { compact: true, height: 150, range: 20,
-        enabled: ctlOn(`${prefix}/eq/enable`), lowCut: lowCutOf(prefix) });
+        enabled: ctlOn(`${prefix}/eq/enable`), lowCut: lowCutOf(prefix), behind: spectrumBehind(ch, now) });
     },
   },
   spectrum: {
-    name: "Spectrum", w: 6, h: 7, opts: ["measured"],
-    paint: (now, canvas, o) => paintSpectrum(now, canvas, o),
+    name: "Spectrum", w: 6, h: 7, opts: ["measured", "reference"],
+    mount: (host, o) => mountSpectrum(host, o),
+  },
+  spectrogram: {
+    name: "Spectrogram", w: 6, h: 6, o: { minutes: "1" }, opts: ["measured", "minutes"],
+    paint: (now, canvas, o) => paintSpectrogram(now, canvas, o),
+  },
+  analyser: {
+    name: "Analyser", w: 8, h: 8, opts: ["cell", "minutes"],
+    paint: (now, canvas, o) => paintAnalyser(now, canvas, o),
+  },
+  activity: {
+    name: "Activity", w: 12, h: 9, opts: ["bus", "what", "minutes", "chans"],
+    mount: (host, o) => mountActivity(host, o),
+  },
+  stereo: {
+    name: "Stereo balance", w: 4, h: 6, opts: ["pair", "range", "minutes"],
+    mount: (host, o) => mountStereoBalance(host, o),
+  },
+  global: {
+    name: "Global level meter", w: 12, h: 6, opts: [],
+    paint: (now, canvas) => paintGlobalMeter(now, canvas),
+  },
+  highest: {
+    name: "Highest levels", w: 4, h: 7, opts: ["bus"],
+    mount: (host, o) => mountHighest(host, o),
+  },
+  path: {
+    name: "Signal path", w: 6, h: 8, opts: ["path"],
+    mount: (host, o) => mountPath(host, o),
   },
   phase: {
     name: "Phase", w: 4, h: 8, opts: ["measuredpair"],
@@ -216,7 +244,7 @@ function dashItem(type, over = {}) {
     y: over.y ?? DASH_UNPLACED,   // the packer flows it into the first gap
     w: over.w ?? spec.w ?? 4,
     h: over.h ?? spec.h ?? 5,
-    o: over.o ?? {},
+    o: over.o ?? { ...spec.o },
   };
 }
 function dashOverlaps(a, b) {
@@ -460,7 +488,9 @@ function dashSubText(item) {
   if (item.o.chan) {
     const ch = allChannels().find((c) => c.key === item.o.chan);
     if (ch) bits.push(ch.name || ch.key);
-  } else if (item.t === "spectrum" || item.t === "phase") bits.push(measuredName(item.t));
+  } else if (["spectrum", "spectrogram", "phase"].includes(item.t)) bits.push(measuredName(item.t));
+  else if (["analyser", "stereo"].includes(item.t)) bits.push(pastCell(item.o)?.label);
+  if (DASH_ELEMENTS[item.t].opts.includes("minutes")) bits.push(`${pastSeconds(item.o) / 60} min`);
   const scope = linkedScope(item.o);
   if (scope) bits.push(`with ${scopeName(scope)}`);
   if (item.o.bus && item.o.bus !== "active") bits.push(item.o.bus);
@@ -480,9 +510,9 @@ function paintDash(now) {
   const items = dashLayout();
   buildDash(items);
   refreshDashSubs(items, now);
-  if (textFrame) {
-    for (const [i, update] of dashMounts) {
-      try { update(); } catch (err) { reportError("dash-paint", `${items[i]?.t}: ${err.message}`); }
+  for (const [i, update] of dashMounts) {
+    if (textFrame || update.everyFrame) {
+      try { update(now); } catch (err) { reportError("dash-paint", `${items[i]?.t}: ${err.message}`); }
     }
   }
   for (const [i, canvas] of dashCanvases) {
@@ -662,6 +692,13 @@ function dashOptField(kind, item) {
   if (kind === "target") return dashTargetField(o);
   if (kind === "measured") return measuredField(o, audioCells());
   if (kind === "measuredpair") return measuredField(o, phaseCells());
+  if (kind === "reference") return referenceField(o);
+  if (kind === "minutes") return minutesField(o);
+  if (kind === "cell") return cellField(o, false);
+  if (kind === "pair") return cellField(o, true);
+  if (kind === "range") return rangeField(o);
+  if (kind === "what") return activityFields(o);
+  if (kind === "path") return pathFields(o);
   if (kind === "link") return scopeLinkField(o);
   if (kind === "surround") return surroundCardField(o);
   if (kind === "face") {

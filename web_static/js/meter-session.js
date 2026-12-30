@@ -52,16 +52,15 @@ function resetSession() {
 }
 const clockTime = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 /* One row for each strip that had a signal, loudest first. A pair counts as one. */
-function sessionRows() {
-  const bus = state.meterBus || "all";
+function sessionRows(bus = state.meterBus || "all") {
   return stripLeaders(state.channels.filter((c) => bus === "all" || c.type === bus)).map((ch) => {
     const sides = stripKeys(ch).map((k) => session.byKey.get(k)).filter(Boolean);
     const top = sides.reduce((a, b) => (b.max > (a?.max ?? -Infinity) ? b : a), null);
     return { key: ch.key, name: ownLabel(ch.key) || ch.name, max: top?.max ?? -Infinity, at: top?.at, full: sides.reduce((n, s) => n + s.full, 0) };
   }).filter((r) => r.max > -90).sort((a, b) => b.max - a.max);
 }
-function sessionMarkup() {
-  const rows = sessionRows().map((r) => `<tr data-key="${esc(r.key)}"${r.full ? ' data-full="1"' : ""}${r.key === meterChannel ? ' data-chosen="1"' : ""}>`
+function sessionMarkup(bus) {
+  const rows = sessionRows(bus).map((r) => `<tr data-key="${esc(r.key)}"${r.full ? ' data-full="1"' : ""}${r.key === meterChannel ? ' data-chosen="1"' : ""}>`
     + `<td><button type="button" title="Alert, label and history">${esc(r.name)}</button></td><td>${formatDB(r.max)}</td>`
     + `<td>${r.full || ""}</td><td>${clockTime(r.at)}</td></tr>`).join("");
   return `<table><thead><tr><th>Highest level</th><th>dBFS</th><th title="Times it reached full scale">0 dB</th><th>At</th></tr></thead><tbody>${rows}</tbody></table>`;

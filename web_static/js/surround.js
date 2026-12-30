@@ -135,6 +135,72 @@ function leanNow(canvas, spokes, floor, now) {
   scopeLean.set(canvas, lean);
   return lean;
 }
+/* The level at the rim. At ordinary listening levels a rim at 0 dBFS leaves the
+ * picture in the middle third, so it follows the highest held peak in steps of
+ * 10 dB: outwards at once, inwards after five quiet seconds. The rings carry their
+ * levels, so it can always be read. */
+const SCOPE_FIT_MS = 5000;
+const scopeRims = new WeakMap();
+function scopeRim(canvas, highest, floor, now) {
+  if (!meterOpts.scopeFit) return 0;
+  const lowest = Math.min(0, 30 - floor);
+  const want = clamp(Math.ceil((highest + 1) / 10) * 10, lowest, 0);
+  let rim = scopeRims.get(canvas);
+  if (!rim) scopeRims.set(canvas, rim = { to: want, shown: want, since: now, now });
+  if (want >= rim.to) { rim.to = want; rim.since = now; }
+  else if (now - rim.since > SCOPE_FIT_MS) { rim.to = want; rim.since = now; }
+  rim.to = Math.max(rim.to, lowest);
+  rim.shown += (rim.to - rim.shown) * (1 - Math.exp(-Math.max(0, now - rim.now) / 150));
+  if (Math.abs(rim.to - rim.shown) < 0.05) rim.shown = rim.to;
+  rim.now = now;
+  return rim.shown;
+}
+/* Where the dot was in the last seconds, four times a second. */
+const SCOPE_TRAIL = 24;
+const scopeTrails = new WeakMap();
+function scopeTrail(canvas, layout, x, y, now) {
+  let trail = scopeTrails.get(canvas);
+  if (trail?.layout !== layout) scopeTrails.set(canvas, trail = { layout, at: -Infinity, points: [] });
+  if (now - trail.at >= 250) {
+    trail.at = now;
+    trail.points.unshift([x, y]);
+    trail.points.length = Math.min(trail.points.length, SCOPE_TRAIL);
+  }
+  return trail.points;
+}
+/* How groups of speakers compare: the mean power of the one against that of the
+ * other, so that more speakers in front do not count as more level in front. */
+function surroundFigures(spokes, floor) {
+  const mean = (list) => (list.length ? dbOf(list.reduce((sum, sp) => sum + powerOf(balanceLevel(sp)), 0) / list.length) : MIN_DB);
+  const compare = (name, first, second, a, b) => {
+    const one = mean(first), other = mean(second);
+    return first.length && second.length && Math.max(one, other) > -floor ? [name, differenceText(a, b, clamp(other - one, -40, 40))] : null;
+  };
+  const here = spokes.filter((sp) => sp.present), at = (id) => here.filter((sp) => sp.id === id);
+  return [
+    compare("Left and right", here.filter((sp) => sp.angle < 0), here.filter((sp) => sp.angle > 0), "Left", "Right"),
+    compare("Front and rear", here.filter((sp) => Math.abs(sp.angle) < 90), here.filter((sp) => Math.abs(sp.angle) >= 90), "Front", "Rear"),
+    compare("Centre and sides", at("C"), [...at("L"), ...at("R")], "Centre", "L and R"),
+  ];
+}
+/* The figures stand in the corners, which a round field leaves empty. */
+const scopeFigures = new WeakMap();
+function drawScopeCorners(ctx, canvas, spokes, floor, w, h, t) {
+  let list = scopeFigures.get(canvas);
+  if (!list || textFrame) scopeFigures.set(canvas, list = surroundFigures(spokes, floor));
+  [[0, 0], [1, 0], [1, 1]].forEach(([right, low], i) => {
+    if (!list[i]) return;
+    const x = right ? w - 2 : 2, y = low ? h - 24 : 12;
+    ctx.textAlign = right ? "right" : "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = t["--text-dim"];
+    ctx.font = `10px ${CANVAS_FONT}`;
+    ctx.fillText(list[i][0], x, y);
+    ctx.fillStyle = t["--text"];
+    ctx.font = `600 13px ${CANVAS_FONT}`;
+    ctx.fillText(list[i][1], x, y + 17);
+  });
+}
 function surroundSpeakers(cfg = surroundState) {
   return SURROUND_LAYOUTS[cfg.layout] || SURROUND_LAYOUTS["5.1"];
 }
@@ -387,43 +453,46 @@ function paintSurroundScope(now, levels, target) {
   const neon = t["--neon"];
   const subColour = t["--meter-mid"];
 
-  // Rings every 10 dB down from the top of the scale, the outermost solid so
-  // the edge of the field is unambiguous.
+  const floor = meterFloor(now);
+  /* The scope holds its own peaks rather than taking TotalMix's.
+   *
+   * The device holds come off a second OSC slot that only sends when a hold
+   * *moves*, which is right for a ladder. The scope is one closed outline through
+   * every speaker at once, so a trace whose vertices update at different moments is
+   * not a shape the desk ever had. The local ballistic advances every spoke on the
+   * same frame clock, and the fall rate is the one in the settings sheet. */
+  /* The line is the peak whatever face the meters have: the level of a Dorrough or
+   * a VU is an average. */
+  const tops = new Map(spokes.map((sp) => [sp, sp.peak ?? (sp.raw === undefined || String(sp.key).startsWith("madi/")
+    ? sp.db : ballistic(`pk:${sp.key}`, sp.raw, now) ?? MIN_DB)]));
+  const heldPeaks = new Map(spokes.map((sp) => [sp, state.peakHold ? peakFor(`scope:${sp.key || sp.id}`, tops.get(sp), now) : tops.get(sp)]));
+  const rim = scopeRim(canvas, Math.max(-floor, ...heldPeaks.values()), floor, now);
+  const reach = (db) => (radius * Math.min(1, meterPercent(db, floor) / meterPercent(rim, floor)));
+  // Rings at round levels, wherever the scale puts them.
+  const rings = [];
+  for (let db = Math.floor(rim / 10) * 10; db > -floor; db -= 10) {
+    const r = reach(db);
+    if (!rings.length || rings.at(-1).r - r >= 16) rings.push({ db, r });
+  }
   ctx.lineWidth = 1;
   ctx.font = `9px ${CANVAS_FONT}`;
-  for (let i = 1; i <= 4; i++) {
-    const r = (radius * i) / 4;
+  for (const r of [radius, ...rings.map((ring) => ring.r)]) {
     ctx.strokeStyle = line;
     ctx.beginPath();
     ctx.arc(cx, cy, r, fan ? edge(-widest) : 0, fan ? edge(widest) : Math.PI * 2);
     ctx.stroke();
   }
 
-  const floor = meterFloor(now);
   const points = [];
+  const means = [];
   const peaks = [];
   const loudest = loudestSpeaker(canvas, spokes, floor);
 
   for (const speaker of spokes) {
     const rad = edge(speaker.angle);
-    const fraction = meterPercent(speaker.db, floor) / 100;
-    /* The scope holds its own peaks rather than taking TotalMix's.
-     *
-     * The device holds come off a second OSC slot that only sends when
-     * a hold *moves*, which is right for a ladder - every reading is
-     * still exact and a missed frame costs nothing. The scope is one
-     * closed outline through every speaker at once, so a trace whose
-     * vertices update at different moments is not a shape the desk
-     * ever had: one spoke jumps while its neighbours sit, and the
-     * outline flexes in a way that reads as the mix moving. The local
-     * ballistic advances every spoke on the same frame clock, so the
-     * held trace stays a coherent outline, and the fall rate is the
-     * one in the settings sheet rather than the device's own. */
-    const peakDb = state.peakHold
-      ? peakFor(`scope:${speaker.key || speaker.id}`, speaker.db, now)
-      : speaker.db;
-    points.push({ rad, r: radius * fraction, angle: speaker.angle });
-    peaks.push({ rad, r: radius * (meterPercent(peakDb, floor) / 100), angle: speaker.angle });
+    points.push({ rad, r: reach(tops.get(speaker)), angle: speaker.angle });
+    if (speaker.mean !== undefined) means.push({ rad, r: reach(speaker.mean), angle: speaker.angle });
+    peaks.push({ rad, r: reach(heldPeaks.get(speaker)), angle: speaker.angle });
 
     ctx.strokeStyle = speaker === loudest ? neon : line;
     ctx.beginPath();
@@ -434,8 +503,7 @@ function paintSurroundScope(now, levels, target) {
 
     // Ticks along the spoke at each ring, so a radius can be read off the
     // axis it belongs to instead of counting circles.
-    for (let i = 1; i <= 4; i++) {
-      const rr = (radius * i) / 4;
+    for (const { r: rr } of rings) {
       const nx = -Math.sin(rad);
       const ny = Math.cos(rad);
       ctx.beginPath();
@@ -465,6 +533,7 @@ function paintSurroundScope(now, levels, target) {
   const byAngle = (a, b) => a.angle - b.angle;
   points.sort(byAngle);
   peaks.sort(byAngle);
+  means.sort(byAngle);
 
   if (points.length >= 2) {
     if (state.peakHold && peaks.length >= 2) {
@@ -485,25 +554,50 @@ function paintSurroundScope(now, levels, target) {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
+    /* With TotalMix's RMS the area is the average and the line round it the peaks,
+     * so the space between them shows how dynamic each side is. */
+    const averaged = means.length === points.length;
+    ctx.fillStyle = t.scopeFill;
+    if (averaged) {
+      ctx.beginPath();
+      radialOutline(ctx, cx, cy, means, fan);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fill();   // twice: half of the picture is now outside of it
+    }
     ctx.beginPath();
     radialOutline(ctx, cx, cy, points, fan);
     ctx.closePath();
-    ctx.fillStyle = t.scopeFill;
-    ctx.fill();
+    if (!averaged) ctx.fill();
     ctx.strokeStyle = neon;
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
+  const lfe = levels.find((sp) => sp.lfe);
+  const lfeR = lfe ? 6 + 0.3 * reach(lfe.db) : 0;
+  // The levels of the rings, in the widest gap between two speakers.
+  ctx.font = `9px ${CANVAS_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const { db, r } of rings) {
+    if (db === 0 || (lfe && (radius - r < 1 || r < lfeR + 6))) continue;   // the sub or its name stands there
+    const text = String(db).replace("-", "\u2212"), y = fan ? cy - r : cy + r, half = textWidth(ctx, text) / 2 + 3;
+    if (fan && spokes.some((sp) => !sp.angle)) break;
+    ctx.fillStyle = t["--panel"];
+    ctx.globalAlpha = 0.75;
+    ctx.fillRect(cx - half, y - 5, half * 2, 10);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = dim;
+    ctx.fillText(text, cx, y);
+  }
+
   // The sub has no direction, so it gets no spoke: a filled disc at the
   // centre, in purple so it never reads as a directional channel.
-  const lfe = levels.find((sp) => sp.lfe);
   if (lfe) {
     // The sub carries a band, not a full-range mix, so it sits well below
     // the other channels and on a shared scale reads as nearly silent. The
     // trim is a display offset only - the number in the note is untouched.
-    const fraction = meterPercent(lfe.db, floor) / 100;
-    const lfeR = 6 + radius * 0.3 * fraction;
     ctx.beginPath();
     ctx.arc(cx, cy, lfeR, 0, Math.PI * 2);
     ctx.fillStyle = t.lfeFill;
@@ -528,11 +622,20 @@ function paintSurroundScope(now, levels, target) {
   if (lean) {
     // In a fan the levels lean only to a side, so the dot runs along the outline.
     const aim = edge(lean.x * widest);
-    const reach = fan ? points[0].r + (points.at(-1).r - points[0].r) * (lean.x + 1) / 2 : 0;
-    const dx = cx + (fan ? Math.cos(aim) * reach : lean.x * radius);
-    const dy = cy + (fan ? Math.sin(aim) * reach : -lean.y * radius);
+    const length = fan ? points[0].r + (points.at(-1).r - points[0].r) * (lean.x + 1) / 2 : 0;
+    const dx = cx + (fan ? Math.cos(aim) * length : lean.x * radius);
+    const dy = cy + (fan ? Math.sin(aim) * length : -lean.y * radius);
     // Pink is the dot's alone here, so the sub under it is purple.
     ctx.fillStyle = t["--neon-2"];
+    if (meterOpts.scopeTrail) {
+      scopeTrail(canvas, `${levels.map((sp) => sp.key)}|${boxW}|${boxH}`, dx, dy, now).forEach(([x, y], age) => {
+        ctx.globalAlpha = 0.5 * (1 - age / SCOPE_TRAIL);
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    }
     ctx.beginPath();
     ctx.arc(dx, dy, 5, 0, Math.PI * 2);
     ctx.fill();
@@ -540,11 +643,13 @@ function paintSurroundScope(now, levels, target) {
     ctx.lineWidth = 2;
     ctx.stroke();
   }
+  if (boxW >= 340 && boxH >= 260) drawScopeCorners(ctx, canvas, spokes, floor, boxW, boxH, t);
   canvas.title = !meterOpts.scopeDot ? "" : "The pink dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase" + (spokes.some((sp) => sp.mean !== undefined) ? ", and from TotalMix's RMS." : ", and from peaks.");
 
   const note = [];
   const live = levels.filter((sp) => sp.present).length;
   note.push(`${live}/${levels.length} channels reporting`);
+  if (points.length && means.length === points.length) note.push("area: average, line: peaks");
   if (lfe) {
     const trueDb = lfe.dbTrue ?? lfe.db;
     note.push(`LFE ${lfe.present ? formatLevel(trueDb) : "--"} dB${

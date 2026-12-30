@@ -1093,6 +1093,7 @@ func initRmediator() {
 	router.GET("/api/cables", readGate(APICables))
 	router.PUT("/api/cables", APICablesSave)
 	router.GET("/api/totalmix/hidden", readGate(APITotalMixHidden))
+	router.GET("/api/levels/history", readGate(APILevelHistory))
 	router.GET("/api/watches", readGate(APIWatches))
 	router.POST("/api/watches", APIWatchSave)
 	router.DELETE("/api/watches/:id", APIWatchDelete)

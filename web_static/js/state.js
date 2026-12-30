@@ -105,6 +105,8 @@ const meterOpts = {
   surroundLayout: "5.1",
   surroundBus: "out",
   surroundBase: 0,
+  scopeFit: true,            // its scale follows the level
+  scopeTrail: true,          // and where it was in the last six seconds
   scopeDot: true,            // the surround scope's dot, where the levels lean
   lfeTrim: 10,               // dB added to the LFE before it is displayed
   foldedRows: [],            // mixer rows collapsed to their header

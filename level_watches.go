@@ -15,7 +15,8 @@ import (
 )
 
 // Watches RMEdiy keeps running with no page open: a channel that has gone
-// silent, or one whose average has been high for a while. The alerts on the
+// silent, one whose average has been high for a while, or a pair with one side
+// louder than the other. The alerts on the
 // Meters page belong to that page; these are for Home Assistant and for pages
 // that were not open at the time.
 
@@ -26,14 +27,16 @@ const (
 	// A loud channel stays loud until its average has fallen this far, or music
 	// around the limit would switch it on every beat.
 	watchBack = 1.0
+	// Under this average there is nothing to compare the sides of.
+	watchQuiet = -60.0
 )
 
 type LevelWatch struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
 	Channel []string `json:"channels"` // one channel, or both sides of a pair
-	Kind    string   `json:"kind"`     // silent, or loud
-	DB      float64  `json:"db"`
+	Kind    string   `json:"kind"`     // silent, loud or balance
+	DB      float64  `json:"db"`       // a level, or for balance a difference
 	Seconds int      `json:"seconds"`
 }
 
@@ -43,9 +46,13 @@ func (w LevelWatch) check() error {
 		return fmt.Errorf("a watch needs a name of up to 60 characters")
 	case len(w.Channel) == 0 || len(w.Channel) > 2:
 		return fmt.Errorf("a watch needs one channel, or the two sides of a pair")
-	case w.Kind != "silent" && w.Kind != "loud":
-		return fmt.Errorf("kind is silent or loud")
-	case !(w.DB >= -90 && w.DB <= 0):
+	case w.Kind != "silent" && w.Kind != "loud" && w.Kind != "balance":
+		return fmt.Errorf("kind is silent, loud or balance")
+	case w.Kind == "balance" && len(w.Channel) != 2:
+		return fmt.Errorf("balance needs the two sides of a pair")
+	case w.Kind == "balance" && !(w.DB >= 0.5 && w.DB <= 24):
+		return fmt.Errorf("db has to be from 0.5 to 24 for balance")
+	case w.Kind != "balance" && !(w.DB >= -90 && w.DB <= 0):
 		return fmt.Errorf("db has to be from -90 to 0")
 	case w.Seconds < 2 || w.Seconds > 3600:
 		return fmt.Errorf("seconds has to be from 2 to 3600")
@@ -73,7 +80,7 @@ type watchState struct {
 	since  time.Time
 	// silent: when it was last heard. Zero until it has been looked at.
 	heard time.Time
-	// loud: the power in each second, per side.
+	// loud and balance: the power in each second, per side.
 	second time.Time
 	sums   []float64
 	counts int
@@ -158,19 +165,26 @@ func (s *watchState) step(now time.Time, levels, rms []float64) {
 	if len(s.past) < w.Seconds {
 		return
 	}
-	top := math.Inf(-1)
+	means := make([]float64, len(rms))
 	for i := range rms {
-		sum := 0.0
 		for _, p := range s.past {
-			sum += p[i]
+			means[i] += p[i] / float64(len(s.past))
 		}
-		top = max(top, 10*math.Log10(sum/float64(len(s.past))))
+		means[i] = 10 * math.Log10(means[i])
 	}
-	limit := w.DB
+	value, limit, back := slices.Max(means), w.DB, watchBack
+	if w.Kind == "balance" {
+		// A pause has no sides.
+		if value < watchQuiet {
+			s.set(false, now)
+			return
+		}
+		value, back = math.Abs(means[0]-means[1]), min(watchBack, w.DB/3)
+	}
 	if s.active {
-		limit -= watchBack
+		limit -= back
 	}
-	s.set(top > limit, now)
+	s.set(value > limit, now)
 }
 
 // reset forgets what was seen. Nothing is judged across a gap: a desk that was
@@ -191,6 +205,10 @@ func (w LevelWatch) text(on bool) string {
 		return fmt.Sprintf("silent for %d s", w.Seconds)
 	case w.Kind == "silent":
 		return "has a signal again"
+	case w.Kind == "balance" && on:
+		return fmt.Sprintf("had one side over %g dB louder for %d s", w.DB, w.Seconds)
+	case w.Kind == "balance":
+		return "has both sides about equal again"
 	case on:
 		return fmt.Sprintf("averaged over %g dBFS for %d s", w.DB, w.Seconds)
 	}

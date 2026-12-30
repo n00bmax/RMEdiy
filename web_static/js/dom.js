@@ -107,10 +107,10 @@ function openMenuAt(menu, at) {
   menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(box.bottom + 4, window.innerHeight - menu.offsetHeight - 8))}px`;
 }
-/* Hands the browser a file to save. */
+/* Hands the browser a file to save: text as it is, anything else as JSON. */
 function saveFile(name, data) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  link.href = URL.createObjectURL(new Blob(typeof data === "string" ? [data] : [JSON.stringify(data, null, 2)], { type: typeof data === "string" ? "text/csv" : "application/json" }));
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);

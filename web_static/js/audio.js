@@ -70,26 +70,93 @@ function measuredField(o, cells) {
 }
 const SPECTRUM_TAU = 0.15;
 const spectrumLabel = (hz) => (hz >= 1000 ? `${+(hz / 1000).toFixed(2)}k` : String(hz));
-function paintSpectrum(now, canvas, o = {}) {
-  const why = audioTrouble();
-  const cell = why ? null : measuredCell(o, audioCells(), "spectrum");
-  if (!cell) {
-    dashPlaceholder(canvas, why || (o.chan ? "This channel cannot be measured now." : "Nothing plays right now."));
-    return;
-  }
+/* The bands of a cell as they arrived last, or null while there are none. Asking is
+ * also what makes the server measure them. A pair is one picture: the mean of both
+ * sides' power. */
+function bandLevels(cell) {
   const at = performance.now();
   for (const key of cell.keys) audioBandsAt.set(key, at);
-  dashPlaceholder(canvas, null);
-  const centres = state.status.audio.bands;
   const sides = audioIsFresh() ? cell.keys.map((key) => state.audio.bands?.[key]) : [];
-  const live = sides.length > 0 && sides.every(Boolean);
-  /* A pair is one picture: the mean of both sides' power. */
-  const levels = centres.map((_, i) => (live
-    ? powerAverage(`band:${cell.key}:${i}`, 10 * Math.log10(sides.reduce((sum, s) => sum + 10 ** (s[i] / 10), 0) / sides.length), SPECTRUM_TAU, now)
-    : -Infinity));
-  drawSpectrum(canvas, levels, centres, cell.key, now);
+  if (!sides.length || !sides.every(Boolean)) return null;
+  return state.status.audio.bands.map((_, i) => dbOf(sides.reduce((sum, s) => sum + powerOf(s[i]), 0) / sides.length));
 }
-function drawSpectrum(canvas, levels, centres, key, now) {
+const smoothBands = (cell, levels, now) => levels.map((db, i) => powerAverage(`band:${cell.key}:${i}`, db, SPECTRUM_TAU, now));
+
+/* The long average of a card, and the one reference that all cards share. The
+ * reference stays in this browser, so a sound can be compared with yesterday's. */
+const SPECTRUM_REF = "rmediy.spectrumReference";
+let spectrumRef;
+function spectrumReference() {
+  if (spectrumRef === undefined) {
+    try { spectrumRef = JSON.parse(localStorage.getItem(SPECTRUM_REF)); } catch { spectrumRef = null; }
+    if (!Array.isArray(spectrumRef?.levels)) spectrumRef = null;
+  }
+  return spectrumRef;
+}
+function keepSpectrumReference(ref) {
+  spectrumRef = ref;
+  try { if (ref) localStorage.setItem(SPECTRUM_REF, JSON.stringify(ref)); else localStorage.removeItem(SPECTRUM_REF); } catch { /* private mode */ }
+}
+const newBandMean = (key, bands) => ({ key, power: new Float64Array(bands), n: 0, at: 0, since: Date.now() });
+/* Pauses are left out, so a break between two songs does not pull it down. */
+function noteBandMean(mean, levels) {
+  if (!levels || mean.at === state.audioAt || Math.max(...levels) < LOUD_GATE) return;
+  mean.at = state.audioAt;
+  mean.n += 1;
+  levels.forEach((db, i) => { mean.power[i] += powerOf(db); });
+}
+const bandMean = (mean) => (mean.n ? Array.from(mean.power, (p) => dbOf(p / mean.n)) : null);
+/* How far the reference has to move to be as loud as the average, so that only the
+ * shape is compared: a louder one always seems better. */
+const bandsLoudness = (levels) => dbOf(levels.reduce((sum, db) => sum + powerOf(db), 0));
+function mountSpectrum(host, o) {
+  host.innerHTML = `<div class="card-plot"><canvas data-fill="1" role="img" aria-label="Spectrum"></canvas></div>`
+    + `<div class="card-foot"><button type="button" class="chip" data-act="again">Start again</button><button type="button" class="chip" data-act="ref"></button><span class="hint"></span></div>`;
+  const canvas = $("canvas", host), note = $(".hint", host), foot = $(".card-foot", host), refButton = $('[data-act="ref"]', host);
+  watchSize(canvas.parentElement);
+  let mean = null, name = "";
+  host.addEventListener("click", (event) => {
+    const act = event.target.closest("[data-act]")?.dataset.act;
+    if (act === "again") mean = null;
+    if (act !== "ref") return;
+    const levels = mean && bandMean(mean);
+    keepSpectrumReference(spectrumReference() ? null : levels && { name, at: Date.now(), levels: levels.map((db) => Math.round(Math.max(db, -150) * 10) / 10) });
+  });
+  const update = (now) => {
+    const why = audioTrouble(), cell = why ? null : measuredCell(o, audioCells(), "spectrum");
+    foot.hidden = !cell;
+    if (!cell) {
+      dashPlaceholder(canvas, why || (o.chan ? "This channel cannot be measured now." : "Nothing plays right now."));
+      return;
+    }
+    dashPlaceholder(canvas, null);
+    name = cell.label;
+    const centres = state.status.audio.bands, raw = bandLevels(cell);
+    if (mean?.key !== cell.key) mean = newBandMean(cell.key, centres.length);
+    noteBandMean(mean, raw);
+    const average = bandMean(mean), ref = spectrumReference()?.levels.length === centres.length ? spectrumReference() : null;
+    const shift = ref && average && o.ref !== "as" ? bandsLoudness(average) - bandsLoudness(ref.levels) : 0;
+    drawSpectrum(canvas, raw ? smoothBands(cell, raw, now) : centres.map(() => -Infinity), centres, cell.key, now,
+      [ref && { levels: ref.levels.map((db) => db + shift), colour: "--neon-2" }, average && { levels: average, colour: "--text" }]);
+    if (!textFrame) return;
+    setText(refButton, ref ? "Remove the reference" : "Keep as reference");
+    refButton.disabled = !ref && !average;
+    setText(note, `${average ? `Line: average since ${clockTime(mean.since)}.` : ""}${ref ? ` Pink: ${ref.name}, ${new Date(ref.at).toLocaleDateString()}${shift ? `, moved ${signedText(shift)} dB to the same loudness` : ""}.` : ""}`);
+  };
+  update.everyFrame = true;
+  return update;
+}
+const referenceField = (o) => `<label class="field"><span>Reference</span><select data-dopt="ref"><option value="">At the same loudness</option><option value="as"${o.ref === "as" ? " selected" : ""}>As it was measured</option></select></label>`;
+/* The spectrum of a TotalMix channel, to stand behind its EQ curve. Null where it
+ * cannot be measured. */
+function spectrumBehind(ch, now) {
+  if (audioTrouble()) return null;
+  const cell = audioCells().find((c) => c.keys.includes(ch.key)), raw = cell && bandLevels(cell);
+  if (!raw) return null;
+  return { hz: state.status.audio.bands, levels: smoothBands(cell, raw, now), floor: 80,
+    note: { pb: "spectrum before the EQ", out: "spectrum of the output", in: "spectrum as recorded" }[ch.key.split("/")[0]] || "spectrum" };
+}
+function drawSpectrum(canvas, levels, centres, key, now, lines = []) {
   const width = hostWidth(canvas, 300);
   const height = hostHeight(canvas, 220);
   const ctx = hidpi(canvas, width, height);
@@ -130,6 +197,13 @@ function drawSpectrum(canvas, levels, centres, key, now) {
       ctx.fillRect(x, bottom - mark, bar, 2);
     }
   });
+  for (const line of lines.filter(Boolean)) {
+    ctx.strokeStyle = t[line.colour];
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    line.levels.forEach((db, i) => { const x = left + (i + 0.5) * pitch; if (i) ctx.lineTo(x, yFor(db)); else ctx.moveTo(x, yFor(db)); });
+    ctx.stroke();
+  }
   ctx.fillStyle = t["--text-dim"];
   ctx.textAlign = "center";
   /* Every band, every second or every third: an even row, not whatever fits. */

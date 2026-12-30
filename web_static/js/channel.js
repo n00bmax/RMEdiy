@@ -367,7 +367,8 @@ function paintChannelCurves(host, force) {
     const bands = tmixBands(prefix, group === "roomeq" ? 9 : 3, group);
     const enabled = ctlOn(canvas.dataset.enable);
     const lowCut = group === "eq" ? lowCutOf(prefix) : null;
-    const sig = JSON.stringify([bands, enabled, lowCut]);
+    const ch = curveChannel(prefix), behind = group === "eq" && ch ? spectrumBehind(ch, performance.now()) : null;
+    const sig = JSON.stringify([bands, enabled, lowCut]) + (behind ? state.audioAt : "");
     if (!force && canvas.dataset.sig === sig) continue;
     canvas.dataset.sig = sig;
     drawEQCurve(canvas, bands, {
@@ -376,8 +377,20 @@ function paintChannelCurves(host, force) {
       width: canvas.parentElement.clientWidth || 330,
       enabled,
       lowCut,
+      behind,
     });
   }
+}
+/* "/output/6" is the channel "out/6". */
+function curveChannel(prefix) {
+  const [, type, index] = prefix.split("/");
+  return (state.channels || []).find((c) => c.type === type && c.index === Number(index));
+}
+/* An open EQ page moves with the spectrum behind it. */
+function followSpectrum() {
+  if (document.hidden || state.view !== "mixer" || audioTrouble()) return;
+  if (editorChannel !== null) paintChannelCurves($(".chan-panel"));
+  if ($("#channel-editor").open) paintChannelCurves($("#channel-editor-body"));
 }
 function openChannelEditor(key, page) {
   // Clicking the chip that is already open closes the panel, as the same
@@ -413,6 +426,7 @@ function updateChannelSheet(force = false) {
   paintChannelCurves(body, force);
 }
 function wireChannelSheet() {
+  setInterval(followSpectrum, 80);
   const body = $("#channel-editor-body");
   wireDragOnly(body);
   wireControlHost(body, () => updateChannelSheet());

@@ -67,6 +67,17 @@ function dashAdiMarkup() {
     ["Last reply", dashAgo(adi.last_update)], ["Last change", dashAgo(adi.last_change)]];
   return `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")}</dl>`;
 }
+/* The Meters page's list of highest levels. A name opens that channel there. */
+function mountHighest(host, o) {
+  host.addEventListener("click", (event) => {
+    const row = event.target.closest("[data-key]");
+    if (!row || isEmbedded()) return;
+    chooseMeterChannel(row.dataset.key);
+    switchView("meters");
+  });
+  const bus = { in: "input", pb: "playback", out: "output" }[dashBusCode(o.bus)] || "all";
+  return mountMarkup(host, () => `<p class="hint">Since ${clockTime(session.since)}, on this page</p><div class="session-list">${sessionMarkup(bus)}</div>`);
+}
 const DASH_CONTROLS = {
   volume: {
     name: "Volume and mute", w: 4, h: 6, opts: ["target"],

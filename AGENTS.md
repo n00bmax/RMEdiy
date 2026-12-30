@@ -581,6 +581,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `audio_loudness.go` | LUFS blocks, true peak, and the samples for the phase picture |
 | `internal/tmremote/`, `totalmix_rms.go` | TotalMix's own RMS, read from its Network Remote server |
 | `totalmix_hidden.go` | from the same server: snapshot names, and open sends that OSC does not show |
+| `level_history.go` | the last 30 minutes of every channel, a value a second, in memory |
 | `level_watches.go` | channels watched with no page open, `rmediy-watches.json` |
 | `undo.go` | undo and redo for what the console changed, a list per browser, in memory |
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
@@ -638,6 +639,7 @@ node tools/undo-check.mjs         # undo names, asks and takes back the right st
 node tools/scene-check.mjs        # the recall window leaves out what it is told
 node tools/speaker-check.mjs      # a speaker set says what its outputs really do
 node tools/signal-path-check.mjs  # the no-sound view names the first thing in the way
+node tools/analysis-check.mjs     # the kept levels, their gaps and averages, and the scope's scale
 node tools/eq-compare-check.mjs   # A/B writes only what differs
 node tools/diagnostics-check.mjs  # the connection check names the link that failed
 node tools/rig-check.mjs          # every socket mark is backed by a reading
@@ -3358,6 +3360,20 @@ counts as hidden when OSC has no send of it at all, so the list needs a full mir
 RMS for every speaker or for none, and the Loudness card counts only frames above
 -70 dBFS. LUFS is gated in the page, from the 0.1 s blocks the server sends, because
 each card starts its own count.
+
+**The past comes from the server** (`level_history.go`, `level-history.js`): a ring per
+channel, tenths of a dB, with a marker for "no reading". A gap stays a gap and is never
+drawn as silence. Averages over time or over a pair are means of power, not of dB. After a
+restart of the server a page keeps what it had; it drops it only when the clock went back.
+A balance watch does not count pauses, since two silent sides are always equal.
+
+**On the scope the area is the average and the line the peaks**, whatever face the
+meters have. Its rim follows the highest held peak in steps of 10 dB (`scopeRim`),
+outwards at once and inwards after five seconds. A speaker is the sub only if its own
+layout says so: the same channel can be SR on one card and the LFE on another.
+
+**What was left out of the analyser:** an oscilloscope and bit statistics. They need raw
+samples in the page and say little about levels or a mix.
 
 **A watch is judged on the server** (`level_watches.go`), so it works with no page
 open. "Loud" is the mean power over its whole time and needs the RMS feed; without it

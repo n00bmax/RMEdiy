@@ -182,6 +182,24 @@ function drawEQCurve(canvas, bands, opts = {}) {
   const colour = (n) => t[n] || "#888";
   ctx.clearRect(0, 0, cssW, cssH);
 
+  // What the EQ works on, faint and behind everything.
+  if (opts.behind) {
+    const { hz, levels, floor, note } = opts.behind, foot = cssH - 12;
+    ctx.beginPath();
+    ctx.moveTo(hzToX(hz[0], cssW), foot);
+    levels.forEach((db, i) => ctx.lineTo(hzToX(hz[i], cssW), foot - clamp(1 + db / floor, 0, 1) * (foot - 8)));
+    ctx.lineTo(hzToX(hz.at(-1), cssW), foot);
+    ctx.closePath();
+    ctx.fillStyle = colour("--meter-mid");
+    ctx.globalAlpha = 0.28;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.font = `9px ${CANVAS_FONT}`;
+    ctx.fillStyle = colour("--text-dim");
+    ctx.textAlign = "right";
+    ctx.fillText(note, cssW - 4, 10);
+  }
+
   // Grid: decade lines on a log axis, dB lines every 3 dB.
   ctx.font = `9px ${CANVAS_FONT}`;
   ctx.strokeStyle = colour("--line");

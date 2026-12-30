@@ -630,9 +630,13 @@ RMEdiy only reads: it sends nothing that changes the mixer. Tested with TotalMix
 #### Audio measurement
 
 On Windows, RMEdiy can listen to what Windows plays to the interface and to its
-hardware inputs. Three elements for dashboards use it:
+hardware inputs. Four elements for dashboards use it, and the EQ curve of a channel
+that can be measured shows its spectrum behind the curve:
 
-- **Spectrum**: 31 bands from 20 Hz to 20 kHz.
+- **Spectrum**: 31 bands from 20 Hz to 20 kHz, with a line for the average since you
+  pressed Start again. **Keep as reference** saves that average, and a pink line then
+  compares whatever plays with it, moved to the same loudness.
+- **Spectrogram**: the same bands over the last minutes. It starts empty.
 - **Phase**: a picture of both sides of a pair, mono upright, and their correlation.
   Below 0, one side is turned round and mono loses sound.
 - **Loudness**: LUFS and true peak after ITU-R BS.1770, beside the average and the
@@ -1222,12 +1226,14 @@ are in AGENTS.md if you want the numbers.
   and label and to see its peaks over up to an hour. All of this is counted from
   when the page was opened, and only while it is open. **Watched** is different:
   RMEdiy keeps it with no page open. It tells you when a channel has been silent for a
-  time, or when its average has been over a level for a time, which needs TotalMix's
-  RMS. Each is a sensor in Home Assistant, and Setup lists when it began and ended.
+  time, when its average has been over a level for a time, or when two channels have
+  drifted apart by a number of dB. The last two need TotalMix's RMS. Each is a sensor in Home Assistant, and Setup lists when it began and ended.
   Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
 - **Surround** — a polar scope and a per-speaker meter grid. The pink dot shows
-  where the levels lean: in the centre when all speakers are equal. The meter
-  settings can turn it off. Stereo and mono are
+  where the levels lean: in the centre when all speakers are equal, with a trail of
+  the last six seconds. With TotalMix's RMS the filled area is the average and the
+  line the peaks. The scale follows the level, and the rings carry their dB. The
+  meter settings can turn off the dot, the trail and the moving scale. Stereo and mono are
   told apart from how TotalMix addresses the channel in the send matrix, not from
   its name; each channel carries an ST badge that overrides the guess. The LFE has
   its own display offset, since it carries a band rather than a full-range mix.
@@ -1331,9 +1337,19 @@ themselves. **Add element** puts something on the current one:
 | Surround meters | the surround bed as meter faces |
 | EQ curve | one channel's EQ |
 | Loudness | average, dynamics, and where measured LUFS and true peak, and how channels differ |
-| Spectrum, Phase | from the [audio measurement](#audio-measurement) |
+| Analyser | one channel or pair: peaks and average over time, balance, highest level, headroom and dynamics |
+| Stereo balance | how far apart two sides are, now and over time. **Watch it** makes a watch of it |
+| Activity | every channel's level over the last minutes, as colours. Hold it, point at it, or save it as CSV |
+| Global level meter | every channel of the desk at once |
+| Highest levels | the highest level of each channel since the page was opened |
+| Signal path | each step from a source to an output, with the level that arrives |
+| Spectrum, Spectrogram, Phase | from the [audio measurement](#audio-measurement) |
 | ADI-2 status | clock, settings read, last reply and last change |
 | Note | a heading and a line of text |
+
+The server keeps the levels of the last 30 minutes in memory, one value a second, so
+Analyser, Stereo balance and Activity show the past as soon as they are opened. A
+restart of RMEdiy clears it. The averages need TotalMix's RMS.
 
 **Edit layout** lets you drag a card by its title, drag its corner to resize it,
 remove it, and open its **Options**. There you can give the card a name. A

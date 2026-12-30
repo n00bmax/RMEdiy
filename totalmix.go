@@ -110,8 +110,10 @@ type totalMixCore struct {
 	mu       sync.RWMutex
 	channels map[int]*TotalMixChannel
 	meters   map[string]float32
-	master   float32
-	device   string
+	// The highest of each since peaksSince last asked.
+	tops   map[string]float32
+	master float32
+	device string
 	// status holds whatever /status/... fields TotalMix reports.
 	status map[string]interface{}
 	// sends is the routing matrix, keyed "bus/source/destination". This is
@@ -1533,6 +1535,12 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 		s.noteDialect(normalised)
 		s.mu.Lock()
 		s.meters[key] = level
+		if top, ok := s.tops[key]; !ok || level > top {
+			if s.tops == nil {
+				s.tops = map[string]float32{}
+			}
+			s.tops[key] = level
+		}
 		s.mu.Unlock()
 		// A meter is evidence the channel exists, so create it. Without this
 		// a device that streams levels but has not yet sent its routing dump

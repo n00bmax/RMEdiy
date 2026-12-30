@@ -175,3 +175,15 @@ body[data-embed="1"] main { padding: 8px; }
 .dash-body .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; margin: 0; }
 .dash-body .kv dt { color: var(--text-dim); }
 .dash-body .kv dd { margin: 0; }
+
+/* A card with a picture and a row of buttons under it. */
+.card-plot { flex: 1; min-height: 0; overflow: hidden; }
+.card-plot canvas { display: block; }
+.card-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-width: 0; }
+.card-foot[hidden] { display: none; }
+.card-foot .chip { flex: none; }
+.card-foot .hint { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.dash-card:is([data-t="highest"], [data-t="path"]) .dash-body { overflow: auto; }
+.dash-card[data-t="highest"] .hint { margin: 0 0 4px; }
+.dash-card[data-t="highest"] .session-list { flex: none; overflow: visible; }
+.dash-card[data-t="path"] .path-cause { margin-top: 0; }

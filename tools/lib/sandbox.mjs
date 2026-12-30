@@ -204,6 +204,7 @@ const documentStub = {
 
 const ctlNodes = new Map();   // data-ctl -> stub element, for the focus test
 const sandbox = {
+  atob,
   document: documentStub,
   /* The window records its listeners rather than swallowing them.
    *

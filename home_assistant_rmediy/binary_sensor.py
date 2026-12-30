@@ -41,7 +41,7 @@ def add_watch_entities(entry, coordinator: RmeDiyCoordinator, async_add_entities
 
 
 class LevelWatchBinarySensor(QuietEntity, BinarySensorEntity):
-    """On while a watched channel is silent, or too loud on average."""
+    """On while a watched channel is silent or too loud, or one side of a pair is louder."""
 
     _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.PROBLEM

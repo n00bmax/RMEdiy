@@ -200,7 +200,9 @@ only shows up when you need it.
   outputs; a speaker you leave unset follows the Surround page.
 - **Loudness you can compare.** Average and dynamics of any channel, from TotalMix's
   own RMS, and what a change did to them. On Windows also LUFS, true peak, a spectrum
-  and a phase scope, for playback, inputs and outputs with Loopback on.
+  with a reference to compare with, a spectrogram and a phase scope, for playback, inputs and outputs with Loopback on.
+- **Levels over time.** The last 30 minutes of every channel, as an activity map of the
+  whole desk, an analyser for one channel or pair, and the balance between two sides.
 - **Watches that need no open page.** A channel that went silent, or one that was
   loud for too long, as a message and as a sensor in Home Assistant.
 - **Meter settings per browser.** Floor, orientation, columns, peak hold,
@@ -426,6 +428,7 @@ Running with `auth.mode: open` stays supported, and will not be taken away.
 | POST | `/api/totalmix/control` | any mirrored OSC address, including sends |
 | POST | `/api/totalmix/controls` | several mirrored addresses in one request, `{"writes":[{"address":"...","value":0}]}` |
 | GET | `/api/totalmix/hidden` | open sends of channels that TotalMix does not show over OSC |
+| GET | `/api/levels/history?seconds=300` | the last seconds of every channel, peak and average, one value a second |
 | GET/POST | `/api/watches` | list the level watches, or save one: `{"name":"TV","channels":["in/0"],"kind":"silent","db":-60,"seconds":60}` |
 | DELETE | `/api/watches/:id` | delete one |
 | GET/POST | `/api/scenes` | list scenes, or save one: `{"name":"Evening","parts":["outputs","mix"]}` |

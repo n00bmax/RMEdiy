@@ -16,7 +16,7 @@ function watchesChanged() {
 function watchesMarkup() {
   const lock = state.canWrite ? "" : " disabled";
   return watchList().map((w) => `<li data-on="${w.active ? 1 : 0}" title="${esc(w.problem || "")}"><b>${esc(w.name)}</b>`
-    + `<span>${esc(w.problem ? "cannot be judged now" : w.active ? w.text : `${w.kind} at ${w.db} dBFS, ${watchTime(w.seconds)}`)}</span>`
+    + `<span>${esc(w.problem ? "cannot be judged now" : w.active ? w.text : w.kind === "balance" ? `one side ${w.db} dB louder, ${watchTime(w.seconds)}` : `${w.kind} at ${w.db} dBFS, ${watchTime(w.seconds)}`)}</span>`
     + `<button type="button" class="chip" data-watch="${esc(w.id)}" aria-label="Delete the watch ${esc(w.name)}"${lock}>&times;</button></li>`).join("");
 }
 const watchTime = (seconds) => WATCH_SECONDS.find(([s]) => s === seconds)?.[1] || `${seconds} s`;
@@ -42,10 +42,10 @@ async function newWatch() {
   if (!answer) return;
   const channels = answer.channels.split(",");
   const cell = signalCells(allChannels()).find((c) => c.keys.join(",") === answer.channels);
-  try {
-    await request("/api/watches", { method: "POST", body: JSON.stringify({
-      name: cell?.label || channels[0], channels, kind: answer.kind, db: Number(answer.db), seconds: Number(answer.seconds) }) });
-  } catch (err) { notify(`Watch: ${err.message}`, "error"); }
+  saveWatch({ name: cell?.label || channels[0], channels, kind: answer.kind, db: Number(answer.db), seconds: Number(answer.seconds) });
+}
+async function saveWatch(watch) {
+  try { await request("/api/watches", { method: "POST", body: JSON.stringify(watch) }); } catch (err) { notify(`Watch: ${err.message}`, "error"); }
 }
 async function deleteWatch(id) {
   const w = watchList().find((x) => x.id === id);

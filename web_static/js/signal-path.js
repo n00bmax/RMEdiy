@@ -23,8 +23,8 @@ function pathSignal(ch, name) {
   const keys = stripKeys(ch).filter((k) => state.meters[k] !== undefined);
   if (!keys.length) return { name, state: "unknown", says: "no level reported" };
   const level = Math.max(...keys.map((k) => state.meters[k]));
-  const db = level > PATH_QUIET;
-  return { name, state: db ? "ok" : "warn", says: db ? `${formatDB(level)} dBFS now` : "silent now", cause: db ? "" : `Nothing is playing on ${ch.name} right now` };
+  const db = level > PATH_QUIET, average = db ? rmsReading(keys, performance.now())?.avg : undefined;
+  return { name, level, state: db ? "ok" : "warn", says: db ? `${formatDB(level)} dBFS now${average > PATH_QUIET ? `, average ${formatDB(average)}` : ""}` : "silent now", cause: db ? "" : `Nothing is playing on ${ch.name} right now` };
 }
 function pathMute(ch, name, groups) {
   const held = groups?.mute.find((n) => ctlOn(`/mutegroup/${n}`));
@@ -117,6 +117,20 @@ function pathSteps(src, out) {
 /* The first thing that stops the sound, or else the first that makes it faint. */
 const pathCause = (steps) => steps.find((s) => s.state === "bad") || steps.find((s) => s.state === "warn") || null;
 
+/* Rebuilt only when a step changes its state, so a button keeps the focus. A step
+ * with a level has it as a bar too. */
+function renderPathSteps(list, steps, cause) {
+  const shape = JSON.stringify(steps.map((s) => [s.name, s.state, s.noted, Boolean(s.go), s === cause]));
+  if (list.dataset.shape !== shape) {
+    list.dataset.shape = shape;
+    list.innerHTML = steps.map((s, i) => `<li data-state="${s.state}"${s === cause ? ' aria-current="step"' : ""}><b>${esc(s.name)}</b><span></span>`
+      + `${s.go ? `<button type="button" class="chip" data-path-go="${i}">Show</button>` : ""}${s.noted ? `<p>${esc(s.noted)}</p>` : ""}</li>`).join("");
+  }
+  $$("li", list).forEach((li, i) => {
+    setText($("span", li), steps[i].says);
+    li.style.setProperty("--level", `${steps[i].level === undefined ? 0 : meterPercent(steps[i].level, 60).toFixed(1)}%`);
+  });
+}
 function drawPath() {
   const sheet = $("#path-sheet");
   const outputs = pathOutputs();
@@ -137,21 +151,39 @@ function drawPath() {
   $("#path-cause").dataset.state = cause ? cause.state : "ok";
   setText($("#path-cause"), cause ? `Likely cause: ${cause.cause}.`
     : `Nothing reported stops the sound at ${out.name}. After that come the cable, the amplifier and the speakers, which report nothing.`);
-  // Rebuilt only when a step changes its state, so a button keeps the focus.
-  const shape = JSON.stringify(steps.map((s) => [s.name, s.state, s.noted, Boolean(s.go), s === cause]));
-  const list = $("#path-steps");
-  if (list.dataset.shape !== shape) {
-    list.dataset.shape = shape;
-    list.innerHTML = steps.map((s, i) => `<li data-state="${s.state}"${s === cause ? ' aria-current="step"' : ""}><b>${esc(s.name)}</b><span></span>`
-      + `${s.go ? `<button type="button" class="chip" data-path-go="${i}">Show</button>` : ""}${s.noted ? `<p>${esc(s.noted)}</p>` : ""}</li>`).join("");
-  }
-  $$("#path-steps li > span").forEach((el, i) => setText(el, steps[i].says));
+  renderPathSteps($("#path-steps"), steps, cause);
   const also = pathFedBy(src).filter((c) => c.index !== out.index);
   const chips = also.map((c) => `<button type="button" class="chip" data-path-out="${c.index}">${esc(c.name)}</button>`).join("");
   const box = $("#path-also");
   box.hidden = !also.length;
   setText($("summary", box), `It also feeds ${also.length} other output${also.length === 1 ? "" : "s"}`);
   if (box.dataset.html !== chips) { box.dataset.html = chips; $("div", box).innerHTML = chips; }
+}
+/* The same as a dashboard card. What is not chosen is the main output, and the source
+ * that was loudest there when the card was opened. */
+function mountPath(host, o) {
+  host.innerHTML = '<p class="path-cause"></p><ol class="check-list path-steps"></ol>';
+  const says = $("p", host), list = $("ol", host);
+  let found = null, steps = [], at = -Infinity;
+  host.addEventListener("click", (event) => { if (!isEmbedded()) steps[event.target.closest("[data-path-go]")?.dataset.pathGo]?.go?.(); });
+  return () => {
+    if (performance.now() - at < 250) return;
+    at = performance.now();
+    const outputs = pathOutputs(), sources = pathSources();
+    const out = outputs.find((c) => (o.output ? c.key === o.output : c.key === mainOutKeys()[0]));
+    const src = sources.find((c) => c.key === (o.source || found)) || (o.source || !out ? null : pathFeeding(out)[0]);
+    found = src?.key;
+    steps = src && out ? pathSteps(src, out) : [];
+    const cause = pathCause(steps);
+    says.dataset.state = cause?.state || "ok";
+    setText(says, !out || !src ? "Choose a source and an output in Options." : `${src.name} to ${out.name}: ${cause ? cause.cause : "nothing reported stops the sound"}.`);
+    renderPathSteps(list, steps, cause);
+  };
+}
+function pathFields(o) {
+  const pick = (name, label, none, rows) => `<label class="field"><span>${label}</span><select data-dopt="${name}"><option value="">${none}</option>`
+    + rows.map((c) => `<option value="${esc(c.key)}"${o[name] === c.key ? " selected" : ""}>${esc(c.name)} (${CELL_BUS[c.bus]})</option>`).join("") + "</select></label>";
+  return pick("source", "Source", "The loudest one there", pathSources()) + pick("output", "Output", "The main output", pathOutputs());
 }
 /* Opened from a source, an output, or neither. What is not given is the output
  * in view, and the loudest source that feeds it. */

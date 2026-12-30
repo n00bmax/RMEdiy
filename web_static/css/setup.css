@@ -120,6 +120,7 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 .check-list.path-steps li { grid-template-columns: 8px minmax(110px, 38%) minmax(0, 1fr) auto; min-height: 32px; align-items: center; }
 .path-steps li[data-state="warn"]::before { background: var(--warn); }
 .path-steps li[data-state="noted"]::before { background: var(--rig-noted, var(--neon-2)); }
+.path-steps li > span { background: linear-gradient(var(--neon), var(--neon)) left bottom / var(--level, 0%) 2px no-repeat; padding-bottom: 2px; }
 .path-steps li[aria-current] { background: var(--sunken); border-radius: 4px; }
 .path-also { margin-top: 12px; }
 .path-also summary { cursor: pointer; font-size: var(--fs-small); color: var(--text-dim); }

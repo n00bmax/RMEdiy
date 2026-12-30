@@ -128,6 +128,8 @@ for (const [id, type, value, ok] of CASES) {
 const CHECKS = [
   ["opt-auto-scale", true, () => app.meterOpts.autoScale === true],
   ["opt-scope-dot", false, () => app.meterOpts.scopeDot === false],
+  ["opt-scope-fit", false, () => app.meterOpts.scopeFit === false],
+  ["opt-scope-trail", false, () => app.meterOpts.scopeTrail === false],
   ["opt-readout", false, () => app.meterOpts.readout === false],
   ["opt-stereo", false, () => app.meterOpts.stereo === false],
   ["opt-peak-hold", false, () => app.state.peakHold === false],

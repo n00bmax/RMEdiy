@@ -966,7 +966,7 @@
               <select name="audio.inputs"><option value="false">No</option><option value="true">Yes</option></select>
             </label>
             <p class="hint" id="audio-state"></p>
-            <p class="hint">For the Spectrum, Phase and Loudness cards on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows one and keeps no audio. Windows may show its microphone sign for inputs.</p>
+            <p class="hint">For the Spectrum, Spectrogram, Phase and Loudness cards on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows one and keeps no audio. Windows may show its microphone sign for inputs.</p>
           </fieldset>
 
 
@@ -1226,6 +1226,19 @@
       </label>
 
       <label class="field field--check">
+        <input id="opt-scope-trail" type="checkbox">
+        <span>Dot trail</span>
+        <small>Where the dot was in the last six seconds.</small>
+      </label>
+
+      <label class="field field--check">
+        <input id="opt-scope-fit" type="checkbox">
+        <span>Scope fits the level</span>
+        <small>The rim follows the highest peak in steps of 10 dB. Off, the rim is
+          always 0 dBFS.</small>
+      </label>
+
+      <label class="field field--check">
         <input id="opt-stereo" type="checkbox">
         <span>Pair stereo channels</span>
         <small>Show a stereo pair as one channel with two bars, as TotalMix does.
@@ -1432,6 +1445,11 @@
   <script src="/js/phase-scope.js" defer></script>
   <script src="/js/watches.js" defer></script>
   <script src="/js/hidden-routes.js" defer></script>
+  <script src="/js/level-history.js" defer></script>
+  <script src="/js/activity.js" defer></script>
+  <script src="/js/analyser.js" defer></script>
+  <script src="/js/global-meter.js" defer></script>
+  <script src="/js/spectrogram.js" defer></script>
   <script src="/js/dash-controls.js" defer></script>
   <script src="/js/dashboard.js" defer></script>
   <script src="/js/dash-templates.js" defer></script>

@@ -358,7 +358,8 @@ function lfeKeys() {
 function resolveLevel(speaker, now, asked) {
   const style = levelFace(asked);
   const raw = speaker.db;
-  const isLfe = !!speaker.lfe || lfeKeys().has(speaker.key);
+  // A speaker knows whether it is the sub. The same channel can be SR on one card and the LFE on another.
+  const isLfe = speaker.angle !== undefined ? !!speaker.lfe : !!speaker.lfe || lfeKeys().has(speaker.key);
   /* A converter reports a band and nothing between two bands, so a bar on its
    * way from one to the next would show a level it never sent. */
   if (String(speaker.key).startsWith("madi/")) return { ...speaker, raw, db: raw, dbTrue: raw, peak: raw, lfe: isLfe };

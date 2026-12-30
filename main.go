@@ -70,6 +70,7 @@ func main() {
 	StartConnectionLog()
 	StartREWSessions()
 	audioMeter.Start()
+	StartLevelHistory()
 	if err := StartLevelWatches(); err != nil {
 		klog.Warningf("level watches: %v", err)
 	}
