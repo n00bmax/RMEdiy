@@ -124,6 +124,41 @@ func TestALoginEndsInTheBrowserItBeganIn(t *testing.T) {
 	}
 }
 
+// A callback from before a restart, or one opened again, begins a new login once.
+func TestAnUnknownLoginBeginsAgain(t *testing.T) {
+	old := oidcClient
+	defer func() { oidcClient = old }()
+	oidcClient = &oidcProvider{}
+
+	finish := func(target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, target, nil)
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		AuthCallback(w, r, nil)
+		return w
+	}
+	for _, target := range []string{"/auth/callback?code=x&state=gone", "/auth/callback"} {
+		w := finish(target)
+		if w.Code != http.StatusFound || w.Header().Get("Location") != "/auth/login" {
+			t.Fatalf("%s: %d to %q", target, w.Code, w.Header().Get("Location"))
+		}
+		again := finish(target, w.Result().Cookies()...)
+		if again.Code != http.StatusBadRequest || !strings.Contains(again.Body.String(), `href="/auth/login"`) {
+			t.Errorf("%s a second time: %d %s", target, again.Code, again.Body)
+		}
+	}
+
+	w := httptest.NewRecorder()
+	if err := setSessionCookie(w, session{User: "someone", Expires: time.Now().Add(time.Hour).Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	if got := finish("/auth/callback?state=gone", w.Result().Cookies()...); got.Header().Get("Location") != "/" {
+		t.Errorf("already logged in, sent to %q", got.Header().Get("Location"))
+	}
+}
+
 // The older endpoints said a write had gone out whatever became of it.
 func TestOldWriteEndpointsReportAFailure(t *testing.T) {
 	adiOutMu.Lock()

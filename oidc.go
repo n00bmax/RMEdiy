@@ -143,6 +143,47 @@ func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	http.Redirect(w, r, url, http.StatusFound)
 }
 
+// loginRetryCookie marks a login that was begun again by itself, so that this
+// happens once and not in a circle.
+const loginRetryCookie = "rmediy_login_retry"
+
+// restartLogin answers a callback whose attempt is not known here: RMEdiy was
+// restarted since, more than ten minutes went by, or the page was reloaded or
+// opened from the history. The answer is not usable, but a new attempt is.
+func restartLogin(w http.ResponseWriter, r *http.Request) {
+	if _, ok := identifySession(r); ok {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
+	cfg := currentConfig()
+	retry := &http.Cookie{
+		Name: loginRetryCookie, Value: "1", Path: "/auth/", MaxAge: 60, HttpOnly: true,
+		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
+		SameSite: cookieSameSite(cfg),
+	}
+	if _, err := r.Cookie(loginRetryCookie); err == nil {
+		retry.MaxAge = -1
+		http.SetCookie(w, retry)
+		writeLoginPage(w, "The login took too long, or RMEdiy was restarted during it.")
+		return
+	}
+	http.SetCookie(w, retry)
+	http.Redirect(w, r, "/auth/login", http.StatusFound)
+}
+
+// writeLoginPage says why a login did not work, with a link to try again. Its
+// text is ours and never comes from the request.
+func writeLoginPage(w http.ResponseWriter, why string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = fmt.Fprintf(w, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>RMEdiy</title><style>
+html,body{height:100%%;margin:0}
+body{display:grid;place-items:center;background:#070b12;color:#c5d0e0;font:15px/1.6 system-ui,sans-serif;text-align:center}
+a{color:#00e5ff}
+</style></head><body><div><p>%s</p><p><a href="/auth/login">Log in again</a></p></div></body></html>`, why)
+}
+
 // AuthCallback completes the flow and issues the session cookie.
 func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	cfg := currentConfig()
@@ -157,14 +198,14 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	state := r.URL.Query().Get("state")
 	stored, ok := oidcStates.LoadAndDelete(state)
 	if !ok {
-		writeAPIError(w, http.StatusBadRequest, "unknown or expired login state; start again from /auth/login")
+		restartLogin(w, r)
 		return
 	}
 	pending := stored.(pendingLogin)
 	// The login has to end in the browser it began in. Without this somebody
 	// could start one and have you finish it, signed in as them.
 	if c, err := r.Cookie(loginCookieName(state)); err != nil || c.Value != state {
-		writeAPIError(w, http.StatusBadRequest, "this login was started in another browser; start again from /auth/login")
+		writeLoginPage(w, "This login was started in another browser, or this one does not keep cookies.")
 		return
 	}
 	setLoginCookie(w, state, -1)
