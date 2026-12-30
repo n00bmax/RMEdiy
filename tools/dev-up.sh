@@ -47,7 +47,12 @@ case "$HOLDER_PATH" in
     echo "    $HOLDER_PATH"
     taskkill //F //PID "$HOLDER_PID" >/dev/null 2>&1 || true
     sleep 2
-    cp .tmp/rmediy.exe "$INSTALLED"
+    # Windows holds the file for a moment after the program has ended.
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+      cp .tmp/rmediy.exe "$INSTALLED" 2>/dev/null && break
+      [ "$i" = 10 ] && { echo "the installed copy is still in use: $INSTALLED"; schtasks //Run //TN RMEdiy >/dev/null 2>&1; exit 1; }
+      sleep 1
+    done
     schtasks //Run //TN RMEdiy >/dev/null 2>&1 \
       || ( cd "$(dirname "$INSTALLED")" && ./rmediy.exe -headless > run.log 2>&1 & )
     ;;
