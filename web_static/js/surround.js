@@ -559,6 +559,11 @@ function paintSurroundMeters(now, levels, target, style = surroundState.style) {
  * surround page and off everything else. The surround page and any dashboard
  * now draw the same function.
  */
+/* Names the louder one. "L / SL +2.4" was read as L being louder. */
+function differenceText(a, b, diff) {
+  const by = Math.abs(diff).toFixed(1);
+  return by === "0.0" ? "equal" : `${diff > 0 ? b : a} +${by} dB`;
+}
 function paintBalance(now, levels, target, layout = surroundState.layout) {
   const canvas = target || $("#surround-balance");
   if (!canvas) return;
@@ -580,10 +585,10 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
   }
 
   const byId = new Map(levels.map((sp) => [sp.id, sp]));
-  const labelW = 86;
-  const valW = 64;
-  const trackX = labelW + 8;
-  const trackW = Math.max(40, width - labelW - valW - 24);
+  const nameW = 30;
+  const valW = 78;
+  const trackX = nameW;
+  const trackW = Math.max(40, width - nameW * 2 - valW);
 
   ctx.textBaseline = "middle";
   pairs.forEach(([a, b], i) => {
@@ -594,7 +599,9 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     ctx.font = `10px ${CANVAS_FONT}`;
     ctx.textAlign = "left";
     ctx.fillStyle = t["--text-dim"];
-    ctx.fillText(`${a} / ${b}`, 0, y);
+    // Each name at its own end: the dot moves towards the louder one.
+    ctx.fillText(a, 0, y);
+    ctx.fillText(b, trackX + trackW + 10, y);
 
     // The track, with a centre mark: dead centre is the two sides matched.
     ctx.fillStyle = t["--meter-track"];
@@ -615,6 +622,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     const px = trackX + ((diff + 24) / 48) * trackW;
 
     ctx.fillStyle = quiet ? t["--text-faint"] : t["--neon"];
+    ctx.fillRect(Math.min(px, trackX + trackW / 2), y - 1.5, Math.abs(px - trackX - trackW / 2), 3);
     ctx.beginPath();
     ctx.arc(px, y, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -622,7 +630,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     ctx.textAlign = "right";
     ctx.font = `10px ${CANVAS_FONT}`;
     ctx.fillStyle = quiet ? t["--text-faint"] : t["--text"];
-    ctx.fillText(quiet ? "silent" : `${diff > 0 ? "+" : ""}${diff.toFixed(1)} dB`,
+    ctx.fillText(quiet ? "silent" : differenceText(a, b, diff),
       width, y);
   });
 }

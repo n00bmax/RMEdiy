@@ -183,7 +183,7 @@ for (const [layout, speakers] of Object.entries(api.SURROUND_LAYOUTS)) {
 }
 
 // The mark names a speaker only when it clearly leads.
-const { app } = makeSandbox(["loudestSpeaker", "levelLean", "SURROUND_LAYOUTS"]);
+const { app } = makeSandbox(["loudestSpeaker", "levelLean", "differenceText", "SURROUND_LAYOUTS"]);
 const scope = {};
 const mark = (levels) => app.loudestSpeaker(scope, Object.entries(levels).map(([id, db]) => ({ id, db, present: true })), 60)?.id ?? null;
 for (const [levels, want, why] of [
@@ -197,6 +197,9 @@ for (const [levels, want, why] of [
   if (got !== want) { failures++; console.error(`  FAIL  ${why}: marked ${got}, not ${want}`); }
 }
 
+for (const [diff, want] of [[2.4, "SL +2.4 dB"], [-2.4, "L +2.4 dB"], [0.02, "equal"]]) {
+  if (app.differenceText("L", "SL", diff) !== want) { failures++; console.error(`  FAIL  a difference of ${diff} reads ${app.differenceText("L", "SL", diff)}`); }
+}
 // The dot: in the centre when all are equal, on a speaker that plays alone.
 for (const [name, layout] of Object.entries(app.SURROUND_LAYOUTS)) {
   const spokes = layout.filter((sp) => !sp.lfe);
