@@ -673,7 +673,8 @@ settings, to unlink two channels, link them again, or link any two others. Only 
 one Windows device can be linked, because two devices do not start at the same moment. The
 links are kept in this browser and change nothing in TotalMix.
 
-1. Install a build that has it: `tools\install.ps1 -AudioCapture`.
+1. Use a build that has it. The Windows downloads have it from the release after 0.6.0. From
+   the repo it is `tools\install.ps1 -AudioCapture`. On Linux and macOS there is none.
 2. In Setup, under Audio measurement, choose Yes and save. It works at once.
 
 What to know about it:

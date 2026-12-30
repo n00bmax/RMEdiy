@@ -12,6 +12,8 @@
 # the sampler is there for whoever wants it. See AGENTS.md.
 
 TAGS_CAPTURE := screencapture
+# Audio measurement. It only adds code on Windows.
+TAGS_AUDIO   := audiocapture
 DIST         := dist
 # .exe on Windows, empty elsewhere - without it the release artifacts
 # come out extensionless on Windows and will not run.
@@ -48,8 +50,8 @@ test:
 # difference is obvious on a downloads page.
 release: clean
 	@mkdir -p $(DIST)
-	GO111MODULE=on CGO_ENABLED=1 go build -o $(DIST)/rmediy$(EXT) .
-	GO111MODULE=on CGO_ENABLED=1 go build -tags $(TAGS_CAPTURE) -o $(DIST)/rmediy-screencapture$(EXT) .
+	GO111MODULE=on CGO_ENABLED=1 go build -tags $(TAGS_AUDIO) -o $(DIST)/rmediy$(EXT) .
+	GO111MODULE=on CGO_ENABLED=1 go build -tags $(TAGS_CAPTURE),$(TAGS_AUDIO) -o $(DIST)/rmediy-screencapture$(EXT) .
 	@cd $(DIST) && sha256sum rmediy$(EXT) rmediy-screencapture$(EXT) > SHA256SUMS
 	@echo "built in $(DIST):" && ls -l $(DIST) && echo && cat $(DIST)/SHA256SUMS
 

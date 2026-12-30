@@ -7,7 +7,7 @@ import "errors"
 // Built says whether this program can capture audio at all.
 const Built = false
 
-var errNotBuilt = errors.New("this build cannot measure audio: rebuild on Windows with -tags audiocapture")
+var errNotBuilt = errors.New("this build cannot measure audio: it needs Windows and a build with -tags audiocapture")
 
 func Endpoints() ([]Endpoint, error) { return nil, errNotBuilt }
 

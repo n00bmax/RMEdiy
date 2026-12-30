@@ -66,6 +66,9 @@ jobs:
       # Both variants, for the reason in the Makefile: the default download is
       # the one that installs without Defender quarantining it, and the
       # screen-colour sampler is there for whoever wants it.
+      #
+      # audiocapture is in every download. It only adds code on Windows, where
+      # the audio comes from WASAPI, and it stays off until Setup turns it on.
       - name: Build
         shell: bash
         env:
@@ -83,8 +86,8 @@ jobs:
               export CC="clang -arch $clang_arch" CXX="clang++ -arch $clang_arch"
             fi
             suffix="$GOOS-$arch${{ matrix.ext }}"
-            go build -o "dist/rmediy-$suffix" .
-            go build -tags screencapture -o "dist/rmediy-screencapture-$suffix" .
+            go build -tags audiocapture -o "dist/rmediy-$suffix" .
+            go build -tags screencapture,audiocapture -o "dist/rmediy-screencapture-$suffix" .
           done
           ls -l dist
 
@@ -101,6 +104,13 @@ jobs:
                 echo "::error::$binary does not contain $symbol"; exit 1
               fi
             done
+            # An error text of the Windows audio code. A build without the tag
+            # does not contain it.
+            case "$binary" in *windows*)
+              if ! grep -qa "Windows answered 0x" "$binary"; then
+                echo "::error::$binary was built without audio measurement"; exit 1
+              fi ;;
+            esac
             echo "ok: $binary carries this tree"
           done
 
