@@ -380,7 +380,10 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
 
   const phase = lanes.length === 2 ? pairCorrelation(speaker.sides.map((s) => s.key)) : undefined;
   // At the foot beside the figure, or without one beside the name.
-  if (meterOpts.readout || w / 2 - textWidth(ctx, speaker.label) / 2 > 16) drawPhaseDot(ctx, x + 7, meterOpts.readout ? y + h - 7 : y + 10, 6, phase);
+  if (phase !== undefined) {
+    const beside = meterOpts.readout ? 26 : textWidth(ctx, speaker.label);
+    drawPhaseDot(ctx, x + 5, meterOpts.readout ? y + h - 7 : y + 10, Math.min(40, w / 2 - beside / 2 - 9), phase);
+  }
 
   const top = y + 19;
   const bottom = y + h - (meterOpts.readout ? 13 : 3);
@@ -525,7 +528,8 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
     const end = right - textWidth(ctx, says("-88.8", "-88.8", own.hold === null ? null : "-88.8")) - 10;
     ctx.font = `10px ${CANVAS_FONT}`;
     const room = end - left - textWidth(ctx, speaker.label) - 10;
-    if (room >= 6) { const wide = room >= 30 ? Math.min(60, room) : 6; drawPhaseDot(ctx, end - wide, labelY, wide, phase); }
+    const wide = Math.min(60, room);
+    drawPhaseDot(ctx, end - wide, labelY, wide, phase);
   }
 
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));

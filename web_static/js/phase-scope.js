@@ -48,24 +48,21 @@ function pairCorrelation(keys) {
   const d = sidesData.get(id);
   return d && now - d.at < AUDIO_STALE_MS ? correlationOf(d) : null;
 }
-/* From -1 to +1 with the dot on it, or in a narrow place the dot alone. Red below 0,
- * where one side is turned round. Nothing where nothing is measured. */
+/* From -1 to +1 with the red dot on it; no dot while the pair is silent. Nothing
+ * where nothing is measured, or in a place too narrow to read it. */
+const PHASE_DOT_MIN = 14;
 function drawPhaseDot(ctx, x, middle, width, c) {
-  if (c === undefined) return;
-  const t = theme(), colour = c === null ? t["--text-faint"] : c < 0 ? t["--bad"] : t["--neon"], track = width >= 30;
-  if (track) {
-    ctx.fillStyle = t["--line"];
-    ctx.fillRect(x, middle - 1.5, width, 3);
-    ctx.fillStyle = t["--line-hot"];
-    ctx.fillRect(x + width / 2 - 0.5, middle - 4, 1, 8);
-    if (c === null) return;
-  }
-  ctx.globalAlpha = c === null ? 0.5 : 1;
-  ctx.fillStyle = colour;
+  if (c === undefined || width < PHASE_DOT_MIN) return;
+  const t = theme();
+  ctx.fillStyle = t["--line"];
+  ctx.fillRect(x, middle - 1.5, width, 3);
+  ctx.fillStyle = t["--line-hot"];
+  ctx.fillRect(x + width / 2 - 0.5, middle - 4, 1, 8);
+  if (c === null) return;
+  ctx.fillStyle = t["--bad"];
   ctx.beginPath();
-  ctx.arc(track ? x + 3 + ((c + 1) / 2) * (width - 6) : x + width / 2, middle, 3, 0, Math.PI * 2);
+  ctx.arc(x + 3 + ((c + 1) / 2) * (width - 6), middle, 3, 0, Math.PI * 2);
   ctx.fill();
-  ctx.globalAlpha = 1;
 }
 const correlationText = (c) => (c === null ? "--" : `${c < 0 ? "\u2212" : "+"}${Math.abs(c).toFixed(2)}`);
 function phaseCells() {
@@ -127,7 +124,7 @@ function drawPhase(canvas, d) {
   ctx.fillRect(left + run / 2 - 0.5, y - 6, 1, 12);
   if (c !== null) {
     const at = left + ((c + 1) / 2) * run;
-    ctx.fillStyle = c < 0 ? t["--bad"] : t["--neon"];
+    ctx.fillStyle = t["--bad"];
     ctx.fillRect(Math.min(at, left + run / 2), y - 1.5, Math.abs(at - left - run / 2), 3);
     ctx.beginPath();
     ctx.arc(at, y, 4, 0, Math.PI * 2);
