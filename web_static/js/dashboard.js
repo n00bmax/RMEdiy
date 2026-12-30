@@ -487,7 +487,8 @@ function dashSubText(item) {
   }
   if (item.o.chan) {
     const ch = allChannels().find((c) => c.key === item.o.chan);
-    if (ch) bits.push(ch.name || ch.key);
+    const pair = item.t === "phase" && phaseCells().find((cell) => cell.key === item.o.chan);
+    if (pair || ch) bits.push(pair ? pair.label : ch.name || ch.key);
   } else if (["spectrum", "spectrogram", "phase"].includes(item.t)) bits.push(measuredName(item.t));
   else if (["analyser", "stereo"].includes(item.t)) bits.push(pastCell(item.o)?.label);
   if (["spectrum", "spectrogram", "phase"].includes(item.t)) {
