@@ -659,11 +659,12 @@ What to know about it:
   RMEdiy uses the ones that are on, shows them as outputs, and never switches it.
 - **An output without Loopback can be measured on another channel** that carries the
   same mix, such as a front speaker on an ADAT output with Loopback on. In Setup, under
-  Audio measurement, press **Outputs measured on another channel**. **Fill in those with
-  the same mix** compares the sends and fills in what fits; anything else can be chosen
-  by hand. Only the spectrum, phase and loudness come from there, with that channel's
-  volume and EQ, and the cards say so. If the mix of one is changed later, change the
-  other too. The list is kept in `rmediy-loopbacks.json` beside the state file.
+  Audio measurement, press **Outputs measured on another channel**. RMEdiy compares
+  the sends, hidden channels included when it has the Network Remote port, and offers
+  the channel that fits. Anything else can be chosen by hand. The window also lists the
+  outputs that have Loopback themselves. Only the spectrum, phase and loudness come from there, with that channel's
+  volume and EQ, and the cards say so. If the mix of one is changed later, the
+  window says that they differ. The list is kept in `rmediy-loopbacks.json` beside the state file.
 - Playback is measured before TotalMix's faders and EQ. Programs that play
   through ASIO do not pass through Windows and are not seen.
 - Only channels that have a Windows device, switched on in the RME driver's settings

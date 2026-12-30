@@ -21,41 +21,44 @@ const loopedOutput = (index) => {
   const pair = channelGroups().byKey.get(`out/${index}`);
   return Number(ctlValue(`/output/${pair ? pair.members[0].index : index}/loopback`) ?? 0) > 0.5;
 };
+/* Channels that TotalMix hides keep their routing, and OSC does not show them. The
+ * window asks for those once, when it opens. */
+let hiddenRoutes = [];
 /* Everything sent to an output, as one text. "" for nothing. */
 function mixesOfOutputs() {
   const mixes = new Map();
-  for (const s of state.sends || []) {
-    if (!sendIsOpen(s)) continue;
-    if (!mixes.has(s.destination)) mixes.set(s.destination, []);
-    mixes.get(s.destination).push(`${s.bus}${s.source}:${s.level.toFixed(1)}:${(s.pan || 0).toFixed(2)}`);
-  }
+  const add = (to, what) => { if (!mixes.has(to)) mixes.set(to, []); mixes.get(to).push(what); };
+  for (const s of state.sends || []) if (sendIsOpen(s)) add(s.destination, `${s.bus}${s.source}:${s.level.toFixed(1)}:${(s.pan || 0).toFixed(2)}`);
+  for (const h of hiddenRoutes) add(h.destination, `${h.bus}${h.source}:${h.db.toFixed(1)}:hidden`);
   return new Map([...mixes].map(([to, list]) => [to, list.sort().join()]));
 }
-/* An output, and the channels that can stand in for it: a pair for a pair. */
-function loopbackRows() {
+/* The outputs with Loopback, and the inputs that Windows records. */
+function loopbackPlaces(mixes) {
   // The server lists what Windows records, also while the inputs are switched off.
-  const mixes = mixesOfOutputs(), known = new Set(state.status?.audio?.sources), by = assignedLoopbacks();
-  const { groups } = channelGroups();
-  const places = [];
-  for (const g of groups) {
+  const known = new Set(state.status?.audio?.sources), by = assignedLoopbacks(), places = [];
+  for (const g of channelGroups().groups) {
     const first = g.members[0], looped = first.bus === "out" && loopedOutput(first.index);
     // An input that carries an output is listed as that output.
     if (!looped && (first.bus !== "in" || !known.has(first.key))) continue;
     if (g.members.some((m) => by[m.key])) continue;
-    const quiet = looped && (first.level ?? 0) <= MIN_DB;
-    const keys = g.members.map((m) => m.key);
-    places.push({ keys, heard: keys.every((key) => known.has(key)), name: `${g.name}${looped ? "" : " (input)"}`, mix: looped && !quiet ? mixes.get(first.index) : "", index: first.index });
+    const keys = g.members.map((m) => m.key), quiet = looped && (first.level ?? 0) <= MIN_DB;
+    places.push({ keys, looped, quiet, heard: keys.every((key) => known.has(key)), name: `${g.name}${looped ? "" : " (input)"}`, mix: looped ? mixes.get(first.index) || "" : "", index: first.index });
   }
-  const rows = groups.filter((g) => g.members[0].bus === "out" && !loopedOutput(g.members[0].index)).map((g) => {
-    const keys = g.members.map((m) => m.key), index = g.members[0].index, mix = mixes.get(index);
+  return places;
+}
+/* The outputs without Loopback, each with the channels that can stand in for it: a
+ * pair for a pair. */
+function loopbackRows() {
+  const mixes = mixesOfOutputs(), by = assignedLoopbacks(), places = loopbackPlaces(mixes);
+  const out = channelGroups().groups.filter((g) => g.members[0].bus === "out" && !loopedOutput(g.members[0].index));
+  return out.map((g) => {
+    const keys = g.members.map((m) => m.key), index = g.members[0].index, mix = mixes.get(index) || "";
     const of = keys.length === 2 ? places.filter((p) => p.keys.length === 2)
       : places.flatMap((p) => (p.keys.length === 1 ? [p] : p.keys.map((key, i) => ({ ...p, keys: [key], name: `${p.name} ${i ? "right" : "left"}`, mix: "" }))));
-    const offers = of.map((p) => ({ ...p, same: Boolean(mix) && p.mix === mix }));
-    return { keys, index, name: g.name, now: by[keys[0]] ? keys.map((key) => by[key]).join() : "", offers };
-  });
-  return rows.sort((a, b) => rowUse(b) - rowUse(a) || a.index - b.index);
+    return { keys, index, name: g.name, now: by[keys[0]] ? keys.map((key) => by[key]).join() : "",
+      offers: of.map((p) => ({ ...p, same: Boolean(mix) && p.mix === mix && !p.quiet })) };
+  }).sort((a, b) => a.index - b.index);
 }
-const rowUse = (row) => (row.now || row.offers.some((p) => p.same) ? 1 : 0);
 /* What to fill in, out of what Windows records: of several with the same mix, the one
  * from the block that serves the most outputs, so that a set of speakers is measured
  * on one line. */
@@ -83,34 +86,82 @@ async function saveLoopbacks(next) {
   }
   renderLoopbacks();
 }
+const notRecorded = (p) => (p.heard ? "" : ", not recorded by Windows");
+/* What is known about a row, and the channel its button fills in. */
+function loopbackRemark(row, use) {
+  const same = row.offers.filter((p) => p.same), now = row.offers.find((p) => p.keys.join() === row.now);
+  if (row.now && !now) return ["Its Loopback is off now, so nothing is measured.", "bad"];
+  if (now) {
+    if (!now.heard) return ["Windows has no recording device for it, so nothing is measured.", "bad"];
+    if (now.same) return ["Same mix", "good"];
+    return now.looped ? ["The mixes differ now", "bad"] : ["An input. Its mix is not known here.", ""];
+  }
+  if (!same.length) return ["", ""];
+  const others = same.filter((p) => p !== use).map((p) => p.name + notRecorded(p));
+  return [`${use ? "" : "Same mix: "}${use && others.length ? "or " : ""}${others.join("; ")}`, ""];
+}
+function loopbackRowMarkup(row, best, locked) {
+  const option = (p) => `<option value="${p.keys.join()}"${p.keys.join() === row.now ? " selected" : ""}>${esc(p.name)}${notRecorded(p)}</option>`;
+  const same = row.offers.filter((p) => p.same), others = row.offers.filter((p) => !p.same);
+  const lost = row.now && !row.offers.some((p) => p.keys.join() === row.now);
+  const use = row.now ? null : best, [says, tone] = loopbackRemark(row, use);
+  return `<div class="patch-row"><span class="patch-label">${esc(row.name)}</span><select data-loop-for="${row.keys.join()}" aria-label="${esc(row.name)} is measured on"${locked}><option value="">Not measured</option>`
+    + (lost ? `<option value="${esc(row.now)}" selected>${esc(row.now.split(",").map(channelInWords).join(" and "))}</option>` : "")
+    + (same.length ? `<optgroup label="Carries the same mix now">${same.map(option).join("")}</optgroup>` : "")
+    + (others.length ? `<optgroup label="Other channels">${others.map(option).join("")}</optgroup>` : "") + `</select>`
+    + (use || says ? `<span class="patch-says" data-tone="${tone}">${use ? `<button type="button" class="chip" data-loop-use="${use.keys.join()}" data-loop-to="${row.keys.join()}"${locked}>Same mix: use ${esc(use.name)}</button>` : ""}${says ? `<span>${esc(says)}</span>` : ""}</span>` : "") + `</div>`;
+}
+/* The outputs that need nothing assigned, and which others share their mix. */
+function loopedMarkup(places) {
+  const mixes = mixesOfOutputs(), outs = channelGroups().groups.filter((g) => g.members[0].bus === "out");
+  return places.map((p) => {
+    const shared = p.mix ? outs.filter((g) => g.members[0].index !== p.index && g.members.length === p.keys.length && mixes.get(g.members[0].index) === p.mix).map((g) => g.name) : [];
+    const says = [p.heard ? "Can be measured itself" : "Windows has no recording device for it", p.quiet && "its volume is off", shared.length && `same mix as ${shared.join(", ")}`, !p.mix && "nothing is sent to it"];
+    return `<div class="patch-row"><span class="patch-label">${esc(p.name)}</span><span class="patch-says" data-tone="${p.heard ? "good" : ""}">${esc(says.filter(Boolean).join(" \u00b7 "))}</span></div>`;
+  }).join("");
+}
 function renderLoopbacks() {
   const rows = loopbackRows(), locked = state.canWrite ? "" : " disabled";
-  $("#loopback-rows").innerHTML = rows.map((row) => {
-    const option = (p) => `<option value="${p.keys.join()}"${p.keys.join() === row.now ? " selected" : ""}>${esc(p.name)}${p.heard ? "" : ", not recorded by Windows"}</option>`;
-    const same = row.offers.filter((p) => p.same), others = row.offers.filter((p) => !p.same);
-    const lost = row.now && !row.offers.some((p) => p.keys.join() === row.now);
-    return `<label class="patch-row"><span class="patch-label">${esc(row.name)}</span><select data-loop-for="${row.keys.join()}"${locked}><option value="">Not measured</option>`
-      + (lost ? `<option value="${esc(row.now)}" selected>${esc(row.now.split(",").map(channelInWords).join(" and "))}, Loopback is off</option>` : "")
-      + (same.length ? `<optgroup label="Carries the same mix now">${same.map(option).join("")}</optgroup>` : "")
-      + (others.length ? `<optgroup label="Other channels">${others.map(option).join("")}</optgroup>` : "") + `</select></label>`;
-  }).join("");
   const suggested = suggestedLoopbacks(rows), by = assignedLoopbacks(), audio = state.status?.audio;
-  const more = Object.keys(suggested).filter((key) => !by[key]);
-  const fill = $("#loopback-fill");
-  fill.disabled = !more.length || !state.canWrite;
-  setText($("#loopback-note"), !rows.some((r) => r.offers.length) ? "No output has Loopback on in TotalMix, so there is nothing to assign."
+  const bestFor = (row) => row.offers.find((p) => p.keys.join() === row.keys.map((key) => suggested[key]).join());
+  const matters = (row) => row.now || row.offers.some((p) => p.same);
+  const markup = (list) => list.map((row) => loopbackRowMarkup(row, bestFor(row), locked)).join("");
+  const others = rows.filter((row) => !matters(row)), looped = loopbackPlaces(mixesOfOutputs()).filter((p) => p.looped);
+  $("#loopback-rows").innerHTML = markup(rows.filter(matters));
+  $("#loopback-others").innerHTML = markup(others);
+  $("#loopback-looped").innerHTML = loopedMarkup(looped);
+  setText($("#loopback-others-title"), `Outputs without a match (${others.length})`);
+  setText($("#loopback-looped-title"), `Outputs with Loopback on (${looped.length})`);
+  const more = rows.filter((row) => !row.now && bestFor(row)).length;
+  $("#loopback-fill").disabled = !more || !state.canWrite;
+  setText($("#loopback-note"), !looped.length ? "No output has Loopback on in TotalMix."
     : audioTrouble() || (!audio.inputs && Object.keys(by).length ? "Nothing is measured yet: under Audio measurement, set Inputs, and outputs with Loopback on, to Yes and save."
-      : more.length ? `${more.length} output${more.length === 1 ? " has" : "s have"} the same mix as one with Loopback.`
-        : rows.some((r) => r.offers.some((p) => p.same && !p.heard)) ? "Channels that Windows does not record have no recording device. RME's driver settings can add them, under WDM Devices." : ""));
+      : more ? `${more} suggestion${more === 1 ? "" : "s"}` : ""));
+  $("#loopback-wdm").hidden = !rows.some((row) => row.offers.some((p) => p.same && !p.heard));
+}
+async function openLoopbacks() {
+  const sheet = $("#loopback-sheet");
+  renderLoopbacks();
+  if (!sheet.open) sheet.showModal();
+  // Without Network Remote there is no such list, and OSC's routing has to do.
+  hiddenRoutes = (await request("/api/totalmix/hidden").catch(() => null))?.sends || [];
+  renderLoopbacks();
 }
 function wireLoopbacks() {
   const sheet = $("#loopback-sheet");
-  $("#loopbacks-open").addEventListener("click", guard("Loopbacks", () => { renderLoopbacks(); if (!sheet.open) sheet.showModal(); }));
+  $("#loopbacks-open").addEventListener("click", guard("Loopbacks", openLoopbacks));
   sheet.addEventListener("change", (event) => {
     const select = event.target.closest("[data-loop-for]");
     if (!select) return;
     const next = { ...assignedLoopbacks() }, to = select.value ? select.value.split(",") : [];
     select.dataset.loopFor.split(",").forEach((key, i) => { if (to[i]) next[key] = to[i]; else delete next[key]; });
+    saveLoopbacks(next);
+  });
+  sheet.addEventListener("click", (event) => {
+    const use = event.target.closest("[data-loop-use]");
+    if (!use) return;
+    const next = { ...assignedLoopbacks() }, to = use.dataset.loopUse.split(",");
+    use.dataset.loopTo.split(",").forEach((key, i) => { next[key] = to[i]; });
     saveLoopbacks(next);
   });
   $("#loopback-fill").addEventListener("click", () => saveLoopbacks({ ...suggestedLoopbacks(loopbackRows()), ...assignedLoopbacks() }));

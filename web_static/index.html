@@ -1406,10 +1406,13 @@
           output's. RMEdiy does not switch Loopback or change the routing.
         </p>
         <div class="loopback-fill">
-          <button type="button" class="chip" id="loopback-fill" title="Of several, the one from the block that serves the most outputs. What you chose stays.">Fill in those with the same mix</button>
+          <button type="button" class="chip" id="loopback-fill" title="Of several, the one from the block that serves the most outputs. What you chose stays.">Use all suggestions</button>
           <span class="hint" id="loopback-note" role="status"></span>
         </div>
         <div id="loopback-rows" class="patch-rows patch-rows--names"></div>
+        <p class="hint" id="loopback-wdm" hidden>A channel that Windows does not record has no recording device. RME's driver settings can add one, under WDM Devices.</p>
+        <details class="loopback-more"><summary id="loopback-looped-title"></summary><div id="loopback-looped" class="patch-rows patch-rows--names"></div></details>
+        <details class="loopback-more"><summary id="loopback-others-title"></summary><div id="loopback-others" class="patch-rows patch-rows--names"></div></details>
       </div>
       <footer class="sheet-foot">
         <button value="close" class="chip primary">Done</button>

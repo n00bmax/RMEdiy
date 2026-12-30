@@ -28,7 +28,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "setMeterStyle", "activeFloor", "meterFloor",
   "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
-  "loopbackRows", "suggestedLoopbacks", "measuredElsewhere",
+  "loopbackRows", "suggestedLoopbacks", "loopbackRemark", "measuredElsewhere",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
@@ -933,6 +933,11 @@ if (fire("opt-reset", "click")) {
   if (suggested() !== "{}") fail("a channel that Windows does not record is suggested");
   audio(["out/14"], { "out/0": "out/14", "out/1": "out/15" });
   if (app.measuredElsewhere(["out/0", "out/1"]) !== "ADAT 1 and ADAT 2" || app.measuredElsewhere(["out/2"])) fail("the place of a measurement is wrong");
+  const says = (index) => app.loopbackRemark(app.loopbackRows().find((r) => r.index === index), null)[0];
+  if (says(0) !== "Same mix") fail(`a matching assignment says: ${says(0)}`);
+  if (!says(1).startsWith("Windows has no")) fail(`one that is not recorded says: ${says(1)}`);
+  state.sends = state.sends.map((s) => (s.destination === 14 ? { ...s, level: -6 } : s));
+  if (says(0) !== "The mixes differ now") fail(`after a change of the mix: ${says(0)}`);
   [state.channels, state.controls, state.sends, state.status] = was;
 }
 
