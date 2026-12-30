@@ -105,6 +105,7 @@ const meterOpts = {
   surroundLayout: "5.1",
   surroundBus: "out",
   surroundBase: 0,
+  scopeDot: true,            // the surround scope's dot, where the levels lean
   lfeTrim: 10,               // dB added to the LFE before it is displayed
   foldedRows: [],            // mixer rows collapsed to their header
 

@@ -159,7 +159,7 @@ function theme() {
   // Pre-mixed translucent fills: color-mix() in a canvas fillStyle is parsed
   // on every assignment, so the strings are built once too.
   themeCache.scopeFill = `color-mix(in srgb, ${themeCache["--neon"]} 22%, transparent)`;
-  themeCache.lfeFill = `color-mix(in srgb, ${themeCache["--neon-2"]} 30%, transparent)`;
+  themeCache.lfeFill = `color-mix(in srgb, ${themeCache["--meter-mid"]} 32%, transparent)`;
   return themeCache;
 }
 function invalidateTheme() {

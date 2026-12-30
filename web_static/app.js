@@ -246,6 +246,7 @@ function wire() {
     check("#opt-auto-scale", meterOpts.autoScale);
     check("#opt-peak-hold", state.peakHold);
     check("#opt-readout", meterOpts.readout);
+    check("#opt-scope-dot", meterOpts.scopeDot);
     // Auto scale owns the floor while it is on, so the manual control says so
     // rather than sitting there looking live and doing nothing.
     for (const id of ["#opt-floor", "#overview-scale", "#meter-scale", "#surround-scale"]) {
@@ -383,6 +384,7 @@ function wire() {
       applyMeterOpts();
     });
     bindCheck("#opt-peak-hold", (on) => { applyPeakHold(on); saveMeterOpts(); });
+    bindCheck("#opt-scope-dot", (on) => { meterOpts.scopeDot = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-readout", (on) => { meterOpts.readout = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-stereo", (on) => {
       meterOpts.stereo = on;
@@ -428,7 +430,7 @@ function wire() {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
           orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "level", holdSource: "device", holdColour: "peak", reference: -18,
-          holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true,
+          holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true, scopeDot: true,
           stereo: true, pairOverrides: {}, lfeTrim: 10, floorPerFace: false, floorBy: {},
           ...BALLISTIC_DEFAULTS,
         });

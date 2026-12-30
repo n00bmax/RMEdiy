@@ -367,7 +367,7 @@ function paintSurroundScope(now, levels, target) {
   const line = t["--line"];
   const dim = t["--text-dim"];
   const neon = t["--neon"];
-  const neon2 = t["--neon-2"];
+  const subColour = t["--meter-mid"];
 
   // Rings every 10 dB down from the top of the scale, the outermost solid so
   // the edge of the field is unambiguous.
@@ -451,7 +451,7 @@ function paintSurroundScope(now, levels, target) {
 
   if (points.length >= 2) {
     if (state.peakHold && peaks.length >= 2) {
-      // Not --neon-2: that is the LFE disc sitting in the middle of the same
+      // Not --neon-2: that is the dot in the middle of the same
       // picture, and two unrelated things in one colour read as one thing.
       // The peak trace is the meter-peak violet every other face uses for a
       // held peak, and it is told apart from the live edge by weight and
@@ -479,7 +479,7 @@ function paintSurroundScope(now, levels, target) {
   }
 
   // The sub has no direction, so it gets no spoke: a filled disc at the
-  // centre, in the second accent so it never reads as a directional channel.
+  // centre, in purple so it never reads as a directional channel.
   const lfe = levels.find((sp) => sp.lfe);
   if (lfe) {
     // The sub carries a band, not a full-range mix, so it sits well below
@@ -491,7 +491,7 @@ function paintSurroundScope(now, levels, target) {
     ctx.arc(cx, cy, lfeR, 0, Math.PI * 2);
     ctx.fillStyle = t.lfeFill;
     ctx.fill();
-    ctx.strokeStyle = neon2;
+    ctx.strokeStyle = subColour;
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -499,7 +499,7 @@ function paintSurroundScope(now, levels, target) {
     // the disc the letters were under the dot.
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = lfe.present ? neon2 : dim;
+    ctx.fillStyle = lfe.present ? subColour : dim;
     ctx.font = `600 11px ${CANVAS_FONT}`;
     ctx.fillText(lfe.label, cx, cy + radius + 14);
     ctx.font = `9px ${CANVAS_FONT}`;
@@ -507,15 +507,11 @@ function paintSurroundScope(now, levels, target) {
     ctx.fillText(lfe.present ? formatDB(lfe.dbTrue ?? lfe.db) : "no level", cx, cy + radius + 26);
   }
 
-  const lean = leanNow(canvas, spokes, floor, now);
+  const lean = meterOpts.scopeDot ? leanNow(canvas, spokes, floor, now) : null;
   if (lean) {
     const dx = cx + lean.x * radius, dy = cy - lean.y * radius;
-    ctx.strokeStyle = ctx.fillStyle = t["--text"];
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(dx, dy);
-    ctx.stroke();
+    // Pink is the dot's alone here, so the sub under it is purple.
+    ctx.fillStyle = t["--neon-2"];
     ctx.beginPath();
     ctx.arc(dx, dy, 5, 0, Math.PI * 2);
     ctx.fill();
@@ -523,7 +519,7 @@ function paintSurroundScope(now, levels, target) {
     ctx.lineWidth = 2;
     ctx.stroke();
   }
-  canvas.title ||= "The white dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase.";
+  canvas.title = !meterOpts.scopeDot ? "" : "The pink dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase.";
 
   const note = [];
   const live = levels.filter((sp) => sp.present).length;
@@ -535,7 +531,7 @@ function paintSurroundScope(now, levels, target) {
   }
   note.push(surroundIsPatched() ? "speakers patched"
     : `${{ in: "inputs", pb: "playback", out: "outputs" }[surroundState.bus]} from channel ${surroundState.base + 1}`);
-  note.push("white dot: where the levels lean");
+  if (meterOpts.scopeDot) note.push("pink dot: where the levels lean");
   const noteEl = $("#surround-note");
   if (noteEl) noteEl.textContent = note.join(" · ");
 }
