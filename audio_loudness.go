@@ -136,18 +136,25 @@ func (r loudReading) louder(than loudReading) bool {
 
 const phasePoints = 160 // drawn from each frame, of about 2400 samples
 
-// phaseReading is a pair since the last frame: the mean of left times left, right
-// times right and left times right, and samples to draw, left and right in turn,
-// in ten thousandths of full scale.
-type phaseReading struct {
-	LL     float64 `json:"ll"`
-	RR     float64 `json:"rr"`
-	LR     float64 `json:"lr"`
-	Points []int   `json:"p"`
+// sidesReading is a pair since the last frame: the mean of left times left, right
+// times right and left times right. The correlation follows from it.
+type sidesReading struct {
+	LL float64 `json:"ll"`
+	RR float64 `json:"rr"`
+	LR float64 `json:"lr"`
 }
 
+// phaseReading adds samples to draw, left and right in turn, in ten thousandths
+// of full scale.
+type phaseReading struct {
+	sidesReading
+	Points []int `json:"p"`
+}
+
+func (r sidesReading) louder(than sidesReading) bool { return r.LL+r.RR > than.LL+than.RR }
+
 type phaseBank struct {
-	left, right, step int
+	left, right, step int // step 0 keeps no samples to draw
 	ll, rr, lr        float64
 	frames            int
 	points            []int
@@ -162,7 +169,7 @@ func (b *phaseBank) add(frame []float32) {
 	b.ll += l * l
 	b.rr += r * r
 	b.lr += l * r
-	if b.frames%b.step == 0 && len(b.points) < 4*phasePoints {
+	if b.step > 0 && b.frames%b.step == 0 && len(b.points) < 4*phasePoints {
 		b.points = append(b.points, int(math.Round(l*1e4)), int(math.Round(r*1e4)))
 	}
 	b.frames++
@@ -170,7 +177,7 @@ func (b *phaseBank) add(frame []float32) {
 
 func (b *phaseBank) read() phaseReading {
 	n := float64(max(b.frames, 1))
-	r := phaseReading{LL: b.ll / n, RR: b.rr / n, LR: b.lr / n, Points: append([]int{}, b.points...)}
+	r := phaseReading{sidesReading: sidesReading{b.ll / n, b.rr / n, b.lr / n}, Points: append([]int{}, b.points...)}
 	b.ll, b.rr, b.lr, b.frames, b.points = 0, 0, 0, 0, b.points[:0]
 	return r
 }

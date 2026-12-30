@@ -486,7 +486,7 @@
           <section class="panel">
             <h2>Level balance <span class="hint">between pairs</span></h2>
             <div><canvas id="surround-balance" class="balance-list"></canvas></div>
-            <p class="hint">Level differences, not phase. For phase, add the Phase card to a dashboard.</p>
+            <p class="hint">The left slider compares levels. Phase dots, in the meter settings, add a second one for phase where RMEdiy measures the audio.</p>
           </section>
           <section class="panel speakers">
             <header><h2>Speakers <span class="hint" id="speakers-since"></span></h2><button id="speakers-reset" class="chip">Reset</button></header>
@@ -1210,6 +1210,14 @@
         </select>
         <canvas id="dorrough-gap-example" width="480" height="28" aria-hidden="true" hidden></canvas>
         <small id="dorrough-gap-note"></small>
+      </label>
+
+      <label class="field field--check">
+        <input id="opt-phase-dots" type="checkbox">
+        <span>Phase dots</span>
+        <small>On Dorrough pairs and between the speakers on the Surround page, where
+          RMEdiy measures the audio. At the right both sides are the same. Red, left of the middle, one side is turned round and mono loses sound.
+          An open audio stream can keep Windows awake. <span id="phase-dots-note"></span></small>
       </label>
 
       <label class="field field--check">

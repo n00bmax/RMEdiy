@@ -642,6 +642,13 @@ that can be measured shows its spectrum behind the curve:
 - **Loudness**: LUFS and true peak after ITU-R BS.1770, beside the average and the
   dynamics that come from TotalMix's own RMS. The card works with either source.
 
+**Phase dots** in the meter settings puts the same correlation on every Dorrough
+meter of a stereo pair, and beside the level balance of the speaker pairs on the
+Surround page and the Channel difference card. The dot is at the right when both sides
+are the same, in the middle when they have nothing in common, and red on the left when
+one side is turned round. A pair that cannot be measured has no dot. In narrow meters
+there is only the dot, and its colour is the reading.
+
 1. Install a build that has it: `tools\install.ps1 -AudioCapture`.
 2. In Setup, under Audio measurement, choose Yes and save. It works at once.
 
@@ -654,7 +661,7 @@ What to know about it:
   through ASIO do not pass through Windows and are not seen.
 - Only channels that have a Windows device, switched on in the RME driver, are
   offered.
-- RMEdiy listens only while an open page shows one of these elements. An open audio
+- RMEdiy listens only while an open page shows one of these elements or a phase dot. An open audio
   stream can keep Windows from sleeping. Nothing is recorded or sent on, only figures.
 - It knows the channel layout of the Fireface UFX+ up to 48 kHz. Other interfaces
   are left out rather than guessed at.
@@ -841,6 +848,7 @@ them.
 | --- | --- |
 | Face | Digital ladder, true VU, or Dorrough |
 | Dorrough peak gap | With Bar and peak dot, or Fine: how many LEDs stay dark under the peak dot, 0 to 12. The preview shows a steady signal. With the bar alone there is no dot, and one LED under the held peak stays dark |
+| Phase dots | Off at first. The correlation of each pair whose audio is [measured](#audio-measurement), on the Dorrough and beside the level balance |
 | Orientation | Upright or horizontal, for the digital and Dorrough faces |
 | Columns | 0 fits them to the width |
 

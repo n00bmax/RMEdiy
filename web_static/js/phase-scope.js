@@ -10,13 +10,17 @@ function phaseWanted(now) {
   for (const [id, at] of phaseAt) if (now - at > SHOWN_MS) { phaseAt.delete(id); phaseData.delete(id); }
   return [...phaseAt.keys()].sort();
 }
+/* What a frame says of a pair, smoothed with what was there before. */
+function mixSides(had, f, now) {
+  const k = had ? 1 - Math.exp(-Math.min(1, (now - had.at) / 1000) / PHASE_TAU) : 1;
+  const mix = (name) => (had ? had[name] + (f[name] - had[name]) * k : f[name]);
+  return { at: now, ll: mix("ll"), rr: mix("rr"), lr: mix("lr") };
+}
 function notePhase(frame, now) {
   for (const id in frame || {}) {
     if (!phaseAt.has(id)) continue;
     const f = frame[id], had = phaseData.get(id);
-    const k = had ? 1 - Math.exp(-Math.min(1, (now - had.at) / 1000) / PHASE_TAU) : 1;
-    const mix = (name) => (had ? had[name] + (f[name] - had[name]) * k : f[name]);
-    phaseData.set(id, { at: now, ll: mix("ll"), rr: mix("rr"), lr: mix("lr"), trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0 });
+    phaseData.set(id, { ...mixSides(had, f, now), trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0 });
   }
 }
 /* From +1, both sides the same, through 0, nothing in common, to -1, one side
@@ -25,6 +29,45 @@ function correlationOf(d) {
   const quiet = powerOf(-70);
   return d && d.ll > quiet && d.rr > quiet ? clamp(d.lr / Math.sqrt(d.ll * d.rr), -1, 1) : null;
 }
+/* The phase dots: on a Dorrough pair, and between two speakers. They need the
+ * correlation only, so a whole wall of pairs can have one. */
+const sidesAt = new Map();
+const sidesData = new Map();
+function sidesWanted(now) {
+  for (const [id, at] of sidesAt) if (now - at > SHOWN_MS) { sidesAt.delete(id); sidesData.delete(id); }
+  return [...sidesAt.keys()].sort();
+}
+function noteSides(frame, now) {
+  for (const id in frame || {}) if (sidesAt.has(id)) sidesData.set(id, mixSides(sidesData.get(id), frame[id], now));
+}
+/* Undefined where the pair cannot be measured, null while it is silent. */
+function pairCorrelation(keys) {
+  if (!meterOpts.phaseDots || keys.length !== 2 || audioTrouble() || !keys.every((key) => audioKeys().has(key))) return undefined;
+  const now = performance.now(), id = cellID({ keys });
+  sidesAt.set(id, now);
+  const d = sidesData.get(id);
+  return d && now - d.at < AUDIO_STALE_MS ? correlationOf(d) : null;
+}
+/* From -1 to +1 with the dot on it, or in a narrow place the dot alone. Red below 0,
+ * where one side is turned round. Nothing where nothing is measured. */
+function drawPhaseDot(ctx, x, middle, width, c) {
+  if (c === undefined) return;
+  const t = theme(), colour = c === null ? t["--text-faint"] : c < 0 ? t["--bad"] : t["--neon"], track = width >= 30;
+  if (track) {
+    ctx.fillStyle = t["--line"];
+    ctx.fillRect(x, middle - 1.5, width, 3);
+    ctx.fillStyle = t["--line-hot"];
+    ctx.fillRect(x + width / 2 - 0.5, middle - 4, 1, 8);
+    if (c === null) return;
+  }
+  ctx.globalAlpha = c === null ? 0.5 : 1;
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.arc(track ? x + 3 + ((c + 1) / 2) * (width - 6) : x + width / 2, middle, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+const correlationText = (c) => (c === null ? "--" : `${c < 0 ? "\u2212" : "+"}${Math.abs(c).toFixed(2)}`);
 function phaseCells() {
   return audioCells().filter((cell) => cell.keys.length === 2);
 }
@@ -94,5 +137,5 @@ function drawPhase(canvas, d) {
   ctx.fillText("\u22121", left, y + 15);
   ctx.fillText("+1", left + run, y + 15);
   ctx.fillStyle = c !== null && c < 0 ? t["--bad"] : t["--text"];
-  ctx.fillText(c === null ? "no signal on both sides" : `correlation ${c < 0 ? "\u2212" : "+"}${Math.abs(c).toFixed(2)}`, cx, y + 15);
+  ctx.fillText(c === null ? "no signal on both sides" : `correlation ${correlationText(c)}`, cx, y + 15);
 }

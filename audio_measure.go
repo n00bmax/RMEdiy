@@ -34,6 +34,7 @@ type audioFrame struct {
 	Bands map[string][]float64    `json:"bands"`
 	Loud  map[string]loudReading  `json:"loud"`
 	Phase map[string]phaseReading `json:"phase"`
+	Sides map[string]sidesReading `json:"sides"`
 }
 
 // shownRequest is what one page is showing at the moment.
@@ -42,15 +43,17 @@ type shownRequest struct {
 	Bands []string `json:"bands"`
 	Loud  []string `json:"loud"`
 	Phase []string `json:"phase"`
+	Sides []string `json:"sides"` // pairs of which only the correlation is shown
 }
 
-func (r shownRequest) audio() bool { return len(r.Bands)+len(r.Loud)+len(r.Phase) > 0 }
+func (r shownRequest) audio() bool { return len(r.Bands)+len(r.Loud)+len(r.Phase)+len(r.Sides) > 0 }
 
 const (
 	audioSilence  = -120.0
 	audioMaxBands = 8 // channels with a spectrum, over all pages
 	audioMaxLoud  = 16
 	audioMaxPhase = 4
+	audioMaxSides = 48
 	audioFrameGap = 50 * time.Millisecond
 	audioIdle     = 3 * time.Second // kept open while a page changes its mind
 	// A device that plays nothing sends nothing, which is not the same as a
@@ -184,6 +187,7 @@ type audioStream struct {
 	bands  []*bandBank // per channel, nil while nobody shows it
 	loud   map[string]*loudBank
 	phase  map[string]*phaseBank
+	sides  map[string]*phaseBank
 	keys   []string // whose audio each channel is; "" is not known
 	frames int
 	last   time.Time
@@ -195,7 +199,7 @@ func (a *audioStream) name(desk *TotalMixService) {
 	for c := range a.keys {
 		if key := a.block.key(c, desk); key != a.keys[c] {
 			a.keys[c], a.bands[c] = key, nil
-			a.loud, a.phase = nil, nil
+			a.loud, a.phase, a.sides = nil, nil, nil
 		}
 	}
 }
@@ -214,7 +218,7 @@ func (a *audioStream) take(samples []float32, frames int, now time.Time) {
 			}
 		}
 	}
-	if len(a.loud)+len(a.phase) == 0 {
+	if len(a.loud)+len(a.phase)+len(a.sides) == 0 {
 		return
 	}
 	size := len(a.keys)
@@ -230,6 +234,9 @@ func (a *audioStream) take(samples []float32, frames int, now time.Time) {
 			bank.add(frame)
 		}
 		for _, bank := range a.phase {
+			bank.add(frame)
+		}
+		for _, bank := range a.sides {
 			bank.add(frame)
 		}
 	}
@@ -417,6 +424,7 @@ func openAudio(b audioBlock) (*audioStream, error) {
 func (a *audioStream) want(r shownRequest) {
 	a.loud = cellsHere(a.loud, r.Loud, a.keys, 1, func(at []int) *loudBank { return newLoudBank(at, a.stream.Rate) })
 	a.phase = cellsHere(a.phase, r.Phase, a.keys, 2, func(at []int) *phaseBank { return newPhaseBank(at, a.stream.Rate) })
+	a.sides = cellsHere(a.sides, r.Sides, a.keys, 2, func(at []int) *phaseBank { return &phaseBank{left: at[0], right: at[1]} })
 	for c, key := range a.keys {
 		wanted := key != "" && slices.Contains(r.Bands, key)
 		if !wanted {
@@ -441,7 +449,7 @@ func audioKeys(blocks []audioBlock, desk *TotalMixService) []string {
 }
 
 func (m *AudioMeter) publish(open map[string]*audioStream, now time.Time) {
-	f := audioFrame{Bands: map[string][]float64{}, Loud: map[string]loudReading{}, Phase: map[string]phaseReading{}}
+	f := audioFrame{Bands: map[string][]float64{}, Loud: map[string]loudReading{}, Phase: map[string]phaseReading{}, Sides: map[string]sidesReading{}}
 	for _, a := range open {
 		late := a.frames == 0 && now.Sub(a.last) < audioLate
 		for c, bank := range a.bands {
@@ -464,8 +472,14 @@ func (m *AudioMeter) publish(open map[string]*audioStream, now time.Time) {
 			}
 			for cell, bank := range a.phase {
 				got := bank.read()
-				if had, ok := f.Phase[cell]; !ok || got.LL+got.RR > had.LL+had.RR {
+				if had, ok := f.Phase[cell]; !ok || got.louder(had.sidesReading) {
 					f.Phase[cell] = got
+				}
+			}
+			for cell, bank := range a.sides {
+				got := bank.read().sidesReading
+				if had, ok := f.Sides[cell]; !ok || got.louder(had) {
+					f.Sides[cell] = got
 				}
 			}
 		}
@@ -485,6 +499,7 @@ func (h *Hub) noteShown(c *hubClient, r shownRequest) {
 	r.Bands = r.Bands[:min(len(r.Bands), audioMaxBands)]
 	r.Loud = slices.DeleteFunc(r.Loud, notCell)
 	r.Phase = slices.DeleteFunc(r.Phase, notCell)
+	r.Sides = slices.DeleteFunc(r.Sides, notCell)
 	h.mu.Lock()
 	c.shown = r
 	h.mu.Unlock()
@@ -500,6 +515,7 @@ func (h *Hub) shown() shownRequest {
 		all.Bands = addUpTo(audioMaxBands, all.Bands, c.shown.Bands)
 		all.Loud = addUpTo(audioMaxLoud, all.Loud, c.shown.Loud)
 		all.Phase = addUpTo(audioMaxPhase, all.Phase, c.shown.Phase)
+		all.Sides = addUpTo(audioMaxSides, all.Sides, c.shown.Sides)
 	}
 	return all
 }

@@ -14,7 +14,7 @@ let rmsShownAt = -1e9;
 let shownSaid = "";
 function sayWhatIsShown() {
   const now = performance.now();
-  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, bands: spectrumShown(now), loud: loudnessWanted(now), phase: phaseWanted(now) } });
+  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, bands: spectrumShown(now), loud: loudnessWanted(now), phase: phaseWanted(now), sides: sidesWanted(now) } });
   if (shown === shownSaid || liveSocket?.readyState !== 1) return;
   shownSaid = shown;
   liveSocket.send(shown);

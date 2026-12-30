@@ -33,7 +33,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
-  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "phaseWanted", "paintPhase", "correlationOf", "balanceLevel"];
+  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "phaseWanted", "pairCorrelation", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -127,6 +127,7 @@ for (const [id, type, value, ok] of CASES) {
 
 const CHECKS = [
   ["opt-auto-scale", true, () => app.meterOpts.autoScale === true],
+  ["opt-phase-dots", true, () => app.meterOpts.phaseDots === true],
   ["opt-scope-dot", false, () => app.meterOpts.scopeDot === false],
   ["opt-scope-fit", false, () => app.meterOpts.scopeFit === false],
   ["opt-scope-trail", false, () => app.meterOpts.scopeTrail === false],
@@ -949,6 +950,22 @@ if (fire("opt-reset", "click")) {
   near(correlationOf({ ll: 0.2, rr: 0.05, lr: 0.1 }), 1, "a quieter side");
   if (correlationOf({ ll: 0.1, rr: 0, lr: 0 }) !== null) fail("one side alone has a correlation");
   if (phaseWanted(clock).length) fail("phase is asked for with no card");
+  /* The phase dots ask for a pair only while they are switched on, and only where it is measured. */
+  const pair = ["pb/62", "pb/63"], dots = meterOpts.phaseDots;
+  meterOpts.phaseDots = false;
+  if (app.pairCorrelation(pair) !== undefined || app.sidesWanted(clock).length) fail("switched off, the phase dots ask for audio");
+  meterOpts.phaseDots = true;
+  if (app.pairCorrelation(["out/0", "out/1"]) !== undefined) fail("a pair that cannot be measured has a phase dot");
+  if (app.pairCorrelation(pair) !== null || app.sidesWanted(clock).join() !== id) fail("a phase dot does not ask for its pair");
+  const sides = (lr) => { clock += 50; handleFrame({ type: "audio", data: { sides: { [id]: { ll: 0.1, rr: 0.1, lr } } } }); };
+  sides(-0.1);
+  near(app.pairCorrelation(pair), -1, "the dot of a reversed side");
+  for (let i = 0; i < 100; i++) sides(0.1);
+  near(app.pairCorrelation(pair), 1, "the dot once both sides agree");
+  clock += 1000;
+  if (app.pairCorrelation(pair) !== null) fail("a phase dot stays after the measurement stopped");
+  if (app.sidesWanted(clock + 5000).length) fail("a phase dot that is gone still asks for audio");
+  meterOpts.phaseDots = dots;
   /* The surround balance compares averages for all speakers, or peaks for all. */
   const layout = app.surroundState;
   const keys = surroundLevels(200000).map((s) => s.key);

@@ -3394,6 +3394,9 @@ away from everybody else. Things to know:
 - A page says over its websocket what it drew in the last second and a half
   (`sayWhatIsShown`). Streams are open only for that, and the `rms` and `audio`
   frames go only to pages that show them.
+- A phase dot (`pairCorrelation`, `drawPhaseDot`) asks for `sides`: the correlation
+  without the samples to draw, so a whole wall can have it where the Phase card is
+  limited to four. It is off by default, because it keeps an audio stream open.
 - A device that plays nothing sends no packets. After 150 ms that is silence.
 - Setup's panels are placed by `nth-of-type`. A new one goes last.
 

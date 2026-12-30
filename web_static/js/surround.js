@@ -46,8 +46,8 @@ function surroundResolved(now, style = surroundState.style, cfg = null) {
  *
  * DigiCheck's panel is driven by audio: its goniometer, phase correlation
  * and spectrum all need samples. TotalMix's OSC feed carries peak levels per
- * channel and nothing else, so those three cannot be computed here and are
- * not faked. What levels do support is the part that matters most - where
+ * channel and nothing else, so phase is only shown where Windows has the audio
+ * (phase-scope.js), and is not faked elsewhere. What levels do support is the part that matters most - where
  * the energy sits across the speaker layout - plus the level difference
  * between pairs, which is labelled as such rather than as correlation.
  *
@@ -696,7 +696,12 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
   const pairs = SURROUND_PAIRS[layout] || [];
   const width = Math.max(200, hostWidth(canvas, 420));
   const rowH = 26;
-  const height = Math.max(rowH, pairs.length * rowH);
+  const byId = new Map(levels.map((sp) => [sp.id, sp]));
+  // A second slider for phase, where the audio of a pair is measured.
+  const phases = width < 330 ? [] : pairs.map(([a, b]) => (byId.get(a)?.key && byId.get(b)?.key ? pairCorrelation([byId.get(a).key, byId.get(b).key]) : undefined));
+  const phased = phases.some((c) => c !== undefined), head = phased ? 16 : 0;
+  const phaseW = phased ? clamp(width * 0.3, 100, 260) : 0, phaseX = width - phaseW + 20;
+  const height = Math.max(rowH, head + pairs.length * rowH);
   const drawn = hostHeight(canvas, height);
   const ctx = hidpi(canvas, width, drawn);
   const t = theme();
@@ -711,15 +716,35 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     return;
   }
 
-  const byId = new Map(levels.map((sp) => [sp.id, sp]));
   const nameW = 30;
   const valW = 78;
   const trackX = nameW;
-  const trackW = Math.max(40, width - nameW * 2 - valW);
+  const trackW = Math.max(40, width - phaseW - nameW * 2 - valW);
 
+  const textX = width - phaseW;
   ctx.textBaseline = "middle";
+  if (phased) {
+    ctx.font = `10px ${CANVAS_FONT}`;
+    ctx.fillStyle = t["--text-dim"];
+    ctx.textAlign = "center";
+    ctx.fillText("Level", trackX + trackW / 2, 6);
+    ctx.fillText("Phase", phaseX + (phaseW - 60) / 2, 6);
+    if (phaseW >= 150) {
+      ctx.textAlign = "left";
+      ctx.fillText("\u22121", phaseX, 6);
+      ctx.textAlign = "right";
+      ctx.fillText("+1", phaseX + phaseW - 60, 6);
+    }
+  }
   pairs.forEach(([a, b], i) => {
-    const y = i * rowH + rowH / 2;
+    const y = head + i * rowH + rowH / 2;
+    if (phases[i] !== undefined) {
+      drawPhaseDot(ctx, phaseX, y, phaseW - 60, phases[i]);
+      ctx.font = `10px ${CANVAS_FONT}`;
+      ctx.textAlign = "right";
+      ctx.fillStyle = phases[i] === null ? t["--text-faint"] : phases[i] < 0 ? t["--bad"] : t["--text"];
+      ctx.fillText(correlationText(phases[i]), width, y);
+    }
     const left = byId.get(a);
     const right = byId.get(b);
 
@@ -739,7 +764,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     if (!left || !right) {
       ctx.textAlign = "right";
       ctx.fillStyle = t["--text-faint"];
-      ctx.fillText("--", width, y);
+      ctx.fillText("--", textX, y);
       return;
     }
 
@@ -759,7 +784,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     ctx.font = `10px ${CANVAS_FONT}`;
     ctx.fillStyle = quiet ? t["--text-faint"] : t["--text"];
     ctx.fillText(quiet ? "silent" : differenceText(a, b, diff),
-      width, y);
+      textX, y);
   });
 }
 /* One frame of the surround view.

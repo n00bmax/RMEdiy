@@ -254,6 +254,8 @@ for (const orientation of ORIENTATIONS) {
   for (const style of STYLES) {
   // A pair has its own cell size and, on a Dorrough, a scale between its bars;
   // a mixed wall draws a single channel in a pair's cell.
+  for (const dots of style === "dorrough" ? [false, true] : [false]) {
+  api.meterOpts.phaseDots = dots;
   for (const [cells, pair, mode] of style === "dorrough"
     ? [[false, false, "loudness"], [true, true, "loudness"], [true, false, "loudness"], [true, true, "fine"], [false, false, "fine"]]
     : [[false, false, "loudness"]]) {
@@ -263,6 +265,9 @@ for (const orientation of ORIENTATIONS) {
     const { ctx, marks } = recorder();
     const x = 40;            // a non-zero origin catches absolute coordinates
     const y = 25;
+    if (dots) {
+      api.state.status = { ...api.state.status, audio: { built: true, enabled: true, channels: ["out/0", "out/1"], problem: "" } };
+    }
     api.drawFace(ctx, x, y, cell.w, cell.h, { ...speaker("out/0", "Front L"),
       ...(pair ? { sides: [speaker("out/0", "L"), speaker("out/1", "R")] } : {}) }, 1000, style);
 
@@ -317,7 +322,9 @@ for (const orientation of ORIENTATIONS) {
   }
   }
   }
+  }
 }
+api.meterOpts.phaseDots = false;
 api.meterOpts.dorroughMode = "loudness";
 api.meterOpts.orientation = "horizontal";
 

@@ -245,6 +245,7 @@ function handleFrame(frame) {
       state.audioAt = performance.now();
       noteLoudness(state.audio.loud, state.audioAt);
       notePhase(state.audio.phase, state.audioAt);
+      noteSides(state.audio.sides, state.audioAt);
       break;
     case "rms":
       state.rms = frame.data || {};

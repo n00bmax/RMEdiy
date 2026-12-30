@@ -206,6 +206,16 @@ func TestPhaseTellsMonoFromAReversedSide(t *testing.T) {
 func TestSilenceStillEndsItsTenths(t *testing.T) {
 	a := &audioStream{keys: []string{"pb/0", "pb/1"}, stream: &audiocap.Stream{Rate: 48000}, bands: make([]*bandBank, 2)}
 	a.want(shownRequest{Loud: []string{"pb/0,pb/1"}, Phase: []string{"pb/0,pb/1", "pb/0"}})
+	a.want(shownRequest{Sides: []string{"pb/0,pb/1"}})
+	if bank := a.sides["pb/0,pb/1"]; bank == nil {
+		t.Error("a correlation without a picture is not measured")
+	} else {
+		bank.add([]float32{0.5, -0.5})
+		if r := bank.read(); r.LR != -0.25 || len(r.Points) != 0 {
+			t.Errorf("correlation only: %+v", r)
+		}
+	}
+	a.want(shownRequest{Loud: []string{"pb/0,pb/1"}, Phase: []string{"pb/0,pb/1", "pb/0"}})
 	if len(a.phase) != 1 {
 		t.Errorf("%d phase readings, want only the pair", len(a.phase))
 	}

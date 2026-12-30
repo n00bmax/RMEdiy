@@ -200,7 +200,7 @@ only shows up when you need it.
   outputs; a speaker you leave unset follows the Surround page.
 - **Loudness you can compare.** Average and dynamics of any channel, from TotalMix's
   own RMS, and what a change did to them. On Windows also LUFS, true peak, a spectrum
-  with a reference to compare with, a spectrogram and a phase scope, for playback, inputs and outputs with Loopback on.
+  with a reference to compare with, a spectrogram, a phase scope and phase dots on the meters, for playback, inputs and outputs with Loopback on.
 - **Levels over time.** The last 30 minutes of every channel, as an activity map of the
   whole desk, an analyser for one channel or pair, and the balance between two sides.
 - **Watches that need no open page.** A channel that went silent, or one that was

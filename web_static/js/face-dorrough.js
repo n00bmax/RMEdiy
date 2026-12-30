@@ -378,6 +378,10 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   ctx.fillText(speaker.label, x + w / 2, y + 10);
   if (speaker.rms && !dorroughIsLevel()) drawRMSMark(ctx, x + w - 5, y + 10, x + w / 2 + textWidth(ctx, speaker.label) / 2);
 
+  const phase = lanes.length === 2 ? pairCorrelation(speaker.sides.map((s) => s.key)) : undefined;
+  // At the foot beside the figure, or without one beside the name.
+  if (meterOpts.readout || w / 2 - textWidth(ctx, speaker.label) / 2 > 16) drawPhaseDot(ctx, x + 7, meterOpts.readout ? y + h - 7 : y + 10, 6, phase);
+
   const top = y + 19;
   const bottom = y + h - (meterOpts.readout ? 13 : 3);
   const segH = Math.max(1, bottom - top) / (DORROUGH_HI - lo + 1);
@@ -457,6 +461,18 @@ function drawMonitorPair(canvas, width, levels, now) {
     ctx.fillText(db <= lo ? "--" : db.toFixed(1), width - 12, y + thick / 2);
     if (level.rms && !dorroughIsLevel()) drawRMSMark(ctx, width - 12, y + thick / 2 + 12, right);
   });
+  const phase = pairCorrelation(levels.map((level) => level.key));
+  if (phase !== undefined) {
+    const wide = Math.min(160, right - left - 60), from = (left + right - wide) / 2;
+    drawPhaseDot(ctx, from, height - 9, wide, phase);
+    ctx.font = `9px ${CANVAS_FONT}`;
+    ctx.fillStyle = t["--text-dim"];
+    ctx.textAlign = "right";
+    ctx.fillText("\u22121", from - 5, height - 9);
+    ctx.textAlign = "left";
+    ctx.fillText("+1", from + wide + 5, height - 9);
+    ctx.textAlign = "right";
+  }
   ctx.font = `11px ${CANVAS_FONT}`;
   ctx.fillStyle = t["--text-dim"];
   ctx.fillText("dBFS", width - 12, height / 2);
@@ -491,10 +507,6 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  /* No PHASE lamp. The hardware carries one in the upper left of a stereo
-   * face, and it cannot be driven from anything RMEdiy receives: a
-   * correlator needs the two waveforms, and Global OSC sends one level
-   * number per channel. */
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
   const labelY = y + 12;
   ctx.fillText(speaker.label, left, labelY);
@@ -502,10 +514,19 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   ctx.font = `9px ${CANVAS_FONT}`;
   ctx.fillStyle = t["--text-dim"];
   const figure = (v) => (v <= lo ? "--" : printedText(v, speaker));   // those are cut off at the scale
-  ctx.fillText(dorroughIsLevel() ? `${figure(avg)} dBFS`
-    // Smoothed peaks would pass for an average that nobody measured, so the
-    // bar has a figure only where it is TotalMix's RMS.
-    : `${speaker.rms ? `rms ${dorroughFigure(avg, lo, speaker)}  ` : ""}pk ${figure(peak)}${own.hold === null ? "" : `  hold ${figure(own.hold)}`} dBFS`, right, labelY);
+  // Smoothed peaks would pass for an average that nobody measured, so the
+  // bar has a figure only where it is TotalMix's RMS.
+  const says = (level, top, held) => (dorroughIsLevel() ? `${level} dBFS`
+    : `${speaker.rms ? `rms ${level}  ` : ""}pk ${top}${held === null ? "" : `  hold ${held}`} dBFS`);
+  ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold)), right, labelY);
+  const phase = lanes.length === 2 ? pairCorrelation(speaker.sides.map((s) => s.key)) : undefined;
+  if (phase !== undefined) {
+    // Left of the longest figures there can be, so it does not move with them.
+    const end = right - textWidth(ctx, says("-88.8", "-88.8", own.hold === null ? null : "-88.8")) - 10;
+    ctx.font = `10px ${CANVAS_FONT}`;
+    const room = end - left - textWidth(ctx, speaker.label) - 10;
+    if (room >= 6) { const wide = room >= 30 ? Math.min(60, room) : 6; drawPhaseDot(ctx, end - wide, labelY, wide, phase); }
+  }
 
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
   const barY = y + 22;
