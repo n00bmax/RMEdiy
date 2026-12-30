@@ -95,6 +95,14 @@ function meterPercent(db, floor) {
   if (base >= 1) return 0;
   return clamp(((meterCurve(db) - base) / (1 - base)) * 100, 0, 100);
 }
+/* Where a bar ends when its held peak is drawn over it: a little short of the
+ * mark. TotalMix sends peaks only, so on dense music the bar stands right
+ * against its own held peak, and a small fall could not be seen. Pixels along
+ * the bar; `mark` is null when no peak is drawn. */
+const peakGap = (length) => clamp(length * 0.01, 3, 10);
+function barBelowPeak(run, mark, length) {
+  return mark === null ? run : Math.min(run, mark - 1 - peakGap(length));
+}
 /* Meter ballistics.
  *
  * TotalMix sends a level when it changes, about 20 times a second per channel

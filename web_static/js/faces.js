@@ -200,18 +200,17 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   const fillStyle = meterGradient(ctx, barX, 0, barX + barW, 0, t);
   sides.forEach((side, si) => {
     const { start: ly, extent: lh } = lanes[si];
-    const run = (meterPercent(side.db, floor) / 100) * barW;
+    const peak = !state.peakHold ? MIN_DB
+      : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
+    const mark = peak > MIN_DB ? (meterPercent(peak, floor) / 100) * barW : null;
+    const run = barBelowPeak((meterPercent(side.db, floor) / 100) * barW, mark, barW);
     if (run > 0.5) {
       ctx.fillStyle = fillStyle;
       ctx.fillRect(barX + 1, ly + 1, Math.max(1, run - 2), Math.max(1, lh - 2));
     }
-    if (state.peakHold) {
-      const peak = deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
-      if (peak > MIN_DB) {
-        const px = barX + (meterPercent(peak, floor) / 100) * barW;
-        ctx.fillStyle = holdColour(t) || t["--meter-high"];
-        ctx.fillRect(px - 1, ly, 2, lh);
-      }
+    if (mark !== null) {
+      ctx.fillStyle = holdColour(t) || t["--meter-high"];
+      ctx.fillRect(barX + mark - 1, ly, 2, lh);
     }
   });
 
@@ -259,18 +258,17 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   const fillStyle = meterGradient(ctx, 0, by + bh, 0, by, theme());
   sides.forEach((side, s) => {
     const { start: lx, extent: lw } = lanes[s];
-    const run = (meterPercent(side.db, floor) / 100) * bh;
+    const peak = !state.peakHold ? MIN_DB
+      : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
+    const mark = peak > MIN_DB ? (meterPercent(peak, floor) / 100) * bh : null;
+    const run = barBelowPeak((meterPercent(side.db, floor) / 100) * bh, mark, bh);
     if (run > 0.5) {
       ctx.fillStyle = fillStyle;
       ctx.fillRect(lx + 1, by + bh - run + 1, Math.max(1, lw - 2), Math.max(1, run - 2));
     }
-    if (state.peakHold) {
-      const peak = deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
-      if (peak > MIN_DB) {
-        const py = by + bh - (meterPercent(peak, floor) / 100) * bh;
-        ctx.fillStyle = holdColour(null) || cssVar("--meter-high", "#ffffff");
-        ctx.fillRect(lx, py - 1, lw, 2);
-      }
+    if (mark !== null) {
+      ctx.fillStyle = holdColour(null) || cssVar("--meter-high", "#ffffff");
+      ctx.fillRect(lx, by + bh - mark - 1, lw, 2);
     }
   });
 

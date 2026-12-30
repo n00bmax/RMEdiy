@@ -125,14 +125,15 @@ function drawLanes(scrolled) {
         const isLoop = i >= n;
         const at = isLoop ? x + column.dx + column.w - loops + (i - n) * 4 : x0 + i * (lane + 2);
         const wide = isLoop ? 3 : lane;
-        const lit = (nodes.levels[i * 2] || 0) / 1000 * travel;
+        const peak = nodes.levels[i * 2 + 1];
+        const lit = barBelowPeak((nodes.levels[i * 2] || 0) / 1000 * travel,
+          peak >= 0 ? peak / 1000 * travel : null, travel);
         if (lit > 0) {
           // Slightly see-through, so the digits show as strongly as in TotalMix.
           ctx.globalAlpha = isLoop ? 1 : 0.78;
           ctx.fillStyle = isLoop ? loop : row.ramp;
           ctx.fillRect(at, h - LANE_INSET - lit, wide, lit);
         }
-        const peak = nodes.levels[i * 2 + 1];
         if (peak >= 0) {
           ctx.globalAlpha = 1;
           ctx.fillStyle = mark;

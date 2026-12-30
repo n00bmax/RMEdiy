@@ -1064,6 +1064,11 @@ the bar reaches them, and the peak dot does show there. The code had read the
 reference with the wrong sign (`vuReference()` is already negative), so the
 marks had never been drawn on the scale at all.
 
+**A bar ends short of its held peak on every page, the mixer included** (`barBelowPeak`).
+Dense music stays within 0.2 dB of its own peak for more than half the time, so bar and
+mark were one block and small falls could not be seen. In TotalMix the two stand apart
+because its bar is an RMS, which OSC does not carry. The figure is not touched.
+
 **The bar is an average of peaks, and OSC offers nothing better.** RME's table
 gives `/level` as "Peak level" and has no RMS command. `/set/level/rms` was
 tried both ways round on the live desk and changed nothing: the same maxima to

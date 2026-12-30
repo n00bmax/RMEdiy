@@ -74,7 +74,11 @@ function paintBridge(now) {
     const half = halves.length > 1 ? (barWidth - 1) / 2 : barWidth;
     halves.forEach((rawDB, side) => {
       const db = ballistic(`bridge:${ch.key}:${side}`, rawDB, now);
-      const barHeight = (meterPercent(db, floor) / 100) * height;
+      const peak = !state.peakHold ? MIN_DB
+        : deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
+          ?? peakFor(`bridge:${ch.key}:${side}`, db, now);
+      const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * height : null;
+      const barHeight = Math.max(0, barBelowPeak((meterPercent(db, floor) / 100) * height, mark, height));
       const gradient = ctx.createLinearGradient(0, bottom, 0, top);
       gradient.addColorStop(0, colour("--meter-low"));
       gradient.addColorStop(0.55, colour("--meter-low"));
@@ -86,17 +90,12 @@ function paintBridge(now) {
       if (alarmY !== null && db >= alarm) {   // the part above the alert level
         over = true;
         ctx.fillStyle = colour("--warn");
-        ctx.fillRect(x + side * (half + 1), bottom - barHeight, half, alarmY - bottom + barHeight);
+        ctx.fillRect(x + side * (half + 1), bottom - barHeight, half, Math.max(0, alarmY - bottom + barHeight));
       }
 
-      if (state.peakHold) {
-        const peak = deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
-          ?? peakFor(`bridge:${ch.key}:${side}`, db, now);
-        if (peak > -floor) {
-          ctx.fillStyle = peak >= -0.2 ? colour("--meter-clip") : colour("--meter-peak");
-          const peakY = bottom - (meterPercent(peak, floor) / 100) * height;
-          ctx.fillRect(x + side * (half + 1), peakY - 1, half, 2);
-        }
+      if (mark !== null) {
+        ctx.fillStyle = peak >= -0.2 ? colour("--meter-clip") : colour("--meter-peak");
+        ctx.fillRect(x + side * (half + 1), bottom - mark - 1, half, 2);
       }
     });
 
@@ -558,14 +557,17 @@ function renderOverviewMeters(now = performance.now()) {
       loudest = loudest === null ? peak : Math.max(loudest, peak);
       // Clipped, not resized: a width is a layout per bar per frame, and it
       // squeezed the whole colour ramp into however long the bar was.
-      if (bar) bar.style.clipPath = `inset(0 ${(100 - meterPercent(peak, floor)).toFixed(2)}% 0 0)`;
+      let short = `${(100 - meterPercent(peak, floor)).toFixed(2)}%`;
       if (pip) {
         if (state.peakHold) {
           const held = deviceHold(key, peak) ?? peakFor(`signal:${key}`, peak, now);
           pip.style.opacity = held > -200 ? "0.9" : "0";
           pip.style.transform = `translateX(calc(${meterPercent(held, floor).toFixed(2)}% - 2px))`;
+          // As barBelowPeak, in terms the browser can work out: no layout read.
+          if (held > MIN_DB) short = `max(${short}, calc(${(100 - meterPercent(held, floor)).toFixed(2)}% + 2px + clamp(3px, 1%, 10px)))`;
         } else pip.style.opacity = "0";
       }
+      if (bar) bar.style.clipPath = `inset(0 ${short} 0 0)`;
     });
     if (loudest === null) continue;
     const peak = loudest;

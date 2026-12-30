@@ -32,7 +32,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
-  "deviceHold", "handleFrame", "drawDorroughLeds", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
+  "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -863,6 +863,11 @@ if (fire("opt-reset", "click")) {
   if (g(-10) !== 0) fail("the afterglow does not fade");
 }
 
+/* A bar stops short of its held peak, and is left alone otherwise. */
+for (const [run, mark, length, want] of [[100, 100, 200, 96], [98, 100, 200, 96], [50, 100, 200, 50], [100, null, 200, 100], [900, 900, 2000, 889]]) {
+  const got = app.barBelowPeak(run, mark, length);
+  if (got !== want) fail(`a bar of ${run} under a peak at ${mark} ends at ${got}, want ${want}`);
+}
 /* Inspect the final LED brightness. Checking just the mask would miss
  * afterglow and reference lights painting back over an otherwise valid gap. */
 {
