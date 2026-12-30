@@ -335,7 +335,9 @@ function addAverages(speakers, now) {
   }
   return speakers;
 }
-const balanceLevel = (sp) => Math.max(MIN_DB, sp.mean ?? sp.db);
+/* What lies under the scale is not compared: the noise of two silent channels differs too. */
+const balanceBottom = () => -Math.max(-MIN_DB, meterFloor());
+const balanceLevel = (sp) => Math.max(balanceBottom(), sp.mean ?? sp.db);
 /* The polar scope: a spoke per speaker, its length the level, and the
  * enclosing polygon filled so the shape of the mix is readable at a glance. */
 /* The surround scope, modelled on DigiCheck's.
@@ -769,7 +771,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     }
 
     const l = balanceLevel(left), r = balanceLevel(right);
-    const quiet = l <= MIN_DB && r <= MIN_DB;
+    const quiet = Math.max(l, r) <= balanceBottom();
     // +-24 dB across the track; beyond that one side is effectively silent.
     const diff = quiet ? 0 : clamp(r - l, -24, 24);
     const px = trackX + ((diff + 24) / 48) * trackW;
@@ -783,7 +785,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
     ctx.textAlign = "right";
     ctx.font = `10px ${CANVAS_FONT}`;
     ctx.fillStyle = quiet ? t["--text-faint"] : t["--text"];
-    ctx.fillText(quiet ? "silent" : differenceText(a, b, diff),
+    ctx.fillText(quiet ? "silent" : differenceText(a, b, r - l),
       textX, y);
   });
 }
@@ -838,7 +840,7 @@ function initSurround() {
     saveMeterOpts();
   });
   const reset = $("#surround-reset");
-  if (reset) reset.addEventListener("click", () => { state.peaks.clear(); vuLevels.clear(); });
+  if (reset) reset.addEventListener("click", () => { forgetPeaks(); vuLevels.clear(); });
 
   wireFullScreen($("#surround-full"), $("#surround"));
 

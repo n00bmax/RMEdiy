@@ -8,7 +8,7 @@ import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 const { app, sandbox } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
   "riseAllowed", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
   "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells", "queueSend", "queueSendLevel", "patchSends",
-  "paintFaceGrid", "paintBalance", "invalidateWidths"]);
+  "paintFaceGrid", "paintBalance", "invalidateWidths", "forgetPeaks", "peakFor", "dorroughPeak", "autoFloor"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -94,6 +94,29 @@ const fail = (m) => failures.push(m);
 {
   // Below the end of the faders a level is still a level; -65 is one of them.
   const level = [-65, -70.2, -99, -12].map(app.formatLevel).join();
+  // Each side of a pair moves by its own level.
+  for (const style of ["digital", "dorrough", "analogue"]) {
+    app.state.meters = { "pb/8": -54, "pb/9": -6 };
+    let pair;
+    for (let t = 1000; t < 3000; t += 16) pair = app.resolveLevel({ key: "pb/8", keys: ["pb/8", "pb/9"], db: -6 }, t, style);
+    if (Math.abs(pair.sides[0].db + 54) > 1) fail(`${style}: the left side reads ${pair.sides[0].db} beside a loud right one`);
+  }
+  // A meter that was out of sight starts at the level there is.
+  app.resolveLevel({ key: "pb/20", db: -1 }, 10000);
+  const back = app.resolveLevel({ key: "pb/20", db: -50 }, 15000).db;
+  if (back !== -50) fail(`a meter that was out of sight falls from ${back}`);
+  // Reset forgets the held peak of every face.
+  for (const hold of [app.peakFor, app.dorroughPeak]) {
+    hold("reset", -2, 20000);
+    app.forgetPeaks();
+    if (hold("reset", -45, 20016) !== -45) fail("a held peak outlived Reset peaks");
+  }
+  // A level at the edge of a scale does not switch it to and fro.
+  const floors = [-36.9, -37.1, -36.9, -37.1].map((db, i) => {
+    app.state.meters = { "out/0": db };
+    return app.autoFloor(30000 + i * 600);
+  });
+  if (new Set(floors.slice(1)).size !== 1) fail(`the automatic scale goes ${floors}`);
   if (level !== "-65.0,-70.2,-∞,-12.0") fail(`levels are printed as ${level}`);
   if (app.formatValue({ unit: "Hz" }, 1000) !== "1 kHz") fail("1000 Hz is not printed as 1 kHz");
   // A converter reports a band, so nothing between two bands may be drawn.

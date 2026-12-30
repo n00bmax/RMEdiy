@@ -47,11 +47,10 @@ function autoFloor(now) {
   const loudest = Math.max(...live);
   const active = live.filter((v) => v > loudest - 60);
   const quietest = Math.min(...active);
-  const wanted = AUTO_FLOORS.find((f) => quietest > -f + AUTO_DEADBAND_DB)
+  // A shorter scale has to clear it twice, or a level at the edge switches to and fro.
+  const wanted = AUTO_FLOORS.find((f) => quietest > -f + AUTO_DEADBAND_DB * (f < autoScaleState.floor ? 2 : 1))
     ?? AUTO_FLOORS[AUTO_FLOORS.length - 1];
   if (wanted !== autoScaleState.floor) {
-    // Only widen on demand; narrowing needs the signal to clear the deadband
-    // at the narrower floor too, which the find() above already enforces.
     autoScaleState.floor = wanted;
     dorroughTickCache.lo = null;
   }
@@ -147,15 +146,19 @@ function frameShown(now) { lastFrameAt = now; }
  * speed that depends on how many cards happen to show it. A repeat call in
  * the same frame now returns the value the first one produced. */
 const steppedAt = new Map();
-function steppedThisFrame(tag, key, now) {
-  const k = tag + key;
-  if (steppedAt.get(k) === now) return true;
+/* A meter that was not drawn for a while starts again at the level there is now. It
+ * would otherwise fall from where it was left, on a page just opened. */
+const AWAY_MS = 1000;
+function steppedThisFrame(tag, key, now, kept) {
+  const k = tag + key, last = steppedAt.get(k);
+  if (last === now) return true;
+  if (now - last > AWAY_MS) kept.delete(key);
   steppedAt.set(k, now);
   return false;
 }
 function ballistic(key, target, now) {
   if (target === undefined || target === null) return null;
-  if (steppedThisFrame("p|", key, now) && displayedLevels.has(key)) return displayedLevels.get(key);
+  if (steppedThisFrame("p|", key, now, displayedLevels) && displayedLevels.has(key)) return displayedLevels.get(key);
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const previous = displayedLevels.get(key);
   if (previous === undefined || dt <= 0) {
@@ -290,6 +293,12 @@ function holdFeedLive() {
     Object.keys(state.holds).length > 0 &&
     performance.now() - (state.holdsAt || 0) < HOLD_FEED_STALE_MS;
 }
+/* Every held peak on the page, whichever face holds it. */
+function forgetPeaks() {
+  displayedLevels.clear();
+  state.peaks.clear();
+  dorroughPeaks.clear();
+}
 function peakFor(key, db, now) {
   let entry = state.peaks.get(key);
   if (!entry || db >= entry.db) {
@@ -377,6 +386,9 @@ function resolveLevel(speaker, now, asked) {
   /* A converter reports a band and nothing between two bands, so a bar on its
    * way from one to the next would show a level it never sent. */
   if (String(speaker.key).startsWith("madi/")) return { ...speaker, raw, db: raw, dbTrue: raw, peak: raw, lfe: isLfe };
+  /* The louder of two sides is a signal of its own. Under the left one's key it lifted
+   * the left side to the right one's level. */
+  const id = speaker.keys?.length > 1 ? `${speaker.key}+` : speaker.key;
   let db;
   let peak;
   /* TotalMix's own RMS, where the server reads it. A level shown as a level stays
@@ -386,9 +398,9 @@ function resolveLevel(speaker, now, asked) {
   if (style === "analogue") {
     // A real VU integrates the signal, not its level, and 300 ms is the
     // standard. It is slow on purpose; that is what a VU is.
-    db = real?.avg ?? vuBallistic(`vu:${speaker.key}`, raw, now);
+    db = real?.avg ?? vuBallistic(`vu:${id}`, raw, now);
   } else if (style === "dorrough") {
-    db = real?.avg ?? averageBallistic(`avg:${speaker.key}`, raw, now);
+    db = real?.avg ?? averageBallistic(`avg:${id}`, raw, now);
     /* The Dorrough's second reading is an instantaneous *peak*, which on
      * the hardware is a detector - fast attack, defined release - not the
      * bare sample. Drawn from the bare sample it sat below the average
@@ -400,9 +412,9 @@ function resolveLevel(speaker, now, asked) {
      * other's integrator - the fault paintSurround was built to avoid.
      * Resolved here because resolveLevel is the one place a raw level
      * becomes a displayed one, once per channel per frame. */
-    peak = ballistic(`dpk:${speaker.key}`, raw, now) ?? NO_LEVEL;
+    peak = ballistic(`dpk:${id}`, raw, now) ?? NO_LEVEL;
   } else {
-    db = ballistic(`pk:${speaker.key}`, raw, now) ?? NO_LEVEL;
+    db = ballistic(`pk:${id}`, raw, now) ?? NO_LEVEL;
   }
   // A stereo cell is two mono meters side by side, the way TotalMix draws it -
   // not one bar showing the louder half. Each side integrates under its own
@@ -491,7 +503,7 @@ function barLanes(start, extent, count, gap = 2) {
 const averageTau = () => meterOpts.avgTauMs / 1000;
 const averageLevels = new Map();
 function averageBallistic(key, db, now) {
-  if (steppedThisFrame("a|", key, now) && averageLevels.has(key)) return averageLevels.get(key);
+  if (steppedThisFrame("a|", key, now, averageLevels) && averageLevels.has(key)) return averageLevels.get(key);
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const target = db === undefined || db === null ? NO_LEVEL : db;
   const previous = averageLevels.get(key);
@@ -516,13 +528,13 @@ const vuTau = () => meterOpts.vuTauMs / 1000;
 const vuReference = () => meterOpts.reference;
 const vuLevels = new Map();
 function vuBallistic(key, db, now) {
-  if (steppedThisFrame("v|", key, now) && vuLevels.has(key)) {
+  if (steppedThisFrame("v|", key, now, vuLevels) && vuLevels.has(key)) {
     const held = vuLevels.get(key);
     return held <= 0 ? -Infinity : 20 * Math.log10(held);
   }
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const target = db === undefined || db === null ? 0 : Math.pow(10, db / 20);
-  const previous = vuLevels.get(key) ?? 0;
+  const previous = vuLevels.get(key) ?? target;
   // 1 - e^(-dt/tau) is the exact step response, so the lag is right at any
   // frame rate rather than only at 60 fps.
   const alpha = dt > 0 ? 1 - Math.exp(-dt / vuTau()) : 0;

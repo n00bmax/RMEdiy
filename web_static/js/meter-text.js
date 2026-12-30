@@ -10,7 +10,7 @@ function meterTextRows() {
 }
 function paintMeterText() {
   if (state.view !== "meters" || document.hidden || !$("#meters-text").open) return;
-  const level = (db) => (db === null || db <= -90 ? "silent" : `${formatDB(db)} dBFS`);
+  const level = (db) => (db === null || db <= -90 ? "silent" : `${formatLevel(db)} dBFS`);
   $("#meters-table").innerHTML = `<thead><tr><th scope="col">Channel</th><th scope="col">Row</th><th scope="col">Now</th><th scope="col">Highest</th></tr></thead><tbody>${
     meterTextRows().map((r) => `<tr><th scope="row">${esc(r.name)}</th><td>${r.row}</td><td>${level(r.now)}</td><td>${level(r.top)}</td></tr>`).join("")}</tbody>`;
 }

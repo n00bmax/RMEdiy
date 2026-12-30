@@ -480,8 +480,7 @@ function wire() {
   $("#peak-hold").addEventListener("change", (e) => { applyPeakHold(e.target.checked); saveMeterOpts(); });
   $("#hide-idle").addEventListener("change", (e) => { state.hideIdle = e.target.checked; state.dirty.bridge = true; });
   $("#reset-peaks").addEventListener("click", () => {
-    displayedLevels.clear();
-    state.peaks.clear();
+    forgetPeaks();
     state.dirty.bridge = state.dirty.strips = true;
   });
 
@@ -518,7 +517,7 @@ function wire() {
   wireSignalDevices();
   $("#signal-reset").addEventListener("click", () => {
     overCounts.clear();
-    state.peaks.clear();
+    forgetPeaks();
     state.dirty.overview = true;
   });
 

@@ -99,7 +99,7 @@ function dorroughPeak(key, value, now) {
   }
   if (now - held.at < peakHoldMs()) return held.value;
   const dt = (now - held.at - peakHoldMs()) / 1000;
-  const fallen = held.value - releaseDbS() * 0.5 * dt;
+  const fallen = held.value - peakFallDbS() * dt;
   if (fallen <= value) {
     dorroughPeaks.set(key, { value, at: now });
     return value;

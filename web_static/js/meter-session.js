@@ -61,7 +61,7 @@ function sessionRows(bus = state.meterBus || "all") {
 }
 function sessionMarkup(bus) {
   const rows = sessionRows(bus).map((r) => `<tr data-key="${esc(r.key)}"${r.full ? ' data-full="1"' : ""}${r.key === meterChannel ? ' data-chosen="1"' : ""}>`
-    + `<td><button type="button" title="Alert, label and history">${esc(r.name)}</button></td><td>${formatDB(r.max)}</td>`
+    + `<td><button type="button" title="Alert, label and history">${esc(r.name)}</button></td><td>${formatLevel(r.max)}</td>`
     + `<td>${r.full || ""}</td><td>${clockTime(r.at)}</td></tr>`).join("");
   return `<table><thead><tr><th>Highest level</th><th>dBFS</th><th title="Times it reached full scale">0 dB</th><th>At</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -71,7 +71,7 @@ function eventsMarkup() {
       : "Nothing has passed it yet."}</p>`;
   }
   return `<table><tbody>${session.events.slice(0, 60).map((e) =>
-    `<tr${e.clip ? ' data-full="1"' : ""}><td>${esc(ownLabel(e.key) || state.channelsByKey.get(e.key)?.name || e.key)}</td><td>${formatDB(e.db)}</td><td>${clockTime(e.at)}</td></tr>`).join("")}</tbody></table>`;
+    `<tr${e.clip ? ' data-full="1"' : ""}><td>${esc(ownLabel(e.key) || state.channelsByKey.get(e.key)?.name || e.key)}</td><td>${formatLevel(e.db)}</td><td>${clockTime(e.at)}</td></tr>`).join("")}</tbody></table>`;
 }
 /* An output's volume, delay and Room EQ. The two sides of a pair share the
  * volume and the switch, and each has its own delay. */
