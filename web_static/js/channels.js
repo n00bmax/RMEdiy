@@ -61,6 +61,10 @@ function allChannels() {
   const madi = madiChannelsFromMeters();
   return madi.length ? (state.channels || []).concat(madi) : (state.channels || []);
 }
+/* The channels TotalMix sends a level for, without the converters' own. */
+function totalMixMeters() {
+  return Object.keys(state.meters || {}).filter((key) => !key.startsWith("madi/")).length;
+}
 function busLabel(bus) {
   return { in: "Hardware inputs", pb: "Software playback", out: "Hardware outputs" }[bus] || bus;
 }

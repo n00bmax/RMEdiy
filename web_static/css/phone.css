@@ -17,6 +17,8 @@
   .strip-switches button, .rail-slot, .rail-sw { min-height: 28px; }
   .device-rail { grid-template-columns: 1fr 1fr; gap: 6px; }
   .device-rail .kind { display: none; }
+  /* The names under the sockets made the page wider than the screen. A tap opens them. */
+  .rig-port b { display: none; }
 }
 
 /* The buttons a phone gets and a desktop does not need. */

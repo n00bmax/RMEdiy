@@ -1,6 +1,7 @@
-/* An OSC address and its value, as a person would name them. */
+/* An OSC address and its value, as a person would name them. A switch for the
+ * whole of something has no setting name: "Fader group 1", "on". */
 const SETTING_LEAVES = {
-  volume: "level", fader: "level", balpan: "pan", fxreturn: "FX return", fxsend: "FX send", enable: "on",
+  volume: "level", fader: "level", balpan: "pan", fxreturn: "FX return", fxsend: "FX send", enable: "",
   "48v": "48 V", mainout: "main out", cuechan: "cue", externalin: "external in", speakerb: "speaker B",
   mainoutb: "main out B", talkchannel: "talkback input", extinchannel: "external in input", extingain: "external in gain",
   dimreduction: "dim amount", recallvolume: "recall level", mainmono: "mono", linkab: "link A/B", mutefx: "mute FX",
@@ -19,16 +20,16 @@ function settingChannel(bus, n, known) {
   return name;
 }
 function settingWord(leaf) {
-  return SETTING_LEAVES[leaf] || leaf.replace(/^band(\d)(\w+)$/, "band $1 $2");
+  return SETTING_LEAVES[leaf] ?? leaf.replace(/^band(\d)(\w+)$/, "band $1 $2");
 }
 function settingName(address, known) {
   const [, area, a, b, c, d] = address.split("/");
   if (area === "mix") return { channel: `${settingChannel(a, b, known)} to ${settingChannel("output", c, known)}`, setting: settingWord(d) };
   if (SETTING_BUSES[area]) {
-    return { channel: settingChannel(area, a, known), setting: c ? `${SETTING_BLOCKS[b] || b} ${settingWord(c)}` : settingWord(b) };
+    return { channel: settingChannel(area, a, known), setting: c ? `${SETTING_BLOCKS[b] || b} ${settingWord(c)}`.trim() : settingWord(b) };
   }
   if (area === "snapshot") return { channel: `Snapshot ${b}`, setting: "loaded" };
-  if (/group$/.test(area)) return { channel: `${SETTING_DESK[area]} ${a}`, setting: "on" };
+  if (/group$/.test(area)) return { channel: `${SETTING_DESK[area]} ${a}`, setting: "" };
   if (SETTING_DESK[area]) return { channel: SETTING_DESK[area], setting: settingWord(a) };
   return { channel: "Desk", setting: { globalmute: "global mute", globalsolo: "global solo" }[area] || area };
 }
@@ -40,6 +41,6 @@ function settingValue(address, v) {
   if (leaf === "balpan") return Math.abs(v) < 0.005 ? "C" : `${v < 0 ? "L" : "R"}${Math.round(Math.abs(v) * 100)}`;
   if (/^(mainout|mainoutb|cuechan|phones\d)$/.test(leaf)) return v < 0 ? "none" : settingChannel("output", v);
   if (/^(talkchannel|extinchannel)$/.test(leaf)) return v < 0 ? "none" : settingChannel("input", v);
-  if (/^band\dfreq$/.test(leaf) || address.endsWith("/lowcut/freq")) return `${Math.round(v)} Hz`;
+  if (/^band\dfreq$/.test(leaf) || address.endsWith("/lowcut/freq")) return eqHz(Math.round(v));
   return String(Math.round(v * 100) / 100);
 }

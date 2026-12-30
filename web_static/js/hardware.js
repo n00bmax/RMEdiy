@@ -105,7 +105,7 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
        * click. The channel name is the useful half where there is one,
        * because the socket's own name is printed on the panel already. */
       const named = chans.length
-        ? `${port.label} · ${chans.slice(0, 2).map((c) => c.name).join(", ")}`
+        ? `${port.label} · ${signalCells(chans).slice(0, 2).map((c) => c.label).join(", ")}`
         : port.label;
       dot.append(Object.assign(document.createElement("b"), { textContent: named }));
       frame.append(dot);
@@ -284,7 +284,7 @@ function rigPortPanel(slug, portID) {
   const head = document.createElement("header");
   head.innerHTML = `<h4>${esc(port.label)}</h4>`;
   const close = Object.assign(document.createElement("button"),
-    { className: "chip", textContent: "close", title: "Close this socket" });
+    { className: "chip", textContent: "Close", title: "Close this socket" });
   close.dataset.portClose = "1";
   head.append(close);
   panel.append(head);
@@ -420,29 +420,28 @@ function rigPortPanel(slug, portID) {
 
   const fdr = document.createElement("div");
   fdr.className = "rig-portfdr";
-  fdr.innerHTML = chans.map((ch) =>
-    `<span>${chans.length > 1 ? esc(ch.name) + " " : ""}volume</span>` +
-    `<b>${esc(formatDB(chanFader(ch)))}</b>`).join("");
+  // A pair has one fader and one set of sources, so it is listed once.
+  fdr.innerHTML = strips.map((ch) =>
+    `<span>${strips.length > 1 ? `${esc(ch.name)} volume` : "Volume"}</span>` +
+    `<b>${esc(formatDB(chanFader(ch)))} dB</b>`).join("");
   panel.append(fdr);
 
   // What feeds it. Outputs only - an input is a source, it has none -
   // and not on a breakout, where the sends into the first two of sixteen
   // channels say nothing about the connector.
   if (chans[0].bus === "out" && !aesRange) {
-    for (const ch of chans.slice(0, 2)) {
+    for (const ch of strips.slice(0, 2)) {
       // The same test the mixer's routed highlight uses, so the two
       // cannot disagree about whether a send is open. A send parked at
       // the floor is routed but closed and must not be listed.
-      const dest = chanStrip(ch).index;
+      const dest = ch.index;
       const srcs = (state.sends || [])
         .filter((x) => x.destination === dest && sendIsOpen(x))
         .sort((a, b) => b.level - a.level)
         .slice(0, 16);
       const box = document.createElement("div");
       box.className = "rig-portsrc";
-      const stripName = chanStrip(ch).name;
-      box.innerHTML = `<h5>Feeding ${esc(stripName)}` +
-        `${stripName === ch.name ? "" : " (this socket's pair)"}</h5>`;
+      box.innerHTML = `<h5>Feeding ${esc(ch.name)}</h5>`;
       if (!srcs.length) {
         box.append(Object.assign(document.createElement("p"),
           { className: "hint", textContent: "Nothing is sending into it." }));

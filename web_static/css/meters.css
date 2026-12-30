@@ -16,6 +16,9 @@
 .session-list td { padding: 3px 0; text-align: right; color: var(--text-dim); border-top: 1px solid var(--line); }
 .session-list td:nth-child(2) { color: var(--text); font-weight: 600; }
 .session-list :is(th, td):first-child { text-align: left; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-list :is(th, td) + :is(th, td) { padding-left: 10px; }
+#speakers-list { overflow-x: auto; }
+#speakers-list :is(th, td) { white-space: nowrap; }
 .session-list td button { all: unset; cursor: pointer; }
 .session-list td button:is(:hover, :focus-visible), .session-list tr[data-chosen="1"] td:first-child { color: var(--neon); }
 .meter-channel { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }

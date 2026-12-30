@@ -66,7 +66,7 @@ function fillPortSelect(selector, ports, active) {
     field = select;
   }
   field.innerHTML = [`<option value="-1">Auto detect</option>`]
-    .concat(ports.map((p) => `<option value="${p.number}">${p.number}: ${esc(p.name)}${p.match ? " *" : ""}</option>`))
+    .concat(ports.map((p) => `<option value="${p.number}">${esc(p.name.replace(/(\d) \d+$/, "$1"))}${p.match ? " \u00b7 ADI-2" : ""}</option>`))
     .join("");
   field.value = String(active ?? -1);
 }

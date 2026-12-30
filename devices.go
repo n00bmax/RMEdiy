@@ -117,7 +117,7 @@ func Devices() []DeviceEntry {
 		}
 		label := "no reply"
 		if online {
-			label = service.cfg.Mode
+			label = "answering"
 		}
 		detail := fmt.Sprintf("%d channels, %d metered", len(service.Channels()), len(service.Meters()))
 		if mismatch, _ := status["mode_mismatch"].(bool); mismatch {
@@ -142,7 +142,7 @@ func Devices() []DeviceEntry {
 	}
 
 	for _, device := range LastMADIScan().Devices {
-		online, label := madiAnswering(device, time.Now()), "found"
+		online, label := madiAnswering(device, time.Now()), "answering"
 		if !online {
 			label = "no reply"
 		}
@@ -151,7 +151,7 @@ func Devices() []DeviceEntry {
 			Kind:      "madi",
 			Name:      device.Model,
 			Model:     device.Model,
-			Transport: fmt.Sprintf("MIDI on %s", normalizePortName(device.PortName)),
+			Transport: "MIDI on " + shownPortName(device.PortName),
 			Status:    label,
 			Online:    online,
 			Detail:    fmt.Sprintf("device id %d, model %#02x", device.DeviceID, device.ModelID),
@@ -184,7 +184,7 @@ func adiEntry() DeviceEntry {
 		entry.Status = "no reply"
 		entry.Detail = "it answered before and has stopped"
 	} else if entry.Online {
-		entry.Status = "sync"
+		entry.Status = "answering"
 		entry.Detail = fmt.Sprintf("%d parameter sets", len(adiParameters()))
 	} else {
 		entry.Status = "wait"

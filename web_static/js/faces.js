@@ -278,7 +278,9 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(speaker.label, x + w / 2, y + 11);
+  // A narrow cell takes a smaller name before a shortened one.
+  if (ctx.measureText(speaker.label).width > w) ctx.font = `8px ${CANVAS_FONT}`;
+  ctx.fillText(fitText(ctx, speaker.label, w + 2), x + w / 2, y + 11);
   ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
   ctx.font = `9px ${CANVAS_FONT}`;
   ctx.fillText(printedText(speaker.db, speaker), x + w / 2, y + h - 10);

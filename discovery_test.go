@@ -23,6 +23,19 @@ func TestNormalizePortNameDropsTheTrailingIndex(t *testing.T) {
 	}
 }
 
+func TestShownPortNameDropsOnlyTheListIndex(t *testing.T) {
+	for name, want := range map[string]string{
+		"UFX+ Midi Port 3 2":      "UFX+ Midi Port 3",
+		"UFX+ Midi Port 3":        "UFX+ Midi Port 3",
+		"ADI-2 Pro Midi Port 1 4": "ADI-2 Pro Midi Port 1",
+		"":                        "",
+	} {
+		if got := shownPortName(name); got != want {
+			t.Errorf("shownPortName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestMatchingOutPortPairsTheSameDevice(t *testing.T) {
 	outs := []MIDIPort{
 		{Number: 0, Name: "Microsoft GS Wavetable Synth 0"},

@@ -93,7 +93,7 @@ function speakersMarkup() {
   const outputs = speakers.some((s) => s.out);
   const rows = speakers.map(({ sp, key, out }) => {
     const s = session.byKey.get(key);
-    return `<tr${s?.full ? ' data-full="1"' : ""}><td>${esc(sp.label)}</td><td>${s ? formatDB(s.max) : "--"}</td><td>${s?.full || ""}</td>`
+    return `<tr${s?.full ? ' data-full="1"' : ""}><td>${esc(sp.label)}</td><td>${s ? formatLevel(s.max) : "--"}</td><td>${s?.full || ""}</td>`
       + (outputs ? (out || ["--", "--", "--"]).map((v) => `<td>${v}</td>`).join("") : "")
       + `<td>${esc(state.channelsByKey.get(key)?.name || "not reported")}</td></tr>`;
   }).join("");

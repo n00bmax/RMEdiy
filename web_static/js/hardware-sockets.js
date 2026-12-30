@@ -268,8 +268,9 @@ function rigPortState(slug, port, device, madi) {
       if (!ch.mute) anyOpen = true;
       best = Math.max(best, ...meterValues(ch.key));
     }
-    const names = chans.slice(0, 3).map((c) => c.name).join(", ")
-      + (chans.length > 3 ? ` and ${chans.length - 3} more` : "");
+    // The right side of a pair has only a generated name, so a pair is named once.
+    const all = signalCells(chans).map((c) => c.label);
+    const names = all.slice(0, 3).join(", ") + (all.length > 3 ? ` and ${all.length - 3} more` : "");
     if (best > -60) {
       return { state: "live", why: `${names} - passing ${formatDB(best)}` };
     }
@@ -763,7 +764,7 @@ function rigFacts(device, madi) {
     const t = state.status?.totalmix;
     if (!t) return [];
     const chans = (state.channels || []).length;
-    const metered = Object.keys(state.meters || {}).length;
+    const metered = totalMixMeters();
     const rows = [
       ["device", t.reported?.device || t.device || t.name || "--"],
       ["OSC", `${t.host}:${t.port} <- :${t.listen_port}`],

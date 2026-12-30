@@ -37,6 +37,9 @@
   --neon: #00e5ff;
   --neon-ink: #00252b;
   --neon-2: #ff2e88;
+  /* EQ bands. Neighbours are far apart in hue, and all lie between cyan and pink. */
+  --band-1: #00e5ff; --band-2: #a78bfa; --band-3: #ff2e88; --band-4: #4d9fff; --band-5: #e05cf5;
+  --band-6: #2dd4bf; --band-7: #ff8ac0; --band-8: #7c7cff; --band-9: #8fd3ff;
   --ok: #27e67a;
   --warn: #ffb020;
   --bad: #ff3b30;
@@ -126,6 +129,8 @@
   --neon: #005f88;
   --neon-ink: #ffffff;
   --neon-2: #b3005f;
+  --band-1: #00728f; --band-2: #6d3fd6; --band-3: #b3005f; --band-4: #1457b8; --band-5: #9c1fb0;
+  --band-6: #0f6e66; --band-7: #b8356f; --band-8: #4338ca; --band-9: #2f6690;
   --ok: #076a35;
   --warn: #7d4e00;
   --bad: #a81f16;

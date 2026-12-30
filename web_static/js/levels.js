@@ -351,6 +351,9 @@ function resolveLevel(speaker, now, asked) {
   const style = levelFace(asked);
   const raw = speaker.db;
   const isLfe = !!speaker.lfe || lfeKeys().has(speaker.key);
+  /* An ADI-8 QS reports a band and nothing between two bands, so a bar on its
+   * way from one to the next would show a level it never sent. */
+  if (isADI8QSKey(speaker.key)) return { ...speaker, raw, db: raw, dbTrue: raw, peak: raw, lfe: isLfe };
   let db;
   let peak;
   if (style === "analogue") {
@@ -435,10 +438,10 @@ function lfeTrimmed(db, isLfe) {
 /* The level to print. The trim moves the marks on the face, never a figure:
  * a number is read as what the device reported. */
 function printedLevel(db, speaker) {
-  return speaker.lfe && db > MIN_DB ? db - (meterOpts.lfeTrim || 0) : db;
+  return speaker.lfe && db !== MIN_DB ? db - (meterOpts.lfeTrim || 0) : db;
 }
 /* The same as text. A unit that reports a band has that printed instead. */
-const printedText = (db, speaker) => speaker.band || (db <= MIN_DB ? "--" : printedLevel(db, speaker).toFixed(1));
+const printedText = (db, speaker) => speaker.band || (db === MIN_DB || !(db > -99) ? "--" : printedLevel(db, speaker).toFixed(1));
 /* Split a bar run into one lane per side. Two mono meters in a stereo cell
  * share the cell's bar rectangle rather than each getting a full-width one,
  * so a stereo strip stays the same width as a mono strip beside it. */

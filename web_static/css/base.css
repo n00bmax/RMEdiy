@@ -177,7 +177,7 @@ body[data-readonly="1"] .sync-row button {
 
 /* Labels come from parameter names and are written small; here they start with
    a capital, like every other label. */
-:is(#device-quick .dev-field span, .rig-info .dev-field span, .ctl-label, .knob-cap, .rig-lamps-name, .eq-notype, .chan-panel-tabs button, .rail-grow--head span, .rig-pill b, .device-card .state, #link-label, .link-list span)::first-letter {
+:is(#device-quick .dev-field span, #device-detail .dev-field span, .rig-info .dev-field span, .ctl-label, .knob-cap, .rig-lamps-name, .eq-notype, .chan-panel-tabs button, .rail-grow--head span, .rig-pill b, .device-card .state, #link-label, .link-list span)::first-letter {
   text-transform: uppercase;
 }
 /* A switch that is off is not a live reading. */

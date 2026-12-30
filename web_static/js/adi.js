@@ -33,7 +33,7 @@ function buildControl(meta, opts = {}) {
        pressed state either. */
     button.setAttribute("aria-label", String(opts.label ?? meta.name));
     button.setAttribute("aria-pressed", "false");
-    if (/mute/i.test(meta.name)) button.dataset.danger = "1";
+    if (meta.name === "Mute") button.dataset.danger = "1";
     button.addEventListener("click", () => {
       const next = !button.classList.contains("is-on");
       button.classList.toggle("is-on", next);
@@ -315,7 +315,8 @@ function buildADISectionPanel(section, params, compact) {
     group.className = "adi-group";
     const heading = document.createElement("h3");
     heading.textContent = name;
-    group.append(heading);
+    // The Input section has a group of the same name, right below its own title.
+    if (name !== section.name) group.append(heading);
     for (const meta of metas) {
       const control = buildControl(meta);
       adiControls.add(control);

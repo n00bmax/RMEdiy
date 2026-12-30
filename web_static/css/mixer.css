@@ -978,3 +978,6 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .scene-open input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .scene-open:focus-within { outline: 1px solid var(--neon); }
 @media (max-width: 640px) { .scene-choice { grid-template-columns: minmax(0, 1fr); } }
+
+/* Three keys in a row leave no room for larger text. */
+:root[data-text="large"] .rail-switches :is(.rail-sw, .rail-slot) { font-size: 13px; }

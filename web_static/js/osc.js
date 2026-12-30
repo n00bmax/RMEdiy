@@ -4,7 +4,7 @@
 function oscMeaning({ address, value }) {
   if (address.startsWith("/status/") || typeof value !== "number") return "";
   const { channel, setting } = settingName(address);
-  return `${channel}, ${setting}: ${settingValue(address, value)}`;
+  return `${[channel, setting].filter(Boolean).join(", ")}: ${settingValue(address, value)}`;
 }
 /* The words an address is found by. There are 24,000, so they are kept until a
  * channel is renamed. */

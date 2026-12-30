@@ -8,7 +8,7 @@ function deskEvent(c) {
   const by = c.by === "RMEdiy" ? "RMEdiy" : "TotalMix";
   if (c.count) return { name: `${c.count} settings at once`, what: `a snapshot or a scene, in ${by}` };
   const s = settingName(c.address);
-  return { name: s.channel, what: `${s.setting}: ${settingValue(c.address, c.from)} to ${settingValue(c.address, c.to)}, in ${by}` };
+  return { name: s.channel, what: `${s.setting ? `${s.setting}: ` : ""}${settingValue(c.address, c.from)} to ${settingValue(c.address, c.to)}, in ${by}` };
 }
 function collectEvents({ changes = [], links = [], levels = [] }) {
   return [

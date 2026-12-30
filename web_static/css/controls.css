@@ -364,7 +364,7 @@ kbd {
   border: 1px solid var(--line); border-radius: 4px;
 }
 #shortcut-list h3 { margin: 14px 0 6px; font-size: var(--fs-body); }
-#shortcut-list dl { display: grid; grid-template-columns: 92px 1fr; gap: 6px 12px; margin: 0; align-items: center; }
-#shortcut-list dt { color: var(--text-dim); font-size: var(--fs-base); }
+#shortcut-list dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; align-items: center; }
+#shortcut-list dt { min-width: 92px; white-space: nowrap; color: var(--text-dim); font-size: var(--fs-base); }
 #shortcut-list dd { margin: 0; }
 .finder .hint { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }

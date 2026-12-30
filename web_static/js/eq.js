@@ -317,9 +317,9 @@ function drawEQCurve(canvas, bands, opts = {}) {
   canvas._bands = bands;
   canvas._size = { w: cssW, h: cssH };
 }
-const BAND_PALETTE = ["--neon", "--ok", "--warn", "--neon-2", "--bad", "--neon", "--neon-2"];
+/* One colour a band, nine for the Room EQ. None is one that means good or bad. */
 function bandColour(i, colour) {
-  return colour(BAND_PALETTE[i % BAND_PALETTE.length]);
+  return colour(`--band-${(i % 9) + 1}`);
 }
 /* A band's tag, in the colour its dot has on the curve. */
 function bandTag(i, text) {
@@ -349,13 +349,11 @@ function buildEQControls() {
     byBand.get(meta.band).push(meta);
   }
 
-  const css = getComputedStyle(document.documentElement);
-  const colour = (n) => css.getPropertyValue(n).trim();
   let index = 0;
   for (const [band, metas] of [...byBand].sort((a, b) => a[0] - b[0])) {
     const card = document.createElement("div");
     card.className = "band-card";
-    card.style.setProperty("--band", bandColour(index, colour));
+    card.style.setProperty("--band", bandColour(index, (name) => `var(${name})`));
     const title = document.createElement("h3");
     title.textContent = band === 6 ? "Bass" : band === 7 ? "Treble" : `Band ${band}`;
     card.append(title);

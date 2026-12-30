@@ -441,7 +441,7 @@ function paintSurroundScope(now, levels, target) {
     const ch = state.channelsByKey.get(speaker.key);
     const muted = Boolean(ch && (ch.mute || groupHolding(ch, "mute")));
     if (muted) ctx.fillStyle = t["--bad"];
-    ctx.fillText(muted ? "muted" : heard ? formatDB(speaker.db) : speaker.present ? "silent" : "no level", lx, ly + 6);
+    ctx.fillText(muted ? "muted" : heard ? formatLevel(speaker.dbTrue ?? speaker.db) : speaker.present ? "silent" : "no level", lx, ly + 6);
   }
 
   // Angular order, not channel order. Without this the path self-intersects.
@@ -504,7 +504,7 @@ function paintSurroundScope(now, levels, target) {
     ctx.fillText(lfe.label, cx, cy + radius + 14);
     ctx.font = `9px ${CANVAS_FONT}`;
     ctx.fillStyle = lfe.present ? t["--text"] : dim;
-    ctx.fillText(lfe.present ? formatDB(lfe.dbTrue ?? lfe.db) : "no level", cx, cy + radius + 26);
+    ctx.fillText(lfe.present ? formatLevel(lfe.dbTrue ?? lfe.db) : "no level", cx, cy + radius + 26);
   }
 
   const lean = meterOpts.scopeDot ? leanNow(canvas, spokes, floor, now) : null;
@@ -526,7 +526,7 @@ function paintSurroundScope(now, levels, target) {
   note.push(`${live}/${levels.length} channels reporting`);
   if (lfe) {
     const trueDb = lfe.dbTrue ?? lfe.db;
-    note.push(`LFE ${lfe.present ? formatDB(trueDb) : "--"} dB${
+    note.push(`LFE ${lfe.present ? formatLevel(trueDb) : "--"} dB${
       meterOpts.lfeTrim ? ` (+${meterOpts.lfeTrim} shown)` : ""}`);
   }
   note.push(surroundIsPatched() ? "speakers patched"

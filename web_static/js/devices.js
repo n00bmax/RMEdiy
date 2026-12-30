@@ -212,7 +212,7 @@ function wireDeviceControls() {
 }
 function totalmixBlocks(device) {
   const extra = device.extra || {};
-  const meters = Object.keys(state.meters).length;
+  const meters = totalMixMeters();
   const blocks = [devBlock("OSC", [
     devField("Dialect", extra.observed_mode || extra.mode || "--",
       extra.mode_mismatch ? "bad" : "good"),
@@ -233,13 +233,13 @@ function totalmixBlocks(device) {
     devField("Channels", String(state.channels.length)),
     devField("Metered", String(meters), meters ? "good" : "idle"),
     devField("Sends", String((state.sends || []).length)),
-    devField("Main out", formatDB(extra.master)),
+    devField("Main out", `${formatDB(extra.master)} dB`),
   ].join("")));
 
   const reported = extra.reported || {};
   if (Object.keys(reported).length) {
     blocks.push(devBlock("Reported", Object.entries(reported)
-      .map(([k, v]) => devField(k, String(v))).join("")));
+      .map(([k, v]) => devField(k === "dsp" ? "DSP load" : k, `${v}${k === "dsp" ? "%" : ""}`)).join("")));
   }
 
   // Which sources feed the selected submix, as the mixer highlight shows.
@@ -249,7 +249,7 @@ function totalmixBlocks(device) {
       const feeding = (state.sends || []).filter((x) => x.destination === d && sendIsOpen(x)).length;
       const channel = state.channelsByKey.get(`out/${d}`);
       return devField(channel ? channel.name : `Output ${d + 1}`, `${feeding} src`, feeding ? "good" : "idle");
-    }).join("")));
+    }).join("") + (destinations.length > 16 ? `<p class="hint">+${destinations.length - 16} more in the mixer</p>` : "")));
   }
   return blocks;
 }
@@ -282,7 +282,7 @@ function madiBlocks(device) {
   const blocks = [devBlock("Remote", [
     devField("Model id", `0x${(madi.model_id || 0).toString(16)}`),
     devField("Device id", String(madi.device_id ?? "--")),
-    devField("MIDI port", madi.port_name || "--"),
+    devField("MIDI port", rigPortName(madi.port_name) || "--"),
     devField("Last seen", madi.first_seen ? new Date(madi.first_seen).toLocaleTimeString() : "--"),
     devField("Parameters", String(entries.length), entries.length ? "good" : "idle"),
   ].join(""))];

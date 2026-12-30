@@ -7,7 +7,7 @@ import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
   "riseAllowed", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
-  "mainOutKeys", "countOver"]);
+  "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -89,6 +89,26 @@ const fail = (m) => failures.push(m);
   // One over is one, however many frames it lasts.
   const overs = [0, 0, 0, -20, 0, 0].map((db) => app.countOver("out/0", db)).at(-1);
   if (overs !== 2) fail(`two overs were counted as ${overs}`);
+}
+{
+  // Below the end of the faders a level is still a level; only -65 itself means none.
+  const level = [-65, -70.2, -99, -12].map(app.formatLevel).join();
+  if (level !== "-∞,-70.2,-∞,-12.0") fail(`levels are printed as ${level}`);
+  if (app.formatValue({ unit: "Hz" }, 1000) !== "1 kHz") fail("1000 Hz is not printed as 1 kHz");
+  // A converter reports a band, so nothing between two bands may be drawn.
+  const key = "madi/65/4/da/0";
+  app.resolveLevel({ key, db: -60 }, 0);
+  const next = app.resolveLevel({ key, db: -12 }, 16);
+  if (next.db !== -12 || next.peak !== -12) fail(`an ADI-8 QS bar is drawn at ${next.db}, a level it never sent`);
+  app.state.meters = { "out/0": -20, "madi/65/4/da/0": -12 };
+  if (app.totalMixMeters() !== 1) fail("a converter's level counts as one of TotalMix");
+  // The right side of a pair has only a generated name.
+  const { state } = app;
+  state.channels = [{ key: "in/62", bus: "in", type: "input", index: 62, name: "MA 33/34" }, { key: "in/63", bus: "in", type: "input", index: 63, name: "Input 64" }];
+  state.channelsByKey = new Map(state.channels.map((c) => [c.key, c]));
+  state.controls = [{ address: "/input/62/stereo", value: 1 }];
+  const names = app.signalCells(state.channels).map((c) => c.label).join();
+  if (names !== "MA 33/34") fail(`a pair is named ${names}`);
 }
 if (failures.length) { console.error(failures.map((f) => "FAIL " + f).join("\n")); process.exit(1); }
 console.log("ok   settings, levels and connections read the same everywhere");

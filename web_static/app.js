@@ -98,7 +98,6 @@ function wire() {
       state.rigFace = next[state.rigFace] || "front";
       rigFace.textContent = { front: "Rear panels", back: "Both panels",
         both: "Front panels" }[state.rigFace];
-      rigFace.classList.toggle("is-on", state.rigFace !== "front");
       renderRig();
     });
   }

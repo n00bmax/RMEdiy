@@ -2048,7 +2048,7 @@ bottom, its corners are rounded, and it rakes about a third as much as
 the `polygon(0% 0%, 100% 0%, 95.5% 100%, 4.5% 100%)` that used to stand
 in for all three of them. A C14 inlet's chamfer is the same story.
 
-`tools/portfind/attach.py` carries a trace into the unit's map, and three
+`go run ./tools/portfind/attach adi8qs-back <output of portfind>` carries a trace into the unit's map, and three
 rules in it were each written after a failure:
 
 - It takes the nearest **usable** candidate, not the nearest. Several
@@ -3017,6 +3017,21 @@ replaced, so putting it back leaves other mixes alone.
 **Global Mute does not mute everything.** By the UFX+ manual (chapter 25) it
 switches the mutes that are set off and on again. Turning it off brings back
 every muted channel, so MCP asks first.
+
+**One value has one printer.** `formatLevel` is for levels and `formatDB` for faders:
+-65 is the end of a fader and also stands for "no reading", while levels go down to
+-99. A frequency goes through `eqHz`. A list of channels meant for reading goes
+through `signalCells`, because the right side of a pair has only a generated name
+("Output 64"). `totalMixMeters` leaves out the converters' levels.
+
+**An EQ band's colour is `--band-1` to `--band-9`**, always as a variable, so it follows
+the theme. None of them is a colour that means good or bad.
+
+**A card with more meters than fit draws whole rows and says "+N more".**
+
+**Only the Home Assistant integration is Python**, with `ha-check.py`, which runs it.
+Other tools are Go or Node. `go run ./tools/odscsv <file.ods> <folder>` turns RME's
+tables into CSV.
 
 **One font for text, the code font for wire data.** `--ui` is the page's font;
 `code`, `pre` and the OSC table use `--mono`. Canvases do not inherit it and name

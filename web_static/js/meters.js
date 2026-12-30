@@ -3,7 +3,7 @@
 function bridgeChannels() {
   return state.channels.filter((ch) => {
     if (state.meterBus !== "all" && ch.type !== state.meterBus) return false;
-    if (state.hideIdle && !meterValues(ch.key).length) return false;
+    if (state.hideIdle && !channelIsActive(ch, performance.now())) return false;
     return true;
   });
 }
@@ -167,6 +167,7 @@ function meterGrid(width, count, style, pairs = false) {
 /* The shortest an upright cell is squeezed to when a box is too short
  * for its natural height. layout-check tests every upright face at it. */
 const UPRIGHT_MIN_H = 110;
+const DIAL_MIN_H = 84;
 /* Whether a face is drawn upright, which is what caps its cell width. */
 function uprightFace(style, vertical = isVertical()) {
   return vertical && (style === "dorrough" || style === "digital");
@@ -276,6 +277,15 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     cellH = cellHeightFor(style, cellW, isVertical(), pairs);
   }
   if (opts.scale && style === "digital" && !isVertical()) cellH = 50;   // room for a scale
+  /* Dials in a low dash card: more of them side by side, down to the smallest
+   * that still reads, before any is left out. */
+  const least = uprightFace(style) ? UPRIGHT_MIN_H : style === "analogue" ? DIAL_MIN_H : cellH;
+  if (box > 0 && style === "analogue" && !meterOpts.columns && !opts.forceCols) {
+    while (cols < levels.length && Math.ceil(levels.length / cols) * (least + gap) - gap > box
+      && (width - cols * gap) / (cols + 1) >= 100) cols += 1;
+    cellW = (width - (cols - 1) * gap) / cols;
+    cellH = cellHeightFor(style, cellW, isVertical(), pairs);
+  }
   const rows = Math.ceil(levels.length / cols) || 1;
   /* fillHeight: take the box's height rather than the cell's natural one.
    *
@@ -300,12 +310,16 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
    * are now as tall as a horizontal strip is long, so a card shorter than
    * that cut the bottom of every meter off - the scale, the readout and
    * the quiet end of the bar. An upright face shrinks to the room, down
-   * to the shortest it still reads at; horizontal and needle faces keep
-   * their height, because what is in them is text with no slack. */
-  if (box > 0 && uprightFace(style)) {
+   * to the shortest it still reads at; a dial does too. A
+   * horizontal face keeps its height, because it is text with no slack. */
+  if (box > 0 && (uprightFace(style) || style === "analogue")) {
     const fit = (box - (rows - 1) * gap) / rows;
-    if (fit < cellH) cellH = Math.max(UPRIGHT_MIN_H, fit);
+    // One low row is drawn smaller still, rather than with its foot cut off.
+    if (fit < cellH) cellH = rows === 1 ? Math.max(60, fit) : Math.max(least, fit);
   }
+  /* Only whole rows. What does not fit is counted, not cut through. */
+  const fits = box > 0 ? Math.max(1, Math.floor((box + gap + 1) / (cellH + gap))) : rows;
+  const shown = fits < rows && fits * cols > 1 ? fits * cols - 1 : levels.length;
   const horizontal = style === "dorrough" && !isVertical();
   if (horizontal && opts.stackDorrough && canvas.className === "main-vu" && levels.length === 2) {
     drawMonitorPair(canvas, width, levels, now);
@@ -314,7 +328,15 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   const height = rows * cellH + (rows - 1) * gap;
   const ctx = hidpi(canvas, width, hostHeight(canvas, Math.max(opts.minHeight || 0, height)));
   ctx.clearRect(0, 0, width, Math.max(opts.minHeight || 0, height));
-  levels.forEach((level, i) => {
+  if (shown < levels.length) {
+    ctx.fillStyle = cssVar("--text-dim", "#9bb0c4");
+    ctx.font = `11px ${CANVAS_FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`+${levels.length - shown} more`, (shown % cols) * (cellW + gap) + cellW / 2,
+      Math.floor(shown / cols) * (cellH + gap) + cellH / 2);
+  }
+  levels.slice(0, shown).forEach((level, i) => {
     drawFace(ctx, (i % cols) * (cellW + gap), Math.floor(i / cols) * (cellH + gap),
       cellW, cellH, level, now, style);
   });
@@ -404,8 +426,9 @@ function renderOverviewMeters(now = performance.now()) {
   const channels = chosen && chosen.length ? chosen : signalChannels(now);
   const floor = meterFloor(now);
 
+  // A pair is one meter, so it counts once.
   setText($("#signal-count"), channels.length
-    ? `${channels.length} shown${chosen && chosen.length ? " · chosen" : ""}`
+    ? `${signalCells(channels).length} shown${chosen && chosen.length ? " · chosen" : ""}`
     : (meterOpts.signalChans
       ? "none of the chosen channels exist"
       : "nothing above the floor"));
