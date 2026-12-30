@@ -1149,7 +1149,8 @@ are in AGENTS.md if you want the numbers.
   a message or a browser notification. Click a channel to give it its own level
   and label and to see its peaks over up to an hour. All of this is counted from
   when the page was opened, and only while it is open. Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
-- **Surround** — a polar scope and a per-speaker meter grid. Stereo and mono are
+- **Surround** — a polar scope and a per-speaker meter grid. The white dot shows
+  where the levels lean: in the centre when all speakers are equal. Stereo and mono are
   told apart from how TotalMix addresses the channel in the send matrix, not from
   its name; each channel carries an ST badge that overrides the guess. The LFE has
   its own display offset, since it carries a band rather than a full-range mix.

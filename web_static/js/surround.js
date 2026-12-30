@@ -105,6 +105,36 @@ function loudestSpeaker(canvas, spokes, floor) {
   scopeLoudest.set(canvas, best?.id);
   return best;
 }
+/* Where the levels lean, from the centre (0, 0) to a speaker (length 1), x to
+ * the right and y to the front. Each speaker pulls with its power. The rear
+ * ones count more, because a layout has more speakers in front and equal
+ * levels have to give the centre. Without rear speakers only left and right
+ * can be told. It is worked out from levels: it knows nothing of phase. */
+function levelLean(spokes, floor) {
+  const at = spokes.map((sp) => {
+    const rad = (sp.angle * Math.PI) / 180;
+    return { x: Math.sin(rad), y: Math.cos(rad), p: sp.present && sp.db > -floor ? 10 ** (sp.db / 10) : 0 };
+  });
+  const total = (list, f) => list.reduce((sum, s) => sum + f(s), 0);
+  const front = total(at, (s) => Math.max(0, s.y)), rear = total(at, (s) => Math.max(0, -s.y));
+  const side = Math.max(...at.map((s) => Math.abs(s.x)));
+  const flat = rear < 1e-6;
+  for (const s of at) if (s.y < -1e-6 && !flat) s.p *= front / rear;
+  const all = total(at, (s) => s.p);
+  if (!all) return null;
+  return { x: total(at, (s) => s.x * s.p) / all / (flat ? side : 1), y: flat ? 0 : total(at, (s) => s.y * s.p) / all };
+}
+/* The dot follows within a third of a second, so it does not shake. */
+const scopeLean = new WeakMap();
+function leanNow(canvas, spokes, floor, now) {
+  const to = levelLean(spokes, floor);
+  const was = scopeLean.get(canvas);
+  if (!to) { scopeLean.delete(canvas); return null; }
+  const k = was ? 1 - Math.exp(-Math.max(0, now - was.now) / 300) : 1;
+  const lean = { now, x: was ? was.x + (to.x - was.x) * k : to.x, y: was ? was.y + (to.y - was.y) * k : to.y };
+  scopeLean.set(canvas, lean);
+  return lean;
+}
 function surroundSpeakers(cfg = surroundState) {
   return SURROUND_LAYOUTS[cfg.layout] || SURROUND_LAYOUTS["5.1"];
 }
@@ -465,12 +495,35 @@ function paintSurroundScope(now, levels, target) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // In the disc it names. Below it, the outline ran through the letters.
-    ctx.fillStyle = lfe.present ? theme()["--text"] : dim;
+    // Named at the rim like the others, where no layout has a speaker. In
+    // the disc the letters were under the dot.
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("LFE", cx, cy);
+    ctx.fillStyle = lfe.present ? neon2 : dim;
+    ctx.font = `600 11px ${CANVAS_FONT}`;
+    ctx.fillText(lfe.label, cx, cy + radius + 14);
+    ctx.font = `9px ${CANVAS_FONT}`;
+    ctx.fillStyle = lfe.present ? t["--text"] : dim;
+    ctx.fillText(lfe.present ? formatDB(lfe.dbTrue ?? lfe.db) : "no level", cx, cy + radius + 26);
   }
+
+  const lean = leanNow(canvas, spokes, floor, now);
+  if (lean) {
+    const dx = cx + lean.x * radius, dy = cy - lean.y * radius;
+    ctx.strokeStyle = ctx.fillStyle = t["--text"];
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(dx, dy);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(dx, dy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = t["--panel"];
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  canvas.title ||= "The white dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase.";
 
   const note = [];
   const live = levels.filter((sp) => sp.present).length;
@@ -482,6 +535,7 @@ function paintSurroundScope(now, levels, target) {
   }
   note.push(surroundIsPatched() ? "speakers patched"
     : `${{ in: "inputs", pb: "playback", out: "outputs" }[surroundState.bus]} from channel ${surroundState.base + 1}`);
+  note.push("white dot: where the levels lean");
   const noteEl = $("#surround-note");
   if (noteEl) noteEl.textContent = note.join(" · ");
 }

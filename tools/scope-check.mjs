@@ -183,7 +183,7 @@ for (const [layout, speakers] of Object.entries(api.SURROUND_LAYOUTS)) {
 }
 
 // The mark names a speaker only when it clearly leads.
-const { app } = makeSandbox(["loudestSpeaker"]);
+const { app } = makeSandbox(["loudestSpeaker", "levelLean", "SURROUND_LAYOUTS"]);
 const scope = {};
 const mark = (levels) => app.loudestSpeaker(scope, Object.entries(levels).map(([id, db]) => ({ id, db, present: true })), 60)?.id ?? null;
 for (const [levels, want, why] of [
@@ -195,6 +195,20 @@ for (const [levels, want, why] of [
 ]) {
   const got = mark(levels);
   if (got !== want) { failures++; console.error(`  FAIL  ${why}: marked ${got}, not ${want}`); }
+}
+
+// The dot: in the centre when all are equal, on a speaker that plays alone.
+for (const [name, layout] of Object.entries(app.SURROUND_LAYOUTS)) {
+  const spokes = layout.filter((sp) => !sp.lfe);
+  const lean = (db) => app.levelLean(spokes.map((sp) => ({ ...sp, present: true, db: db(sp) })), 60);
+  const even = lean(() => -20);
+  if (Math.hypot(even.x, even.y) > 1e-9) { failures++; console.error(`  FAIL  ${name}: equal levels put the dot at ${even.x}, ${even.y}`); }
+  for (const sp of spokes) {
+    const one = lean((s) => (s === sp ? -20 : -90)), rad = (sp.angle * Math.PI) / 180;
+    const want = name === "stereo" ? [Math.sign(sp.angle), 0] : [Math.sin(rad), Math.cos(rad)];
+    if (Math.hypot(one.x - want[0], one.y - want[1]) > 1e-9) { failures++; console.error(`  FAIL  ${name}: ${sp.id} alone puts the dot at ${one.x}, ${one.y}`); }
+  }
+  if (lean(() => -90) !== null) { failures++; console.error(`  FAIL  ${name}: silence has a direction`); }
 }
 
 if (failures) {

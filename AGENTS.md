@@ -3284,6 +3284,11 @@ band and is not smoothed, because there is no reading between two bands. On a wa
 other channels its cells take that wall's face (`bandCell`); its own ladder is for a wall
 of its own channels.
 
+**The dot on the surround scope is worked out, not measured** (`levelLean`): the
+speakers' directions weighted with their power. A plain sum would lean to the front
+with equal levels, because more speakers stand there, so the rear ones are weighted up
+until equal levels give the centre. Its text says that it comes from levels, not phase.
+
 **Questions are asked with `ask.js`**: a name, one of a list, or yes and no. It gives a
 promise. `module-check` refuses the browser's own boxes. When something is deleted or
 48 V is turned on, Cancel has the focus.
