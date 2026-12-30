@@ -1593,7 +1593,7 @@ The Setup page has what is needed:
 
 - **Connection check** tests each link and names the one that failed.
 - **Step by step** goes through the first setup. Each step is marked when it
-  works. It opens by itself once if nothing has answered.
+  works. When no device answers, Overview offers a link to the guide.
 - **Events** lists changes to the desk, devices that stopped or came back, and
   levels that passed an alert. The search needs every word you type.
 - **This browser** chooses which parts the Overview shows.

@@ -7,7 +7,6 @@
 function resolveConfigPath(target, path) {
   const parts = path.split(".");
   if (parts[0] === "totalmix" && Array.isArray(target.totalmix)) {
-    if (!target.totalmix.length) target.totalmix.push({});
     parts.splice(1, 0, "0");
   }
   return parts;
@@ -29,18 +28,60 @@ function setConfigValue(target, path, value) {
   }
   node[parts.at(-1)] = value;
 }
-async function loadConfig() {
-  try {
-    const config = await request("/api/config");
-    $("#config-editor").value = JSON.stringify(config, null, 2);
-    for (const field of $$("#setup-form [name]")) {
-      const value = getConfigValue(config, field.name);
-      if (value === undefined || value === null) continue;
-      field.value = typeof value === "boolean" ? String(value) : value;
+// The JSON editor and the form overlap. Merge only fields the user edited,
+// and refuse conflicting edits instead of silently choosing a winner.
+function mergeConfigFields(base, original, fields, rawEditor = true) {
+  if (!base || typeof base !== "object" || Array.isArray(base)) throw new Error("Expected a JSON object");
+  for (const field of fields) {
+    const before = getConfigValue(original, field.name);
+    const raw = getConfigValue(base, field.name);
+    let value = field.value;
+    if (typeof before === "number" || field.type === "number") {
+      if (value === "") continue;
+      value = Number(value);
+      if (!Number.isFinite(value)) throw new Error(`Invalid number for ${field.name}`);
+    } else if (typeof before === "boolean" || (field.tagName === "SELECT" && /^(true|false)$/.test(value))) {
+      value = value === "true" || value === "1";
     }
-    showClassicNote();
+    if (value === before) continue;
+    if (raw !== before && raw !== value) {
+      throw new Error(rawEditor ? `${field.name} differs in the form and raw JSON. Make them match before saving.`
+        : `${field.name} changed on the server. Reload and check it before saving.`);
+    }
+    setConfigValue(base, field.name, value);
+  }
+  return base;
+}
+const configDraft = { original: null, changed: new Set(), raw: false, busy: false };
+function configEdited() {
+  return configDraft.raw || configDraft.changed.size > 0;
+}
+function displayConfig(config) {
+  configDraft.original = config;
+  configDraft.changed.clear();
+  configDraft.raw = false;
+  $("#config-editor").value = JSON.stringify(config, null, 2);
+  for (const field of $$("#setup-form [name]")) {
+    const value = getConfigValue(config, field.name);
+    if (value != null || field.type === "password") field.value = String(value ?? "");
+  }
+  showClassicNote();
+}
+function configBusy(busy) {
+  configDraft.busy = busy;
+  $("#config-editor").readOnly = busy;
+  for (const field of $$("#setup-form [name], #setup-form [type=submit], #reload-config")) field.disabled = busy;
+}
+async function loadConfig(reload = false) {
+  if (configDraft.busy) return;
+  if (configEdited() && (!reload || !await askYes("Discard unsaved settings?", "Reload", { danger: true }))) return;
+  configBusy(true);
+  try {
+    displayConfig(await request("/api/config"));
+    $("#save-note").textContent = "";
     await loadMIDIPorts();
   } catch (err) { notify(`Config: ${err.message}`, "error"); }
+  finally { configBusy(false); }
 }
 function showClassicNote() {
   $("#classic-note").hidden = $('[name="totalmix.mode"]').value !== "classic";
@@ -79,6 +120,13 @@ function showSetupAdvanced(on) {
   button.classList.toggle("is-on", on);
 }
 function wireSetupAdvanced() {
+  const mark = () => { $("#save-note").textContent = "Unsaved changes"; };
+  $("#setup-form").addEventListener("input", (event) => {
+    if (!event.target.name) return; // browser-only preferences apply immediately
+    configDraft.changed.add(event.target.name);
+    mark();
+  });
+  $("#config-editor").addEventListener("input", () => { configDraft.raw = true; mark(); });
   const button = $("#setup-advanced");
   showSetupAdvanced(savedChoice("rmediy.setupAdvanced") === "1");
   button.addEventListener("click", () => {
@@ -89,29 +137,24 @@ function wireSetupAdvanced() {
 }
 async function saveConfig(event) {
   event.preventDefault();
+  if (configDraft.busy) return;
+  if (!configDraft.original) { notify("Reload the configuration before saving.", "error"); return; }
+  configBusy(true);
   try {
-    const base = JSON.parse($("#config-editor").value || "{}");
-    for (const field of $$("#setup-form [name]")) {
-      let value = field.value;
-      const current = getConfigValue(base, field.name);
-
-      if (value === "true" || value === "false") {
-        value = value === "true";
-      } else if (typeof current === "number" || field.type === "number") {
-        // An empty box means "leave it alone", not "set it to zero", and a
-        // select hands back a string even when the config wants a number.
-        if (value === "") continue;
-        const n = Number(value);
-        if (!Number.isFinite(n)) continue;
-        value = n;
-      } else if (typeof current === "boolean") {
-        value = value === "true" || value === "1";
-      }
-      setConfigValue(base, field.name, value);
+    const fields = $$("#setup-form [name]").filter(field => configDraft.changed.has(field.name));
+    // A region save or another browser can change the server while the
+    // draft is open. Rebase form fields only when they still agree.
+    const latest = await request("/api/config");
+    if (configDraft.raw && JSON.stringify(latest) !== JSON.stringify(configDraft.original)) {
+      throw new Error("Server settings changed. Copy your JSON edits before reloading.");
     }
+    const base = mergeConfigFields(configDraft.raw ? JSON.parse($("#config-editor").value) : latest, configDraft.original, fields, configDraft.raw);
     const saved = await request("/api/config", { method: "PUT", body: JSON.stringify(base) });
-    $("#config-editor").value = JSON.stringify(saved.config, null, 2);
+    displayConfig(saved.config);
     $("#save-note").textContent = "Saved. Restart for MIDI, OSC and port changes.";
     notify("Config saved");
-  } catch (err) { notify(`Save failed: ${err.message}`, "error"); }
+  } catch (err) {
+    $("#save-note").textContent = `Save failed: ${err.message}`;
+    notify($("#save-note").textContent, "error");
+  } finally { configBusy(false); }
 }

@@ -541,7 +541,7 @@ function wire() {
 
   $("#setup-form").addEventListener("submit", saveConfig);
   wireSetupAdvanced();
-  $("#reload-config").addEventListener("click", loadConfig);
+  $("#reload-config").addEventListener("click", () => loadConfig(true));
   $("#discover-adi").addEventListener("click", async () => {
     $("#discover-note").textContent = "probing...";
     try {
@@ -623,6 +623,7 @@ async function loadDevices() {
   try {
     const payload = await request("/api/devices");
     state.devices = payload.devices || [];
+    state.devicesLoaded = true;
     renderStatus();
     if (await loadPanelMaps(state.devices.map((d) => rigPhoto(d)?.slug))) renderStatus();
   } catch { /* the rail falls back to empty */ }
@@ -662,6 +663,7 @@ async function loadADI() {
       request("/api/adi/status"),
     ]);
     state.adiModel = model;
+    showConnectionHelp();
     state.adiStatus = status || {};
     buildADISections();
     buildADIGroups();
@@ -726,6 +728,5 @@ async function boot() {
     buildSubmixOptions();
   } catch { /* optional */ }
   renderStatus();
-  setTimeout(offerGuide, 8000); // time for the devices to answer
 }
 boot();

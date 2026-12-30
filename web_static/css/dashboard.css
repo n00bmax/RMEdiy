@@ -153,7 +153,7 @@ body[data-embed="1"] main { padding: 8px; }
 .dash-volume .monitor-section .monitor-body { gap: 4cqw; justify-content: center; }
 .dash-volume .monitor-dial .knob { --knob-d: clamp(72px, min(42cqw, 72cqh), 260px); }
 .dash-volume .big-readout { margin-bottom: 10px; }
-.dash-volume .big-readout span { font-size: clamp(24px, min(11cqw, 17cqh), 72px); }
+.dash-volume .monitor-value { font-size: clamp(24px, min(11cqw, 17cqh), 72px); }
 .dash-volume .monitor-buttons button, .dash-volume .monitor-steps button { min-width: clamp(56px, 17cqw, 120px); min-height: clamp(30px, 14cqh, 52px); }
 .dash-volume .monitor-steps { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
 .dash-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }

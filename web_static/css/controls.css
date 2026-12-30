@@ -9,7 +9,7 @@ input, select, textarea {
   border-radius: var(--radius);
   padding: 5px 7px;
 }
-input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
   outline: 2px solid var(--neon);
   outline-offset: 1px;
 }
@@ -53,7 +53,8 @@ input[type="checkbox"] { accent-color: var(--neon); width: 14px; height: 14px; p
   font: inherit; font-size: var(--fs-base); font-weight: 500;
   padding: 4px 11px; cursor: pointer;
 }
-.segmented button:hover { color: var(--text); }
+.segmented button:focus-visible { outline-offset: -2px; }
+.segmented button:hover { color: var(--text); background: var(--key-soft); }
 .segmented button.is-active { background: color-mix(in srgb, var(--neon) 16%, transparent); color: var(--neon); }
 
 /* One key, and one lit key: a soft shape a little lighter than what it is on, with

@@ -80,8 +80,10 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
             self.meter_color = await self.api.async_meter_color()
             if not self.connected:
                 # Only worth fetching over HTTP while the socket is down.
-                for channel in await self.api.async_totalmix_channels():
-                    self.channels[int(channel["id"])] = channel
+                self.channels = {
+                    int(channel["id"]): channel
+                    for channel in await self.api.async_totalmix_channels()
+                }
                 self.meters = await self.api.async_totalmix_meters()
                 await self._refresh_sends()
             return parameters
@@ -153,8 +155,8 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
                 self.main_destination = int(destination)
             self.async_update_listeners()
         elif kind == "channels" and isinstance(payload, list):
-            for channel in payload:
-                self.channels[int(channel["id"])] = channel
+            # The frame is the whole list, so a channel that is not in it is gone.
+            self.channels = {int(channel["id"]): channel for channel in payload}
             self.async_update_listeners()
         elif kind == "sends" and isinstance(payload, list):
             self.sends = {_send_key(send): send for send in payload}
@@ -226,7 +228,14 @@ class RmeDiyCoordinator(DataUpdateCoordinator[dict[int, dict[int, int]]]):
 
     @property
     def adi_available(self) -> bool:
+        """Whether there is an ADI-2 at all, answering or not."""
         return bool(self.adi.get("name"))
+
+    @property
+    def adi_online(self) -> bool:
+        """Whether it answers now. Its name and last values stay when it stops."""
+        # A server older than this file does not say whether the unit still answers.
+        return bool(self.adi.get("online", self.adi.get("status_loaded")))
 
     @property
     def meter_sync(self) -> dict[str, Any]:

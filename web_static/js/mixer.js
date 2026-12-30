@@ -591,7 +591,7 @@ function setPanAngle(knob, pan) {
 }
 const panLabel = (pan) =>
   panSide(pan) + (panSide(pan) === "C" ? "" : Math.round(Math.abs(pan) * 100));
-function updateStripValues() {
+function updateStripValues(rejectedKey) {
   if (meterOpts.mixerMatrix) { refreshMatrix(); return; }
   for (const [key, nodes] of stripNodes) {
     const ch = state.channelsByKey.get(key);
@@ -611,8 +611,9 @@ function updateStripValues() {
     // is in TotalMix; with none it is the main destination's.
     const send = submixSendFor(ch);
     const level = send ? send.level : ch.level;
-    const pan = send ? send.pan : ch.pan;
-    if (document.activeElement !== nodes.fader && !busy) setFader(nodes.fader, level);
+    const panKey = `${key}:pan`;
+    const pan = state.pending.get(panKey) ?? (send ? send.pan : ch.pan);
+    if (!busy && (document.activeElement !== nodes.fader || key === rejectedKey)) setFader(nodes.fader, level);
     if (!busy) setText(nodes.readout, formatDB(level));
     // A click is in flight: the frame that carries it back may not have
     // been built yet, and an older one must not undo it.
@@ -644,7 +645,7 @@ function updateStripValues() {
       }
     }
     if (noPan) setText(nodes.panLabel, "MONO");
-    else if (nodes.pan && document.activeElement !== nodes.pan && !busy) {
+    else if (nodes.pan && !state.pending.has(panKey) && (document.activeElement !== nodes.pan || panKey === rejectedKey)) {
       nodes.pan.value = pan;
       setText(nodes.panLabel, panLabel(pan));
     }

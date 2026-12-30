@@ -32,7 +32,7 @@
 .over-grid .monitor-bank:has(> :nth-child(5)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); }
 .monitor-bank:has(> :nth-child(5)) .monitor-dial .knob { --knob-d: 84px; }
 .monitor-bank:has(> :nth-child(5)) .big-readout { margin-bottom: 6px; }
-.monitor-bank:has(> :nth-child(5)) .big-readout span { font-size: 24px; }
+.monitor-bank:has(> :nth-child(5)) .monitor-value { font-size: 24px; }
 .monitor-bank:has(> :nth-child(5)) .big-readout small { font-size: var(--fs-base); }
 .monitor-bank:has(> :nth-child(5)) .monitor-ref { min-height: 0; margin: 0; }
 .monitor-bank:has(> :nth-child(5)) .monitor-buttons button { min-height: 32px; font-size: var(--fs-body); }

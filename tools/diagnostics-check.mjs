@@ -9,7 +9,7 @@ const same = (got, want, what) => {
     sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["connectionChecks", "checksText", "linkEventText", "state", "collectEvents", "findEvents", "guideSteps", "guideTotalMix", "findRoutes", "apiCommand"]);
+const { app } = makeSandbox(["connectionChecks", "checksText", "linkEventText", "state", "collectEvents", "findEvents", "guideSteps", "guideTotalMix", "guideAccess", "connectionHelp", "findRoutes", "apiCommand"]);
 const good = {
   tm: { enabled: true, online: true, device: "Fireface UFX+", mode: "global", observed_mode: "global", mode_mismatch: false, meters: true,
     hold_feed: { port: 9002, live: true, channels: 46 } },
@@ -52,6 +52,19 @@ same(steps({}), [true, true, true, true, true, null], "a finished setup");
 same(steps({ tm: { ...good.tm, online: false }, rate: 0, adi: null, madi: [], config: { device: { server: { ip: "0.0.0.0" } } } }),
   [false, false, null, null, false, null], "a new one, open to the network");
 same(steps({ config: { device: { server: { ip: "127.0.0.1" } } } })[4], null, "without a key on this computer only");
+same(steps({ tm: { ...good.tm, meters: false }, rate: 0 })[1], null, "disabled levels are optional");
+same(steps({ rate: undefined })[1], null, "wait for a rate sample");
+const access = (auth, api_key) => app.guideAccess({ auth, device: { server: { ip: "0.0.0.0", api_key } } });
+same(access({ mode: "open" }, "configured").done, false, "open mode takes precedence over a stored key");
+same(access({ mode: "apikey" }).says, "no write access", "no implicit LAN write access");
+same(access({ trusted_networks: ["127.0.0.1"] }).says, "trusted networks only", "trusted networks without a key");
+same(access({ mode: "oidc" }).says, "OpenID Connect", "sign-in without a key");
+same(app.connectionHelp("overview", true, [good.adi]), null, "one working device is enough");
+same(app.connectionHelp("overview", true, [])[0], "No devices online", "a socket is not hardware");
+same(app.connectionHelp("eq", true, [], { available: false })[0], "No ADI-2 detected", "EQ needs the ADI-2");
+same(app.connectionHelp("mixer", false, [good.adi])[0], "Live updates paused", "lost feedback takes priority");
+same(app.connectionHelp("room", true, []), null, "no setup interruption while measuring");
+same(app.connectionHelp("mixer", true, [good.adi], null, { enabled: true, online: false })[0], "TotalMix is offline", "a working ADI-2 cannot vouch for the mixer");
 
 // The guide names the Remote Controller whose ports are in use.
 same(/Remote Controller 1 and set/.test(app.guideTotalMix({ port: 7001, listen_port: 9001 })), true, "ports of the first remote");

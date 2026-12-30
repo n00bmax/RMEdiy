@@ -132,6 +132,11 @@ class TotalMixMasterEntity(TotalMixEntity, NumberEntity):
         return (self.coordinator.totalmix.get("master"),)
 
     @property
+    def channel(self) -> dict:
+        # Not one of the channels, so there is none to be missing.
+        return self.coordinator.totalmix
+
+    @property
     def native_value(self) -> float | None:
         master = self.coordinator.totalmix.get("master")
         return None if master is None else float(master)

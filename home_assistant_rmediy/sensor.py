@@ -113,7 +113,7 @@ class AdiClockSensor(QuietEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        return self.coordinator.last_update_success and self.coordinator.adi_available
+        return self.coordinator.last_update_success and self.coordinator.adi_online
 
     @property
     def native_value(self) -> str | None:

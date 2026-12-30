@@ -9,8 +9,8 @@ import vm from "node:vm";
 const start = src.indexOf("function resolveConfigPath");
 const end = src.indexOf("async function loadConfig");
 const ctx = vm.createContext({});
-vm.runInContext(src.slice(start, end) + "\nglobalThis.x={resolveConfigPath,getConfigValue,setConfigValue};", ctx);
-const { getConfigValue, setConfigValue } = ctx.x;
+vm.runInContext(src.slice(start, end) + "\nglobalThis.x={getConfigValue,setConfigValue,mergeConfigFields};", ctx);
+const { getConfigValue, setConfigValue, mergeConfigFields } = ctx.x;
 
 /* A config document in the shape the API serves: totalmix as a list, ports
  * as numbers. Kept inline so the test needs no running server. */
@@ -34,6 +34,27 @@ check("writes into the list, not onto it", JSON.parse(JSON.stringify(cfg)).total
 
 setConfigValue(cfg, "device.midi_port_in", Number("5"));
 check("port stays a number after save", typeof JSON.parse(JSON.stringify(cfg)).device.midi_port_in, "number");
+
+const edited = structuredClone(cfg);
+edited.totalmix[0].port = 7010;
+edited.totalmix.push({ id: "booth", port: 7003 });
+const merged = mergeConfigFields(edited, cfg, [
+  { name: "device.id", tagName: "SELECT", value: "113" },
+  { name: "totalmix.enabled", tagName: "SELECT", value: "false" },
+  { name: "device.server.port", value: "4444" },
+  { name: "totalmix.name", value: "true" },
+]);
+check("JSON-only port survives the form", merged.totalmix[0].port, 7010);
+check("another host survives", merged.totalmix[1].port, 7003);
+check("selects keep their types", [merged.device.id, merged.totalmix[0].enabled], [113, false]);
+check("text fields stay strings", [merged.device.server.port, merged.totalmix[0].name], ["4444", "true"]);
+let refused = false;
+try { mergeConfigFields(edited, cfg, [{ name: "totalmix.port", value: "7011" }]); }
+catch (err) { refused = err.message.includes("totalmix.port"); }
+check("conflicting changes name the field", refused, true);
+const empty = {totalmix: []};
+getConfigValue(empty, "totalmix.name");
+check("reading a missing host does not create one", empty.totalmix, []);
 
 if (fails) { console.log(`config path test FAILED (${fails})`); process.exit(1); }
 console.log("config path test passed");

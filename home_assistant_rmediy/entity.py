@@ -60,7 +60,7 @@ class RmeParameterEntity(QuietEntity):
 
     @property
     def available(self) -> bool:
-        return self.coordinator.last_update_success and self.coordinator.adi_available
+        return self.coordinator.last_update_success and self.coordinator.adi_online
 
     @property
     def extra_state_attributes(self) -> dict[str, str | int | float]:
@@ -125,8 +125,13 @@ class TotalMixEntity(QuietEntity):
     @property
     def available(self) -> bool:
         # A sleeping TotalMix host stops answering; showing the last known
-        # fader position as live would be a lie.
-        return self.coordinator.last_update_success and self.coordinator.totalmix_online
+        # fader position as live would be a lie. The same goes for a channel
+        # TotalMix no longer has.
+        return (
+            self.coordinator.last_update_success
+            and self.coordinator.totalmix_online
+            and bool(self.channel)
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, str | int | float]:

@@ -19,6 +19,29 @@
 function sendIsOpen(send) {
   return Boolean(send) && send.level > MIN_DB;
 }
+// The readout follows the gesture immediately. Keep the last accepted value
+// in the mirror until REST succeeds. Feedback replaces the object, so a late
+// response cannot overwrite a newer reading from the desk. `held` is the send
+// or channel, `field` what is being changed on it.
+function queueSend(key, held, field, value, path, payload, label) {
+  state.pending.set(key, value);
+  let rejected = false;
+  return latestWrite(key, async () => {
+    try {
+      await post(path, payload, label);
+      if (!held.missing) held[field] = value;
+    } catch { rejected = true; } // post already reported the reason
+  }, 40).then(() => {
+    if (writeQueue.has(key)) return;
+    state.pending.delete(key);
+    // During a gesture the existing release handler rebuilds the strips.
+    if (rejected && !stripsMustWait()) updateStripValues(key);
+  });
+}
+function queueSendLevel(key, send, db, query = "") {
+  return queueSend(key, send, "level", db,
+    `/api/totalmix/mix/${send.bus}/${send.source}/${send.destination}${query}`, { value: db }, "Send");
+}
 /* The send a strip's fader stands for while a submix is chosen, or null
  * when the fader is the channel's own. Cached per sends frame and choice,
  * because updateStripValues asks once per strip and the matrix on a UFX+

@@ -77,9 +77,10 @@ c.meter_color={'options':['Green','Cyan','Amber'],'current':0}; m=L.MeterColorSe
 c._handle_frame({'type':'adi','data':{'12':{'33':2}}}); assert m.current_option=='Amber'
 a=B.AdiConnectedBinarySensor(c)
 adi=lambda **k:c._handle_frame({'type':'status','data':{'adi':{'name':'ADI-2',**k},'totalmix':{'main_destination':6}}})
-adi(status_loaded=True,online=False); assert not a.is_on and c.main_destination==6
-adi(status_loaded=True,online=True); assert a.is_on
-adi(status_loaded=True); assert a.is_on
+adi(status_loaded=True,online=False); assert not a.is_on and not m.available and c.main_destination==6
+adi(status_loaded=True,online=True); assert a.is_on and m.available
+adi(status_loaded=True); assert a.is_on and m.available
+c._handle_frame({'type':'channels','data':f(0.0)[:100]}); c.status={'totalmix':{'online':True}}; assert es[2].available and not es[150].available,'a removed channel stays available'
 print('entities ok')
 
 # Services: Home Assistant awaits only a real coroutine function.

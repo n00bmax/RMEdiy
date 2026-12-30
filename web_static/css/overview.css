@@ -1,16 +1,8 @@
 /* The Overview: device header, monitor controls and their meters. */
 
 
-/* Overview: keep the status strip and monitor controls local to this view. */
-:root:not([data-theme="light"]) #overview {
-  --panel: #070b11;
-  --sunken: #03060a;
-  --line: #192330;
-  --text: #e2ebf5;
-  --text-dim: #a4b5c8;
-}
 #overview { font-variant-numeric: tabular-nums; }
-#overview h2 { font-size: 17px; font-weight: 600; line-height: 1.35; }
+#overview h2 { font-size: var(--fs-heading); font-weight: 600; line-height: 1.35; }
 #overview h2::before {
   content: ""; display: inline-block; width: 3px; height: 0.86em; margin-right: 9px;
   border-radius: 2px; vertical-align: -0.02em; background: var(--neon);
@@ -19,15 +11,16 @@
 #overview .overview-signals h2::before { background: var(--meter-mid); }
 .device-rail {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
-  margin: -4px 0 12px; padding: 6px 0 12px; border-bottom: 1px solid var(--line);
+  margin-bottom: 14px; gap: 8px;
 }
 .device-rail:empty { display: none; }
 .device-card {
   display: flex; gap: 12px; padding: 6px 12px; align-items: center;
   min-height: 68px; cursor: pointer; min-width: 0;
-  border-left: 1px solid var(--line);
+  background: var(--panel); border-radius: 6px; border: 1px solid var(--line);
 }
-.device-card:first-child { border-left: none; }
+.device-card:only-child { justify-content: center; gap: 24px; }
+.device-card::after { content: ""; flex: none; width: 6px; height: 6px; border: solid var(--text-faint); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .device-card:focus-visible { outline: 2px solid var(--neon); }
 /* The picture first: it takes the width, the text what is left. */
 .device-card .rig-frame { flex: 1 1 0; min-width: 0; max-width: 720px; }
@@ -51,7 +44,9 @@
 .monitor-bar, .monitor-section header, .monitor-signal label {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
 }
-.monitor-bar { margin-bottom: 12px; position: relative; z-index: 5; }
+.monitor-bar { margin-bottom: 10px; position: relative; z-index: 5; gap: 8px; }
+.monitor-bar h2 { margin-right: 6px; }
+.monitor-bar > .chip, #monitor-picker summary { min-height: 32px; line-height: 22px; }
 #overview-style { margin-left: auto; }
 .monitor-context {
   display: flex; align-items: center; gap: 18px; margin-left: auto;
@@ -90,6 +85,7 @@
 .monitor-signal { border-top: 1px solid var(--line); padding-top: 10px; }
 .monitor-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .over-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#monitor-grid:empty, .monitor-bar:has(+ .monitor-workspace #monitor-grid:empty) > :is(#monitor-picker, #monitor-face, #monitor-layout) { display: none; }
 .over-grid .panel { padding: 14px 18px; }
 .over-grid[data-layout="grouped"]:has(.monitor-bank) {
   grid-template-columns: minmax(404px, 2fr) minmax(0, 3fr);
@@ -110,7 +106,7 @@
 .monitor-bank .monitor-section:only-child .monitor-body { flex-direction: row; }
 .monitor-bank .monitor-dial .knob { --knob-d: clamp(116px, 9.5vw, 158px); }
 .monitor-bank .big-readout { margin-bottom: 16px; }
-.monitor-bank .big-readout span { font-size: clamp(32px, 2.7vw, 44px); }
+.monitor-bank .monitor-value { font-size: clamp(32px, 2.7vw, 44px); }
 .monitor-bank .monitor-buttons { gap: 8px; }
 .monitor-bank .monitor-buttons button { min-width: 0; padding-inline: clamp(10px, 1vw, 16px); }
 /* Four as two and two, not three and one. */
@@ -118,7 +114,7 @@
   .over-grid .monitor-bank:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* The first name sits level with the first control's. */
-.over-grid .meter-bank { padding: 20px 12px; gap: 16px; }
+.over-grid .meter-bank { padding: 20px 12px; gap: 16px; justify-content: center; }
 .meter-bank .monitor-signal { border: 0; padding: 0 4px; gap: 3px; }
 .meter-bank .monitor-signal + .monitor-signal { border-top: 1px solid var(--line); padding-top: 14px; }
 .meter-bank .main-out-meter { flex: none; }
@@ -136,7 +132,7 @@
   .over-grid .monitor-bank { grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); }
   .monitor-bank .monitor-section:only-child .monitor-body { flex-wrap: wrap; }
   .monitor-bank .monitor-buttons button { padding-inline: 7px; }
-  .monitor-bank .big-readout span { font-size: 27px; }
+  .monitor-bank .monitor-value { font-size: 27px; }
   .monitor-bank h3 { font-size: var(--fs-body); }
 }
 
@@ -218,8 +214,14 @@
 .monitor-dial:has(input:disabled) { opacity: 0.5; pointer-events: none; }
 .big-readout { align-items: baseline; gap: 7px; color: var(--dial); margin-bottom: 22px; }
 .big-readout > span { cursor: text; }
+.monitor-value {
+  appearance: none; font: inherit; color: inherit; background: none; padding: 0;
+  border: 0; border-radius: var(--radius); cursor: text;
+}
+.monitor-value:disabled { opacity: 1; cursor: default; }
+.monitor-value:enabled:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .big-readout .typed-value { width: 5ch; font-size: clamp(26px, 2.4vw, 40px); color: inherit; }
-.big-readout span { font-size: clamp(40px, 4vw, 64px); font-weight: 600; line-height: 1; }
+.big-readout :where(span, .monitor-value) { font-size: clamp(40px, 4vw, 64px); font-weight: 600; line-height: 1; }
 .big-readout small { font-size: 19px; font-weight: 500; }
 .monitor-buttons button { min-width: 92px; min-height: 38px; font-size: var(--fs-title); }
 .monitor-buttons button::before { content: ""; width: 6px; height: 6px; display: inline-block; margin-right: 9px; border-radius: 50%; background: currentColor; }
@@ -232,7 +234,7 @@
 .meter { display: flex; gap: 2px; }
 .meter-scale-label { text-align: right; margin-top: 0; font-size: var(--fs-base); color: var(--text-dim); }
 .overview-signals { align-self: start; }
-#overview .lvl-head { gap: 12px; }
+#overview .lvl-head { gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 #overview .segmented button, #overview .lvl-head .chip { font-size: var(--fs-base); min-height: 30px; }
 #overview .lvl-head .hint { font-size: var(--fs-base); font-weight: 400; margin-left: 6px; }
 .overview-tools { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
@@ -249,7 +251,9 @@
   .over-grid { grid-template-columns: minmax(0,1fr); }
   #overview-style { margin-left: 0; }
   #monitor-choices { left: 0; }
-  .device-card { flex-direction: column; gap: 6px; padding: 8px; text-align: center; justify-content: end; }
+  .device-card, .device-card:only-child { flex-direction: column; gap: 6px; padding: 8px; text-align: center; justify-content: end; }
+  .device-card::after { display: none; }
+  .device-card:only-child { grid-column: 1 / -1; }
   .device-card .rig-frame { flex: none; margin: auto; max-width: 190px; }
   .device-card .name { font-size: var(--fs-base); white-space: normal; }
   .device-card .state { justify-content: center; }
@@ -258,7 +262,7 @@
   .monitor-dial .knob { --knob-d: clamp(84px, 28vw, 126px); }
   .monitor-buttons { gap: 6px; }
   .monitor-buttons button { min-width: 0; padding: 0 9px; font-size: var(--fs-base); min-height: 40px; }
-  .big-readout span { font-size: clamp(26px, 8vw, 42px); }
+  .big-readout :where(span, .monitor-value) { font-size: clamp(26px, 8vw, 42px); }
   .big-readout small { font-size: var(--fs-title); }
   #overview .segmented button { padding: 6px; }
   #overview .lvl-head { gap: 8px; }

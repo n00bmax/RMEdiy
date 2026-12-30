@@ -66,9 +66,7 @@ class AdiConnectedBinarySensor(QuietEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        # A server older than this file does not say whether the unit still answers.
-        adi = self.coordinator.adi
-        return bool(adi.get("online", adi.get("status_loaded")))
+        return self.coordinator.adi_online
 
     @property
     def extra_state_attributes(self) -> dict[str, str | int]:

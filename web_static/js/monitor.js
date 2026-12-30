@@ -133,11 +133,11 @@ const overviewMonitor = (() => {
     const byId = new Map(targets.map((t) => [t.id, t]));
     const visible = chosen().map((id) => byId.get(id)).filter(Boolean);
     const grid = $("#monitor-grid");
-    const signature = JSON.stringify(visible.map((t) => [t.id, t.name, t.output?.id, t.volume, t.into]));
+    const signature = targets.length ? JSON.stringify(visible.map((t) => [t.id, t.name, t.output?.id, t.volume, t.into])) : "none";
     if (grid.dataset.signature !== signature || grid.dataset.layout !== monitor.layout) {
       grid.dataset.signature = signature;
       grid.dataset.layout = monitor.layout;
-      grid.innerHTML = visible.length ? "" : '<p class="hint">Nothing to show. Choose controls with the button above.</p>';
+      grid.innerHTML = visible.length || !targets.length ? "" : '<p class="hint">Use Choose controls to add a channel.</p>';
       if (visible.length && monitor.layout === "grouped") {
         grid.innerHTML = '<section class="panel monitor-bank" aria-label="Controls"></section>'
           + '<section class="panel meter-bank" aria-label="Meters"></section>';
@@ -193,7 +193,7 @@ const overviewMonitor = (() => {
     const dial = $(".monitor-dial", root);
     dial.innerHTML = knobMarkup({ ...spec, addr: target.id, cap: target.name + " volume" }, spec.min);
     const card = { target, dial: $(".knob", dial), input: $("input", dial),
-      readout: $(".big-readout span", root), ref: $(".monitor-ref", root), presets: $$("[data-level]", root), steps: $$("[data-step]", root),
+      readout: $(".monitor-value", root), ref: $(".monitor-ref", root), presets: $$("[data-level]", root), steps: $$("[data-step]", root),
       mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
       canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $(".monitor-signal select", root), signal: $(".monitor-signal", root) };
     const presets = $(".monitor-presets", root);
@@ -214,6 +214,9 @@ const overviewMonitor = (() => {
     place(root, $(".monitor-section", root), $(".monitor-signal", root));
     wireDragOnly(dial);
     card.input.title = "Drag vertically to adjust · Shift for fine control";
+    card.readout.title = "Type a level in dB";
+    card.readout.setAttribute("aria-label", "Set " + target.name + " volume in dB");
+    $("summary", presets).setAttribute("aria-label", target.name + " volume presets");
     card.input.addEventListener("input", () => writeMonitor(card, "volume", Number(card.input.value)));
     card.select.setAttribute("aria-label", target.name + " meter source");
     card.select.addEventListener("change", () => {
@@ -271,6 +274,7 @@ const overviewMonitor = (() => {
     const level = monitorValue(t, "volume");
     const disabled = !state.canWrite || level == null;
     if (input.disabled !== disabled) input.disabled = disabled;
+    if (card.readout.disabled !== disabled) card.readout.disabled = disabled;
     const db = level == null ? "--" : level < MIN_DB && t.device ? "−∞" : level.toFixed(1);
     setText(card.readout, db);
     knobSet(card.dial, level ?? Number(input.min));
@@ -303,9 +307,7 @@ const overviewMonitor = (() => {
     } else {
       const query = "?device=" + encodeURIComponent(t.device.id);
       if (field === "volume" && t.into !== undefined) {
-        const send = targetSend(t);
-        if (!send.missing) send.level = value;
-        queueWrite(key, `/api/totalmix/mix/${send.bus}/${send.source}/${send.destination}${query}`, { value }, "Send");
+        queueSendLevel(key, targetSend(t), value, query);
       } else if (field === "dim") {
         queueWrite(key, "/api/totalmix/control" + query, { address: "/controlroom/dim", value }, "Dim");
       } else {

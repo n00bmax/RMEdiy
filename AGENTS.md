@@ -3308,6 +3308,18 @@ until equal levels give the centre. Its text says that it comes from levels, not
 promise. `module-check` refuses the browser's own boxes. When something is deleted or
 48 V is turned on, Cancel has the focus.
 
+**A setting that cannot work is refused before it is saved** (`config_check.go`, 400 with
+the setting's name). A bad port was otherwise found out at the next start, with no page left
+to correct it on. The Setup page sends only what was edited, and refuses a field that was
+changed both there and on the server since it was opened.
+
+**A value the server refused goes back to the last one it accepted** (`queueSend`). The new
+value waits in `state.pending` and reaches the mirror only after the answer. A strip's pan and
+level have their own key each, or moving one drops the other.
+
+**In Home Assistant a name does not mean the unit answers.** `adi_available` is for
+building entities, `adi_online` for whether they are available.
+
 **How the console is laid out**, so new parts match:
 
 - Text is sentence case with no tracking, 11px or more outside the strips.

@@ -154,6 +154,10 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		if next.Auth.OIDC.CookieSecret == "" || next.Auth.OIDC.CookieSecret == "configured" {
 			next.Auth.OIDC.CookieSecret = cfg.Auth.OIDC.CookieSecret
 		}
+		if err := checkConfig(next); err != nil {
+			writeAPIError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		if err := saveConfig("config.yaml", next); err != nil {
 			writeAPIError(w, http.StatusInternalServerError, err.Error())
 			return

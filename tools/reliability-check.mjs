@@ -5,9 +5,9 @@
  */
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
-const { app } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
+const { app, sandbox } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
   "riseAllowed", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
-  "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells"]);
+  "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells", "queueSend", "queueSendLevel", "patchSends"]);
 const fail = (m) => failures.push(m);
 
 {
@@ -109,6 +109,42 @@ const fail = (m) => failures.push(m);
   state.controls = [{ address: "/input/62/stereo", value: 1 }];
   const names = app.signalCells(state.channels).map((c) => c.label).join();
   if (names !== "MA 33/34") fail(`a pair is named ${names}`);
+  // Finish the sandbox's boot requests before replacing its transport.
+  await new Promise(setImmediate);
+  const send = { bus: "pb", source: 0, destination: 0, level: -36 };
+  const key = "mx:pb/0/0";
+  const reply = (ok) => ({ ok, status: ok ? 200 : 503, text: async () => ok ? "{}" : '{"error":"offline"}' });
+  app.state.sends = [send];
+  sandbox.fetch = async () => reply(false);
+  const refused = app.queueSendLevel(key, send, -29);
+  if (app.state.pending.get(key) !== -29 || send.level !== -36) fail("pending and accepted levels were mixed");
+  await refused;
+  if (app.state.pending.has(key) || send.level !== -36) fail("a refused send changed the level");
+  const requests = [];
+  sandbox.fetch = async (path, init) => {
+    if (path === "/api/undo") return reply(true);
+    requests.push([path, JSON.parse(init.body).value]);
+    return reply(requests.length === 1);
+  };
+  await Promise.all([-35, -34, -33].map(db => app.queueSendLevel(key, send, db, "?device=ufx")));
+  if (send.level !== -35 || app.state.pending.has(key) || requests.map(r => r[1]).join() !== "-35,-33"
+      || requests[0][0] !== "/api/totalmix/mix/pb/0/0?device=ufx") fail("the last accepted send was lost during a drag");
+  sandbox.fetch = async () => reply(true);
+  const late = app.queueSendLevel(key, send, -28);
+  app.patchSends([{ ...send, level: -44 }]);
+  await late;
+  if (app.state.sends[0].level !== -44) fail("a late HTTP reply replaced newer desk feedback");
+  // Pan and level are two writes: neither may drop the other, and a refused pan goes back.
+  const both = { bus: "pb", source: 1, destination: 0, level: -20, pan: 0 };
+  const seen = [];
+  sandbox.fetch = async (path, init) => {
+    if (init?.body) seen.push(JSON.parse(init.body).value);
+    return reply(path !== "/api/totalmix/control");
+  };
+  await Promise.all([app.queueSendLevel("pb/1", both, -10),
+    app.queueSend("pb/1:pan", both, "pan", 0.5, "/api/totalmix/control", { value: 0.5 }, "Pan")]);
+  if (!seen.includes(-10) || !seen.includes(0.5)) fail("moving pan and level together lost one of them");
+  if (both.level !== -10 || both.pan !== 0) fail(`a refused pan stayed at ${both.pan}`);
 }
 if (failures.length) { console.error(failures.map((f) => "FAIL " + f).join("\n")); process.exit(1); }
 console.log("ok   settings, levels and connections read the same everywhere");

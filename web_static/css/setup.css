@@ -42,9 +42,13 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 }
 
 .checks { margin-bottom: 12px; }
-.checks header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.checks header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .checks h2 { margin: 0; }
-.check-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2px 28px; font-size: var(--fs-body); }
+.checks h2, .events h2 { font-size: var(--fs-heading); }
+#check-summary, #event-count { margin-left: 6px; font-size: var(--fs-base); font-weight: 500; }
+#check-summary[data-state="bad"] { color: var(--bad); }
+.check-list { list-style: none; margin: 0; border-top: 1px solid var(--line); padding: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 2px 28px; font-size: var(--fs-body); }
+.check-list li { overflow-wrap: anywhere; }
 .check-list li { display: grid; grid-template-columns: 8px 116px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0; }
 .check-list li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-hot); }
 .check-list li[data-state="ok"]::before { background: var(--ok); }
@@ -77,6 +81,14 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 .overview-parts { display: grid; gap: 4px; }
 #setup .overview-parts label { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
 .checks > header h2 { flex: 1; }
+@media (max-width: 760px) {
+  .checks > header h2, .events header input { flex: 1 1 100%; min-width: 0; }
+  .checks header button { flex: 1 0 auto; min-height: 36px; }
+  .check-list:not(.path-steps) li { grid-template-columns: 8px minmax(86px, 32%) minmax(0, 1fr); gap: 4px 8px; }
+  .check-list:not(.path-steps) p { grid-column: 2 / -1; }
+  .setup-grid fieldset, .setup-grid select { min-width: 0; max-width: 100%; }
+  .guide-steps summary span { float: none; display: block; margin-left: 16px; }
+}
 .is-off { display: none !important; }
 .meters-text { margin-top: 12px; }
 .meters-text table { margin-top: 8px; border-collapse: collapse; font-size: var(--fs-body); font-variant-numeric: tabular-nums; }

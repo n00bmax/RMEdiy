@@ -4,15 +4,14 @@
  * level when there is none. */
 function setStripLevel(root, db) {
   const key = root.dataset.key;
-  const send = submixSendFor(state.channelsByKey.get(key));
+  const ch = state.channelsByKey.get(key);
+  const send = submixSendFor(ch);
   $(".fader", root).setAttribute("aria-valuetext", `${formatDB(db)} dB`);
   setText($(".strip-readout", root), formatDB(db));
   if (send) {
-    if (!send.missing) send.level = db;
-    queueWrite(key, `/api/totalmix/mix/${send.bus}/${send.source}/${send.destination}`,
-      { value: db }, "Send");
+    queueSendLevel(key, send, db);
   } else {
-    queueWrite(key, `/api/totalmix/channel/${root.dataset.id}/level`, { value: db }, "Level");
+    queueSend(key, ch, "level", db, `/api/totalmix/channel/${root.dataset.id}/level`, { value: db }, "Level");
   }
 }
 function typeStripLevel(readout) {
@@ -147,18 +146,18 @@ function wireMixer() {
     if (!root) return;
     const id = Number(root.dataset.id);
     const key = root.dataset.key;
-    const send = submixSendFor(state.channelsByKey.get(key));
+    const ch = state.channelsByKey.get(key);
+    const send = submixSendFor(ch);
     if (event.target.classList.contains("fader")) {
       setStripLevel(root, faderDb(Number(event.target.value)));
     } else if (event.target.closest(".strip-pan")) {
       const pan = Number(event.target.value);
       $(".strip-pan span", root).textContent = panLabel(pan);
       if (send) {
-        if (!send.missing) send.pan = pan;
-        queueWrite(key, "/api/totalmix/control",
+        queueSend(`${key}:pan`, send, "pan", pan, "/api/totalmix/control",
           { address: `/mix/${send.bus}/${send.source}/${send.destination}/balpan`, value: pan }, "Pan");
       } else {
-        queueWrite(key, `/api/totalmix/channel/${id}/pan`, { value: pan }, "Pan");
+        queueSend(`${key}:pan`, ch, "pan", pan, `/api/totalmix/channel/${id}/pan`, { value: pan }, "Pan");
       }
     }
   });

@@ -59,7 +59,7 @@ class MeterColorSelect(QuietEntity, SelectEntity):
 
     @property
     def available(self) -> bool:
-        return self.coordinator.last_update_success and self.coordinator.adi_available
+        return self.coordinator.last_update_success and self.coordinator.adi_online
 
     @property
     def options(self) -> list[str]:
