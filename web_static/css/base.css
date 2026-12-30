@@ -72,9 +72,8 @@ body::before {
   background:
     radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--neon) 6%, transparent), transparent 55%),
     radial-gradient(circle at 85% 100%, color-mix(in srgb, var(--neon-2) 5%, transparent), transparent 50%);
-  opacity: 0.55;
+  opacity: var(--wash);
 }
-:root[data-theme="light"] body::before { display: none; }
 
 main { position: relative; z-index: 1; }
 

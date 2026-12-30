@@ -606,7 +606,7 @@ too, for inputs, playback and hardware outputs, without Loopback.
 Channels that have it are marked **RMS**. The dot stays OSC's live peak. When the
 feed stops, the meters go back to smoothed peaks and the mark disappears.
 
-The surround balance and the pink dot on the scope use these averages too, when
+The surround balance and the dot on the scope use these averages too, when
 every speaker shown has one. Otherwise all of them are compared by peaks.
 
 **The RMS is taken before the channel's own low cut and EQ**, and the dot after them,
@@ -638,7 +638,7 @@ hardware inputs. Four elements for dashboards use it, and the EQ curve of a chan
 that can be measured shows its spectrum behind the curve:
 
 - **Spectrum**: 31 bands from 20 Hz to 20 kHz, with a line for the average since you
-  pressed Start again. **Keep as reference** saves that average, and a pink line then
+  pressed Start again. **Keep as reference** saves that average, and a second line then
   compares whatever plays with it, moved to the same loudness.
 - **Spectrogram**: the same bands over the last minutes. It starts empty.
 - **Phase**: a picture of both sides of a pair, mono upright, and their correlation.
@@ -1259,7 +1259,7 @@ are in AGENTS.md if you want the numbers.
   time, when its average has been over a level for a time, or when two channels have
   drifted apart by a number of dB. The last two need TotalMix's RMS. Each is a sensor in Home Assistant, and Setup lists when it began and ended.
   Three faces: digital ladder, true VU, and Dorrough, a bar with a floating peak.
-- **Surround** — a polar scope and a per-speaker meter grid. The pink dot shows
+- **Surround** — a polar scope and a per-speaker meter grid. The dot shows
   where the levels lean: in the centre when all speakers are equal, with a trail of
   the last six seconds. With TotalMix's RMS the filled area is the average and the
   line the peaks. The scale follows the level, and the rings carry their dB. The
@@ -1723,7 +1723,9 @@ The Setup page has what is needed:
   works. When no device answers, Overview offers a link to the guide.
 - **Events** lists changes to the desk, devices that stopped or came back, and
   levels that passed an alert. The search needs every word you type.
-- **This browser** chooses which parts the Overview shows.
+- **This browser** chooses the theme and which parts the Overview shows. The themes are
+  Neon, Light and Classic, which has grey panels and meters from green to amber to red. The
+  half-filled circle in the header goes through them.
 - **Undo** and **Redo** in the header, or Ctrl+Z and Ctrl+Shift+Z, work on every page.
   They cover what was changed in this browser: the mixer, the control room, the ADI-2,
   EQ and Room EQ. A drag is one step, and so is a scene, a copied submix, a loaded EQ,

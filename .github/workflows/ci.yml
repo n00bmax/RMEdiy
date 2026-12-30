@@ -77,7 +77,7 @@ jobs:
       # dispatch events and assert the model moved.
       - name: Console harnesses
         run: |
-          for harness in module-check console-smoke settings-check rig-check reliability-check layout-check \
+          for harness in module-check theme-check console-smoke settings-check rig-check reliability-check layout-check \
                          scope-check ballistics-check soak-check mixer-check \
                          mixer-controls-check eq-import-check eq-compare-check diagnostics-check adi-backup-check undo-check scene-check speaker-check signal-path-check analysis-check signalrgb-smoke config-path-smoke; do
             echo "== $harness"

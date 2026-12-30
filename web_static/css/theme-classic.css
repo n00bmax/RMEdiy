@@ -1,0 +1,79 @@
+/* Classic: grey panels and the colours of a hardware meter bridge, green to amber to
+ * red. Amber also marks the submix in view, so a warning is orange. */
+:root[data-theme="classic"] {
+  color-scheme: dark;
+
+  --void: #0c0c0c;
+  --bg: #141414;
+  --panel: #1e1e1e;
+  --panel-2: #282828;
+  --sunken: #101010;
+  --line: #383838;
+  --line-hot: #585858;
+
+  --text: #f0f0ec;
+  --text-dim: #c4c4bd;
+  --text-faint: #a0a098;
+
+  /* neon: signal, active, links. neon-2: the output in view. */
+  --neon: #35d461;
+  --neon-ink: #00210b;
+  --neon-2: #ffb300;
+  --ok: #35d461;
+  --warn: #ff8c1a;
+  --bad: #ff5a50;
+  /* RME's own blue. */
+  --logo: #3564af;
+
+  /* EQ bands. Neighbours are far apart in hue, and none means good or bad. */
+  --band-1: #35d461;
+  --band-2: #ffb300;
+  --band-3: #3cc8e8;
+  --band-4: #ff7ab8;
+  --band-5: #5b9dff;
+  --band-6: #c3e03a;
+  --band-7: #b58cff;
+  --band-8: #ff9d66;
+  --band-9: #2fc9a8;
+
+  /* Groups. None is a colour of the meters, or a lit fader looks like a full meter. */
+  --group-def-1: #4d9fff;
+  --group-def-2: #b58cff;
+  --group-def-3: #2fc9d8;
+  --group-def-4: #ff7ab8;
+
+  /* The meter ramp, and its held peak, which has to stand out from all of it. */
+  --meter-low: #1fc94f;
+  --meter-mid: #f2d100;
+  --meter-high: #ff9a00;
+  --meter-clip: #ff2f25;
+  --meter-track: #0a0a0a;
+  --meter-peak: #fff3c9;
+  --meter-well: rgba(0, 0, 0, 0.36);
+
+  /* Fader slots, keys, fader caps and knobs. */
+  --slot: linear-gradient(90deg, #060606, #181818 50%, #2a2a2a);
+  --key: #262626;
+  --key-hot: #343434;
+  --key-line: #454545;
+  --key-soft: rgba(255, 255, 255, 0.08);
+  --key-soft-hot: rgba(255, 255, 255, 0.16);
+  --key-edge: rgba(255, 255, 255, 0.12);
+
+  --cap: linear-gradient(180deg, #8a8a86, #4a4a47 45%, #565653 55%, #262624);
+  --cap-edge: #050505;
+  --slab-1: #6a6a66;
+  --slab-2: #2a2a28;
+  --slab-3: #3c3c3a;
+  --slab-4: #161615;
+  --knob-top: #3a3a38;
+  --knob-low: #131312;
+  --dial-mixer: #ffb300;
+
+  /* A channel's own colour is mixed with this much of the ink. Then the page's wash. */
+  --strip-ink: #0c0c0c;
+  --strip-share: 100%;
+  --wash: 0;
+  --glow: none;
+  --glow-2: none;
+}

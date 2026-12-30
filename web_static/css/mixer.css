@@ -157,11 +157,8 @@
    groups strips - surround inputs one colour, mic pres another. It
    overrides the bus tint because the user's grouping is the more specific
    signal. */
-.strip[data-coloured="1"] .strip-head { --band: var(--strip-colour); }
 /* The channel colours are picked for a dark strip; ink on paper has to be darker. */
-:root[data-theme="light"] .strip[data-coloured="1"] .strip-head {
-  --band: color-mix(in srgb, var(--strip-colour) 48%, #0b1420);
-}
+.strip[data-coloured="1"] .strip-head { --band: color-mix(in srgb, var(--strip-colour) var(--strip-share), var(--strip-ink)); }
 .strip.is-muted .strip-head { --band: var(--bad); }
 .strip.is-muted { background: color-mix(in srgb, var(--bad) 9%, var(--panel-2)); }
 
@@ -701,7 +698,7 @@ input[type="range"].fader {
   --cap-line: var(--hue);
   --cap-fill:
     linear-gradient(180deg, transparent 5px, var(--cap-line) 5px 7px, transparent 7px),
-    linear-gradient(180deg, #6d7f96, #344357 45%, #3d4d62 55%, #1b2532);
+    var(--cap);
   --cap-shadow: 0 2px 4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.22) inset;
 }
 input[type="range"].fader:hover, input[type="range"].fader:active { --cap-line: #fff; }
@@ -722,7 +719,7 @@ input[type="range"].fader::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none;
   width: var(--cap-w, 22px); height: 14px; margin-left: calc((7px - var(--cap-w, 22px)) / 2);
   background: var(--cap-fill);
-  border: 1px solid #05080c;
+  border: 1px solid var(--cap-edge);
   border-radius: 3px;
   box-shadow: var(--cap-shadow);
 }
@@ -734,7 +731,7 @@ input[type="range"].fader::-moz-range-track {
 input[type="range"].fader::-moz-range-thumb {
   width: var(--cap-w, 22px); height: 14px; border-radius: 3px;
   background: var(--cap-fill);
-  border: 1px solid #05080c;
+  border: 1px solid var(--cap-edge);
   box-shadow: var(--cap-shadow);
 }
 input[type="range"].fader:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--neon-2); }

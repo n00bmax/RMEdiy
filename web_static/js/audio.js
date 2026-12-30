@@ -141,7 +141,7 @@ function mountSpectrum(host, o) {
     if (!textFrame) return;
     setText(refButton, ref ? "Remove the reference" : "Keep as reference");
     refButton.disabled = !ref && !average;
-    setText(note, `${average ? `Line: average since ${clockTime(mean.since)}.` : ""}${ref ? ` Pink: ${ref.name}, ${new Date(ref.at).toLocaleDateString()}${shift ? `, moved ${signedText(shift)} dB to the same loudness` : ""}.` : ""}`);
+    setText(note, `${average ? `Line: average since ${clockTime(mean.since)}.` : ""}${ref ? ` Reference: ${ref.name}, ${new Date(ref.at).toLocaleDateString()}${shift ? `, moved ${signedText(shift)} dB to the same loudness` : ""}.` : ""}`);
   };
   update.everyFrame = true;
   return update;

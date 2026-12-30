@@ -53,16 +53,7 @@ function wireOverviewParts() {
   apply();
 }
 function wireDisplay() {
-  const root = document.documentElement;
-  const theme = savedChoice("rmediy.theme");
-  if (theme) root.dataset.theme = theme;
-  $("#theme-toggle").addEventListener("click", () => {
-    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
-    saveChoice("rmediy.theme", root.dataset.theme);
-    invalidateTheme();
-    invalidateWidths();
-    state.dirty.bridge = state.dirty.eq = true;
-  });
+  wireThemes();
   wireKeepAwake();
   wireOverviewParts();
   const size = $("#text-size");

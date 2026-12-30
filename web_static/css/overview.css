@@ -150,8 +150,8 @@
 .over-grid[data-face="faders"] .knob-dial::before { display: none; }
 .over-grid[data-face="faders"] .knob-dial::after {
   inset: auto -15px calc(var(--knob-turn) * 100% - 15px); height: 28px; transform: none;
-  border-radius: 4px; border: 1px solid #536076; box-shadow: 0 3px 6px #0009;
-  background: linear-gradient(#455164, #1b2230 45%, var(--dial) 46% 54%, #283344 55%, #101520);
+  border-radius: 4px; border: 1px solid var(--slab-1); box-shadow: 0 3px 6px #0009;
+  background: linear-gradient(var(--slab-1), var(--slab-2) 45%, var(--dial) 46% 54%, var(--slab-3) 55%, var(--slab-4));
 }
 @media (min-width: 1000px) {
   .monitor-card:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 0.86fr 1fr; gap: 24px; }
@@ -182,8 +182,7 @@
   mask-composite: intersect;
 }
 .over-grid [data-kind] { --dial: var(--neon); }
-.over-grid [data-kind="totalmix"] { --dial: #ab8aff; }
-:root[data-theme="light"] .over-grid [data-kind="totalmix"] { --dial: var(--meter-mid); }
+.over-grid [data-kind="totalmix"] { --dial: var(--dial-mixer); }
 .monitor-dial .knob-dial {
   background: conic-gradient(from 225deg, var(--dial) 0 calc(var(--knob-turn) * 270deg),
     var(--line-hot) 0 270deg, transparent 0);
@@ -205,8 +204,6 @@
     linear-gradient(170deg, var(--knob-top), var(--knob-low));
   box-shadow: 0 6px 14px #0009, inset 0 1px 0 #ffffff26;
 }
-.monitor-dial { --knob-top: #2b3642; --knob-low: #0d131a; }
-:root[data-theme="light"] .monitor-dial { --knob-top: #fbfcfd; --knob-low: #b9c3cd; }
 /* Kept when empty, so the knobs beside each other stay level. */
 .monitor-ref { min-height: 1.4em; line-height: 1.4; margin: -14px 0 14px; font-size: var(--fs-base); color: var(--text-dim); text-align: center; }
 .monitor-dial input { touch-action: none; z-index: 2; }

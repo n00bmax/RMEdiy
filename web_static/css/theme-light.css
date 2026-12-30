@@ -1,0 +1,77 @@
+/* Light: the same colours, dark enough to read on white in daylight. */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --void: #e7ecf2;
+  --bg: #eef2f7;
+  --panel: #ffffff;
+  --panel-2: #f5f8fb;
+  --sunken: #e3e9f0;
+  --line: #cdd8e4;
+  --line-hot: #a9bcd0;
+
+  --text: #0b1420;
+  --text-dim: #44586d;
+  --text-faint: #4d5f73;
+
+  /* neon: signal, active, links. neon-2: the output in view. */
+  --neon: #005f88;
+  --neon-ink: #ffffff;
+  --neon-2: #b3005f;
+  --ok: #076a35;
+  --warn: #7d4e00;
+  --bad: #a81f16;
+  --logo: var(--neon);
+
+  /* EQ bands. Neighbours are far apart in hue, and none means good or bad. */
+  --band-1: #00728f;
+  --band-2: #6d3fd6;
+  --band-3: #b3005f;
+  --band-4: #1457b8;
+  --band-5: #9c1fb0;
+  --band-6: #0f6e66;
+  --band-7: #b8356f;
+  --band-8: #4338ca;
+  --band-9: #2f6690;
+
+  /* Groups. None is a colour of the meters, or a lit fader looks like a full meter. */
+  --group-def-1: #0e6d43;
+  --group-def-2: #1457b8;
+  --group-def-3: #a85000;
+  --group-def-4: #526a00;
+
+  /* The meter ramp, and its held peak, which has to stand out from all of it. */
+  --meter-low: #0077a8;
+  --meter-mid: #5236b8;
+  --meter-high: #c01d6b;
+  --meter-clip: #c2271d;
+  --meter-track: #d7dfe8;
+  --meter-peak: #5a2ec4;
+  --meter-well: rgba(30, 60, 95, 0.09);
+
+  /* Fader slots, keys, fader caps and knobs. */
+  --slot: linear-gradient(90deg, #8fa2b6, #b7c5d3 50%, #cdd8e4);
+  --key: #f8fafc;
+  --key-hot: #e6edf5;
+  --key-line: #b9c8d8;
+  --key-soft: rgba(24, 52, 88, 0.08);
+  --key-soft-hot: rgba(24, 52, 88, 0.15);
+  --key-edge: rgba(24, 52, 88, 0.16);
+
+  --cap: linear-gradient(180deg, #6d7f96, #344357 45%, #3d4d62 55%, #1b2532);
+  --cap-edge: #05080c;
+  --slab-1: #455164;
+  --slab-2: #1b2230;
+  --slab-3: #283344;
+  --slab-4: #101520;
+  --knob-top: #fbfcfd;
+  --knob-low: #b9c3cd;
+  --dial-mixer: var(--meter-mid);
+
+  /* A channel's own colour is mixed with this much of the ink. Then the page's wash. */
+  --strip-ink: #0b1420;
+  --strip-share: 48%;
+  --wash: 0;
+  --glow: none;
+  --glow-2: none;
+}

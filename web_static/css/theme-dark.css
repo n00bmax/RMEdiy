@@ -1,0 +1,78 @@
+/* Neon: near-black, with cyan for signal and pink for the submix in view. Amber and red
+ * are kept for warnings and clipping. This is the theme without a choice. */
+:root, :root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --void: #080d14;
+  --bg: #080e16;
+  --panel: #101924;
+  --panel-2: #162232;
+  --sunken: #090f17;
+  --line: #223041;
+  --line-hot: #39516b;
+
+  --text: #e4edf7;
+  --text-dim: #afc1d5;
+  --text-faint: #899fb7;
+
+  /* neon: signal, active, links. neon-2: the output in view. */
+  --neon: #00e5ff;
+  --neon-ink: #00252b;
+  --neon-2: #ff2e88;
+  --ok: #27e67a;
+  --warn: #ffb020;
+  --bad: #ff3b30;
+  --logo: var(--neon);
+
+  /* EQ bands. Neighbours are far apart in hue, and none means good or bad. */
+  --band-1: #00e5ff;
+  --band-2: #a78bfa;
+  --band-3: #ff2e88;
+  --band-4: #4d9fff;
+  --band-5: #e05cf5;
+  --band-6: #2dd4bf;
+  --band-7: #ff8ac0;
+  --band-8: #7c7cff;
+  --band-9: #8fd3ff;
+
+  /* Groups. None is a colour of the meters, or a lit fader looks like a full meter. */
+  --group-def-1: #2ee88a;
+  --group-def-2: #4d9fff;
+  --group-def-3: #ff7a1a;
+  --group-def-4: #c9f23f;
+
+  /* The meter ramp, and its held peak, which has to stand out from all of it. */
+  --meter-low: #00e5ff;
+  --meter-mid: #7a5cff;
+  --meter-high: #ff2e88;
+  --meter-clip: #ff3b30;
+  --meter-track: #070c12;
+  --meter-peak: #b388ff;
+  --meter-well: rgba(0, 0, 0, 0.32);
+
+  /* Fader slots, keys, fader caps and knobs. */
+  --slot: linear-gradient(90deg, #05080c, #0d1824 50%, #1a2838);
+  --key: #141e2b;
+  --key-hot: #1c2a3b;
+  --key-line: #2a3b50;
+  --key-soft: rgba(168, 200, 236, 0.09);
+  --key-soft-hot: rgba(168, 200, 236, 0.17);
+  --key-edge: rgba(168, 200, 236, 0.12);
+
+  --cap: linear-gradient(180deg, #6d7f96, #344357 45%, #3d4d62 55%, #1b2532);
+  --cap-edge: #05080c;
+  --slab-1: #455164;
+  --slab-2: #1b2230;
+  --slab-3: #283344;
+  --slab-4: #101520;
+  --knob-top: #2b3642;
+  --knob-low: #0d131a;
+  --dial-mixer: #ab8aff;
+
+  /* A channel's own colour is mixed with this much of the ink. Then the page's wash. */
+  --strip-ink: #0b1420;
+  --strip-share: 100%;
+  --wash: 0.55;
+  --glow: 0 0 12px color-mix(in srgb, var(--neon) 45%, transparent);
+  --glow-2: 0 0 12px color-mix(in srgb, var(--neon-2) 45%, transparent);
+}

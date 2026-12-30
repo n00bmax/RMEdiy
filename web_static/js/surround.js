@@ -644,7 +644,7 @@ function paintSurroundScope(now, levels, target) {
     ctx.stroke();
   }
   if (boxW >= 340 && boxH >= 260) drawScopeCorners(ctx, canvas, spokes, floor, boxW, boxH, t);
-  canvas.title = !meterOpts.scopeDot ? "" : "The pink dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase" + (spokes.some((sp) => sp.mean !== undefined) ? ", and from TotalMix's RMS." : ", and from peaks.");
+  canvas.title = !meterOpts.scopeDot ? "" : "The dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase" + (spokes.some((sp) => sp.mean !== undefined) ? ", and from TotalMix's RMS." : ", and from peaks.");
 
   const note = [];
   const live = levels.filter((sp) => sp.present).length;
@@ -657,7 +657,7 @@ function paintSurroundScope(now, levels, target) {
   }
   note.push(surroundIsPatched() ? "speakers patched"
     : `${{ in: "inputs", pb: "playback", out: "outputs" }[surroundState.bus]} from channel ${surroundState.base + 1}`);
-  if (meterOpts.scopeDot) note.push("pink dot: where the levels lean");
+  if (meterOpts.scopeDot) note.push("dot: where the levels lean");
   const noteEl = $("#surround-note");
   if (noteEl) noteEl.textContent = note.join(" · ");
 }

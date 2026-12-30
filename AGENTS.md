@@ -595,8 +595,9 @@ accepts any origin; it is meant for a trusted LAN.
 ### Console structure
 
 `web_static/index.html` is the shell. `js/` holds one file per part of the page
-and `css/` one stylesheet per part, `theme.css` first: every colour is a variable
-there, dark by default with a light theme. `app.js` only connects controls and
+and `css/` one stylesheet per part. Each theme is one file with only colours,
+`theme-<name>.css`, listed in `js/themes.js`; `theme.css` has the type and shapes they share.
+`app.js` only connects controls and
 starts the page. There is no build step and no framework. The scripts are plain,
 share one scope and run in the order `index.html` lists them.
 
@@ -625,6 +626,7 @@ gofmt -w .
 go vet ./...
 go test -count=1 ./...
 node tools/module-check.mjs       # no file of the console reaches into another
+node tools/theme-check.mjs        # every theme is complete and can be read
 node tools/console-smoke.mjs      # the console actually runs
 node tools/config-path-smoke.mjs  # the setup form writes the shapes Go accepts
 node tools/signalrgb-smoke.mjs    # the SignalRGB plugin runs, not just parses

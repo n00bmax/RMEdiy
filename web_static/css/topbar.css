@@ -1,0 +1,138 @@
+/* The header: the mark, the pages, and what is connected. */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  background: color-mix(in srgb, var(--void) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand > div { min-width: 0; }
+.brand p { font-size: var(--fs-small); color: var(--text-faint); max-width: 16vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The RME wordmark is drawn as a mask rather than an <img>, so it takes the
+   theme colour instead of staying a flat blue bitmap, and stays crisp on any
+   display. Alpha comes from the source PNG. */
+.brand .logo {
+  display: block;
+  width: 72px;
+  height: 20px;
+  background: var(--logo);
+  -webkit-mask: url("/rme-logo.png") no-repeat center / contain;
+  mask: url("/rme-logo.png") no-repeat center / contain;
+}
+
+.brand .mark {
+  width: 2px; height: 20px;
+  background: linear-gradient(180deg, var(--neon), var(--neon-2));
+  box-shadow: var(--glow);
+}
+.brand h1 { font-size: var(--fs-body); }
+
+.view-nav { display: flex; flex: 1 1 260px; min-width: 0; align-items: stretch; }
+.tabs {
+  display: flex; gap: 1px; flex: 1; min-width: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.view-nav:has(#tabs-prev:enabled:not([hidden])) { --fade-left: 22px; }
+.view-nav:has(#tabs-next:enabled:not([hidden])) { --fade-right: 22px; }
+.tabs {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px),
+    black calc(100% - var(--fade-right, 0px)), transparent);
+}
+.tab-scroll {
+  flex: none; width: 36px; border: 0; background: transparent;
+  color: var(--neon); font: 22px/1 var(--ui); cursor: pointer;
+}
+.tab-scroll:disabled { color: var(--text-faint); opacity: .5; cursor: default; }
+.view-nav button:focus-visible { outline: 2px solid var(--neon); outline-offset: -3px; }
+.tab {
+  flex: none; white-space: nowrap;
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: color 120ms, border-color 120ms, background 120ms;
+}
+.tab:hover { color: var(--text); border-color: var(--line-hot); }
+/* The pages of the open group, after a short rule. */
+.tab[data-under] { position: relative; }
+.tab[data-under]::before { content: ""; position: absolute; left: 0; top: 32%; height: 36%; width: 1px; background: var(--line-hot); }
+.tab.is-active {
+  color: var(--neon);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--neon) 9%, transparent);
+  border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: inset 0 -2px var(--neon);
+}
+
+.topbar-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.topbar svg {
+  width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.view-nav svg, #finder-open :is(span, kbd), #phone-pages { display: none; }
+.topbar .icon-button { width: 32px; height: 32px; padding: 0; }
+@media (min-width: 1400px) {
+  #finder-open { display: flex; width: auto; padding: 0 8px; gap: 7px; }
+  #finder-open :is(span, kbd) { display: block; font: 500 var(--fs-base) var(--ui); }
+  #finder-open kbd { border: 1px solid var(--key-edge); border-radius: var(--radius); padding: 1px 4px; font-size: var(--fs-small); }
+}
+
+.link-state {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: var(--fs-small);
+  color: var(--text-faint);
+  border: 1px solid var(--line);
+  position: relative;
+}
+.link-state summary { display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 4px 10px; cursor: pointer; list-style: none; font-size: var(--fs-base); }
+.link-state summary::after { content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-1px) rotate(45deg); }
+.link-state[open] summary::after { transform: translateY(1px) rotate(-135deg); }
+#link-label, #identity-user { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14vw; }
+.link-state summary::-webkit-details-marker { display: none; }
+.link-panel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; padding: 10px 14px;
+  width: min(310px, 92vw); max-height: 65vh; overflow: auto; color: var(--text); font-size: var(--fs-body);
+  background: var(--panel-2); border: 1px solid var(--line-hot); border-radius: 6px; box-shadow: 0 8px 24px #0006;
+}
+.link-list { list-style: none; margin: 0 0 10px; padding: 0; overflow-wrap: anywhere; }
+.link-panel button { width: 100%; }
+.link-list li { display: flex; justify-content: space-between; gap: 18px; padding: 5px 0; }
+.link-list b { font-weight: 500; }
+.link-list span { color: var(--ok); }
+.link-list [data-up="0"] span { color: var(--warn); }
+.link-state[data-state="partial"] { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+.link-state[data-state="partial"] .dot { background: var(--warn); }
+.link-state .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
+.link-state[data-state="live"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.link-state[data-state="live"] .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.link-state[data-state="connecting"] { color: var(--warn); }
+.link-state[data-state="connecting"] .dot { background: var(--warn); animation: blink 1s steps(2) infinite; }
+.link-state[data-state="down"] { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.link-state[data-state="down"] .dot { background: var(--bad); }
+@keyframes blink { 50% { opacity: 0.15; } }
+
+@media (max-width: 1050px) {
+  .topbar { gap: 8px 12px; padding: 7px 10px; }
+  .topbar-right { max-width: 100%; flex-wrap: wrap; }
+  .view-nav { order: 3; flex-basis: 100%; }
+  .tab { min-height: 40px; }
+}
+@media (max-width: 760px) {
+  .topbar .brand p { display: none; }
+}
