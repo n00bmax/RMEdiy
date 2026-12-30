@@ -101,6 +101,7 @@ const meterOpts = {
   /* The Surround page's own layout, bus and first channel. They lived only
    * in memory, so every reload - and the console reloads itself after every
    * rebuild - put a page set to 7.1 back on 5.1. */
+  signalHide: [],            // devices left out of the active signals
   surroundLayout: "5.1",
   surroundBus: "out",
   surroundBase: 0,

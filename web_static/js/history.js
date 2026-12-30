@@ -14,9 +14,9 @@ function putBackMarkup(c, i) {
   if (typeof now !== "number" || Math.abs(now - c.from) < 0.005) return "";
   return `<button type="button" class="chip" data-put-back="${i}" title="Set to ${esc(settingValue(c.address, c.from))}">Put back</button>`;
 }
-function putBack(c) {
+async function putBack(c) {
   const s = settingName(c.address);
-  if (c.address.endsWith("/48v") && c.from > 0.5 && !confirm(`Turn 48 V on for ${s.channel}?`)) return;
+  if (c.address.endsWith("/48v") && c.from > 0.5 && !await askYes(`Turn 48 V on for ${s.channel}?`, "Turn on", { danger: true })) return;
   if (/\/(volume|fader)$/.test(c.address) && !riseAllowed(`history:${c.address}`, ctlValue(c.address), c.from)) return;
   sendControl(c.address, c.from, () => refreshHistory().catch(() => {}));
 }

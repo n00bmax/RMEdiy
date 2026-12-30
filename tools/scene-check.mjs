@@ -36,7 +36,7 @@ for (const bad of ["not json", {}, { kind: "adi" }]) {
   if (!refused) fail(`a file that is not a scene was taken: ${JSON.stringify(bad)}`);
 }
 let asked = 0, sent = 0;
-sandbox.confirm = () => { asked += 1; return false; };
+sandbox.askYes = async () => { asked += 1; return false; };
 sandbox.fetch = async (path, o) => { if (o?.method === "POST") sent += 1; return { ok: true, status: 200, text: async () => "{}" }; };
 app.state.status = { totalmix: { device: "Fireface UFX+", online: true } };
 await app.loadSceneFile(file({ kind: "rmediy-scene", name: "A", device: "Fireface UCX II", values: {} }));

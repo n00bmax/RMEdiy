@@ -5,6 +5,7 @@
  *   - a file does not use, while it loads, something a later file declares
  *   - a file never assigns to another file's variable; it calls a function there
  *   - every script in web_static is on the page
+ *   - questions are asked with js/ask.js, not with the browser's own boxes
  *
  * node tools/module-check.mjs          check
  * node tools/module-check.mjs --graph  also print which files use which
@@ -30,6 +31,12 @@ const problems = [];
 const onDisk = [...readdirSync(root).filter((f) => f.endsWith(".js")),
   ...readdirSync(new URL("js/", root)).map((f) => "js/" + f)];
 for (const f of onDisk) if (!files.includes(f)) problems.push(`${f} is not on the page`);
+
+for (const f of files) {
+  readFileSync(new URL(f, root), "utf8").split(/\r?\n/).forEach((line, i) => {
+    if (/(^|[^\w.])(window\.)?(prompt|confirm|alert)\(/.test(line)) problems.push(`${f}:${i + 1} opens a browser box; use js/ask.js`);
+  });
+}
 
 function names(pattern, into = []) {
   if (!pattern) return into;

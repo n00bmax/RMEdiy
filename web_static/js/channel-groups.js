@@ -55,15 +55,15 @@ async function saveChannelGroup(g) {
   return saved;
 }
 async function newChannelGroup(members = []) {
-  const name = prompt("Name this group");
-  if (name?.trim()) await saveChannelGroup({ name: name.trim(), members });
+  const name = await askName("Name this group", "", "Create");
+  if (name) await saveChannelGroup({ name, members });
 }
 async function groupAction(act, id) {
   const g = channelGroupList.find((x) => x.id === id);
   try {
     if (act === "new") await newChannelGroup();
     else if (act === "delete") {
-      if (!confirm(`Delete the group ${g.name}? Its channels stay as they are.`)) return;
+      if (!await askYes(`Delete the group ${g.name}?`, "Delete", { note: "Its channels stay as they are.", danger: true })) return;
       await request(`/api/groups/${encodeURIComponent(id)}`, { method: "DELETE" });
       await loadChannelGroups();
     } else {

@@ -240,7 +240,7 @@ function signalCells(channels) {
 function isADI8QSKey(key) {
   const parts = String(key || "").split("/");
   if (parts.length !== 5 || parts[0] !== "madi" || (parts[3] !== "ad" && parts[3] !== "da")) return false;
-  const unit = madiUnitFor(Number(parts[1]), Number(parts[2]));
+  const unit = madiUnitFor(`${parts[1]}/${parts[2]}`);
   return !!unit && /adi-?8\s*qs/i.test(unit.model || "");
 }
 function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
@@ -372,18 +372,24 @@ const SIGNAL_RECHECK_MS = 500;
  * Signal page's filter, which is a control the user sets by hand. */
 function signalChannels(now, busOver = "") {
   const bus = busOver || state.signalBus || "active";
-  const signature = `${bus}|${signalFloor(now)}|${state.channels.length}|${meterOpts.activeHold}`;
+  const signature = `${bus}|${signalFloor(now)}|${state.channels.length}|${meterOpts.activeHold}|${meterOpts.signalHide}`;
   if (busOver) {
     // A card's own filter must not read or write the shared cache, or two
     // cards with different buses would hand each other the wrong list.
-    return state.channels.filter((ch) => dashBusMatch(ch, bus, now));
+    return signalSource().filter((ch) => dashBusMatch(ch, bus, now));
   }
   if (signature === signalCache.signature && now - signalCache.at < SIGNAL_RECHECK_MS) {
     return signalCache.list;
   }
-  const list = state.channels.filter((ch) => dashBusMatch(ch, bus, now));
+  const list = signalSource().filter((ch) => signalMatches(ch, bus, now));
   signalCache = { list, at: now, signature };
   return list;
+}
+/* After a change of what the list shows. */
+function signalChanged() {
+  $("#overview-meters")._keys = "";
+  signalCache.signature = "";
+  state.dirty.overview = true;
 }
 function renderOverviewMeters(now = performance.now()) {
   const host = $("#overview-meters");
@@ -463,13 +469,13 @@ function renderOverviewMeters(now = performance.now()) {
     let bus = null;
     for (const group of strips) {
       const lead = group.members[0];
-      if (lead.bus !== bus) {
-        bus = lead.bus;
-        html += `<div class="lvl-bus">${esc(busLabel(bus))}</div>`;
+      if (signalHeading(lead) !== bus) {
+        bus = signalHeading(lead);
+        html += `<div class="lvl-bus">${esc(bus)}</div>`;
       }
       const sides = group.members.map(() =>
         `<div class="lvl-side"><div class="lvl-bar"></div><div class="lvl-peak"></div></div>`).join("");
-      const label = ownLabel(group.key) || (group.stereo ? group.name : shortName(lead));
+      const label = ownLabel(group.key) || (group.stereo ? group.name : signalRowName(lead));
       const title = group.stereo
         ? `${group.name} - stereo (${group.members.map((m) => m.name).join(", ")})`
         : lead.name;
@@ -493,6 +499,7 @@ function renderOverviewMeters(now = performance.now()) {
       const sides = $$(".lvl-side", track);
       return {
         key: group.key,
+        band: isADI8QSKey(group.key),
         keys: group.members.map((m) => m.key),
         bars: sides.map((side) => $(".lvl-bar", side)),
         peaks: sides.map((side) => $(".lvl-peak", side)),
@@ -515,7 +522,8 @@ function renderOverviewMeters(now = performance.now()) {
       if (raw === null) { if (bar) bar.style.clipPath = "inset(0 100% 0 0)"; if (pip) pip.style.opacity = "0"; return; }
       // Only the digital face reaches here - the other two paint a canvas and
       // return above - so this is always peak ballistics.
-      const peak = ballistic(`signal:${key}`, raw, now);
+      // A band stays where the unit puts it: between two there is no reading.
+      const peak = row.band ? raw : ballistic(`signal:${key}`, raw, now);
       loudest = loudest === null ? peak : Math.max(loudest, peak);
       // Clipped, not resized: a width is a layout per bar per frame, and it
       // squeezed the whole colour ramp into however long the bar was.
@@ -530,7 +538,8 @@ function renderOverviewMeters(now = performance.now()) {
     });
     if (loudest === null) continue;
     const peak = loudest;
-    if (textFrame) setText(row.db, peak <= -99 ? "-∞" : peak.toFixed(1));
+    // An ADI-8 QS says which band a channel is in and no figure.
+    if (textFrame) setText(row.db, row.band ? adi8qsBandShort(adi8qsStep(Math.max(...meterValues(row.key)))) : peak <= -99 ? "-∞" : peak.toFixed(1));
 
     // OVER latches until reset, the way a real meter bridge behaves.
     const over = countOver(row.key, peak);

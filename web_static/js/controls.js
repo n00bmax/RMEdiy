@@ -150,13 +150,13 @@ async function sendControlNow(address, value, redraw, step) {
 function wireControlHost(host, redraw) {
   if (!host || host.dataset.ctlWired === "1") return;
   host.dataset.ctlWired = "1";
-  host.addEventListener("click", (event) => {
+  host.addEventListener("click", async (event) => {
     const el = event.target.closest("[data-ctl]");
     if (!el || el.disabled) return;
     const kind = el.dataset.ctlKind;
     if (kind === "toggle") sendControl(el.dataset.ctl, ctlOn(el.dataset.ctl) ? 0 : 1, redraw);
     if (kind === "action") {
-      if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
+      if (el.dataset.confirm && !await askYes(el.dataset.confirm)) return;
       // A command, not a value: the mirror keeps what TotalMix last reported.
       post("/api/totalmix/control", { address: el.dataset.ctl, value: 1 }, "Control").catch(() => {});
     }

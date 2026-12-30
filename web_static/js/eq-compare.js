@@ -150,18 +150,20 @@ function wireEQCompare() {
     const curve = savedEQCurves().find((c) => c.name === event.target.value);
     if (curve && eqAddress() !== null) loadEQCurve(eqAddress(), curve.values, curve.name);
   });
-  $("#eq-curve-save").addEventListener("click", () => {
+  $("#eq-curve-save").addEventListener("click", async () => {
     const address = eqAddress();
     const values = address === null ? {} : eqCurveNow(address);
     if (!Object.keys(values).length) { notify("The ADI-2 has not reported this EQ yet", "error"); return; }
-    const name = prompt("Name this curve")?.trim();
+    const name = await askName("Name this curve");
     if (!name) return;
     const rest = savedEQCurves().filter((c) => c.name !== name);
-    if (rest.length < savedEQCurves().length && !confirm(`Replace the saved curve "${name}"?`)) return;
+    if (rest.length < savedEQCurves().length && !await askYes(`Replace the saved curve "${name}"?`, "Replace")) return;
     keepEQCurves([...rest, { name, values }].sort((a, b) => a.name.localeCompare(b.name)));
   });
-  $("#eq-curve-delete").addEventListener("click", () => {
-    const name = prompt(`Which saved curve should be deleted?\n${savedEQCurves().map((c) => c.name).join("\n")}`)?.trim();
+  $("#eq-curve-delete").addEventListener("click", async () => {
+    const names = savedEQCurves().map((c) => c.name);
+    if (!names.length) { notify("No curve is saved yet"); return; }
+    const name = await askOne("Delete a saved curve", names, "Delete", true);
     if (name) keepEQCurves(savedEQCurves().filter((c) => c.name !== name));
   });
 }

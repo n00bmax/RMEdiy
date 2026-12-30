@@ -108,7 +108,7 @@ async function loadSceneFile(file) {
   if (scene?.kind !== "rmediy-scene") throw new Error("this file is not an RMEdiy scene");
   const here = tmStatus().device || "";
   if (scene.device && here && scene.device !== here
-    && !confirm(`This scene is from ${scene.device}. Its channel numbers may mean other channels on ${here}. Add it all the same?`)) return null;
+    && !await askYes(`This scene is from ${scene.device}`, "Add it", { note: `Its channel numbers may mean other channels on ${here}.` })) return null;
   const { name, parts, values, skip, submix } = scene;
   return request("/api/scenes", { method: "POST", body: JSON.stringify({ name, parts, values, skip, submix }) });
 }

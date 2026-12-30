@@ -44,6 +44,7 @@ function wire() {
   wireMeterText();
   wireFinder();
   wireHistory();
+  wireAsk();
   wireUndo();
   wireShortcuts();
   const rigConns = $("#rig-conns");
@@ -482,11 +483,10 @@ function wire() {
     button.addEventListener("click", () => {
       state.signalBus = button.dataset.bus;
       for (const b of $$("#signal-filter button")) b.classList.toggle("is-active", b === button);
-      $("#overview-meters")._keys = "";
-      signalCache.signature = "";
-      state.dirty.overview = true;
+      signalChanged();
     });
   }
+  wireSignalDevices();
   $("#signal-reset").addEventListener("click", () => {
     overCounts.clear();
     state.peaks.clear();

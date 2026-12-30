@@ -64,7 +64,7 @@ app.state.canWrite = true;
 // --- asking first ----------------------------------------------------------
 let asked = [];
 let answer = false;
-sandbox.confirm = (text) => { asked.push(text); return answer; };
+sandbox.askYes = async (title, ok, { note }) => { asked.push(note); return answer; };
 server = { undo: [main], redo: [] };
 const changed = { ok: false, count: 1, confirm: [{ why: "changed", device: "ufx", address: "/output/0/volume", from: -30, to: -18.2 }] };
 replies = [changed];

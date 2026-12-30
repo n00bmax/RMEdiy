@@ -191,6 +191,8 @@ function handleFrame(frame) {
       state.status = frame.data;
       setMainDestination(tmStatus().main_destination);
       if (tmStatus().online !== wasOnline) loadDevices();
+      // An ADI-2 switched on after RMEdiy started brings its list of settings.
+      if (state.adiModel?.available === false && frame.data.adi?.status_loaded) loadADI().then(loadDevices);
       state.dirty.adi = true;
       renderStatus();
       if (tmStatus().full_refresh !== could) renderMixRail();

@@ -42,6 +42,9 @@
    a whole interface fits on screen and you read it by shape, not by numbers. */
 
 .lvl-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.signal-device { display: flex; align-items: center; gap: 8px; }
+.signal-device small { color: var(--text-faint); }
+#signal-devices[data-on="1"] { color: var(--neon); }
 .lvl-head .field { flex-direction: row; align-items: center; gap: 7px; }
 
 .lvl {

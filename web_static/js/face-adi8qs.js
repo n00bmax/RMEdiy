@@ -21,6 +21,11 @@ function adi8qsBand(step) {
   if (step >= 7) return "over 0 dBFS";
   return `${ADI8QS_EDGES[step]} to ${ADI8QS_EDGES[step + 1]} dBFS`;
 }
+/* The same for a narrow column. */
+function adi8qsBandShort(step) {
+  if (step <= 0) return "< -60";
+  return step >= 7 ? "over" : `${ADI8QS_EDGES[step]}…${ADI8QS_EDGES[step + 1]}`;
+}
 function adi8qsSegColour(t, i) {
   if (i >= 7) return t["--meter-clip"];
   if (i >= 5) return t["--meter-high"];

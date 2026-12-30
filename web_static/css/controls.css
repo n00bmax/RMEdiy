@@ -286,6 +286,16 @@ input[type="range"]::-moz-range-thumb {
 }
 .chip--go { border-color: var(--neon); color: var(--neon); }
 
+.ask { width: min(380px, calc(100vw - 32px)); border-radius: 6px; }
+.ask > form { display: grid; gap: 12px; padding: 16px; }
+.ask h2 { margin: 0; font-size: var(--fs-title); overflow-wrap: anywhere; }
+.ask .hint { margin: 0; white-space: pre-line; max-height: 40vh; overflow: auto; }
+.ask #ask-field:empty { display: none; }
+.ask #ask-input { width: 100%; min-height: 36px; font-size: var(--fs-body); }
+.ask-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.ask-foot button { min-height: 34px; min-width: 84px; }
+.ask .primary[data-danger="1"] { background: var(--bad); }
+
 .sheet-section {
   margin: 0; padding: 12px 14px 0;
   font-size: var(--fs-small);

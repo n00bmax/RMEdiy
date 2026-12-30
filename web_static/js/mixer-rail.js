@@ -353,17 +353,17 @@ async function sceneAction(act, id) {
   const scene = (scenes || []).find((s) => s.id === id);
   try {
     if (act === "save" || act === "save-mix") {
-      const name = prompt("Name this scene");
-      if (!name || !name.trim()) return;
+      const name = await askName("Name this scene");
+      if (!name) return;
       const parts = act === "save-mix" ? ["outputs", "mix"] : ["outputs"];
       const saved = await request("/api/scenes", {
-        method: "POST", body: JSON.stringify({ name: name.trim(), parts, submix: state.submix ?? undefined }),
+        method: "POST", body: JSON.stringify({ name, parts, submix: state.submix ?? undefined }),
       });
       notify(`Saved ${saved.name}: ${saved.values} values`);
     } else if (act === "recall" && scene) {
       await recallScene(scene);
     } else if (act === "delete" && scene) {
-      if (!confirm(`Delete the scene ${scene.name}?`)) return;
+      if (!await askYes(`Delete the scene ${scene.name}?`, "Delete", { danger: true })) return;
       await request(`/api/scenes/${encodeURIComponent(id)}`, { method: "DELETE" });
     }
   } catch (err) { notify(`Scene: ${err.message}`, "error"); }

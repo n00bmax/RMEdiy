@@ -31,7 +31,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
-  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "frame",
+  "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "dorroughGap", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
@@ -770,6 +770,20 @@ if (fire("opt-reset", "click")) {
   if (!keys.includes("madi/65/4/ad/0") || !keys.includes("madi/65/4/da/0")) {
     fail(`madiChannelsFromMeters: lost a real channel, got ${keys}`);
   }
+  const units = app.state.madi, channels = app.state.channels;
+  app.state.madi = { devices: [{ model: "ADI-8 QS", model_id: 65, device_id: 4, key: "65/4" }] };
+  if (!app.isADI8QSKey("madi/65/4/da/0")) fail("isADI8QSKey: the unit's own channel is not drawn with its own ladder");
+  app.state.channels = [{ key: "in/0", bus: "in", type: "input", index: 0, name: "Mic" }];
+  app.state.meters["in/0"] = -20;
+  const listed = (bus) => app.signalSource().filter((c) => app.signalMatches(c, bus, 1e6)).map((c) => c.key).join();
+  if (listed("active") !== "in/0,madi/65/4/ad/0,madi/65/4/da/0") fail(`active signals: got ${listed("active")}`);
+  if (listed("out") !== "madi/65/4/da/0") fail(`active signals, outputs: got ${listed("out")}`);
+  app.meterOpts.signalHide = ["madi-65-4"];
+  if (listed("all") !== "in/0") fail(`a device that is switched off is still listed: ${listed("all")}`);
+  app.meterOpts.signalHide = ["totalmix"];
+  if (listed("all").includes("in/0")) fail("the Fireface is still listed though it is switched off");
+  app.meterOpts.signalHide = [];
+  Object.assign(app.state, { madi: units, channels });
   if (app.isADI8QSKey("madi/65/4/gr/0")) fail("isADI8QSKey: a gain-reduction key was taken for a channel");
   app.state.meters = saved;
 }

@@ -37,7 +37,7 @@ async function onADILibrary(event) {
     if (adiOpen) {
       const full = await request(`/api/adi/backups/${encodeURIComponent(b.id)}`);
       openADIBackup(JSON.stringify(full.data), b.name);
-    } else if (confirm(`Delete the backup "${b.name}"?`)) {
+    } else if (await askYes(`Delete the backup "${b.name}"?`, "Delete", { danger: true })) {
       await request(`/api/adi/backups/${encodeURIComponent(b.id)}`, { method: "DELETE" });
       loadADILibrary();
     }

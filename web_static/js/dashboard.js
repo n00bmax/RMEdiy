@@ -994,11 +994,11 @@ function wireDash() {
     buildDash();
     invalidateWidths();
   });
-  $("#dash-rename")?.addEventListener("click", () => {
+  $("#dash-rename")?.addEventListener("click", async () => {
     const board = dashBoard();
-    const name = prompt("Rename this dashboard", board.name);
-    if (name === null) return;
-    board.name = name.trim() || board.name;
+    const name = await askName("Rename this dashboard", board.name, "Rename");
+    if (!name) return;
+    board.name = name;
     saveDash();
     buildBoardBar();
     // The name is in the signature, so force the rebuild the name needs.
@@ -1015,12 +1015,12 @@ function wireDash() {
     buildBoardBar();
     buildDash();
   });
-  $("#dash-delete")?.addEventListener("click", () => {
+  $("#dash-delete")?.addEventListener("click", async () => {
     const list = dashBoards();
     if (list.length < 2) { notify("The last dashboard cannot be deleted", "warn"); return; }
     const board = dashBoard();
-    if (!confirm(`Delete "${board.name}"?`)) return;
-    state.dashBoards = list.filter((b) => b.id !== board.id);
+    if (!await askYes(`Delete "${board.name}"?`, "Delete", { danger: true })) return;
+    state.dashBoards = dashBoards().filter((b) => b.id !== board.id);
     state.dashId = state.dashBoards[0].id;
     saveDash();
     buildBoardBar();

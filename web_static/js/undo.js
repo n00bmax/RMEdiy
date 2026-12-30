@@ -94,7 +94,9 @@ function undoConfirmed(step, reply, word) {
     return riseAllowed(`${word}:${step.id}`, first.from, first.to, first.device ? MIN_DB : adiUndoMeta(first.address)?.min);
   }
   const more = reply.count - reply.confirm.length;
-  return confirm(`${reply.confirm.map((c) => UNDO_WHY[c.why](c)).join("\n")}${more > 0 ? `\nAnd ${more} more.` : ""}\n\n${word} anyway?`);
+  return askYes(`${word} anyway?`, word, {
+    note: `${reply.confirm.map((c) => UNDO_WHY[c.why](c)).join("\n")}${more > 0 ? `\nAnd ${more} more.` : ""}`,
+  });
 }
 async function undoOnce(redo) {
   const word = redo ? "Redo" : "Undo";
@@ -109,7 +111,7 @@ async function undoOnce(redo) {
     });
     let reply = await send(false);
     if (reply.confirm) {
-      if (!undoConfirmed(step, reply, word)) return;
+      if (!await undoConfirmed(step, reply, word)) return;
       reply = await send(true);
     }
     notify(`${word}: ${undoText(step, redo)}`);

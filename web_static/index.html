@@ -185,6 +185,7 @@
               </select>
             </label>
             <label class="field field--check"><input id="overview-peak-hold" type="checkbox" checked><span>Peak hold</span></label>
+            <button class="chip" id="signal-devices" title="Choose the devices shown" aria-haspopup="true">Devices</button>
             <button class="chip" id="signal-pick" title="Show only the channels you choose">Channels</button>
             <button class="chip" id="signal-reset">Reset overloads</button>
             <button class="chip" id="meter-settings-open" title="Meter settings" aria-haspopup="dialog">&#9881; Settings</button>
@@ -730,6 +731,18 @@
         </form>
       </dialog>
 
+      <dialog id="ask-sheet" class="sheet ask" aria-labelledby="ask-title">
+        <form method="dialog">
+          <h2 id="ask-title"></h2>
+          <p id="ask-note" class="hint" hidden></p>
+          <div id="ask-field"></div>
+          <div class="ask-foot">
+            <button type="button" class="chip" id="ask-cancel">Cancel</button>
+            <button class="primary" id="ask-ok" value="ok">Save</button>
+          </div>
+        </form>
+      </dialog>
+      <div id="signal-device-menu" class="strip-menu" popover aria-label="Devices shown"></div>
       <div id="undo-list" class="strip-menu undo-list" popover aria-label="The last steps"></div>
       <dialog id="history-sheet" class="sheet sheet--wide">
         <form method="dialog">
@@ -1358,6 +1371,7 @@
        so $("#meter-settings") was null, the whole binding block was skipped,
        and nothing threw. Keep defer; do not move this above any markup. -->
   <script src="/js/dom.js" defer></script>
+  <script src="/js/ask.js" defer></script>
   <script src="/js/state.js" defer></script>
   <script src="/js/api.js" defer></script>
   <script src="/js/canvas.js" defer></script>
@@ -1369,6 +1383,7 @@
   <script src="/js/face-dorrough.js" defer></script>
   <script src="/js/face-adi8qs.js" defer></script>
   <script src="/js/surround.js" defer></script>
+  <script src="/js/signal-devices.js" defer></script>
   <script src="/js/meters.js" defer></script>
   <script src="/js/dash-controls.js" defer></script>
   <script src="/js/dashboard.js" defer></script>
