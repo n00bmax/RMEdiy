@@ -189,11 +189,12 @@ func statusValue(address, index int) (int, bool) {
 	return value, ok
 }
 
-// statusLoaded reports whether the device has told us anything yet.
+// statusLoaded reports whether the device has told us anything yet. Values alone
+// do not show that: a write puts its value here before the unit has answered.
 func statusLoaded() bool {
 	statusMu.RLock()
 	defer statusMu.RUnlock()
-	return len(CurrentDeviceStatusMap) > 0
+	return len(CurrentDeviceStatusMap) > 0 && !lastUpdate.IsZero()
 }
 
 // replaceStatusMap swaps the whole shadow. Tests only.

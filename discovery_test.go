@@ -97,3 +97,19 @@ func TestStatusRequestForTargetsOneDevice(t *testing.T) {
 		}
 	}
 }
+
+// After a PC restart the saved numbers led to a network MIDI port.
+func TestSavedPortsFollowTheUnitByName(t *testing.T) {
+	ins := []MIDIPort{{Number: 3, Name: "UFX+ Midi Port 4 3"}, {Number: 4, Name: "ADI-2 Pro Midi Port 1 4"}, {Number: 5, Name: "Desktop-RTP-midi 5"}}
+	outs := []MIDIPort{{Number: 0, Name: "Microsoft GS Wavetable Synth 0"}, {Number: 5, Name: "ADI-2 Pro Midi Port 1 5"}, {Number: 6, Name: "Desktop-RTP-midi 6"}}
+	if in, out, moved := movedADIPorts(ADI2Pro, 5, 6, ins, outs); !moved || in != 4 || out != 5 {
+		t.Fatalf("got in %d, out %d, moved %v", in, out, moved)
+	}
+	if _, _, moved := movedADIPorts(ADI2Pro, 4, 5, ins, outs); moved {
+		t.Fatal("ports that lead to the unit were changed")
+	}
+	// Behind an ordinary interface no port carries the unit's name.
+	if in, out, moved := movedADIPorts(ADI2DAC, 5, 6, ins, outs); moved || in != 5 || out != 6 {
+		t.Fatalf("a saved port was changed without a better one: in %d, out %d", in, out)
+	}
+}

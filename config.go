@@ -419,6 +419,11 @@ func resolveADIDevice() {
 	_, known := ADIDevices[config.ID]
 	needsPorts := config.InPort < 0 || config.OutPort < 0
 	if known && !needsPorts && !config.Auto {
+		ins, outs := ListMIDIPorts()
+		if in, out, moved := movedADIPorts(config.ID, config.InPort, config.OutPort, ins, outs); moved {
+			klog.Warningf("The ADI-2 is on MIDI in %d, out %d now, not on the saved in %d, out %d", in, out, config.InPort, config.OutPort)
+			config.InPort, config.OutPort = in, out
+		}
 		return
 	}
 	found := DiscoverADI(true)
@@ -437,6 +442,35 @@ func resolveADIDevice() {
 	if config.OutPort < 0 || config.Auto {
 		config.OutPort = found.OutPort
 	}
+}
+
+// movedADIPorts finds the ADI-2 by name when the saved numbers no longer lead
+// to it. A port number is only a place in a list that Windows builds again at
+// every start, so after a restart the saved one can belong to another device.
+// Saved ports stay as they are when no port carries the unit's name, because it
+// can be connected through an ordinary MIDI interface.
+func movedADIPorts(id DeviceID, in, out int, ins, outs []MIDIPort) (int, int, bool) {
+	named := func(ports []MIDIPort, number int) bool {
+		for _, port := range ports {
+			if port.Number == number {
+				found, ok := matchSignature(port.Name)
+				return ok && found == id
+			}
+		}
+		return false
+	}
+	if named(ins, in) && named(outs, out) {
+		return in, out, false
+	}
+	for _, port := range ins {
+		if found, ok := matchSignature(port.Name); !ok || found != id {
+			continue
+		}
+		if pair, ok := matchingOutPort(port.Name, outs); ok {
+			return port.Number, pair.Number, true
+		}
+	}
+	return in, out, false
 }
 
 // firstRunConfig is written when there is no config.yaml at all.

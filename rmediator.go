@@ -48,7 +48,7 @@ func RmediyColor(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 }
 
 func RmediyStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	jData, err := json.Marshal(currentConfig().ADI)
+	jData, err := json.Marshal(sanitizedConfig().ADI)
 	if err != nil {
 		klog.Error(err)
 		http.Error(w, "failed to encode status", http.StatusInternalServerError)
@@ -73,8 +73,8 @@ func apiStatusPayload() map[string]interface{} {
 			"name":           cfg.ADI.Name,
 			"midi_port_in":   cfg.ADI.InPort,
 			"midi_port_out":  cfg.ADI.OutPort,
-			"last_update":    lastStatusUpdate,
-			"last_change":    lastStatusChange,
+			"last_update":    timeOrNil(lastStatusUpdate),
+			"last_change":    timeOrNil(lastStatusChange),
 			"status_loaded":  statusLoaded(),
 			"online":         statusLoaded() && !adiListenerLooksDeaf(adiNow(), adiDeafAfter()),
 			"parameter_sets": len(adiParameters()),
@@ -101,6 +101,15 @@ func apiStatusPayload() map[string]interface{} {
 			"clients":  hub.Clients(),
 		},
 	}
+}
+
+// timeOrNil leaves out a time that has not happened yet. As a date it reads
+// as the year 1.
+func timeOrNil(at time.Time) interface{} {
+	if at.IsZero() {
+		return nil
+	}
+	return at
 }
 
 func APIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {

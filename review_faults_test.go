@@ -178,3 +178,33 @@ func TestOldWriteEndpointsReportAFailure(t *testing.T) {
 		t.Errorf("a write with no port open answered %d %s", w.Code, w.Body)
 	}
 }
+
+func TestTheOldStatusCallKeepsTheKey(t *testing.T) {
+	configMu.Lock()
+	saved := config
+	config.Rmediator.APIKey = "a-secret-key"
+	configMu.Unlock()
+	defer func() { configMu.Lock(); config = saved; configMu.Unlock() }()
+	w := httptest.NewRecorder()
+	RmediyStatus(w, httptest.NewRequest("GET", "/status", nil), nil)
+	if strings.Contains(w.Body.String(), "a-secret-key") {
+		t.Fatal("/status sends the API key")
+	}
+}
+
+// A written value is kept before the unit answers, which made a unit on the
+// wrong port read as answering.
+func TestAWriteIsNotAnAnswer(t *testing.T) {
+	statusMu.Lock()
+	savedMap, savedAt := CurrentDeviceStatusMap, lastUpdate
+	CurrentDeviceStatusMap, lastUpdate = map[int]map[int]int{12: {5: 1}}, time.Time{}
+	statusMu.Unlock()
+	defer func() {
+		statusMu.Lock()
+		CurrentDeviceStatusMap, lastUpdate = savedMap, savedAt
+		statusMu.Unlock()
+	}()
+	if statusLoaded() {
+		t.Fatal("a unit that never answered counts as loaded")
+	}
+}
