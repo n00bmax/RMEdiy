@@ -171,7 +171,7 @@ const COUNTS = [1, 2, 4, 6, 8, 12];
  * It is a face, it paints into a shared bitmap like every other one, and
  * a mark escaping its cell looks exactly the same whether the face was
  * picked from a menu or forced by the hardware it represents. */
-const STYLES = ["digital", "analogue", "dorrough", "adi8qs", "adi8qs-bar"];
+const STYLES = ["digital", "analogue", "dorrough", "adi8qs", "adi8qs-bar", "adi8qs-dial"];
 const ORIENTATIONS = ["horizontal", "vertical"];
 const TOLERANCE = 0.5;        // half a pixel of rounding is not an overlap
 const failures = [];
@@ -255,13 +255,14 @@ for (const orientation of ORIENTATIONS) {
   if (style === "adi8qs-bar" && orientation === "vertical") continue;   // upright it is the ladder
   // A pair has its own cell size and, on a Dorrough, a scale between its bars;
   // a mixed wall draws a single channel in a pair's cell.
-  for (const dots of style === "dorrough" ? [false, true] : [false]) {
+  const paired = style === "dorrough" || style === "analogue";
+  for (const dots of paired ? [false, true] : [false]) {
   api.meterOpts.phaseDots = dots;
   for (const [cells, pair, mode] of style === "dorrough"
     ? [[false, false, "loudness"], [true, true, "loudness"], [true, false, "loudness"], [true, true, "fine"], [false, false, "fine"]]
     : [[false, false, "loudness"]]) {
   api.meterOpts.dorroughMode = mode;
-  for (const cell of cellsFor(style, cells)) {
+  for (const cell of cellsFor(style === "adi8qs-dial" ? "analogue" : style, cells)) {   // the converter's dial stands among needles
     checked += 1;
     const { ctx, marks } = recorder();
     const x = 40;            // a non-zero origin catches absolute coordinates
@@ -271,6 +272,7 @@ for (const orientation of ORIENTATIONS) {
       api.state.status = { ...api.state.status, audio: { built: true, enabled: true, channels: ["out/0", "out/1"], problem: "" } };
     }
     api.drawFace(ctx, x, y, cell.w, cell.h, { ...speaker("out/0", "Front L"),
+      ...(dots ? { lean: 3, phase: 0.5 } : {}),
       ...(pair ? { sides: [speaker("out/0", "L"), speaker("out/1", "R")] } : {}) }, 1000, style);
 
     for (const m of marks) {

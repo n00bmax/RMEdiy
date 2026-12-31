@@ -670,7 +670,7 @@ that can be measured shows its spectrum behind the curve:
   difference between channels is by LUFS, or by the average when one of them is measured
   on another channel.
 
-**Phase dots** in the meter settings puts the same correlation on every Dorrough
+**Phase dots** in the meter settings puts the same correlation on every VU and Dorrough
 meter of a stereo pair or of two mono channels that belong together by name, such as
 AN 1 and AN 2 or Front L and Front R. It also stands beside the level balance of the
 speaker pairs on the Surround page and the Channel difference card. The dot is at the right
@@ -906,7 +906,8 @@ them.
 | --- | --- |
 | Face | Digital ladder, true VU, or Dorrough |
 | Dorrough peak gap | With Bar and peak dot, or Fine: how many LEDs stay dark under the peak dot, 0 to 12. The preview shows a steady signal. With the bar alone there is no dot, and one LED under the held peak stays dark |
-| Phase dots | Off at first. The correlation of each pair whose audio is [measured](#audio-measurement), on the Dorrough and beside the level balance |
+| Balance of a pair | On the VU and the Dorrough: a bar from the centre to the louder side, full at 6 dB. It compares the levels of left and right and needs no audio measurement |
+| Phase dots | Off at first. The correlation of each pair whose audio is [measured](#audio-measurement), on the VU, on the Dorrough and beside the level balance |
 | Orientation | Upright or horizontal, for the digital and Dorrough faces |
 | Columns | 0 fits them to the width |
 
@@ -1264,7 +1265,7 @@ are in AGENTS.md if you want the numbers.
   under `localStorage` key `rmediy.meterOpts`, not in `config.yaml`, so two
   people watching the same RMEdiy can disagree about them.
   **Devices** chooses which units the panel shows. An ADI-8 QS sends a band, not a
-  level, so its channels always have its eight steps, under the others: a slim row with the Digital face, the full ladder otherwise. An ADI-2 and an ADI-6432 send no level.
+  level, so its channels always show its eight steps: as a row with the Digital face, as a dial among needles, as a ladder among Dorroughs. An ADI-2 and an ADI-6432 send no level.
 - **Mixer** — TotalMix's three rows: hardware in, software playback, hardware
   out. Each row scrolls sideways and folds from its header. Click an output to
   choose its submix; the two rows above then light the channels that feed it,

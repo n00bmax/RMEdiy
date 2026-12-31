@@ -128,6 +128,28 @@ function drawAnalyserPast(ctx, past, x, y, bottom, floor, t) {
   });
   ctx.stroke();
 }
+/* The balance in a small place: a bar from the centre to the louder side. A bar, so that
+ * it is not taken for the phase, which is a dot. */
+function drawBalanceMark(ctx, x, middle, width, lean, range) {
+  if (lean === undefined || width < PHASE_DOT_MIN) return;
+  const t = theme(), half = width / 2, long = lean === null ? 0 : (clamp(lean, -range, range) / range) * half;
+  ctx.fillStyle = t["--line"];
+  ctx.fillRect(x, middle - 1.5, width, 3);
+  ctx.fillStyle = t["--neon-2"];
+  ctx.fillRect(x + half - Math.max(0, long), middle - 2.5, Math.abs(long), 5);
+  // Its end is marked, so a pair in balance does not look like one without a reading.
+  if (lean !== null) ctx.fillRect(x + clamp(half - long - 1.5, 0, width - 3), middle - 3.5, 3, 7);
+  ctx.fillStyle = t["--line-hot"];
+  if (lean === null) ctx.fillRect(x + half - 0.5, middle - 4, 1, 8);
+}
+/* How much louder the left of two sides is, in dB, as drawn. Null while both are
+ * silent, undefined where there are no two sides or the marks are off. */
+const LEAN_RANGE = 6;
+function pairLean(sides) {
+  if (!meterOpts.balanceMarks || sides?.length !== 2) return undefined;
+  const [a, b] = sides.map((side) => Math.max(NO_LEVEL, side.dbTrue ?? side.db ?? NO_LEVEL));
+  return Math.max(a, b) <= -meterFloor() ? null : a - b;
+}
 /* Left and right with the louder one marked. lean is how much louder the left is. */
 function drawBalanceTrack(ctx, x, y, width, lean, range, t) {
   const mid = x + width / 2, at = lean === null ? mid : mid - (clamp(lean, -range, range) / range) * (width / 2 - 16);
@@ -138,12 +160,8 @@ function drawBalanceTrack(ctx, x, y, width, lean, range, t) {
   ctx.fillText("L", x, y);
   ctx.textAlign = "right";
   ctx.fillText("R", x + width, y);
-  ctx.fillStyle = t["--meter-track"];
-  ctx.fillRect(x + 14, y - 3, width - 28, 6);
-  ctx.fillStyle = t["--line-hot"];
-  ctx.fillRect(mid - 0.5, y - 6, 1, 12);
-  ctx.fillStyle = lean === null ? t["--text-faint"] : t["--neon"];
-  ctx.fillRect(Math.min(at, mid), y - 1.5, Math.abs(at - mid), 3);
+  drawBalanceMark(ctx, x + 14, y, width - 28, lean, range);
+  ctx.fillStyle = lean === null ? t["--text-faint"] : t["--neon-2"];
   ctx.beginPath();
   ctx.arc(at, y, 4, 0, Math.PI * 2);
   ctx.fill();

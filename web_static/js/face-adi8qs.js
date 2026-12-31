@@ -110,8 +110,9 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
 
   const left = x + 8;
   const span = Math.max(16, w - 16);
-  const barY = y + 22;
-  const barH = Math.max(7, Math.min(14, h - 40));
+  // In a cell as tall as a dial the ladder grows and stands in its middle.
+  const barH = h >= 96 ? Math.min(44, h * 0.28) : Math.max(7, Math.min(14, h - 40));
+  const barY = h >= 96 ? y + (h - barH) / 2 : y + 22;
   const segW = span / ADI8QS_LABELS.length;
   const gap = segW > 6 ? 2 : 1;
   adi8qsSegments(ctx, t, step, left, barY, segW, gap, barH);
@@ -123,7 +124,7 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
   let below = barY + barH;
   if (gr !== null && gr > 0 && h >= 52) {
     const grY = barY + barH + 3;
-    const grH = Math.max(3, Math.min(5, h - barH - 36));
+    const grH = h >= 96 ? 6 : Math.max(3, Math.min(5, h - barH - 36));
     const steps = Math.min(7, Math.max(1, Math.round(gr)));
     for (let i = 0; i < 7; i += 1) {
       ctx.fillStyle = t["--meter-clip"];

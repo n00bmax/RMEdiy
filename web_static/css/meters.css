@@ -113,6 +113,9 @@
     var(--meter-low) 0%, var(--meter-low) 55%,
     var(--meter-mid) 74%, var(--meter-high) 90%, var(--meter-clip) 100%);
 }
+/* The gaps between the steps of a converter that reports bands. */
+.lvl-track--steps::after { display: none; }
+.lvl-track--steps i { position: absolute; top: 1px; bottom: 1px; width: 3px; margin-left: -1px; z-index: 2; background: var(--panel); }
 .lvl-peak {
   /* As wide as the track, so a percentage translate is a scale position. */
   position: absolute; inset: 0; z-index: 2;

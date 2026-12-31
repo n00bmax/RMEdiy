@@ -3320,10 +3320,19 @@ then loads its settings list again.
 **Active signals holds every device that sends a level** (`signal-devices.js`). The
 devices left out are what is saved, so a new one is shown. An ADI-8 QS channel
 always has its own eight steps, on every wall and whatever the chosen face, and is not smoothed,
-because there is no reading between two bands. In Active signals its channels are a block of
-their own under the others. Giving them the wall's face was tried and rejected: a bar on a dB
-scale looks like a level the unit sent. Among digital rows the steps are drawn as a row
-(`drawADI8QSBar`), which changes the shape and not what is said.
+because there is no reading between two bands. It is part of the wall on every face: a row
+of steps among digital rows (`paintStepRow` in the list, `drawADI8QSBar` on a canvas), a
+ladder in a cell among Dorroughs. In the list the steps lie at their places on its
+dB ruler, with gaps between them, and the figure is the band. A block of its own under the
+others looked odd, and a plain bar would be a level the unit never sent. Among needles it is
+a dial (`drawADI8QSDial`) whose scale is the eight steps, equally wide. The needle stands in
+the middle of the reported step and never between two.
+
+**A pair on needles is two dials side by side** (`vuHalves`), each a full cell, which touch and
+share one name. Two needles in one dial were tried and rejected. The left one carries the
+balance (`drawBalanceMark`, a bar from the centre, from the levels alone) and the right one the
+phase dot. The bar is a bar so that it is not taken for the phase. `face-vu.js` has the parts
+both dials share; the numbers are outside the arc, where the needle cannot cover them.
 
 **A slider or knob moves on a drag only, on every page** (`wireDragOnly`, called by
 `wireControlHost`). A value the server refused is put back at once, also in the control

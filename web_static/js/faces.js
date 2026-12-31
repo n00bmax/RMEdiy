@@ -4,6 +4,7 @@ function drawFace(ctx, x, y, w, h, speaker, now, style) {
   // The dial has no orientation to have - it is round.
   /* The converter's own ladder is not a style the user picks: every ADI-8 QS
    * channel gets it (paintFaceGrid). */
+  if (style === "adi8qs-dial") return drawADI8QSDial(ctx, x, y, w, h, speaker);
   if (style === "adi8qs-bar") return drawADI8QSBar(ctx, x, y, w, h, speaker);
   if (style === "adi8qs") return drawADI8QS(ctx, x, y, w, h, speaker, now);
   if (style === "analogue") return drawVU(ctx, x, y, w, h, speaker, now);
@@ -45,111 +46,12 @@ function holdColour(t) {
   if (!token) return null;
   return (t && t[token]) || cssVar(token, "#b388ff");
 }
-function drawVU(ctx, x, y, w, h, speaker, now) {
-  // Already integrated by the caller; see paintSurround().
-  /* The needle points at the level TotalMix sent, in dBFS, on a scale
-   * printed in dBFS. It used to subtract a 0 VU alignment (-18 dBFS) and
-   * draw a -20..+3 VU face, so a -12 dBFS channel - ordinary for mastered
-   * playback - read +6 VU and pinned in the red, while every other face on
-   * the page said -12. A reading that has to be converted in your head
-   * before it agrees with the digital ladder beside it is a wrong reading.
-   * The 300 ms integration stays: that is how the needle moves, not what
-   * it says. */
-  const LO = -meterFloor(now);
-  const db = speaker.db;
-  const vu = db === -Infinity || db === undefined || db === null || Number.isNaN(db) ? LO : db;
-
-  // The label gets a reserved band at the top and the dial is sized from what
-  // is left, so the arc can never reach up into the name. Deriving the radius
-  // from the full height instead put the two on the same pixels in any cell
-  // shorter than about 110px, which is every cell in a four-up grid.
-  const pad = 8;
-  const labelBand = 18;
-  const cx = x + w / 2;
-  const cy = y + h - pad;
-  const dialTop = y + labelBand + 4;
-  const r = Math.max(10, Math.min(w / 2 - pad, cy - dialTop));
-
-  ctx.save();
-  ctx.fillStyle = cssVar("--sunken", "#05080d");
-  ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
-  ctx.strokeStyle = cssVar("--line", "#16212f");
-  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
-
-  // The floor at the left stop, 0 dBFS at the right, across 120 degrees:
-  // the same range as the digital ladders, so the two faces agree.
-  const HI = 0;
-  const RED = -3;
-  const A0 = Math.PI * 1.17;
-  const A1 = Math.PI * 1.83;
-  const angleFor = (v) => A0 + ((clamp(v, LO, HI) - LO) / (HI - LO)) * (A1 - A0);
-
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = cssVar("--line-hot", "#22384f");
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, A0, A1);
-  ctx.stroke();
-
-  // the last 3 dB before full scale
-  ctx.strokeStyle = cssVar("--bad", "#ff3b30");
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, angleFor(RED), A1);
-  ctx.stroke();
-
-  // Every tick gets its mark, but a small dial cannot carry every number,
-  // so numbers are accepted in order of how much they matter and only while
-  // they still clear the ones already placed.
-  const ticks = [0, -3, -6, -10, -20, -30, -40, -50, -60, -70, -80, -90]
-    .filter((t) => t >= LO);
-  const bottom = ticks[ticks.length - 1];
-  const priority = [0, bottom, -20, -10, -40, -6, -30, -60, -3, -50, -70, -80, -90]
-    .filter((t, i, all) => ticks.includes(t) && all.indexOf(t) === i);
-  const labelR = Math.max(1, r - 13);
-  ctx.font = `8px ${CANVAS_FONT}`;
-  // Measure the numbers rather than assuming a width: "-20" is half again as
-  // wide as "0", so a single fixed gap either lets the long ones touch or
-  // throws away room the short ones did not need.
-  const halfArc = (tick) => (ctx.measureText(String(tick)).width / 2 + 3) / labelR;
-  const keep = [];
-  for (const tick of priority) {
-    const a = angleFor(tick);
-    const clears = keep.every((k) =>
-      Math.abs(a - angleFor(k)) >= halfArc(tick) + halfArc(k));
-    if (clears) keep.push(tick);
-  }
-
-  ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  for (const tick of ticks) {
-    const a = angleFor(tick);
-    const inner = r - 5;
-    ctx.strokeStyle = tick >= RED ? cssVar("--bad", "#ff3b30") : cssVar("--text-faint", "#4d6076");
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    ctx.stroke();
-    if (keep.includes(tick)) {
-      ctx.fillText(String(tick), cx + Math.cos(a) * labelR, cy + Math.sin(a) * labelR);
-    }
-  }
-
-  const a = angleFor(vu);
-  ctx.strokeStyle = vu >= RED ? cssVar("--bad", "#ff3b30") : cssVar("--neon", "#00e5ff");
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3));
-  ctx.stroke();
-
-  ctx.fillStyle = cssVar("--text", "#d8e6f2");
-  ctx.font = `10px ${CANVAS_FONT}`;
-  ctx.fillText(speaker.label, cx, y + labelBand / 2);
-  if (speaker.rms) drawRMSMark(ctx, x + w - 7, y + labelBand / 2, cx + textWidth(ctx, speaker.label) / 2);
-  ctx.restore();
+/* The held peak of a cell, the higher one of a pair. NO_LEVEL with peak hold off. */
+function heldPeak(side, speaker, now) {
+  if (!state.peakHold) return NO_LEVEL;
+  return deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${holdKey(side)}`, Math.max(side.db, side.top ?? side.db), now);
 }
+const laneSides = (speaker) => (speaker.sides?.length > 1 ? speaker.sides : [speaker]);
 /* The digital face: a segmented dBFS bar with peak hold, matching the rest
  * of the console. */
 function drawDigital(ctx, x, y, w, h, speaker, now) {
@@ -199,13 +101,12 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   ctx.strokeRect(barX, barY, barW, barH);
 
   // Horizontal: the lanes stack, so a stereo cell is L over R.
-  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : [speaker];
+  const sides = laneSides(speaker);
   const lanes = barLanes(barY, barH, sides.length, 1);
   const fillStyle = meterGradient(ctx, barX, 0, barX + barW, 0, t);
   sides.forEach((side, si) => {
     const { start: ly, extent: lh } = lanes[si];
-    const peak = !state.peakHold ? NO_LEVEL
-      : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${holdKey(side)}`, Math.max(side.db, side.top ?? side.db), now);
+    const peak = heldPeak(side, speaker, now);
     const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * barW : null;
     const run = barBelowPeak((meterPercent(side.db, floor) / 100) * barW, mark, barW);
     if (run > 0.5) {
@@ -256,14 +157,13 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   ctx.strokeStyle = cssVar("--line", "#16212f");
   ctx.strokeRect(bx, by, barW, bh);
 
-  const sides = speaker.sides && speaker.sides.length > 1 ? speaker.sides : [speaker];
+  const sides = laneSides(speaker);
   const lanes = barLanes(bx, barW, sides.length);
   // Bottom to top, so the gradient's clip end is at the top of the track.
   const fillStyle = meterGradient(ctx, 0, by + bh, 0, by, theme());
   sides.forEach((side, s) => {
     const { start: lx, extent: lw } = lanes[s];
-    const peak = !state.peakHold ? NO_LEVEL
-      : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${holdKey(side)}`, Math.max(side.db, side.top ?? side.db), now);
+    const peak = heldPeak(side, speaker, now);
     const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * bh : null;
     const run = barBelowPeak((meterPercent(side.db, floor) / 100) * bh, mark, bh);
     if (run > 0.5) {

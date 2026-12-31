@@ -399,15 +399,18 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
   const scaleW = w >= 46 ? 20 : 0;
   const barX = left + (centre ? scaleW : 0);
   const barW = Math.max(6, room - (centre ? 10 + 2 * scaleW : 14 + scaleW));
-  const phase = pairCorrelation(phasePair(speaker));
+  const phase = pairCorrelation(phasePair(speaker)), lean = pairLean(speaker.sides);
   // At the foot beside the figure, or without one beside the name.
-  if (phase !== undefined) {
+  if (phase !== undefined || lean !== undefined) {
     const beside = meterOpts.readout ? 26 : textWidth(ctx, speaker.label);
     const foot = meterOpts.readout ? y + h - 7 : y + 10, middle = meterOpts.readout ? barX + barW / 2 : x + w / 2;
     const before = middle - x - beside / 2 - 9, after = x + w - middle - beside / 2 - 9;
     // One bar has its figure left of the middle, and the room right of it.
     if (after > before + 1) drawPhaseDot(ctx, x + w - 5 - Math.min(40, after), foot, Math.min(40, after), phase, shownLink(speaker));
-    else drawPhaseDot(ctx, x + 5, foot, Math.min(40, before), phase, shownLink(speaker));
+    else {
+      drawBalanceMark(ctx, x + 5, foot, Math.min(40, before), lean, LEAN_RANGE);
+      drawPhaseDot(ctx, x + w - 5 - Math.min(40, after), foot, Math.min(40, after), phase, shownLink(speaker));
+    }
   }
   const lane = barLanes(barX, barW, lanes.length, centre || 2);
   lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent, now));
@@ -477,9 +480,14 @@ function drawMonitorPair(canvas, width, levels, now) {
     ctx.fillText(db <= lo ? "--" : db.toFixed(1), width - 12, y + thick / 2);
     if (level.rms && !dorroughIsLevel()) drawRMSMark(ctx, width - 12, y + thick / 2 + 12, right);
   });
-  const phase = pairCorrelation(levels.map((level) => level.key));
+  const phase = pairCorrelation(levels.map((level) => (level.keys ? level.keys[0] : level.key))), lean = pairLean(levels);
+  const both = phase !== undefined && lean !== undefined, middle = (left + right) / 2;
+  if (lean !== undefined) {
+    const wide = Math.min(188, both ? (right - left) / 2 - 20 : right - left);
+    drawBalanceTrack(ctx, both ? middle - 20 - wide : middle - wide / 2, height - 9, wide, lean, LEAN_RANGE, t);
+  }
   if (phase !== undefined) {
-    const wide = Math.min(160, right - left - 60), from = (left + right - wide) / 2;
+    const wide = Math.min(160, (both ? (right - left) / 2 : right - left) - 60), from = both ? middle + 30 : middle - wide / 2;
     drawPhaseDot(ctx, from, height - 9, wide, phase);
     ctx.font = `9px ${CANVAS_FONT}`;
     ctx.fillStyle = t["--text-dim"];
@@ -535,15 +543,21 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   const says = (level, top, held) => (dorroughIsLevel() ? `${level} dBFS`
     : `${speaker.rms ? `rms ${level}  ` : ""}pk ${top}${held === null ? "" : `  hold ${held}`} dBFS`);
   ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold)), right, labelY);
-  const phase = pairCorrelation(phasePair(speaker));
-  if (phase !== undefined) {
+  const phase = pairCorrelation(phasePair(speaker)), lean = pairLean(speaker.sides);
+  if (phase !== undefined || lean !== undefined) {
     // Left of the longest figures there can be, so it does not move with them.
     const end = right - textWidth(ctx, says("-88.8", "-88.8", own.hold === null ? null : "-88.8")) - 10;
     ctx.font = `10px ${CANVAS_FONT}`;
     const name = textWidth(ctx, speaker.label) + 10, room = end - left - name, other = linkText(speaker);
-    const wide = Math.min(60, room);
-    drawPhaseDot(ctx, end - wide, labelY, wide, phase, shownLink(speaker));
-    if (other && textWidth(ctx, other) + 8 < room - wide) {
+    const both = phase !== undefined && lean !== undefined;
+    const wide = Math.min(60, both ? (room - 10) / 2 : room), used = both && wide >= PHASE_DOT_MIN ? 2 * wide + 10 : wide;
+    // Too narrow for both, the phase has the place: the bars show the balance as well.
+    if (both && wide < PHASE_DOT_MIN) drawPhaseDot(ctx, end - Math.min(60, room), labelY, Math.min(60, room), phase, shownLink(speaker));
+    else {
+      drawBalanceMark(ctx, end - used, labelY, wide, lean, LEAN_RANGE);
+      drawPhaseDot(ctx, end - wide, labelY, wide, phase, shownLink(speaker));
+    }
+    if (other && textWidth(ctx, other) + 8 < room - used) {
       ctx.textAlign = "left";
       ctx.fillStyle = t["--text-faint"];
       ctx.fillText(other, left + name, labelY);

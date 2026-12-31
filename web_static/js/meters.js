@@ -245,9 +245,10 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   if (!canvas || !canvas.parentElement) return;
   // A wall of nothing but converter channels takes the ladder's own cell
   // size; a mixed one keeps the chosen face's and fits the ladder in it.
-  const own = levels.map((l) => isADI8QSKey(l.key));
-  // Among digital rows the ladder is a row too.
-  const ladder = chosenStyle === "digital" && !isVertical() ? "adi8qs-bar" : "adi8qs";
+  // Among digital rows the ladder is a row too, and among needles a dial.
+  const ladder = chosenStyle === "analogue" ? "adi8qs-dial" : chosenStyle === "digital" && !isVertical() ? "adi8qs-bar" : "adi8qs";
+  if (chosenStyle === "analogue") levels = levels.flatMap(vuHalves);
+  let own = levels.map((l) => isADI8QSKey(l.key));
   const style = ladder === "adi8qs" && levels.length && own.every(Boolean) ? "adi8qs" : chosenStyle;
   const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
   const pairs = levels.some(dorroughIsPair);
@@ -282,6 +283,13 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     cellW = (width - (cols - 1) * gap) / cols;
     cellH = cellHeightFor(style, cellW, isVertical(), pairs);
   }
+  // The two dials of a pair stay in one row; what that leaves free at its end stays free.
+  if (levels.some((l) => l.half === 0)) {
+    cols = Math.max(2, cols);
+    if (cols !== grid.cols) cellW = Math.min(cellW, (width - (cols - 1) * gap) / cols);
+    levels = levels.reduce((all, l) => (all.push(...(l.half === 0 && all.length % cols === cols - 1 ? [null, l] : [l])), all), []);
+    own = levels.map((l) => !!l && isADI8QSKey(l.key));
+  }
   const rows = Math.ceil(levels.length / cols) || 1;
   /* fillHeight: take the box's height rather than the cell's natural one.
    *
@@ -315,11 +323,17 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   }
   /* Only whole rows. What does not fit is counted, not cut through. */
   const fits = box > 0 ? Math.max(1, Math.floor((box + gap + 1) / (cellH + gap))) : rows;
-  const shown = fits < rows && fits * cols > 1 ? fits * cols - 1 : levels.length;
+  let shown = fits < rows && fits * cols > 1 ? fits * cols - 1 : levels.length;
+  if (levels[shown]?.half === 1) shown -= 1;
   const horizontal = style === "dorrough" && !isVertical();
   if (horizontal && opts.stackDorrough && canvas.className === "main-vu" && levels.length === 2) {
     drawMonitorPair(canvas, width, levels, now);
     return;
+  }
+  // Two dials for one output: the balance is on the left one, the phase on the right one.
+  if (style === "analogue" && canvas.className === "main-vu" && levels.length === 2) {
+    levels[0].lean = pairLean(levels);
+    levels[1].phase = pairCorrelation(levels.map((level) => level.keys[0]));
   }
   const height = rows * cellH + (rows - 1) * gap;
   // The whole canvas: a dash card is taller than its rows, and rows that are gone stayed on it.
@@ -331,15 +345,16 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     ctx.font = `11px ${CANVAS_FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`+${levels.length - shown} more`, (shown % cols) * (cellW + gap) + cellW / 2,
+    ctx.fillText(`+${levels.slice(shown).filter((l) => l && l.half !== 1).length} more`, (shown % cols) * (cellW + gap) + cellW / 2,
       Math.floor(shown / cols) * (cellH + gap) + cellH / 2);
   }
   const place = (i) => ({ x: (i % cols) * (cellW + gap), y: Math.floor(i / cols) * (cellH + gap), w: cellW, h: cellH });
   const inView = levels.slice(0, shown), links = style === "dorrough";
   clearPhaseSpots(canvas);
   const draw = (level, i) => {
-    const { x, y } = place(i);
-    drawFace(ctx, x, y, cellW, cellH, level, now, own[i] ? ladder : style);
+    if (!level) return;
+    const { x, y } = place(i), near = level.half === undefined ? 0 : gap / 2 + 1.5;   // the two of a pair touch
+    drawFace(ctx, level.half === 1 ? x - near : x, y, cellW + near, cellH, level, now, own[i] ? ladder : style);
   };
   if (links) for (const level of inView) level.clasped = false;
   if (links) markClasped(inView, place);
@@ -439,15 +454,6 @@ function renderOverviewMeters(now = performance.now()) {
    * The toggle used to reach only the Main Out meter and the surround view,
    * so the list that is actually on screen never changed at all. */
   const style = state.meterStyle;
-  // A converter that reports bands keeps its own steps on every face,
-  // and there is no place for them on the list's dB scale, so its channels are a block of their own under the others.
-  const bands = channels.filter((ch) => isADI8QSKey(ch.key));
-  const ladder = $("#overview-bands");
-  setHidden(ladder, !bands.length);
-  if (bands.length) {
-    paintMeterCells(now, ladder, signalCells(bands), style, { evenRows: true });
-    channels = channels.filter((ch) => !isADI8QSKey(ch.key));
-  }
   // The Signal list *is* the horizontal digital face, built in DOM so its
   // rows can carry the ruler and the OVER flags. Every other combination is
   // drawn on the canvas wall.
@@ -455,7 +461,7 @@ function renderOverviewMeters(now = performance.now()) {
   const vu = $("#overview-vu");
   if (vu) {
     setHidden(vu, !drawn || !channels.length);
-    setHidden(host, !channels.length ? bands.length > 0 : drawn);
+    setHidden(host, drawn && channels.length > 0);
     if (drawn && channels.length) {
       paintSignalVU(now, vu, channels, style);
       return;
@@ -463,7 +469,6 @@ function renderOverviewMeters(now = performance.now()) {
   }
 
   if (!channels.length) {
-    if (bands.length) return;
     if (host.dataset.empty !== "1") {
       host.innerHTML = `<p class="hint" style="grid-column:1/-1">no channel above −${floor} dB</p>`;
       host.dataset.empty = "1";
@@ -512,8 +517,11 @@ function renderOverviewMeters(now = performance.now()) {
         bus = signalHeading(lead);
         html += `<div class="lvl-bus">${esc(bus)}</div>`;
       }
+      // The steps of a converter that reports bands, where they are on this scale.
+      const steps = isADI8QSKey(group.key);
+      const marks = steps ? ADI8QS_EDGES.filter((db) => db !== null && db > -floor && db < 0).map((db) => `<i style="left:${meterPercent(db, floor)}%"></i>`).join("") : "";
       const sides = group.members.map(() =>
-        `<div class="lvl-side"><div class="lvl-bar"></div><div class="lvl-peak"></div></div>`).join("");
+        `<div class="lvl-side"><div class="lvl-bar"></div><div class="lvl-peak"></div>${marks}</div>`).join("");
       const label = ownLabel(group.key) || (group.stereo ? group.name : signalRowName(lead));
       const title = group.stereo
         ? `${group.name} - stereo (${group.members.map((m) => m.name).join(", ")})`
@@ -524,7 +532,7 @@ function renderOverviewMeters(now = performance.now()) {
           adjacentTo(lead) ? "" : " hidden"} title="${
           group.stereo ? "Stereo pair - click for two mono channels" : "Mono - click to pair as stereo"
         }">ST</i></div>
-        <div class="lvl-track${group.stereo ? " lvl-track--stereo" : ""}" data-key="${esc(group.key)}">
+        <div class="lvl-track${group.stereo ? " lvl-track--stereo" : ""}${steps ? " lvl-track--steps" : ""}" data-key="${esc(group.key)}">
           ${sides}
         </div>
         <div class="lvl-db">--</div>
@@ -549,6 +557,7 @@ function renderOverviewMeters(now = performance.now()) {
   }
 
   for (const row of host._rows || []) {
+    if (isADI8QSKey(row.key)) { paintStepRow(row, floor); continue; }
     // One bar per member, so a stereo strip shows both sides moving
     // independently - which is the entire reason to pair them.
     let loudest = null, top = NO_LEVEL;
@@ -581,16 +590,32 @@ function renderOverviewMeters(now = performance.now()) {
     const peak = loudest;
     if (textFrame) setText(row.db, peak <= -99 ? "-∞" : peak.toFixed(1));
 
-    // OVER latches until reset, the way a real meter bridge behaves.
-    const over = countOver(row.key, top);
-    const flag = over ? "1" : "0";
-    // Written on change only: setting an attribute restyles the row even
-    // when the value is the one it already had.
-    if (row.db.dataset.over !== flag) { row.db.dataset.over = flag; row.over.dataset.over = flag; }
-    setText(row.over, over ? String(Math.min(over, 99)) : "");
-    const silent = peak <= -99 ? "1" : "0";
-    if (row.db.dataset.silent !== silent) { row.db.dataset.silent = silent; row.name.dataset.silent = silent; }
+    setRowFlags(row, countOver(row.key, top), peak <= -99);
   }
+}
+/* A row of a converter that reports bands: lit to the end of the band the level is in,
+ * at once, and the band as its figure. A smoothed bar would pass through levels the
+ * unit never sent. */
+function paintStepRow(row, floor) {
+  const values = meterValues(row.key), raw = values.length ? Math.max(...values) : null, step = adi8qsStep(raw);
+  const lit = step <= 0 ? 0 : step >= 7 ? 100 : meterPercent(ADI8QS_EDGES[step + 1], floor);
+  const clip = `inset(0 ${(100 - lit).toFixed(2)}% 0 0)`;
+  if (row.bars[0].style.clipPath !== clip) row.bars[0].style.clipPath = clip;
+  if (textFrame) {
+    const limit = adi8qsLimiter({ key: row.key });
+    setText(row.db, raw === null ? "--" : adi8qsBandShort(step));
+    const says = `The unit reports ${adi8qsBand(step)}${limit > 0 ? `, limiter -${limit.toFixed(0)} dB` : ""}`;
+    if (row.db.title !== says) row.db.title = says;
+  }
+  setRowFlags(row, raw === null ? 0 : countOver(row.key, raw), step <= 0);
+}
+/* Written on change only: setting an attribute restyles the row even when the value is
+ * the one it already had. OVER latches until reset, the way a meter bridge behaves. */
+function setRowFlags(row, over, silent) {
+  const flag = over ? "1" : "0", quiet = silent ? "1" : "0";
+  if (row.db.dataset.over !== flag) { row.db.dataset.over = flag; row.over.dataset.over = flag; }
+  setText(row.over, over ? String(Math.min(over, 99)) : "");
+  if (row.db.dataset.silent !== quiet) { row.db.dataset.silent = quiet; row.name.dataset.silent = quiet; }
 }
 let explicitMeterStyle = false;
 /* The face chosen last time, if one was. */

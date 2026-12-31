@@ -26,7 +26,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "displayValue", "surroundState", "surroundSpeakers", "surroundKeyFor", "surroundIsPatched",
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
-  "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
+  "paintStepRow", "meterPercent", "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
   "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "loopbackRows", "openLoopbacks", "delayFor", "suggestedLoopbacks", "loopbackRemark", "measuredElsewhere",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
@@ -128,6 +128,7 @@ for (const [id, type, value, ok] of CASES) {
 
 const CHECKS = [
   ["opt-auto-scale", true, () => app.meterOpts.autoScale === true],
+  ["opt-balance-marks", false, () => app.meterOpts.balanceMarks === false],
   ["opt-phase-dots", true, () => app.meterOpts.phaseDots === true],
   ["opt-scope-dot", false, () => app.meterOpts.scopeDot === false],
   ["opt-scope-fit", false, () => app.meterOpts.scopeFit === false],
@@ -796,13 +797,19 @@ if (fire("opt-reset", "click")) {
   const units = app.state.madi, channels = app.state.channels;
   app.state.madi = { devices: [{ model: "ADI-8 QS", model_id: 65, device_id: 4, key: "65/4" }] };
   if (!app.isADI8QSKey("madi/65/4/da/0")) fail("isADI8QSKey: the unit's own channel is not drawn with its own ladder");
-  for (const face of ["digital", "analogue", "dorrough"]) {
+  for (const face of ["analogue", "dorrough"]) {
     app.state.meterStyle = face;
     app.state.channels = [];
     app.state.meters = { "madi/65/4/ad/0": -30, "madi/65/4/da/0": -20 };
     app.renderOverviewMeters();
-    if ($("overview-bands").hidden || !$("overview-vu").hidden) fail(`with the ${face} face a converter's channel is not on its own ladder`);
+    if ($("overview-vu").hidden) fail(`with the ${face} face a converter's channel is not in the wall`);
   }
+  // In the digital list a level of -12 to -6 dBFS is lit to -6, the end of its band.
+  app.state.meters = { "madi/65/4/da/0": -12 };
+  const cell = () => ({ dataset: {}, style: {}, textContent: "" }), row = { key: "madi/65/4/da/0", bars: [cell()], db: cell(), over: cell(), name: cell() };
+  app.paintStepRow(row, 60);
+  if (row.bars[0].style.clipPath !== `inset(0 ${(100 - app.meterPercent(-6, 60)).toFixed(2)}% 0 0)`) fail(`a band in the digital list is lit to ${row.bars[0].style.clipPath}`);
+  app.state.meters = { "madi/65/4/ad/0": -30, "madi/65/4/da/0": -20 };
   app.state.meterStyle = "digital";
   app.state.channels = [{ key: "in/0", bus: "in", type: "input", index: 0, name: "Mic" }];
   app.state.meters["in/0"] = -20;
