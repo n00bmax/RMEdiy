@@ -665,7 +665,7 @@ function rigDeviceCard(device, madi) {
     }
   }
 
-  const report = device.kind === "madi" ? madi?.report : null;
+  const report = device.kind === "madi" ? madi?.report : netUnitByID(device.id)?.report;
   if (report?.lamps || report?.table || report?.routing) {
     const panel = document.createElement("div");
     panel.className = "rig-panel rig-panel--wide";
@@ -805,7 +805,8 @@ function renderRig() {
   for (const device of direct) {
     const branch = document.createElement("div");
     branch.className = "rig-branch";
-    branch.append(rigLink("USB", device.kind === "adi2" ? "MIDI SysEx" : "OSC over UDP",
+    branch.append(rigLink(device.kind === "network" ? "Network" : "USB",
+      { adi2: "MIDI SysEx", network: "HTTP" }[device.kind] || "OSC over UDP",
       device.online ? "live" : "dead"));
     branch.append(rigDeviceCard(device, null));
     for (const conv of converters) {

@@ -11,6 +11,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/desk"
 	"github.com/n00bmax/RMEdiy/internal/hub"
 	"github.com/n00bmax/RMEdiy/internal/madi"
+	"github.com/n00bmax/RMEdiy/internal/rmenet"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
@@ -66,6 +67,7 @@ func describeState(h *hub.Hub) {
 	}, nil)
 	h.Topic(hub.Status, func() (interface{}, bool) { return apiStatusPayload(), true }, nil)
 	h.Topic(hub.MADI, func() (interface{}, bool) { return madi.LastMADIScan(), true }, nil)
+	h.Topic(hub.Network, func() (interface{}, bool) { return rmenet.List(), true }, nil)
 	h.Topic(hub.Channels, mixer(func() interface{} { return totalmix.Main.Channels() }), nil)
 	h.Topic(hub.Sends, mixer(func() interface{} { return totalmix.Main.Sends() }),
 		func(keys map[string]struct{}) (interface{}, bool) {

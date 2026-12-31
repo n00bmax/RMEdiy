@@ -235,6 +235,8 @@ const (
 	Status   = "status"
 	// The converters on the MADI ports: their settings, not their levels.
 	MADI = "madi"
+	// The converters read over the network.
+	Network = "network"
 	// TotalMix's own held peaks, from a second remote slot with Peak Hold
 	// on. Empty when that slot is not configured or has gone quiet.
 	Holds = "holds"

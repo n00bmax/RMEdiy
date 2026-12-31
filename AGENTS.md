@@ -564,6 +564,7 @@ use a higher one, not the other way round.
 | `adi`, `adi/model` | the ADI-2: finding it, SysEx, the parameter table (`adi_params.go`), limits |
 | `converters` | what a MADI converter's settings mean, a file for each unit: decoder, lamps, sockets |
 | `madi` | finding converters, asking them for settings and levels, and their order on a shared line |
+| `rmenet` | the newer converters over HTTP: 12Mic, AVB Tool, M-32 Pro, M-1610 and M-1620 Pro |
 | `tmremote` | TotalMix's Network Remote: RMS, held peaks, hidden sends, Trim |
 | `totalmix` | the mixer's mirror: both OSC dialects, feedback, which feed the levels come from, their 30 minute history, the last 300 changes, Trim |
 | `measure` | what is calculated from samples: bands, fine spectrum, loudness, true peak, phase. Knows no device or page |
@@ -1981,7 +1982,7 @@ id, a file with its decoder, a line in `Decoders`, and a level request if it has
 - The 12Mic (5Ah), AVB Tool (5Bh) and 12Mic-D (5Ch) share `netmic.go`. Their charts are only
   in RME's online manuals (docs.rme-audio.com, chapter 511), list ids 0 to 15 and mention no
   broadcast, so a scan also asks id 0. They, the M-32 Pro and the M-1610 and M-1620 Pro also
-  take JSON over HTTP (chapter 150, `/api/v2/self`), which nothing here speaks yet.
+  take JSON over HTTP: see `rmenet` below.
 
 None of these has been tried on hardware. The pictures are RME's own, from
 their press archive, and light up lamps that are not readings, so they carry a
@@ -1998,6 +1999,14 @@ nothing, so it reads "lock" as in the manual. SRC is a setting (12/41); the stat
 message does not carry it. An "active output" of 1 was matched
 to Line Out on a Pro by comparing with RME's window. The other values are not
 known, so the state table does not name them.
+
+**The newer converters are read over HTTP** (`internal/rmenet`, `network-units.js`), as chapter
+150 of their online manuals describes. The unit's schema has null in place of every value,
+and null asks for a value, so the schema is also the question for all of them. A poll must
+therefore never carry anything else, and a test holds that. Only settings the unit reported
+and the manual describes can be changed. Presets, stream formats and routing are left to
+RME's own web remote, because a wrong one interrupts every stream. The units do not answer a
+search, so their addresses are in `network.units`. Not tried on a unit.
 
 **ADI-2 backup and restore** (`adiBackupData`, `adiRestorePlan`) works on the
 parameter model in display units. A backup only goes back to the same model,

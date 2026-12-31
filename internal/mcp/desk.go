@@ -15,6 +15,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/devices"
 	"github.com/n00bmax/RMEdiy/internal/madi"
 	"github.com/n00bmax/RMEdiy/internal/metercolor"
+	"github.com/n00bmax/RMEdiy/internal/rmenet"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
@@ -582,12 +583,12 @@ func deviceTools() []mcpTool {
 			return map[string]interface{}{"adi_2": adi.Detail, "madi": madi.LastMADIScan().Detail, "devices": devices.List()}, nil
 		},
 	}}
-	if len(madi.LastMADIScan().Devices) == 0 {
+	if len(madi.LastMADIScan().Devices) == 0 && len(rmenet.List()) == 0 {
 		return tools
 	}
 	return append(tools, mcpTool{
 		Name: "converters", ReadOnly: true,
-		Description: "The RME converters reached over MADI: their settings, clock and lock state, and levels where the model sends them. Read only.",
+		Description: "The RME converters reached over MADI or the network: their settings, clock and lock state, and levels where the model sends them. Read only.",
 		Run: func(mcpArgs) (interface{}, error) {
 			out := []map[string]interface{}{}
 			for _, d := range madi.LastMADIScan().Devices {
@@ -610,6 +611,13 @@ func deviceTools() []mcpTool {
 					if d.ModelID != converters.ModelOctaMic {
 						row["levels_note"] = "steps, not exact: the unit only says which range a level is in"
 					}
+				}
+				out = append(out, row)
+			}
+			for _, u := range rmenet.List() {
+				row := map[string]interface{}{"model": u.Name, "address": u.Host, "answers": u.Online}
+				if u.Report != nil {
+					row["state"] = u.Report
 				}
 				out = append(out, row)
 			}

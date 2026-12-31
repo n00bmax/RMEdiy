@@ -106,6 +106,12 @@ madi:
   # cable, name the port it is on (part of the name is enough):
   # ports: ["UM-ONE"]
 
+# RME's newer converters answer over the network: 12Mic, 12Mic-D, AVB Tool, M-32 AD
+# and DA Pro, M-1610 Pro and M-1620 Pro. Name each one's address. One connected with
+# USB is 172.20.0.1.
+# network:
+#   units: ["avbtool.local", "172.20.0.1"]
+
 # The highest volume RMEdiy will send, whoever asks: the console, Home Assistant,
 # the API or an assistant. It does not hold back the unit's own knob, TotalMix's
 # window or a snapshot.

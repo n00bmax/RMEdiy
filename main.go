@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"github.com/n00bmax/RMEdiy/internal/hub"
+	"github.com/n00bmax/RMEdiy/internal/rmenet"
 	"os"
 	"os/signal"
 	"syscall"
@@ -98,6 +100,7 @@ func main() {
 	adi.StartPolling()
 	metercolor.Sync.Resume()
 	madi.StartMADIDiscovery()
+	rmenet.Start(context.Background())
 	devices.StartConnectionLog()
 	room.StartREWSessions()
 	audio.Meter.Start()

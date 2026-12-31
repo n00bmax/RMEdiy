@@ -270,6 +270,7 @@ const state = {
   deviceId: null,
   // Rig view: the last MADI scan, and which side of the units to show.
   madi: null,
+  network: [], // converters read over the network
   rigFace: "both",
   rigConns: false,
   /* Kept only as the floor's lower bound. "Active" used to be a second,

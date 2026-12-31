@@ -1016,6 +1016,12 @@
             <p class="hint" id="audio-mac" hidden>macOS asks for permission the first time. Without it everything measured is silence, and macOS reports no error. It is under System Settings, Privacy &amp; Security: Screen &amp; System Audio Recording for playback, Microphone for inputs.</p>
           </fieldset>
 
+          <fieldset>
+            <legend>Converters on the network</legend>
+            <label>Addresses, with commas between <input name="network.units" data-list type="text" placeholder="avbtool.local, 172.20.0.1" spellcheck="false"></label>
+            <p class="hint">For the 12Mic, 12Mic-D, AVB Tool, M-32 AD and DA Pro, M-1610 Pro and M-1620 Pro. The unit shows its address under Info. On USB it is 172.20.0.1. Not tried on a unit yet.</p>
+          </fieldset>
+
 
           <div class="actions">
             <button type="submit" class="primary">Save config</button>
@@ -1664,6 +1670,7 @@
   <script src="/js/hardware.js" defer></script>
   <script src="/js/hardware-views.js" defer></script>
   <script src="/js/hardware-cables.js" defer></script>
+  <script src="/js/network-units.js" defer></script>
   <script src="/js/devices.js" defer></script>
   <script src="/js/navigation.js" defer></script>
   <script src="/js/finder-match.js" defer></script>

@@ -104,6 +104,15 @@ type Config struct {
 	MADI   MADIConfig  `yaml:"madi" json:"madi"`
 	Limits LimitConfig `yaml:"limits" json:"limits"`
 	Audio  AudioConfig `yaml:"audio" json:"audio"`
+	// Network lists the converters that are read over the network.
+	Network NetworkConfig `yaml:"network,omitempty" json:"network"`
+}
+
+// NetworkConfig is for the newer converters, which take HTTP as well as MIDI. They do not
+// answer a search, so each one is named here.
+type NetworkConfig struct {
+	// Units are addresses such as avbtool.local, or 172.20.0.1 for one on USB.
+	Units []string `yaml:"units,omitempty" json:"units"`
 }
 
 // MADIConfig controls discovery of Premium Line converters over MIDI.

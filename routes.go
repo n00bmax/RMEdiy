@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"github.com/n00bmax/RMEdiy/internal/hub"
+	"github.com/n00bmax/RMEdiy/internal/rmenet"
 	"net/http"
 	"strings"
 	"time"
@@ -173,6 +174,8 @@ func initRmediator() {
 	router.GET("/api/midi/madi", auth.ReadGate(api.APIMADIScan))
 	router.POST("/api/midi/madi/scan", api.APIMADIScan)
 	router.GET("/api/midi/madi/levels", auth.ReadGate(api.APIMADILevels))
+	router.GET("/api/network/units", auth.ReadGate(rmenet.APIUnits))
+	router.PUT("/api/network/units/:id", rmenet.APISet)
 	router.GET("/api/totalmix/status", auth.ReadGate(desk.APITotalMixStatus))
 	router.GET("/api/totalmix/channels", auth.ReadGate(desk.APITotalMixChannels))
 	router.GET("/api/totalmix/meters", auth.ReadGate(desk.APITotalMixMeters))

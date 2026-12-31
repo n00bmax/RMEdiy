@@ -92,6 +92,8 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/midi/madi", "The converters found over MADI, with their settings", "", false},
 	{"GET", "/api/midi/madi/levels", "The converters' own levels", "", false},
 	{"POST", "/api/midi/madi/scan", "Looks for converters again", "{}", true},
+	{"GET", "/api/network/units", "The converters read over the network, with their settings", "", false},
+	{"PUT", "/api/network/units/:id", "Changes one setting the unit has reported", `{"path":"input/analog/1/phase","value":true}`, true},
 
 	{"GET", "/api/rew", "Room EQ Wizard: whether it answers, and its measurements", "", false},
 	{"GET", "/api/rew/status", "What REW is doing, its microphone and output", "", false},

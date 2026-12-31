@@ -45,6 +45,7 @@ function wire() {
   wireFinder();
   wireHistory();
   wireAsk();
+  wireNetworkUnits();
   wireUndo();
   wireShown();
   wireLoopbacks();

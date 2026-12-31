@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -24,6 +25,18 @@ func Check(next Config) error {
 	case "", AuthModeOpen, AuthModeAPIKey, AuthModeForward, AuthModeOIDC:
 	default:
 		return fmt.Errorf("auth.mode: %q is not open, apikey, forward or oidc", next.Auth.Mode)
+	}
+
+	seen := map[string]bool{}
+	for _, unit := range next.Network.Units {
+		host, err := DeviceAddress(unit)
+		if err != nil {
+			return fmt.Errorf("network.units: %w", err)
+		}
+		if seen[host] {
+			return fmt.Errorf("network.units: %q is there twice", unit)
+		}
+		seen[host] = true
 	}
 
 	ids, listeners := map[string]bool{}, map[int]string{}
@@ -95,4 +108,18 @@ func Check(next Config) error {
 		}
 	}
 	return nil
+}
+
+// DeviceAddress checks what the user typed and gives the address to call. Only a host, with a
+// port if needed, is taken.
+func DeviceAddress(text string) (string, error) {
+	host := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(text), "http://"), "/")
+	u, err := url.Parse("http://" + host)
+	if err != nil || u.Host == "" || u.Host != host || u.Hostname() == "" {
+		return "", fmt.Errorf("%q is not an address such as avbtool.local or 172.20.0.1", text)
+	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && (ip.IsUnspecified() || ip.IsMulticast()) {
+		return "", fmt.Errorf("%q is not the address of one device", text)
+	}
+	return host, nil
 }

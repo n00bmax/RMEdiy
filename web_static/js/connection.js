@@ -220,6 +220,12 @@ function handleFrame(frame) {
       if (tmStatus().full_refresh !== could) renderMixRail();
       break;
     }
+    case "network":
+      state.network = frame.data || [];
+      if (state.view === "device") renderDevice();
+      if (state.view === "hardware") renderRig();
+      state.dirty.overview = true;
+      break;
     case "madi":
       state.madi = frame.data;
       madiChanged();

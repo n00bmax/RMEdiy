@@ -41,3 +41,5 @@
 .dev-param i { font-style: normal; color: var(--text-faint); }
 .dev-param b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dev-param[data-zero="1"] b { color: var(--text-faint); }
+.dev-block--wide { grid-column: 1 / -1; }
+.dev-field [data-net]:is(input, select) { width: 130px; min-width: 0; }

@@ -13,6 +13,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/madi"
 	"github.com/n00bmax/RMEdiy/internal/midiport"
+	"github.com/n00bmax/RMEdiy/internal/rmenet"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
@@ -33,7 +34,7 @@ import (
 // DeviceEntry is one piece of hardware, described uniformly.
 type Entry struct {
 	ID        string                 `json:"id"`
-	Kind      string                 `json:"kind"`      // adi2 | totalmix | madi | server
+	Kind      string                 `json:"kind"`      // adi2 | totalmix | madi | network | server
 	Name      string                 `json:"name"`      // what the device calls itself
 	Model     string                 `json:"model"`     // what it is
 	Transport string                 `json:"transport"` // how we reach it
@@ -98,6 +99,23 @@ func List() []Entry {
 		})
 	}
 
+	for _, unit := range rmenet.List() {
+		label, detail := "answering", ""
+		if !unit.Online {
+			label, detail = "no reply", unit.Trouble
+		}
+		entries = append(entries, Entry{
+			ID:        unit.ID,
+			Kind:      "network",
+			Name:      unit.Name,
+			Model:     unit.Model,
+			Transport: "HTTP " + unit.Host,
+			Status:    label,
+			Online:    unit.Online,
+			Detail:    detail,
+		})
+	}
+
 	return entries
 }
 
@@ -140,6 +158,7 @@ func APIDevices(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		"counts": map[string]int{
 			"totalmix": len(totalmix.Services()),
 			"madi":     len(madi.LastMADIScan().Devices),
+			"network":  len(rmenet.List()),
 		},
 	})
 }

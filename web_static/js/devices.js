@@ -123,6 +123,8 @@ function renderDevice() {
     return;
   }
   $("#device-title").textContent = `${device.name} · ${device.transport}`;
+  if (device.kind !== "network") host.dataset.net = "";
+  else if (netUnitDrawn(host, device)) return;
 
   const blocks = [devBlock("Identity", [
     devField("Model", device.model || "--"),
@@ -136,6 +138,7 @@ function renderDevice() {
       ...durecBlock(), ...totalmixBlocks(device));
   }
   if (device.kind === "madi") blocks.push(...madiBlocks(device));
+  if (device.kind === "network") blocks.push(...networkBlocks(device));
   if (device.kind === "adi2") blocks.push(...adiBlocks());
 
   host.innerHTML = `<div class="dev-grid">${blocks.join("")}</div>`;
@@ -326,6 +329,7 @@ function deviceCard(device) {
 const CARD_FACTS = {
   adi2: /^(clock|SPDIF in|AES in)/, totalmix: /^(DSP load|channels|mode)$/,
   madi: /^(clock|MADI block|digital in|format|lock|MADI input)$/,
+  network: /^(clock|clock state|preset)$/,
 };
 /* The first part of a long reading. The whole of it is the tooltip. */
 function shortFact(value) {
@@ -351,6 +355,7 @@ const QUICK_FACTS = {
   adi2: /^(clock|AES in|SPDIF in|phones|fault|last reply)/,
   totalmix: /^(mode|channels|DSP load|last feedback|parse errors)/,
   madi: /^(clock|digital in|analog in|active input|format|MADI|lock|sync)/i,
+  network: /^(name|clock|MADI|temperature|preset)/i,
 };
 function renderDeviceQuick() {
   const host = $("#device-quick");

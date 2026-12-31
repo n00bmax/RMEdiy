@@ -36,6 +36,13 @@ function mergeConfigFields(base, original, fields, rawEditor = true) {
     const before = getConfigValue(original, field.name);
     const raw = getConfigValue(base, field.name);
     let value = field.value;
+    if (field.dataset?.list !== undefined) {
+      value = listOf(field.value);
+      if (JSON.stringify(value) === JSON.stringify(before || [])) continue;
+      if (JSON.stringify(raw || []) !== JSON.stringify(before || [])) throw new Error(`${field.name} was changed elsewhere too. Reload and check it before saving.`);
+      setConfigValue(base, field.name, value);
+      continue;
+    }
     if (typeof before === "number" || field.type === "number") {
       if (value === "") continue;
       value = Number(value);
@@ -52,6 +59,7 @@ function mergeConfigFields(base, original, fields, rawEditor = true) {
   }
   return base;
 }
+const listOf = (text) => text.split(",").map((one) => one.trim()).filter(Boolean);
 const configDraft = { original: null, changed: new Set(), raw: false, busy: false };
 function configEdited() {
   return configDraft.raw || configDraft.changed.size > 0;
@@ -63,7 +71,8 @@ function displayConfig(config) {
   $("#config-editor").value = JSON.stringify(config, null, 2);
   for (const field of $$("#setup-form [name]")) {
     const value = getConfigValue(config, field.name);
-    if (value != null || field.type === "password") field.value = String(value ?? "");
+    if (field.dataset.list !== undefined) field.value = (value || []).join(", ");
+    else if (value != null || field.type === "password") field.value = String(value ?? "");
   }
   showClassicNote();
 }

@@ -746,6 +746,7 @@ function adiIOFacts(status, dac) {
 }
 function rigFacts(device, madi) {
   if (device.kind === "madi") return madiFacts(madi);
+  if (device.kind === "network") return netFacts(netUnitByID(device.id));
 
   if (device.kind === "adi2") {
     const a = state.status?.adi;

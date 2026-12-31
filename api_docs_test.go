@@ -8,7 +8,7 @@ import (
 )
 
 func TestEveryRouteIsDocumented(t *testing.T) {
-	source, err := os.ReadFile("rmediator.go")
+	source, err := os.ReadFile("routes.go")
 	if err != nil {
 		t.Fatal(err)
 	}

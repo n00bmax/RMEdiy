@@ -954,6 +954,25 @@ Restart RMEdiy, then press Rescan MADI on the Hardware page. The unit's own remo
 setting has to be on MIDI, or on the MADI or option card when it is reached that
 way.
 
+## Converters on the network
+
+The 12Mic, 12Mic-D, AVB Tool, M-32 AD and DA Pro, M-1610 Pro and M-1620 Pro can be read
+over the network. Write their addresses under **Converters on the network** in Setup, or
+in `config.yaml`, and restart RMEdiy:
+
+```yaml
+network:
+  units: ["avbtool.local", "172.20.0.1"]
+```
+
+The unit shows its address under Info, and its HTTP remote has to be on. Connected with
+USB it is always 172.20.0.1. Its page shows clock, lock, inputs, routing and power
+supplies, and has the settings that are safe to change from here: gain is shown only,
+and presets, streams and routing stay in RME's own web remote. RME's protocol has no
+password, so anyone on that network can change the unit without RMEdiy too.
+
+This follows RME's manuals. It has not been tried on a unit yet.
+
 ## Adding an ADI-8 QS to a MADI rig
 
 Everything below is from RME's own manuals: the ADI-8 QS guide (version 1.6,
