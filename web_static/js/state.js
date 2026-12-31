@@ -136,6 +136,7 @@ const meterOpts = {
   avgTauMs: 120,             // Dorrough average, dB-domain
   vuTauMs: 65,               // a VU shows 99% of a tone after 300 ms, which is this time constant
   peakFallDbS: 22,           // how fast a held peak slides once the hold ends
+  balanceSeen: true,         // saved since the balance was turned on for everybody once
   vuTimes: 2,                // saved with the VU times of the presets as they are now
 };
 const BALLISTIC_KEYS = ["peakAttackMs", "peakReleaseDbS", "avgTauMs", "vuTauMs", "peakFallDbS"];
@@ -166,6 +167,7 @@ function loadMeterOpts() {
   try { saved = JSON.parse(localStorage.getItem(METER_OPTS_KEY) || "null"); } catch { /* private mode */ }
   takeMeterOpts(saved);
   if (saved && saved.vuTimes === undefined) correctVUTime(meterOpts);
+  if (saved && saved.balanceSeen === undefined) meterOpts.balanceMarks = true;
 }
 
 /* Only what this build knows, and of the right type: another build may have saved it. */

@@ -244,6 +244,18 @@ if (fire("opt-reset", "click")) {
  * with no way to say otherwise. A wrong guess there is not visibly wrong -
  * the scope draws a plausible shape from whatever channels it is handed - so
  * this asserts the mapping is actually consulted rather than just stored. */
+// Browsers that saved the balance as off before it was turned on for everybody get it once.
+{
+  const kept = store.get(app.METER_OPTS_KEY);
+  store.set(app.METER_OPTS_KEY, JSON.stringify({ balanceMarks: false }));
+  app.loadMeterOpts();
+  if (!app.meterOpts.balanceMarks) fail("an old saved setting keeps the stereo balance off");
+  store.set(app.METER_OPTS_KEY, JSON.stringify({ balanceMarks: false, balanceSeen: true }));
+  app.loadMeterOpts();
+  if (app.meterOpts.balanceMarks) fail("the stereo balance cannot be turned off for good");
+  app.meterOpts.balanceMarks = true;
+  if (kept === undefined || kept === null) store.delete(app.METER_OPTS_KEY); else store.set(app.METER_OPTS_KEY, kept);
+}
 {
   const key = (speakerID) => {
     const speakers = app.surroundSpeakers();
