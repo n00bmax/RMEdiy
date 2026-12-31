@@ -558,11 +558,12 @@ accepts any origin; it is meant for a trusted LAN.
 | `main.go` | startup, `-headless`, graceful degradation when there is no ADI-2 |
 | `config.go` | `config.yaml`, defaults per OSC mode, `adiAvailable` |
 | `discovery.go` | ADI-2 detection: port names, SysEx probe, port pairing |
-| `rme.go`, `sysEx.go`, `bitman.go`, `device.go`, `eq.go` | ADI-2 SysEx encode/decode and parameter tables |
+| `rme.go`, `sysEx.go`, `device.go`, `eq.go` | ADI-2 SysEx encode/decode and parameter tables |
 | `totalmix.go` | the TotalMix service: both dialects, feedback, meters, watchdog |
 | `internal/osc/` | OSC 1.0 codec (int32, float32, string, bundles) |
 | `internal/converters/` | what the MADI converters' settings mean: a decoder for each model, lamps, sockets |
-| `internal/measure/` | what is calculated from samples: 31 bands, the fine spectrum, loudness, true peak, phase |
+| `internal/measure/` | what is calculated from samples: 31 bands, the fine spectrum, loudness, true peak, phase. `engine.go` does it for one stream and knows no device, page or setting |
+| `internal/adi/`, `internal/store/`, `internal/httpjson/`, `internal/broker/` | the ADI-2's bytes; the state file's place and small lists; JSON answers; hands messages to subscribers |
 | `hub.go` | websocket hub: coalescing, fan-out, ping/pong |
 | `broker.go` | the original pub/sub for ADI-2 status; the hub subscribes to it |
 | `rmediator.go` | REST handlers and routing |
@@ -624,6 +625,11 @@ Rules, enforced by `tools/module-check.mjs`:
 - A file never assigns another file's variable. It calls a function that the owner
   provides, such as `dropControlIndex` or `resetSilent`.
 - Every file in `js/` is on the page.
+- `detectors.js` has the calculations behind the meters and uses no other file and no
+  browser. `levels.js` keeps what they need between frames, `meter-scale.js` the scale.
+
+An instrument that needs the server to measure something registers a question with
+`whatShows` (`shown.js`). Nothing else has to know about it.
 
 `node tools/module-check.mjs --graph` prints which file uses which. An element that
 two pages need gets one implementation: `knobs.js`, `controls.js`, `faces.js` and
@@ -3368,7 +3374,9 @@ The figure is always in dBFS. Cells snap to whole screen pixels, or a pair shows
 **A pair on needles is two dials side by side** (`vuHalves`), each a full cell, which touch and
 share one frame. Two needles in one dial were tried and rejected. The left one carries the
 balance, from the levels alone, and the right one the phase, each as a flat edgewise meter
-printed on the face (`studioEdgewise`). Without a reading there is a scale and no pointer.
+printed on the face (`studioEdgewise`), its pointer coming
+up out of the foot. Two linked channels with a dial each show both on both (`leanOf`). One lamp
+lights a pair, so there is no seam. Without a reading there is a scale and no pointer.
 The other faces have a bar and a dot, so that one is not taken for the other.
 
 **The spectrogram has its own spectrum** (`internal/measure/fine.go`, `spectrogram-fine.js`): four

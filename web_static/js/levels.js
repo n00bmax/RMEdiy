@@ -1,107 +1,5 @@
 /* From a reported level to the one drawn: arrival delay, attack and release, held peaks, floors. */
 
-/* Meter scale.
- *
- * A linear dB scale wastes most of the bar on levels nobody cares about: at a
- * -60 floor, everything from -60 to -20 takes two thirds of the travel and
- * the musical range is squeezed into the top third. TotalMix and DigiCheck
- * both taper their scales - compressed at the bottom, open at the top - which
- * is why their meters look alive. These anchors follow the spacing printed on
- * TotalMix's own fader scale; values between them are interpolated. */
-const METER_CURVE = [
-  [-90, 0.00], [-60, 0.15], [-50, 0.23], [-40, 0.31], [-30, 0.42],
-  [-20, 0.55], [-12, 0.68], [-6, 0.82], [-3, 0.91], [0, 1.00],
-];
-function meterCurve(db) {
-  if (db <= METER_CURVE[0][0]) return 0;
-  if (db >= 0) return 1;
-  for (let i = 1; i < METER_CURVE.length; i += 1) {
-    const [x1, y1] = METER_CURVE[i];
-    if (db <= x1) {
-      const [x0, y0] = METER_CURVE[i - 1];
-      return y0 + ((db - x0) / (x1 - x0)) * (y1 - y0);
-    }
-  }
-  return 1;
-}
-/* Auto scale: the smallest floor that still contains the quietest channel
- * carrying signal, so the bars use their full length instead of all bunching
- * against one end.
- *
- * Re-chosen twice a second with a 3 dB deadband, because a floor that
- * switches on a transient makes every meter on the page jump at once - the
- * scale moving is far more distracting than a bar being short. */
-const AUTO_FLOORS = [40, 60, 90];
-const AUTO_RECHECK_MS = 500;
-const AUTO_DEADBAND_DB = 3;
-let autoScaleState = { floor: 60, at: -1e9 };
-function autoFloor(now) {
-  if (now - autoScaleState.at < AUTO_RECHECK_MS) return autoScaleState.floor;
-  autoScaleState.at = now;
-  const live = Object.values(state.meters).filter((v) => typeof v === "number" && v > -120);
-  if (!live.length) return autoScaleState.floor;
-  // The quietest channel that is doing anything, ignoring the ones sitting
-  // at the very bottom - a muted input should not drag the scale to -90.
-  const loudest = Math.max(...live);
-  const active = live.filter((v) => v > loudest - 60);
-  const quietest = Math.min(...active);
-  // A shorter scale has to clear it twice, or a level at the edge switches to and fro.
-  const wanted = AUTO_FLOORS.find((f) => quietest > -f + AUTO_DEADBAND_DB * (f < autoScaleState.floor ? 2 : 1))
-    ?? AUTO_FLOORS[AUTO_FLOORS.length - 1];
-  if (wanted !== autoScaleState.floor) {
-    autoScaleState.floor = wanted;
-    dorroughTickCache.lo = null;
-  }
-  return autoScaleState.floor;
-}
-function showFloor(value) {
-  for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale"]) {
-    const node = document.querySelector(id);
-    if (node && node.value !== String(value)) node.value = String(value);
-  }
-}
-/* The floor every face reads. One place, so auto scale reaches all of them. */
-function meterFloor(now = performance.now(), face = state.meterStyle) {
-  if (meterOpts.autoScale) return autoFloor(now);
-  if (meterOpts.floorPerFace) {
-    const own = meterOpts.floorBy?.[face];
-    if (own) return Math.abs(own);
-  }
-  return Math.abs(state.meterFloor || 60);
-}
-/* What counts as "there is signal here". It is the floor the meters are
- * drawing to, so a channel the list calls active is one you can actually see
- * move - with a guard, because a -40 dB floor would otherwise hide channels
- * that are quietly doing their job and make the desk look half dead. */
-function signalFloor(now = performance.now()) {
-  return Math.min(state.signalFloor, -Math.abs(meterFloor(now)));
-}
-/* The floor the controls should show and write: the active face's own when
- * they are kept apart, the shared one otherwise. */
-function activeFloor() {
-  if (meterOpts.floorPerFace) {
-    const own = meterOpts.floorBy?.[state.meterStyle];
-    if (own) return Math.abs(own);
-  }
-  return Math.abs(state.meterFloor || 60);
-}
-/* meterPercent maps dBFS onto the bar, renormalised so the selected floor is
- * still the bottom of the scale. The mixer reads none of these meter settings;
- * see drawLanes. */
-function meterPercent(db, floor) {
-  if (db === undefined || db === null || db <= NO_LEVEL) return 0;
-  const base = meterCurve(-Math.abs(floor));
-  if (base >= 1) return 0;
-  return clamp(((meterCurve(db) - base) / (1 - base)) * 100, 0, 100);
-}
-/* Where a bar ends when its held peak is drawn over it: a little short of the
- * mark. TotalMix sends peaks only, so on dense music the bar stands right
- * against its own held peak, and a small fall could not be seen. Pixels along
- * the bar; `mark` is null when no peak is drawn. */
-const peakGap = (length) => clamp(length * 0.01, 3, 10);
-function barBelowPeak(run, mark, length) {
-  return mark === null ? run : Math.min(run, mark - 1 - peakGap(length));
-}
 /* Meter ballistics.
  *
  * TotalMix sends a level when it changes, about 20 times a second per channel
@@ -166,15 +64,7 @@ function ballistic(key, target, now) {
     displayedLevels.set(key, target);
     return target;
   }
-  let value;
-  if (target >= previous) {
-    const alpha = 1 - Math.exp(-dt / peakAttackS());
-    value = previous + (target - previous) * alpha;
-    // Stop chasing an asymptote once the gap is inaudible.
-    if (target - value < 0.05) value = target;
-  } else {
-    value = Math.max(target, previous - releaseDbS() * dt);
-  }
+  const value = attackRelease(previous, target, dt, peakAttackS(), releaseDbS());
   displayedLevels.set(key, value);
   return value;
 }
@@ -226,18 +116,9 @@ function noteArrivals(hist, data, t, of, steady) {
     if (typeof v !== "number" || key.startsWith("madi/")) continue;
     let h = hist.get(key);
     if (!h) { h = { t: [], v: [] }; hist.set(key, h); }
-    const n = h.t.length;
-    // The snapshot repeats a channel nothing new arrived for.
-    if (n && h.v[n - 1] === v) continue;
-    // A long pause was a level holding, not a slow ramp towards the next one.
-    const way = steady ? 50 : 100;
-    if (n && t - h.t[n - 1] > way + 30) { h.t.push(t - way); h.v.push(h.v[n - 1]); }
-    h.t.push(t);
-    h.v.push(v);
-    if (h.t.length > METER_HIST_LEN) {
-      h.t.splice(0, h.t.length - METER_HIST_LEN);
-      h.v.splice(0, h.v.length - METER_HIST_LEN);
-    }
+    // The snapshot repeats a channel nothing new arrived for. A long pause was a level
+    // holding, not a slow ramp towards the next one.
+    noteReading(h, v, t, steady ? 50 : 100, METER_HIST_LEN);
   }
   for (const key of hist.keys()) if (!(key in data)) hist.delete(key);
 }
@@ -253,21 +134,7 @@ function meterLevel(key, face = "digital") {
 /* A reading as it was `delay` ms ago, on the line between two that arrived. */
 function levelAt(h, latest, delay) {
   if (latest === undefined || !h || !(delay > 0)) return latest;
-  // A converter's meter is not TotalMix's stream: the ADI-8 QS reports one
-  // of eight bands, and a line between two band edges crosses bands the
-  // unit never reported. Its readings are drawn as they come.
-  const at = performance.now() - delay;
-  const ts = h.t, vs = h.v, n = ts.length;
-  if (at >= ts[n - 1]) return vs[n - 1];
-  if (at <= ts[0]) return vs[0];
-  for (let i = n - 1; i > 0; i -= 1) {
-    if (ts[i - 1] > at) continue;
-    const a = vs[i - 1], b = vs[i];
-    // A silent channel reads -Infinity; there is no line to that.
-    if (!Number.isFinite(a) || !Number.isFinite(b)) return a;
-    return a + (b - a) * ((at - ts[i - 1]) / (ts[i] - ts[i - 1]));
-  }
-  return vs[0];
+  return readingAt(h, performance.now() - delay);
 }
 /* The highest reading whose moment was passed since the last frame drawn, or -Infinity.
  * A meter looks at the level once a frame, so a peak shorter than that fell between two
@@ -281,8 +148,7 @@ function topSince(key, face, now) {
   if (had && at - had.at < AWAY_MS) {
     for (const k of [key, `${key}L`, `${key}R`]) {
       const h = (prePoint() && prePeaks && preHist.get(k)) || meterHist.get(k);
-      if (!h) continue;
-      for (let i = h.t.length - 1; i >= 0 && h.t[i] > had.at; i -= 1) if (h.t[i] <= at) top = Math.max(top, h.v[i]);
+      if (h) top = Math.max(top, highestBetween(h, had.at, at));
     }
   }
   passed.set(id, { now, at, top });
@@ -337,21 +203,9 @@ function forgetPeaks() {
 }
 function peakFor(key, db, now) {
   key = pointTag() + key;
-  let entry = state.peaks.get(key);
-  if (!entry || db >= entry.db) {
-    entry = { db, since: now };
-    state.peaks.set(key, entry);
-    return db;
-  }
-  const held = now - entry.since;
-  const hold = peakHoldMs();
-  if (held <= hold) return entry.db;
-  const fallen = entry.db - ((held - hold) / 1000) * peakFallDbS();
-  if (fallen <= db) {
-    state.peaks.set(key, { db, since: now });
-    return db;
-  }
-  return fallen;
+  const { held, shown } = holdStep(state.peaks.get(key), db, now, peakHoldMs(), peakFallDbS());
+  state.peaks.set(key, held);
+  return shown;
 }
 /* "Active" holds for a few seconds after the signal stops.
  *
@@ -501,6 +355,13 @@ function resolveLevel(speaker, now, asked) {
     peak: peak === undefined ? undefined : lfeTrimmed(peak, isLfe), top: lfeTrimmed(top, isLfe),
   };
 }
+/* What the bar or needle of a channel stands at, for one that is compared with another
+ * and may not be on the page itself. It shares its smoothing with a meter that is. */
+function meanLevel(key, asked, now) {
+  const face = levelFace(asked), level = Math.max(NO_LEVEL, ...meterValues(key, face));
+  if (face === "digital") return ballistic(`pk:${key}`, level, now) ?? NO_LEVEL;
+  return rmsReading([key], now, face)?.avg ?? (face === "analogue" ? vuBallistic : averageBallistic)(`${face === "analogue" ? "vu" : "avg"}:${key}`, level, now);
+}
 /* Full scale lately, for the lamp on a face. By the level the device sent: neither the
  * sub's display trim nor a peak hold that is switched off may change it. */
 const OVER_LAMP_MS = 1500;
@@ -565,8 +426,7 @@ function averageBallistic(key, db, now) {
     averageLevels.set(key, target);
     return target;
   }
-  const alpha = 1 - Math.exp(-dt / averageTau());
-  const value = previous + (target - previous) * alpha;
+  const value = towards(previous, target, dt, averageTau());
   averageLevels.set(key, value);
   return value;
 }
@@ -591,10 +451,7 @@ function vuBallistic(key, db, now) {
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const target = db === undefined || db === null ? 0 : Math.pow(10, db / 20);
   const previous = vuLevels.get(key) ?? target;
-  // 1 - e^(-dt/tau) is the exact step response, so the lag is right at any
-  // frame rate rather than only at 60 fps.
-  const alpha = dt > 0 ? 1 - Math.exp(-dt / vuTau()) : 0;
-  const value = previous + (target - previous) * alpha;
+  const value = dt > 0 ? towards(previous, target, dt, vuTau()) : previous;
   vuLevels.set(key, value);
   return value <= 0 ? -Infinity : 20 * Math.log10(value);
 }

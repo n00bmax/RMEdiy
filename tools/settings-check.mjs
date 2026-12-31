@@ -33,7 +33,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
-  "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
+  "leanOf", "shownNow", "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
   "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "forgetPeaks", "dorroughSides", "frameShown", "phaseCells", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "linkedPair", "setLink", "unlink", "linkByName", "measuredTogether", "phaseWanted", "pairCorrelation", "monoPair", "phaseColour", "presetButton", "slotName", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
@@ -1192,6 +1192,20 @@ if (fire("opt-reset", "click")) {
   state.channelsByKey = new Map([["pb/90", "AN 1"], ["pb/91", "AN 2"], ["pb/92", "AN 3"], ["pb/93", "AN 4"], ["pb/94", "Talk"]].map(([key, name]) => [key, { key, name }]));
   state.status = { audio: { built: true, enabled: true, channels: ["pb/90", "pb/91", "pb/92", "pb/93", "pb/94"], devices: [["pb/90", "pb/91", "pb/92", "pb/93"], ["pb/94"]] } };
   meterOpts.phaseLinks = {};
+  /* Two linked channels show their balance on either meter, one alone shows none. */
+  {
+    const had = state.meters;
+    state.meters = { "pb/90": -20, "pb/91": -23, "pb/94": -20 };
+    const lean = (key) => app.leanOf({ key }, clock += 5000, "analogue");
+    for (const key of ["pb/90", "pb/91"]) near(lean(key), 3, `the balance on the meter of ${key}`);
+    if (lean("pb/94") !== undefined) fail("a channel without a partner shows a balance");
+    meterOpts.balanceMarks = !meterOpts.balanceMarks;
+    if (lean("pb/90") !== undefined && !meterOpts.balanceMarks) fail("switched off, the balance is still shown");
+    meterOpts.balanceMarks = !meterOpts.balanceMarks;
+    state.meters = had;
+  }
+  /* Everything the server measures only on request is in the one message. */
+  if (Object.keys(app.shownNow(clock)).sort().join() !== "bands,fine,loud,phase,pre,rms,sides") fail(`the page asks for ${Object.keys(app.shownNow(clock))}`);
   const all4 = () => ["pb/90", "pb/91", "pb/92", "pb/93"].map((key) => (app.linkedPair(key) || ["pb/-"]).map((k) => k.slice(3)).join("+")).join(" ");
   const step = (what, want) => { if (all4() !== want) fail(`links ${what}: ${all4()}, want ${want}`); };
   step("by name", "90+91 90+91 92+93 92+93");

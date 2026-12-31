@@ -5,6 +5,7 @@
  *   - a file does not use, while it loads, something a later file declares
  *   - a file never assigns to another file's variable; it calls a function there
  *   - every script in web_static is on the page
+ *   - the calculations behind the meters use no other file and no browser
  *   - questions are asked with js/ask.js, not with the browser's own boxes
  *
  * node tools/module-check.mjs          check
@@ -153,6 +154,14 @@ for (const { file, at, tree } of trees) {
   };
   if (file !== files.at(-1)) walk(tree, [], true, visit);
   else walk(tree, [], false, visit); // the last file has everything before it
+}
+
+// Calculations that can be tried without a page.
+for (const f of ["js/detectors.js"]) {
+  for (const used of uses.get(f) ?? []) problems.push(`${f} is for calculations only and uses ${used}`);
+  walk(trees.find((t) => t.file === f).tree, [], false, (name, _, __, node) => {
+    if (/^(document|window|performance|localStorage|fetch|WebSocket|requestAnimationFrame)$/.test(name)) problems.push(`${f}:${node.loc.start.line} is for calculations only and uses ${name}`);
+  });
 }
 
 if (process.argv.includes("--graph")) {

@@ -9,6 +9,7 @@ function fineShown(now) {
   for (const [key, at] of fineShownAt) if (now - at > SHOWN_MS) fineShownAt.delete(key);
   return [...fineShownAt.keys()].sort();
 }
+whatShows("fine", fineShown);
 const fineBytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 /* The colour of each of the 256 values: half decibels above -127. A step holds a sixteenth
  * of a band's width, and with it 12 dB less of anything but a tone. The colours make up

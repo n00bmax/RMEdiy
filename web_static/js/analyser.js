@@ -150,6 +150,12 @@ function pairLean(sides) {
   const [a, b] = sides.map((side) => Math.max(NO_LEVEL, side.dbTrue ?? side.db ?? NO_LEVEL));
   return Math.max(a, b) <= -meterFloor() ? null : a - b;
 }
+/* The same for whatever a meter shows: a pair, or one of two channels that are linked. */
+function leanOf(speaker, now, face) {
+  if (speaker.sides?.length === 2) return pairLean(speaker.sides);
+  const pair = meterOpts.balanceMarks && linkedPair(speaker.key);
+  return pair ? pairLean(pair.map((key) => ({ db: meanLevel(key, face, now) }))) : undefined;
+}
 /* Left and right with the louder one marked. lean is how much louder the left is. */
 function drawBalanceTrack(ctx, x, y, width, lean, range, t) {
   const mid = x + width / 2, at = lean === null ? mid : mid - (clamp(lean, -range, range) / range) * (width / 2 - 16);

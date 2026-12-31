@@ -9,10 +9,7 @@ const RMS_STALE_MS = 1000;
 /* TotalMix already averages over 200 ms. Without a smoothing delay this fills in the
  * frames between two of its twenty readings a second. */
 const RMS_GLIDE = 0.03;
-/* What was drawn lately is what the page asks for. */
-const SHOWN_MS = 1500;
 let rmsShownAt = -1e9;
-let shownSaid = "";
 /* Where in a channel the levels are taken. TotalMix sends them after low cut, EQ and
  * dynamics. The server can open a second connection for the ones before, and does so
  * while a page asks. What decides something, such as an overload, the session's peaks,
@@ -56,23 +53,11 @@ function preTrouble(needsPeak = true) {
   if (needsPeak && !feed.levels) return "Peaks before the effects need TotalMix's Peak Hold Time at 0.1 s (F2, Level Meters). These are the levels after the effects.";
   return "";
 }
-function sayWhatIsShown() {
-  const now = performance.now();
-  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, pre: now - preShownAt < SHOWN_MS, bands: spectrumShown(now), fine: fineShown(now), loud: loudnessWanted(now), phase: phaseWanted(now), sides: sidesWanted(now) } });
-  if (shown === shownSaid || liveSocket?.readyState !== 1) return;
-  shownSaid = shown;
-  liveSocket.send(shown);
-}
-/* A new connection knows nothing of what the last one was told. */
-function shownAnew() {
-  shownSaid = "";
-}
 function askForRMS() {
   rmsShownAt = performance.now();
 }
-function wireShown() {
-  setInterval(sayWhatIsShown, 500);
-}
+whatShows("rms", (now) => now - rmsShownAt < SHOWN_MS);
+whatShows("pre", (now) => now - preShownAt < SHOWN_MS);
 
 /* An average of power, stepped once a frame per key. */
 const powerAverages = new Map();
@@ -81,7 +66,7 @@ function powerAverage(key, db, tau, now) {
   if (had && had.at === now) return had.db;
   const power = 10 ** (db / 10);
   const dt = had ? (now - had.at) / 1000 : Infinity;
-  const value = dt > 1 ? power : had.power + (power - had.power) * (1 - Math.exp(-dt / tau));
+  const value = dt > 1 ? power : towards(had.power, power, dt, tau);
   const out = { at: now, power: value, db: 10 * Math.log10(value) };
   powerAverages.set(key, out);
   return out.db;

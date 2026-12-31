@@ -10,6 +10,7 @@ function phaseWanted(now) {
   for (const [id, at] of phaseAt) if (now - at > SHOWN_MS) { phaseAt.delete(id); phaseData.delete(id); }
   return [...phaseAt.keys()].sort();
 }
+whatShows("phase", phaseWanted);
 /* The newest reading of a pair, smoothed towards on every frame drawn: twenty readings
  * a second would be seen as steps. */
 const glideSides = (d, now) => (d.mix = mixSides(d.mix, d.f, now));
@@ -48,6 +49,7 @@ function sidesWanted(now) {
   for (const [id, at] of sidesAt) if (now - at > SHOWN_MS) { sidesAt.delete(id); sidesData.delete(id); }
   return [...sidesAt.keys()].sort();
 }
+whatShows("sides", sidesWanted);
 function noteSides(frame, now) {
   for (const id in frame || {}) if (sidesAt.has(id)) sidesData.set(id, { at: now, from: measuredElsewhere(id.split(",")), f: frame[id], mix: stillRunning(sidesData.get(id), id, now)?.mix });
 }

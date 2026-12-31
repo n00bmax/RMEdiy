@@ -1,6 +1,6 @@
 /* What the server measures in the audio that the computer plays and records, and the
  * spectrum of it. It measures while a page shows something of it, which
- * sayWhatIsShown (rms.js) tells it. */
+ * shown.js tells it. */
 
 const AUDIO_STALE_MS = 400;
 let audioKeyList = null;
@@ -22,6 +22,7 @@ function spectrumShown(now) {
   for (const [key, at] of audioBandsAt) if (now - at > SHOWN_MS) audioBandsAt.delete(key);
   return [...audioBandsAt.keys()].sort();
 }
+whatShows("bands", spectrumShown);
 
 /* What Setup says about it. */
 function renderAudioState(audio) {

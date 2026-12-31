@@ -26,6 +26,7 @@ function loudShown(now) {
 function loudnessWanted(now) {
   return [...new Set(loudShown(now).filter((c) => measuredTogether(c.keys)).map((c) => c.id))].sort();
 }
+whatShows("loud", loudnessWanted);
 const powerOf = (db) => 10 ** (db / 10);
 const dbOf = (power) => 10 * Math.log10(power);
 

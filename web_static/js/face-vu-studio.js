@@ -53,13 +53,15 @@ function studioPlate(ctx, d) {
   fill(metal, d.x, d.y, d.w, d.h, corner);
   const lip = Math.min(2, d.edge / 2);
   fill("#0c0f12", d.fx - l * lip, d.fy - lip, d.fw + (l + r) * lip, d.fh + lip * 2, corner * 0.6);
-  const mid = d.py(80), reach = Math.max(278 * d.s, d.fw * 0.56);
-  const light = ctx.createRadialGradient(d.cx, d.py(74), 10 * d.s, d.cx, mid, reach);
+  // A pair is one plate with one lamp behind it, so nothing gets darker where the halves meet.
+  const alone = d.half === undefined, lamp = alone ? d.cx : d.half ? d.fx : d.fx + d.fw;
+  const reach = alone ? Math.max(278 * d.s, d.fw * 0.56) : d.fw * 1.1;
+  const light = ctx.createRadialGradient(lamp, d.py(74), 10 * d.s, lamp, d.py(80), reach);
   light.addColorStop(0, "#fff7cf");
   light.addColorStop(0.62, "#f7e5a0");
   light.addColorStop(1, "#bf9f52");
   const shade = ctx.createLinearGradient(0, d.fy, 0, d.footTop);
-  for (const [at, colour] of [[0, "#23170772"], [0.06, "#24180412"], [0.22, "#23170700"], [0.85, "#23170700"], [1, "#25190144"]]) shade.addColorStop(at, colour);
+  for (const [at, colour] of [[0, "#23170772"], [0.06, "#24180412"], [0.22, "#23170700"], [0.85, "#23170700"], [1, "#25190126"]]) shade.addColorStop(at, colour);
   for (const style of [light, shade]) {
     ctx.fillStyle = style;
     ctx.fillRect(d.fx, d.fy, d.fw, d.faceH);
@@ -206,29 +208,20 @@ function studioFoot(ctx, d, { name, tag, figure, held, over, faint }) {
   studioText(ctx, fitText(ctx, name, edge - nameX), nameX, middle, ctx.font, ink, "left");
 }
 /* A flat edgewise meter in a lower corner of the face, after Hoyt's 685: a straight
- * scale under a slot, with an upright red pointer. One shows the balance of a pair, L to R,
- * the other its phase, from opposite to alike. `share` is -1 to 1, and null while there is
- * no reading: the scale is then there without a pointer. */
+ * scale, with an upright red pointer that comes up out of the foot. It is printed on the
+ * face, with nothing behind it. One shows the balance of a pair, L to R, the other its
+ * phase, from opposite to alike. `share` is -1 to 1, and null while there is no reading:
+ * the scale is then there without a pointer. */
 function studioEdgewise(ctx, d, corner, share, { marks, name, bad }) {
-  const w = d.full ? 84 * d.s : Math.max(30, 78 * d.s), h = d.full ? 34 * d.s : Math.max(12, 30 * d.s);
-  const x = corner ? d.px(PLATE.w - 5) - w : d.px(5), y = d.footTop - h - Math.max(2, 5 * d.s);
-  // Printed on the face itself: only the slot the pointer hangs from is cut into it.
-  const slot = Math.max(1.5, 3 * d.s), bed = ctx.createLinearGradient(0, y, 0, y + h * 0.75);
-  bed.addColorStop(0, "#28201030");
-  bed.addColorStop(1, "#28201000");
-  ctx.fillStyle = bed;
-  ctx.fillRect(x, y, w, h * 0.75);
-  ctx.fillStyle = "#2a2417b0";
-  ctx.beginPath();
-  ctx.roundRect(x, y - slot / 2, w, slot, slot / 2);
-  ctx.fill();
-  const pad = w * 0.11, at = (v) => x + w / 2 + v * (w / 2 - pad), line = y + h * (d.full ? 0.66 : 0.72), thick = Math.max(1, 1.3 * d.s);
+  const w = d.full ? 84 * d.s : Math.max(30, 78 * d.s), h = d.full ? 40 * d.s : Math.max(12, 28 * d.s);
+  const x = corner ? d.px(PLATE.w - 5) - w : d.px(5), y = d.footTop - h;
+  const pad = w * 0.11, at = (v) => x + w / 2 + v * (w / 2 - pad), line = y + h * (d.full ? 0.72 : 0.6), thick = Math.max(1, 1.3 * d.s);
   if (bad) {
     ctx.fillStyle = STUDIO.red;
-    ctx.fillRect(at(-1), line - h * 0.12, at(0) - at(-1), h * 0.12);
+    ctx.fillRect(at(-1), line - thick, at(0) - at(-1), Math.max(thick, h * 0.1));
   }
   for (const v of d.full ? [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] : [-1, -0.5, 0, 0.5, 1]) {
-    const tall = h * (v % 1 === 0 ? 0.26 : 0.15);
+    const tall = h * (v % 1 === 0 ? 0.2 : 0.12);
     ctx.fillStyle = bad && v < 0 ? STUDIO.red : STUDIO.ink;
     ctx.fillRect(at(v) - thick / 2, line - tall, thick, tall);
   }
@@ -236,22 +229,22 @@ function studioEdgewise(ctx, d, corner, share, { marks, name, bad }) {
   ctx.fillRect(at(bad ? 0 : -1), line - thick, at(1) - at(bad ? 0 : -1), thick);
   if (d.full) {
     const font = `bold ${Math.max(7, 8.5 * d.s)}px Arial, sans-serif`;
-    marks.forEach((text, i) => studioText(ctx, text, at(i - 1), y + h * 0.3, font, bad && !i ? STUDIO.red : STUDIO.ink));
-    studioText(ctx, name, x + w / 2, y + h * 0.85, `${Math.max(6, 6.5 * d.s)}px Arial, sans-serif`, STUDIO.dim);
+    marks.forEach((text, i) => studioText(ctx, text, at(i - 1), y + h * 0.4, font, bad && !i ? STUDIO.red : STUDIO.ink));
+    studioText(ctx, name, x + w / 2, y + h * 0.13, `${Math.max(6, 6.5 * d.s)}px Arial, sans-serif`, STUDIO.dim);
   }
   if (!Number.isFinite(share)) return;
-  const wide = Math.max(1.5, 2 * d.s), to = at(clamp(share, -1, 1)) - wide / 2;
+  const wide = Math.max(1.5, 2 * d.s), to = at(clamp(share, -1, 1)) - wide / 2, tip = line - h * (d.full ? 0.2 : 0.34);
   ctx.fillStyle = "#43291140";
-  ctx.fillRect(to + wide, y + 1, wide * 0.6, line - y);
+  ctx.fillRect(to + wide, tip + 1, wide * 0.6, d.footTop - tip);
   ctx.fillStyle = "#e8371f";
-  ctx.fillRect(to, y, wide, line - y + 1);
+  ctx.fillRect(to, tip, wide, d.footTop - tip + 1);
 }
 function studioBalance(ctx, d, lean) {
   // Positive is louder on the left, and the pointer goes there.
   studioEdgewise(ctx, d, 0, lean === null ? null : -lean / LEAN_RANGE, { marks: ["L", "0", "R"], name: "BALANCE" });
 }
 function studioPhase(ctx, d, phase, pair) {
-  const w = Math.max(30, 84 * d.s), h = Math.max(12, 34 * d.s);
+  const w = Math.max(30, 84 * d.s), h = Math.max(12, 40 * d.s);
   notePhaseSpot(ctx, { x: d.px(PLATE.w - 5) - w, y: d.footTop - h, w, h }, pair);
   studioEdgewise(ctx, d, 1, phase, { marks: ["\u22121", "0", "+1"], name: "PHASE", bad: true });
 }
@@ -262,7 +255,8 @@ function drawStudioVU(ctx, x, y, w, h, speaker, now) {
   ctx.save();
   studioCached(ctx, d, `${meterOpts.vuDial}|${LO}|${vuReference()}`, (on, at) => studioFace(on, at, scale));
   const phase = speaker.half === undefined ? speaker.phase ?? pairCorrelation(phasePair(speaker)) : speaker.phase;
-  if (speaker.lean !== undefined) studioBalance(ctx, d, speaker.lean);
+  const lean = speaker.half === undefined ? leanOf(speaker, now, "analogue") : speaker.lean;
+  if (lean !== undefined) studioBalance(ctx, d, lean);
   if (phase !== undefined) studioPhase(ctx, d, phase, shownLink(speaker));
   if (held > LO && !vuHardware()) studioHeld(ctx, d, scale.at(held));
   studioNeedle(ctx, d, scale.needle(level));

@@ -157,13 +157,14 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   /* The balance and the phase have the corners under the arc, which the needle does not
    * reach. A flat dial has no corners and one of them stands in its foot. */
   const phase = speaker.half === undefined ? speaker.phase ?? pairCorrelation(phasePair(speaker)) : speaker.phase;
+  const lean = speaker.half === undefined ? leanOf(speaker, now, "analogue") : speaker.lean;
   const wide = Math.min(big ? 72 : 36, w * 0.24);
   if (foot - vuAt(dial, a0, r - 4)[1] - number >= 14) {
-    drawBalanceMark(ctx, x + 9, foot - 9, wide, speaker.lean, LEAN_RANGE);
+    drawBalanceMark(ctx, x + 9, foot - 9, wide, lean, LEAN_RANGE);
     drawPhaseDot(ctx, x + w - 9 - wide, foot - 9, wide, phase, shownLink(speaker));
   } else {
     const room = Math.min(36, w / 2 - (meterOpts.readout ? 34 : 14));
-    if (speaker.lean !== undefined) drawBalanceMark(ctx, x + 8, middle, room, speaker.lean, LEAN_RANGE);
+    if (lean !== undefined && (speaker.half !== undefined || phase === undefined)) drawBalanceMark(ctx, x + 8, middle, room, lean, LEAN_RANGE);
     else drawPhaseDot(ctx, x + 8, middle, room, phase, shownLink(speaker));
   }
   vuName(ctx, t, x, y, w, dial, speaker.label, speaker);
