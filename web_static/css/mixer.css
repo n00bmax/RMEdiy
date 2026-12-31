@@ -709,6 +709,9 @@ input[type="range"].fader {
     var(--cap);
   --cap-shadow: 0 2px 4px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.22) inset;
 }
+/* The meter goes on below the fader's end. METER_FOOT in mixer.js is the same number. */
+.fader-rail { --meter-foot: 0.1; }
+.fader-rail > input[type="range"].fader { align-self: start; margin: 0; height: calc(100% - (100% - 14px) * var(--meter-foot)); }
 input[type="range"].fader:hover, input[type="range"].fader:active { --cap-line: #fff; }
 input[type="range"].fader::-webkit-slider-runnable-track {
   /* A real slot: a recess you can see when the cap is at either end,
@@ -1021,7 +1024,14 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .strips-line { display: flex; }
 .strips-line > .strips { flex: 1 1 0; min-width: 0; }
 .strips-line > .strips--pinned { flex: 0 0 auto; max-width: 50%; margin-right: 6px; padding-inline-end: 6px; border-right: 2px solid var(--hue); }
-.strips--pinned[hidden] { display: none; }
+.strips-line > .strips--dock { flex: 0 0 auto; max-width: 50%; margin-left: 6px; padding-inline-start: 6px; border-left: 2px solid var(--hue); }
+:is(.strips--pinned, .strips--dock)[hidden] { display: none; }
+.dock-open { flex: none; padding: 2px 8px; border: 0; border-radius: var(--radius); background: var(--key); color: var(--text-dim); font: 500 var(--fs-base) var(--ui); cursor: pointer; }
+.dock-open:hover { color: var(--text); background: var(--key-hot); }
+.dock-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.dock-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dock-show { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 760px) { .dock-open { display: none; } }
 .rail-body > .hint { margin: 0 0 6px; }
 
 /* What a scene recall may change. */

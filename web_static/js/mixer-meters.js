@@ -93,7 +93,7 @@ function laneScroll() {
 function measureLanes() {
   return STRIP_HOSTS.map((row) => {
     const host = $(row.host);
-    const strips = [...stripNodes.values()].filter((n) => n.bus === row.bus && Boolean(n.pinned) === row.pinned);
+    const strips = [...stripNodes.values()].filter((n) => (row.dock ? n.dock : !n.dock && n.bus === row.bus && Boolean(n.pinned) === row.pinned));
     if (!host || !host.clientWidth || !strips.length) return null;
     /* The canvas is as wide as the strips were, and a row that got shorter would
        stay scrolled past the last of them, with nothing in view to measure. */
@@ -259,7 +259,7 @@ function paintStripMeters(now) {
       if (state.peakHold) {
         const held = preHeld((nodes.keys || [key])[i] ?? key) ?? deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
           ?? peakFor(`${key}:${i}`, heldFrom((nodes.keys || [key])[i] ?? key, db, now), now);
-        if (held > MIN_DB) peak = rulerPercent(held);
+        if (held > METER_END) peak = rulerPercent(held);
       }
       setLevel(nodes, i, rulerPercent((show === "peak" ? undefined : average) ?? db), peak);
       setSoft(nodes, i, show === "both" && average !== undefined ? rulerPercent(db) : null);

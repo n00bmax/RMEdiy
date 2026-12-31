@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["picked", "togglePicked", "clearPicked", "channelsMeant", "pickedMenuAction", "pickedChannels", "moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["rulerPercent", "METER_FOOT", "setDocked", "dockKeys", "dockedChannels", "moveStrip", "picked", "togglePicked", "clearPicked", "channelsMeant", "pickedMenuAction", "pickedChannels", "moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -750,6 +750,29 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (app.meterOpts.favourites.length) fail("a second press does not take the favourites off");
   app.clearPicked();
   if (app.channelsMeant(a).length !== 1) fail("the selection was not cleared");
+}
+
+// --- a meter goes on below the fader's end, down to -100
+{
+  const at = [6, 0, -40, -60, -65, -70, -85, -99].map(app.rulerPercent);
+  if (at[0] !== 100 || at.some((v, i) => i && v >= at[i - 1]) || at.at(-1) <= 0) fail(`the ruler reads ${at}`);
+  if (app.rulerPercent(-65) !== app.METER_FOOT || app.rulerPercent(-200) !== 0) fail("the meter does not go on where the fader ends");
+}
+
+// --- the control room block follows TotalMix until channels are chosen for it
+{
+  const kept = app.state.controls;
+  const outs = app.state.channels.filter((c) => c.type === "output"), first = app.state.channels.find((c) => c.type === "input");
+  app.state.controls = [...kept, { address: "/controlroom/mainout", value: outs[0].index }, { address: "/controlroom/phones1", value: outs.at(-1).index }, { address: "/controlroom/phones2", value: -1 }];
+  if (app.dockKeys().join() !== [outs.at(-1).key, outs[0].key].join()) fail(`the block holds [${app.dockKeys()}]`);
+  app.setDocked(first, true);
+  if (app.dockKeys().length !== 3 || !app.stripNodes.get(first.key)?.dock) fail("an added channel is not in the block");
+  app.moveStrip("input", first.key, outs[0].key, false);
+  if (app.dockKeys()[1] !== first.key) fail(`moved within the block: [${app.dockKeys()}]`);
+  app.setDocked(first, false);
+  if (app.dockKeys().includes(first.key) || app.stripNodes.get(first.key)?.dock) fail("a channel taken out is still in the block");
+  app.meterOpts.dock = null;
+  app.state.controls = kept;
 }
 
 // --- a pinned strip stays, whatever the filters hide

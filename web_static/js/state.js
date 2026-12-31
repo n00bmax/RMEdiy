@@ -28,6 +28,8 @@ const meterOpts = {
   stripWidths: {},
   /* The user's own order per row, as channel keys. Empty is TotalMix's. */
   stripOrder: { input: [], playback: [], output: [] },
+  /* The control room block: null follows TotalMix's assignments, a list is the user's own. */
+  dock: null, dockOff: false,
   favourites: [], pinned: [], channelColours: {}, mixerFavourites: false,
   mixerMatrix: false, matrixUnused: false,
   alarmDb: "",               // the level watched on every channel; "" is none

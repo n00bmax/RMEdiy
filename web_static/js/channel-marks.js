@@ -38,6 +38,7 @@ function stripMenuMarkup(ch) {
     ${fxMenuMarkup(ch)}
     <button class="chip" data-act="favourite" aria-pressed="${isFavourite(ch)}">${isFavourite(ch) ? "★ Favourite" : "☆ Add to favourites"}</button>
     <button class="chip" data-act="pin" aria-pressed="${isPinned(ch)}" title="Stays at the start of its row while the others scroll">${isPinned(ch) ? "Unpin" : "Pin to the start of the row"}</button>
+    <button class="chip" data-act="dock" aria-pressed="${isDocked(ch)}" title="The block at the right of the outputs, which stays in view">${isDocked(ch) ? "Take out of the control room" : "Put in the control room"}</button>
     <button class="chip" data-act="all-settings">All settings</button>
     <button class="chip" data-act="path" title="Follow the sound step by step">Why is there no sound?</button>
     ${colourMenuMarkup(ownColour(ch), ownColour(ch))}
@@ -89,6 +90,7 @@ function wireStripMenu(rows) {
     if (button.dataset.fx) { menu.hidePopover(); fxMenuAction(ch, button.dataset.fx); return; }
     if (button.dataset.act === "favourite") setFavourite(ch, !isFavourite(ch));
     else if (button.dataset.act === "pin") setPinned(ch, !isPinned(ch));
+    else if (button.dataset.act === "dock") setDocked(ch, !isDocked(ch));
     else if (button.dataset.act === "all-settings") { menu.hidePopover(); openChannelSheet(ch); return; }
     else if (button.dataset.act === "path") { menu.hidePopover(); openPath(ch); return; }
     else if (button.dataset.act === "desk-colour") setOwnColour(ch, "");

@@ -32,6 +32,7 @@ function saveStripOrder(bus, keys) {
  * on, so moving one while a search hides others leaves those in place. */
 function moveStrip(bus, key, target, after) {
   if (key === target) return;
+  if (dockKeys().includes(key)) { moveInDock(key, target, after); return; }
   const keys = rowStrips(bus).map((c) => c.key).filter((k) => k !== key);
   const at = keys.indexOf(target);
   if (at < 0) return;
@@ -40,7 +41,7 @@ function moveStrip(bus, key, target, after) {
 }
 /* One place left or right among the strips on screen. */
 function nudgeStrip(ch, by) {
-  const seen = orderStrips(ch.type, stripLeaders(visibleChannels(ch.type)));
+  const seen = isDocked(ch) ? dockedChannels() : orderStrips(ch.type, stripLeaders(visibleChannels(ch.type))).filter((c) => !isDocked(c));
   const target = seen[seen.findIndex((c) => c.key === ch.key) + by];
   if (target) moveStrip(ch.type, ch.key, target.key, by > 0);
 }
@@ -192,16 +193,19 @@ function stripWidthLabel(ch, narrow) {
 const STRIP_W = 94;
 const STRIP_BODY_MIN = 80;
 const STRIP_BODY_MAX = 420;
-/* A row with pinned strips has less room for the others, so it has a strip width
- * of its own: the pinned ones and as many whole others as fit beside them. */
+/* A row with pinned strips or the control room has less room for the others, so it has a
+ * strip width of its own: the fixed ones and as many whole others as fit beside them. */
 function fitPinnedRow(line) {
   line.style.removeProperty("--strip-w");
-  const pinned = line.querySelector(".strips--pinned:not([hidden])");
-  const own = pinned?.querySelectorAll(".strip:not([data-narrow='1'])").length;
-  if (!own || pinned.scrollWidth > pinned.clientWidth + 1) return;
-  const strip = pinned.querySelector(".strip:not([data-narrow='1'])").getBoundingClientRect().width;
+  const parts = [...line.querySelectorAll(":is(.strips--pinned, .strips--dock):not([hidden])")];
+  const wide = parts.flatMap((part) => [...part.querySelectorAll(".strip:not([data-narrow='1'])")]), own = wide.length;
+  if (!parts.length || parts.some((part) => part.scrollWidth > part.clientWidth + 1)) return;
+  const strip = own ? wide[0].getBoundingClientRect().width : 0;
   // What the pinned part takes besides its full-width strips, margin included.
-  const fixed = pinned.getBoundingClientRect().width + (parseFloat(getComputedStyle(pinned).marginRight) || 0) - own * strip;
+  const fixed = parts.reduce((sum, part) => {
+    const css = getComputedStyle(part);
+    return sum + part.getBoundingClientRect().width + (parseFloat(css.marginRight) || 0) + (parseFloat(css.marginLeft) || 0);
+  }, 0) - own * strip;
   const room = line.clientWidth - fixed + 3;
   const others = Math.floor((room - own * STRIP_W) / (STRIP_W + 3));
   if (others > 0) line.style.setProperty("--strip-w", `${((room - 3 * others) / (own + others)).toFixed(3)}px`);
@@ -228,7 +232,7 @@ function fitMixerHeight() {
      conclude that every strip can have the maximum. */
   if (!host.querySelector(".strip")) return;
   /* As many whole strips as the row holds, so the last one is not cut. */
-  const wide = host.querySelector(".strips:not(.strips--pinned)")?.clientWidth || 0;
+  const wide = host.querySelector(".strips:not(.strips--pinned, .strips--dock)")?.clientWidth || 0;
   const count = Math.floor((wide + 3) / (STRIP_W + 3));
   if (count > 0) {
     document.documentElement.style.setProperty("--strip-w", `${((wide + 3) / count - 3).toFixed(3)}px`);

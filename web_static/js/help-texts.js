@@ -14,6 +14,7 @@ const HELP_PARTS = [
   // A channel in the mixer.
   [".strip-name", "Channel name", "Click an output's name to see and set what feeds it. Double-click to rename, drag to move the channel.", "Channel name. The name"],
   [".strip-more", "Channel menu", "Favourite, colour and name for this channel. With several channels selected it changes all of them."],
+  ["#dock-open", "Control room", "Channels that stay at the right of the outputs. It starts with those TotalMix has assigned, and any channel can be added."],
   ["#picked-bar", "Selected channels", "Ctrl+click on a channel's name adds it, Shift+click adds all up to it, Esc clears. Change opens one menu for all of them."],
   [".strip-mono", "Mono", "This output is a single socket, so there is nothing to pan."],
   [".strip-pan", "Pan", "Moves the sound left or right. On a pair it is the balance between the two sides. Double click for the middle, Shift+click for left, Shift+Ctrl+click for right.", "Panorama. Routes"],

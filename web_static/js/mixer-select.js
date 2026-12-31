@@ -40,6 +40,7 @@ function pickedMenuMarkup(list) {
   return `<b title="${esc(names)}">${list.length} channels</b>
     ${act("favourite", every(isFavourite), "★ Favourites", "☆ Add to favourites")}
     ${act("pin", every(isPinned), "Unpin", "Pin to the start of the row")}
+    ${act("dock", every(isDocked), "Take out of the control room", "Put in the control room")}
     ${act("narrow", every(stripIsNarrow), "Make wide", "Make narrow")}
     ${act("mute", every((ch) => ch.mute), "Unmute", "Mute", lock)}
     ${colourMenuMarkup(every((ch) => ownColour(ch) === ownColour(list[0])) ? ownColour(list[0]) : "", list.some(ownColour))}
@@ -50,6 +51,7 @@ function pickedMenuMarkup(list) {
 function pickedMenuAction(act, list) {
   if (act === "favourite") setFavourite(list, !list.every(isFavourite));
   else if (act === "pin") setPinned(list, !list.every(isPinned));
+  else if (act === "dock") setDocked(list, !list.every(isDocked));
   else if (act === "desk-colour") setOwnColour(list, "");
   else if (act === "clear") clearPicked();
   else if (act === "narrow") {

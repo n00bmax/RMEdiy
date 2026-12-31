@@ -1671,6 +1671,7 @@ They work as in TotalMix. **?** shows them on the page.
 | Shift while dragging or turning the wheel | fine steps |
 | Shift+click on faders | a temporary group. Moving one moves all by the same number of dB, until **Clear** |
 | Ctrl+click on channel names | selects them. Shift+click selects all between two, Esc none. The menu of one then acts on all: favourite, pin, colour, width, mute, groups |
+| **Control room** above the outputs | the block at their right, which stays in view. It holds the outputs TotalMix has assigned to its control room, until you add or take out channels. **As in TotalMix** goes back to those |
 | Right click on a channel | its menu, with copy, paste and clear for its mix, and copy and paste for its effects |
 | Ctrl+click on − or + | narrows or widens this channel and all to its right |
 | X | channels or matrix |

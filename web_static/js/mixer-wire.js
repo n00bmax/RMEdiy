@@ -94,6 +94,7 @@ function wireMixer() {
    * strip would not. */
   const strips = $("#mix-rows");
   wirePicked(strips);
+  wireDock();
   wireStripMenu(strips);
   wireRouteMenu(strips);
   wireMatrix();

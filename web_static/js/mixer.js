@@ -47,7 +47,7 @@ function controlMarkupSignature(channels) {
   for (const c of channels) {
     out += `${ctlOn(`/${c.type}/${c.index}/phase`) ? "1" : "0"}`;
   }
-  return `${out}|${trimPossible()}` + JSON.stringify(tmStatus().slot_names?.snapshot || "");
+  return `${out}|${trimPossible()}|${dockKeys()}` + JSON.stringify(tmStatus().slot_names?.snapshot || "");
 }
 let builtChannelSig = null;
 function channelSignature(channels) {
@@ -88,9 +88,10 @@ const stripNodes = new Map();
 function visibleChannels(bus) {
   const needle = state.search.trim().toLowerCase();
   const feeds = feedsOnly() ? sendLookup(state.submix) : null;
+  const docked = new Set(dockKeys());
   return state.channels.filter((ch) => {
     if (bus !== "all" && ch.type !== bus) return false;
-    if (isPinned(ch)) return true;
+    if (isPinned(ch) || docked.has(ch.key)) return true;
     if (feeds && ch.type !== "output" && ch.key !== editorChannel && !sendIsOpen(feeds.get(ch.key))) return false;
     if (needle && !`${ch.name} ${ch.key}`.toLowerCase().includes(needle)) return false;
     if (state.hideSilent && !isAudible(ch)) return false;
@@ -150,7 +151,8 @@ const MIX_ROWS = [
 ];
 /* Pinned strips have a container of their own beside the row, so they and their
  * meters stay where they are while the row scrolls. */
-const STRIP_HOSTS = MIX_ROWS.flatMap(({ bus, host }) => [{ bus, host: `#pinned-${bus}`, pinned: true }, { bus, host, pinned: false }]);
+const STRIP_HOSTS = MIX_ROWS.flatMap(({ bus, host }) => [{ bus, host: `#pinned-${bus}`, pinned: true }, { bus, host, pinned: false }])
+  .concat({ host: "#strips-dock", dock: true });
 function outputNameAt(index) {
   const ch = state.channels.find((c) => c.type === "output" && c.index === index);
   return ch?.name || ctlValue(`/output/${index}/name`) || "";
@@ -168,7 +170,8 @@ function buildStrips() {
   // the user is typing into, which reads as the field refusing keystrokes.
   if (renamingKey !== null || movingStrip) return;
   if (meterOpts.mixerMatrix) { drawMatrix(); applySubmixHighlight(); return; }
-  const channels = [];
+  const channels = [], docked = new Set(dockedChannels().map((ch) => ch.key));
+  let dockPanel = "";
   for (const row of MIX_ROWS) {
     const host = $(row.host);
     const section = $(`.mix-row[data-bus="${row.bus}"]`);
@@ -182,21 +185,30 @@ function buildStrips() {
       section.dataset.folded = meterOpts.foldedRows.includes(row.bus) ? "1" : "0";
     }
     const folded = meterOpts.foldedRows.includes(row.bus);
-    const rows = shown && !folded ? orderStrips(row.bus, stripLeaders(visibleChannels(row.bus))) : [];
+    const all = shown && !folded ? orderStrips(row.bus, stripLeaders(visibleChannels(row.bus))) : [];
+    const rows = all.filter((ch) => !docked.has(ch.key));
+    if (row.bus === "output") {
+      const dock = $("#strips-dock"), here = shown && !folded ? dockedChannels() : [];
+      dock.hidden = !here.length;
+      dock.innerHTML = here.map(stripMarkup).join("");
+      channels.push(...here);
+      const open = here.find((ch) => ch.key === editorChannel);
+      dockPanel = open ? chanPanelMarkup(open) : "";
+    }
     const fixed = rows.filter(isPinned);
     const edited = fixed.find((ch) => ch.key === editorChannel);
     const pins = $(`#pinned-${row.bus}`);
     pins.hidden = !fixed.length;
     pins.innerHTML = fixed.map(stripMarkup).join("");
     host.innerHTML = (edited ? chanPanelMarkup(edited) : "") + rows.filter((ch) => !isPinned(ch)).map((ch) =>
-      stripMarkup(ch) + (ch.key === editorChannel ? chanPanelMarkup(ch) : "")).join("");
+      stripMarkup(ch) + (ch.key === editorChannel ? chanPanelMarkup(ch) : "")).join("") + (row.bus === "output" ? dockPanel : "");
     const reset = $(`[data-order-reset="${row.bus}"]`);
     if (reset) reset.hidden = !meterOpts.stripOrder?.[row.bus]?.length;
     const count = $(row.count);
     if (count) {
       count.textContent = folded
         ? `${visibleChannels(row.bus).length} folded`
-        : stripCount(row.bus, rows.length);
+        : stripCount(row.bus, all.length);
     }
     channels.push(...rows);
   }
@@ -220,7 +232,8 @@ function buildStrips() {
       lanes: stripIsStereo(ch) ? 2 : 1,
       loops: meter?.dataset.loopin ? (stripIsStereo(ch) ? 2 : 1) : 0,
       narrow: stripIsNarrow(ch),
-      pinned: isPinned(ch),
+      dock: docked.has(ch.key),
+      pinned: isPinned(ch) && !docked.has(ch.key),
       bus: ch.type,
       levels: [],
       mute: $('button[data-control="mute"]', root),
@@ -255,7 +268,11 @@ function buildStrips() {
   }
   drawLanes(laneScroll());
 }
-const STRIP_SCALE = [6, 0, -6, -10, -20, -40, -60];
+const STRIP_SCALE = [6, 0, -6, -10, -20, -40, -60, -80];
+/* A fader ends at -65 dB, and a level goes on. As in TotalMix the meter has some room below
+ * the fader's end: this share of its height, in percent, for the way down to METER_END.
+ * --meter-foot in the stylesheet is the same number. */
+const METER_FOOT = 10, METER_END = -100;
 /* TotalMix's fader curve, from the "Fader curve" sheet of RME's Global OSC
  * table: position 0 to 1023, straight above -6 dB and parabolic below. The
  * fader input holds the position, so a cap sits where the desk's does. */
@@ -273,22 +290,23 @@ function faderDb(pos) {
 }
 /* Where a level sits on the strip. The cap is 14px tall and its middle marks
  * the value, so the scale is inset by half a cap at each end. */
-const faderPlace = (db) => `calc(7px + (100% - 14px) * ${(faderPos(db) / FADER_TOP).toFixed(4)})`;
+const faderPlace = (db) => `calc(7px + (100% - 14px) * ${(rulerPercent(db) / 100).toFixed(4)})`;
 /* The same place as a share of a meter lane, whose ends the stylesheet insets
  * by that half cap. */
-const rulerPercent = (db) => (faderPos(db) / FADER_TOP) * 100;
+const rulerPercent = (db) => (db < MIN_DB ? clamp((db - METER_END) / (MIN_DB - METER_END), 0, 1) * METER_FOOT
+  : METER_FOOT + (faderPos(db) / FADER_TOP) * (100 - METER_FOOT));
 function setFader(input, db) {
   input.value = faderPos(db);
   input.setAttribute("aria-valuetext", `${formatDB(db)} dB`);
 }
 function stripScaleMarkup() {
   return STRIP_SCALE.map((db) => `<span style="bottom:${faderPlace(db)}"${
-    db === 0 ? ' data-major="1"' : Math.abs(db) === 6 ? ' data-minor="1"' : ""}>${
+    db === 0 ? ' data-major="1"' : Math.abs(db) === 6 || db === -80 ? ' data-minor="1"' : ""}>${
     db > 0 ? `+${db}` : Math.abs(db)}</span>`).join("");
 }
 /* A line beside the fader's slot for each number, and none without one. */
 function stripTicksMarkup() {
-  return STRIP_SCALE.map((db) => `<i style="bottom:${faderPlace(db)}"${
+  return STRIP_SCALE.filter((db) => db > MIN_DB).map((db) => `<i style="bottom:${faderPlace(db)}"${
     db === 0 ? ' data-major="1"' : Math.abs(db) === 6 ? ' data-minor="1"' : ""}></i>`).join("");
 }
 /* TotalMix's strip colours by index, sampled from its own window. 0 is a
