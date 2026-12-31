@@ -1,4 +1,4 @@
-package main
+package measure
 
 import (
 	"math"
@@ -15,10 +15,10 @@ import (
 // is. The power goes there and not to the middle of the bin ("reassignment", as RME's
 // Spectroscope does it). Power is only moved, so the sum over a tone is its level.
 const (
-	fineFrom     = 20.0
-	finePer      = 48 // steps in an octave
-	fineSteps    = 480
-	audioMaxFine = 4 // channels, over all pages
+	fineFrom  = 20.0
+	finePer   = 48 // steps in an octave
+	FineSteps = 480
+	MaxFine   = 4 // channels, over all pages
 )
 
 type fineZone struct {
@@ -28,12 +28,12 @@ type fineZone struct {
 
 var fineZones = []fineZone{{0, 120, 1.365}, {120, 500, 0.683}, {500, 4000, 0.171}, {4000, 1e9, 0.085}}
 
-func fineStep(hz float64) float64 { return finePer * math.Log2(hz/fineFrom) }
+func FineStep(hz float64) float64 { return finePer * math.Log2(hz/fineFrom) }
 
-// fineReading is one slice. V has a byte for each step: 0 is silence, else half decibels
+// FineReading is one slice. V has a byte for each step: 0 is silence, else half decibels
 // above -127 dBFS. The steps below Ends[i] come from window i, whose middle is Late[i]
 // seconds ago.
-type fineReading struct {
+type FineReading struct {
 	V    []byte    `json:"v"`
 	Ends []int     `json:"ends"`
 	Late []float64 `json:"late"`
@@ -84,7 +84,7 @@ func fineLowpass(hz, rate float64) []bandStage {
 	for i := range out {
 		q := 1 / (2 * math.Cos(math.Pi*float64(2*i+1)/16))
 		n := 1 / (1 + k/q + k*k)
-		out[i] = bandStage{b0: k * k * n, a1: 2 * (k*k - 1) * n, a2: (1 - k/q + k*k) * n}
+		out[i] = bandStage{B0: k * k * n, A1: 2 * (k*k - 1) * n, A2: (1 - k/q + k*k) * n}
 	}
 	return out
 }
@@ -92,9 +92,9 @@ func fineLowpass(hz, rate float64) []bandStage {
 func (w *fineWindow) add(x float64) {
 	for i := range w.low {
 		s := &w.low[i]
-		y := s.b0*x + s.z1
-		s.z1 = 2*s.b0*x - s.a1*y + s.z2
-		s.z2 = s.b0*x - s.a2*y
+		y := s.B0*x + s.z1
+		s.z1 = 2*s.B0*x - s.A1*y + s.z2
+		s.z2 = s.B0*x - s.A2*y
 		x = y
 	}
 	if w.wait++; w.wait < w.step {
@@ -141,9 +141,9 @@ func (w *fineWindow) spread(power []float64) {
 			continue // the zone beside it has this
 		}
 		// As wide as one bin, or the bass would have empty steps between two of them.
-		lo, hi := fineStep(math.Max(1, hz-w.hz/2)), fineStep(hz+w.hz/2)
+		lo, hi := FineStep(math.Max(1, hz-w.hz/2)), FineStep(hz+w.hz/2)
 		each := p * unit / (hi - lo)
-		for s := max(0, int(math.Floor(lo))); s < fineSteps && float64(s) < hi; s++ {
+		for s := max(0, int(math.Floor(lo))); s < FineSteps && float64(s) < hi; s++ {
 			power[s] += each * (math.Min(hi, float64(s+1)) - math.Max(lo, float64(s)))
 		}
 	}
@@ -169,62 +169,62 @@ func fourier(x, turn []complex128) {
 	}
 }
 
-// fineBank is the fine spectrum of one channel.
-type fineBank struct {
+// FineBank is the fine spectrum of one channel.
+type FineBank struct {
 	windows []*fineWindow
 	ends    []int
 	late    []float64
 	power   []float64
-	frames  int
+	Frames  int
 	quiet   int
 	ring    int // frames after which the longest window holds only silence
 	last    []byte
 }
 
-func newFineBank(rate int) *fineBank {
-	b := &fineBank{power: make([]float64, fineSteps), last: make([]byte, fineSteps), ring: 3 * rate}
+func NewFineBank(rate int) *FineBank {
+	b := &FineBank{power: make([]float64, FineSteps), last: make([]byte, FineSteps), ring: 3 * rate}
 	b.quiet = b.ring
 	for _, z := range fineZones {
 		w := newFineWindow(z, float64(rate))
 		b.windows = append(b.windows, w)
-		b.ends = append(b.ends, min(fineSteps, int(math.Ceil(fineStep(z.to)))))
+		b.ends = append(b.ends, min(FineSteps, int(math.Ceil(FineStep(z.to)))))
 		b.late = append(b.late, math.Round(1000*w.late())/1000)
 	}
 	return b
 }
 
-func (b *fineBank) add(v float64) {
-	b.frames++
+func (b *FineBank) Add(v float64) {
+	b.Frames++
 	if v != 0 {
 		b.quiet = 0
 	} else if b.quiet >= b.ring {
 		return
 	} else if b.quiet++; b.quiet == b.ring {
-		b.reset()
+		b.Reset()
 	}
 	for _, w := range b.windows {
 		w.add(v)
 	}
 }
 
-func (b *fineBank) silence(frames int) {
+func (b *FineBank) Silence(frames int) {
 	for range frames {
-		b.add(0)
+		b.Add(0)
 	}
 }
 
-func (b *fineBank) reset() {
+func (b *FineBank) Reset() {
 	b.quiet = b.ring
 	for _, w := range b.windows {
 		w.reset()
 	}
 }
 
-// read gives the newest slice. late keeps the previous one: the next packet is on its way.
-func (b *fineBank) read(late bool) fineReading {
+// Read gives the newest slice. late keeps the previous one: the next packet is on its way.
+func (b *FineBank) Read(late bool) FineReading {
 	if !late {
-		b.last = make([]byte, fineSteps)
-		if b.frames > 0 && b.quiet < b.ring {
+		b.last = make([]byte, FineSteps)
+		if b.Frames > 0 && b.quiet < b.ring {
 			clear(b.power)
 			for _, w := range b.windows {
 				w.spread(b.power)
@@ -236,6 +236,6 @@ func (b *fineBank) read(late bool) fineReading {
 			}
 		}
 	}
-	b.frames = 0
-	return fineReading{V: b.last, Ends: b.ends, Late: b.late}
+	b.Frames = 0
+	return FineReading{V: b.last, Ends: b.ends, Late: b.late}
 }

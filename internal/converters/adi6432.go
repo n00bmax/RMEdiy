@@ -1,4 +1,4 @@
-package main
+package converters
 
 /*
 The ADI-6432's SysEx parameter table, decoded.
@@ -21,7 +21,7 @@ const adi6432ModelID = 0x63
 
 // Shared by both decoders. They were closures inside decodeADI6432 until the
 // ADI-8 QS needed the same two.
-func bit(v, n int) bool { return v&(1<<n) != 0 }
+func Bit(v, n int) bool { return v&(1<<n) != 0 }
 
 // pick names a coded value, and says so rather than guessing when the code is
 // outside the table - a clock select of 7 against a six-entry list would
@@ -85,11 +85,11 @@ var adi6432Clock = [5]string{
 
 var adi6432Range = [3]string{"Single Speed", "Double Speed", "Quad Speed"}
 
-// decodeADI6432 turns a value response into named state. It reports false
+// DecodeADI6432 turns a value response into named state. It reports false
 // when the dump is not an ADI-6432's or is too short to be one: the five
 // packed bytes are what everything else is derived from, so a partial reply
 // is no better than none.
-func decodeADI6432(modelID int, params map[int]int) (MADI6432State, bool) {
+func DecodeADI6432(modelID int, params map[int]int) (MADI6432State, bool) {
 	if modelID != adi6432ModelID || params == nil {
 		return MADI6432State{}, false
 	}
@@ -102,30 +102,30 @@ func decodeADI6432(modelID int, params map[int]int) (MADI6432State, bool) {
 	info1, info2, info3 := params[2], params[3], params[4]
 
 	s := MADI6432State{
-		MADIFrame:  map[bool]string{true: "96k", false: "48k"}[bit(set1, 5)],
-		MADIFormat: map[bool]string{true: "64ch", false: "56ch"}[bit(set1, 4)],
-		LockKeys:   bit(set1, 2),
+		MADIFrame:  map[bool]string{true: "96k", false: "48k"}[Bit(set1, 5)],
+		MADIFormat: map[bool]string{true: "64ch", false: "56ch"}[Bit(set1, 4)],
+		LockKeys:   Bit(set1, 2),
 		SerialBaud: adi6432Baud[set1&0x03],
 
 		ClockSource: pick(adi6432Clock[:], (set2>>4)&0x07),
 		ClockRange:  pick(adi6432Range[:], set2&0x03),
 
-		Redundancy: bit(info1, 6),
-		MADILock:   bit(info1, 5),
-		MADISync:   bit(info1, 4),
-		MADIIn96k:  bit(info1, 3),
-		MADIIn64ch: bit(info1, 2),
-		AESIn192k:  bit(info1, 1),
-		AESIn96k:   bit(info1, 0),
+		Redundancy: Bit(info1, 6),
+		MADILock:   Bit(info1, 5),
+		MADISync:   Bit(info1, 4),
+		MADIIn96k:  Bit(info1, 3),
+		MADIIn64ch: Bit(info1, 2),
+		AESIn192k:  Bit(info1, 1),
+		AESIn96k:   Bit(info1, 0),
 
-		WordLock: bit(info2, 6),
-		Word192k: bit(info2, 5),
-		Word96k:  bit(info2, 4),
+		WordLock: Bit(info2, 6),
+		Word192k: Bit(info2, 5),
+		Word96k:  Bit(info2, 4),
 
-		MIDIInDIN:  bit(info3, 5),
-		MIDIInMADI: bit(info3, 4),
-		COMRx:      bit(info3, 3),
-		COMTx:      bit(info3, 2),
+		MIDIInDIN:  Bit(info3, 5),
+		MIDIInMADI: Bit(info3, 4),
+		COMRx:      Bit(info3, 3),
+		COMTx:      Bit(info3, 2),
 		MIDIRemote: pick([]string{"Off", "DIN", "MADI"}, info3&0x03),
 
 		MADIAudio: adi6432Flags(params, 5),
@@ -140,7 +140,7 @@ func decodeADI6432(modelID int, params map[int]int) (MADI6432State, bool) {
 	// button alone would name the wrong cable in the one case where somebody
 	// urgently needs to know which cable is live.
 	selected := "BNC"
-	if bit(set1, 6) {
+	if Bit(set1, 6) {
 		selected = "Optical"
 	}
 	s.MADIInput = selected

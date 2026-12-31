@@ -19,7 +19,7 @@ on one network interface.
                  ┌────────────────────────────┐
                  │          RMEdiy            │
                  │  rme.go / sysEx.go         │  ADI-2 backend
-                 │  totalmix.go / osc.go      │  TotalMix backend
+                 │  totalmix.go, internal/osc │  TotalMix backend
                  │  discovery.go              │  finds the hardware
                  │  hub.go                    │  coalesces + fans out state
                  │  rmediator.go              │  REST + routing
@@ -560,7 +560,9 @@ accepts any origin; it is meant for a trusted LAN.
 | `discovery.go` | ADI-2 detection: port names, SysEx probe, port pairing |
 | `rme.go`, `sysEx.go`, `bitman.go`, `device.go`, `eq.go` | ADI-2 SysEx encode/decode and parameter tables |
 | `totalmix.go` | the TotalMix service: both dialects, feedback, meters, watchdog |
-| `osc.go` | OSC 1.0 codec (int32, float32, string, bundles) |
+| `internal/osc/` | OSC 1.0 codec (int32, float32, string, bundles) |
+| `internal/converters/` | what the MADI converters' settings mean: a decoder for each model, lamps, sockets |
+| `internal/measure/` | what is calculated from samples: 31 bands, the fine spectrum, loudness, true peak, phase |
 | `hub.go` | websocket hub: coalescing, fan-out, ping/pong |
 | `broker.go` | the original pub/sub for ADI-2 status; the hub subscribes to it |
 | `rmediator.go` | REST handlers and routing |
@@ -581,8 +583,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `madi_order.go` | which converter comes first on a shared MADI line, by timing |
 | `audiocap/` | the computer's audio, WASAPI or Core Audio, only with `-tags audiocapture` |
 | `audio_devices.go` | which TotalMix channels an audio device carries |
-| `audio_measure.go`, `audio_bands.go` | the streams, the spectrum, and which channels a Windows device carries |
-| `audio_loudness.go` | LUFS blocks, true peak, and the samples for the phase picture |
+| `audio_measure.go` | the audio streams, who measures what, and which channels a Windows device carries |
 | `internal/tmremote/`, `totalmix_rms.go` | TotalMix's own RMS, read from its Network Remote server |
 | `level_source.go` | which feed the levels come from: Network Remote while its peak is live, otherwise OSC |
 | `totalmix_hidden.go` | from the same server: snapshot names, and open sends that OSC does not show |
@@ -597,6 +598,15 @@ accepts any origin; it is meant for a trusted LAN.
 | `home_assistant_rmediy/` | the Home Assistant custom integration |
 | `mcp.go` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
 | `tools/` | checks, deployment and ODS parsing helpers |
+
+### Moving code into packages
+
+The main package is being taken apart, from the outside in. What needs nothing of the rest
+goes first. `go run ./tools/movepkg` does it by what the names mean: first `-split`, which
+collects the tests that belong to the files, then the move. It gives capitals only to what
+others use, and changes nothing while a moved file still needs something that stays. A
+package under `internal/` never imports the main one, and holds no configuration, no hub
+and no HTTP. Check that the number of tests is the same afterwards.
 
 ### Console structure
 
@@ -1956,7 +1966,7 @@ reported once something in it is not 0. The position of Setup 5's flag
 did not survive the PDF's text extraction; the byte holds nothing else,
 so any set bit counts.
 
-**Every other converter goes through one report** (`madi_report.go`): facts,
+**Every other converter goes through one report** (`internal/converters/report.go`): facts,
 lamps, a channel table and routing, which the console and MCP draw without
 knowing the model. To add a unit, read its manual's MIDI chapter, then add the
 id, a decoder and a level request if it has one. Things the tables taught:
@@ -3361,7 +3371,7 @@ balance, from the levels alone, and the right one the phase, each as a flat edge
 printed on the face (`studioEdgewise`). Without a reading there is a scale and no pointer.
 The other faces have a bar and a dot, so that one is not taken for the other.
 
-**The spectrogram has its own spectrum** (`audio_fine.go`, `spectrogram-fine.js`): four
+**The spectrogram has its own spectrum** (`internal/measure/fine.go`, `spectrogram-fine.js`): four
 windows from 1.4 s for the bass to 85 ms for the treble, 48 steps an octave, with the power
 of each bin moved to the frequency its phase tells (reassignment). Power is moved and never
 scaled, so a tone reads its level and noise has no step where two windows meet; the tests

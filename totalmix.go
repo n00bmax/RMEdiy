@@ -15,13 +15,14 @@ import (
 
 	"k8s.io/klog/v2"
 
+	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
 // TotalMix fader range in dB. Global OSC sends and accepts absolute dB values
 // within these bounds; the classic layout uses a 0..1 taper instead.
 const (
-	totalMixMinDB = float32(-65)
+	totalMixMinDB = osc.BottomDB
 	totalMixMaxDB = float32(6)
 )
 
@@ -596,7 +597,7 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		"observed_mode":    observed,
 		"mode_mismatch":    observed != "" && observed != s.cfg.Mode,
 		"restored":         restored,
-		"parse_errors":     oscParseFailures.Load(),
+		"parse_errors":     osc.ParseFailures.Load(),
 		"level_messages":   s.levelMessages.Load(),
 		"messages":         s.messages.Load(),
 		"controls":         controlCount,
@@ -678,7 +679,7 @@ func (s *TotalMixService) monitorPair() monitorPair {
 	if !s.online || main == nil {
 		return p
 	}
-	index, ok := firstOSCFloat([]interface{}{main.Value})
+	index, ok := osc.FirstFloat([]interface{}{main.Value})
 	if !ok || index < 0 {
 		return p
 	}
@@ -689,7 +690,7 @@ func (s *TotalMixService) monitorPair() monitorPair {
 	output := *ch
 	p.Output = &output
 	if dim := s.controls["/controlroom/dim"]; dim != nil {
-		if d, ok := firstOSCFloat([]interface{}{dim.Value}); ok {
+		if d, ok := osc.FirstFloat([]interface{}{dim.Value}); ok {
 			p.Dim = &d
 		}
 	}
@@ -854,7 +855,7 @@ func (s *TotalMixService) controlValue(address string) (float32, bool) {
 	if !ok {
 		return 0, false
 	}
-	return firstOSCFloat([]interface{}{control.Value})
+	return osc.FirstFloat([]interface{}{control.Value})
 }
 
 // SetMixSend sets one submix send: how much of a source channel is routed to
@@ -964,15 +965,15 @@ func (s *TotalMixService) sendChannel(ch TotalMixChannel, control string, global
 func (s *TotalMixService) sendChannelSwitch(ch TotalMixChannel, control string, enabled bool) error {
 	if s.cfg.Mode == TotalMixModeGlobal {
 		if address, ok := s.mixAddress(ch, control); ok {
-			return s.Send(address, boolToOSCInt(enabled))
+			return s.Send(address, osc.BoolInt(enabled))
 		}
-		return s.Send(fmt.Sprintf("/%s/%d/%s", busSegment(ch.Bus), s.addressIndex(ch.Index), control), boolToOSCInt(enabled))
+		return s.Send(fmt.Sprintf("/%s/%d/%s", busSegment(ch.Bus), s.addressIndex(ch.Index), control), osc.BoolInt(enabled))
 	}
 	slot, err := s.selectClassicSlot(ch)
 	if err != nil {
 		return err
 	}
-	return s.Send(fmt.Sprintf("/1/%s/1/%d", control, slot), float32(boolToOSCInt(enabled)))
+	return s.Send(fmt.Sprintf("/1/%s/1/%d", control, slot), float32(osc.BoolInt(enabled)))
 }
 
 // stripControl names a control the way Global OSC spells it on a channel
@@ -1068,8 +1069,8 @@ func (s *TotalMixService) noteSnapshot(address string, args []interface{}, previ
 	if !strings.HasPrefix(address, "/snapshot/load/") || previous == nil {
 		return
 	}
-	now, ok := firstOSCFloat(args)
-	before, had := firstOSCFloat(previous.Args)
+	now, ok := osc.FirstFloat(args)
+	before, had := osc.FirstFloat(previous.Args)
 	if ok && had && now == 2 && before != 2 {
 		s.snapshotLoaded.Store(true)
 		s.forgetMuteAll()
@@ -1132,7 +1133,7 @@ func (s *TotalMixService) Send(address string, args ...interface{}) error {
 		return fmt.Errorf("refusing to send %q with no arguments: TotalMix reads a bare address as a write of 1.0, not a query", address)
 	}
 	args = limitOSC(address, args)
-	packet, err := marshalOSC(address, args...)
+	packet, err := osc.Marshal(address, args...)
 	if err != nil {
 		return err
 	}
@@ -1183,7 +1184,7 @@ func (s *TotalMixService) reflectWrite(address string, args []interface{}) {
 	before, had := s.valueOf(address)
 	matched := s.applyOSC(address, args)
 	s.rememberFrom("RMEdiy", address, args, matched)
-	if now, ok := firstOSCFloat(args); s.rec != nil && ok && had {
+	if now, ok := osc.FirstFloat(args); s.rec != nil && ok && had {
 		s.rec.note(undoEntry{Device: s.cfg.ID, Address: address, From: before, To: float64(now)}, time.Now())
 	}
 }
@@ -1211,9 +1212,9 @@ func (s *TotalMixService) updateChannel(id int, apply func(*TotalMixChannel)) {
 
 func (s *TotalMixService) listen() {
 	readUDP(s.listener, func(packet []byte) {
-		messages, err := parseOSCPacket(packet)
+		messages, err := osc.ParsePacket(packet)
 		if err != nil {
-			oscParseFailures.Add(1)
+			osc.ParseFailures.Add(1)
 			// Keep the first few raw packets so a decode problem can be seen
 			// rather than inferred.
 			s.logOSC(fmt.Sprintf("<unparseable %d bytes>", len(packet)),
@@ -1321,8 +1322,8 @@ func (s *TotalMixService) rememberFrom(by, address string, args []interface{}, m
 	previous := s.controls[address]
 	s.noteSnapshot(address, args, previous)
 	if previous != nil {
-		before, had := firstOSCFloat(previous.Args)
-		if now, ok := firstOSCFloat(args); ok && had {
+		before, had := osc.FirstFloat(previous.Args)
+		if now, ok := osc.FirstFloat(args); ok && had {
 			s.history.note(address, before, now, by, time.Now())
 		}
 	}
@@ -1410,9 +1411,9 @@ func coerceOSCValue(value interface{}, kind string) (interface{}, error) {
 	switch v := value.(type) {
 	case bool:
 		if kind == "float" {
-			return float32(boolToOSCInt(v)), nil
+			return float32(osc.BoolInt(v)), nil
 		}
-		return boolToOSCInt(v), nil
+		return osc.BoolInt(v), nil
 	case float64:
 		switch kind {
 		case "int":
@@ -1522,7 +1523,7 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 	if matched, ok := s.applyChannelMeta(address, args); ok {
 		return matched
 	}
-	value, ok := firstOSCFloat(args)
+	value, ok := osc.FirstFloat(args)
 	if !ok {
 		return "unmatched"
 	}
@@ -1657,7 +1658,7 @@ func (s *TotalMixService) applyChannelMeta(address string, args []interface{}) (
 		}
 		return fmt.Sprintf("name %d", id), true
 	case "color":
-		value, ok := firstOSCFloat(args)
+		value, ok := osc.FirstFloat(args)
 		if !ok {
 			return "", false
 		}
@@ -2096,7 +2097,7 @@ func inDB(address string, args []interface{}) (string, []interface{}) {
 	if !linear || len(args) == 0 {
 		return address, args
 	}
-	pos, ok := firstOSCFloat(args)
+	pos, ok := osc.FirstFloat(args)
 	switch {
 	case !ok:
 		return address, args

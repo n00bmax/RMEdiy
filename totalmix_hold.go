@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/osc"
 	"k8s.io/klog/v2"
 )
 
@@ -84,7 +85,7 @@ func (s *TotalMixService) stopHoldFeed() {
 
 func (s *TotalMixService) listenHold(listener *net.UDPConn) {
 	readUDP(listener, func(packet []byte) {
-		messages, err := parseOSCPacket(packet)
+		messages, err := osc.ParsePacket(packet)
 		if err != nil {
 			return
 		}
@@ -98,7 +99,7 @@ func (s *TotalMixService) listenHold(listener *net.UDPConn) {
 			if !ok {
 				continue
 			}
-			value, ok := firstOSCFloat(msg.Args)
+			value, ok := osc.FirstFloat(msg.Args)
 			if !ok {
 				continue
 			}

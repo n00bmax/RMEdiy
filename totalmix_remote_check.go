@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
@@ -75,7 +76,7 @@ func (s *TotalMixService) remoteDiffers(st tmremote.State) (compared int, differ
 		}
 		address := fmt.Sprintf("/output/%d/volume", ch.Index)
 		if c, sent := s.controls[address]; sent {
-			if v, ok := firstOSCFloat([]interface{}{c.Value}); ok {
+			if v, ok := osc.FirstFloat([]interface{}{c.Value}); ok {
 				compare(address, v)
 			}
 		}

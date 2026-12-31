@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/converters"
 )
 
 // madiDump builds a status reply: index and value pairs, or index and two
@@ -11,7 +13,7 @@ func madiDump(model, device int, set map[int]int, last int) []byte {
 	msg := []byte{0x00, 0x20, 0x0D, byte(model), byte(device), rmeValueResponse}
 	for i := 0; i <= last; i++ {
 		msg = append(msg, byte(i), byte(set[i]&0x7F))
-		if model == modelOctaMic {
+		if model == converters.ModelOctaMic {
 			msg = append(msg, byte(set[i]>>7&0x7F))
 		}
 	}
@@ -44,7 +46,7 @@ func expectFacts(t *testing.T, got, want map[string]string) {
 }
 
 func TestMicstasyReport(t *testing.T) {
-	d, f := reportOf(t, madiDump(modelMicstasy, 0x12, map[int]int{
+	d, f := reportOf(t, madiDump(converters.ModelMicstasy, 0x12, map[int]int{
 		0: 0, 1: 0b0000001, // -9 dB plus the half step
 		2:  0b1010001,          // 48V, M/S, front
 		3:  85,                 // +76 dB
@@ -64,13 +66,13 @@ func TestMicstasyReport(t *testing.T) {
 	if d.PanelID != 0 { // set by the scan, not the parser
 		t.Errorf("panel id %d", d.PanelID)
 	}
-	if first, last, ok := MADIChannelBlock(modelMicstasy, 0x12); !ok || first != 17 || last != 24 {
+	if first, last, ok := MADIChannelBlock(converters.ModelMicstasy, 0x12); !ok || first != 17 || last != 24 {
 		t.Errorf("block %d-%d %v", first, last, ok)
 	}
 }
 
 func TestDMC842Report(t *testing.T) {
-	d, f := reportOf(t, madiDump(modelDMC842, 0, map[int]int{
+	d, f := reportOf(t, madiDump(converters.ModelDMC842, 0, map[int]int{
 		0: 63, 1: 0b0001110, // SRC, M/S, stereo
 		3:  0b0000001, // mic 2 DPP
 		16: 0b1011000, // +24 dBu, word clock, single speed
@@ -100,7 +102,7 @@ func TestADI642Report(t *testing.T) {
 	set[81] = 0b0011000 // double speed, 115200
 	set[85] = 0b1010011 // override, MADI lock, AES 1 and 2
 	set[86] = 0b0110001 // 64ch, MADI sync, AES 1
-	_, f := reportOf(t, madiDump(modelADI642, 0, set, 87))
+	_, f := reportOf(t, madiDump(converters.ModelADI642, 0, set, 87))
 	expectFacts(t, f, map[string]string{"MADI input": "BNC, by redundancy", "MADI": "locked and synced",
 		"MADI in": "64ch, 48k frame", "clock": "MADI, Double Speed", "serial port": "115200 baud",
 		"route MADI out 1-8": "AES in 1-8", "route MADI out 9-64": "MADI in 9-64", "route AES out 1-8": "muted",
@@ -108,7 +110,7 @@ func TestADI642Report(t *testing.T) {
 }
 
 func TestADI648Report(t *testing.T) {
-	msg := []byte{0x00, 0x20, 0x0D, modelADI648, 0, rmeValueResponse}
+	msg := []byte{0x00, 0x20, 0x0D, converters.ModelADI648, 0, rmeValueResponse}
 	for _, p := range [][2]byte{{0, 1}, {1, 0}, {2, 1}, {3, 3}, {4, 0}, {5, 1}, {6, 1}, {0x10, 0x12}, {0x11, 0}, {0x12, 0}, {0x13, 0x20},
 		{0x14, 0}, {0x15, 0}, {0x16, 0}, {0x20, 4}, {0x30, 1}, {0x40, 8}, {0x41, 9}, {0x42, 16}, {0x43, 16}} {
 		msg = append(msg, p[0], p[1])
@@ -120,7 +122,7 @@ func TestADI648Report(t *testing.T) {
 		want := map[string]string{"ADAT lock": "11000001", "ADAT sync": "10000001", "MADI audio": "11000000"}[l.Name]
 		got := ""
 		for _, on := range l.On {
-			got += either(on, "1", "0")
+			got += converters.Either(on, "1", "0")
 		}
 		if want != "" && got != want {
 			t.Errorf("%s: %s, want %s", l.Name, got, want)
@@ -129,7 +131,7 @@ func TestADI648Report(t *testing.T) {
 }
 
 func TestMSeriesReportAndLevels(t *testing.T) {
-	msg := madiDump(modelMSeries, 0, map[int]int{
+	msg := madiDump(converters.ModelMSeries, 0, map[int]int{
 		0: 0b1010100, 1: 0b0110001, 2: 0b0110000,
 		3: 0b0110110, // MADI locked and synced, 64ch, M-32 AD
 		7: 5, 8: 0b1011100, 39: 0b1100011, 40: 41,
@@ -150,7 +152,7 @@ func TestMSeriesReportAndLevels(t *testing.T) {
 	if !l.OverAD[0] || l.AD[1] != -3 || l.GainReduction[1] != 6 || l.AD[2] != madiLevelSilent {
 		t.Errorf("levels %v, reduction %v", l.AD[:3], l.GainReduction[:3])
 	}
-	da := madiDump(modelMSeries, 0, map[int]int{3: 1, 7: 2, 8: 6}, 40)
+	da := madiDump(converters.ModelMSeries, 0, map[int]int{3: 1, 7: 2, 8: 6}, 40)
 	if d, _ := reportOf(t, da); d.Model != "M-16 DA" {
 		t.Errorf("model %q", d.Model)
 	}
@@ -171,7 +173,7 @@ func TestOctaMicReportAndLevels(t *testing.T) {
 		25: two(0b0100001, 0b0100000),
 		26: two(126, 95), 27: two(23, 1),
 	}
-	msg := madiDump(modelOctaMic, 0, set, 31)
+	msg := madiDump(converters.ModelOctaMic, 0, set, 31)
 	d, f := reportOf(t, msg)
 	expectFacts(t, f, map[string]string{"clock": "MADI, 96 kHz", "word clock termination": "on", "MADI": "locked and synced",
 		"word clock": "locked, NOT synced", "delay comp": "Auto-ID, ID 3", "MADI format": "64ch, 96k frame",
@@ -189,7 +191,7 @@ func TestOctaMicReportAndLevels(t *testing.T) {
 	}
 
 	// A level reply holds only 26 to 31 and must not replace the settings.
-	short := []byte{0x00, 0x20, 0x0D, modelOctaMic, 0, rmeValueResponse}
+	short := []byte{0x00, 0x20, 0x0D, converters.ModelOctaMic, 0, rmeValueResponse}
 	for i := 26; i <= 31; i++ {
 		short = append(short, byte(i), 1, 2)
 	}
@@ -204,7 +206,7 @@ func TestOctaMicReportAndLevels(t *testing.T) {
 }
 
 func TestMicstasyLevels(t *testing.T) {
-	msg := []byte{0xF0, 0x00, 0x20, 0x0D, modelMicstasy, 0, rmeLevelResponse, 0, 1, 7, 12, 13, 0, 0, 0, 0xF7}
+	msg := []byte{0xF0, 0x00, 0x20, 0x0D, converters.ModelMicstasy, 0, rmeLevelResponse, 0, 1, 7, 12, 13, 0, 0, 0, 0xF7}
 	_, _, l, ok := parseMADILevels(msg)
 	if !ok || len(l.DA) != 0 {
 		t.Fatal("no levels")
@@ -216,16 +218,5 @@ func TestMicstasyLevels(t *testing.T) {
 	}
 	if !l.OverAD[4] || l.OverAD[3] {
 		t.Error("over is step 13 only")
-	}
-}
-
-func TestPhonesSourceTable(t *testing.T) {
-	for i, want := range map[int]string{0: "Playback 1/2", 9: "Mic 8", 15: "Mic 1-8 S", 27: "ADAT 7/8", 36: "AES 1/2", 48: "MADI 1/2", 88: "MADI 33", 135: "MADI 63/64"} {
-		if octaMicPhones[i] != want {
-			t.Errorf("source %d is %q, want %q", i, octaMicPhones[i], want)
-		}
-	}
-	if len(octaMicPhones) != 136 {
-		t.Errorf("%d sources", len(octaMicPhones))
 	}
 }

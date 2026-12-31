@@ -577,7 +577,7 @@ against it. Where this README or [AGENTS.md](./AGENTS.md) marks something
 
 The OSC codec is written here rather than taken from a library, because
 TotalMix uses a small enough subset of OSC 1.0 that a dependency was not worth
-it — see [`osc.go`](./osc.go).
+it — see [`internal/osc`](./internal/osc/osc.go).
 
 RME, TotalMix FX, DigiCheck, ADI-2, Fireface and Micstasy are trademarks of
 RME / Audio AG. This project is not affiliated with or endorsed by them, nor by

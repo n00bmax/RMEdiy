@@ -4,6 +4,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
 // TestHoldFeedKeepsHeldPeaksApart drives the second remote slot the way
@@ -37,7 +39,7 @@ func TestHoldFeedKeepsHeldPeaksApart(t *testing.T) {
 	// way that could make the feed look live again below.
 	for _, msg := range [][]interface{}{{"/input/0/mute", float32(1)},
 		{"/level/out/0", float32(-6.6)}, {"/level/pb/3", float32(-12.5)}} {
-		data, err := marshalOSC(msg[0].(string), msg[1:]...)
+		data, err := osc.Marshal(msg[0].(string), msg[1:]...)
 		if err != nil {
 			t.Fatal(err)
 		}

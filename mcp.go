@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/converters"
 )
 
 // An MCP server, so an assistant can be told "mute group 1".
@@ -475,7 +476,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if why := s.mutedBy(ch); !on && why != "" {
 				return fmt.Sprintf("%s's own mute is off, but %s still mutes it.", ch.Name, why), nil
 			}
-			return fmt.Sprintf("%s (%s) mute %s.", ch.Name, ch.Type, onOff(on)), nil
+			return fmt.Sprintf("%s (%s) mute %s.", ch.Name, ch.Type, converters.OnOff(on)), nil
 		},
 	})
 	add(mcpTool{
@@ -600,14 +601,14 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 					}
 					cue = -1
 				}
-				return fmt.Sprintf("%s cue %s.", ch.Name, onOff(on)), s.SetControl("/controlroom/cuechan", cue)
+				return fmt.Sprintf("%s cue %s.", ch.Name, converters.OnOff(on)), s.SetControl("/controlroom/cuechan", cue)
 			}
 			dest, err := s.sendTarget(a)
 			if err != nil {
 				return nil, err
 			}
 			address := fmt.Sprintf("/mix/%s/%d/%d/solo", sourceBus(ch), ch.Index, dest.Index)
-			return fmt.Sprintf("%s into %s: solo %s.", ch.Name, dest.Name, onOff(on)), s.SetControl(address, on)
+			return fmt.Sprintf("%s into %s: solo %s.", ch.Name, dest.Name, converters.OnOff(on)), s.SetControl(address, on)
 		},
 	})
 	if kinds := presentGroups(has); len(kinds) > 0 {
@@ -640,7 +641,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				if len(members) > 0 {
 					who = strings.Join(members, ", ")
 				}
-				return fmt.Sprintf("%s group %d %s: %s.", a.text("kind"), int(n), onOff(on), who), nil
+				return fmt.Sprintf("%s group %d %s: %s.", a.text("kind"), int(n), converters.OnOff(on), who), nil
 			},
 		})
 	}
@@ -665,7 +666,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 					}
 				}
 				n, err := s.setMuteAll(on)
-				return fmt.Sprintf("Mute all %s, %d outputs changed.", onOff(on), n), err
+				return fmt.Sprintf("Mute all %s, %d outputs changed.", converters.OnOff(on), n), err
 			},
 		})
 	}
@@ -699,7 +700,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 						return nil, err
 					}
 				}
-				return fmt.Sprintf("%s %s.", a.text("switch"), onOff(on)), s.SetControl(address, on)
+				return fmt.Sprintf("%s %s.", a.text("switch"), converters.OnOff(on)), s.SetControl(address, on)
 			},
 		})
 	}
@@ -849,13 +850,6 @@ func (s *TotalMixService) groupOutputs(kind string, n int) []string {
 	return names
 }
 
-func onOff(on bool) string {
-	if on {
-		return "on"
-	}
-	return "off"
-}
-
 /* ---- the ADI-2 ----------------------------------------------------------- */
 
 // adiChange is one checked write.
@@ -980,7 +974,7 @@ func adiReads(p ParamMeta, raw int) string {
 		return p.Options[i]
 	}
 	if p.Kind == KindToggle {
-		return onOff(value > 0.5)
+		return converters.OnOff(value > 0.5)
 	}
 	return strings.TrimSpace(strconv.FormatFloat(value, 'f', -1, 64) + " " + p.Unit)
 }

@@ -1,4 +1,4 @@
-/* The spectrogram in 48 steps an octave (audio_fine.go). Low tones are listened to for
+/* The spectrogram in 48 steps an octave (internal/measure/fine.go). Low tones are listened to for
  * longer than high ones. A long window tells what was in its middle, so each range is
  * drawn at that moment: the bass at the right edge comes a little after the treble. */
 const FINE = { from: 20, per: 48, steps: 480 };

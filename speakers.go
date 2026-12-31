@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
 // Speaker sets: several pairs, or a whole surround system, of which one plays.
@@ -253,7 +254,7 @@ func (s *TotalMixService) muteWrites(speakers []Speaker, on bool) []speakerWrite
 	writes := []speakerWrite{}
 	for _, sp := range speakers {
 		if now, ok := s.speakerValue(sp.Target, "mute"); ok && (now > 0.5) != on {
-			writes = append(writes, speakerWrite{sp.Target, "mute", float64(boolToOSCInt(on))})
+			writes = append(writes, speakerWrite{sp.Target, "mute", float64(osc.BoolInt(on))})
 		}
 	}
 	return writes

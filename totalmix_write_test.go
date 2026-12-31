@@ -4,6 +4,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
 // wireTo points a service's OSC output at a local socket and returns a
@@ -29,7 +31,7 @@ func wireTo(t *testing.T, s *TotalMixService) func() (string, []interface{}) {
 		if err != nil {
 			t.Fatalf("nothing was sent: %v", err)
 		}
-		address, args, err := parseOSC(buf[:n])
+		address, args, err := osc.Parse(buf[:n])
 		if err != nil {
 			t.Fatal(err)
 		}

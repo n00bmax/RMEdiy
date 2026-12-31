@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/converters"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -182,19 +183,19 @@ func parseMADILevels(msg []byte) (model, device int, l MADILevels, ok bool) {
 			da(d, madiLevelDB(d), madiLevelOver(d))
 			l.GainReduction = append(l.GainReduction, madiLevelGR(a))
 		}
-	case msg[5] == rmeLevelResponse && (model == modelMicstasy || model == modelDMC842) && len(payload) >= 8:
+	case msg[5] == rmeLevelResponse && (model == converters.ModelMicstasy || model == converters.ModelDMC842) && len(payload) >= 8:
 		for _, b := range payload[:8] {
 			v := int(b & 0x0F)
 			ad(int(b), step(micLevelBands, v), v >= 13)
 		}
-	case msg[5] == rmeValueResponse && model == modelMSeries:
+	case msg[5] == rmeValueResponse && model == converters.ModelMSeries:
 		p := parseMADIParameters(model, payload)
 		info, known := p[3]
 		if !known {
 			return 0, 0, MADILevels{}, false
 		}
 		count := 16
-		if bit(info, 1) {
+		if converters.Bit(info, 1) {
 			count = 32
 		}
 		for i := 0; i < count; i++ {
@@ -202,25 +203,25 @@ func parseMADILevels(msg []byte) (model, device int, l MADILevels, ok bool) {
 			if !sent {
 				break
 			}
-			if bit(info, 0) {
+			if converters.Bit(info, 0) {
 				da(v, step(mDALevelBands, v&7), v&7 >= 6)
 				continue
 			}
 			ad(v, step(mADLevelBands, v&7), v&7 >= 5)
 			gr := 0.0
-			if bit(v, 6) {
+			if converters.Bit(v, 6) {
 				gr = mGainBands[v>>3&7]
 			}
 			l.GainReduction = append(l.GainReduction, gr)
 		}
-	case msg[5] == rmeValueResponse && model == modelOctaMic:
+	case msg[5] == rmeValueResponse && model == converters.ModelOctaMic:
 		p := parseMADIParameters(model, payload)
 		for i := 26; i <= 31; i++ {
 			pair, sent := p[i]
 			if !sent {
 				return 0, 0, MADILevels{}, false
 			}
-			for _, v := range []int{lowByte(pair), highByte(pair)} {
+			for _, v := range []int{converters.LowByte(pair), converters.HighByte(pair)} {
 				if i < 30 {
 					ad(v, octaMicLevelDB(v), v >= 126)
 				} else {
@@ -559,11 +560,11 @@ func AllMADILevels() map[string]MADILevels {
 // Only models whose manual describes levels are asked. The others would not
 // answer, which looks the same as a dead cable.
 var madiLevelRequest = map[int]byte{
-	0x41:          rmeLevelRequest,  // manual 19.2
-	modelMicstasy: rmeLevelRequest,  // manual 20.2
-	modelDMC842:   rmeLevelRequest,  // manual 21.2
-	modelOctaMic:  rmeLevelRequest,  // manual 29.2
-	modelMSeries:  rmeStatusRequest, // the levels are in the status dump
+	0x41:                     rmeLevelRequest,  // manual 19.2
+	converters.ModelMicstasy: rmeLevelRequest,  // manual 20.2
+	converters.ModelDMC842:   rmeLevelRequest,  // manual 21.2
+	converters.ModelOctaMic:  rmeLevelRequest,  // manual 29.2
+	converters.ModelMSeries:  rmeStatusRequest, // the levels are in the status dump
 }
 
 // StartMADILevelPolling keeps one poller running per device that supports the
@@ -672,7 +673,7 @@ func meterSnapshot(device *TotalMixService) map[string]float32 {
 // converters fill the stream rather than taking a block of it.
 func MADIChannelBlock(modelID, deviceID int) (first, last int, ok bool) {
 	switch modelID {
-	case 0x41, modelMicstasy, modelDMC842:
+	case 0x41, converters.ModelMicstasy, converters.ModelDMC842:
 	default:
 		return 0, 0, false
 	}

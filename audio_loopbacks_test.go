@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/measure"
 )
 
 func TestAnOutputIsMeasuredWhereItIsAssigned(t *testing.T) {
@@ -15,7 +17,7 @@ func TestAnOutputIsMeasuredWhereItIsAssigned(t *testing.T) {
 		t.Errorf("measures %v", want)
 	}
 	f := l.name(audioFrame{Bands: map[string][]float64{"out/30": {-20}},
-		Sides: map[string]sidesReading{"out/30,out/31": {LL: 1}}}, shown)
+		Sides: map[string]measure.SidesReading{"out/30,out/31": {LL: 1}}}, shown)
 	if len(f.Bands) != 2 || f.Bands["out/0"][0] != -20 || f.Sides["out/0,out/1"].LL != 1 || len(f.Sides) != 1 {
 		t.Errorf("named %+v", f)
 	}

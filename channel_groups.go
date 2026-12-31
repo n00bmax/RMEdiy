@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
 // Groups RMEdiy keeps itself. TotalMix has four of each kind and they have no
@@ -136,7 +137,7 @@ func (s *TotalMixService) groupMutes(g ChannelGroup, on bool) []sceneWrite {
 	for _, key := range g.Members {
 		address := memberAddress(key, "mute", 0)
 		if now, ok := mirroredNumber(s.controls[address]); ok && (now > 0.5) != on {
-			writes = append(writes, sceneWrite{address, float32(boolToOSCInt(on))})
+			writes = append(writes, sceneWrite{address, float32(osc.BoolInt(on))})
 		}
 	}
 	return writes

@@ -1,4 +1,4 @@
-package main
+package osc
 
 import (
 	"bytes"
@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 )
 
-// oscParseFailures counts messages that could not be decoded. Silently
+// ParseFailures counts messages that could not be decoded. Silently
 // dropping them hid the fact that a single bad element was taking its whole
 // bundle with it.
-var oscParseFailures atomic.Int64
+var ParseFailures atomic.Int64
 
 // Minimal OSC 1.0 codec. TotalMix only ever uses int32, float32 and string
 // arguments, and sends bundles for grouped updates, so that is all this
@@ -25,7 +25,7 @@ type oscMessage struct {
 	Args    []interface{}
 }
 
-func marshalOSC(address string, args ...interface{}) ([]byte, error) {
+func Marshal(address string, args ...interface{}) ([]byte, error) {
 	if !strings.HasPrefix(address, "/") {
 		return nil, fmt.Errorf("OSC address must start with /")
 	}
@@ -34,7 +34,7 @@ func marshalOSC(address string, args ...interface{}) ([]byte, error) {
 	var tags strings.Builder
 	tags.WriteByte(',')
 	for _, arg := range args {
-		if !finiteOSC(arg) {
+		if !Finite(arg) {
 			return nil, fmt.Errorf("%s: %v is not a number the device can take", address, arg)
 		}
 		switch arg.(type) {
@@ -66,15 +66,15 @@ func marshalOSC(address string, args ...interface{}) ([]byte, error) {
 		case string:
 			writeOSCString(&buf, v)
 		case bool:
-			_ = binary.Write(&buf, binary.BigEndian, boolToOSCInt(v))
+			_ = binary.Write(&buf, binary.BigEndian, BoolInt(v))
 		}
 	}
 	return buf.Bytes(), nil
 }
 
-// finiteOSC is false for NaN and infinity. JSON cannot hold either, so one
+// Finite is false for NaN and infinity. JSON cannot hold either, so one
 // of them in the mirror would stop its whole topic reaching the console.
-func finiteOSC(arg interface{}) bool {
+func Finite(arg interface{}) bool {
 	var v float64
 	switch n := arg.(type) {
 	case float32:
@@ -93,7 +93,7 @@ func writeOSCString(buf *bytes.Buffer, value string) {
 	}
 }
 
-func parseOSC(data []byte) (string, []interface{}, error) {
+func Parse(data []byte) (string, []interface{}, error) {
 	address, offset, err := readOSCString(data, 0)
 	if err != nil {
 		return "", nil, err
@@ -176,14 +176,14 @@ func parseOSC(data []byte) (string, []interface{}, error) {
 		}
 	}
 	for _, arg := range args {
-		if !finiteOSC(arg) {
+		if !Finite(arg) {
 			return "", nil, fmt.Errorf("%s carries %v", address, arg)
 		}
 	}
 	return address, args, nil
 }
 
-func parseOSCPacket(data []byte) ([]oscMessage, error) {
+func ParsePacket(data []byte) ([]oscMessage, error) {
 	if bytes.HasPrefix(data, []byte("#bundle\x00")) {
 		if len(data) < 16 {
 			return nil, fmt.Errorf("truncated OSC bundle")
@@ -202,16 +202,16 @@ func parseOSCPacket(data []byte) ([]oscMessage, error) {
 			// Skip an element that will not parse rather than discarding the
 			// bundle. TotalMix sends its whole state dump as bundles, so one
 			// unreadable message used to throw away everything beside it.
-			if nested, err := parseOSCPacket(data[offset : offset+size]); err == nil {
+			if nested, err := ParsePacket(data[offset : offset+size]); err == nil {
 				messages = append(messages, nested...)
 			} else {
-				oscParseFailures.Add(1)
+				ParseFailures.Add(1)
 			}
 			offset += size
 		}
 		return messages, nil
 	}
-	address, args, err := parseOSC(data)
+	address, args, err := Parse(data)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +239,7 @@ func readOSCString(data []byte, offset int) (string, int, error) {
 // firstOSCFloat coerces the leading argument to a float. TotalMix reports some
 // values as display strings ("-12.1 dB", and "-1,5 dB" in locales that use a
 // decimal comma), so those are parsed too.
-func firstOSCFloat(args []interface{}) (float32, bool) {
+func FirstFloat(args []interface{}) (float32, bool) {
 	if len(args) == 0 {
 		return 0, false
 	}
@@ -251,7 +251,7 @@ func firstOSCFloat(args []interface{}) (float32, bool) {
 	case int:
 		return float32(v), true
 	case bool:
-		return float32(boolToOSCInt(v)), true
+		return float32(BoolInt(v)), true
 	case string:
 		return parseOSCNumericString(v)
 	default:
@@ -266,7 +266,7 @@ func parseOSCNumericString(value string) (float32, bool) {
 	}
 	// "-oo dB" is TotalMix's way of saying silence.
 	if strings.HasPrefix(fields[0], "-oo") || strings.HasPrefix(fields[0], "-∞") {
-		return totalMixMinDB, true
+		return BottomDB, true
 	}
 	number, err := strconv.ParseFloat(strings.ReplaceAll(fields[0], ",", "."), 32)
 	if err != nil {
@@ -302,7 +302,7 @@ func normalizeOSCArgs(args []interface{}) []interface{} {
 				}
 			case "bool", "boolean":
 				if flag, ok := value.(bool); ok {
-					out = append(out, boolToOSCInt(flag))
+					out = append(out, BoolInt(flag))
 					continue
 				}
 			}
@@ -314,7 +314,7 @@ func normalizeOSCArgs(args []interface{}) []interface{} {
 	return out
 }
 
-func boolToOSCInt(value bool) int32 {
+func BoolInt(value bool) int32 {
 	if value {
 		return 1
 	}
@@ -331,3 +331,6 @@ func JSONArgs(raw json.RawMessage) ([]interface{}, error) {
 	}
 	return normalizeOSCArgs(args), nil
 }
+
+// BottomDB is where TotalMix's faders end. Its texts say minus infinity there.
+const BottomDB = float32(-65)

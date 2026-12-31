@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/osc"
 	"k8s.io/klog/v2"
 )
 
@@ -841,7 +842,7 @@ func APITotalMixOSC(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
-	args, err := JSONArgs(req.Args)
+	args, err := osc.JSONArgs(req.Args)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid args")
 		return
@@ -1236,7 +1237,7 @@ func valueAsNumber(raw interface{}, field string) (float64, error) {
 		return v, nil
 	case string:
 		number, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		if err == nil && !finiteOSC(number) {
+		if err == nil && !osc.Finite(number) {
 			err = fmt.Errorf("%q is not a number", v)
 		}
 		return number, err

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
 // The lowest output is the usual main destination, and it is number 0.
@@ -44,7 +46,7 @@ func TestCueIsTheSoloOfAnOutput(t *testing.T) {
 
 func TestOSCRefusesWhatIsNotANumber(t *testing.T) {
 	for _, v := range []float32{float32(math.NaN()), float32(math.Inf(1))} {
-		if _, err := marshalOSC("/output/0/volume", v); err == nil {
+		if _, err := osc.Marshal("/output/0/volume", v); err == nil {
 			t.Errorf("%v was sent", v)
 		}
 	}

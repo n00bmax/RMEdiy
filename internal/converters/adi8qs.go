@@ -1,4 +1,4 @@
-package main
+package converters
 
 import "strconv"
 
@@ -128,7 +128,7 @@ func itoaDB(db int) string {
 // trim is 4..28 in half-dB steps with 16 as unity, so -6 dB to +6 dB.
 func adi8QSTrim(v int) float64 { return float64(v-16) / 2 }
 
-func decodeADI8QS(modelID int, params map[int]int) (MADI8QSState, bool) {
+func DecodeADI8QS(modelID int, params map[int]int) (MADI8QSState, bool) {
 	if modelID != adi8QSModelID {
 		return MADI8QSState{}, false
 	}
@@ -151,35 +151,35 @@ func decodeADI8QS(modelID int, params map[int]int) (MADI8QSState, bool) {
 		AnalogOutput: pick(adi8QSAnalogOut[:], (set1>>2)&0x03),
 		Limiter:      pick(adi8QSLimiter[:], set1&0x03),
 
-		FollowClock: bit(set2, 6),
-		ClockOut:    map[bool]string{true: "Always single speed", false: "Follows Fs"}[bit(set2, 5)],
+		FollowClock: Bit(set2, 6),
+		ClockOut:    map[bool]string{true: "Always single speed", false: "Follows Fs"}[Bit(set2, 5)],
 		ClockSource: pick(adi8QSClock[:], (set2>>2)&0x07),
 		ClockRange:  pick(adi8QSRange[:], set2&0x03),
 
-		AutoDevice:        bit(set3, 6),
-		DelayCompensation: bit(set3, 5),
+		AutoDevice:        Bit(set3, 6),
+		DelayCompensation: Bit(set3, 5),
 		PeakHold:          pick(adi8QSPeakHold[:], (set3>>3)&0x03),
 		DigitalInput:      pick(adi8QSDigitalIn[:], (set3>>1)&0x03),
-		LockKeys:          bit(set3, 0),
+		LockKeys:          Bit(set3, 0),
 
-		WordSync:   bit(ls1, 3),
-		WordLock:   bit(ls1, 2),
-		OptionSync: bit(ls1, 1),
-		OptionLock: bit(ls1, 0),
+		WordSync:   Bit(ls1, 3),
+		WordLock:   Bit(ls1, 2),
+		OptionSync: Bit(ls1, 1),
+		OptionLock: Bit(ls1, 0),
 
-		ADAT1Sync: bit(ls2, 5),
-		ADAT1Lock: bit(ls2, 4),
-		ADAT2Sync: bit(ls2, 3),
-		ADAT2Lock: bit(ls2, 2),
-		AESSync:   []bool{bit(ls2, 1), bit(ls3, 5), bit(ls3, 3), bit(ls3, 1)},
-		AESLock:   []bool{bit(ls2, 0), bit(ls3, 4), bit(ls3, 2), bit(ls3, 0)},
+		ADAT1Sync: Bit(ls2, 5),
+		ADAT1Lock: Bit(ls2, 4),
+		ADAT2Sync: Bit(ls2, 3),
+		ADAT2Lock: Bit(ls2, 2),
+		AESSync:   []bool{Bit(ls2, 1), Bit(ls3, 5), Bit(ls3, 3), Bit(ls3, 1)},
+		AESLock:   []bool{Bit(ls2, 0), Bit(ls3, 4), Bit(ls3, 2), Bit(ls3, 0)},
 	}
 	s.LimiterDrive = pick(adi8QSDrive[:], (set4>>5)&0x03)
-	s.OutputDim = bit(set4, 4)
-	s.DirectLevel = bit(set4, 3)
-	s.TrimEnabled = bit(set4, 2)
-	s.LevelEnabled = bit(set4, 1)
-	s.GRAuto = bit(set4, 0)
+	s.OutputDim = Bit(set4, 4)
+	s.DirectLevel = Bit(set4, 3)
+	s.TrimEnabled = Bit(set4, 2)
+	s.LevelEnabled = Bit(set4, 1)
+	s.GRAuto = Bit(set4, 0)
 	// The byte carries this one flag and nothing else.
 	s.DigitalToDigital = "Direct"
 	if params[27] != 0 {
@@ -214,7 +214,7 @@ func decodeADI8QS(modelID int, params map[int]int) (MADI8QSState, bool) {
 		if ch >= 4 {
 			reg, shift = 25, ch-4
 		}
-		s.MuteOutputs = append(s.MuteOutputs, bit(params[reg], shift))
+		s.MuteOutputs = append(s.MuteOutputs, Bit(params[reg], shift))
 	}
 	return s, true
 }

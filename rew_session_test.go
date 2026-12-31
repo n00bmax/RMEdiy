@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
 // rewDesk is a desk where output 15 is linked to output 1, as TotalMix does it:
@@ -43,7 +45,7 @@ func rewDesk(t *testing.T) *TotalMixService {
 			if err != nil {
 				return
 			}
-			messages, _ := parseOSCPacket(buf[:n])
+			messages, _ := osc.ParsePacket(buf[:n])
 			for _, m := range messages {
 				if m.Address == "/mix/pb/10/1/fader" {
 					report("/mix/pb/10/15/fader", m.Args[0].(float32))

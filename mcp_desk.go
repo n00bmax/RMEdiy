@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/converters"
 )
 
 // The tools beyond levels, mutes and groups. Like the rest of the MCP server
@@ -598,7 +600,7 @@ func deviceTools() []mcpTool {
 				}
 				if l, ok := MADILevelsFor(d); ok {
 					row["levels_dbfs"] = map[string]interface{}{"analog_in": l.AD, "analog_out": l.DA}
-					if d.ModelID != modelOctaMic {
+					if d.ModelID != converters.ModelOctaMic {
 						row["levels_note"] = "steps, not exact: the unit only says which range a level is in"
 					}
 				}

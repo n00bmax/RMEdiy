@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/n00bmax/RMEdiy/internal/converters"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -60,14 +61,14 @@ const (
 // The MADI Converter, MADI Router, ADI-8 DS and ADI-192 DD manuals describe no
 // SysEx at all, so they cannot be found this way.
 var madiModels = map[byte]string{
-	modelMSeries:  "M-32/M-16", // the dump says which; see decodeMSeries
-	0x41:          "ADI-8 QS",
-	modelDMC842:   "DMC-842",
-	modelADI642:   "ADI-642",
-	0x63:          "ADI-6432",
-	modelADI648:   "ADI-648",
-	modelMicstasy: "Micstasy",
-	modelOctaMic:  "OctaMic XTC",
+	converters.ModelMSeries:  "M-32/M-16", // the dump says which; see decodeMSeries
+	0x41:                     "ADI-8 QS",
+	converters.ModelDMC842:   "DMC-842",
+	converters.ModelADI642:   "ADI-642",
+	0x63:                     "ADI-6432",
+	converters.ModelADI648:   "ADI-648",
+	converters.ModelMicstasy: "Micstasy",
+	converters.ModelOctaMic:  "OctaMic XTC",
 }
 
 func madiModelName(id byte) string {
@@ -94,12 +95,12 @@ type MADIDevice struct {
 	// exposed raw rather than guessed at.
 	Parameters map[int]int `json:"parameters,omitempty"`
 	// State is the same dump decoded, for the models whose table RME do
-	// publish. Today that is the ADI-6432; see madi_6432.go. Absent for
+	// publish. Today that is the ADI-6432; see internal/converters. Absent for
 	// anything else, so a client can tell "not decoded" from "all clear".
-	State    *MADI6432State `json:"state,omitempty"`
-	State8QS *MADI8QSState  `json:"state_8qs,omitempty"`
-	// Report is the decoded dump of every other model; see madi_report.go.
-	Report *MADIReport `json:"report,omitempty"`
+	State    *converters.MADI6432State `json:"state,omitempty"`
+	State8QS *converters.MADI8QSState  `json:"state_8qs,omitempty"`
+	// Report is the decoded dump of every other model; see internal/converters.
+	Report *converters.MADIReport `json:"report,omitempty"`
 	// PanelID is the ID the unit's own front panel shows, which is one more
 	// than the nibble on the wire, and Bank is the address byte's high
 	// nibble. Both are carried so nobody has to redo the split downstream -
@@ -173,13 +174,13 @@ func (d *MADIDevice) setParameters(params map[int]int) bool {
 	// Levels are published as meters. Left in here they would make every dump
 	// a change of settings.
 	switch d.ModelID {
-	case modelMSeries:
+	case converters.ModelMSeries:
 		maps.DeleteFunc(params, func(i, _ int) bool { return i >= 7 && i <= 38 })
-	case modelOctaMic:
+	case converters.ModelOctaMic:
 		maps.DeleteFunc(params, func(i, _ int) bool { return i >= 26 && i <= 31 })
 	}
-	report, ok := decodeMADIReport(d.ModelID, params)
-	if _, decodes := madiDecoders[d.ModelID]; decodes && !ok {
+	report, ok := converters.Decode(d.ModelID, params)
+	if _, decodes := converters.Decoders[d.ModelID]; decodes && !ok {
 		return false
 	}
 	d.Parameters = params
@@ -189,10 +190,10 @@ func (d *MADIDevice) setParameters(params map[int]int) bool {
 			d.Model = report.Model
 		}
 	}
-	if decoded, ok := decodeADI6432(d.ModelID, params); ok {
+	if decoded, ok := converters.DecodeADI6432(d.ModelID, params); ok {
 		d.State = &decoded
 	}
-	if decoded, ok := decodeADI8QS(d.ModelID, params); ok {
+	if decoded, ok := converters.DecodeADI8QS(d.ModelID, params); ok {
 		d.State8QS = &decoded
 	}
 	return true
@@ -547,7 +548,7 @@ func parseMADIReply(msg []byte) (MADIDevice, bool) {
 // OctaMic XTC, which are joined low byte first.
 func parseMADIParameters(model int, payload []byte) map[int]int {
 	size := 2
-	if model == modelOctaMic {
+	if model == converters.ModelOctaMic {
 		size = 3
 	}
 	params := map[int]int{}
