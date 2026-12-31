@@ -152,7 +152,9 @@ func (v *view) adiPage(s tcell.Screen, room area, now time.Time) {
 		if x+len(part.Name) >= room.w {
 			x, room.y, room.h = room.x+1, room.y+1, room.h-1
 		}
-		x += text(s, x, room.y, room.w-x, style, part.Name) + 2
+		wide := text(s, x, room.y, room.w-x, style, part.Name)
+		v.takes(area{x, room.y, wide, 1}, func(int, int) { v.adiPart, v.adiAt = i, 0 }, nil)
+		x += wide + 2
 	}
 	room.y, room.h = room.y+1, room.h-1
 	if !v.feed.adiOn {
@@ -162,6 +164,13 @@ func (v *view) adiPage(s tcell.Screen, room area, now time.Time) {
 	visible := max(0, room.h)
 	v.adiAt = max(0, min(v.adiAt, len(list)-1))
 	first := max(0, min(v.adiAt-visible/2, len(list)-visible))
+	v.takes(room, func(_, y int) {
+		if at := first + y; at == v.adiAt {
+			v.tapKey(tcell.KeyEnter)
+		} else if at < len(list) {
+			v.adiAt = at
+		}
+	}, func(step int) { v.tapKey(map[int]tcell.Key{-1: tcell.KeyUp, 1: tcell.KeyDown}[step]) })
 	group := ""
 	for i, p := range list[first:min(len(list), first+visible)] {
 		y, name, mark := room.y+i, plain, " "

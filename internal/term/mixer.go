@@ -233,10 +233,13 @@ func (v *view) mixer(s tcell.Screen, room area, now time.Time, dt float64) {
 		if i == v.mixRow {
 			style = accent.Bold(true)
 		}
-		x += text(s, x, room.y, room.w-x, style, r.name) + 3
+		wide := text(s, x, room.y, room.w-x, style, r.name)
+		v.takes(area{x, room.y, wide, 1}, func(int, int) { v.mixRow = i }, nil)
+		x += wide + 3
 	}
 	if v.mixRow < 2 {
-		text(s, x, room.y, room.w-x, bright, "into "+v.outputName(v.into()))
+		wide := text(s, x, room.y, room.w-x, bright, "into "+v.outputName(v.into()))
+		v.takes(area{x, room.y, wide, 1}, func(int, int) { v.tap('o') }, nil)
 	}
 	if on, ok := v.feed.controls["/globalmute"]; ok && on < 0.5 && slices.ContainsFunc(v.feed.channels, func(c channel) bool { return c.Mute }) {
 		textRight(s, x, room.y, room.w-x-1, alarm, "Global Mute is off: mutes have no effect")
@@ -246,6 +249,7 @@ func (v *view) mixer(s tcell.Screen, room area, now time.Time, dt float64) {
 	first := max(0, min(at-visible/2, len(list)-visible))
 	for i, c := range list[first:min(len(list), first+visible)] {
 		y := room.y + 1 + i
+		v.mixerMouse(area{0, y, room.w, 1}, c, first+i, area{21, y, 10, 1}, 33)
 		name, mark := plain, " "
 		if first+i == at {
 			name, mark = accent.Bold(true), "▶"

@@ -124,7 +124,7 @@ func tint(s tcell.Screen, y, w int) {
 type helpLine struct{ key, does string }
 
 var helpAll = []helpLine{{"1 to 7, Tab", "another page"}, {"f", "meter scale: 60, 90 or 40 dB"}, {"r", "reset the held peaks"}, {"R", "begin the loudness again"},
-	{"z", "fewer pictures a second, for a slow line"}, {"q", "quit"}}
+	{"z", "fewer pictures a second, for a slow line"}, {"mouse", "click selects, the wheel scrolls; again to change"}, {"q", "quit"}}
 
 var helpFor = map[int][]helpLine{
 	pageMeters:   {{"←→", "row"}, {"↑↓ PgUp PgDn", "scroll"}, {"/", "search a channel"}, {"v", "compact or detailed"}},
@@ -166,6 +166,11 @@ func (v *view) channelList(s tcell.Screen, room area, list []cell, at int, now t
 	}
 	in := frame(s, a, fmt.Sprintf("Channel %d of %d", at+1, len(list)))
 	first := max(0, min(at-rows/2, len(list)-rows))
+	v.takes(a, func(_, y int) {
+		if at := first + y - 1; y > 0 && y <= rows {
+			v.pickChannel(list[at].id())
+		}
+	}, v.choose)
 	for i, c := range list[first : first+rows] {
 		style, faint := plain, dim
 		if first+i == at {

@@ -88,6 +88,15 @@ func (v *view) detailRows(s tcell.Screen, room area, now time.Time, dt float64) 
 	}
 	text(s, 1, y, w-len([]rune(status))-3, accent.Bold(true), title)
 	textRight(s, 1, y, w-2, dim, status)
+	if mixer {
+		v.takes(area{1, y, len([]rune(title)), 1}, func(int, int) {
+			if v.mixRow < 2 {
+				v.tap('o')
+			}
+		}, nil)
+	} else {
+		v.scrolls(room)
+	}
 	y++
 	d := columns(w, mixer)
 	text(s, 2, y, d.name, dim, "Channel")
@@ -125,6 +134,9 @@ func (v *view) detailRows(s tcell.Screen, room area, now time.Time, dt float64) 
 	for i := first; i < end; i++ {
 		c := list[i]
 		selected := mixer && i == at
+		if mixer {
+			v.mixerMouse(area{0, y, w, len(c.keys)}, c, i, area{d.flags - 11, y, 10, len(c.keys)}, d.flags)
+		}
 		style := bright
 		if selected {
 			style = accent.Bold(true)

@@ -214,6 +214,7 @@ func (v *view) boardPage(s tcell.Screen, room area, now time.Time, dt float64) s
 			continue
 		}
 		a.h = min(a.h, room.y+room.h-a.y)
+		v.takes(a, func(int, int) { v.cardAt = i }, func(step int) { v.tapKey(map[int]tcell.Key{-1: tcell.KeyUp, 1: tcell.KeyDown}[step]) })
 		v.tag = fmt.Sprintf("card %d ", i)
 		v.drawCard(s, a, c, i == at, &want, now, dt)
 		v.tag = ""

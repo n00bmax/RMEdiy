@@ -225,6 +225,17 @@ func (v *view) speakerPage(s tcell.Screen, room area, now time.Time, dt float64)
 			return
 		}
 		list := v.speakersOf(i)
+		if level := (area{34, y, 9, 1}); i == playing {
+			v.takes(area{0, y, room.w, 1}, func(int, int) { v.setAt = i }, nil)
+			v.takes(level, func(int, int) { v.setAt = i; v.tap('l') }, func(step int) { v.tap(map[int]rune{-1: '+', 1: '-'}[step]) })
+		} else {
+			v.takes(area{0, y, room.w, 1}, func(int, int) {
+				if v.setAt == i { // the second click plays it
+					v.tapKey(tcell.KeyEnter)
+				}
+				v.setAt = i
+			}, nil)
+		}
 		text(s, 2, y, 24, bright, set.Name)
 		text(s, 27, y, 8, dim, set.Layout)
 		if db, known := listening(list); known {

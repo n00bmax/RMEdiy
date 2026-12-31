@@ -68,6 +68,9 @@ type view struct {
 	finding bool // the search is being typed
 	helping bool
 
+	zones   []zone
+	pressed bool // the mouse button is down
+
 	cursor int  // the marked band, or -1
 	frozen bool // the spectrum stands still
 	stay   bool // held peaks of the spectrum stay until they are reset
@@ -124,6 +127,7 @@ func Run(o Options) error {
 		return err
 	}
 	defer screen.Fini()
+	screen.EnableMouse(tcell.MouseButtonEvents)
 	v, stop := newView(newFeed()), make(chan struct{})
 	defer close(stop)
 	v.client, v.log, v.boards = newClient(at, o.Key), o.Log, loadBoards()
@@ -143,6 +147,9 @@ func Run(o Options) error {
 			switch e := e.(type) {
 			case *tcell.EventKey:
 				v.key(e)
+				pressed = true
+			case *tcell.EventMouse:
+				v.mouse(e)
 				pressed = true
 			case *tcell.EventResize:
 				screen.Sync()
@@ -326,6 +333,7 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	dt := math.Min(now.Sub(v.last).Seconds(), 0.25)
 	v.last = now
 	s.Clear()
+	v.zones = v.zones[:0]
 	w, h := s.Size()
 	f.mu.Lock()
 	compactKeys := w < 110
@@ -338,7 +346,9 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 		} else if compactKeys {
 			tab = fmt.Sprintf(" %d ", i+1)
 		}
-		x += text(s, x, 0, w-x, style, tab) + 1
+		wide := text(s, x, 0, w-x, style, tab)
+		v.takes(area{x, 0, wide, 1}, func(int, int) { v.tap(rune('1' + i)) }, nil)
+		x += wide + 1
 	}
 	state, style := f.device, accent
 	if f.trouble != "" {
@@ -431,6 +441,7 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	}
 	if v.asking != nil {
 		v.asking.draw(s, w, h)
+		v.sheetMouse(w, h)
 	} else if v.helping {
 		v.drawHelp(s, w, h)
 	}
@@ -440,12 +451,15 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 
 func (v *view) meters(s tcell.Screen, room area, now time.Time, dt float64) {
 	x := room.x + 1
+	v.scrolls(room)
 	for i, name := range rows {
 		style := dim
 		if i == v.busOf {
 			style = accent.Bold(true)
 		}
-		x += text(s, x, room.y, room.w-x, style, name) + 3
+		wide := text(s, x, room.y, room.w-x, style, name)
+		v.takes(area{x, room.y, wide, 1}, func(int, int) { v.busOf, v.scroll = i, 0 }, nil)
+		x += wide + 3
 	}
 	head := "hold"
 	if v.hasRMS(now) {
@@ -455,6 +469,11 @@ func (v *view) meters(s tcell.Screen, room area, now time.Time, dt float64) {
 	list, visible := v.matching(v.withSignal(buses[v.busOf], now)), max(0, room.h-1)
 	v.scroll = max(0, min(v.scroll, len(list)-visible))
 	v.meterRows(s, area{room.x + 1, room.y + 1, room.w - 2, visible}, list[v.scroll:], now, dt)
+}
+
+// scrolls makes the wheel move the list on Meters.
+func (v *view) scrolls(room area) {
+	v.takes(room, nil, func(step int) { v.scroll = max(0, v.scroll+3*step) })
 }
 
 func (v *view) hasRMS(now time.Time) bool {
@@ -548,6 +567,7 @@ func (v *view) analyser(s tcell.Screen, room area, now time.Time, dt float64) sh
 		v.chosen = list[at].id()
 	}
 	c := list[at]
+	v.takes(room, func(int, int) { v.listed = now.Add(listFor) }, v.choose)
 	want.Bands = c.keys
 	if f.together(c) {
 		want.Loud = []string{c.id()}
@@ -628,6 +648,15 @@ func (v *view) spectrum(s tcell.Screen, a area, c cell, fresh bool, now time.Tim
 		}
 		top := v.bandTop(c, i, len(centres), db, still, now)
 		barUpward(s, x, a.y+height-1, max(1, next-x-1), height, db, top, floor)
+		if v.page == pageAnalyser {
+			v.takes(area{x, a.y, next - x, a.h}, func(int, int) {
+				if v.cursor == i {
+					v.cursor = -1
+				} else {
+					v.cursor = i
+				}
+			}, nil)
+		}
 		name, ink := hertz(centres[i]), dim
 		if v.page == pageAnalyser && i == v.cursor {
 			ink = accent.Reverse(true)

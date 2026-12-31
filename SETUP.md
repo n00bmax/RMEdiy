@@ -267,6 +267,11 @@ Meters and Mixer, `f` changes the scale, `r` resets the held peaks, `R` starts t
 The main output's level, with DIM and MUTE, stays at the top. Over SSH it draws 8 pictures a second in
 place of 30, and `z` switches between the two.
 
+The mouse works too. The wheel scrolls and a click selects. On the selected channel the wheel
+over its level is 1 dB a step, and a click there lets you type one. `M` and `S` can be clicked on
+any channel. A second click plays a speaker set or changes an ADI-2 setting. To select text for
+copying, hold Shift, as in other programs that use the mouse.
+
 A typed level that raises a channel by more than 12 dB needs a second Enter. Dashboards are kept
 in `rmediy/terminal.json` in your user's settings folder and are separate from those of the web console.
 

@@ -91,6 +91,9 @@ type sheet struct {
 	note   string
 	number func(float64) string // answers with what is wrong, or ""
 	pick   func(int)
+
+	whole, lines area // where it was drawn, for the mouse
+	first        int
 }
 
 // key answers true once the sheet is done with.
@@ -150,12 +153,14 @@ func (q *sheet) draw(s tcell.Screen, w, h int) {
 		text(s, a.x, y, a.w, plain, strings.Repeat(" ", a.w))
 	}
 	in := frame(s, a, q.title)
+	q.whole, q.lines = a, in
 	if q.number != nil {
 		text(s, in.x, in.y, in.w, bright, q.typed+"▏")
 		text(s, in.x, in.y+1, in.w, alarm, q.note)
 		return
 	}
 	first := max(0, min(q.at-rows/2, len(q.list)-rows))
+	q.first = first
 	for i := range rows {
 		style := plain
 		if first+i == q.at {
