@@ -18,12 +18,12 @@ on one network interface.
                         ▼              ▼
                  ┌────────────────────────────┐
                  │          RMEdiy            │
-                 │  rme.go / sysEx.go         │  ADI-2 backend
-                 │  totalmix.go, internal/osc │  TotalMix backend
-                 │  discovery.go              │  finds the hardware
-                 │  hub.go                    │  coalesces + fans out state
-                 │  routes.go, internal/*     │  REST + routing
-                 │  internal/console, web_static │  embedded console
+                 │  internal/adi              │  ADI-2 backend
+                 │  internal/totalmix, osc    │  TotalMix backend
+                 │  internal/devices          │  the list of hardware
+                 │  internal/hub              │  coalesces + fans out state
+                 │  routes.go, internal/api   │  REST + routing
+                 │  internal/console          │  embedded console
                  │  internal/term             │  terminal UI
                  └────────────────────────────┘
                    │          │            │
