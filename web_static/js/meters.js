@@ -76,7 +76,7 @@ function paintBridge(now) {
       const db = ballistic(`bridge:${ch.key}:${side}`, rawDB, now);
       const peak = !state.peakHold ? NO_LEVEL
         : deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
-          ?? peakFor(`bridge:${ch.key}:${side}`, db, now);
+          ?? peakFor(`bridge:${ch.key}:${side}`, heldFrom(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db, now), now);
       const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * height : null;
       const barHeight = Math.max(0, barBelowPeak((meterPercent(db, floor) / 100) * height, mark, height));
       const gradient = ctx.createLinearGradient(0, bottom, 0, top);
@@ -566,7 +566,7 @@ function renderOverviewMeters(now = performance.now()) {
       let short = `${(100 - meterPercent(peak, floor)).toFixed(2)}%`;
       if (pip) {
         if (state.peakHold) {
-          const held = deviceHold(key, peak) ?? peakFor(`signal:${key}`, peak, now);
+          const held = deviceHold(key, peak) ?? peakFor(`signal:${key}`, heldFrom(key, peak, now), now);
           pip.style.opacity = held > -200 ? "0.9" : "0";
           pip.style.transform = `translateX(calc(${meterPercent(held, floor).toFixed(2)}% - 2px))`;
           // As barBelowPeak, in terms the browser can work out: no layout read.

@@ -234,6 +234,24 @@ func (p audioPins) pick(cell string, open []*audioStream, now time.Time) *audioS
 	return first
 }
 
+// choose picks a device for every cell. One that is taken over from another device
+// starts its loudness anew: what it did until now was not part of that measurement.
+func (p audioPins) choose(wanted []string, open []*audioStream, now time.Time) map[string]*audioStream {
+	from := map[string]*audioStream{}
+	for _, cell := range wanted {
+		if from[cell] != nil {
+			continue
+		}
+		had := p[cell]
+		a := p.pick(cell, open, now)
+		if a != nil && had != "" && had != a.block.ID && a.loud[cell] != nil {
+			a.loud[cell] = newLoudBank(a.loud[cell].channels, a.stream.Rate)
+		}
+		from[cell] = a
+	}
+	return from
+}
+
 // cells is everything that is asked for.
 func (r shownRequest) cells() []string { return slices.Concat(r.Bands, r.Loud, r.Phase, r.Sides) }
 
@@ -531,12 +549,7 @@ func measured(open []*audioStream, want shownRequest, pins audioPins, now time.T
 			delete(pins, cell)
 		}
 	}
-	from := map[string]*audioStream{}
-	for _, cell := range wanted {
-		if from[cell] == nil {
-			from[cell] = pins.pick(cell, open, now)
-		}
-	}
+	from := pins.choose(wanted, open, now)
 	for _, a := range open {
 		late := a.frames == 0 && now.Sub(a.last) < audioLate
 		// All are read, or a device that is taken later would begin with a mean of

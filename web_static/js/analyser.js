@@ -16,7 +16,7 @@ function paintAnalyser(now, canvas, o = {}) {
   ctx.clearRect(0, 0, width, height);
   const sides = cell.keys.map((key) => {
     const peak = ballistic(`an:${key}`, levelNow(key), now);
-    return { key, peak, held: state.peakHold ? peakFor(`an:${key}`, peak, now) : null, rms: rmsReading([key], now)?.avg };
+    return { key, peak, held: state.peakHold ? peakFor(`an:${key}`, heldFrom(key, peak, now), now) : null, rms: rmsReading([key], now)?.avg };
   });
   const figures = height >= 130 ? 36 : 0, track = pair && height >= 190 ? 26 : 0;
   const top = 6, bottom = height - figures - track - 16, run = bottom - top;

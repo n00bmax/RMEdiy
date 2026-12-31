@@ -10,7 +10,7 @@ const LOUD_GATE = -70;
 const loudLive = new Set();
 const cellID = (cell) => cell.keys.join(",");
 function newLoudCell(keys) {
-  return { id: keys.join(","), on: measuredElsewhere(keys), keys, at: -1e9, power: 0, n: 0, held: -Infinity, recent: [], blockAt: -1e9, run: null, seen: 0, missed: 0, bins: new Map(), truePeak: -Infinity };
+  return { id: keys.join(","), on: measuredElsewhere(keys), keys, at: -1e9, power: 0, n: 0, held: -Infinity, sides: [], recent: [], blockAt: -1e9, run: null, seen: 0, missed: 0, bins: new Map(), truePeak: -Infinity };
 }
 /* One measured on another channel from now on starts again. */
 function loudCell(card, cell) {
@@ -24,22 +24,31 @@ function loudShown(now) {
   return [...loudLive];
 }
 function loudnessWanted(now) {
-  const known = audioKeys();
-  return [...new Set(loudShown(now).filter((c) => c.keys.every((key) => known.has(key))).map((c) => c.id))].sort();
+  return [...new Set(loudShown(now).filter((c) => measuredTogether(c.keys)).map((c) => c.id))].sort();
 }
 const powerOf = (db) => 10 ** (db / 10);
 const dbOf = (power) => 10 * Math.log10(power);
 
+/* TotalMix holds the peak beside its RMS, so the first ones can be from before the card
+ * was started. One that rose is new. One that never does is a steady tone, and counts
+ * once every hold is over. */
+const HELD_OVER_MS = 10000;
+function ownPeak(side, peak, now) {
+  side.own ||= peak > side.last + 0.05 || now - side.since > (levelsAreRemote() ? 300 : HELD_OVER_MS);
+  side.last = peak;
+  return side.own ? peak : -Infinity;
+}
 /* A frame of TotalMix's RMS. A pair is the mean of both sides' power. */
 function noteRMSFrame(frame, now) {
   for (const c of loudShown(now)) {
     const sides = c.keys.map((key) => frame[key]);
     if (!sides.every(Boolean)) continue;
+    const peaks = sides.map((s, i) => ownPeak(c.sides[i] ??= { since: now, last: s[1], own: false }, s[1], now));
     const power = sides.reduce((sum, s) => sum + powerOf(s[0]), 0) / sides.length;
     if (dbOf(power) < LOUD_GATE) continue;
     c.power += power;
     c.n += 1;
-    c.held = Math.max(c.held, ...sides.map((s) => s[1]));
+    c.held = Math.max(c.held, ...peaks);
   }
 }
 /* The tenths of a second a reading adds to what a cell had. Each comes in several
@@ -49,6 +58,7 @@ function newTenths(c, r) {
   const begun = c.run !== null;
   if (c.run !== r.run) {
     if (begun && r.lost) c.missed += 1;
+    if (begun) c.truePeak = Math.max(c.truePeak, ...(r.tail || []));
     c.run = r.run;
     c.recent = [];
     c.seen = begun ? 0 : r.n;
@@ -110,7 +120,7 @@ function loudFigures(card, cell, now) {
   const fresh = now - c.blockAt < 1000 && c.recent.length === 30;
   const short = fresh ? dbOf(c.recent.reduce((a, b) => a + b, 0) / 30) : null;
   return {
-    average, dynamics: average === null ? null : c.held - average,
+    average, dynamics: average === null || c.held === -Infinity ? null : c.held - average,
     lufs: integratedLoudness(c.bins), short: short !== null && short > LOUD_GATE ? short : null,
     truePeak: c.truePeak > -100 ? c.truePeak : null, missed: c.missed,
   };
@@ -168,9 +178,9 @@ function mountLoudness(host, o) {
     return found;
   };
   const rowsNow = () => {
-    const now = performance.now(), known = audioKeys();
+    const now = performance.now();
     if (state.status?.totalmix?.rms_feed?.port) askForRMS();
-    return cells().map((cell) => ({ id: cellID(cell), name: cell.label, measured: cell.keys.every((key) => known.has(key)), on: measuredElsewhere(cell.keys), ...loudFigures(card, cell, now) }));
+    return cells().map((cell) => ({ id: cellID(cell), name: cell.label, measured: measuredTogether(cell.keys), on: measuredElsewhere(cell.keys), ...loudFigures(card, cell, now) }));
   };
   const again = () => {
     for (const c of card.cells.values()) loudLive.delete(c);

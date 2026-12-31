@@ -213,10 +213,6 @@ const noteRMSArrivals = (data, t) => noteArrivals(rmsHist, data, t, (pair) => pa
 /* A steady feed reports every channel twenty times a second, so a level that did not
  * change was measured to be the same. OSC says nothing then, or misses a beat. */
 function noteArrivals(hist, data, t, of, steady) {
-  if (!(delayFor("digital") || delayFor("analogue") || delayFor("dorrough"))) {
-    if (hist.size) hist.clear();
-    return;
-  }
   for (const key in data) {
     const v = of(data[key]);
     if (typeof v !== "number" || key.startsWith("madi/")) continue;
@@ -259,6 +255,30 @@ function levelAt(h, latest, delay) {
   }
   return vs[0];
 }
+/* The highest reading whose moment was passed since the last frame drawn, or -Infinity.
+ * A meter looks at the level once a frame, so a peak shorter than that fell between two
+ * looks and was shown lower, by how much depending on the screen. */
+const passed = new Map();
+function topSince(key, face, now) {
+  const id = `${face}|${key}`, had = passed.get(id);
+  if (had?.now === now) return had.top;
+  const at = performance.now() - delayFor(face);
+  let top = -Infinity;
+  if (had && at - had.at < AWAY_MS) {
+    for (const k of [key, `${key}L`, `${key}R`]) {
+      const h = meterHist.get(k);
+      if (!h) continue;
+      for (let i = h.t.length - 1; i >= 0 && h.t[i] > had.at; i -= 1) if (h.t[i] <= at) top = Math.max(top, h.v[i]);
+    }
+  }
+  passed.set(id, { now, at, top });
+  return top;
+}
+/* What a held mark is taken from: the bar, or a peak too short for it. */
+const heldFrom = (key, db, now) => Math.max(db, topSince(key, "digital", now));
+/* Under which name a meter holds its peak. The louder of a pair is held apart from its
+ * left side, and a sub with its display trim apart from the same channel without. */
+const holdKey = (s) => `${s.key}${s.keys?.length > 1 ? "+" : ""}${s.lfe ? "*" : ""}`;
 function meterValues(key, face = "digital") {
   const l = meterLevel(`${key}L`, face);
   const r = meterLevel(`${key}R`, face);
@@ -297,6 +317,7 @@ function holdFeedLive() {
 function forgetPeaks() {
   displayedLevels.clear();
   state.peaks.clear();
+  passed.clear();
   dorroughPeaks.clear();
 }
 function peakFor(key, db, now) {
@@ -389,6 +410,14 @@ function resolveLevel(speaker, now, asked) {
   /* The louder of two sides is a signal of its own. Under the left one's key it lifted
    * the left side to the right one's level. */
   const id = speaker.keys?.length > 1 ? `${speaker.key}+` : speaker.key;
+  const topOf = (keys) => Math.max(...keys.map((key) => topSince(key, style, now)));
+  // The dot reaches every reading, however short and however rarely it is drawn.
+  const dot = (name, level, top) => {
+    const shown = Math.max(ballistic(name, level, now) ?? NO_LEVEL, top);
+    displayedLevels.set(name, shown);
+    return shown;
+  };
+  const top = topOf(speaker.keys?.length ? speaker.keys : [speaker.key]);
   let db;
   let peak;
   /* TotalMix's own RMS, where the server reads it. A level shown as a level stays
@@ -412,7 +441,7 @@ function resolveLevel(speaker, now, asked) {
      * other's integrator - the fault paintSurround was built to avoid.
      * Resolved here because resolveLevel is the one place a raw level
      * becomes a displayed one, once per channel per frame. */
-    peak = ballistic(`dpk:${id}`, raw, now) ?? NO_LEVEL;
+    peak = dot(`dpk:${id}`, raw, top);
   } else {
     db = ballistic(`pk:${id}`, raw, now) ?? NO_LEVEL;
   }
@@ -425,19 +454,19 @@ function resolveLevel(speaker, now, asked) {
       const values = meterValues(key, style);
       const sraw = values.length ? Math.max(...values) : undefined;
       const input = sraw === undefined ? NO_LEVEL : sraw;
-      const own = real && rmsReading([key], now, style);
+      const own = real && rmsReading([key], now, style), stop = topOf([key]);
       let sdb = own?.avg;
       let speak;
       if (style === "dorrough") {
         sdb ??= averageBallistic(`avg:${key}`, input, now);
-        speak = ballistic(`dpk:${key}`, input, now) ?? NO_LEVEL;
+        speak = dot(`dpk:${key}`, input, stop);
       } else if (style === "analogue") {
         sdb ??= vuBallistic(`vu:${key}`, input, now);
       } else {
         sdb = ballistic(`pk:${key}`, input, now) ?? NO_LEVEL;
       }
       return { key, lfe: isLfe, rms: !!own, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
-        peak: speak === undefined ? undefined : lfeTrimmed(speak, isLfe),
+        peak: speak === undefined ? undefined : lfeTrimmed(speak, isLfe), top: lfeTrimmed(stop, isLfe),
         present: sraw !== undefined, side: i ? "R" : "L" };
     });
   }
@@ -454,7 +483,7 @@ function resolveLevel(speaker, now, asked) {
    * against different scales. */
   return {
     ...speaker, raw, db: lfeTrimmed(db, isLfe), dbTrue: db, lfe: isLfe, sides, rms: !!real,
-    peak: peak === undefined ? undefined : lfeTrimmed(peak, isLfe),
+    peak: peak === undefined ? undefined : lfeTrimmed(peak, isLfe), top: lfeTrimmed(top, isLfe),
   };
 }
 /* A flat offset, the same at every level, so the sub moves exactly as its

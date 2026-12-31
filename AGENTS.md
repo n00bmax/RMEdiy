@@ -3387,6 +3387,20 @@ each card starts its own count.
 **Each page gets its own part of the audio frame** (`audioFrame.only`), and each
 Loudness card its own count. A review found both shared.
 
+**A held mark is taken from the readings, not from what was drawn** (`topSince`). A
+meter looks at the level once a frame, so a short peak was held up to 13 dB low, by how
+much depending on the screen. The Dorrough's dot reaches every reading too. Bars keep
+their attack. What a mark is held under comes from `holdKey`: a pair apart from its left
+side, a sub with its trim apart from the same channel without. The figure for a pair is
+the higher of its two marks.
+
+**A loudness measurement has only its own past.** When a cell moves to another device,
+`audioPins.choose` starts that bank anew. The true peak of a tenth that a break cuts off
+goes out as `tail` with the next run. TotalMix's held peaks count for Dynamics only once
+one has risen since the card began (`ownPeak`). A pair needs one device with both sides
+(`measuredTogether`), for LUFS and phase alike. The history notes peaks only from the
+feed the meters show, and every RMS frame once, as it arrives (`keepRMS`).
+
 **The past comes from the server** (`level_history.go`, `level-history.js`): a ring per
 channel, tenths of a dB, with a marker for "no reading". A gap stays a gap and is never
 drawn as silence. Averages over time or over a pair are means of power, not of dB. After a

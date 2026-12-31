@@ -202,7 +202,7 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   sides.forEach((side, si) => {
     const { start: ly, extent: lh } = lanes[si];
     const peak = !state.peakHold ? NO_LEVEL
-      : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
+      : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${holdKey(side)}`, Math.max(side.db, side.top ?? side.db), now);
     const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * barW : null;
     const run = barBelowPeak((meterPercent(side.db, floor) / 100) * barW, mark, barW);
     if (run > 0.5) {
@@ -260,7 +260,7 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   sides.forEach((side, s) => {
     const { start: lx, extent: lw } = lanes[s];
     const peak = !state.peakHold ? NO_LEVEL
-      : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${side.key}`, side.db, now);
+      : deviceHold(side.key, side.db, speaker.lfe) ?? peakFor(`sur:${holdKey(side)}`, Math.max(side.db, side.top ?? side.db), now);
     const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * bh : null;
     const run = barBelowPeak((meterPercent(side.db, floor) / 100) * bh, mark, bh);
     if (run > 0.5) {

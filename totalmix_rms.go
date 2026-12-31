@@ -109,6 +109,7 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 				s.noteRemoteLevelsLocked(s.rms.at)
 				levels := s.remoteLevelsLocked()
 				s.mu.Unlock()
+				levelPast.keepRMS(s)
 				if levels {
 					hub.Invalidate(topicMeters)
 				}

@@ -1538,8 +1538,10 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 		s.noteDialect(normalised)
 		s.mu.Lock()
 		s.meters[key] = level
-		s.noteTopLocked(key, level)
 		remote := s.remoteLevelsLocked()
+		if !remote { // the history keeps what the meters show
+			s.noteTopLocked(key, level)
+		}
 		s.mu.Unlock()
 		// A meter is evidence the channel exists, so create it. Without this
 		// a device that streams levels but has not yet sent its routing dump

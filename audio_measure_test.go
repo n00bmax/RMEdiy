@@ -343,6 +343,66 @@ func TestALossAndAPauseStartANewRun(t *testing.T) {
 	}
 }
 
+// A peak in the tenth that a break cuts off is still a peak.
+func TestABreakKeepsThePeakBeforeIt(t *testing.T) {
+	b := newLoudBank([]int{0}, 48000)
+	play := func(frames int, v float32) {
+		for i := range frames {
+			b.add([]float32{map[bool]float32{true: v}[i == frames/2]})
+		}
+	}
+	play(2400, 1)
+	b.broken(true)
+	b.broken(true) // and again before anything was finished
+	if r := b.read(); len(r.Tail) != 1 || r.Tail[0] < -0.1 || r.N != 0 {
+		t.Errorf("after the break: %+v", r)
+	}
+	play(4800, 0.1)
+	b.read()
+	play(2400, 0.01)
+	b.broken(false)
+	if r := b.read(); len(r.Tail) != 1 || r.Tail[0] > -39 {
+		t.Errorf("a peak that was already sent comes again: %+v", r)
+	}
+}
+
+// A device that played something else for a while does not bring its past along.
+func TestAnotherDeviceStartsItsOwnMeasurement(t *testing.T) {
+	now, cell := adiNow(), "pb/0"
+	stream := func(id string) *audioStream {
+		return &audioStream{block: audioBlock{Endpoint: audiocap.Endpoint{ID: id}}, keys: []string{cell}, stream: &audiocap.Stream{Rate: 48000}, bands: make([]*bandBank, 1), heard: make([]time.Time, 1)}
+	}
+	one, two := stream("one"), stream("two")
+	want, pins := shownRequest{Loud: []string{cell}}, audioPins{}
+	take := func(a *audioStream, v float32) {
+		a.want(want)
+		a.take(slices.Repeat([]float32{v}, 24000), 24000, false, now)
+		a.looked = now
+	}
+	take(one, 0.01)
+	cells := map[string]*audioStream{cell: one}
+	measure := func() loudReading {
+		f := audioFrame{Loud: map[string]loudReading{}}
+		cells = pins.choose([]string{cell}, []*audioStream{one, two}, now)
+		readCells(cells[cell], cells, cells[cell].loud, f.Loud, (*loudBank).read)
+		return f.Loud[cell]
+	}
+	measure()
+	take(two, 0.9)
+	if r := measure(); r.N != 5 || r.Peaks[0] > -35 {
+		t.Fatalf("not the first device: %+v", r)
+	}
+	now = now.Add(audioPinned)
+	two.heard[0] = now
+	if r := measure(); r.N != 0 || len(r.Peaks) != 0 || len(r.Tail) != 0 {
+		t.Errorf("the other device came with its past: %+v", r)
+	}
+	take(two, 0.5)
+	if r := measure(); r.N != 5 {
+		t.Errorf("then it does not go on: %+v", r)
+	}
+}
+
 func TestACellStaysOnItsDevice(t *testing.T) {
 	now := adiNow()
 	stream := func(id string) *audioStream {

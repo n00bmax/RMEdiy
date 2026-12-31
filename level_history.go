@@ -59,13 +59,16 @@ func (h *levelHistory) row(key string) *levelRow {
 	return r
 }
 
-// add takes one look at the averages, and finishes a second when it is over.
+// add takes one frame of the averages, or none, and finishes a second when it is over.
 // peaks gives the highest level of each channel since it was last asked. It is
 // nil while TotalMix does not answer: the last levels it sent are then not levels.
 func (h *levelHistory) add(now time.Time, rms map[string][2]float32, peaks func() map[string]float32) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	at := now.Unix()
+	if at == h.second-1 { // two callers, and this one looked at the clock first
+		at = h.second
+	}
 	if h.second == 0 {
 		h.second, h.first, h.last = at, at, at-1
 	}
@@ -155,15 +158,23 @@ func (s *TotalMixService) peaksSince() map[string]float32 {
 	return out
 }
 
-// StartLevelHistory keeps the levels of the first TotalMix host.
+// StartLevelHistory keeps the levels of the first TotalMix host. This only ends the
+// seconds. The averages come from keepRMS, each one once.
 func StartLevelHistory() {
 	go func() {
-		for now := range time.Tick(100 * time.Millisecond) {
+		for range time.Tick(100 * time.Millisecond) {
 			if totalMix != nil {
-				levelPast.add(now, totalMix.rmsSnapshot(), totalMix.peaksSince)
+				levelPast.add(time.Now(), nil, totalMix.peaksSince)
 			}
 		}
 	}()
+}
+
+// keepRMS takes a frame of the averages as it arrives.
+func (h *levelHistory) keepRMS(s *TotalMixService) {
+	if totalMix != nil && s.totalMixCore == totalMix.totalMixCore {
+		h.add(time.Now(), s.rmsSnapshot(), s.peaksSince)
+	}
 }
 
 // APILevelHistory gives the last seconds, or all after the second named by since.

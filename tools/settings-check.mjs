@@ -34,7 +34,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
   "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
-  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "linkedPair", "setLink", "unlink", "linkByName", "measuredTogether", "phaseWanted", "pairCorrelation", "monoPair", "phaseColour", "presetButton", "slotName", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
+  "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "forgetPeaks", "dorroughSides", "frameShown", "phaseCells", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "linkedPair", "setLink", "unlink", "linkByName", "measuredTogether", "phaseWanted", "pairCorrelation", "monoPair", "phaseColour", "presetButton", "slotName", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
 for (const [id, field, marked] of PENDING_TOOLBARS) {
@@ -926,6 +926,64 @@ if (fire("opt-reset", "click")) {
   [state.holds, state.holdsAt, state.peakHold, meterOpts.dorroughMode] = was;
 }
 
+/* The two sides of a pair hold their own peaks, on either face and whichever is louder,
+ * and a held mark does not depend on how often the screen is drawn. */
+{
+  const { state, meterOpts, resolveLevel, dorroughValues, dorroughSides, handleFrame, forgetPeaks, frameShown, phaseCells } = app;
+  const was = [meterOpts.dorroughMode, meterOpts.holdSource, state.peakHold, state.status, state.meters, state.channels], realNow = sandbox.performance.now;
+  let clock = 200000;
+  sandbox.performance.now = () => clock;
+  Object.assign(state, { peakHold: true, status: null });
+  Object.assign(meterOpts, { dorroughMode: "loudness", holdSource: "local" });
+  for (const levels of [{ "out/70": -54, "out/71": -6 }, { "out/70": -6, "out/71": -54 }]) {
+    forgetPeaks();
+    clock += 2000;
+    handleFrame({ type: "meters", data: levels });
+    clock += 200;
+    const pair = resolveLevel({ key: "out/70", keys: ["out/70", "out/71"], db: -6, label: "" }, clock, "dorrough");
+    const own = dorroughValues(pair, clock), holds = dorroughSides(pair, clock, own).map((v) => Math.round(v.hold));
+    if (own.hold !== -6 || holds.join() !== Object.values(levels).join()) fail(`held marks of ${Object.values(levels)}: ${holds}, together ${own.hold}`);
+  }
+  // Left peaks first, right a little later and lower: the pair's figure never falls under a mark.
+  forgetPeaks();
+  for (let t = 0; t < 3000; t += 16) {
+    clock += 16;
+    const l = t < 100 ? -10 : -60, r = t > 600 && t < 700 ? -11 : -60;
+    const side = (key, peak) => ({ key, db: -60, peak });
+    const pair = { key: "out/74", keys: ["out/74", "out/75"], db: -60, peak: Math.max(l, r), sides: [side("out/74", l), side("out/75", r)] };
+    const own = dorroughValues(pair, clock), marks = dorroughSides(pair, clock, own).map((v) => v.hold);
+    if (own.hold !== Math.max(...marks)) { fail(`the pair says ${own.hold}, its marks ${marks}`); break; }
+  }
+  // The same channel as the sub of one card, lifted 10 dB, and as itself on another.
+  const sub = { key: "out/72", db: -30, peak: -20 }, alone = { ...sub, peak: -30 };
+  dorroughValues({ ...sub, lfe: true }, clock);
+  if (dorroughValues(alone, clock).hold !== -30) fail("a sub's display trim lifts the held mark of the same channel elsewhere");
+
+  for (const face of ["dorrough", "digital"]) for (const fps of [15, 20, 30, 60, 144]) for (const offset of [0, 13, 31]) {
+    forgetPeaks();
+    clock += 5000;
+    const start = clock, key = "out/73";
+    let held = -Infinity, sent = 0;
+    for (let i = 0; i * 1000 / fps < 1500; i++) {
+      const t = start + i * 1000 / fps + offset;
+      for (; start + sent * 50 <= t; sent++) { clock = start + sent * 50; handleFrame({ type: "meters", data: { [key]: sent === 12 ? -12 : -32 - (sent % 2) / 10 } }); }
+      clock = t;
+      const level = resolveLevel({ key, db: app.meterLevel(key, face), label: "" }, t, face);
+      held = Math.max(held, face === "dorrough" ? dorroughValues(level, t).hold : Math.max(level.db, level.top));
+      frameShown(t);
+    }
+    if (held !== -12) fail(`a reading of -12 is held at ${held.toFixed(2)} on the ${face} face, ${fps} frames a second`);
+  }
+
+  state.channels = [{ key: "pb/62", bus: "pb", index: 62, name: "Spotify", stereo: true }, { key: "pb/63", bus: "pb", index: 63, name: "Playback 64" }];
+  state.status = { audio: { built: true, enabled: true, channels: ["pb/62", "pb/63"], devices: [["pb/62", "pb/63"]], bands: [], problem: "" } };
+  if (phaseCells().length !== 1) fail(`the phase offers ${phaseCells().length} pairs, want the one`);
+  state.status = { audio: { ...state.status.audio, devices: [["pb/62"], ["pb/63"]] } };
+  if (phaseCells().length) fail("the phase offers a stereo pair that no device has whole");
+  [meterOpts.dorroughMode, meterOpts.holdSource, state.peakHold, state.status, state.meters, state.channels] = was;
+  sandbox.performance.now = realNow;
+}
+
 /* An output measured on another one: only the same mix is suggested, only where Windows
  * records it, and a set of speakers on one line. */
 {
@@ -991,6 +1049,22 @@ if (fire("opt-reset", "click")) {
   const card = { cells: new Map() }, second = { cells: new Map() };
   loudFigures(card, cell, clock);
   if (loudnessWanted(clock).join() !== id) fail(`the card asks for "${loudnessWanted(clock)}"`);
+  // TotalMix still holds a peak of -1 from before the card.
+  handleFrame({ type: "rms", data: { "pb/62": [-20, -1], "pb/63": [-20, -40] } });
+  if (loudFigures(card, cell, clock).dynamics !== null) fail("a peak from before the card counts in its dynamics");
+  state.status.totalmix.rms_feed.levels = true;
+  const brief = { cells: new Map() };
+  loudFigures(brief, cell, clock);
+  for (const wait of [0, 350]) {
+    clock += wait;
+    loudFigures(brief, cell, clock);
+    handleFrame({ type: "rms", data: { "pb/62": [-20, -1], "pb/63": [-20, -1] } });
+    if ((loudFigures(brief, cell, clock).dynamics === null) !== !wait) fail("with the short hold a peak counts " + wait + " ms after the start wrongly");
+  }
+  delete state.status.totalmix.rms_feed.levels;
+  for (const c of card.cells.values()) c.sides = [], c.power = c.n = 0, c.held = -Infinity;
+  handleFrame({ type: "rms", data: { "pb/62": [-200, -30], "pb/63": [-200, -40] } });
+  handleFrame({ type: "rms", data: { "pb/62": [-200, -9], "pb/63": [-200, -40] } });
   handleFrame({ type: "rms", data: { "pb/62": [-20, -8], "pb/63": [-20, -10] } });
   handleFrame({ type: "rms", data: { "pb/62": [-200, -8], "pb/63": [-200, -10] } });   // a pause
   // EBU Tech 3341, case 3: quiet passages at -36 LUFS do not pull -23 down.
@@ -1019,6 +1093,13 @@ if (fire("opt-reset", "click")) {
   run = 2; n = 0; had = [];
   send([-20]);
   if (loudFigures(card, cell, clock).missed !== 1) fail("a pause counts as a loss");
+  // The last tenth before a break was never finished, but its peak is known.
+  handleFrame({ type: "audio", data: { s: 0.05, bands: {}, phase: {}, loud: { [id]: { run: 2.5, n: 0, b: [], p: [], tail: [-0.5] } } } });
+  near(loudFigures(card, cell, clock).truePeak, -0.5, "the true peak just before a break");
+  // Two devices that have one side each cannot measure the pair.
+  state.status.audio.devices = [["pb/62"], ["pb/63"]];
+  if (loudnessWanted(clock).length) fail("LUFS are asked for a pair that no device has whole");
+  delete state.status.audio.devices;
   // Ten quiet blocks beside one at -10: up to -30 they are 10 below the mean, and out.
   const mixed = (quiet) => {
     const c = { cells: new Map() };

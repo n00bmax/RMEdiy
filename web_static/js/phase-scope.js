@@ -80,7 +80,7 @@ const phasePair = (speaker) => (speaker.sides?.length === 2 ? speaker.sides.map(
 function phaseCells() {
   const cells = audioCells();
   return cells.flatMap((cell) => {
-    if (cell.keys.length === 2) return [cell];
+    if (cell.keys.length === 2) return measuredTogether(cell.keys) ? [cell] : [];
     const pair = linkedPair(cell.key);
     if (pair?.[0] !== cell.key || !measuredTogether(pair)) return [];
     return [{ key: cell.key, keys: pair, label: pair.map((k) => cells.find((c) => c.key === k)?.label || k).join(" and ") }];

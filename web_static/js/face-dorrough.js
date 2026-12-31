@@ -237,11 +237,14 @@ function dorroughValues(speaker, now) {
   const avg = avgDB === -Infinity ? lo : avgDB;
   /* Beside a real RMS the maximum is held here: TotalMix's own hold keeps to its
    * own times, so it hung above a dot that had long moved on. */
-  const heldOver = (level) => (state.peakHold
-    ? (speaker.rms ? undefined : deviceHold(speaker.key, level, speaker.lfe)) ?? dorroughPeak(`dor:${speaker.key}`, level, now)
-    : null);
+  const heldOver = (level) => {
+    if (!state.peakHold) return null;
+    // A pair's is the higher of its two marks. Held for itself it could end before one of them.
+    if (speaker.sides?.length > 1) return Math.max(...speaker.sides.map((side) => dorroughValues(side, now).hold));
+    return (speaker.rms ? undefined : deviceHold(speaker.key, level, speaker.lfe)) ?? dorroughPeak(`dor:${holdKey(speaker)}`, level, now);
+  };
   // One reading, so no dot: a peak at the bottom of the scale is not drawn.
-  if (dorroughIsLevel()) return { lo, avg, peak: lo, hold: heldOver(Math.max(avg, lo)) };
+  if (dorroughIsLevel()) return { lo, avg, peak: lo, hold: heldOver(Math.max(avg, speaker.top ?? lo, lo)) };
   /* speaker.peak is the detector resolveLevel ran; speaker.raw is the bare
    * sample, kept as the fallback for a caller that hands this face a level
    * it resolved itself. */
@@ -262,11 +265,11 @@ function dorroughValues(speaker, now) {
    * more. Those are peaks, so it sits closer to the dot than on a meter fed
    * with audio. An offset copied from one was tried and taken out: it is a
    * property of the music, not a constant, so the bar would be made up. */
-  if (!speaker.rms) return { lo, avg, peak, hold: heldOver(peak), key: speaker.key };
+  if (!speaker.rms) return { lo, avg, peak, hold: heldOver(peak), key: holdKey(speaker) };
   /* When TotalMix gives only the RMS before the channel's EQ, OSC's peak after it can
    * be the lower one. Then it is drawn where it is, inside the bar. */
   const read = Math.max(src ?? lo, lo);
-  return { lo, avg, peak: read, hold: heldOver(read), key: speaker.key, rms: true };
+  return { lo, avg, peak: read, hold: heldOver(read), key: holdKey(speaker), rms: true };
 }
 /* The tick list in drawing order: most important first, so a crowded
  * scale thins from the middle and keeps its ends. Sorted once per scale

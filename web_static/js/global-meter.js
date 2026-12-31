@@ -26,7 +26,7 @@ function paintGlobalMeter(now, canvas) {
     ctx.textBaseline = "alphabetic";
     for (const ch of list) {
       const x = left + ch.index * slot, db = ballistic(`pk:${ch.key}`, levelNow(ch.key), now);
-      const held = state.peakHold ? peakFor(`gm:${ch.key}`, db, now) : NO_LEVEL;
+      const held = state.peakHold ? peakFor(`gm:${ch.key}`, heldFrom(ch.key, db, now), now) : NO_LEVEL;
       const mark = held > -floor ? (meterPercent(held, floor) / 100) * run : null;
       const lit = Math.max(0, barBelowPeak((meterPercent(db, floor) / 100) * run, mark, run));
       ctx.fillStyle = colour;

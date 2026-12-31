@@ -80,6 +80,19 @@ func TestTheLevelHistoryKeepsMeanPowerAndTheHighestPeak(t *testing.T) {
 	}
 }
 
+// The clock and the feed both add, and one can come a moment late over a second's end.
+func TestALateFrameDoesNotClearTheHistory(t *testing.T) {
+	h := &levelHistory{}
+	none := func() map[string]float32 { return nil }
+	frame := map[string][2]float32{"out/0": {-20, 0}}
+	for _, ms := range []int64{4999100, 5000100, 5001000, 5000999, 5001500, 5002000} {
+		h.add(time.UnixMilli(ms), frame, none)
+	}
+	if first, last, got := h.span(0); first != 4999 || last != 5001 || len(got) != 1 {
+		t.Errorf("kept %d to %d, %d channels", first, last, len(got))
+	}
+}
+
 func TestAPeakBetweenTwoLooksIsKept(t *testing.T) {
 	s := NewTotalMixService(TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal})
 	for _, db := range []float32{-30, -4, -40} {

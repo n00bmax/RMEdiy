@@ -467,7 +467,7 @@ function paintSurroundScope(now, levels, target) {
    * a VU is an average. */
   const tops = new Map(spokes.map((sp) => [sp, sp.peak ?? (sp.raw === undefined || String(sp.key).startsWith("madi/")
     ? sp.db : ballistic(`pk:${sp.key}`, sp.raw, now) ?? NO_LEVEL)]));
-  const heldPeaks = new Map(spokes.map((sp) => [sp, state.peakHold ? peakFor(`scope:${sp.key || sp.id}`, tops.get(sp), now) : tops.get(sp)]));
+  const heldPeaks = new Map(spokes.map((sp) => [sp, state.peakHold ? peakFor(`scope:${sp.key ? holdKey(sp) : sp.id}`, Math.max(tops.get(sp), sp.top ?? -Infinity), now) : tops.get(sp)]));
   const rim = scopeRim(canvas, Math.max(-floor, ...heldPeaks.values()), floor, now);
   const reach = (db) => (radius * Math.min(1, meterPercent(db, floor) / meterPercent(rim, floor)));
   // Rings at round levels, wherever the scale puts them.

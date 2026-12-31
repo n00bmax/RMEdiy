@@ -170,7 +170,7 @@ function paintStripMeters(now) {
       let peak = null;
       if (state.peakHold) {
         const held = deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
-          ?? peakFor(`${key}:${i}`, db, now);
+          ?? peakFor(`${key}:${i}`, heldFrom((nodes.keys || [key])[i] ?? key, db, now), now);
         if (held > MIN_DB) peak = rulerPercent(held);
       }
       setLevel(nodes, i, rulerPercent(db), peak);

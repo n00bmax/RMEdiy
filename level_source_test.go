@@ -71,6 +71,13 @@ func TestLevelsComeFromRemoteOnlyWhileItsPeakIsLive(t *testing.T) {
 	if top := s.peaksSince()["out/1"]; top != -20 {
 		t.Fatalf("the highest level between two looks is lost: %v", top)
 	}
+	frame(-20, -20, -200)
+	s.peaksSince()
+	s.applyOSC("/level/out/0", []interface{}{float32(-2)})
+	if top := s.peaksSince()["out/0"]; top != -20 {
+		t.Fatalf("the history has OSC's peak %v while the meters show Remote's", top)
+	}
+	s.applyOSC("/level/out/0", []interface{}{float32(-30)})
 	s.rms.post = false
 	if got := s.Meters()["out/0"]; got != -30 {
 		t.Fatalf("a level from before the EQ was used: %v", got)

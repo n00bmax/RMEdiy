@@ -77,13 +77,15 @@ func (t *truePeak) add(v float64) {
 // knows when somebody started them. Each tenth is sent several times, so a frame
 // that a page misses costs nothing. N counts them, so one that is missing is
 // noticed. Within one Run they follow each other without a break. Lost says that
-// the run began because audio was lost, and not after a pause.
+// the run began because audio was lost, and not after a pause. Tail is the highest true
+// peak of the run before that no frame has carried: its last tenth was never finished.
 type loudReading struct {
 	Run    int64     `json:"run"`
 	Lost   bool      `json:"lost,omitempty"`
 	N      int       `json:"n"`
 	Blocks []float64 `json:"b"`
 	Peaks  []float64 `json:"p"`
+	Tail   []float64 `json:"tail,omitempty"` // one figure, or none
 }
 
 const loudRepeat = 5 // tenths of a second in each frame
@@ -96,7 +98,8 @@ type loudBank struct {
 	peaks    []truePeak
 	sum      float64
 	frames   int
-	block    int // frames in a tenth of a second
+	block    int     // frames in a tenth of a second
+	unread   float64 // the highest true peak of the tenths that ended since read
 	now      loudReading
 }
 
@@ -111,7 +114,18 @@ func newLoudBank(channels []int, rate int) *loudBank {
 
 // broken starts a new run: what comes next does not follow what came before.
 func (b *loudBank) broken(lost bool) {
-	b.now = loudReading{Run: loudRuns.Add(1), Lost: lost}
+	top := b.unread
+	for i := range b.peaks {
+		top = max(top, b.peaks[i].max)
+	}
+	tail := []float64(nil)
+	if top > 0 {
+		tail = []float64{peakDB(top)}
+	}
+	if b.now.N == 0 && len(b.now.Tail) > 0 { // another break, before anything was finished
+		tail = []float64{slices.Max(append(tail, b.now.Tail...))}
+	}
+	b.now, b.unread = loudReading{Run: loudRuns.Add(1), Lost: lost, Tail: tail}, 0
 	b.sum, b.frames = 0, 0
 	for i := range b.filters {
 		for s := range b.filters[i] {
@@ -140,17 +154,23 @@ func (b *loudBank) add(frame []float32) {
 		peak = max(peak, b.peaks[i].max)
 		b.peaks[i].max = 0
 	}
+	b.unread = max(b.unread, peak)
 	b.now.N++
 	// Fine enough that rounding does not decide on which side of a gate it is.
 	b.now.Blocks = lastOf(loudRepeat, append(b.now.Blocks, math.Round(1e4*db)/1e4))
-	b.now.Peaks = lastOf(loudRepeat, append(b.now.Peaks, math.Round(100*math.Max(audioSilence, 20*math.Log10(peak)))/100))
+	b.now.Peaks = lastOf(loudRepeat, append(b.now.Peaks, peakDB(peak)))
 	b.sum, b.frames = 0, 0
+}
+
+func peakDB(peak float64) float64 {
+	return math.Round(100*math.Max(audioSilence, 20*math.Log10(peak))) / 100
 }
 
 func lastOf(n int, list []float64) []float64 { return list[max(0, len(list)-n):] }
 
 func (b *loudBank) read() loudReading {
 	r := b.now
+	b.unread = 0
 	r.Blocks, r.Peaks = append([]float64{}, r.Blocks...), append([]float64{}, r.Peaks...)
 	return r
 }
