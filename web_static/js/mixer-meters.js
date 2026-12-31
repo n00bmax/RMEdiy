@@ -228,8 +228,8 @@ function paintStripMeters(now) {
       const db = ballistic(`strip:${key}:${i}`, raw, now);
       if (Math.max(raw, db) >= FULL_SCALE_DB) clipped = true;
       let peak = null;
-      if (state.peakHold && !(show === "rms" && average !== undefined)) {
-        const held = deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
+      if (state.peakHold) {
+        const held = preHeld((nodes.keys || [key])[i] ?? key) ?? deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
           ?? peakFor(`${key}:${i}`, heldFrom((nodes.keys || [key])[i] ?? key, db, now), now);
         if (held > MIN_DB) peak = rulerPercent(held);
       }

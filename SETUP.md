@@ -628,10 +628,12 @@ the connection check says which one it is.
 cut, EQ and dynamics. The mixer has its own **Pre FX / Post FX** beside its **Meters**
 choice, and all other meters share **Measured** in the meter settings. RMEdiy opens a
 second connection for it while a page shows it. A meter that needs moving peaks can do
-this only with the short Peak Hold Time above. The mixer on **RMS** does it with any.
+this only with the short Peak Hold Time above. The mixer on **RMS** does it with any: its
+line is then the peak TotalMix itself holds before the effects.
 Overloads, watches, history and loudness always count after the effects.
 
-**Meters** on the mixer chooses Peak, RMS or both. With both, the solid bar is the RMS
+**Meters** on the mixer chooses Peak, RMS or both. The line is the held peak in all three.
+With both, the solid bar is the RMS
 and the faint part above it the peak.
 
 The same connection gives more, and follows changes made in TotalMix:

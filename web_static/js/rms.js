@@ -34,6 +34,9 @@ function levelsAt(point, run, needsPeak = true) {
   prePeaks = peaks;
   try { return run(); } finally { levelPoint = "post"; }
 }
+/* The peak TotalMix holds before the effects, while it holds for long. It is a mark and
+ * not a level. With a short hold the marks are made here, as for every other meter. */
+const preHeld = (key) => (levelPoint === "pre" && !prePeaks ? state.pre[key]?.[1] : undefined);
 const prePoint = () => levelPoint === "pre";
 /* Why the choice cannot be followed, or "". */
 function preTrouble(needsPeak = true) {

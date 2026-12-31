@@ -24,7 +24,7 @@ const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
   ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "stripNodes", "selectSubmix", "updateStripValues",
-    "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "state", "stripScaleMarkup",
+    "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
     "setRowNarrow", "routeMenuMarkup", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setPinned", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
 
@@ -656,6 +656,7 @@ for (let db = -60; db <= 6; db += 0.5) {
     else if (Math.abs(lit - Number(line[1])) > 0.002) fail(`${db} dB lights ${lit.toFixed(3)} of the bar, the ruler has it at ${line[1]}`);
   }
   // Peak, RMS or both, on the one ruler.
+  // The mark in RMS mode: the held peak, and before the effects the one TotalMix holds there.
   const key = "out/97", sw = app.state.rms, status = app.state.status;
   app.state.status = { totalmix: { rms_feed: { port: 7009, live: true } } };
   app.state.meters = { [key]: -10 };
@@ -669,6 +670,21 @@ for (let db = -60; db <= 6; db += 0.5) {
     const got = [nodes.levels[0], nodes.soft?.[0] ?? -1], want = [at(bar), soft === -1 ? -1 : at(soft)];
     if (got.some((v, i) => Math.abs(v - want[i]) > 3)) fail(`meters on ${mode}: bar and peak at ${got}, want ${want}`);
   }
+  app.meterOpts.mixerMeters = "rms";
+  const pct = (db) => Math.round(Number(new RegExp(`\\* ([\\d.]+)\\)"[^>]*>${Math.abs(db)}<`).exec(app.stripScaleMarkup())[1]) * 1000);
+  const hold = app.state.peakHold;
+  app.state.peakHold = true;
+  app.paintStripMeters(20000);
+  if (Math.abs(nodes.levels[1] - pct(-10)) > 3) fail(`on RMS the held peak is at ${nodes.levels[1]}, want ${pct(-10)}`);
+  app.state.pre = { [key]: [-40, -6] };
+  app.state.preAt = sandbox.performance.now();
+  app.levelsAt("pre", () => app.paintStripMeters(20100), false);
+  if (Math.abs(nodes.levels[0] - pct(-40)) > 3 || Math.abs(nodes.levels[1] - pct(-6)) > 3) fail(`before the effects: bar and mark at ${nodes.levels.slice(0, 2)}, want ${pct(-40)},${pct(-6)}`);
+  app.state.peakHold = false;
+  app.levelsAt("pre", () => app.paintStripMeters(20200), false);
+  if (nodes.levels[1] !== -1) fail("with peak hold off there is still a mark");
+  app.state.peakHold = hold;
+  app.state.pre = {};
   app.meterOpts.mixerMeters = "peak";
   app.state.rms = sw;
   app.state.status = status;

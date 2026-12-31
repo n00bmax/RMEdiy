@@ -3403,7 +3403,8 @@ checked before the running session is ended.
 setting for each session (`tmremote.Point`). It is open only while a page shows it. The
 painters run inside `levelsAt`, so a meter never mixes a peak from after the effects with
 an RMS from before them. With a long Peak Hold Time only the RMS moves, and only a meter
-that needs no peak (the mixer on RMS) follows the choice then.
+that needs no moving peak (the mixer on RMS) follows the choice then. Its mark is the peak
+TotalMix holds in that session (`preHeld`).
 
 **A held mark is taken from the readings, not from what was drawn** (`topSince`). A
 meter looks at the level once a frame, so a short peak was held up to 13 dB low, by how
