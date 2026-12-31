@@ -64,6 +64,8 @@ const trimBusiest = `() => {
 /* Each shot: the view's hash, and the meter options to put in localStorage
  * first. The options are the point of several of them - the same view with a
  * different face is a different picture. */
+// Every picture shows peak and RMS together, measured after the effects.
+const METERS = { mixerMeters: "both", mixerPoint: "post", meterPoint: "post", dorroughMode: "loudness" };
 const SHOTS = [
   { file: "console-overview.png", view: "overview", opts: {}, w: 1600, h: 1000 },
   { file: "console-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300 },
@@ -216,7 +218,7 @@ async function main() {
     await cdp.send("Runtime.evaluate", {
       expression: `(() => {
         const cur = JSON.parse(localStorage.getItem("rmediy.meterOpts") || "{}");
-        localStorage.setItem("rmediy.meterOpts", JSON.stringify({ ...cur, ...${JSON.stringify(shot.opts)} }));
+        localStorage.setItem("rmediy.meterOpts", JSON.stringify({ ...cur, ...${JSON.stringify({ ...METERS, ...shot.opts })} }));
         // The face is its own key, not part of meterOpts, and it persists -
         // so clicking VU for one shot left every later shot on VU, and the
         // dash came out showing a Dorrough wall. Set it for every shot.
