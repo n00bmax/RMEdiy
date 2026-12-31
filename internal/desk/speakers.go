@@ -492,13 +492,15 @@ func speakerName(s *totalmix.Service, target string) string {
 // speakerAct is one thing to do. Set is the one it is about; without it, the
 // chosen one.
 type speakerAct struct {
-	Select  bool     `json:"select"`
-	Set     string   `json:"set"`
-	Level   *float64 `json:"level"`
-	Dim     *bool    `json:"dim"`
-	Mute    *bool    `json:"mute"`
-	Sub     *bool    `json:"sub"`
-	Confirm bool     `json:"confirm"`
+	Select bool     `json:"select"`
+	Set    string   `json:"set"`
+	Level  *float64 `json:"level"`
+	// Trims puts the saved trims back at the present level.
+	Trims   bool  `json:"trims"`
+	Dim     *bool `json:"dim"`
+	Mute    *bool `json:"mute"`
+	Sub     *bool `json:"sub"`
+	Confirm bool  `json:"confirm"`
 }
 
 // errRise asks for the same thing again, confirmed.
@@ -553,6 +555,7 @@ func actSpeakers(s *totalmix.Service, act speakerAct) (int, error) {
 			return http.StatusBadGateway, fmt.Errorf("%s was not chosen: %w", set.Name, err)
 		}
 		c.Selected = set.ID
+		delete(speakerBalances, c.Device)
 		speakerDims[c.Device] = dim
 		if err := saveSpeakers(c); err != nil {
 			return http.StatusInternalServerError, fmt.Errorf("%s plays now, but that could not be saved: %w", set.Name, err)
@@ -566,14 +569,19 @@ func actSpeakers(s *totalmix.Service, act speakerAct) (int, error) {
 	var writes []speakerWrite
 	dimEnds := false // once everything was written
 	var begun *speakerDim
+	var moved *speakerBalance
 	switch {
 	case act.Level != nil:
 		if !finite(*act.Level, -200, 20) {
 			return http.StatusBadRequest, fmt.Errorf("the level is out of range")
 		}
-		writes, dimEnds = levelWrites(s, set.Speakers, setLevels(s, set, *act.Level)), true
-		if name, by := risesAlone(s, set, writes); by > undoRiseDB && !act.Confirm {
-			return http.StatusConflict, fmt.Errorf("nothing was changed: %s would get %.0f dB louder than the rest of the set. Keep the balance or apply the trims first", name, by)
+		if writes, moved, err = changeLevel(s, c, set, *act.Level); err != nil {
+			return http.StatusConflict, err
+		}
+		dimEnds = true
+	case act.Trims:
+		if writes, err = restoreTrims(s, c, set, act.Confirm); err != nil {
+			return http.StatusConflict, err
 		}
 	case act.Dim != nil:
 		dim := dimOf(s, c)
@@ -615,10 +623,15 @@ func actSpeakers(s *totalmix.Service, act speakerAct) (int, error) {
 		}
 		writes = muteWrites(s, subs, !*act.Sub)
 	default:
-		return http.StatusBadRequest, fmt.Errorf("give select, level, dim, mute or sub")
+		return http.StatusBadRequest, fmt.Errorf("give select, level, trims, dim, mute or sub")
 	}
-	if err := groupedApart(s, writes, set.Speakers); err != nil {
-		return http.StatusConflict, err
+	if act.Dim != nil {
+		if err := groupedApart(s, writes, set.Speakers); err != nil {
+			return http.StatusConflict, err
+		}
+	}
+	if act.Mute == nil && act.Sub == nil {
+		speakerBalances[c.Device] = moved // nil after a dim or the trims
 	}
 	if begun != nil {
 		speakerDims[c.Device] = begun // before the writes: half a dim can be taken back too

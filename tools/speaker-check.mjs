@@ -5,7 +5,7 @@ import { makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const fail = (m) => failures.push(m);
 const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "speakerSwitching", "sendSpeakerLevel",
-  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakersApart", "speakersApartText", "surroundState", "meterOpts"]);
+  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakerTrims", "speakerGroups", "trimsMarkup", "surroundState", "meterOpts"]);
 const sent = [];
 let reply = { ok: true };
 sandbox.fetch = async (path, o = {}) => {
@@ -44,18 +44,23 @@ if (!now().dimmed) fail("a dimmed set is not shown as dimmed");
 desk(out(0, -25, false), out(3, -46, false), out(6, -30, true));
 if (now().dimmed) fail("still dimmed after the level was moved");
 
-{ // Levels that were moved apart from the trims, and the group that ties them.
+{ // Levels that differ from the trims, and the group that ties them.
   desk(out(0, -20, false), out(3, -35, false), out(6, -30, true));
   app.setSpeakers(view);
-  const apart = () => app.speakersApart(app.speakerSet("a"));
-  if (apart()?.moves.length !== 1 || Math.abs(apart().moves[0].by - 17) > 0.01 || apart().tied.length) fail(`levels apart: ${JSON.stringify(apart()?.moves.map((m) => m.by))}`);
+  const set = () => app.speakerSet("a"), trims = () => app.speakerTrims(set());
+  if (trims()?.apart.length !== 1 || Math.abs(trims().apart[0].by - 17) > 0.01 || trims().tied.length) fail(`trims: ${JSON.stringify(trims()?.apart.map((m) => m.by))}`);
   const flags = [{ address: "/output/0/groupflags", value: 4096 }, { address: "/output/3/groupflags", value: 4096 }];
   app.state.controls = [...flags, { address: "/fadergroup/1", value: 0 }];
-  if (apart().tied.length) fail("a group that is off is said to tie the outputs");
+  if (trims().tied.length || app.speakerGroups(set()).size) fail("a group that is off is said to tie the outputs");
   app.state.controls = [...flags, { address: "/fadergroup/1", value: 1 }];
-  if (apart().tied.join() !== "1" || !app.speakersApartText(apart()).includes("group 1")) fail(`tied by ${JSON.stringify(apart().tied)}`);
+  const window_ = app.trimsMarkup(set());
+  if (trims().tied.join() !== "1" || !/data-trims="restore"[^>]* disabled/.test(window_) || !window_.includes('data-trims="group"')) fail("the trims could be restored against a group");
   desk(out(0, -20, false), out(3, -18, false), out(6, -30, true));
-  if (apart()) fail("levels that match the trims get a warning");
+  if (trims().apart.length || app.trimsMarkup(set()).includes("data-trims")) fail("levels that match the trims are said to differ");
+  if (!app.speakerGroups(set()).has(1)) fail("a group that is on is not shown");
+  // A speaker at its lowest level is off: the level is read from another one.
+  desk(out(0, -65, false), out(3, -18, false), out(6, -30, true));
+  if (now().level !== -18) fail(`the level is read from an output that is off: ${now().level}`);
   app.state.controls = [];
 }
 // The first press asks when it would be much louder, the second one confirms.

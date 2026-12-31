@@ -254,7 +254,14 @@ asks for a key, put it in the environment variable `RMEDIY_KEY`.
 | Dashboards | your own pages of meters and analysers | `a` add, `c` channel, `w` `t` size, `n` new dashboard |
 | Log | the server's messages, only without `tui` | |
 
-The number keys or Tab change the page, `f` changes the scale, `r` resets the peaks, `q` quits.
+On Meters and Mixer, press `v` to switch between compact and detailed layouts.
+Detail needs at least 60 columns and 8 rows. It stacks left and right on the same
+scale, with separate RMS, incoming peak and held peak values in dBFS. The bar
+shows RMS when available and otherwise follows the peak. The white mark shows
+the held peak. On Mixer, the send in dB goes to the output named at the top.
+The meters show the channel signal, which can still be active with a send turned off.
+
+The number keys or Tab change the page, `f` changes the scale, `r` resets peak holds and loudness history, and `q` quits.
 A typed level that raises a channel by more than 12 dB needs a second Enter. Dashboards are kept
 in `rmediy/terminal.json` in your user's settings folder and are separate from those of the web console.
 
@@ -1800,13 +1807,16 @@ left out, and the page says so.
   **Ref** goes to the reference level you gave it.
 - **Its outputs below** shows the volume and meter of each output of the chosen set.
 
-A fader group that is on in TotalMix moves its members together, including ones in no
-set. If a switch, a level or a dim would need them to move by different amounts it is refused.
-A line beside the level says so beforehand, whenever the outputs do not stand where the trims
-put them. **Keep this balance** makes the present differences the trims and changes no level.
-**Apply the trims** moves the outputs, after it has said by how much. **Turn group off** turns
-the fader group off. A change that would raise one output 12 dB more than the rest is refused
-until the trims are settled.
+**The volume moves every speaker of the set by the same number of dB**, so the balance you
+hear stays. The set stops where its first speaker reaches the top or the bottom. A speaker at
+its lowest level counts as switched off and is left alone. A fader group in TotalMix can stay
+on. The panel says so ("Group 1 linked"), because the group also moves its members in no set.
+
+If the outputs do not stand where the saved trims put them, the panel shows how many. Press
+that for a table of each output now and with its trims. **Save this balance** makes it the new
+trims and changes no level. **Restore saved trims** moves the outputs, after it has said by how
+much. A fader group would not let them move apart, so it has to be turned off for that. A dim or
+a switch to another set is refused too if a group would keep its outputs from their levels.
 
 A stereo output is chosen once and drives the left and the right speaker. **Swap L/R** is for
 speakers wired the other way round. It changes what is shown and metered, not the sound:

@@ -4,16 +4,16 @@ import (
 	"testing"
 )
 
-// TotalMix moves the members of a fader group together, so a level or a dim that needs
+// TotalMix moves the members of a fader group together, so trims or a dim that need
 // them to move apart cannot end where it should.
-func TestALevelOrDimIsRefusedWhenAGroupWouldPullItApart(t *testing.T) {
+func TestTrimsOrADimAreRefusedWhenAGroupWouldPullItApart(t *testing.T) {
 	u := speakerRig(t, false)
 	u.act(`{"select":true,"set":"c"}`, 200)
 	for address, v := range map[string]float32{
 		"/fadergroup/1": 1, "/output/0/groupflags": 1 << 12, "/output/3/groupflags": 1 << 12} {
 		u.s.TestFeed(address, []interface{}{v})
 	}
-	u.act(`{"level":-15}`, 409) // C is not on its trims: its outputs move by 15 and 7 dB
+	u.act(`{"trims":true,"confirm":true}`, 409) // C is not on its trims: its outputs move apart
 	u.want("/output/0/volume", -30)
 	u.act(`{"dim":true}`, 200) // both by 20
 	u.want("/output/0/volume", -50)

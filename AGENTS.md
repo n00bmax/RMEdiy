@@ -2993,6 +2993,13 @@ a level is not where it left it, and ending it then raises nothing. A switch who
 levels would move members of one fader group apart is refused, since TotalMix moves
 them together.
 
+**The listening level moves a set together and never applies its trims**
+(`internal/desk/speaker_balance.go`). It used to apply them, so on a set that stood apart from
+its trims a small turn raised the subwoofer 15 dB, and a fader group blocked the volume. During
+a drag the balance comes from what was sent last, not from the reports: those are a mix of old
+and new levels, and the balance would drift. A set stops 0.5 dB above the bottom, since a
+speaker at its lowest level counts as off.
+
 **"Why is there no sound?" only reads** (`signal-path.js`). It walks from one source
 to one output and names the first step that stops the sound, or else the first that
 makes it faint. A source's groups are read for that send, not for the submix in view.

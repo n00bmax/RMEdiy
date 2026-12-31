@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // speakerRig has two pairs and a surround set: A is output 0, B is output 6 with
@@ -13,7 +14,8 @@ func speakerRig(t *testing.T, match bool) undoRig {
 	u := newUndoRig(t)
 	t.Cleanup(testkit.WithStateFile(t))
 	clear(speakerDims)
-	t.Cleanup(func() { clear(speakerDims) })
+	clear(speakerBalances)
+	t.Cleanup(func() { clear(speakerDims); clear(speakerBalances) })
 	for address, v := range map[string]float32{
 		"/output/0/volume": -30, "/output/0/mute": 0, "/output/6/volume": -10, "/output/6/mute": 1,
 		"/output/3/volume": -20, "/output/3/mute": 1, "/output/9/volume": -5, "/output/9/mute": 0} {
@@ -195,20 +197,67 @@ func TestSpeakerSetsRefuseWhatCouldNotWork(t *testing.T) {
 
 // Seen on a live desk: a set without trims whose subwoofer stood 15 dB lower. A small turn
 // of the level would have raised it by all of that.
-func TestASpeakerLevelRaisesNoOutputAlone(t *testing.T) {
+func TestTheLevelKeepsTheBalanceAndTheTrimsWait(t *testing.T) {
 	u := speakerRig(t, true)
+	at := func(address string, v float32) { u.s.TestFeed(address, []interface{}{v}) }
 	u.act(`{"select":true,"set":"c"}`, 200)
-	u.s.TestFeed("/output/0/volume", []interface{}{float32(-30)})
-	u.s.TestFeed("/output/3/volume", []interface{}{float32(-50)})
-	if out := u.act(`{"set":"c","level":-29.5}`, 409); !strings.Contains(out["error"].(string), "louder") {
+	at("/output/0/volume", -30)
+	at("/output/3/volume", -50)
+	// A fader group that is on is no obstacle, since both move alike.
+	at("/output/0/groupflags", 4096)
+	at("/output/3/groupflags", 4096)
+	at("/fadergroup/1", 1)
+	u.act(`{"set":"c","level":-29.5}`, 200)
+	u.want("/output/0/volume", -29.5)
+	u.want("/output/3/volume", -49.5)
+
+	// A late report from before the last step must not change the balance.
+	at("/output/3/volume", -50)
+	u.act(`{"set":"c","level":-28}`, 200)
+	u.want("/output/3/volume", -48)
+
+	// Both ends stop the whole set, so the balance comes back from there.
+	u.act(`{"set":"c","level":-100}`, 200)
+	u.want("/output/3/volume", -64.5)
+	u.want("/output/0/volume", -44.5)
+	u.act(`{"set":"c","level":-28}`, 200)
+	u.want("/output/3/volume", -48)
+
+	// The trims need the group off, and a large rise needs a yes.
+	if out := u.act(`{"set":"c","trims":true,"confirm":true}`, 409); !strings.Contains(out["error"].(string), "group") {
 		t.Errorf("answered %v", out)
 	}
-	u.want("/output/3/volume", -50)
-	u.want("/output/0/volume", -30)
-	u.act(`{"set":"c","level":-30,"confirm":true}`, 200)
-	u.want("/output/3/volume", -28)
-	u.act(`{"set":"c","level":-29}`, 200)
-	u.want("/output/3/volume", -27)
+	at("/fadergroup/1", 0)
+	if out := u.act(`{"set":"c","trims":true}`, 409); !strings.Contains(out["error"].(string), "louder") {
+		t.Errorf("answered %v", out)
+	}
+	u.want("/output/3/volume", -48)
+	u.act(`{"set":"c","trims":true,"confirm":true}`, 200)
+	u.want("/output/0/volume", -28)
+	u.want("/output/3/volume", -26)
+}
+
+func TestTheLevelFollowsWhatWasMovedSince(t *testing.T) {
+	u := speakerRig(t, true)
+	u.act(`{"select":true,"set":"c"}`, 200)
+	u.act(`{"set":"c","level":-30}`, 200)
+	u.s.TestFeed("/output/3/volume", []interface{}{float32(-40)})
+	speakerBalances[u.s.ID()].At = time.Now().Add(-time.Minute)
+	u.act(`{"set":"c","level":-31}`, 200)
+	u.want("/output/3/volume", -41)
+
+	// A speaker at its lowest level is off. It stays off and does not hold the others.
+	u.s.TestFeed("/output/3/volume", []interface{}{float32(-65)})
+	speakerBalances[u.s.ID()].At = time.Now().Add(-time.Minute)
+	u.act(`{"set":"c","level":-20}`, 200)
+	u.want("/output/3/volume", -65)
+	u.want("/output/0/volume", -20)
+
+	// The level under a dim is moved from where it was before the dim.
+	u.act(`{"dim":true}`, 200)
+	u.want("/output/0/volume", -40)
+	u.act(`{"set":"c","level":-22}`, 200)
+	u.want("/output/0/volume", -22)
 }
 
 // Seen on a live desk: with Global Mute off a muted channel plays on, so a switch would
