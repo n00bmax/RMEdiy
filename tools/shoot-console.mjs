@@ -43,9 +43,9 @@ const clickFace = (face) => `(() => {
  * different face is a different picture. */
 const SHOTS = [
   { file: "console-overview.png", view: "overview", opts: {}, w: 1600, h: 1000 },
-  { file: "console-mixer.png", view: "mixer", opts: {}, w: 1600, h: 900 },
+  { file: "console-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300 },
   {
-    file: "console-submix.png", view: "mixer", opts: {}, w: 1600, h: 900,
+    file: "console-submix.png", view: "mixer", opts: {}, w: 1600, h: 1300,
     /* Pick the output that lights the most sources, rather than a fixed one:
      * which output carries a real submix differs per rig, and a screenshot of
      * an empty selection demonstrates nothing. */
@@ -92,7 +92,7 @@ const SHOTS = [
   /* The editor is per channel, so the shot picks an output: it is the only
    * bus that carries a room EQ, which is the half of the sheet a picture of
    * an input would not show at all. */
-  { file: "console-channel.png", view: "mixer", opts: {}, w: 1600, h: 1100,
+  { file: "console-channel.png", view: "mixer", opts: {}, w: 1600, h: 1300,
     action: `(() => {
       const s = [...document.querySelectorAll('.strip[data-bus="output"]')]
         .find((x) => x.querySelector('[data-edit="eq"]'));
@@ -111,7 +111,7 @@ const SHOTS = [
   { file: "console-adi.png", view: "adi", opts: {}, w: 1600, h: 1100 },
   { file: "classic-overview.png", view: "overview", opts: {}, w: 1600, h: 1000, theme: "classic",
     face: "dorrough", action: clickFace("dorrough") },
-  { file: "classic-mixer.png", view: "mixer", opts: {}, w: 1600, h: 900, theme: "classic" },
+  { file: "classic-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300, theme: "classic" },
   { file: "classic-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, theme: "classic", face: "dorrough" },
 ];
 
@@ -215,6 +215,10 @@ async function main() {
       await sleep(1200);
     }
 
+    // Taking a picture resizes the page, and for one frame the browser leaves
+    // out the contents of channels it counted as outside it.
+    await cdp.send("Runtime.evaluate", { expression: `document.head.append(Object.assign(
+      document.createElement("style"), { textContent: ".strip { content-visibility: visible !important; }" }))` });
     // Navigating to #view scrolls that element into position, which cuts the
     // header off the top of the picture.
     await cdp.send("Runtime.evaluate", { expression: "window.scrollTo(0, 0)" });
