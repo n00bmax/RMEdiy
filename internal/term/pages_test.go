@@ -117,6 +117,14 @@ func TestALargeRiseIsConfirmed(t *testing.T) {
 	if got := sentNow(); len(got) != 1 || !strings.Contains(got[0], "-3") || v.asking != nil {
 		t.Errorf("after the second Enter: %v", got)
 	}
+	// A send TotalMix has not reported counts as closed, not as 0 dB.
+	delete(v.feed.sends, route{"pb/0", 0})
+	v.sent = map[string]sent{}
+	press(v, tcell.KeyEnter, "0", tcell.KeyEnter)
+	if got := sentNow(); len(got) != 0 || v.asking == nil {
+		t.Errorf("0 dB without a question on an unknown send: %v", got)
+	}
+	press(v, tcell.KeyEscape)
 	press(v, tcell.KeyEnter, "9", tcell.KeyEnter, tcell.KeyEscape)
 	if got := sentNow(); len(got) != 0 {
 		t.Errorf("a level that does not exist was sent: %v", got)

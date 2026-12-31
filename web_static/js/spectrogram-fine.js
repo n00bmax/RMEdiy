@@ -22,7 +22,9 @@ function fineColours(floor) {
  * all that fell into it. A pair shows the louder side, as the other analysers do. */
 function noteFine(audio, now) {
   for (const [canvas, s] of fineCards) {
-    if (now - s.at > SHOWN_MS || !canvas.isConnected) { fineCards.delete(canvas); continue; }
+    if (!canvas.isConnected) { fineCards.delete(canvas); continue; }
+    // Not drawn for a moment, such as behind another tab. The past stays, with a gap.
+    if (now - s.at > SHOWN_MS) continue;
     const sides = s.keys.map((key) => audio.fine?.[key]);
     if (!sides.every(Boolean)) continue;
     const values = sides.map((side) => fineBytes(side.v)), { ends, late } = sides[0];
@@ -70,7 +72,7 @@ function paintFineSpectrogram(now, canvas, o = {}) {
   for (const key of cell.keys) fineShownAt.set(key, at);
   const there = audioIsFresh() && cell.keys.every((key) => state.audio.fine?.[key]);
   dashPlaceholder(canvas, !there && audioLeftOut(cell.keys) ? AUDIO_FULL : null);
-  const signature = `${measuredKey(cell)}|${seconds}|${floor}|${spectroTheme}`;
+  const signature = `${measuredKey(cell)}|${seconds}|${floor}|${currentTheme()}`;
   let s = fineCards.get(canvas);
   if (s?.signature !== signature) {
     const sheet = document.createElement("canvas");

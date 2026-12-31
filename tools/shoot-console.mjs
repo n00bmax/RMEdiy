@@ -66,8 +66,15 @@ const trimBusiest = `() => {
  * different face is a different picture. */
 // Every picture shows peak and RMS together, measured after the effects.
 const METERS = { mixerMeters: "both", mixerBalance: true, mixerPoint: "post", meterPoint: "post", dorroughMode: "loudness" };
+/* A dashboard with one card of most kinds, on the source that plays. */
+const BOARD = [
+  { t: "scope", x: 0, y: 0, w: 4, h: 9 }, { t: "spectrogram", x: 4, y: 0, w: 8, h: 5, o: { minutes: "1" } },
+  { t: "loudness", x: 4, y: 5, w: 4, h: 4 }, { t: "phase", x: 8, y: 5, w: 4, h: 4 },
+  { t: "quickmix", x: 0, y: 9, w: 8, h: 7 }, { t: "hardware", x: 8, y: 9, w: 4, h: 3 }, { t: "highest", x: 8, y: 12, w: 4, h: 4 },
+];
 const SHOTS = [
-  { file: "console-overview.png", view: "overview", opts: {}, w: 1600, h: 1000 },
+  { file: "console-overview.png", view: "overview", opts: {}, w: 1600, h: 1000,
+    face: "analogue", action: clickFace("analogue") },
   { file: "console-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300 },
   {
     file: "console-submix.png", view: "mixer", opts: {}, w: 1600, h: 1300,
@@ -110,7 +117,7 @@ const SHOTS = [
    * localStorage, so it cannot be seeded - the button has to be clicked. */
   { file: "console-meters-dorrough.png", view: "overview", opts: {}, w: 1600, h: 1100,
     face: "dorrough", action: clickFace("dorrough") },
-  { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000 },
+  { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, board: BOARD, wait: 45000 },
   /* The editor is per channel, so the shot picks an output: it is the only
    * bus that carries a room EQ, which is the half of the sheet a picture of
    * an input would not show at all. */
@@ -226,6 +233,9 @@ async function main() {
         // so clicking VU for one shot left every later shot on VU, and the
         // dash came out showing a Dorrough wall. Set it for every shot.
         localStorage.setItem("rmediy.meterStyle", ${JSON.stringify(shot.face || "digital")});
+        const board = ${JSON.stringify(shot.board || null)};
+        if (board) localStorage.setItem("rmediy.dashboards", JSON.stringify({ active: "shot", list: [{ id: "shot", name: "Listening", items: board }] }));
+        else localStorage.removeItem("rmediy.dashboards");
         localStorage.setItem("rmediy.theme", ${JSON.stringify(shot.theme || "dark")});
       })()`,
     });
@@ -239,7 +249,7 @@ async function main() {
     await cdp.send("Page.navigate", { url: `${BASE}/?shot=${shot.file}#${shot.view}` });
     // Long enough for the websocket to connect, the dump to land and the
     // ballistics to settle: a meter caught mid-attack reads as a bug.
-    await sleep(6000);
+    await sleep(shot.wait || 6000);
 
     // Taking a picture resizes the page, and for one frame the browser leaves
     // out the contents of channels it counted as outside it.

@@ -9,12 +9,12 @@ import (
 )
 
 // The model lists every setting of the connected unit, with its range and choices. It is
-// read when the page is first opened, and again if another unit answers.
+// read when the page is first opened, and again once a unit answers that was not there then.
 func (v *view) loadADI() {
 	if v.adiAsked || v.client == nil {
 		return
 	}
-	v.adiAsked = true
+	v.adiAsked, v.adiLoaded = true, time.Now()
 	go func() {
 		var m adiModel
 		err := v.client.call("GET", "/api/adi/model", nil, &m)
@@ -99,7 +99,10 @@ func (v *view) adiKey(e *tcell.EventKey, now time.Time) {
 	case e.Key() == tcell.KeyEnter && p.Kind == "number":
 		set := func(to float64) { v.setADI(p, to) }
 		if p.Name == "Volume" {
-			v.asking = typeLevel(p.Name+", dB", value, p.Min, p.Max, set)
+			v.asking = typeLevel(p.Name+", dB", func() float64 {
+				at, _ := v.adiValue(p, time.Now())
+				return at
+			}, p.Min, p.Max, set)
 			return
 		}
 		v.asking = &sheet{title: strings.TrimSpace(p.Name + " " + p.Unit), number: func(to float64) string {
@@ -126,6 +129,9 @@ func (v *view) adiKey(e *tcell.EventKey, now time.Time) {
 }
 
 func (v *view) adiPage(s tcell.Screen, room area, now time.Time) {
+	if v.adi != nil && !v.adi.Available && v.feed.adiOn && now.Sub(v.adiLoaded) > 5*time.Second {
+		v.adiAsked = false
+	}
 	v.loadADI()
 	if v.adi == nil {
 		text(s, 2, room.y+1, room.w, dim, "Loading the settings.")

@@ -168,14 +168,14 @@ func (q *sheet) draw(s tcell.Screen, w, h int) {
 // largeRise is the step up that is asked about, as in the console.
 const largeRise = 12.0
 
-// typeLevel asks for a level. One that is much louder has to be confirmed.
-func typeLevel(title string, from, low, high float64, set func(float64)) *sheet {
+// typeLevel asks for a level. One that is much louder than it is by then has to be confirmed.
+func typeLevel(title string, from func() float64, low, high float64, set func(float64)) *sheet {
 	asked := low - 1
 	return &sheet{title: title, number: func(to float64) string {
 		if to < low || to > high {
 			return fmt.Sprintf("From %g to %g.", low, high)
 		}
-		if rise := to - max(from, low); rise > largeRise && to != asked {
+		if rise := to - max(from(), low); rise > largeRise && to != asked {
 			asked = to
 			return fmt.Sprintf("%.0f dB louder. Enter again to confirm.", rise)
 		}

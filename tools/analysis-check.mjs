@@ -6,7 +6,7 @@ const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
 const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
   "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "bandLevels", "noteBands", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
-  "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble", "afterEffects", "fineColumn", "fineClear", "fineAt", "noteFine", "fineCards", "ballistic", "peakFor", "overLately", "forgetPeaks", "noteArrivals", "passes", "FULL_SCALE_DB"]);
+  "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble", "afterEffects", "fineColumn", "fineClear", "fineAt", "noteFine", "fineCards", "currentTheme", "invalidateTheme", "ballistic", "peakFor", "overLately", "forgetPeaks", "noteArrivals", "passes", "FULL_SCALE_DB"]);
 await new Promise((r) => setTimeout(r, 80));
 
 const pack = (values) => {
@@ -235,6 +235,11 @@ for (const type of ["stereo", "spectrum"]) {
   if (bass.y !== 380 || bass.h !== 100 || treble.y !== 0 || treble.h !== 380) failures.push("the ranges are not on top of each other");
   if (bass.image.data[0] !== 140) failures.push("a pair does not show its louder side");
   app.noteFine({ fine: { "pb/0": side(0), "pb/1": side(0) } }, 100020);
+  s.at = 90000;
+  app.noteFine({ fine: { "pb/0": side(9), "pb/1": side(9) } }, 100040);
+  if (app.fineCards.size !== 1) failures.push("a pause in drawing wipes the spectrogram");
+  s.at = 100020;
+  if (app.currentTheme() !== (app.invalidateTheme(), app.currentTheme())) failures.push("a new window size wipes the spectrogram");
   // Half the time at 140 and half the time silent is 3 dB, six steps, less.
   if (drawn.at(-1).x === treble.x && drawn.at(-1).image.data[0] !== 134) failures.push(`a column is no mean of the power: ${drawn.at(-1).image.data[0]}`);
   app.noteFine({ fine: { "pb/0": side(9) } }, 100050);

@@ -59,10 +59,11 @@ type view struct {
 	mix, mixRow int // the output whose mix is shown, or -1, and the row
 	mixAt       [3]int
 
-	adi      *adiModel
-	adiAsked bool
-	adiPart  int
-	adiAt    int
+	adi       *adiModel
+	adiAsked  bool
+	adiLoaded time.Time
+	adiPart   int
+	adiAt     int
 
 	boards          *boards
 	boardAt, cardAt int

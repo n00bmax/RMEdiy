@@ -3,8 +3,6 @@
  * was opened: the server keeps no spectrum. */
 const SPECTRO_COLUMNS = 600;
 const spectrograms = new WeakMap();
-let spectroTheme = 0;
-coloured.push(() => { spectroTheme += 1; });
 function paintSpectrogram(now, canvas, o = {}) {
   const why = audioTrouble(), cell = why ? null : measuredCell(o, audioCells(), "spectrogram");
   if (!cell) {
@@ -13,7 +11,7 @@ function paintSpectrogram(now, canvas, o = {}) {
   }
   const seconds = pastSeconds(o), centres = state.status.audio.bands, floor = meterFloor(now), levels = bandLevels(cell);
   dashPlaceholder(canvas, !levels && audioLeftOut(cell.keys) ? AUDIO_FULL : null);
-  const signature = `${measuredKey(cell)}|${seconds}|${floor}|${spectroTheme}`;
+  const signature = `${measuredKey(cell)}|${seconds}|${floor}|${currentTheme()}`;
   let s = spectrograms.get(canvas);
   if (s?.signature !== signature) {
     const sheet = document.createElement("canvas");

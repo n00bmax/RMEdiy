@@ -58,6 +58,22 @@ func (v *view) fader(c cell, now time.Time) (db float64, known bool) {
 	return db, known
 }
 
+// levelOf answers with a channel's level at the time it is asked. A send TotalMix has not
+// reported counts as closed.
+func (v *view) levelOf(c cell) func() float64 {
+	return func() float64 {
+		for _, one := range v.feed.cells() {
+			if one.id() == c.id() {
+				c = one
+			}
+		}
+		if db, known := v.fader(c, time.Now()); known {
+			return db
+		}
+		return faderLow
+	}
+}
+
 func (v *view) faderID(c cell) string {
 	if c.bus == "out" {
 		return c.keys[0]
@@ -133,7 +149,7 @@ func (v *view) mixerKey(e *tcell.EventKey, now time.Time) {
 	c := list[*at]
 	from, known := v.fader(c, now)
 	if e.Key() == tcell.KeyEnter {
-		v.asking = typeLevel(c.name+", dB", from, faderLow, faderHigh, func(db float64) { v.setFader(c, db) })
+		v.asking = typeLevel(c.name+", dB", v.levelOf(c), faderLow, faderHigh, func(db float64) { v.setFader(c, db) })
 		return
 	}
 	switch e.Rune() {
