@@ -36,6 +36,6 @@
 <circle id="phones1" cx="1215.62" cy="194.49" r="34.86"><title>Phones 7/8</title></circle>
 </g>
 <g id="screens">
-<rect id="screen-1" x="789.6" y="44.81" width="126" height="80.27" data-draw="blank"/>
+<rect id="screen-1" x="789.6" y="44.81" width="126" height="80.27" data-draw="ucx"/>
 </g>
 </svg>

@@ -20,6 +20,6 @@
 <circle id="phones1" cx="651.84" cy="194.07" r="33.74"><title>Phones 3/4</title></circle>
 </g>
 <g id="screens">
-<rect id="screen-1" x="906.22" y="47.61" width="234.22" height="188.52" data-draw="mixer"/>
+<rect id="screen-1" x="906.22" y="47.61" width="234.22" height="188.52" data-draw="xt"/>
 </g>
 </svg>

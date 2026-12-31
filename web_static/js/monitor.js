@@ -60,7 +60,7 @@ const overviewMonitor = (() => {
   };
   const standard = (targets) =>
     targets.filter((t) => t.main || t.id === "adi:3").map((t) => t.id);
-  let known = [];
+  let known = [], knownFeeds = [];
   const picked = () => monitor.selected || standard(known);
   // With this on, the cards are the outputs of the speaker set that is chosen.
   const setOutputs = () => (monitor.follow && speakerSet()?.speakers.map((sp) => sp.target)) || [];
@@ -85,6 +85,12 @@ const overviewMonitor = (() => {
     monitor.feedOn[target] = named[0].id;
     keep("rmediy.feedOn", monitor.feedOn);
     return named[0].id;
+  }
+  /* The channels the user said feed an ADI-2's output, on the interface they said it of. */
+  function feedKeys(id) {
+    const chose = monitor.feeds[id];
+    if (!chose || (chose.startsWith("ch:") && feedOnID(id) !== feedDevice())) return [];
+    return knownFeeds.find((f) => f.id === chose)?.keys || [];
   }
   /* The meters of a desk's main out: one for a mono output, two for a pair. */
   function mainMeters(device, output, online) {
@@ -130,6 +136,7 @@ const overviewMonitor = (() => {
       }
     }
     known = targets;
+    knownFeeds = feeds;
     const byId = new Map(targets.map((t) => [t.id, t]));
     const visible = chosen().map((id) => byId.get(id)).filter(Boolean);
     const grid = $("#monitor-grid");
@@ -449,6 +456,6 @@ const overviewMonitor = (() => {
     return pair?.online && pair.output?.index === Number(index) ? pair[side] : undefined;
   }
 
-  return { update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known, follow, following: () => Boolean(monitor.follow),
+  return { feedKeys, update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known, follow, following: () => Boolean(monitor.follow),
     model: monitor, value: monitorValue, key: monitorKey, write: writeMonitor };
 })();
