@@ -22,14 +22,16 @@ function sendIsOpen(send) {
 // The readout follows the gesture immediately. Keep the last accepted value
 // in the mirror until REST succeeds. Feedback replaces the object, so a late
 // response cannot overwrite a newer reading from the desk. `held` is the send
-// or channel, `field` what is being changed on it.
-function queueSend(key, held, field, value, path, payload, label) {
+// or channel, `field` what is being changed on it. For a write that changes more than
+// one thing, `held` is a function that takes the server's answer.
+function queueSend(key, held, field, value, path, payload, label, step) {
   state.pending.set(key, value);
   let rejected = false;
   return latestWrite(key, async () => {
     try {
-      await post(path, payload, label);
-      if (!held.missing) held[field] = value;
+      const answer = await post(path, payload, label, step);
+      if (typeof held === "function") held(answer);
+      else if (!held.missing) held[field] = value;
     } catch { rejected = true; } // post already reported the reason
   }, 40).then(() => {
     if (writeQueue.has(key)) return;

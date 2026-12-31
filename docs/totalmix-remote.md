@@ -1,6 +1,6 @@
 # TotalMix Network Remote coverage
 
-Observed on a Fireface UFX+ with TotalMix FX 2.1 on Windows, 29 December 2026. This is an unofficial read-only map of one configuration. Record counts, channel counts and slot assignments may change with the device, sample rate, layout or host version.
+Observed on a Fireface UFX+ with TotalMix FX 2.1 on Windows, 29 December 2026. This is an unofficial map of one configuration. Record counts, channel counts and slot assignments may change with the device, sample rate, layout or host version.
 
 ## What RMEdiy uses
 
@@ -68,6 +68,7 @@ Recorded on 30 December 2026 with a session that sent only the heartbeat and ack
 - Renaming a channel sent the four pieces of its name, renaming a layout all eight of its slot.
 - With **Trim** on, moving one fader sent every open send of that source, each moved by the same number of dB. Trim itself is not reported, and pressing it in the Remote app sent nothing. It is a way of moving faders in that window.
 - A fader moved in the Remote app goes the other way as type `05` with one record for each step. The host then repeats the last value as `0b` a second later.
+- **Trim in the app** writes the summary, `0x41 <source> 00 00`, as type `05` with one record. The host answers `09` and, within a frame, `0b` with every open send moved by the difference between the new summary and the old one. RMEdiy's Trim sends the same.
 - The app's RMS button sent nothing. It only changes what the app draws.
 
 ## Still open

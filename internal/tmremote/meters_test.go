@@ -35,7 +35,7 @@ func TestRemoteSubscription(t *testing.T) {
 	done, names := make(chan error, 1), make(chan string, 9)
 	var renamed atomic.Bool
 	go func() {
-		done <- Listen(ctx, PostFX, port, "Fireface UFX+ (1)", func(st State) {
+		done <- Listen(ctx, PostFX, port, "Fireface UFX+ (1)", &Link{}, func(st State) {
 			names <- st.Slots["layout"][0]
 			renamed.Store(st.Slots["layout"][0] == "Layout test")
 		}, func(rows Rows, post bool) {
@@ -156,7 +156,7 @@ func TestLocalRemote(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	count := 0
-	err := Listen(ctx, PostFX, 7009, device, func(State) {}, func(rows Rows, post bool) {
+	err := Listen(ctx, PostFX, 7009, device, &Link{}, func(State) {}, func(rows Rows, post bool) {
 		count++
 		if count == 20 && !post {
 			t.Error("the levels are not taken after the effects")

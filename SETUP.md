@@ -1636,6 +1636,27 @@ send, solo, the output's level, the control room and, where you noted what feeds
 the ADI-2. The first thing in the way is named, and **Show** goes to it. It changes
 nothing. It cannot see past the last output, so cables and amplifiers are yours to check.
 
+## Trim
+
+A channel has its own level into every output, so making it quieter everywhere takes many
+faders. With **T** on an input or playback channel, one fader moves all its open sends by
+the same number of dB, as in TotalMix. Closed sends stay closed.
+
+- The fader stands at the highest send. Orange triangles beside it show the others, the
+  white one is the output on screen.
+- **Trim on all channels**, in the mixer's right-hand column, does it for every channel.
+- The **T** key switches it on the channel that has the focus.
+- Outputs set to **No Trim** in TotalMix are left alone by TotalMix.
+- Undo puts every send back where it was, a whole drag at a time.
+
+TotalMix does the moving, over its Network Remote, so this needs the port in Setup and
+RMEdiy on the same computer. Which channels are on Trim is kept in your browser. The T
+buttons in TotalMix's own window are separate, and TotalMix does not report them.
+
+```bash
+curl -X POST http://localhost:3333/api/totalmix/trim -H "X-RMEdiy-Key: change-me" -d '{"channel":"pb/0","by":-3}'
+```
+
 ## Mute all
 
 **Mute all** in the mixer's control room mutes every output that is not muted yet.

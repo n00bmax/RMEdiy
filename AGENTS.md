@@ -588,6 +588,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `totalmix_hidden.go` | from the same server: snapshot names, and open sends that OSC does not show |
 | `level_history.go` | the last 30 minutes of every channel, a value a second, in memory |
 | `level_watches.go` | channels watched with no page open, `rmediy-watches.json` |
+| `totalmix_trim.go` | Trim: one channel's open sends together, over the Network Remote |
 | `undo.go` | undo and redo for what the console changed, a list per browser, in memory |
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
@@ -3382,7 +3383,7 @@ answer, `post_fx` in the status is false and the peak can be the lower one. The 
 then draws the dot inside the bar. Raising it to the end of the bar hid that. Both feeds go through the same
 delay (`noteArrivals`). TotalMix's held peaks are not drawn beside an RMS. A real RMS keeps
 its own distance from the peak, so the gap setting only darkens one LED there. The
-client sends GETs, a heartbeat and this one setting of its own session. Keep it that way.
+client sends GETs, a heartbeat, this one setting of its own session, and Trim. Keep it to those.
 
 **With TotalMix's Peak Hold Time at 0.1 s the levels are Remote's, not OSC's**
 (`level_source.go`). Its peak is the highest of the hold time, so nothing between two
@@ -3391,6 +3392,15 @@ peak cannot fall right after it rose. The same setting shortens the held marks o
 second OSC slot, which is why `Holds()` is empty then and the page holds peaks itself.
 `FlushNow` sends these frames as they come; on the hub's own tick three of twenty were
 lost. OSC's levels are kept beside them for the moment the feed stops.
+
+**Trim is one command, and TotalMix does the moving** (`internal/tmremote/trim.go`,
+`totalmix_trim.go`, `trim.js`). It writes the summary of a source's sends (destination
+byte 0, field 0), as RME's Remote app was recorded doing, and TotalMix moves every open
+send by the difference. Doing it over OSC would be up to 50 writes a step and would move
+outputs set to No Trim, which OSC does not report. A trim counts only once a send has
+moved by that much in the host's report. The page sends how far the fader is from where
+the drag began, not a level: with a No Trim output as the highest send, a level would run
+away. Undo holds the single sends, so it is exact also after some reached the bottom.
 
 **The state from the same server is only shown, not a mirror.** The host reports changes
 as they happen (type `0b`), and `Listen` merges them. Everything is read again when

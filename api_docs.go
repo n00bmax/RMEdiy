@@ -76,6 +76,7 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/watches", "The level watches, and when they began and ended", "", false},
 	{"POST", "/api/watches", "Makes a level watch, or changes the one with that id", `{"name":"TV","channels":["in/0","in/1"],"kind":"silent","db":-60,"seconds":60}`, true},
 	{"DELETE", "/api/watches/:id", "Deletes a level watch", "", true},
+	{"POST", "/api/totalmix/trim", "Moves all open sends of an input (in) or playback (pb) channel by a number of dB. Needs the Network Remote port", `{"channel":"pb/0","by":-3}`, true},
 	{"POST", "/api/totalmix/mute-all", "Mutes every output. With false, brings back the ones it muted", `{"on":true}`, true},
 	{"GET", "/api/groups", "The named groups", "", false},
 	{"POST", "/api/groups", "Makes a group, or changes the one with that id", `{"name":"Stage","members":["out/0","out/1"]}`, true},

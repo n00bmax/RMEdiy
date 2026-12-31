@@ -1,7 +1,7 @@
 // Package tmremote reads meter frames from a local TotalMix Network Remote
 // host. The wire format is unofficial, observed on TotalMix FX 2.1 / UFX+.
-// This client sends the two GETs that open a session, the heartbeat, and one
-// setting of its own session: Post FX. No mixer control is ever sent.
+// This client sends the two GETs that open a session, the heartbeat, one setting of
+// its own session (Post FX), and Trim (trim.go). It sends no other mixer control.
 package tmremote
 
 import (
@@ -173,7 +173,8 @@ func session(ctx context.Context, from Point, port int, device string) (uint16, 
 // at the same port number the host listens on. Keep the two IPs distinct.
 // publish also gets whether the levels are taken after the effects. state gets the
 // mixer as it is at the start, and again no more than once a second while it changes.
-func Listen(ctx context.Context, from Point, port int, device string, state func(State), publish func(Rows, bool)) error {
+// link can send over the session while it lasts.
+func Listen(ctx context.Context, from Point, port int, device string, link *Link, state func(State), publish func(Rows, bool)) error {
 	if port < 1 || port > 65535 {
 		return errors.New("invalid TotalMix Remote port")
 	}
@@ -187,9 +188,11 @@ func Listen(ctx context.Context, from Point, port int, device string, state func
 	if err != nil {
 		return err
 	}
-	state(parseState(mixer))
-	told, changed := time.Now(), false
 	host := &net.UDPAddr{IP: net.ParseIP(hostIP), Port: port}
+	link.open(id, mixer, func(b []byte) error { _, err := c.WriteTo(b, host); return err })
+	defer link.close()
+	state(link.state())
+	told, changed := time.Now(), false
 	beat := []byte{1, 0x5a, 0, 0, 0, 0, 8, 0}
 	le.PutUint16(beat[2:], id)
 	buf := make([]byte, 8192)
@@ -202,7 +205,7 @@ func Listen(ctx context.Context, from Point, port int, device string, state func
 			return err
 		}
 		if changed && time.Since(told) >= time.Second {
-			state(parseState(mixer))
+			state(link.state())
 			told, changed = time.Now(), false
 		}
 		if from == PostFX && !post && n%5 == 0 && n/5 < postFXTries {
@@ -231,9 +234,7 @@ func Listen(ctx context.Context, from Point, port int, device string, state func
 				if _, err = c.WriteTo(answer, host); err != nil {
 					return err
 				}
-				for key, v := range rec {
-					mixer[key] = v
-				}
+				link.merge(rec)
 				changed = true
 			} else if rows, ok := decode(buf[:n], id); ok {
 				last = time.Now()

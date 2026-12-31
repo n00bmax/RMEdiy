@@ -14,6 +14,7 @@ const SHORTCUTS = [
   { key: "m", text: "Mute", strip: true, once: true },
   { key: "s", text: "Solo, or cue on an output", strip: true, once: true },
   { key: "e", text: "EQ, or settings when it has none", strip: true, once: true },
+  { key: "t", text: "Trim: the fader moves all open sends", strip: true, once: true },
   { key: "f", text: "Favourite", strip: true, once: true },
   { keys: ["Enter"], text: "Type a level, on the channel just gone to", strip: true },
   { keys: ["\u2191", "\u2193"], text: "Move the fader by 0.5 dB, when the fader has the focus", strip: true },
@@ -60,7 +61,7 @@ function runShortcut(key, event) {
     return true;
   }
   const button = key === "m" ? $('[data-control="mute"]', strip)
-    : key === "s" ? $('[data-control="solo"], [data-control="cue"]', strip)
+    : key === "t" ? $("[data-trim]", strip) : key === "s" ? $('[data-control="solo"], [data-control="cue"]', strip)
       : $('[data-edit="eq"]', strip) || $('[data-edit="settings"]', strip);
   button?.click();
   return Boolean(button);

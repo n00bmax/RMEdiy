@@ -1,0 +1,120 @@
+/* Trim, as TotalMix's T button: one fader moves every open send of an input or
+ * playback channel by the same number of dB. TotalMix does the moving, over its
+ * Network Remote; the page sends how far the fader is from where the drag began.
+ *
+ * Which channels are on Trim is a choice of this browser, as in RME's Remote app. */
+
+const trimPossible = () => Number(tmStatus().rms_feed?.port) > 0;
+const trimOn = (ch) => Boolean(ch) && ch.type !== "output" && trimPossible()
+  && (meterOpts.trimAll || (meterOpts.trimmed || []).includes(ch.key));
+
+/* The open sends of every channel, looked up once per frame of sends. */
+let trimCache = { sends: null, map: null };
+function openSendsOf(key) {
+  if (trimCache.sends !== state.sends) {
+    const map = new Map();
+    for (const send of state.sends || []) {
+      if (!sendIsOpen(send)) continue;
+      const own = `${send.bus}/${send.source}`;
+      if (!map.has(own)) map.set(own, []);
+      map.get(own).push(send);
+    }
+    trimCache = { sends: state.sends, map };
+  }
+  return trimCache.map.get(key) || [];
+}
+/* The fader stands at the highest send, as in TotalMix. */
+const trimTop = (key) => openSendsOf(key).reduce((top, send) => Math.max(top, send.level), MIN_DB);
+
+let trimDrag = { key: null, base: 0, done: 0, step: null, at: -Infinity };
+function queueTrim(ch, db, now = performance.now()) {
+  if (trimDrag.key !== ch.key || now - trimDrag.at > 1000) {
+    const base = trimTop(ch.key);
+    trimDrag = { key: ch.key, base, done: base, step: newStep(`Trim ${ch.name}`), at: now };
+  }
+  trimDrag.at = now;
+  const drag = trimDrag, { base, step } = drag;
+  const took = (answer) => {
+    const levels = answer?.sends || {};
+    for (const send of openSendsOf(ch.key)) {
+      if (levels[send.destination] !== undefined) send.level = levels[send.destination];
+    }
+    Object.assign(drag, { done: db, at: performance.now() });
+  };
+  return queueSend(ch.key, took, null, db, "/api/totalmix/trim", { channel: ch.key, by: db - base, drag: step.id }, "Trim", step);
+}
+/* A typed level is a step of its own. */
+const endTrimDrag = () => { trimDrag.key = null; };
+
+/* A triangle beside the fader for each level the channel is sent at, and a white
+ * one for the output on screen. Sends at one height share a triangle. */
+function trimMarks(ch, shown) {
+  // On its way: as far as the fader is ahead of what TotalMix has confirmed.
+  const by = shown === undefined || trimDrag.key !== ch.key ? 0 : shown - trimDrag.done;
+  const here = stripDestination(), places = new Map();
+  for (const send of openSendsOf(ch.key)) {
+    const at = Math.round(faderPos(clamp(send.level + by, MIN_DB, MAX_DB)) / 6) * 6;
+    if (!places.get(at)) places.set(at, send.destination === here);
+  }
+  return [...places].sort((a, b) => a[0] - b[0]);
+}
+const trimMarksMarkup = (marks) => marks.map(([at, here]) =>
+  `<i${here ? ' data-here="1"' : ""} style="bottom:calc(7px + (100% - 14px) * ${(at / FADER_TOP).toFixed(4)})"></i>`).join("");
+
+/* Everything about a strip that Trim changes. */
+function paintTrim(ch, nodes) {
+  if (!nodes.trim) return;
+  const on = trimOn(ch), sends = on ? openSendsOf(ch.key).length : 0;
+  if (nodes.trimOn !== on) {
+    nodes.trimOn = on;
+    nodes.trim.classList.toggle("is-on", on);
+    setPressed(nodes.trim, on);
+    nodes.root.dataset.trim = on ? "1" : "0";
+  }
+  const idle = on && !sends;
+  if (nodes.fader.disabled !== idle) nodes.fader.disabled = idle;
+  const marks = on ? trimMarksMarkup(trimMarks(ch, state.pending.get(ch.key))) : "";
+  if (nodes.trimDrawn !== marks) { nodes.trimDrawn = marks; nodes.trimMarks.innerHTML = marks; }
+  const says = !on ? "Type a level" : idle ? "This channel feeds no output, so there is nothing to trim"
+    : `Trim: the highest of ${sends} open send${sends === 1 ? "" : "s"}. Moving it moves them all`;
+  if (nodes.readout.title !== says) nodes.readout.title = says;
+}
+
+function trimButtonMarkup(ch) {
+  if (ch.type === "output" || !trimPossible()) return "";
+  const on = trimOn(ch);
+  return `<button data-trim="1" aria-pressed="${on}"${on ? ' class="is-on"' : ""}`
+    + ` title="${esc(`Trim ${ch.name}: the fader moves every open send together`)}">T</button>`;
+}
+function toggleTrim(ch) {
+  const own = new Set(meterOpts.trimmed || []);
+  if (meterOpts.trimAll) {
+    // Out of "all", every other channel stays on.
+    meterOpts.trimAll = false;
+    for (const other of state.channels) if (other.type !== "output") own.add(other.key);
+    own.delete(ch.key);
+  } else if (!own.delete(ch.key)) own.add(ch.key);
+  meterOpts.trimmed = [...own];
+  saveTrim();
+}
+function saveTrim() {
+  endTrimDrag();
+  saveMeterOpts();
+  showTrim();
+  updateStripValues();
+}
+function showTrim() {
+  const box = $("#mix-trim"), can = trimPossible();
+  box.checked = can && meterOpts.trimAll;
+  if (box.disabled === can) box.disabled = !can;
+  $("#mix-trim-label").title = can
+    ? "Every input and playback fader moves all open sends of its channel together, as Trim in TotalMix"
+    : "Trim needs the Network Remote port in Setup";
+}
+function wireTrim() {
+  $("#mix-trim").addEventListener("change", (event) => {
+    meterOpts.trimAll = event.target.checked;
+    meterOpts.trimmed = [];
+    saveTrim();
+  });
+}

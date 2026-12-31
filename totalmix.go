@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"k8s.io/klog/v2"
+
+	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
 // TotalMix fader range in dB. Global OSC sends and accepts absolute dB values
@@ -106,6 +108,7 @@ type totalMixCore struct {
 	listener *net.UDPConn
 	hold     holdFeed
 	rms      rmsFeed
+	remote   tmremote.Link // sends over the session the RMS comes from
 
 	mu       sync.RWMutex
 	channels map[int]*TotalMixChannel

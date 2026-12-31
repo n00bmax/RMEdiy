@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["trimOn", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -721,6 +721,56 @@ for (let db = -60; db <= 6; db += 0.5) {
   app.state.meters = meters;
   app.stripNodes.clear();
   for (const [k, v] of kept) app.stripNodes.set(k, v);
+}
+
+// --- Trim: one fader, every open send --------------------------------------
+{
+  const keep = { status: app.state.status, sends: app.state.sends, canWrite: app.state.canWrite, submix: app.state.submix };
+  const level = (destination, db) => ({ bus: "pb", source: 0, destination, level: db, pan: 0 });
+  const ch = app.state.channelsByKey.get("pb/0"), other = app.state.channelsByKey.get("pb/1");
+  app.state.canWrite = true;
+  app.state.sends = [level(0, -10), level(2, -4), level(4, -300), level(6, -65)];
+  app.meterOpts.trimmed = ["pb/0"];
+  app.state.status = { totalmix: { enabled: true, online: true } };
+  if (app.trimOn(ch)) fail("Trim is on without the Network Remote port");
+  app.state.status.totalmix.rms_feed = { port: 7009, live: true };
+  if (!app.trimOn(ch) || app.trimOn(other) || app.trimOn(app.state.channelsByKey.get("out/0"))) fail("Trim is on for the wrong channels");
+  if (app.trimTop("pb/0") !== -4 || app.openSendsOf("pb/0").length !== 2) fail(`the fader stands at ${app.trimTop("pb/0")}, not at the highest open send`);
+  app.state.submix = 0;
+  const marks = app.trimMarks(ch);
+  if (marks.length !== 2 || !marks[0][1] || marks[1][1]) fail(`the marks are ${JSON.stringify(marks)}`);
+
+  const answers = sandbox.fetch;
+  let refuse = false;
+  sandbox.fetch = async (url, opts = {}) => {
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (String(url) !== "/api/totalmix/trim") return answers(url, opts);
+    calls.push({ url: String(url), body, step: opts.headers?.["X-RMEdiy-Step"] });
+    if (refuse) return { ok: false, status: 409, text: async () => '{"error":"no"}' };
+    // Output 2 is set to No Trim.
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, sends: { 0: -10 + body.by, 2: -4 } }) };
+  };
+  const from = calls.length;
+  await app.queueTrim(ch, -6, 1000);
+  await app.queueTrim(ch, -9, 1100);
+  const sent = calls.slice(from).filter((c) => c.url === "/api/totalmix/trim");
+  if (sent.map((c) => c.body.by).join() !== "-2,-5") fail(`a drag sent ${sent.map((c) => c.body.by).join()}, not how far it is from its start`);
+  if (!sent[0].step || sent[0].step !== sent[1].step || sent[0].body.drag !== sent[0].step) fail("one drag is not one step to undo");
+  if (app.state.sends[0].level !== -15 || app.state.sends[1].level !== -4) fail("the sends do not show what TotalMix answered");
+  if (app.state.sends[2].level !== -300) fail("a closed send was opened");
+  refuse = true;
+  app.endTrimDrag();
+  await app.queueTrim(ch, -20, 9000);
+  if (app.state.sends[0].level !== -15 || app.state.pending.has("pb/0")) fail("a refused trim is shown as done");
+  if (calls.findLast((c) => c.url === "/api/totalmix/trim").body.drag === sent[0].step) fail("a new drag goes on with the old one");
+  sandbox.fetch = answers;
+
+  // Off for one channel while all are on: the others stay.
+  app.meterOpts.trimAll = true;
+  app.toggleTrim(ch);
+  if (app.trimOn(ch) || !app.trimOn(other)) fail("switching one channel off changed the others");
+  Object.assign(app.meterOpts, { trimAll: false, trimmed: [] });
+  Object.assign(app.state, keep);
 }
 
 if (failures.length) {

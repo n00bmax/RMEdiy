@@ -1,14 +1,16 @@
 /* The mixer's controls: what a click, a drag or a key on a strip does. */
 
 /* A strip's fader writes the send into the chosen submix, or the channel's own
- * level when there is none. */
+ * level when there is none. On Trim it moves all of the channel's sends. */
 function setStripLevel(root, db) {
   const key = root.dataset.key;
   const ch = state.channelsByKey.get(key);
   const send = submixSendFor(ch);
   $(".fader", root).setAttribute("aria-valuetext", `${formatDB(db)} dB`);
   setText($(".strip-readout", root), formatDB(db));
-  if (send) {
+  if (trimOn(ch)) {
+    queueTrim(ch, db);
+  } else if (send) {
     queueSendLevel(key, send, db);
   } else {
     queueSend(key, ch, "level", db, `/api/totalmix/channel/${root.dataset.id}/level`, { value: db }, "Level");
@@ -18,16 +20,18 @@ function typeStripLevel(readout) {
   const root = readout.closest(".strip");
   const ch = state.channelsByKey.get(root.dataset.key);
   if (!ch) return;
-  const send = submixSendFor(ch);
+  const send = submixSendFor(ch), trim = trimOn(ch);
+  if (trim && !openSendsOf(ch.key).length) return;
   typeLevel(readout, {
     now: () => {
+      if (trim) return tmStatus().online === false || !trimOn(ch) ? null : trimTop(ch.key);
       const at = state.channelsByKey.get(ch.key), to = submixSendFor(at);
       if (!at || tmStatus().online === false || to?.destination !== send?.destination) return null;
       return to ? to.level : at.level;
     },
     min: MIN_DB, max: MAX_DB, label: `${ch.name} level`,
-    key: `${ch.key}>${send ? send.destination : ""}`,
-    apply: (db) => { setFader($(".fader", root), db); setStripLevel(root, db); },
+    key: `${ch.key}>${trim ? "trim" : send ? send.destination : ""}`,
+    apply: (db) => { endTrimDrag(); setFader($(".fader", root), db); setStripLevel(root, db); },
   });
 }
 function wireMixer() {
@@ -84,6 +88,7 @@ function wireMixer() {
     refilterStrips();
   });
   wireStripMeters();
+  wireTrim();
   $("#mixer-feeds").addEventListener("change", (e) => {
     meterOpts.mixerFeeds = e.target.value;
     refilterStrips();
@@ -204,6 +209,12 @@ function wireMixer() {
       event.stopPropagation();
       const ch = state.channelsByKey.get(pair.closest(".strip").dataset.key);
       if (ch) { togglePair(pairKey(ch)); buildStrips(); }
+      return;
+    }
+    const trim = event.target.closest("button[data-trim]");
+    if (trim) {
+      const ch = state.channelsByKey.get(trim.closest(".strip").dataset.key);
+      if (ch) toggleTrim(ch);
       return;
     }
     const width = event.target.closest("button[data-strip-width]");

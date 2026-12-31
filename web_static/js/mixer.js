@@ -65,7 +65,7 @@ function controlMarkupSignature(channels) {
     out += `${ctlOn(`/${c.type}/${c.index}/phase`) ? "1" : "0"}`;
   }
   out += `|cue${ctlValue("/controlroom/cuechan") ?? ""}`;
-  return out + JSON.stringify(tmStatus().slot_names?.snapshot || "");
+  return `${out}|${trimPossible()}` + JSON.stringify(tmStatus().slot_names?.snapshot || "");
 }
 let builtChannelSig = null;
 function channelSignature(channels) {
@@ -244,6 +244,8 @@ function buildStrips() {
       mute: $('button[data-control="mute"]', root),
       solo: $('button[data-control="solo"]', root),
       cue: $('button[data-control="cue"]', root),
+      trim: $("button[data-trim]", root),
+      trimMarks: $(".trim-marks", root),
       pan: $(".strip-pan input", root),
       panKnob: $(".strip-pan", root),
       panLabel: $(".strip-pan span", root),
@@ -448,6 +450,7 @@ function stripMarkup(ch) {
             + `${faderGroupArmed(group) ? ` data-glive="1"` : ""}`
             + ` title="${esc(faderGroupLabel(ch))}"`}>
           <div class="fader-ticks" aria-hidden="true">${stripTicksMarkup()}</div>
+          ${ch.type === "output" ? "" : '<div class="trim-marks" aria-hidden="true"></div>'}
           <input class="fader" type="range" min="0" max="${FADER_TOP}" step="1"
                  value="${faderPos(ch.level)}" aria-label="${esc(ch.name)} level">
         </div>
@@ -610,7 +613,8 @@ function updateStripValues(rejectedKey) {
     // With a submix chosen an input or playback fader is that send, as it
     // is in TotalMix; with none it is the main destination's.
     const send = submixSendFor(ch);
-    const level = send ? send.level : ch.level;
+    const level = trimOn(ch) ? trimTop(ch.key) : send ? send.level : ch.level;
+    paintTrim(ch, nodes);
     const panKey = `${key}:pan`;
     const pan = state.pending.get(panKey) ?? (send ? send.pan : ch.pan);
     if (!busy && (document.activeElement !== nodes.fader || key === rejectedKey)) setFader(nodes.fader, level);

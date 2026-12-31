@@ -59,6 +59,7 @@ function noteStripMeters() {
     || (stripMeters() !== "peak" && !tmStatus().rms_feed?.live && "TotalMix sends no RMS now, so this is the peak. It needs the Network Remote port in Setup.") || "";
   $("#mix-meters-note").textContent = why;
   $("#mix-meters-note").hidden = !why;
+  showTrim();
 }
 function wireStripMeters() {
   $("#mix-balance").addEventListener("change", (event) => {

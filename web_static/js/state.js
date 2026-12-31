@@ -47,6 +47,8 @@ const meterOpts = {
   mixerSilentLoops: false,
   mixerFeeds: "mark",
   mixerMeters: "peak",       // peak | rms | both, for the bars on the strips
+  trimAll: false,            // every input and playback fader moves all its open sends
+  trimmed: [],               // or only these channels'
   mixerBalance: false,       // which side of a pair is louder, under its two figures
   mixerPoint: "post",        // post | pre: after or before low cut, EQ and dynamics
   meterPoint: "post",        // the same for every other meter

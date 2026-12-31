@@ -132,7 +132,7 @@ func (s *TotalMixService) runPre(ctx context.Context) {
 		}
 		asked = time.Now()
 		session, end := context.WithCancel(ctx)
-		_ = tmremote.Listen(session, tmremote.PreFX, s.cfg.RMSPort, device, func(tmremote.State) {}, func(rows tmremote.Rows, _ bool) {
+		_ = tmremote.Listen(session, tmremote.PreFX, s.cfg.RMSPort, device, &tmremote.Link{}, func(tmremote.State) {}, func(rows tmremote.Rows, _ bool) {
 			if hub.shown().Pre {
 				asked = time.Now()
 			}
@@ -164,7 +164,7 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 		delay := time.Second
 		if online && device != "" {
 			session, end := context.WithCancel(ctx)
-			err := tmremote.Listen(session, tmremote.PostFX, s.cfg.RMSPort, device, func(st tmremote.State) { s.keepRemoteState(device, st) }, func(rows tmremote.Rows, post bool) {
+			err := tmremote.Listen(session, tmremote.PostFX, s.cfg.RMSPort, device, &s.remote, func(st tmremote.State) { s.keepRemoteState(device, st) }, func(rows tmremote.Rows, post bool) {
 				s.mu.Lock()
 				if !s.online || s.device != device {
 					s.mu.Unlock()
