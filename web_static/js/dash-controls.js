@@ -92,6 +92,14 @@ const DASH_CONTROLS = {
       return mountSpeakers(panel, '<p class="empty">No speaker sets yet. Make them on the Overview.</p>');
     },
   },
+  quickmix: {
+    name: "Quick mix", w: 12, h: 7, opts: ["quick", "chans"],
+    mount: (host, o) => mountQuickMix(host, o),
+  },
+  hardware: {
+    name: "Hardware picture", w: 6, h: 4, opts: ["hardware"],
+    mount: (host, o) => mountHardware(host, o),
+  },
   room: {
     name: "Control room", w: 4, h: 4, opts: [],
     mount: (host) => {

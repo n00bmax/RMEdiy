@@ -140,15 +140,45 @@ function measureLanes() {
     ctx.font = `10px ${CANVAS_FONT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    /* The ramp changes colour where the ruler has -20, -10, -3 and 0 dB. */
-    const ramp = ctx.createLinearGradient(0, some.h - LANE_INSET, 0, LANE_INSET);
-    [["--meter-low", -20], ["--meter-mid", -10], ["--meter-high", -3], ["--meter-clip", 0]]
-      .forEach(([name, db]) => ramp.addColorStop(rulerPercent(db) / 100, cssVar(name, "#0ff")));
+    const ramp = laneRamp(ctx, some.h);
     return { ctx, cells, columns, ramp, width, h: some.h, up, view: host.clientWidth };
   });
 }
 /* Half the fader cap: the bar and the fader share one ruler. */
 const LANE_INSET = 7;
+/* One bar with its faint peak and its held mark. Levels are parts of the ruler, 0 to 1. */
+function drawLaneBar(ctx, { at, wide, h, ramp, solid, lit, soft, held, mark = cssVar("--meter-peak", "#b388ff") }) {
+  const travel = h - LANE_INSET * 2, foot = h - LANE_INSET;
+  const stop = held === null ? null : held * travel;
+  const bar = barBelowPeak(lit * travel, stop, travel);
+  ctx.fillStyle = ramp;
+  if (soft > 0) {
+    const top = barBelowPeak(soft * travel, stop, travel);
+    ctx.globalAlpha = 0.32;
+    if (top > bar) ctx.fillRect(at, foot - top, wide, top - bar);
+  }
+  if (bar > 0) {
+    // Slightly see-through, so the digits show as strongly as in TotalMix.
+    ctx.globalAlpha = solid ? 1 : 0.78;
+    ctx.fillRect(at, foot - bar, wide, bar);
+  }
+  ctx.globalAlpha = 1;
+  if (stop === null) return;
+  ctx.fillStyle = mark;
+  ctx.fillRect(at, foot - stop - 1, wide, 2);
+}
+/* The ramp changes colour where the ruler has -20, -10, -3 and 0 dB. */
+function laneRamp(ctx, h) {
+  const ramp = ctx.createLinearGradient(0, h - LANE_INSET, 0, LANE_INSET);
+  [["--meter-low", -20], ["--meter-mid", -10], ["--meter-high", -3], ["--meter-clip", 0]]
+    .forEach(([name, db]) => ramp.addColorStop(rulerPercent(db) / 100, cssVar(name, "#0ff")));
+  return ramp;
+}
+/* The held peak of one side of a channel. */
+function heldMark(channel, key, i, sides, db, now) {
+  return preHeld(key) ?? deviceHold(sides > 1 ? `${channel}${i ? "R" : "L"}` : channel, db)
+    ?? peakFor(`${channel}:${i}`, heldFrom(key, db, now), now);
+}
 function drawLanes(scrolled) {
   if (!laneGeometry) { laneGeometry = measureLanes(); lanesDirty = true; }
   const from = scrolled.join();
@@ -164,7 +194,6 @@ function drawLanes(scrolled) {
     const { ctx, h } = row;
     const left = scrolled[r] - row.view / 2;
     const right = scrolled[r] + row.view * 1.5;
-    const travel = h - LANE_INSET * 2;
     ctx.clearRect(0, -row.up, row.width, h + row.up);
     for (const { nodes, x, w, kind } of row.cells) {
       if (x + w < left || x > right) continue;
@@ -198,27 +227,9 @@ function drawLanes(scrolled) {
         const isLoop = i >= n;
         const at = isLoop ? x + column.dx + column.w - loops + (i - n) * 4 : x0 + i * (lane + 2);
         const wide = isLoop ? 3 : lane;
-        const peak = nodes.levels[i * 2 + 1];
-        const held = peak >= 0 ? peak / 1000 * travel : null;
-        const lit = barBelowPeak((nodes.levels[i * 2] || 0) / 1000 * travel, held, travel);
-        const soft = nodes.soft?.[i] ?? -1;
-        if (soft > 0) {
-          const top = barBelowPeak(soft / 1000 * travel, held, travel);
-          ctx.globalAlpha = 0.32;
-          ctx.fillStyle = row.ramp;
-          if (top > lit) ctx.fillRect(at, h - LANE_INSET - top, wide, top - lit);
-        }
-        if (lit > 0) {
-          // Slightly see-through, so the digits show as strongly as in TotalMix.
-          ctx.globalAlpha = isLoop ? 1 : 0.78;
-          ctx.fillStyle = isLoop ? loop : row.ramp;
-          ctx.fillRect(at, h - LANE_INSET - lit, wide, lit);
-        }
-        if (peak >= 0) {
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = mark;
-          ctx.fillRect(at, h - LANE_INSET - peak / 1000 * travel - 1, wide, 2);
-        }
+        const peak = nodes.levels[i * 2 + 1], soft = nodes.soft?.[i] ?? -1;
+        drawLaneBar(ctx, { at, wide, h, ramp: isLoop ? loop : row.ramp, solid: isLoop, lit: (nodes.levels[i * 2] || 0) / 1000,
+          soft: Math.max(0, soft) / 1000, held: peak >= 0 ? peak / 1000 : null, mark });
       }
     }
   });
@@ -257,8 +268,7 @@ function paintStripMeters(now) {
       if ((preHeld((nodes.keys || [key])[i] ?? key) ?? Math.max(raw, db)) >= FULL_SCALE_DB) clipped = true;
       let peak = null;
       if (state.peakHold) {
-        const held = preHeld((nodes.keys || [key])[i] ?? key) ?? deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
-          ?? peakFor(`${key}:${i}`, heldFrom((nodes.keys || [key])[i] ?? key, db, now), now);
+        const held = heldMark(key, (nodes.keys || [key])[i] ?? key, i, values.length, db, now);
         if (held > METER_END) peak = rulerPercent(held);
       }
       setLevel(nodes, i, rulerPercent((show === "peak" ? undefined : average) ?? db), peak);

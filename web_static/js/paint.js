@@ -251,6 +251,7 @@ function frame(now) {
       levelsAt(meterOpts.meterPoint, () => overviewMonitor.paint(now));
       if (textFrame) paintSpeakerBar();
       levelsAt(meterOpts.meterPoint, renderOverviewMeters);
+      levelsAt(meterOpts.meterPoint, () => paintDash(now));
       state.dirty.overview = false;
     }
     notePerfFrame(now, performance.now() - t0);

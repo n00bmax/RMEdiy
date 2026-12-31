@@ -134,8 +134,10 @@ function screenSize(canvas) {
   }
   return size;
 }
-function paintRigScreens(now = performance.now()) {
-  for (const { canvas, spec, slug, unit } of rigScreens) {
+/* The same for a canvas that fills a box of fixed size. */
+const boxSize = screenSize;
+function paintRigScreens(now = performance.now(), screens = rigScreens) {
+  for (const { canvas, spec, slug, unit } of screens) {
     if (!canvas.isConnected) continue;
     const { w, h } = screenSize(canvas);
     if (w < 4 || h < 4) continue;

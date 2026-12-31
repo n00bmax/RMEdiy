@@ -22,8 +22,8 @@ on one network interface.
                  │  totalmix.go, internal/osc │  TotalMix backend
                  │  discovery.go              │  finds the hardware
                  │  hub.go                    │  coalesces + fans out state
-                 │  rmediator.go              │  REST + routing
-                 │  web.go / web_static/      │  embedded console
+                 │  routes.go, internal/*     │  REST + routing
+                 │  internal/console, web_static │  embedded console
                  │  tui.go ...                │  terminal UI
                  └────────────────────────────┘
                    │          │            │
@@ -1493,7 +1493,7 @@ is absent with no error anywhere.
 Three copies of the console have to agree and nothing used to compare them:
 `web_static/app.js` on disk, the copy `//go:embed` baked into the running
 binary, and the copy the open browser is executing. `tools/serving-check.mjs`
-hashes all three the way `web.go` does - sha256, first 12 hex - and fails
+hashes all three the way `internal/console` does - sha256, first 12 hex - and fails
 naming which pair disagrees. `./tools/dev-up.sh` is the only way the server
 should be restarted: gofmt, vet, `node --check`, build, stop, start, wait for
 health, then run that check, so a restart cannot finish quietly against a
@@ -3237,6 +3237,13 @@ a frame behind it. A pinned strip is shown whatever the filters hide.
 A pair passes a level once. A channel's own alert level (`alarmFor`) wins over the one
 for all, and "off" counts as its own. Labels (`ownLabel`) are only for the meters; the
 mixer shows TotalMix's names.
+
+**Cards live on a board, and the Overview is one more board.** `dash-elements.js` says what
+can be placed, `dash-layout.js` packs and saves, `dash-options.js` and `dash-editor.js`
+change it, `dashboard.js` builds and paints. `dashBoard()` and `dashHost()` give the board and
+the place of the page on screen; the Overview's is `state.overBoard`, saved beside the list and
+never in it. Quick mix (`quick-mix.js`) works in its own mix, so it passes the output to
+`soloAddress` and `setStripSwitch` and does not use the submix the mixer shows.
 
 **A dashboard card is drawn or mounted.** A drawn one has `paint` and gets a canvas
 every frame. A mounted one (`dash-controls.js`) builds its nodes once and returns a

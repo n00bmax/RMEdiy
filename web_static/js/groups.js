@@ -163,8 +163,8 @@ function groupHolding(ch, kind) {
 }
 /* Solo belongs to a send, not a channel: the submix in view, or the main
  * destination's when none is chosen. Null for an output, which has CUE. */
-function soloAddress(ch) {
-  const dest = state.submix ?? state.mainDestination;
+/* A source is soloed in one mix: the one on screen, unless another is meant. */
+function soloAddress(ch, dest = state.submix ?? state.mainDestination) {
   if (ch.type === "output" || dest === null || dest === undefined) return null;
   return `/mix/${ch.type === "playback" ? "pb" : "in"}/${ch.index}/${dest}/solo`;
 }
@@ -179,9 +179,9 @@ function showIdleMutes() {
 }
 /* The one place an M or S button is drawn, from the channel's own switch
  * and its groups. Held by a group it is lit in that group's colour. */
-function setStripSwitch(button, ch, kind) {
+function setStripSwitch(button, ch, kind, dest) {
   const held = groupHolding(ch, kind);
-  const send = kind === "solo" ? soloAddress(ch) : null;
+  const send = kind === "solo" ? soloAddress(ch, dest) : null;
   const own = send ? ctlOn(send) : !!ch[kind];
   button.classList.toggle("is-on", own || held > 0);
   button.classList.toggle("is-by-group", !own && held > 0);

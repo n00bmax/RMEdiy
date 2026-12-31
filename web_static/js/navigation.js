@@ -46,6 +46,7 @@ function switchView(view) {
   Object.keys(state.dirty).forEach((k) => { state.dirty[k] = true; });
   if (view === "setup") { loadConfig(); runChecks(); }
   if (view === "device") renderDevice();
+  setDashEdit(false);
   if (view === "dash") { invalidateWidths(); buildDash(); }
   if (view === "osc") renderControls();
   if (view === "hardware") loadRig();

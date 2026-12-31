@@ -261,6 +261,7 @@ const state = {
   bus: "all",
   meterBus: "all",
   meterFloor: 60,
+  overBoard: null,    // the Overview's own cards
   dashBoards: null,   // null = never chosen, so the default board applies
   dashId: null,
   meterStyle: "digital",

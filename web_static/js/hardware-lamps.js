@@ -380,7 +380,11 @@ function rigLedsFor(slug, madi) {
  * set of nodes stays put and nothing relayouts. */
 function refreshRigTones() {
   if (!state.rigConns) return;
-  for (const dot of $$("#rig-chain .rig-port")) {
+  refreshRigMarks($$("#rig-chain .rig-port"));
+  refreshRigInfo();
+}
+function refreshRigMarks(dots) {
+  for (const dot of dots) {
     const slug = dot.dataset.slug;
     const port = (RIG_PORTS[slug] || []).find((x) => x.id === dot.dataset.port);
     if (!port) continue;
@@ -397,7 +401,6 @@ function refreshRigTones() {
       else dot.removeAttribute("data-has");
     }
   }
-  refreshRigInfo();
 }
 /* The front lamps, from the reading that is in now. Some of them are meters,
  * so this runs with every meter frame and not with the sockets above. */

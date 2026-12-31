@@ -1417,6 +1417,8 @@ themselves. **Add element** puts something on the current one:
 | Main Out | the main output pair |
 | Surround scope | the radial outline |
 | Volume and mute | one volume with mute, dim and 1 dB steps, for any output, input or playback |
+| Quick mix | a few channels with meter, fader, mute and solo, in the mix you choose. Without a choice it shows your favourites, or what is playing into that mix |
+| Hardware picture | a unit's front, back or both, with its lamps and displays live |
 | Control room | mute all, dim, mono, speaker B, talkback, external in and mute FX, as far as TotalMix reports them |
 | Snapshots and scenes | loads a TotalMix snapshot or recalls a saved scene |
 | Equipment | which devices answer, and what dropped out or came back |
@@ -1432,6 +1434,10 @@ themselves. **Add element** puts something on the current one:
 | Spectrum, Spectrogram, Phase | from the [audio measurement](#audio-measurement) |
 | ADI-2 status | clock, settings read, last reply and last change |
 | Note | a heading and a line of text |
+
+All of these can go on the Overview too. **Customise** at the foot of that page opens
+the same **Add element**, dragging and Options, and hides the parts you do not use, such
+as the lighting. These cards are not one of the dashboards.
 
 The server keeps the levels of the last 30 minutes in memory, one value a second, so
 Analyser, Stereo balance and Activity show the past as soon as they are opened. A

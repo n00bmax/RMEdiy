@@ -42,10 +42,12 @@ function wireOverviewParts() {
     invalidateWidths();
     state.dirty.overview = true;
   };
-  for (const box of $$("#overview-parts input")) {
+  const boxes = $$(".overview-parts input");
+  for (const box of boxes) {
     box.checked = !off.has(box.value);
     box.addEventListener("change", () => {
       if (box.checked) off.delete(box.value); else off.add(box.value);
+      for (const twin of boxes) if (twin.value === box.value) twin.checked = box.checked;
       saveChoice("rmediy.overviewOff", [...off].join(" "));
       apply();
     });

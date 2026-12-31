@@ -27,7 +27,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
   "paintStepRow", "meterPercent", "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
-  "dashBoards", "dashBoard", "newBoard", "dashItem", "normaliseItem", "dashChannels",
+  "dashBoards", "dashBoard", "quickChannels", "soloAddress", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "loopbackRows", "openLoopbacks", "delayFor", "suggestedLoopbacks", "loopbackRemark", "measuredElsewhere",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
@@ -361,6 +361,7 @@ if (fire("opt-reset", "click")) {
     newBoard, normaliseItem, dashChannels, dashPack, dashOverlaps,
     DASH_DEFAULT, DASH_ELEMENTS, state } = app;
 
+  state.view = "dash";
   state.dashBoards = null;
   state.dashId = null;
   if (dashLayout().map((i) => i.t).join() !== DASH_DEFAULT.map((i) => i.t).join()) {
@@ -723,6 +724,7 @@ if (fire("opt-reset", "click")) {
 {
   const { state, normaliseItem, surroundCardCfg, scopeId, dashOptField } = app;
   const kept = [state.dashBoards, state.dashId];
+  state.view = "dash";
   const items = [["scope", { src: "in" }], ["scope", { src: "out" }], ["faces", {}], ["balance", { src: "pb" }]]
     .map(([t, o]) => normaliseItem({ t, x: 0, y: 0, w: 4, h: 4, o }));
   state.dashBoards = [{ id: "link", name: "Link", items }];
@@ -739,6 +741,40 @@ if (fire("opt-reset", "click")) {
   items.splice(1, 1);
   if (surroundCardCfg(rows.o).src !== "pb") fail("link: without its scope a card should use its own settings");
   [state.dashBoards, state.dashId] = kept;
+}
+
+/* The Overview's cards are one more board: saved with the dashboards, never one of them. */
+{
+  const { state, dashBoard, dashBoards, normaliseItem, saveDash, loadDash } = app;
+  state.view = "dash";
+  const before = dashBoards().length, active = dashBoard().id;
+  state.view = "overview";
+  state.overBoard = null;
+  if (dashBoard().items.length) fail("overview: a new page must start without cards");
+  dashBoard().items = [normaliseItem({ t: "quickmix", x: 0, y: 0, w: 12, h: 7, o: { into: "2" } }), normaliseItem("hardware")];
+  saveDash();
+  state.overBoard = null;
+  loadDash();
+  if (dashBoard().items.map((i) => i.t).join() !== "quickmix,hardware" || dashBoard().items[0].o.into !== "2") fail("overview: its cards were not kept");
+  state.view = "dash";
+  if (dashBoards().length !== before || dashBoard().id !== active) fail("overview: its cards changed the list of dashboards");
+  state.view = "overview";
+}
+
+/* Quick mix works on the mix it was told, whatever the mixer shows. */
+{
+  const { state, soloAddress, quickChannels } = app;
+  const kept = [state.channels, state.channelsByKey, state.sends, state.submix];
+  const ch = (key, type, index) => ({ key, type, index, id: index + 1, name: `${type} ${index + 1}`, level: 0 });
+  state.channels = [ch("in/0", "input", 0), ch("in/2", "input", 2), ch("out/2", "output", 2), ch("out/4", "output", 4)];
+  state.channelsByKey = new Map(state.channels.map((c) => [c.key, c]));
+  state.sends = [{ bus: "in", source: 0, destination: 2, level: -6 }, { bus: "in", source: 2, destination: 4, level: -6 }];
+  state.submix = 4;
+  const names = quickChannels({ into: "2" }).map((c) => c.key).join();
+  if (names !== "in/0") fail(`quick mix: shows ${names || "nothing"} for a mix that only in/0 feeds`);
+  if (soloAddress(state.channels[0], 2) !== "/mix/in/0/2/solo") fail("quick mix: solo goes to another mix");
+  if (quickChannels({ into: "2", chans: "out/4,in/2" }).map((c) => c.key).join() !== "out/4,in/2") fail("quick mix: chosen channels must keep their order");
+  [state.channels, state.channelsByKey, state.sends, state.submix] = kept;
 }
 
 /* The jitter buffer: a missed beat must become a straight line between the

@@ -472,5 +472,5 @@ const overviewMonitor = (() => {
   }
 
   return { feedKeys, update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known, follow, following: () => Boolean(monitor.follow),
-    model: monitor, value: monitorValue, key: monitorKey, write: writeMonitor };
+    model: monitor, value: monitorValue, key: monitorKey, write: writeMonitor, send: sendMonitor };
 })();

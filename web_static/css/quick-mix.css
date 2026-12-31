@@ -1,0 +1,43 @@
+/* The Overview's own cards, Quick mix and the hardware picture card. */
+
+.over-custom { margin: 12px 0; }
+.over-custom:has(#over-tools[hidden]):has(#over-cards > .empty) { display: none; }
+.over-custom .toolbar { margin-bottom: 10px; }
+.over-custom .overview-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: var(--fs-body); }
+.over-custom .overview-parts label { display: flex; align-items: center; gap: 6px; }
+.over-foot { display: flex; justify-content: flex-end; margin: 10px 0; }
+
+.quick-filter { margin-bottom: 8px; }
+.dash-body:has(> .quick-mix) { display: flex; flex-direction: column; align-items: stretch; }
+.quick-filter { align-self: flex-end; }
+.quick-mix {
+  flex: 1; min-height: 210px; display: grid; gap: 8px;
+  grid-auto-flow: column; grid-auto-columns: minmax(92px, 1fr); overflow-x: auto; overflow-y: hidden;
+}
+.quick-channel {
+  --hue: var(--neon); --cap-w: 28px;
+  min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 6px;
+  padding: 8px; background: var(--panel-2); border: 1px solid var(--line); border-top: 2px solid var(--hue); border-radius: 6px;
+}
+.quick-channel[data-bus="playback"] { --hue: var(--meter-peak); }
+.quick-channel[data-bus="output"] { --hue: var(--neon-2); }
+.quick-channel header { min-width: 0; }
+.quick-channel header b { display: block; font-size: var(--fs-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-channel header small { font-size: var(--fs-small); color: var(--text-dim); }
+.quick-body { display: grid; grid-template-columns: 28px 36px; justify-content: space-evenly; min-height: 0; }
+.quick-meter { position: relative; min-height: 0; }
+.quick-meter .strip-scale { position: absolute; inset: 0; }
+.quick-meter canvas { position: absolute; inset: 0; }
+.quick-level {
+  appearance: none; background: none; border: 0; cursor: text; padding: 2px;
+  font: inherit; font-size: var(--fs-title); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums;
+}
+.quick-channel .typed-value { width: 100%; min-width: 0; text-align: center; }
+.quick-keys { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.quick-keys .chip { min-height: 28px; justify-content: center; }
+.quick-channel.is-muted .quick-level { color: var(--text-faint); }
+
+.dash-body:has(> .hardware-card) { container-type: size; }
+.hardware-card { display: grid; gap: 8px; place-content: center; justify-items: center; height: 100%; cursor: pointer; }
+.hardware-card .rig-frame { width: min(100cqw, (100cqh - 8px * (var(--faces, 1) - 1)) / var(--faces, 1) * var(--shape, 8)); }
+.hardware-card[data-online="0"] { opacity: 0.4; filter: grayscale(1); }

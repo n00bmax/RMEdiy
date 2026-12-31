@@ -36,6 +36,17 @@ function typeStripLevel(readout) {
     apply: (db) => { endTrimDrag(); setFader($(".fader", root), db); moveFader(root, db); },
   });
 }
+/* One position is 0.03 dB, so the arrow keys step half a dB instead. */
+function wireFaderKeys(host) {
+  host.addEventListener("keydown", (event) => {
+    const up = { ArrowUp: 0.5, ArrowRight: 0.5, ArrowDown: -0.5, ArrowLeft: -0.5 }[event.key];
+    const input = event.target.closest(".fader");
+    if (!up || !input) return;
+    event.preventDefault();
+    input.value = faderPos(clamp(faderDb(Number(input.value)) + up, MIN_DB, MAX_DB));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
 function wireMixer() {
   for (const button of $$("#bus-filter button")) {
     button.addEventListener("click", () => {
@@ -101,15 +112,7 @@ function wireMixer() {
   wireDragOnly(strips);
   wireGestures();
   wireFxSend(strips);
-  /* One position is 0.03 dB, so the arrow keys step half a dB instead. */
-  strips.addEventListener("keydown", (event) => {
-    const up = { ArrowUp: 0.5, ArrowRight: 0.5, ArrowDown: -0.5, ArrowLeft: -0.5 }[event.key];
-    const input = event.target.closest(".fader");
-    if (!up || !input) return;
-    event.preventDefault();
-    input.value = faderPos(clamp(faderDb(Number(input.value)) + up, MIN_DB, MAX_DB));
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  wireFaderKeys(strips);
   /* The loopback chip writes a device address, and the strips host is
    * not a wireControlHost host - the FX rack, the rail, the device
    * detail and the channel editor are. So every click on it went

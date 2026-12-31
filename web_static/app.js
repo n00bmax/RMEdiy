@@ -581,7 +581,6 @@ function wire() {
 
   wireDash();
   wireDashTemplates();
-  wireDashDrag();
 
   $("#setup-form").addEventListener("submit", saveConfig);
   wireSetupAdvanced();

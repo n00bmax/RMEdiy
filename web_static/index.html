@@ -27,6 +27,7 @@
     <link rel="stylesheet" href="/css/mixer.css">
     <link rel="stylesheet" href="/css/channel.css">
     <link rel="stylesheet" href="/css/dashboard.css">
+    <link rel="stylesheet" href="/css/quick-mix.css">
     <link rel="stylesheet" href="/css/hardware.css">
     <link rel="stylesheet" href="/css/setup.css">
     <link rel="stylesheet" href="/css/osc.css">
@@ -179,6 +180,20 @@
           </section>
         </template>
 
+        <div class="over-custom">
+          <div class="toolbar" id="over-tools" hidden>
+            <button class="chip primary" id="over-add">+ Add element</button>
+            <div class="overview-parts" role="group" aria-label="Shown on the Overview">
+              <span>Shown</span>
+              <label><input type="checkbox" value="devices"> Devices</label>
+              <label><input type="checkbox" value="monitor"> Monitor control</label>
+              <label><input type="checkbox" value="signals"> Active signals</label>
+              <label><input type="checkbox" value="tools"> Lighting and status</label>
+            </div>
+          </div>
+          <div id="over-cards" class="dash-grid"></div>
+        </div>
+
         <section class="panel overview-signals" data-part="signals">
           <div class="lvl-head">
             <h2>Active signals <span class="hint" id="signal-count"></span></h2>
@@ -208,6 +223,7 @@
         </section>
         </div>
 
+        <div class="over-foot"><button class="chip" id="over-edit" aria-pressed="false" title="Add cards to this page and hide what you do not need">Customise</button></div>
         <div class="overview-tools" data-part="tools">
           <details class="panel over-colour">
             <summary>Lighting</summary>
@@ -1580,7 +1596,14 @@
   <script src="/js/global-meter.js" defer></script>
   <script src="/js/spectrogram.js" defer></script>
   <script src="/js/spectrogram-fine.js" defer></script>
+  <script src="/js/quick-mix.js" defer></script>
+  <script src="/js/hardware-card.js" defer></script>
   <script src="/js/dash-controls.js" defer></script>
+  <script src="/js/dash-surround.js" defer></script>
+  <script src="/js/dash-elements.js" defer></script>
+  <script src="/js/dash-layout.js" defer></script>
+  <script src="/js/dash-options.js" defer></script>
+  <script src="/js/dash-editor.js" defer></script>
   <script src="/js/dashboard.js" defer></script>
   <script src="/js/dash-templates.js" defer></script>
   <script src="/js/adi.js" defer></script>
