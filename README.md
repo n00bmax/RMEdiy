@@ -20,7 +20,53 @@ LEDs from a region of your screen or from SignalRGB's lighting.
 Still experimental, but the OSC, meter, discovery and auth paths have all been
 exercised end to end against real hardware: an ADI-2 Pro and a Fireface UFX+.
 
-![The RMEdiy console](./docs/img/console-overview.png)
+### Notable features
+
+- **One place for all RME gear.** The ADI-2, TotalMix FX and the MADI converters each have a
+  remote program of their own. Here they share one console, one API and one state.
+- **An MCP server.** An assistant such as Claude can read and control all of it, see
+  [below](#one-mcp-server-for-all-of-it).
+- **TotalMix in a browser.** All three rows, the matrix, EQ, dynamics, Room EQ, reverb and
+  echo, groups, snapshots and Trim, on any computer, tablet or phone.
+- **Meters worth looking at.** Digital, VU and Dorrough faces with TotalMix's own RMS, balance
+  and phase on pairs, and a surround scope.
+- **An analyser.** Spectrum, a fine spectrogram, phase, LUFS and true peak on Windows, and the
+  last 30 minutes of every channel.
+- **Room correction with REW.** Measure, work out the filters and write them to TotalMix's
+  Room EQ.
+- **Scenes, speaker sets and undo.** Save the whole desk, switch between sets of speakers, and
+  take back what you changed.
+- **Dashboards.** As many as you like, laid out by dragging, and embeddable elsewhere.
+- **Home Assistant.** An integration with live updates, plus watches for a channel that went
+  silent or is loud for too long.
+- **Meter colour from your lighting.** The ADI-2's meters follow SignalRGB or your screen.
+- **Help on everything.** Point at a control and read what it does, with a link to the
+  paragraph in RME's manual.
+- **A terminal view.** `rmediy tui` shows meters and an analyser, also over SSH.
+
+### One MCP server for all of it
+
+RMEdiy is an [MCP](https://modelcontextprotocol.io) server, and so a bridge between an AI
+assistant and three kinds of RME hardware that know nothing of each other:
+
+| Hardware | Reached over | What an assistant can do |
+| --- | --- | --- |
+| ADI-2 | MIDI SysEx | read and change every setting |
+| Any interface with TotalMix FX | OSC | levels, mutes, routing, EQ, groups, snapshots, scenes, submix copies |
+| MADI converters | MIDI inside the MADI stream | read settings and lock state, and levels where the unit sends them |
+
+```sh
+claude mcp add --transport http rmediy http://127.0.0.1:3333/mcp
+```
+
+Then ask, for example: "Turn the ADI-2 down by 3 dB", "Which converter has lost its lock?" or
+"Copy the main mix to the headphones, and undo it if I don't like it."
+
+The tools are made from what is connected, so an assistant is only offered what your hardware
+has. Anything risky, such as a large rise in volume or 48 V, is not done until it is confirmed.
+[SETUP.md](./SETUP.md#mcp) has the details, also for clients that start a program.
+
+![The Overview](./docs/img/console-overview.png)
 
 The device rail across the top is every piece of hardware RMEdiy has found: an
 ADI-2 Pro over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432
