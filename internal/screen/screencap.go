@@ -17,7 +17,7 @@
 // display - the other two are a push from SignalRGB and a fixed colour. So the
 // default build keeps every bit of ADI-2 and TotalMix control and loses one of
 // three colour sources.
-package main
+package screen
 
 import (
 	"image"
@@ -25,15 +25,15 @@ import (
 	"github.com/kbinani/screenshot"
 )
 
-// screenCaptureBuilt reports whether this binary can sample a display. It is
+// Built reports whether this binary can sample a display. It is
 // surfaced through /api/displays so the console can explain an empty list
 // rather than looking broken.
-const screenCaptureBuilt = true
+const Built = true
 
-func numActiveDisplays() int { return screenshot.NumActiveDisplays() }
+func Count() int { return screenshot.NumActiveDisplays() }
 
 func displayBounds(i int) image.Rectangle { return screenshot.GetDisplayBounds(i) }
 
-func captureDisplay(i int) (*image.RGBA, error) { return screenshot.CaptureDisplay(i) }
+func Capture(i int) (*image.RGBA, error) { return screenshot.CaptureDisplay(i) }
 
-func captureRect(r image.Rectangle) (*image.RGBA, error) { return screenshot.CaptureRect(r) }
+func CaptureRect(r image.Rectangle) (*image.RGBA, error) { return screenshot.CaptureRect(r) }

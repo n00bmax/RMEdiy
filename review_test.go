@@ -4,17 +4,16 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strings"
+
 	"testing"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
 // The lowest output is the usual main destination, and it is number 0.
 func TestMixAddressWhenTheMainDestinationIsOutputZero(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	s.applyOSC("/mix/in/2/0/fader", []interface{}{float32(-6)})
 	var ch TotalMixChannel
 	for _, c := range s.Channels() {
@@ -29,7 +28,7 @@ func TestMixAddressWhenTheMainDestinationIsOutputZero(t *testing.T) {
 }
 
 func TestCueIsTheSoloOfAnOutput(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	s.applyOSC(cueAddress, []interface{}{float32(2)})
 	for _, ch := range s.Channels() {
 		if ch.Bus == busOutput && ch.Solo != (ch.Index == 2) {
@@ -56,15 +55,15 @@ func TestOSCRefusesWhatIsNotANumber(t *testing.T) {
 }
 
 func TestSendsAreBounded(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	if _, ok := s.applyMixSend("/mix/in/900000/0/fader", -6); ok {
 		t.Error("a send from a channel that cannot exist was kept")
 	}
 }
 
 func TestTrustedAddressNeedsOurOwnName(t *testing.T) {
-	defer withAuth(t, AuthConfig{
-		Mode:            AuthModeAPIKey,
+	defer withAuth(t, config.AuthConfig{
+		Mode:            config.AuthModeAPIKey,
 		TrustedNetworks: []string{"127.0.0.1"},
 		TrustedHosts:    []string{"desk.example.org"},
 	}, "k")()
@@ -94,23 +93,6 @@ func TestWritesFromAnotherOriginAreRefused(t *testing.T) {
 		if w.Code != want {
 			t.Errorf("origin %q = %d, want %d", origin, w.Code, want)
 		}
-	}
-}
-
-func TestSavingKeepsFileSecretsOutOfTheConfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	var c Config
-	c.Auth.OIDC.ClientSecret, c.Auth.OIDC.ClientSecretFile = "from-the-file", "/run/secret"
-	c.Auth.OIDC.CookieSecret = "typed-in"
-	if err := saveConfig(path, c); err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := os.ReadFile(path)
-	if strings.Contains(string(raw), "from-the-file") {
-		t.Error("a secret read from its own file was written to the config")
-	}
-	if !strings.Contains(string(raw), "typed-in") {
-		t.Error("a secret set in the config was lost")
 	}
 }
 

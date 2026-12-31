@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"k8s.io/klog/v2"
 )
 
@@ -103,7 +104,7 @@ func (s *RGBSyncService) State() RGBSyncState {
 	state.Enabled = s.enabled
 	state.Available = adiAvailable.Load()
 	state.RefreshRate = s.refreshRate()
-	state.Source = currentConfig().Sync.RGB.ColourSource()
+	state.Source = config.Current().Sync.RGB.ColourSource()
 	if state.LastPush != nil {
 		silent := time.Since(*state.LastPush)
 		state.SilentFor = int(silent.Seconds())
@@ -113,7 +114,7 @@ func (s *RGBSyncService) State() RGBSyncState {
 }
 
 func (s *RGBSyncService) refreshRate() int {
-	rate := currentConfig().Sync.RGB.RefreshRate
+	rate := config.Current().Sync.RGB.RefreshRate
 	if rate < 50 {
 		// Anything faster floods the MIDI port and pins a core on screen
 		// capture without the meters looking any smoother.
@@ -137,7 +138,7 @@ func (s *RGBSyncService) Enabled() bool {
 // picked, and neither looks broken enough to diagnose.
 func (s *RGBSyncService) SetSource(source string) error {
 	switch source {
-	case RGBSourceScreen, RGBSourceSignalRGB, RGBSourceManual, RGBSourcePulse:
+	case config.RGBSourceScreen, config.RGBSourceSignalRGB, config.RGBSourceManual, config.RGBSourcePulse:
 	default:
 		return fmt.Errorf(
 			"unknown colour source %q: want screen, signalrgb, pulse or manual", source)
@@ -145,18 +146,18 @@ func (s *RGBSyncService) SetSource(source string) error {
 	// Read before the change and re-read after it, deliberately: `previous` is
 	// the source being left and the save below must persist the new one, so a
 	// single snapshot for both would be wrong.
-	previous := currentConfig().Sync.RGB.ColourSource()
-	setRGBSource(source)
+	previous := config.Current().Sync.RGB.ColourSource()
+	config.SetRGBSource(source)
 	// The sampler only belongs to the screen source.
-	if source != RGBSourceScreen {
+	if source != config.RGBSourceScreen {
 		if err := s.Set(false); err != nil {
 			return err
 		}
 	}
-	if previous == RGBSourcePulse && source != RGBSourcePulse {
+	if previous == config.RGBSourcePulse && source != config.RGBSourcePulse {
 		s.stopPulse()
 	}
-	if source == RGBSourcePulse {
+	if source == config.RGBSourcePulse {
 		if err := s.startPulse(); err != nil {
 			return err
 		}
@@ -164,7 +165,7 @@ func (s *RGBSyncService) SetSource(source string) error {
 	// Persist it, or the file and the running server disagree: the console
 	// shows one source, config.yaml holds another, and a restart silently
 	// reverts whatever was chosen.
-	if err := saveConfig("config.yaml", currentConfig()); err != nil {
+	if err := config.Save("config.yaml", config.Current()); err != nil {
 		klog.ErrorS(err, "could not persist the meter colour source")
 	}
 	klog.Infof("meter colour source: %s", source)
@@ -177,7 +178,7 @@ func (s *RGBSyncService) SetSource(source string) error {
 var defaultPulseColors = []int{0, 1, 2, 4, 5}
 
 func pulseColors() []int {
-	chosen := currentConfig().Sync.RGB.PulseColors
+	chosen := config.Current().Sync.RGB.PulseColors
 	valid := make([]int, 0, len(chosen))
 	for _, index := range chosen {
 		if index >= 0 && index < len(meterColorNames) {
@@ -191,7 +192,7 @@ func pulseColors() []int {
 }
 
 func pulseInterval() time.Duration {
-	ms := currentConfig().Sync.RGB.PulseInterval
+	ms := config.Current().Sync.RGB.PulseInterval
 	if ms < 100 {
 		// Faster than this is just MIDI traffic: the front panel cannot
 		// redraw meaningfully and the SysEx writes start to queue.
@@ -232,7 +233,7 @@ func (s *RGBSyncService) startPulse() error {
 				s.state.MappedIndex = index
 				s.state.MappedName = meterColorName(index)
 				s.state.LastSync = &now
-				s.state.SetBy = RGBSourcePulse
+				s.state.SetBy = config.RGBSourcePulse
 				s.mu.Unlock()
 				s.write(index)
 				hub.Invalidate(topicStatus)
@@ -301,15 +302,15 @@ func (s *RGBSyncService) write(index int) error {
 // Resume starts what was running when the program ended. The other sources
 // need nothing: a push arrives by itself, and manual has nothing to do.
 func (s *RGBSyncService) Resume() {
-	rgb := currentConfig().Sync.RGB
+	rgb := config.Current().Sync.RGB
 	if !adiAvailable.Load() {
 		return
 	}
 	var err error
 	switch {
-	case rgb.ColourSource() == RGBSourcePulse:
+	case rgb.ColourSource() == config.RGBSourcePulse:
 		err = s.startPulse()
-	case rgb.ColourSource() == RGBSourceScreen && rgb.Enabled:
+	case rgb.ColourSource() == config.RGBSourceScreen && rgb.Enabled:
 		err = s.Set(true)
 	}
 	if err != nil {
@@ -322,8 +323,8 @@ func (s *RGBSyncService) Switch(enabled bool) error {
 	if err := s.Set(enabled); err != nil {
 		return err
 	}
-	setRGBEnabled(enabled)
-	if err := saveConfig("config.yaml", currentConfig()); err != nil {
+	config.SetRGBEnabled(enabled)
+	if err := config.Save("config.yaml", config.Current()); err != nil {
 		klog.ErrorS(err, "could not persist the meter colour sync")
 	}
 	return nil
@@ -355,7 +356,7 @@ func (s *RGBSyncService) Set(enabled bool) error {
 	}
 	// One read, so the message cannot name a different source from the one
 	// that was rejected.
-	if source := currentConfig().Sync.RGB.ColourSource(); enabled && source != RGBSourceScreen {
+	if source := config.Current().Sync.RGB.ColourSource(); enabled && source != config.RGBSourceScreen {
 		return fmt.Errorf("the colour source is %q, so the screen sampler is not used", source)
 	}
 	s.mu.Lock()

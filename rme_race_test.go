@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"sync"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // brokerOnce starts the status broker's fan-out loop for the whole test
@@ -104,8 +106,8 @@ func TestAStatusSnapshotDoesNotAliasTheLiveMap(t *testing.T) {
 // goroutines read it. A torn read there is subtler than a crash - a wrong port
 // number or a half-applied auth mode - so it would not have announced itself.
 func TestTheConfigSurvivesAConcurrentSave(t *testing.T) {
-	previous := currentConfig()
-	t.Cleanup(func() { setConfig(previous) })
+	previous := config.Current()
+	t.Cleanup(func() { config.Set(previous) })
 
 	var wg sync.WaitGroup
 	const rounds = 300
@@ -116,8 +118,8 @@ func TestTheConfigSurvivesAConcurrentSave(t *testing.T) {
 		for i := 0; i < rounds; i++ {
 			next := previous
 			next.Rmediator.Port = []string{"3333", "3334"}[i%2]
-			next.Auth.Mode = AuthModeAPIKey
-			setConfig(next)
+			next.Auth.Mode = config.AuthModeAPIKey
+			config.Set(next)
 		}
 	}()
 
@@ -126,7 +128,7 @@ func TestTheConfigSurvivesAConcurrentSave(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < rounds; i++ {
-				cfg := currentConfig()
+				cfg := config.Current()
 				if cfg.Rmediator.Port != "3333" && cfg.Rmediator.Port != "3334" &&
 					cfg.Rmediator.Port != previous.Rmediator.Port {
 					t.Errorf("torn read: port %q", cfg.Rmediator.Port)
@@ -140,7 +142,7 @@ func TestTheConfigSurvivesAConcurrentSave(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; i < rounds; i++ {
-			setRGBSource(RGBSourceManual)
+			config.SetRGBSource(config.RGBSourceManual)
 			_ = sanitizedConfig()
 		}
 	}()

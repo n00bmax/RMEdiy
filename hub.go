@@ -12,6 +12,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"k8s.io/klog/v2"
 )
 
@@ -160,7 +161,7 @@ var hubUpgrader = websocket.Upgrader{
 	// meant for a trusted LAN and write operations are gated on the API key,
 	// so any origin may read the stream.
 	CheckOrigin: func(r *http.Request) bool {
-		return !currentConfig().Auth.RequireAuthForReads || sameOrigin(r)
+		return !config.Current().Auth.RequireAuthForReads || sameOrigin(r)
 	},
 }
 

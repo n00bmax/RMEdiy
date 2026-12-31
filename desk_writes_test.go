@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // loudestOnTheWay plays a list of writes one by one, and gives the highest gain from a
@@ -145,7 +147,7 @@ func TestMuteAllBringsBackOnlyWhatItMuted(t *testing.T) {
 }
 
 func TestARoomMeasurementBelongsToItsPage(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeOpen}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOpen}, "")()
 	desk := rewDesk(t)
 	desk.levelMessages.Add(1) // it sends levels, and none for this pair
 	// What other sources can be sent to, this one has to be known for too.

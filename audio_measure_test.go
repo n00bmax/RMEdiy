@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/audiocap"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/measure"
 )
 
@@ -27,7 +28,7 @@ func TestAudioBlocksFindTheChannelsOfARenamedDevice(t *testing.T) {
 		ep("031_48", "ADAT (1-8)", ufx, false, true),
 		ep("007_48", "MADI (1-8)", ufx, true, true), ep("007_44", "MADI (49-56)", ufx, true, false), // two answers
 	}
-	s := NewTotalMixService(TotalMixConfig{Enabled: true})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true})
 	s.rememberControl("/output/14/loopback", []interface{}{float32(0)}, "")
 	got := map[string]int{}
 	for _, b := range audioBlocks(all, "Fireface UFX+", true) {
@@ -60,7 +61,7 @@ func testStream(id string, channels int, now time.Time) *audioStream {
 
 func TestAnInputFedByAnOutputIsThatOutput(t *testing.T) {
 	now := adiNow()
-	s := NewTotalMixService(TotalMixConfig{Enabled: true})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true})
 	block := []audioBlock{{side: "in", first: 14, count: 4}}
 	if got := audioKeys(block, s); len(got) != 0 {
 		t.Fatalf("offered %v before TotalMix said anything about loopback", got)
@@ -247,7 +248,7 @@ func TestAPairNeedsTwoChannelsOfOneDevice(t *testing.T) {
 		t.Errorf("a real pair gave %v", at)
 	}
 	// Nothing is known about loopback on the first inputs, so that device has no channels yet.
-	s := NewTotalMixService(TotalMixConfig{Enabled: true})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true})
 	got := audioDevices([]audioBlock{{side: "in", first: 0, count: 2}, {side: "pb", first: 8, count: 2}}, s)
 	if len(got) != 1 || len(got[0]) != 2 {
 		t.Errorf("devices: %v", got)

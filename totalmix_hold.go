@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"k8s.io/klog/v2"
 )
@@ -54,7 +55,7 @@ func (s *TotalMixService) startHoldFeed() {
 	// Classic level addresses are bank slots, mapped through slot 1's bank
 	// position. A second slot keeps its own bank, so its holds would land on
 	// whatever channels slot 1 happens to have in view.
-	if s.cfg.Mode != TotalMixModeGlobal {
+	if s.cfg.Mode != config.TotalMixModeGlobal {
 		klog.Warningf("TotalMix hold_listen_port needs Global OSC; in %s mode peaks are held locally", s.cfg.Mode)
 		return
 	}

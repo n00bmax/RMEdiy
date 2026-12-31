@@ -3,22 +3,13 @@ package main
 import (
 	"strings"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"k8s.io/klog/v2"
 )
 
-// LimitConfig is the highest volume RMEdiy will send, to TotalMix's outputs and
-// to the ADI-2's. It applies to every client, because it sits where the writes
-// leave. It does not hold back the unit's own knob, TotalMix's window or a
-// snapshot, since none of those go through here.
-type LimitConfig struct {
-	Enabled   bool    `yaml:"enabled" json:"enabled"`
-	OutputsDB float64 `yaml:"outputs_db" json:"outputs_db"`
-	ADIDB     float64 `yaml:"adi_db" json:"adi_db"`
-}
-
 // limitOutput is the level an output may have when db is asked for.
 func limitOutput(db float32) float32 {
-	limit := currentConfig().Limits
+	limit := config.Current().Limits
 	if !limit.Enabled || float64(db) <= limit.OutputsDB {
 		return db
 	}
@@ -56,7 +47,7 @@ func limitOSC(address string, args []interface{}) []interface{} {
 
 // limitADI applies the limit to the ADI-2's volumes, in wire units.
 func limitADI(address, index, raw int) int {
-	limit := currentConfig().Limits
+	limit := config.Current().Limits
 	if !limit.Enabled {
 		return raw
 	}

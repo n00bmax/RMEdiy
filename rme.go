@@ -7,6 +7,7 @@ import (
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/broker"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -51,7 +52,7 @@ func adiListenerLooksDeaf(now time.Time, after time.Duration) bool {
 }
 
 func adiPollInterval() time.Duration {
-	if interval := time.Duration(currentConfig().Sync.Interval) * time.Second; interval > 0 {
+	if interval := time.Duration(config.Current().Sync.Interval) * time.Second; interval > 0 {
 		return interval
 	}
 	return 10 * time.Second
@@ -66,7 +67,6 @@ func statusTimes() (update, change time.Time) {
 }
 
 type (
-	DeviceID        uint8
 	CommandID       uint8
 	ParamTransfer   uint8
 	RequestCommand  uint8
@@ -74,23 +74,10 @@ type (
 	TransferCommand CommandID
 )
 
-var ADIDevices = map[DeviceID]string{
-	ADI2DAC: "ADI-2 DAC",
-	ADI2Pro: "ADI-2 PRO",
-	ADI24:   "ADI-2 2/4",
-}
-
 type RMERequest struct {
 	CommandID
 	Option uint8
 }
-
-// Device IDs
-const (
-	ADI2DAC DeviceID = iota + 0x71
-	ADI2Pro
-	ADI24
-)
 
 // CommandIDs
 const (
@@ -125,7 +112,7 @@ const (
 
 type RMESysExMessage struct {
 	Header [3]byte
-	DeviceID
+	adi.DeviceID
 	CommandID
 }
 
@@ -345,8 +332,8 @@ const adiLookEvery = 30 * time.Second
 // lateADI says which ADI-2 to use when the one from the start never answered:
 // it was switched on later, or Windows started RMEdiy before the USB devices.
 // It goes by port name only and sends nothing.
-func lateADI(cfg Config, ins, outs []MIDIPort, available bool) (id DeviceID, in, out int, ok bool) {
-	if _, known := ADIDevices[cfg.ADI.ID]; known && !cfg.ADI.Auto {
+func lateADI(cfg config.Config, ins, outs []MIDIPort, available bool) (id adi.DeviceID, in, out int, ok bool) {
+	if _, known := adi.Devices[cfg.ADI.ID]; known && !cfg.ADI.Auto {
 		in, out, moved := movedADIPorts(cfg.ADI.ID, cfg.ADI.InPort, cfg.ADI.OutPort, ins, outs)
 		return cfg.ADI.ID, in, out, moved || !available
 	}
@@ -366,7 +353,7 @@ func lateADI(cfg Config, ins, outs []MIDIPort, available bool) (id DeviceID, in,
 func lookForADI() {
 	ins, outs := ListMIDIPorts()
 	was := adiAvailable.Load()
-	id, in, outNumber, ok := lateADI(currentConfig(), ins, outs, was)
+	id, in, outNumber, ok := lateADI(config.Current(), ins, outs, was)
 	if !ok || in < 0 || outNumber < 0 {
 		return
 	}
@@ -375,7 +362,7 @@ func lookForADI() {
 		klog.V(2).InfoS("the ADI-2 MIDI out port does not open yet", "port", outNumber, "err", err)
 		return
 	}
-	setADIDevice(id, in, outNumber)
+	config.SetADIDevice(id, in, outNumber)
 	adiOutMu.Lock()
 	if out != nil {
 		_ = out.Close()
@@ -391,7 +378,7 @@ func lookForADI() {
 		return
 	}
 	adiAvailable.Store(true)
-	klog.Infof("ADI-2: %s on MIDI in %d, out %d, found after the start", ADIDevices[id], in, outNumber)
+	klog.Infof("ADI-2: %s on MIDI in %d, out %d, found after the start", adi.Devices[id], in, outNumber)
 	if !was {
 		rgbSync.Resume()
 	}

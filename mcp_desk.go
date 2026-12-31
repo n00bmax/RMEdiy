@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
 )
 
@@ -520,7 +521,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 		Description: "The ADI-2's meter colour and what controls it. Without arguments, reports both. " +
 			"Source: manual keeps the chosen colour, screen follows the display, signalrgb follows SignalRGB, pulse cycles.",
 		Properties: map[string]interface{}{"colour": mcpString("Also switches the source to manual.", meterColorNames...),
-			"source": mcpString("", RGBSourceManual, RGBSourceScreen, RGBSourceSignalRGB, RGBSourcePulse)},
+			"source": mcpString("", config.RGBSourceManual, config.RGBSourceScreen, config.RGBSourceSignalRGB, config.RGBSourcePulse)},
 		Run: func(a mcpArgs) (interface{}, error) {
 			raw, ok := statusValue(12, 33)
 			if !ok {
@@ -528,7 +529,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 			}
 			colour, source := a.text("colour"), a.text("source")
 			if colour == "" && source == "" {
-				return map[string]interface{}{"colour": meterColorName(raw), "source": currentConfig().Sync.RGB.ColourSource()}, nil
+				return map[string]interface{}{"colour": meterColorName(raw), "source": config.Current().Sync.RGB.ColourSource()}, nil
 			}
 			index := -1
 			for i, name := range meterColorNames {
@@ -540,16 +541,16 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 				if index < 0 {
 					return nil, fmt.Errorf("the colours are %s", strings.Join(meterColorNames, ", "))
 				}
-				if source != "" && source != RGBSourceManual {
+				if source != "" && source != config.RGBSourceManual {
 					return nil, fmt.Errorf("a fixed colour needs the source manual")
 				}
-				source = RGBSourceManual
+				source = config.RGBSourceManual
 			}
-			if source != currentConfig().Sync.RGB.ColourSource() {
+			if source != config.Current().Sync.RGB.ColourSource() {
 				if err := rgbSync.SetSource(source); err != nil {
 					return nil, err
 				}
-				if source == RGBSourceScreen {
+				if source == config.RGBSourceScreen {
 					if err := rgbSync.Switch(true); err != nil {
 						return nil, err
 					}

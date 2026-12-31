@@ -3,34 +3,33 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
+
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/julienschmidt/httprouter"
-	"gopkg.in/yaml.v2"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
-func withAuth(t *testing.T, cfg AuthConfig, apiKey string) func() {
+func withAuth(t *testing.T, cfg config.AuthConfig, apiKey string) func() {
 	t.Helper()
-	oldAuth, oldKey := config.Auth, config.Rmediator.APIKey
-	cfg.applyDefaults()
-	config.Auth = cfg
-	config.Rmediator.APIKey = apiKey
+	oldAuth, oldKey := config.Running.Auth, config.Running.Rmediator.APIKey
+	cfg.ApplyDefaults()
+	config.Running.Auth = cfg
+	config.Running.Rmediator.APIKey = apiKey
 	sum := [32]byte{}
 	cookieKey = sum[:]
-	return func() { config.Auth, config.Rmediator.APIKey = oldAuth, oldKey }
+	return func() { config.Running.Auth, config.Running.Rmediator.APIKey = oldAuth, oldKey }
 }
 
 // An Authelia user who is not in an admin group must still be able to read,
 // and must not be able to write. That read-only fallback is the whole point.
 func TestForwardAuthRolesSplitReadFromWrite(t *testing.T) {
-	defer withAuth(t, AuthConfig{
-		Mode:        AuthModeForward,
+	defer withAuth(t, config.AuthConfig{
+		Mode:        config.AuthModeForward,
 		AdminGroups: []string{"rmediy-admins"},
-		Forward:     ForwardAuthConfig{TrustedProxies: []string{"10.0.0.1"}},
+		Forward:     config.ForwardAuthConfig{TrustedProxies: []string{"10.0.0.1"}},
 	}, "")()
 
 	request := func(user, groups string) Identity {
@@ -58,10 +57,10 @@ func TestForwardAuthRolesSplitReadFromWrite(t *testing.T) {
 // Identity headers are only believable from the proxy. Otherwise anyone on the
 // network could claim to be an admin by setting a header.
 func TestForwardAuthIgnoresUntrustedSources(t *testing.T) {
-	defer withAuth(t, AuthConfig{
-		Mode:        AuthModeForward,
+	defer withAuth(t, config.AuthConfig{
+		Mode:        config.AuthModeForward,
 		AdminGroups: []string{"rmediy-admins"},
-		Forward:     ForwardAuthConfig{TrustedProxies: []string{"10.0.0.1"}},
+		Forward:     config.ForwardAuthConfig{TrustedProxies: []string{"10.0.0.1"}},
 	}, "")()
 
 	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
@@ -77,7 +76,7 @@ func TestForwardAuthIgnoresUntrustedSources(t *testing.T) {
 // Machines cannot do an interactive login, so the API key stays an admin
 // credential whatever the mode.
 func TestAPIKeyRemainsAdminUnderOIDC(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeOIDC, AdminGroups: []string{"admins"}}, "secret-key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "secret-key")()
 
 	r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 	r.Header.Set("X-RMEdiy-Key", "secret-key")
@@ -95,8 +94,8 @@ func TestAPIKeyRemainsAdminUnderOIDC(t *testing.T) {
 // With no admin list configured, enabling OIDC must not lock the owner out of
 // their own mixer.
 func TestNoAdminListMeansAuthenticatedIsAdmin(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeForward,
-		Forward: ForwardAuthConfig{TrustedProxies: []string{"127.0.0.1"}}}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeForward,
+		Forward: config.ForwardAuthConfig{TrustedProxies: []string{"127.0.0.1"}}}, "")()
 
 	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
 	r.RemoteAddr = "127.0.0.1:1234"
@@ -107,7 +106,7 @@ func TestNoAdminListMeansAuthenticatedIsAdmin(t *testing.T) {
 }
 
 func TestSessionCookieRoundTripAndTamper(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
 
 	s := session{User: "alice", Groups: []string{"admins"}, Expires: time.Now().Add(time.Hour).Unix()}
 	value, err := signSession(s)
@@ -130,14 +129,14 @@ func TestSessionCookieRoundTripAndTamper(t *testing.T) {
 }
 
 func TestReadsAreOpenUnlessConfigured(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeOIDC}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
 	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
 
 	if !requireRead(httptest.NewRecorder(), r) {
 		t.Error("reads should be open by default")
 	}
 
-	config.Auth.RequireAuthForReads = true
+	config.Running.Auth.RequireAuthForReads = true
 	if requireRead(httptest.NewRecorder(), r) {
 		t.Error("reads should be refused when require_auth_for_reads is set")
 	}
@@ -146,8 +145,8 @@ func TestReadsAreOpenUnlessConfigured(t *testing.T) {
 // The local-network escape hatch: full write access by source address, no
 // credentials. Must apply only to the listed addresses.
 func TestTrustedNetworksGrantWriteWithoutCredentials(t *testing.T) {
-	defer withAuth(t, AuthConfig{
-		Mode:            AuthModeOIDC,
+	defer withAuth(t, config.AuthConfig{
+		Mode:            config.AuthModeOIDC,
 		AdminGroups:     []string{"rmediy-admins"},
 		TrustedNetworks: []string{"127.0.0.1", "192.168.10.0/24"},
 	}, "")()
@@ -169,7 +168,7 @@ func TestTrustedNetworksGrantWriteWithoutCredentials(t *testing.T) {
 }
 
 func TestTrustedNetworksAreOffByDefault(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "key")()
 	r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 	r.RemoteAddr = "127.0.0.1:5000"
 	if identify(r).CanWrite() {
@@ -182,7 +181,7 @@ func TestTrustedNetworksAreOffByDefault(t *testing.T) {
 // existed were all in older endpoints that nobody thought to revisit when the
 // role system arrived.
 func TestMutatingHandlersRefuseAnonymousRequests(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 
 	cases := []struct {
 		name    string
@@ -226,7 +225,7 @@ func TestMutatingHandlersRefuseAnonymousRequests(t *testing.T) {
 // access with no credentials and no trusted-network entry, because the point
 // is that nothing has been configured.
 func TestOpenModeGrantsWriteToEveryone(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeOpen}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOpen}, "")()
 
 	for _, addr := range []string{"127.0.0.1:1", "192.168.5.20:2", "203.0.113.7:3"} {
 		r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
@@ -247,7 +246,7 @@ func TestOpenModeGrantsWriteToEveryone(t *testing.T) {
 // An unconfigured apikey server refuses writes rather than allowing them, and
 // the message has to point at the way out.
 func TestUnconfiguredAPIKeyRefusesWithGuidance(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "")()
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
@@ -259,67 +258,12 @@ func TestUnconfiguredAPIKeyRefusesWithGuidance(t *testing.T) {
 	}
 }
 
-// Open mode has to survive a save/load round-trip. config.yaml is rewritten
-// whenever the console saves, and applyDefaults() rewrites any mode it does
-// not recognise into "apikey" - so a marshalling slip that dropped the field
-// would silently take a deliberately unauthenticated server and start
-// refusing its owner's writes, with nothing in the log to say why. Open mode
-// is a supported choice, not a transitional state, and this is what keeps it
-// one.
-func TestOpenModeSurvivesAConfigRoundTrip(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.yaml")
-
-	original := Config{}
-	original.Auth.Mode = AuthModeOpen
-	original.Auth.applyDefaults()
-	if original.Auth.Mode != AuthModeOpen {
-		t.Fatalf("applyDefaults rewrote open to %q", original.Auth.Mode)
-	}
-
-	if err := saveConfig(path, original); err != nil {
-		t.Fatalf("saveConfig: %v", err)
-	}
-
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read back: %v", err)
-	}
-	var loaded Config
-	if err := yaml.Unmarshal(raw, &loaded); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	loaded.Auth.applyDefaults()
-
-	if loaded.Auth.Mode != AuthModeOpen {
-		t.Errorf("mode after a round trip = %q, want %q - a saved open-mode "+
-			"server came back authenticated:\n%s",
-			loaded.Auth.Mode, AuthModeOpen, raw)
-	}
-}
-
-// An empty auth block must not mean "open". A config that says nothing about
-// authentication is far more likely to be a fresh install than a deliberate
-// decision to expose the hardware, so the default is the safe one. This is
-// the other half of the guarantee above: open stays available, and stays
-// something you have to ask for.
-func TestAnUnspecifiedModeDefaultsToAuthenticated(t *testing.T) {
-	var c AuthConfig
-	c.applyDefaults()
-	if c.Mode == AuthModeOpen {
-		t.Error("an unset auth.mode must not default to open")
-	}
-	if c.Mode != AuthModeAPIKey {
-		t.Errorf("unset auth.mode = %q, want %q", c.Mode, AuthModeAPIKey)
-	}
-}
-
 // With reads gated, an anonymous read is refused and a loopback one is not.
 // This is the behaviour TestEveryReadRouteIsGated cannot prove: that one
 // shows every route is wrapped, this one shows the wrapper does something.
 func TestGatedReadsRefuseAnonymousButAllowLoopback(t *testing.T) {
-	defer withAuth(t, AuthConfig{
-		Mode:                AuthModeOIDC,
+	defer withAuth(t, config.AuthConfig{
+		Mode:                config.AuthModeOIDC,
 		RequireAuthForReads: true,
 		TrustedNetworks:     []string{"127.0.0.1", "::1"},
 	}, "")()
@@ -348,7 +292,7 @@ func TestGatedReadsRefuseAnonymousButAllowLoopback(t *testing.T) {
 // every route must not change the default posture - a wall-display install
 // that never logs in has to keep working.
 func TestGatedReadsAreOffByDefault(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeOIDC}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/totalmix/channels", nil)
@@ -365,8 +309,8 @@ func TestGatedReadsAreOffByDefault(t *testing.T) {
 // what fixed it, so this checks the route stays wrapped by exercising the
 // registered handler rather than ServeWS directly.
 func TestWebsocketObeysTheReadGate(t *testing.T) {
-	defer withAuth(t, AuthConfig{
-		Mode:                AuthModeOIDC,
+	defer withAuth(t, config.AuthConfig{
+		Mode:                config.AuthModeOIDC,
 		RequireAuthForReads: true,
 		TrustedNetworks:     []string{"127.0.0.1"},
 	}, "")()
@@ -423,36 +367,12 @@ func TestMergeClaimsFillsGapsWithoutOverriding(t *testing.T) {
 // This is the exact failure above, asserted so the next person reading
 // "VIEWER" on screen can tell it is a claims problem rather than a policy one.
 func TestNoGroupsClaimMeansViewerWhenAdminGroupsAreSet(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
 
 	if got := roleFor("udit", nil); got != RoleViewer {
 		t.Errorf("roleFor with no groups = %q, want %q", got, RoleViewer)
 	}
 	if got := roleFor("udit", []string{"admins"}); got != RoleAdmin {
 		t.Errorf("roleFor with the admin group = %q, want %q", got, RoleAdmin)
-	}
-}
-
-// A release has to start with no config.yaml. It used to be fatal, so an
-// unpacked download's first output was "failed to read config.yaml" and
-// there was no file to fix. The generated one must also be safe by
-// construction: loopback-only is the single case where auth.mode "open" is
-// defensible, so the two have to arrive together.
-func TestFirstRunConfigIsLoopbackOnlyAndParses(t *testing.T) {
-	var generated Config
-	if err := yaml.Unmarshal([]byte(firstRunConfig), &generated); err != nil {
-		t.Fatalf("the config RMEdiy writes for itself does not parse: %v", err)
-	}
-	if got := generated.Rmediator.IP; got != "127.0.0.1" {
-		t.Errorf("first-run bind = %q, want 127.0.0.1 - open mode must not be "+
-			"reachable from the network", got)
-	}
-	generated.Auth.applyDefaults()
-	if generated.Auth.Mode != AuthModeOpen {
-		t.Errorf("first-run auth.mode = %q, want %q so a new install just works",
-			generated.Auth.Mode, AuthModeOpen)
-	}
-	if generated.Rmediator.APIKey != "" {
-		t.Error("the generated config must not ship a key for everyone to share")
 	}
 }

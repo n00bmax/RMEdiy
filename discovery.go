@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -32,15 +33,15 @@ import (
 // Pro SE" also contains "pro".
 var adiSignatures = []struct {
 	match string
-	id    DeviceID
+	id    adi.DeviceID
 }{
-	{"adi-2/4 pro se", ADI24},
-	{"adi-2/4 pro", ADI24},
-	{"adi-2/4", ADI24},
-	{"adi-2 pro", ADI2Pro},
-	{"adi 2 pro", ADI2Pro},
-	{"adi-2 dac", ADI2DAC},
-	{"adi 2 dac", ADI2DAC},
+	{"adi-2/4 pro se", adi.Pro24},
+	{"adi-2/4 pro", adi.Pro24},
+	{"adi-2/4", adi.Pro24},
+	{"adi-2 pro", adi.Pro},
+	{"adi 2 pro", adi.Pro},
+	{"adi-2 dac", adi.DAC},
+	{"adi 2 dac", adi.DAC},
 }
 
 // MIDIPort describes one port for the setup UI.
@@ -52,18 +53,18 @@ type MIDIPort struct {
 
 // ADIDiscovery is the outcome of a discovery pass.
 type ADIDiscovery struct {
-	Found    bool       `json:"found"`
-	ID       DeviceID   `json:"id"`
-	Model    string     `json:"model"`
-	InPort   int        `json:"midi_port_in"`
-	OutPort  int        `json:"midi_port_out"`
-	InName   string     `json:"midi_in_name"`
-	OutName  string     `json:"midi_out_name"`
-	Method   string     `json:"method"`
-	Inputs   []MIDIPort `json:"inputs"`
-	Outputs  []MIDIPort `json:"outputs"`
-	Detail   string     `json:"detail"`
-	Detected time.Time  `json:"detected_at,omitzero"`
+	Found    bool         `json:"found"`
+	ID       adi.DeviceID `json:"id"`
+	Model    string       `json:"model"`
+	InPort   int          `json:"midi_port_in"`
+	OutPort  int          `json:"midi_port_out"`
+	InName   string       `json:"midi_in_name"`
+	OutName  string       `json:"midi_out_name"`
+	Method   string       `json:"method"`
+	Inputs   []MIDIPort   `json:"inputs"`
+	Outputs  []MIDIPort   `json:"outputs"`
+	Detail   string       `json:"detail"`
+	Detected time.Time    `json:"detected_at,omitzero"`
 }
 
 var (
@@ -114,7 +115,7 @@ func looksLikeRME(name string) bool {
 
 // matchSignature returns the device id a port name implies, and whether the
 // name identified the model outright.
-func matchSignature(name string) (DeviceID, bool) {
+func matchSignature(name string) (adi.DeviceID, bool) {
 	lower := strings.ToLower(name)
 	for _, sig := range adiSignatures {
 		if strings.Contains(lower, sig.match) {
@@ -149,7 +150,7 @@ func DiscoverADI(probe bool) ADIDiscovery {
 		}
 		result.Found = true
 		result.ID = id
-		result.Model = ADIDevices[id]
+		result.Model = adi.Devices[id]
 		result.InPort, result.InName = in.Number, in.Name
 		result.OutPort, result.OutName = out.Number, out.Name
 		result.Method = "port name"
@@ -178,7 +179,7 @@ func DiscoverADI(probe bool) ADIDiscovery {
 		}
 		result.Found = true
 		result.ID = id
-		result.Model = ADIDevices[id]
+		result.Model = adi.Devices[id]
 		result.InPort, result.InName = in.Number, in.Name
 		result.OutPort, result.OutName = out.Number, out.Name
 		result.Method = "sysex probe"
@@ -294,7 +295,7 @@ func portNameScore(a, b string) int {
 // answer. An ADI-2 ignores requests addressed to a different id, so the reply
 // identifies the device: the id sits at byte 3 of the SysEx payload, after the
 // 00 20 0D manufacturer header and before the command byte.
-func probeADI(inPort, outPort int) (DeviceID, bool) {
+func probeADI(inPort, outPort int) (adi.DeviceID, bool) {
 	in, err := midi.InPort(inPort)
 	if err != nil {
 		klog.V(3).Infof("discovery: cannot open MIDI in %d: %v", inPort, err)
@@ -308,7 +309,7 @@ func probeADI(inPort, outPort int) (DeviceID, bool) {
 	}
 	defer out.Close()
 
-	answer := make(chan DeviceID, 1)
+	answer := make(chan adi.DeviceID, 1)
 	stop, err := in.Listen(func(msg []byte, _ int32) {
 		id, ok := deviceIDFromSysEx(msg)
 		if !ok {
@@ -325,7 +326,7 @@ func probeADI(inPort, outPort int) (DeviceID, bool) {
 	}
 	defer stop()
 
-	for id := range ADIDevices {
+	for id := range adi.Devices {
 		if err := out.Send(statusRequestFor(id)); err != nil {
 			klog.V(3).Infof("discovery: send to MIDI out %d failed: %v", outPort, err)
 			continue
@@ -348,7 +349,7 @@ func probeADI(inPort, outPort int) (DeviceID, bool) {
 // deviceIDFromSysEx pulls the device id out of an RME SysEx reply. The driver
 // hands over the payload without the F0/F7 framing, so byte 0 starts the
 // 00 20 0D manufacturer header.
-func deviceIDFromSysEx(msg []byte) (DeviceID, bool) {
+func deviceIDFromSysEx(msg []byte) (adi.DeviceID, bool) {
 	if len(msg) < 5 {
 		return 0, false
 	}
@@ -362,8 +363,8 @@ func deviceIDFromSysEx(msg []byte) (DeviceID, bool) {
 	if msg[start] != SysExHeader[0] || msg[start+1] != SysExHeader[1] || msg[start+2] != SysExHeader[2] {
 		return 0, false
 	}
-	id := DeviceID(msg[start+3])
-	if _, known := ADIDevices[id]; !known {
+	id := adi.DeviceID(msg[start+3])
+	if _, known := adi.Devices[id]; !known {
 		return 0, false
 	}
 	return id, true
@@ -371,7 +372,7 @@ func deviceIDFromSysEx(msg []byte) (DeviceID, bool) {
 
 // statusRequestFor builds the "send me your status" SysEx for one device id,
 // independent of the globals the running device uses.
-func statusRequestFor(id DeviceID) []byte {
+func statusRequestFor(id adi.DeviceID) []byte {
 	message := append([]byte{}, sysexBase...)
 	message = append(message, byte(id), byte(0x03), byte(0x09))
 	return append(message, SysExClose...)

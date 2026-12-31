@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // embedConfig is a config with OIDC auth and nothing else set, so each test
 // only has to say what it is changing.
-func embedConfig() Config {
-	cfg := Config{}
-	cfg.Auth.Mode = AuthModeOIDC
+func embedConfig() config.Config {
+	cfg := config.Config{}
+	cfg.Auth.Mode = config.AuthModeOIDC
 	cfg.Auth.OIDC.CookieName = "rmediy_session"
 	return cfg
 }
@@ -21,11 +22,11 @@ func embedConfig() Config {
 // swapConfigForTest installs cfg and gives back the restore. The running
 // config is package state, so a test that left it behind would change what
 // every later test in the package sees.
-func swapConfigForTest(t *testing.T, cfg Config) func() {
+func swapConfigForTest(t *testing.T, cfg config.Config) func() {
 	t.Helper()
-	previous := currentConfig()
-	setConfig(cfg)
-	return func() { setConfig(previous) }
+	previous := config.Current()
+	config.Set(cfg)
+	return func() { config.Set(previous) }
 }
 
 func TestCrossSiteCookieNeedsFrameAncestors(t *testing.T) {

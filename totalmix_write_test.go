@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
@@ -52,7 +53,7 @@ func mirrored(s *TotalMixService, address string) (interface{}, bool) {
 // live UFX+. /output/N/fader does not exist, so writing it moved the
 // console's fader and nothing else.
 func TestOutputStripUsesVolumeAndBalpan(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	next := wireTo(t, s)
 	id, err := channelIDFor("output", 2)
 	if err != nil {
@@ -75,7 +76,7 @@ func TestOutputStripUsesVolumeAndBalpan(t *testing.T) {
 // And the feedback side: an output's level arrives as volume, which used to
 // be ignored, so every output strip sat at its default.
 func TestOutputVolumeFeedbackSetsTheLevel(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	s.recordOSC("/output/2/volume", []interface{}{float32(-25.5)})
 	s.recordOSC("/output/2/balpan", []interface{}{float32(-0.25)})
 	id, _ := channelIDFor("output", 2)
@@ -92,7 +93,7 @@ func TestOutputVolumeFeedbackSetsTheLevel(t *testing.T) {
 // the write itself. Without that the next controls frame carried the old
 // value back and a switch only ever toggled one way.
 func TestAWriteLandsInTheMirror(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	next := wireTo(t, s)
 	s.recordOSC("/input/1/phase", []interface{}{int32(0)})
 	for _, want := range []float64{1, 0, 1} {
@@ -122,7 +123,7 @@ func TestAWriteLandsInTheMirror(t *testing.T) {
 // A command is not state. Mirroring /set/level/peak would publish an
 // address TotalMix never reported.
 func TestACommandIsNotMirrored(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	next := wireTo(t, s)
 	if err := s.Send("/set/level/peak", int32(1)); err != nil {
 		t.Fatal(err)
@@ -137,7 +138,7 @@ func TestACommandIsNotMirrored(t *testing.T) {
 // source into a submix it never fed must land there, or the fader springs
 // back to the bottom the moment the drag ends.
 func TestANewSendLandsInTheMatrix(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	next := wireTo(t, s)
 	if err := s.SetMixSend(busPlayback, 3, 6, -12); err != nil {
 		t.Fatal(err)

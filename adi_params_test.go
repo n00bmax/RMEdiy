@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // RME lists two different Source enums for the ADI-2 Pro and they are not a
@@ -18,10 +19,10 @@ import (
 // DAC mode. Serving the wrong one made the API disagree with the device's own
 // display.
 func TestSourceOptionsFollowBasicMode(t *testing.T) {
-	oldID, oldStatus := config.ADI.ID, CurrentDeviceStatusMap
-	defer func() { config.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
+	oldID, oldStatus := config.Running.ADI.ID, CurrentDeviceStatusMap
+	defer func() { config.Running.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
 
-	config.ADI.ID = ADI2Pro
+	config.Running.ADI.ID = adi.Pro
 	CurrentDeviceStatusMap = map[int]map[int]int{12: {6: 0}} // Auto
 	if got := sourceOptionsFor()[3]; got != "Analog" {
 		t.Errorf("normal mode index 3 = %q, want Analog", got)
@@ -32,7 +33,7 @@ func TestSourceOptionsFollowBasicMode(t *testing.T) {
 		t.Errorf("DAC mode index 3 = %q, want Optical", got)
 	}
 
-	config.ADI.ID = ADI2DAC
+	config.Running.ADI.ID = adi.DAC
 	if got := sourceOptionsFor()[2]; got != "Optical" {
 		t.Errorf("ADI-2 DAC index 2 = %q, want Optical", got)
 	}
@@ -40,10 +41,10 @@ func TestSourceOptionsFollowBasicMode(t *testing.T) {
 
 // The served model must carry the resolved list, not the build-time default.
 func TestModelForDeviceResolvesSource(t *testing.T) {
-	oldID, oldStatus := config.ADI.ID, CurrentDeviceStatusMap
-	defer func() { config.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
+	oldID, oldStatus := config.Running.ADI.ID, CurrentDeviceStatusMap
+	defer func() { config.Running.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
 
-	config.ADI.ID = ADI2Pro
+	config.Running.ADI.ID = adi.Pro
 	CurrentDeviceStatusMap = map[int]map[int]int{12: {6: basicModeDAC}}
 
 	for _, param := range ModelForDevice()[3] {
@@ -70,9 +71,9 @@ func TestModelForDeviceResolvesSource(t *testing.T) {
 // tenths of a dB when the wire counts half dB steps: 7.0 dB of loudness came
 // out as 1.4, and a write of +2 dB left as +10.
 func TestRMEsExampleDumpReadsInRange(t *testing.T) {
-	oldID, oldStatus := config.ADI.ID, CurrentDeviceStatusMap
-	defer func() { config.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
-	config.ADI.ID, CurrentDeviceStatusMap = ADI24, nil
+	oldID, oldStatus := config.Running.ADI.ID, CurrentDeviceStatusMap
+	defer func() { config.Running.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
+	config.Running.ADI.ID, CurrentDeviceStatusMap = adi.Pro24, nil
 
 	raw, err := os.ReadFile("static/ods_sheets/Examples.csv")
 	if err != nil {
@@ -139,45 +140,45 @@ func TestEQGainIsSentInHalfDBSteps(t *testing.T) {
 }
 
 func TestModelMatchesTheConnectedUnit(t *testing.T) {
-	oldID, oldStatus := config.ADI.ID, CurrentDeviceStatusMap
-	defer func() { config.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
+	oldID, oldStatus := config.Running.ADI.ID, CurrentDeviceStatusMap
+	defer func() { config.Running.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
 	CurrentDeviceStatusMap = nil
 
 	for _, c := range []struct {
-		id             DeviceID
+		id             adi.DeviceID
 		address, index int
 		want           string // options joined, "-" for a parameter it lacks
 	}{
-		{ADI2Pro, 0, 1, "+4 dBu,+13 dBu,+19 dBu,+24 dBu"},
-		{ADI24, 0, 1, "+1 dBu,+7 dBu,+13 dBu,+19 dBu,+24 dBu"},
-		{ADI2Pro, 0, 10, "Auto,ADC,RME,none"},
-		{ADI24, 0, 10, "RME,none"},
-		{ADI2Pro, 0, 11, "-"},
-		{ADI2Pro, 9, 2, "Lo-Power,Hi-Power"},
-		{ADI24, 9, 2, "IEM,Lo-Power,Hi-Power"},
-		{ADI2DAC, 3, 2, "-5 dBu,+1 dBu,+7 dBu,+13 dBu"},
-		{ADI2Pro, 3, 19, "-"},
-		{ADI24, 3, 19, "Line 1/2,Ph. 3/4"},
-		{ADI24, 3, 2, "+1 dBu,+7 dBu,+13 dBu,+19 dBu,+24 dBu"},
-		{ADI2Pro, 3, 2, "+4 dBu,+13 dBu,+19 dBu,+24 dBu"},
-		{ADI2Pro, 12, 1, "-"},
-		{ADI2DAC, 12, 15, "Auto,INT,SPDIF c,Optical"},
-		{ADI2DAC, 12, 40, "-"},
-		{ADI2Pro, 12, 40, "Auto,Coax,Optical"},
+		{adi.Pro, 0, 1, "+4 dBu,+13 dBu,+19 dBu,+24 dBu"},
+		{adi.Pro24, 0, 1, "+1 dBu,+7 dBu,+13 dBu,+19 dBu,+24 dBu"},
+		{adi.Pro, 0, 10, "Auto,ADC,RME,none"},
+		{adi.Pro24, 0, 10, "RME,none"},
+		{adi.Pro, 0, 11, "-"},
+		{adi.Pro, 9, 2, "Lo-Power,Hi-Power"},
+		{adi.Pro24, 9, 2, "IEM,Lo-Power,Hi-Power"},
+		{adi.DAC, 3, 2, "-5 dBu,+1 dBu,+7 dBu,+13 dBu"},
+		{adi.Pro, 3, 19, "-"},
+		{adi.Pro24, 3, 19, "Line 1/2,Ph. 3/4"},
+		{adi.Pro24, 3, 2, "+1 dBu,+7 dBu,+13 dBu,+19 dBu,+24 dBu"},
+		{adi.Pro, 3, 2, "+4 dBu,+13 dBu,+19 dBu,+24 dBu"},
+		{adi.Pro, 12, 1, "-"},
+		{adi.DAC, 12, 15, "Auto,INT,SPDIF c,Optical"},
+		{adi.DAC, 12, 40, "-"},
+		{adi.Pro, 12, 40, "Auto,Coax,Optical"},
 	} {
-		config.ADI.ID = c.id
+		config.Running.ADI.ID = c.id
 		p, ok := LookupParam(c.address, c.index)
 		got := strings.Join(p.Options, ",")
 		if !ok {
 			got = "-"
 		}
 		if got != c.want {
-			t.Errorf("%s %d.%d = %q, want %q", ADIDevices[c.id], c.address, c.index, got, c.want)
+			t.Errorf("%s %d.%d = %q, want %q", adi.Devices[c.id], c.address, c.index, got, c.want)
 		}
 	}
 
 	// The factory key assignments, in RME's own numbering.
-	config.ADI.ID = ADI2Pro
+	config.Running.ADI.ID = adi.Pro
 	for index, want := range map[int]string{26: "Source Analog", 27: "Source AES", 28: "AutoDark", 29: "DIM", 24: "Source USB 1/2"} {
 		p, _ := LookupParam(12, index)
 		if got := p.Options[int(p.Default)]; got != want {
@@ -189,9 +190,9 @@ func TestModelMatchesTheConnectedUnit(t *testing.T) {
 // RME's transfer map has "EQ left and Bass/Treble" and "EQ right". The right
 // address was offered the switches as well, and they did nothing.
 func TestSharedEQSettingsAreOnTheLeftOnly(t *testing.T) {
-	oldID, oldStatus := config.ADI.ID, CurrentDeviceStatusMap
-	defer func() { config.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
-	config.ADI.ID, CurrentDeviceStatusMap = ADI2Pro, nil
+	oldID, oldStatus := config.Running.ADI.ID, CurrentDeviceStatusMap
+	defer func() { config.Running.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
+	config.Running.ADI.ID, CurrentDeviceStatusMap = adi.Pro, nil
 
 	for _, index := range []int{2, 20, 21, 26, 27, 28} {
 		if _, ok := LookupParam(4, index); !ok {

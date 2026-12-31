@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 func madiDev(model, device int, port string) MADIDevice {
@@ -83,12 +85,12 @@ func TestTurningTheRescanOffSurvivesASave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, oldADI := currentConfig(), adiAvailable.Load()
+	old, oldADI := config.Current(), adiAvailable.Load()
 	defer func() {
 		_ = os.Chdir(dir)
-		configMu.Lock()
-		config = old
-		configMu.Unlock()
+		config.Mu.Lock()
+		config.Running = old
+		config.Mu.Unlock()
 		adiAvailable.Store(oldADI)
 	}()
 	if err := os.Chdir(t.TempDir()); err != nil {
@@ -99,17 +101,17 @@ func TestTurningTheRescanOffSurvivesASave(t *testing.T) {
 		t.Fatal(err)
 	}
 	for start := 1; start <= 2; start++ {
-		configMu.Lock()
-		config = Config{}
-		configMu.Unlock()
-		if err := getConfig(); err != nil {
+		config.Mu.Lock()
+		config.Running = config.Config{}
+		config.Mu.Unlock()
+		if err := startConfig(); err != nil {
 			t.Fatal(err)
 		}
-		m := currentConfig().MADI
+		m := config.Current().MADI
 		if m.RescanSeconds >= 0 || m.LevelIntervalMS >= 0 {
 			t.Fatalf("start %d: rescan %d, levels %d", start, m.RescanSeconds, m.LevelIntervalMS)
 		}
-		if err := saveConfig("config.yaml", currentConfig()); err != nil {
+		if err := config.Save("config.yaml", config.Current()); err != nil {
 			t.Fatal(err)
 		}
 	}

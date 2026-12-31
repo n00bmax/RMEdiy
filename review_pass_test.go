@@ -7,12 +7,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // A login server that is late does not end logins for good, and does not change the mode
 // that Setup would save.
 func TestALateLoginServerIsTriedAgain(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeOIDC}, "")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
 	defer oidcClient.Store(oidcClient.Swap(nil))
 
 	w := httptest.NewRecorder()
@@ -27,7 +29,7 @@ func TestALateLoginServerIsTriedAgain(t *testing.T) {
 		}
 		return nil
 	}, time.Millisecond)
-	if mode := currentConfig().Auth.Mode; tries != 3 || mode != AuthModeOIDC {
+	if mode := config.Current().Auth.Mode; tries != 3 || mode != config.AuthModeOIDC {
 		t.Errorf("%d tries, mode %q", tries, mode)
 	}
 }
@@ -58,11 +60,11 @@ func TestALevelOrDimIsRefusedWhenAGroupWouldPullItApart(t *testing.T) {
 
 // The preview is a picture of the user's screen, not a level.
 func TestAPictureOfTheScreenNeedsTheKey(t *testing.T) {
-	before := currentConfig()
-	t.Cleanup(func() { setConfig(before) })
+	before := config.Current()
+	t.Cleanup(func() { config.Set(before) })
 	cfg := before
-	cfg.Auth.Mode, cfg.Auth.RequireAuthForReads, cfg.Rmediator.APIKey = AuthModeAPIKey, false, "secret"
-	setConfig(cfg)
+	cfg.Auth.Mode, cfg.Auth.RequireAuthForReads, cfg.Rmediator.APIKey = config.AuthModeAPIKey, false, "secret"
+	config.Set(cfg)
 	r := httptest.NewRequest(http.MethodGet, "/api/displays/preview", nil)
 	r.RemoteAddr = "203.0.113.9:1000"
 	w := httptest.NewRecorder()

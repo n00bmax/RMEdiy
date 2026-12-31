@@ -5,6 +5,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/adi"
 )
 
 /* The ADI-2's once-per-second status message.
@@ -127,7 +129,7 @@ func decodeADIIO(w1, w2 uint32, msg []byte) ADIIO {
 		Rate:    adiRate(w1 >> 16 & 0x1F),
 		Phones1: one(21), Phones2: one(27), DSDUSB: two(2),
 		EightCh: msg[15]&0x10 != 0,
-		Penta:   len(msg) > 16 && msg[16]&0x20 != 0 && msg[3] == byte(ADI24),
+		Penta:   len(msg) > 16 && msg[16]&0x20 != 0 && msg[3] == byte(adi.Pro24),
 	}
 	if one(4) {
 		io.SPDIFSource = "Optical"
@@ -159,8 +161,8 @@ func decodeADIIO(w1, w2 uint32, msg []byte) ADIIO {
 
 // adiIsEX tells an ADI-2/4 Pro EX from the SE. They share a device id, and
 // only the status message says which one it is.
-func adiIsEX(id DeviceID) bool {
-	if id != ADI24 {
+func adiIsEX(id adi.DeviceID) bool {
+	if id != adi.Pro24 {
 		return false
 	}
 	s := GetADIStatus()

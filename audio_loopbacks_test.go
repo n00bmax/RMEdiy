@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/measure"
 )
 
@@ -31,7 +32,7 @@ func TestAnOutputIsMeasuredWhereItIsAssigned(t *testing.T) {
 }
 
 func TestAssignedLoopbacksAreKeptAndChecked(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 	defer withStateFile(t)()
 	defer func() { loopbacks = nil }()
 	put := func(body, key string, want int) {

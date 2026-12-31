@@ -3,6 +3,9 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 func TestNormalizePortNameDropsTheTrailingIndex(t *testing.T) {
@@ -61,10 +64,10 @@ func TestMatchingOutPortRefusesAnUnrelatedPort(t *testing.T) {
 }
 
 func TestMatchSignatureIdentifiesTheModel(t *testing.T) {
-	cases := map[string]DeviceID{
-		"ADI-2 Pro Midi Port 1 4":    ADI2Pro,
-		"ADI-2 DAC":                  ADI2DAC,
-		"ADI-2/4 Pro SE Midi Port 1": ADI24,
+	cases := map[string]adi.DeviceID{
+		"ADI-2 Pro Midi Port 1 4":    adi.Pro,
+		"ADI-2 DAC":                  adi.DAC,
+		"ADI-2/4 Pro SE Midi Port 1": adi.Pro24,
 	}
 	for name, want := range cases {
 		got, ok := matchSignature(name)
@@ -84,14 +87,14 @@ func TestMatchSignatureIdentifiesTheModel(t *testing.T) {
 func TestDeviceIDFromSysExReadsTheReply(t *testing.T) {
 	// Payload as the driver delivers it: manufacturer header, device id,
 	// command, then data. The framing byte is optional.
-	reply := []byte{0x00, 0x20, 0x0d, byte(ADI2Pro), 0x01, 0x00}
+	reply := []byte{0x00, 0x20, 0x0d, byte(adi.Pro), 0x01, 0x00}
 	id, ok := deviceIDFromSysEx(reply)
-	if !ok || id != ADI2Pro {
-		t.Fatalf("deviceIDFromSysEx = %#x, %v; want %#x, true", uint8(id), ok, uint8(ADI2Pro))
+	if !ok || id != adi.Pro {
+		t.Fatalf("deviceIDFromSysEx = %#x, %v; want %#x, true", uint8(id), ok, uint8(adi.Pro))
 	}
 	framed := append([]byte{0xF0}, reply...)
-	if id, ok := deviceIDFromSysEx(framed); !ok || id != ADI2Pro {
-		t.Fatalf("framed deviceIDFromSysEx = %#x, %v; want %#x, true", uint8(id), ok, uint8(ADI2Pro))
+	if id, ok := deviceIDFromSysEx(framed); !ok || id != adi.Pro {
+		t.Fatalf("framed deviceIDFromSysEx = %#x, %v; want %#x, true", uint8(id), ok, uint8(adi.Pro))
 	}
 	if _, ok := deviceIDFromSysEx([]byte{0x00, 0x20, 0x0d, 0x42, 0x01}); ok {
 		t.Error("an unknown device id must be rejected")
@@ -102,8 +105,8 @@ func TestDeviceIDFromSysExReadsTheReply(t *testing.T) {
 }
 
 func TestStatusRequestForTargetsOneDevice(t *testing.T) {
-	message := statusRequestFor(ADI24)
-	want := []byte{0xF0, 0x00, 0x20, 0x0d, byte(ADI24), 0x03, 0x09, 0xF7}
+	message := statusRequestFor(adi.Pro24)
+	want := []byte{0xF0, 0x00, 0x20, 0x0d, byte(adi.Pro24), 0x03, 0x09, 0xF7}
 	if len(message) != len(want) {
 		t.Fatalf("statusRequestFor returned % X, want % X", message, want)
 	}
@@ -118,14 +121,14 @@ func TestStatusRequestForTargetsOneDevice(t *testing.T) {
 func TestSavedPortsFollowTheUnitByName(t *testing.T) {
 	ins := []MIDIPort{{Number: 3, Name: "UFX+ Midi Port 4 3"}, {Number: 4, Name: "ADI-2 Pro Midi Port 1 4"}, {Number: 5, Name: "Desktop-RTP-midi 5"}}
 	outs := []MIDIPort{{Number: 0, Name: "Microsoft GS Wavetable Synth 0"}, {Number: 5, Name: "ADI-2 Pro Midi Port 1 5"}, {Number: 6, Name: "Desktop-RTP-midi 6"}}
-	if in, out, moved := movedADIPorts(ADI2Pro, 5, 6, ins, outs); !moved || in != 4 || out != 5 {
+	if in, out, moved := movedADIPorts(adi.Pro, 5, 6, ins, outs); !moved || in != 4 || out != 5 {
 		t.Fatalf("got in %d, out %d, moved %v", in, out, moved)
 	}
-	if _, _, moved := movedADIPorts(ADI2Pro, 4, 5, ins, outs); moved {
+	if _, _, moved := movedADIPorts(adi.Pro, 4, 5, ins, outs); moved {
 		t.Fatal("ports that lead to the unit were changed")
 	}
 	// Behind an ordinary interface no port carries the unit's name.
-	if in, out, moved := movedADIPorts(ADI2DAC, 5, 6, ins, outs); moved || in != 5 || out != 6 {
+	if in, out, moved := movedADIPorts(adi.DAC, 5, 6, ins, outs); moved || in != 5 || out != 6 {
 		t.Fatalf("a saved port was changed without a better one: in %d, out %d", in, out)
 	}
 }
@@ -158,11 +161,11 @@ func TestARememberedConverterHasNotAnswered(t *testing.T) {
 func TestALateADIIsFound(t *testing.T) {
 	ins := []MIDIPort{{Number: 4, Name: "ADI-2 Pro Midi Port 1 4"}, {Number: 5, Name: "Desktop-RTP-midi 5"}}
 	outs := []MIDIPort{{Number: 5, Name: "ADI-2 Pro Midi Port 1 5"}, {Number: 6, Name: "Desktop-RTP-midi 6"}}
-	var none, saved Config
+	var none, saved config.Config
 	none.ADI.InPort, none.ADI.OutPort = -1, -1
-	saved.ADI.ID, saved.ADI.InPort, saved.ADI.OutPort = ADI2Pro, 5, 6
-	for name, cfg := range map[string]Config{"no ADI-2 at the start": none, "saved ports of another device": saved} {
-		if id, in, out, ok := lateADI(cfg, ins, outs, name != "no ADI-2 at the start"); !ok || id != ADI2Pro || in != 4 || out != 5 {
+	saved.ADI.ID, saved.ADI.InPort, saved.ADI.OutPort = adi.Pro, 5, 6
+	for name, cfg := range map[string]config.Config{"no ADI-2 at the start": none, "saved ports of another device": saved} {
+		if id, in, out, ok := lateADI(cfg, ins, outs, name != "no ADI-2 at the start"); !ok || id != adi.Pro || in != 4 || out != 5 {
 			t.Errorf("%s: got %#x on in %d, out %d, %v", name, id, in, out, ok)
 		}
 	}

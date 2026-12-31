@@ -2,9 +2,7 @@ package main
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -32,11 +30,7 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 		"AuthLogout": "clears the caller's own session",
 	}
 
-	fset := token.NewFileSet()
-	files, err := parsePackage(fset)
-	if err != nil {
-		t.Fatalf("parsing the package: %v", err)
-	}
+	_, files := parsedPackage(t)
 
 	// Collect every top-level function body, and every route registration.
 	bodies := map[string]*ast.FuncDecl{}
@@ -161,11 +155,7 @@ func TestEveryReadRouteIsGated(t *testing.T) {
 		"/api/auth/me":   "reports only the caller's own identity, and is how the console knows to offer a login",
 	}
 
-	fileSet := token.NewFileSet()
-	files, err := parsePackage(fileSet)
-	if err != nil {
-		t.Fatalf("parse package: %v", err)
-	}
+	_, files := parsedPackage(t)
 
 	var ungated []string
 	checked, exempt := 0, 0
@@ -221,19 +211,4 @@ func TestEveryReadRouteIsGated(t *testing.T) {
 			path)
 	}
 	t.Logf("checked %d read routes, %d exempt by design", checked, exempt)
-}
-
-// parsePackage reads every file of this package, by name.
-func parsePackage(fset *token.FileSet) (map[string]*ast.File, error) {
-	names, err := filepath.Glob("*.go")
-	if err != nil {
-		return nil, err
-	}
-	files := map[string]*ast.File{}
-	for _, name := range names {
-		if files[name], err = parser.ParseFile(fset, name, nil, 0); err != nil {
-			return nil, err
-		}
-	}
-	return files, nil
 }

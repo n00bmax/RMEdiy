@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
 func TestTrimGoesIntoTheMirrorAndUndo(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	for address, db := range map[string]float32{"/mix/pb/62/0/fader": -4, "/mix/pb/62/2/fader": -10, "/mix/pb/62/4/fader": 0} {
 		s.recordOSC(address, []interface{}{db})
 	}
@@ -38,7 +39,7 @@ func TestTrimGoesIntoTheMirrorAndUndo(t *testing.T) {
 }
 
 func TestTrimIsRefusedWithoutADesk(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	if _, err := s.Trim(context.Background(), "pb/62", -2, ""); err != errDeskAway {
 		t.Errorf("a sleeping desk: %v", err)
 	}
@@ -49,7 +50,7 @@ func TestTrimIsRefusedWithoutADesk(t *testing.T) {
 	if _, err := s.Trim(context.Background(), "pb/62", -2, ""); err != tmremote.ErrNoSession {
 		t.Errorf("without the Network Remote: %v", err)
 	}
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 	w := httptest.NewRecorder()
 	APITotalMixTrim(w, httptest.NewRequest(http.MethodPost, "/api/totalmix/trim", strings.NewReader(`{"channel":"pb/0","by":-1}`)), nil)
 	if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {

@@ -4,10 +4,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 func TestCablesAreKeptAndChecked(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 	defer withStateFile(t)()
 	put := func(body, key string, want int) {
 		t.Helper()

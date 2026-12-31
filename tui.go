@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
 	"k8s.io/klog/v2"
@@ -23,7 +24,7 @@ var (
 )
 
 func StartTUI() {
-	cfg := currentConfig()
+	cfg := config.Current()
 
 	app := tview.NewApplication()
 

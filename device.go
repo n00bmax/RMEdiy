@@ -1,5 +1,10 @@
 package main
 
+type ParameterKey struct {
+	Index int
+	Name  string
+}
+
 // Parameter is one ADI-2 parameter in wire units. See adiParameters.
 type Parameter struct {
 	ParameterKey

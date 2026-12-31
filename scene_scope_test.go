@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 func TestSceneKindNamesTheOutputASettingBelongsTo(t *testing.T) {
@@ -27,7 +28,7 @@ func TestSceneKindNamesTheOutputASettingBelongsTo(t *testing.T) {
 }
 
 func TestARecallLeavesAloneWhatItIsTold(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 	defer withStateFile(t)()
 	s := withTestDesk(t)
 	set := func(address string, v float32) { s.recordOSC(address, []interface{}{v}) }

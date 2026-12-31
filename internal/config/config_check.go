@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"fmt"
@@ -12,7 +12,7 @@ import (
 // leave a part of it silent. It names the setting the way config.yaml does. It
 // runs before anything is saved, because a bad port is otherwise found out at
 // the next start, when there is no page left to correct it on.
-func checkConfig(next Config) error {
+func Check(next Config) error {
 	server := next.Rmediator
 	if port, err := strconv.Atoi(server.Port); err != nil || port < 1 || port > 65535 {
 		return fmt.Errorf("device.server.port: %q is not a port from 1 to 65535", server.Port)
@@ -63,7 +63,7 @@ func checkConfig(next Config) error {
 			continue
 		}
 		// host is a copy, so the defaults are only for this comparison.
-		host.applyDefaults()
+		host.ApplyDefaults()
 		for _, l := range []struct {
 			name string
 			port int

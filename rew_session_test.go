@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/store"
 )
@@ -27,7 +28,7 @@ func rewDesk(t *testing.T) *TotalMixService {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewTotalMixService(TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal, ID: "desk", MaxChannels: 64})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, ID: "desk", MaxChannels: 64})
 	s.conn, s.online = conn, true
 	report := func(address string, value float32) {
 		s.rememberControl(address, []interface{}{value}, s.applyOSC(address, []interface{}{value}))

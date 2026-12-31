@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
@@ -21,7 +22,7 @@ func withStateFile(t *testing.T) func() {
 func TestChannelsSurviveARestart(t *testing.T) {
 	defer withStateFile(t)()
 
-	first := testService(TotalMixModeGlobal)
+	first := testService(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"
 	first.recordOSC("/level/in/4", []interface{}{float32(-20)})
 	first.recordOSC("/input/4/mute", []interface{}{int32(1)})
@@ -44,7 +45,7 @@ func TestChannelsSurviveARestart(t *testing.T) {
 	}
 
 	// A fresh service with nothing on the wire still knows the layout.
-	second := testService(TotalMixModeGlobal)
+	second := testService(config.TotalMixModeGlobal)
 	second.cfg.ID = "ufx"
 	second.Restore()
 
@@ -70,7 +71,7 @@ func TestChannelsSurviveARestart(t *testing.T) {
 func TestClearingACustomNameRestoresTheDefault(t *testing.T) {
 	defer withStateFile(t)()
 
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	if err := s.SetChannelName(2, "Guitar"); err != nil {
 		t.Fatalf("set: %v", err)
 	}
@@ -131,7 +132,7 @@ func TestRestoreReplacesAGeneratedName(t *testing.T) {
 // output strips sit at the bottom until TotalMix happens to resend.
 func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
 	defer withStateFile(t)()
-	first := testService(TotalMixModeGlobal)
+	first := testService(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"
 	first.recordOSC("/output/2/volume", []interface{}{float32(-25.5)})
 	first.recordOSC("/output/2/balpan", []interface{}{float32(0.25)})
@@ -147,7 +148,7 @@ func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
 	}()
 	PersistNow()
 
-	second := testService(TotalMixModeGlobal)
+	second := testService(config.TotalMixModeGlobal)
 	second.cfg.ID = "ufx"
 	second.Restore()
 	ch, err := second.channel(id)
@@ -168,7 +169,7 @@ func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
 func TestTheControlMirrorSurvivesARestart(t *testing.T) {
 	defer withStateFile(t)()
 
-	first := testService(TotalMixModeGlobal)
+	first := testService(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"
 	first.recordOSC("/controlroom/dim", []interface{}{float32(1)})
 	first.recordOSC("/controlroom/mono", []interface{}{float32(0)})
@@ -183,7 +184,7 @@ func TestTheControlMirrorSurvivesARestart(t *testing.T) {
 	}()
 	PersistNow()
 
-	second := testService(TotalMixModeGlobal)
+	second := testService(config.TotalMixModeGlobal)
 	second.cfg.ID = "ufx"
 	second.Restore()
 
@@ -196,7 +197,7 @@ func TestTheControlMirrorSurvivesARestart(t *testing.T) {
 
 	// Anything the device has said since we started is newer than the file,
 	// so a cached value must not overwrite a live one.
-	third := testService(TotalMixModeGlobal)
+	third := testService(config.TotalMixModeGlobal)
 	third.cfg.ID = "ufx"
 	third.recordOSC("/controlroom/dim", []interface{}{float32(0)})
 	third.Restore()

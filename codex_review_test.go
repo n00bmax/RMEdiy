@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // RME's table gives the curve; its ends and the corner at -6 dB are fixed points.
@@ -19,7 +21,7 @@ func TestLinearFadersFollowRMEsCurve(t *testing.T) {
 }
 
 func TestLinearFaderFeedbackIsReadAsLevels(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	s.recordOSC("/mix/in/3/0/faderlin", []interface{}{dbToFaderLin(-12)})
 	s.recordOSC("/output/2/faderlin", []interface{}{dbToFaderLin(-18)})
 	if send := s.sends["in/3/0"]; send == nil || math.Abs(float64(send.Level+12)) > 0.1 {
@@ -71,7 +73,7 @@ func TestAnEqualConverterKeepsItsKey(t *testing.T) {
 }
 
 func TestAMonoMainHasNoRightMeter(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	s.online = true
 	for _, m := range []struct {
 		address string

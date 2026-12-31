@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"k8s.io/klog/v2"
@@ -55,7 +56,7 @@ func RmediyStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // status frames pushed over the websocket, so the console sees the same shape
 // however it got there.
 func apiStatusPayload() map[string]interface{} {
-	cfg := currentConfig()
+	cfg := config.Current()
 	lastStatusUpdate, lastStatusChange := statusTimes()
 	return map[string]interface{}{
 		"adi": map[string]interface{}{
@@ -109,7 +110,7 @@ func APIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	cfg := currentConfig()
+	cfg := config.Current()
 	switch r.Method {
 	case http.MethodGet:
 		httpjson.Write(w, http.StatusOK, sanitizedConfig())
@@ -120,7 +121,7 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		// Start from what is set now, so leaving something out keeps it. The
 		// copy is a deep one: decoding into shared slices would change the
 		// running configuration.
-		var next Config
+		var next config.Config
 		current, err := json.Marshal(cfg)
 		if err == nil {
 			err = json.Unmarshal(current, &next)
@@ -146,15 +147,15 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		if next.Auth.OIDC.CookieSecret == "" || next.Auth.OIDC.CookieSecret == "configured" {
 			next.Auth.OIDC.CookieSecret = cfg.Auth.OIDC.CookieSecret
 		}
-		if err := checkConfig(next); err != nil {
+		if err := config.Check(next); err != nil {
 			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if err := saveConfig("config.yaml", next); err != nil {
+		if err := config.Save("config.yaml", next); err != nil {
 			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		setConfig(next)
+		config.Set(next)
 		httpjson.Write(w, http.StatusOK, map[string]interface{}{"config": sanitizedConfig(), "restart_required": true})
 	default:
 		httpjson.Error(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -182,7 +183,7 @@ func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Para
 // APIMIDIPorts lists the MIDI ports so the setup UI can offer real names
 // instead of bare numbers, and reports the last discovery pass.
 func APIMIDIPorts(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	cfg := currentConfig()
+	cfg := config.Current()
 	inputs, outputs := ListMIDIPorts()
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"inputs":    inputs,
@@ -209,7 +210,7 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		"discovery": result,
 		// Detection does not re-open MIDI ports under the running TUI; apply
 		// the values in Setup and restart to switch devices.
-		"restart_required": result.Found && (result.ID != currentConfig().ADI.ID || result.InPort != currentConfig().ADI.InPort || result.OutPort != currentConfig().ADI.OutPort),
+		"restart_required": result.Found && (result.ID != config.Current().ADI.ID || result.InPort != config.Current().ADI.InPort || result.OutPort != config.Current().ADI.OutPort),
 	})
 }
 
@@ -320,7 +321,7 @@ func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	}
 	// A push only takes effect when it owns the colour; otherwise the screen
 	// sampler and SignalRGB would fight over the device.
-	if source := currentConfig().Sync.RGB.ColourSource(); source != RGBSourceSignalRGB {
+	if source := config.Current().Sync.RGB.ColourSource(); source != config.RGBSourceSignalRGB {
 		reason := fmt.Sprintf("the colour source is %q; set it to signalrgb to accept pushes", source)
 		rgbSync.NoteRefusal(reason)
 		httpjson.Error(w, http.StatusConflict, reason)
@@ -388,7 +389,7 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		}
 		// Choosing the screen as the source is the same gesture as asking for
 		// it to run; anything else has already stopped the sampler.
-		if req.Source == RGBSourceScreen && req.Enabled == nil {
+		if req.Source == config.RGBSourceScreen && req.Enabled == nil {
 			enabled := true
 			req.Enabled = &enabled
 		}
@@ -547,7 +548,7 @@ func APIADIModel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"sections":  adiModel.Sections,
 		"params":    ModelForDevice(),
-		"device":    currentConfig().ADI.Name,
+		"device":    config.Current().ADI.Name,
 		"available": adiAvailable.Load(),
 	})
 }
@@ -985,7 +986,7 @@ func MCPTotalMixCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Par
  */
 func framePolicy(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ancestors := currentConfig().Auth.FrameAncestors; len(ancestors) > 0 {
+		if ancestors := config.Current().Auth.FrameAncestors; len(ancestors) > 0 {
 			w.Header().Set("Content-Security-Policy",
 				"frame-ancestors "+strings.Join(ancestors, " "))
 		}
@@ -1033,7 +1034,7 @@ func sameSiteWrites(next http.Handler) http.Handler {
 }
 
 func initRmediator() {
-	cfg := currentConfig()
+	cfg := config.Current()
 	router := httprouter.New()
 	router.GET("/", readGatePage(WebIndex))
 	router.GET("/app.js", readGatePage(WebAsset))
@@ -1176,8 +1177,8 @@ type RmediatorSettings struct {
 	CurrentText string
 }
 
-func sanitizedConfig() Config {
-	clean := currentConfig()
+func sanitizedConfig() config.Config {
+	clean := config.Current()
 	if clean.Rmediator.APIKey != "" {
 		clean.Rmediator.APIKey = "configured"
 	}
@@ -1191,7 +1192,7 @@ func sanitizedConfig() Config {
 }
 
 func totalMixStatus() map[string]interface{} {
-	cfg := currentConfig()
+	cfg := config.Current()
 	if totalMix == nil {
 		return map[string]interface{}{
 			"enabled":    cfg.TotalMix.AnyEnabled(),

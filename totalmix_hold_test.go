@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
@@ -21,7 +22,7 @@ func TestHoldFeedKeepsHeldPeaksApart(t *testing.T) {
 	port := probe.LocalAddr().(*net.UDPAddr).Port
 	_ = probe.Close()
 
-	cfg := TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal, InputCount: 4, PlaybackCount: 4,
+	cfg := config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, InputCount: 4, PlaybackCount: 4,
 		OutputCount: 4, ListenPort: port + 1, HoldListenPort: port}
 	s := NewTotalMixService(cfg)
 	s.startHoldFeed()
@@ -78,7 +79,7 @@ func TestHoldFeedKeepsHeldPeaksApart(t *testing.T) {
 // TestHoldFeedRefusesTheMainPort: pointing both at one port would have the
 // two listeners fight for it, and the loser's data simply never arrives.
 func TestHoldFeedRefusesTheMainPort(t *testing.T) {
-	s := NewTotalMixService(TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal, ListenPort: 9301, HoldListenPort: 9301})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, ListenPort: 9301, HoldListenPort: 9301})
 	s.startHoldFeed()
 	defer s.stopHoldFeed()
 	s.hold.mu.RLock()
@@ -92,7 +93,7 @@ func TestHoldFeedRefusesTheMainPort(t *testing.T) {
 // second slot's bank is not slot 1's, so its holds would map to the wrong
 // channels.
 func TestHoldFeedNeedsGlobalOSC(t *testing.T) {
-	s := NewTotalMixService(TotalMixConfig{Enabled: true, Mode: TotalMixModeClassic, ListenPort: 9311, HoldListenPort: 9312})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeClassic, ListenPort: 9311, HoldListenPort: 9312})
 	s.startHoldFeed()
 	defer s.stopHoldFeed()
 	s.hold.mu.RLock()

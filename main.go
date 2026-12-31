@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/term"
 	"gitlab.com/gomidi/midi/v2"
 	_ "gitlab.com/gomidi/midi/v2/drivers/rtmididrv" // autoregisters driver
@@ -75,7 +76,7 @@ func main() {
 
 	// The hub bridges device state onto websockets; start it before the
 	// backends so their first updates are not dropped.
-	hub.SetInterval(config.TotalMix.Primary().MeterInterval)
+	hub.SetInterval(config.Running.TotalMix.Primary().MeterInterval)
 	hub.Start()
 
 	startTotalMixServices()
@@ -89,17 +90,17 @@ func main() {
 	if err := StartLevelWatches(); err != nil {
 		klog.Warningf("level watches: %v", err)
 	}
-	if !config.Rmediator.Disabled {
+	if !config.Running.Rmediator.Disabled {
 		initRmediator()
 	}
 	defer stopTotalMixServices()
 
 	if *headless {
-		if config.Rmediator.Disabled {
+		if config.Running.Rmediator.Disabled {
 			klog.Error("nothing to do: -headless with device.server.disabled leaves no interface running")
 			return
 		}
-		fmt.Printf("RMEdiy running headless on %s:%s - Ctrl-C to stop\n", config.Rmediator.IP, config.Rmediator.Port)
+		fmt.Printf("RMEdiy running headless on %s:%s - Ctrl-C to stop\n", config.Running.Rmediator.IP, config.Running.Rmediator.Port)
 		waitForSignal()
 		return
 	}
@@ -152,7 +153,7 @@ func init() {
 	if mcpBridge() || terminalClient() {
 		return // a second RMEdiy must not open the ports of the first
 	}
-	if err := getConfig(); err != nil {
+	if err := startConfig(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -160,8 +161,8 @@ func init() {
 	initKlog()
 	if adiAvailable.Load() {
 		var err error
-		if out, err = midi.OutPort(config.ADI.OutPort); err != nil {
-			klog.ErrorS(err, "cannot open the ADI-2 MIDI out port", "port", config.ADI.OutPort)
+		if out, err = midi.OutPort(config.Running.ADI.OutPort); err != nil {
+			klog.ErrorS(err, "cannot open the ADI-2 MIDI out port", "port", config.Running.ADI.OutPort)
 			adiAvailable.Store(false)
 		}
 	}

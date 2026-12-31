@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
@@ -97,7 +98,7 @@ func (s *TotalMixService) startRMSFeed() {
 	if s.cfg.RMSPort == 0 {
 		return
 	}
-	if (s.cfg.Host != "127.0.0.1" && !strings.EqualFold(s.cfg.Host, "localhost")) || s.cfg.Mode != TotalMixModeGlobal || !s.cfg.MetersEnabled() {
+	if (s.cfg.Host != "127.0.0.1" && !strings.EqualFold(s.cfg.Host, "localhost")) || s.cfg.Mode != config.TotalMixModeGlobal || !s.cfg.MetersEnabled() {
 		s.mu.Lock()
 		s.rms.problem = "Use local Global OSC with meters enabled"
 		s.mu.Unlock()

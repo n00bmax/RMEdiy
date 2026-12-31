@@ -1,14 +1,12 @@
-package main
+package config
 
 import (
 	"errors"
 	"fmt"
 	"os"
 	"sync"
-	"sync/atomic"
 
-	"gitlab.com/gomidi/midi/v2"
-	"gitlab.com/gomidi/midi/v2/drivers"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"gopkg.in/yaml.v2"
 	"k8s.io/klog/v2"
 )
@@ -24,10 +22,10 @@ import (
 // Startup is exempt and says so: main.go and this file run before the HTTP
 // server accepts a connection, so there is no second goroutine to race with
 // yet. TestEveryConfigAccessOutsideStartupUsesTheAccessor enforces the rest.
-var config Config
+var Running Config
 
 // configMu guards config.
-var configMu sync.RWMutex
+var Mu sync.RWMutex
 
 // currentConfig returns a copy of the running configuration.
 //
@@ -35,17 +33,17 @@ var configMu sync.RWMutex
 // because they are only ever replaced wholesale by a new configuration, never
 // written in place, so a reader either sees the old one entire or the new one
 // entire.
-func currentConfig() Config {
-	configMu.RLock()
-	defer configMu.RUnlock()
-	return config
+func Current() Config {
+	Mu.RLock()
+	defer Mu.RUnlock()
+	return Running
 }
 
 // setConfig replaces the running configuration.
-func setConfig(next Config) {
-	configMu.Lock()
-	defer configMu.Unlock()
-	config = next
+func Set(next Config) {
+	Mu.Lock()
+	defer Mu.Unlock()
+	Running = next
 }
 
 // applyAuthDefaults fills in the auth section's defaults in place.
@@ -53,38 +51,26 @@ func setConfig(next Config) {
 // It has to write the real config rather than a copy, which is why it is a
 // setter and not a call on currentConfig(): the defaults are what the rest of
 // startup reads.
-func applyAuthDefaults() {
-	configMu.Lock()
-	defer configMu.Unlock()
-	config.Auth.applyDefaults()
+func ApplyAuthDefaults() {
+	Mu.Lock()
+	defer Mu.Unlock()
+	Running.Auth.ApplyDefaults()
 }
 
-func setRGBEnabled(enabled bool) {
-	configMu.Lock()
-	defer configMu.Unlock()
-	config.Sync.RGB.Enabled = enabled
+func SetRGBEnabled(enabled bool) {
+	Mu.Lock()
+	defer Mu.Unlock()
+	Running.Sync.RGB.Enabled = enabled
 }
 
 // setRGBSource changes just the meter-colour source.
 //
 // Its own setter rather than a read-modify-write through setConfig, because
 // that pattern loses any other change made in between.
-func setRGBSource(source string) {
-	configMu.Lock()
-	defer configMu.Unlock()
-	config.Sync.RGB.Source = source
-}
-
-var out drivers.Out
-
-// adiAvailable reports whether an ADI-2 was identified at startup. When it is
-// false RMEdiy still runs: the TotalMix backend, the REST API and the console
-// work on their own, which is what a machine with only a Fireface needs.
-var adiAvailable atomic.Bool
-
-type ParameterKey struct {
-	Index int
-	Name  string
+func SetRGBSource(source string) {
+	Mu.Lock()
+	defer Mu.Unlock()
+	Running.Sync.RGB.Source = source
 }
 
 type rmediator struct {
@@ -96,7 +82,7 @@ type rmediator struct {
 type ADI struct {
 	// ID is the SysEx device id (0x71 DAC, 0x72 Pro, 0x73 2/4 Pro SE). Leave
 	// it at 0 to detect the model from the MIDI ports.
-	ID DeviceID `yaml:"id" json:"id"`
+	ID adi.DeviceID `yaml:"id" json:"id"`
 	// InPort and OutPort are MIDI port numbers; -1 means detect.
 	InPort  int `yaml:"midi_port_in" json:"midi_port_in"`
 	OutPort int `yaml:"midi_port_out" json:"midi_port_out"`
@@ -350,7 +336,7 @@ func (c TotalMixConfig) MetersEnabled() bool {
 
 // applyDefaults fills in anything config.yaml left blank. Port defaults follow
 // the selected mode, so switching mode without touching ports still works.
-func (c *TotalMixConfig) applyDefaults() {
+func (c *TotalMixConfig) ApplyDefaults() {
 	if c.Name == "" {
 		c.Name = "Fireface"
 	}
@@ -407,71 +393,11 @@ func (c *TotalMixConfig) applyDefaults() {
 	// Channel counts are deliberately left at 0 (auto discovery) by default.
 }
 
-// resolveADIDevice fills in whatever the config left for us to detect. It is
-// a no-op when the id and both port numbers are already set and auto is off.
-func resolveADIDevice() {
-	_, known := ADIDevices[config.ID]
-	needsPorts := config.InPort < 0 || config.OutPort < 0
-	if known && !needsPorts && !config.Auto {
-		ins, outs := ListMIDIPorts()
-		if in, out, moved := movedADIPorts(config.ID, config.InPort, config.OutPort, ins, outs); moved {
-			klog.Warningf("The ADI-2 is on MIDI in %d, out %d now, not on the saved in %d, out %d", in, out, config.InPort, config.OutPort)
-			config.InPort, config.OutPort = in, out
-		}
-		return
-	}
-	found := DiscoverADI(true)
-	if !found.Found {
-		klog.Warningf("ADI-2 auto detection found nothing: %s", found.Detail)
-		return
-	}
-	klog.Infof("Detected %s via %s (MIDI in %d %q, out %d %q)",
-		found.Model, found.Method, found.InPort, found.InName, found.OutPort, found.OutName)
-	if !known || config.Auto {
-		config.ID = found.ID
-	}
-	if config.InPort < 0 || config.Auto {
-		config.InPort = found.InPort
-	}
-	if config.OutPort < 0 || config.Auto {
-		config.OutPort = found.OutPort
-	}
-}
-
 // setADIDevice records which ADI-2 is in use and on which ports.
-func setADIDevice(id DeviceID, in, out int) {
-	configMu.Lock()
-	defer configMu.Unlock()
-	config.ID, config.Name, config.InPort, config.OutPort = id, ADIDevices[id], in, out
-}
-
-// movedADIPorts finds the ADI-2 by name when the saved numbers no longer lead
-// to it. A port number is only a place in a list that Windows builds again at
-// every start, so after a restart the saved one can belong to another device.
-// Saved ports stay as they are when no port carries the unit's name, because it
-// can be connected through an ordinary MIDI interface.
-func movedADIPorts(id DeviceID, in, out int, ins, outs []MIDIPort) (int, int, bool) {
-	named := func(ports []MIDIPort, number int) bool {
-		for _, port := range ports {
-			if port.Number == number {
-				found, ok := matchSignature(port.Name)
-				return ok && found == id
-			}
-		}
-		return false
-	}
-	if named(ins, in) && named(outs, out) {
-		return in, out, false
-	}
-	for _, port := range ins {
-		if found, ok := matchSignature(port.Name); !ok || found != id {
-			continue
-		}
-		if pair, ok := matchingOutPort(port.Name, outs); ok {
-			return port.Number, pair.Number, true
-		}
-	}
-	return in, out, false
+func SetADIDevice(id adi.DeviceID, in, out int) {
+	Mu.Lock()
+	defer Mu.Unlock()
+	Running.ID, Running.Name, Running.InPort, Running.OutPort = id, adi.Devices[id], in, out
 }
 
 // firstRunConfig is written when there is no config.yaml at all.
@@ -485,7 +411,7 @@ func movedADIPorts(id DeviceID, in, out int, ins, outs []MIDIPort) (int, int, bo
 // together: loopback-only is the one setting where no authentication is
 // defensible, because nothing off the machine can reach it. Exposing RMEdiy
 // to the network is then a decision someone makes by editing ip - and
-// config.go warns loudly at startup if they do that while still in open
+// startup.go warns loudly at startup if they do that while still in open
 // mode.
 const firstRunConfig = `# Written by RMEdiy on first run. Edit freely; the
 # console rewrites this file when you save from the setup page.
@@ -510,7 +436,8 @@ sync:
     source: manual
 `
 
-func getConfig() error {
+// loadConfig reads config.yaml and fills in what it leaves out. It looks for no device.
+func Load() error {
 	yamlFile, err := os.ReadFile("config.yaml")
 	if errors.Is(err, os.ErrNotExist) {
 		if writeErr := os.WriteFile("config.yaml", []byte(firstRunConfig), 0o600); writeErr != nil {
@@ -522,95 +449,33 @@ func getConfig() error {
 	} else if err != nil {
 		return fmt.Errorf("failed to read config.yaml: %v", err)
 	}
-	if err := yaml.Unmarshal(yamlFile, &config); err != nil {
+	if err := yaml.Unmarshal(yamlFile, &Running); err != nil {
 		return fmt.Errorf("failed to parse config.yaml: %v", err)
 	}
 
-	if len(config.TotalMix) == 0 {
-		config.TotalMix = TotalMixConfigs{{}}
+	if len(Running.TotalMix) == 0 {
+		Running.TotalMix = TotalMixConfigs{{}}
 	}
-	for i := range config.TotalMix {
-		config.TotalMix[i].applyDefaults()
-		if config.TotalMix[i].ID == "" {
-			config.TotalMix[i].ID = fmt.Sprintf("totalmix-%d", i+1)
+	for i := range Running.TotalMix {
+		Running.TotalMix[i].ApplyDefaults()
+		if Running.TotalMix[i].ID == "" {
+			Running.TotalMix[i].ID = fmt.Sprintf("totalmix-%d", i+1)
 		}
 	}
-	config.Auth.applyDefaults()
+	Running.Auth.ApplyDefaults()
 	// Left out is the default. Negative means off and stays negative, because
 	// this is saved again and a 0 would come back as the default.
-	if config.MADI.LevelIntervalMS == 0 {
-		config.MADI.LevelIntervalMS = 50
+	if Running.MADI.LevelIntervalMS == 0 {
+		Running.MADI.LevelIntervalMS = 50
 	}
-	if config.MADI.RescanSeconds == 0 {
-		config.MADI.RescanSeconds = 300
-	}
-	resolveADIDevice()
-
-	// A missing ADI-2 is not fatal. A machine that only has a Fireface still
-	// gets the TotalMix backend, the REST API and the console.
-	_, found := ADIDevices[config.ID]
-	adiAvailable.Store(found)
-	if found {
-		config.Name = ADIDevices[config.ID]
-		klog.Infof("ADI-2: %v (id %#x) on MIDI in %d, out %d", config.Name, uint8(config.ID), config.InPort, config.OutPort)
-	} else {
-		config.Name = ""
-		klog.Warning("No ADI-2 identified; running without it. " + adiHelpText())
-	}
-
-	klog.Infof("RMEdiator port: %v", config.Rmediator.Port)
-
-	// Bound to every interface with authorisation switched off means any host
-	// on the LAN can mute channels, move faders and put SysEx on the MIDI
-	// bus. That is a reasonable choice for a bench test and a bad one to
-	// leave running, and it is otherwise invisible - nothing in the console
-	// or the logs says the door is open.
-	// A build without screen capture cannot serve the "screen" colour source,
-	// and ColourSource() falls back to screen for anything it does not
-	// recognise - so an unset source in a default build resolves to the one
-	// mode that can never work. Say so once, loudly, instead of letting the
-	// sampler return an error every refresh into a log nobody reads.
-	if config.Sync.RGB.ColourSource() == RGBSourceScreen && !screenCaptureBuilt {
-		klog.Warningf("sync.rgb.source resolves to %q but this build has no "+
-			"screen capture; set it to %q or %q, or use a binary built with "+
-			"-tags screencapture",
-			RGBSourceScreen, RGBSourceSignalRGB, RGBSourceManual)
-	}
-
-	if config.Auth.Mode == AuthModeOpen {
-		bind := config.Rmediator.IP
-		if bind == "" || bind == "0.0.0.0" || bind == "::" {
-			klog.Warningf("SECURITY: auth.mode=open and listening on %q - any host "+
-				"on this network can control the hardware with no key. Set "+
-				"auth.mode: apikey, or bind to 127.0.0.1, before leaving it up.",
-				bind)
-		}
-	}
-	klog.Infof("Sync interval: %vs, RGB sync: %v (%vms)", config.Sync.Interval, config.Sync.RGB.Enabled, config.Sync.RGB.RefreshRate)
-	for _, cfg := range config.TotalMix {
-		if !cfg.Enabled {
-			continue
-		}
-		klog.Infof("TotalMix %q (%s): send %s:%d, listen :%d, meters %v",
-			cfg.Name, cfg.Mode, cfg.Host, cfg.Port, cfg.ListenPort, cfg.MetersEnabled())
-	}
-	if !config.TotalMix.AnyEnabled() {
-		klog.Info("TotalMix disabled")
+	if Running.MADI.RescanSeconds == 0 {
+		Running.MADI.RescanSeconds = 300
 	}
 	return nil
 }
 
-// adiHelpText explains what to do when no ADI-2 turned up.
-func adiHelpText() string {
-	return fmt.Sprintf(
-		"Connect the device and leave device.id at 0 for auto detection, or set device.id to %#x (%v), %#x (%v) or %#x (%v).\nMIDI in ports:\n%vMIDI out ports:\n%v",
-		uint8(ADI2DAC), ADIDevices[ADI2DAC],
-		uint8(ADI2Pro), ADIDevices[ADI2Pro],
-		uint8(ADI24), ADIDevices[ADI24],
-		midi.GetInPorts(), midi.GetOutPorts())
-}
-
-func saveConfig(path string, cfg Config) error {
+// saveConfig writes the configuration to its file.
+func Save(path string, cfg Config) error {
 	// A secret that was read from its own file stays there.
 	if cfg.Auth.OIDC.ClientSecretFile != "" {
 		cfg.Auth.OIDC.ClientSecret = ""
@@ -644,4 +509,26 @@ func mustGetwd() string {
 		return "the working directory"
 	}
 	return dir
+}
+
+// AudioConfig switches the measurements that need the audio: spectrum, loudness
+// and phase. TotalMix sends levels only, so the audio itself has to come from
+// Windows or macOS, which has what it plays and records. The hardware outputs are
+// mixed inside the interface, so the computer has only those with Loopback on in
+// TotalMix: they arrive on the input of the same number. RMEdiy never switches it.
+type AudioConfig struct {
+	Enabled bool `yaml:"enabled" json:"enabled"`
+	// Inputs adds the hardware inputs, and the outputs that arrive on them.
+	// The computer shows its microphone sign then.
+	Inputs bool `yaml:"inputs" json:"inputs"`
+}
+
+// LimitConfig is the highest volume RMEdiy will send, to TotalMix's outputs and
+// to the ADI-2's. It applies to every client, because it sits where the writes
+// leave. It does not hold back the unit's own knob, TotalMix's window or a
+// snapshot, since none of those go through here.
+type LimitConfig struct {
+	Enabled   bool    `yaml:"enabled" json:"enabled"`
+	OutputsDB float64 `yaml:"outputs_db" json:"outputs_db"`
+	ADIDB     float64 `yaml:"adi_db" json:"adi_db"`
 }

@@ -2,10 +2,6 @@ package main
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
-	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -19,26 +15,13 @@ func TestMIDIListenersHaveRoomForADump(t *testing.T) {
 	if sysExBuffer < 4096 {
 		t.Fatalf("sysExBuffer is %d; a Premium Line parameter dump needs several KiB", sysExBuffer)
 	}
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fset, files := parsedPackage(t)
 	isBuffer := func(e ast.Expr) bool {
 		id, ok := e.(*ast.Ident)
 		return ok && id.Name == "sysExBuffer"
 	}
-	fset := token.NewFileSet()
 	listeners := 0
-	for _, name := range files {
-		// A test sizes its own reader on purpose - the overflow test needs
-		// a small one - and is not a listener the server opens.
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
+	for _, f := range files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
 			case *ast.CompositeLit:

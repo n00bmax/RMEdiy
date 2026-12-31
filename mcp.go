@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
@@ -868,7 +869,7 @@ var adiValueSchema = map[string]interface{}{"type": []string{"string", "number",
 	"description": "A number, one of the options, or on/off."}
 
 func adiTools() []mcpTool {
-	name := currentConfig().ADI.Name
+	name := config.Current().ADI.Name
 	sections := []string{}
 	for _, s := range adiModel.Sections {
 		sections = append(sections, s.Name)

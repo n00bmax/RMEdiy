@@ -49,6 +49,12 @@ func main() {
 	}
 }
 
+// isPackage says whether a name is an import of this package already.
+func isPackage(o types.Object, at string) bool {
+	p, ok := o.(*types.PkgName)
+	return ok && p.Imported().Path() == at
+}
+
 func fail(text string) {
 	fmt.Fprintln(os.Stderr, text)
 	os.Exit(1)
@@ -188,7 +194,7 @@ func run(dest string, moved []string, as, tags string, dry, split bool) error {
 		}
 		if own(o) && top(o) && moves(o.Pos()) && !moves(id.Pos()) {
 			if inner := pkg.Scope().Innermost(id.Pos()); inner != nil {
-				if _, hit := inner.LookupParent(name, id.Pos()); hit != nil {
+				if _, hit := inner.LookupParent(name, id.Pos()); hit != nil && !isPackage(hit, module+"/"+dest) && !(own(hit) && top(hit) && moves(hit.Pos())) {
 					problems = append(problems, fmt.Sprintf("%s: %q means something else here", fset.Position(id.Pos()), name))
 				}
 			}

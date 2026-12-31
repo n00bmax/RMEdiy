@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // Rich parameter metadata for the ADI-2 family, transcribed from RME's own
@@ -300,7 +301,7 @@ const basicModeDAC = 5
 // sourceOptionsFor picks the list that matches the device and its current
 // Basic Mode, which is read from live device state rather than assumed.
 func sourceOptionsFor() []string {
-	if currentConfig().ADI.ID == ADI2DAC {
+	if config.Current().ADI.ID == adi.DAC {
 		return sourceOptionsADIDAC
 	}
 	if values, ok := statusAddress(12); ok {
@@ -308,7 +309,7 @@ func sourceOptionsFor() []string {
 			return sourceOptionsDAC
 		}
 	}
-	if adiIsEX(currentConfig().ADI.ID) {
+	if adiIsEX(config.Current().ADI.ID) {
 		return sourceOptionsEX
 	}
 	return sourceOptionsNormal
@@ -317,14 +318,14 @@ func sourceOptionsFor() []string {
 // resolveParam fits one parameter to the connected model. The three units
 // share a parameter map but not its contents: the same index can carry a
 // different list, or not exist at all. False means the unit does not have it.
-func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
+func resolveParam(p ParamMeta, id adi.DeviceID) (ParamMeta, bool) {
 	list := func(def int, options ...string) {
 		p.Options = options
 		p.Max = float64(len(options) - 1)
 		p.Default = float64(def)
 	}
 	// se is any ADI-2/4; ex is the EX alone, whose input side differs again.
-	dac, se, ex := id == ADI2DAC, id == ADI24, adiIsEX(id)
+	dac, se, ex := id == adi.DAC, id == adi.Pro24, adiIsEX(id)
 
 	switch p.Address {
 	case 0:
@@ -440,7 +441,7 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 
 // ModelForDevice returns the parameter model of the connected unit.
 func ModelForDevice() map[int][]ParamMeta {
-	id := currentConfig().ADI.ID
+	id := config.Current().ADI.ID
 	resolved := make(map[int][]ParamMeta, len(adiModel.Params))
 	for address, params := range adiModel.Params {
 		kept := make([]ParamMeta, 0, len(params))
@@ -520,5 +521,5 @@ func LookupParam(address, index int) (ParamMeta, bool) {
 	if !ok {
 		return ParamMeta{}, false
 	}
-	return resolveParam(*meta, currentConfig().ADI.ID)
+	return resolveParam(*meta, config.Current().ADI.ID)
 }

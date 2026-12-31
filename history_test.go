@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 func TestHistoryKeepsOneEntryForADrag(t *testing.T) {
@@ -45,7 +47,7 @@ func TestHistoryFoldsASnapshotIntoOneEntry(t *testing.T) {
 }
 
 func TestHistorySeesBothDirections(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	s.recordOSC("/output/0/volume", []interface{}{float32(-20)})
 	if n := len(s.history.list()); n != 0 {
 		t.Fatalf("a first report is not a change, got %d", n)

@@ -14,11 +14,11 @@ import (
 	"net/url"
 
 	"github.com/julienschmidt/httprouter"
-	"os"
-	"runtime"
+
 	"strings"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"k8s.io/klog/v2"
 )
@@ -50,17 +50,6 @@ const (
 	RoleAdmin     Role = "admin"
 )
 
-const (
-	// AuthModeOpen disables authorisation entirely: every request may change
-	// every device. Meant for a machine on a trusted desk where logging in to
-	// move a fader is just friction. Never expose a server in this mode to a
-	// network you do not control.
-	AuthModeOpen    = "open"
-	AuthModeAPIKey  = "apikey"
-	AuthModeForward = "forward"
-	AuthModeOIDC    = "oidc"
-)
-
 // Identity is who the current request belongs to.
 type Identity struct {
 	Authenticated bool     `json:"authenticated"`
@@ -74,150 +63,14 @@ type Identity struct {
 
 func (i Identity) CanWrite() bool { return i.Role == RoleAdmin }
 
-// AuthConfig is the auth section of config.yaml.
-type AuthConfig struct {
-	// Mode is apikey, forward or oidc.
-	Mode string `yaml:"mode" json:"mode"`
-	// AdminGroups grant write access. A user in none of them is a viewer.
-	AdminGroups []string `yaml:"admin_groups" json:"admin_groups"`
-	// AdminUsers grants write access by username, for setups with no groups.
-	AdminUsers []string `yaml:"admin_users" json:"admin_users"`
-	// RequireAuthForReads closes off reading as well. Off by default: a wall
-	// display showing meters should not need to log in.
-	RequireAuthForReads bool `yaml:"require_auth_for_reads" json:"require_auth_for_reads"`
-	// TrustedNetworks get full write access with no credentials at all, by
-	// source address. This is the "it is my own desk" escape hatch: the
-	// machine sitting next to the hardware should not have to log in to move
-	// a fader. It is a deliberate relaxation - anything that can reach the
-	// port from one of these addresses can change the devices - so it is
-	// empty by default and logged loudly when set.
-	TrustedNetworks []string `yaml:"trusted_networks" json:"trusted_networks"`
-
-	// TrustedHosts are extra names this server is opened by, for a client on a
-	// trusted network. See ownHostName.
-	TrustedHosts []string `yaml:"trusted_hosts,omitempty" json:"trusted_hosts,omitempty"`
-
-	// FrameAncestors are the origins allowed to put the console in an
-	// iframe, as a CSP frame-ancestors list - "https://ha.example.net", or
-	// "'self'". Empty sends no header, which is what a browser treats as
-	// "anyone may frame this" and is how RMEdiy has always behaved.
-	//
-	// It exists because of CrossSiteCookie below. Lax is what stops another
-	// site acting as you in a frame; turning it off without saying who may
-	// frame you is a clickjacking hole, so the two are interlocked rather
-	// than merely documented together.
-	FrameAncestors []string `yaml:"frame_ancestors" json:"frame_ancestors"`
-
-	Forward ForwardAuthConfig `yaml:"forward" json:"forward"`
-	OIDC    OIDCConfig        `yaml:"oidc" json:"oidc"`
-}
-
-type ForwardAuthConfig struct {
-	// TrustedProxies are the addresses or CIDRs whose identity headers are
-	// believed. Without this anyone could set Remote-User and be an admin.
-	TrustedProxies []string `yaml:"trusted_proxies" json:"trusted_proxies"`
-	UserHeader     string   `yaml:"user_header" json:"user_header"`
-	GroupsHeader   string   `yaml:"groups_header" json:"groups_header"`
-	EmailHeader    string   `yaml:"email_header" json:"email_header"`
-	NameHeader     string   `yaml:"name_header" json:"name_header"`
-}
-
-type OIDCConfig struct {
-	Issuer       string `yaml:"issuer" json:"issuer"`
-	ClientID     string `yaml:"client_id" json:"client_id"`
-	ClientSecret string `yaml:"client_secret" json:"client_secret,omitempty"`
-	// ClientSecretFile reads the secret from disk instead, so it never has to
-	// be pasted into config.yaml - which is git-tracked. The file is expected
-	// to be mode 600 and to contain the secret and nothing else; surrounding
-	// whitespace is trimmed. It wins over ClientSecret when both are set.
-	ClientSecretFile string   `yaml:"client_secret_file" json:"client_secret_file,omitempty"`
-	RedirectURL      string   `yaml:"redirect_url" json:"redirect_url"`
-	Scopes           []string `yaml:"scopes" json:"scopes"`
-	// GroupsClaim is where the provider puts group membership. Authelia uses
-	// "groups".
-	GroupsClaim string `yaml:"groups_claim" json:"groups_claim"`
-	// CookieSecret signs the session cookie. Generated at startup if empty,
-	// which means sessions do not survive a restart.
-	CookieSecret string `yaml:"cookie_secret" json:"cookie_secret,omitempty"`
-	// CookieSecretFile is the same idea for the session signing key: keeping
-	// it on disk is what makes sessions survive a restart without putting a
-	// secret in a tracked file.
-	CookieSecretFile string `yaml:"cookie_secret_file" json:"cookie_secret_file,omitempty"`
-	CookieName       string `yaml:"cookie_name" json:"cookie_name"`
-	// SessionHours is how long a login lasts.
-	SessionHours int `yaml:"session_hours" json:"session_hours"`
-	// Insecure allows the session cookie over plain HTTP, which is normal on
-	// a LAN without TLS.
-	Insecure bool `yaml:"insecure" json:"insecure"`
-	// CrossSiteCookie sends the session as SameSite=None rather than Lax, so
-	// it survives being loaded in a frame on another origin. That is what a
-	// Home Assistant Webpage card is: the dashboard is ha.example.net and
-	// the console is rmediy.example.net, so a Lax cookie is simply not sent
-	// and the frame shows a login it cannot complete.
-	//
-	// It is off by default and deliberately awkward to turn on. SameSite is
-	// the browser's own CSRF defence, so this needs AuthConfig.FrameAncestors
-	// to say which origins may frame the console, and it cannot be combined
-	// with Insecure - a browser rejects SameSite=None without Secure outright,
-	// so that pair would silently drop every session cookie.
-	CrossSiteCookie bool `yaml:"cross_site_cookie" json:"cross_site_cookie"`
-}
-
-func (c *AuthConfig) applyDefaults() {
-	switch c.Mode {
-	case AuthModeOpen, AuthModeAPIKey, AuthModeForward, AuthModeOIDC:
-	default:
-		c.Mode = AuthModeAPIKey
-	}
-	if c.Forward.UserHeader == "" {
-		c.Forward.UserHeader = "Remote-User"
-	}
-	if c.Forward.GroupsHeader == "" {
-		c.Forward.GroupsHeader = "Remote-Groups"
-	}
-	if c.Forward.EmailHeader == "" {
-		c.Forward.EmailHeader = "Remote-Email"
-	}
-	if c.Forward.NameHeader == "" {
-		c.Forward.NameHeader = "Remote-Name"
-	}
-	if len(c.Forward.TrustedProxies) == 0 {
-		c.Forward.TrustedProxies = []string{"127.0.0.1", "::1"}
-	}
-	if len(c.OIDC.Scopes) == 0 {
-		c.OIDC.Scopes = []string{"openid", "profile", "email", "groups"}
-	}
-	if c.OIDC.GroupsClaim == "" {
-		c.OIDC.GroupsClaim = "groups"
-	}
-	// A secret read from a file never appears in config.yaml, which is the
-	// house rule for this homelab and a good one: config.yaml is tracked.
-	if v, err := secretFromFile(c.OIDC.ClientSecretFile); err != nil {
-		klog.Errorf("auth.oidc.client_secret_file: %v", err)
-	} else if v != "" {
-		c.OIDC.ClientSecret = v
-	}
-	if v, err := secretFromFile(c.OIDC.CookieSecretFile); err != nil {
-		klog.Errorf("auth.oidc.cookie_secret_file: %v", err)
-	} else if v != "" {
-		c.OIDC.CookieSecret = v
-	}
-	if c.OIDC.CookieName == "" {
-		c.OIDC.CookieName = "rmediy_session"
-	}
-	if c.OIDC.SessionHours == 0 {
-		c.OIDC.SessionHours = 12
-	}
-}
-
 // cookieKey is the HMAC key for session cookies.
 var cookieKey []byte
 
 func initAuth() {
-	applyAuthDefaults()
+	config.ApplyAuthDefaults()
 	// After the defaults, not before: every read below depends on them, and
 	// a snapshot taken first reports auth.mode as empty.
-	cfg := currentConfig()
+	cfg := config.Current()
 	secret := cfg.Auth.OIDC.CookieSecret
 	if secret == "" {
 		buf := make([]byte, 32)
@@ -225,7 +78,7 @@ func initAuth() {
 			klog.ErrorS(err, "could not generate a session key")
 		}
 		cookieKey = buf
-		if cfg.Auth.Mode == AuthModeOIDC {
+		if cfg.Auth.Mode == config.AuthModeOIDC {
 			klog.Warning("auth.oidc.cookie_secret is empty; sessions will not survive a restart")
 		}
 	} else {
@@ -233,13 +86,13 @@ func initAuth() {
 		cookieKey = sum[:]
 	}
 	switch cfg.Auth.Mode {
-	case AuthModeOpen:
+	case config.AuthModeOpen:
 		klog.Warning("auth.mode is \"open\": anyone who can reach this server can change the devices")
 		if cfg.Rmediator.IP != "127.0.0.1" && cfg.Rmediator.IP != "localhost" {
 			klog.Warningf("open mode with device.server.ip %q exposes write access to the network",
 				cfg.Rmediator.IP)
 		}
-	case AuthModeAPIKey:
+	case config.AuthModeAPIKey:
 	default:
 		klog.Infof("auth mode: %s, admin groups %v", cfg.Auth.Mode, cfg.Auth.AdminGroups)
 	}
@@ -247,42 +100,15 @@ func initAuth() {
 		klog.Warningf("auth.trusted_networks grants unauthenticated write access to %v",
 			cfg.Auth.TrustedNetworks)
 	}
-	if cfg.Auth.Mode == AuthModeOIDC {
+	if cfg.Auth.Mode == config.AuthModeOIDC {
 		go pruneOIDCStates()
 		go keepStartingOIDC(startOIDC, 10*time.Second)
 	}
 }
 
-// secretFromFile reads a secret from disk, trimming the trailing newline an
-// editor or `openssl rand ... > file` leaves behind. An empty path means "not
-// configured" and is not an error. A file readable by anyone is reported but
-// still used: refusing to start would be worse than a loud warning, and on
-// Windows the permission bits do not mean what they do on Linux anyway.
-func secretFromFile(path string) (string, error) {
-	if strings.TrimSpace(path) == "" {
-		return "", nil
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", fmt.Errorf("cannot read %s: %w", path, err)
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
-		klog.Warningf("SECURITY: %s is mode %#o - a secret file should be 600", path, info.Mode().Perm())
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("cannot read %s: %w", path, err)
-	}
-	secret := strings.TrimSpace(string(data))
-	if secret == "" {
-		return "", fmt.Errorf("%s is empty", path)
-	}
-	return secret, nil
-}
-
 // roleFor decides what a set of groups is allowed to do.
 func roleFor(user string, groups []string) Role {
-	cfg := currentConfig()
+	cfg := config.Current()
 	for _, admin := range cfg.Auth.AdminUsers {
 		if strings.EqualFold(admin, user) && user != "" {
 			return RoleAdmin
@@ -305,10 +131,10 @@ func roleFor(user string, groups []string) Role {
 
 // identify works out who is making a request.
 func identify(r *http.Request) Identity {
-	cfg := currentConfig()
+	cfg := config.Current()
 	// Open mode short-circuits everything. Deliberately first, so there is no
 	// path where some other check could accidentally downgrade it.
-	if cfg.Auth.Mode == AuthModeOpen {
+	if cfg.Auth.Mode == config.AuthModeOpen {
 		return Identity{Authenticated: true, User: "open", Role: RoleAdmin, Via: "open"}
 	}
 
@@ -327,11 +153,11 @@ func identify(r *http.Request) Identity {
 	}
 
 	switch cfg.Auth.Mode {
-	case AuthModeForward:
+	case config.AuthModeForward:
 		if identity, ok := identifyForward(r); ok {
 			return identity
 		}
-	case AuthModeOIDC:
+	case config.AuthModeOIDC:
 		if identity, ok := identifySession(r); ok {
 			return identity
 		}
@@ -352,7 +178,7 @@ func presentedKey(r *http.Request) string {
 // identifyForward reads proxy-injected identity headers, but only from an
 // address on the trusted list.
 func identifyForward(r *http.Request) (Identity, bool) {
-	cfg := currentConfig()
+	cfg := config.Current()
 	if !trustedProxy(r.RemoteAddr) {
 		klog.V(3).Infof("ignoring identity headers from untrusted %s", r.RemoteAddr)
 		return Identity{}, false
@@ -388,13 +214,13 @@ func splitGroups(value string) []string {
 }
 
 func trustedProxy(remoteAddr string) bool {
-	return ipInList(remoteAddr, currentConfig().Auth.Forward.TrustedProxies)
+	return ipInList(remoteAddr, config.Current().Auth.Forward.TrustedProxies)
 }
 
 // trustedNetwork reports whether a request comes from an address granted
 // unauthenticated write access.
 func trustedNetwork(remoteAddr string) bool {
-	return ipInList(remoteAddr, currentConfig().Auth.TrustedNetworks)
+	return ipInList(remoteAddr, config.Current().Auth.TrustedNetworks)
 }
 
 // privateNames are endings a public DNS server cannot answer for.
@@ -420,7 +246,7 @@ func ownHostName(host string) bool {
 			return true
 		}
 	}
-	cfg := currentConfig().Auth
+	cfg := config.Current().Auth
 	for _, name := range cfg.TrustedHosts {
 		if strings.EqualFold(name, host) {
 			return true
@@ -506,7 +332,7 @@ func verifySession(value string) (session, bool) {
 }
 
 func identifySession(r *http.Request) (Identity, bool) {
-	cookie, err := r.Cookie(currentConfig().Auth.OIDC.CookieName)
+	cookie, err := r.Cookie(config.Current().Auth.OIDC.CookieName)
 	if err != nil {
 		return Identity{}, false
 	}
@@ -530,14 +356,14 @@ func identifySession(r *http.Request) (Identity, bool) {
  * config can be rewritten from the console: a setting that validated once at
  * startup would not stay true. A refusal is silent on purpose at this depth -
  * validateEmbedding reports it once, where somebody will read it. */
-func cookieSameSite(cfg Config) http.SameSite {
+func cookieSameSite(cfg config.Config) http.SameSite {
 	if embeddingAllowed(cfg) {
 		return http.SameSiteNoneMode
 	}
 	return http.SameSiteLaxMode
 }
 
-func embeddingAllowed(cfg Config) bool {
+func embeddingAllowed(cfg config.Config) bool {
 	return cfg.Auth.OIDC.CrossSiteCookie &&
 		len(cfg.Auth.FrameAncestors) > 0 &&
 		!cfg.Auth.OIDC.Insecure
@@ -546,7 +372,7 @@ func embeddingAllowed(cfg Config) bool {
 // validateEmbedding explains a cross_site_cookie that will not take effect.
 // Returning the reason rather than logging it lets the startup path and the
 // config form say the same thing.
-func validateEmbedding(cfg Config) string {
+func validateEmbedding(cfg config.Config) string {
 	if !cfg.Auth.OIDC.CrossSiteCookie {
 		return ""
 	}
@@ -563,7 +389,7 @@ func validateEmbedding(cfg Config) string {
 }
 
 func setSessionCookie(w http.ResponseWriter, s session) error {
-	cfg := currentConfig()
+	cfg := config.Current()
 	value, err := signSession(s)
 	if err != nil {
 		return err
@@ -584,7 +410,7 @@ func setSessionCookie(w http.ResponseWriter, s session) error {
 // browser keeps the old cookie alongside the empty one and the logout does
 // nothing: Name, Path, Secure and SameSite are all part of a cookie's identity.
 func clearSessionCookie(w http.ResponseWriter) {
-	cfg := currentConfig()
+	cfg := config.Current()
 	http.SetCookie(w, &http.Cookie{
 		Name:     cfg.Auth.OIDC.CookieName,
 		Value:    "",
@@ -601,13 +427,13 @@ func clearSessionCookie(w http.ResponseWriter) {
 // requireWrite replaces the old requireAPIKey. It answers the question "may
 // this request change the device", and explains the refusal.
 func requireWrite(w http.ResponseWriter, r *http.Request) bool {
-	cfg := currentConfig()
+	cfg := config.Current()
 	identity := identify(r)
 	if identity.CanWrite() {
 		return true
 	}
 	switch {
-	case cfg.Auth.Mode == AuthModeAPIKey && cfg.Rmediator.APIKey == "":
+	case cfg.Auth.Mode == config.AuthModeAPIKey && cfg.Rmediator.APIKey == "":
 		httpjson.Error(w, http.StatusForbidden,
 			"no credentials are configured: set device.server.api_key, or auth.mode to \"open\" "+
 				"for an unprotected local server, or list this machine in auth.trusted_networks")
@@ -615,7 +441,7 @@ func requireWrite(w http.ResponseWriter, r *http.Request) bool {
 		httpjson.Error(w, http.StatusForbidden, fmt.Sprintf(
 			"%s has read-only access; membership of one of %v is required to make changes",
 			identity.User, cfg.Auth.AdminGroups))
-	case cfg.Auth.Mode == AuthModeAPIKey:
+	case cfg.Auth.Mode == config.AuthModeAPIKey:
 		httpjson.Error(w, http.StatusUnauthorized, "invalid or missing API key")
 	default:
 		httpjson.Error(w, http.StatusUnauthorized, "authentication required")
@@ -625,7 +451,7 @@ func requireWrite(w http.ResponseWriter, r *http.Request) bool {
 
 // requireRead gates reading, which is open unless the config says otherwise.
 func requireRead(w http.ResponseWriter, r *http.Request) bool {
-	if !currentConfig().Auth.RequireAuthForReads {
+	if !config.Current().Auth.RequireAuthForReads {
 		return true
 	}
 	if identify(r).Authenticated {
@@ -662,7 +488,7 @@ func readGate(h httprouter.Handle) httprouter.Handle {
 // the data it then fetches, and those endpoints are behind readGate.
 func readGatePage(h httprouter.Handle) httprouter.Handle {
 	return func(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-		if currentConfig().Auth.RequireAuthForReads && !identify(r).Authenticated {
+		if config.Current().Auth.RequireAuthForReads && !identify(r).Authenticated {
 			if isFramed(r) {
 				writeFrameLogin(w)
 				return

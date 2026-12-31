@@ -3,18 +3,20 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
-func withLimits(t *testing.T, l LimitConfig) {
-	before := currentConfig()
+func withLimits(t *testing.T, l config.LimitConfig) {
+	before := config.Current()
 	next := before
 	next.Limits = l
-	setConfig(next)
-	t.Cleanup(func() { setConfig(before) })
+	config.Set(next)
+	t.Cleanup(func() { config.Set(before) })
 }
 
 func TestVolumeLimitHoldsOutputsOnly(t *testing.T) {
-	withLimits(t, LimitConfig{Enabled: true, OutputsDB: -10, ADIDB: -20})
+	withLimits(t, config.LimitConfig{Enabled: true, OutputsDB: -10, ADIDB: -20})
 	for _, c := range []struct {
 		address string
 		in      interface{}
@@ -47,7 +49,7 @@ func TestVolumeLimitHoldsOutputsOnly(t *testing.T) {
 }
 
 func TestVolumeLimitIsOffByDefault(t *testing.T) {
-	withLimits(t, LimitConfig{})
+	withLimits(t, config.LimitConfig{})
 	if got := limitOSC("/output/0/volume", []interface{}{float32(6)})[0]; got != float32(6) {
 		t.Errorf("no limit is set and 6 dB went out as %v", got)
 	}
@@ -72,7 +74,7 @@ func TestAConverterThatStopsAnsweringIsNotOnline(t *testing.T) {
 }
 
 func TestMainDestinationIsReportedOnceKnown(t *testing.T) {
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	if v, ok := s.Status()["main_destination"]; ok {
 		t.Errorf("main destination %v reported before TotalMix sent any routing", v)
 	}

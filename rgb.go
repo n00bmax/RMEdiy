@@ -5,6 +5,8 @@ import (
 	"image/color"
 	"math"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/screen"
 	"k8s.io/klog/v2"
 )
 
@@ -22,11 +24,11 @@ type ColorInfo struct {
 // capturing display 0 whole - which is why there was no way to choose a
 // screen.
 func captureScreenArea() (*image.RGBA, error) {
-	region, err := captureRegion(currentConfig().Sync.RGB)
+	region, err := screen.Region(config.Current().Sync.RGB)
 	if err != nil {
 		return nil, err
 	}
-	return captureRect(region)
+	return screen.CaptureRect(region)
 }
 
 var predefinedColors = map[string]ColorInfo{

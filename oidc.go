@@ -14,6 +14,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"golang.org/x/oauth2"
 	"k8s.io/klog/v2"
@@ -44,7 +45,7 @@ type pendingLogin struct {
 }
 
 func startOIDC() error {
-	cfg := currentConfig().Auth.OIDC
+	cfg := config.Current().Auth.OIDC
 	if cfg.Issuer == "" || cfg.ClientID == "" {
 		return fmt.Errorf("auth.oidc.issuer and auth.oidc.client_id are required")
 	}
@@ -116,7 +117,7 @@ func randomToken() (string, error) {
 func loginCookieName(state string) string { return "rmediy_login_" + state[:min(8, len(state))] }
 
 func setLoginCookie(w http.ResponseWriter, state string, maxAge int) {
-	cfg := currentConfig()
+	cfg := config.Current()
 	http.SetCookie(w, &http.Cookie{
 		Name: loginCookieName(state), Value: state, Path: "/auth/", MaxAge: maxAge, HttpOnly: true,
 		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
@@ -126,7 +127,7 @@ func setLoginCookie(w http.ResponseWriter, state string, maxAge int) {
 
 // loginNotReady answers a login while there is no provider to send anybody to.
 func loginNotReady(w http.ResponseWriter) {
-	if currentConfig().Auth.Mode != AuthModeOIDC {
+	if config.Current().Auth.Mode != config.AuthModeOIDC {
 		httpjson.Error(w, http.StatusNotImplemented, "OIDC is not configured; set auth.mode to oidc")
 		return
 	}
@@ -182,7 +183,7 @@ func restartLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	cfg := currentConfig()
+	cfg := config.Current()
 	retry := &http.Cookie{
 		Name: loginRetryCookie, Value: "1", Path: "/auth/", MaxAge: 60, HttpOnly: true,
 		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
@@ -213,7 +214,7 @@ a{color:#00e5ff}
 
 // AuthCallback completes the flow and issues the session cookie.
 func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	cfg := currentConfig()
+	cfg := config.Current()
 	client := oidcClient.Load()
 	if client == nil {
 		loginNotReady(w)
@@ -318,7 +319,7 @@ func AuthLogout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // AuthMe reports the caller's identity so the console can hide what they
 // cannot use and show who they are.
 func AuthMe(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	cfg := currentConfig()
+	cfg := config.Current()
 	identity := identify(r)
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"identity":           identity,
@@ -330,7 +331,7 @@ func AuthMe(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func loginURL() string {
-	if currentConfig().Auth.Mode == AuthModeOIDC && oidcClient.Load() != nil {
+	if config.Current().Auth.Mode == config.AuthModeOIDC && oidcClient.Load() != nil {
 		return "/auth/login"
 	}
 	return ""

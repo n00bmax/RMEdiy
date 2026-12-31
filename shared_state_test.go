@@ -19,30 +19,39 @@ import (
 // A parse of the package is not subject to that. It proves the indirection
 // holds everywhere, including in code no test touches.
 
-// parsedPackage returns every non-test Go file in the package, keyed by name.
+// parsedPackage returns every Go file of the server that is not a test, by its path. The
+// packages under internal/ are included, so that code does not leave these checks by moving.
 func parsedPackage(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 	t.Helper()
-	entries, err := os.ReadDir(".")
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	read := func(name string) {
+		if filepath.Ext(name) != ".go" || strings.HasSuffix(name, "_test.go") {
+			return
+		}
+		parsed, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		files[filepath.ToSlash(name)] = parsed
+	}
+	here, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	fset := token.NewFileSet()
-	files := map[string]*ast.File{}
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || filepath.Ext(name) != ".go" || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		parsed, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
-		if err != nil {
-			// A file excluded by a build tag still parses; a real syntax
-			// error is the compiler's problem, not this test's.
-			continue
-		}
-		files[name] = parsed
+	for _, name := range here {
+		read(name)
 	}
-	if len(files) < 10 {
-		t.Fatalf("only parsed %d files; the test is not looking at the package", len(files))
+	if err := filepath.WalkDir("internal", func(name string, entry os.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			read(name)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(files) < 60 {
+		t.Fatalf("only parsed %d files; the test is not looking at the whole server", len(files))
 	}
 	return fset, files
 }
@@ -110,25 +119,28 @@ func TestEveryStatusMapAccessGoesThroughTheAccessors(t *testing.T) {
 	}
 }
 
-// Saving from the console replaces the whole config struct while handler
+// Saving from the console replaces the whole configuration while handler
 // goroutines and the RGB sampler are reading it.
 func TestEveryConfigAccessOutsideStartupUsesTheAccessor(t *testing.T) {
-	// config.go declares it and holds the setters. main.go runs before the
-	// HTTP server accepts a connection, so it has no second goroutine to race
-	// with - the only window where touching the global directly is safe.
-	exempt := map[string]string{
-		"config.go": "declares config and holds the setters",
-		"main.go":   "startup, before the server accepts a connection",
-	}
+	// Both run before the HTTP server accepts a connection, so there is no second
+	// goroutine to race with. The package itself holds the accessors.
+	exempt := map[string]bool{"main.go": true, "startup.go": true}
 
 	fset, files := parsedPackage(t)
 	for name, file := range files {
-		if _, ok := exempt[name]; ok {
+		if exempt[name] {
 			continue
 		}
-		for _, pos := range identReferences(file, "config") {
-			t.Errorf("%s reads the config global directly; use currentConfig() "+
-				"(or a setter in config.go for a write)", fset.Position(pos))
-		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Running" {
+				return true
+			}
+			if from, ok := sel.X.(*ast.Ident); ok && from.Name == "config" {
+				t.Errorf("%s reads config.Running directly; use config.Current(), or a setter "+
+					"in internal/config for a write", fset.Position(sel.Pos()))
+			}
+			return true
+		})
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 type hubFrame struct {
@@ -41,7 +43,7 @@ func controlFrames(t *testing.T, c *hubClient) []hubFrame {
 func hubWithMirror(t *testing.T) *Hub {
 	t.Helper()
 	was := totalMix
-	totalMix = testService(TotalMixModeGlobal)
+	totalMix = testService(config.TotalMixModeGlobal)
 	t.Cleanup(func() { totalMix = was })
 	for _, a := range []string{"/output/0/mute", "/output/1/mute", "/output/2/mute"} {
 		totalMix.rememberControl(a, []interface{}{int32(0)}, "")
@@ -51,7 +53,7 @@ func hubWithMirror(t *testing.T) *Hub {
 
 func TestOverviewMonitorsFollowSecondaryMainOnlyForSubscribers(t *testing.T) {
 	h := hubWithMirror(t)
-	second := testService(TotalMixModeGlobal)
+	second := testService(config.TotalMixModeGlobal)
 	second.cfg.ID = "studio"
 	second.online = true
 	totalMixesMu.Lock()

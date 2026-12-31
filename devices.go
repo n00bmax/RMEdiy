@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"k8s.io/klog/v2"
 )
@@ -49,7 +50,7 @@ var (
 func startTotalMixServices() {
 	totalMixesMu.Lock()
 	defer totalMixesMu.Unlock()
-	for _, cfg := range currentConfig().TotalMix {
+	for _, cfg := range config.Current().TotalMix {
 		if !cfg.Enabled {
 			continue
 		}
@@ -164,7 +165,7 @@ func Devices() []DeviceEntry {
 }
 
 func adiEntry() DeviceEntry {
-	cfg := currentConfig()
+	cfg := config.Current()
 	entry := DeviceEntry{
 		ID:        "adi2",
 		Kind:      "adi2",

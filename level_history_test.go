@@ -6,6 +6,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 func spanValues(t *testing.T, text string) []float64 {
@@ -94,7 +96,7 @@ func TestALateFrameDoesNotClearTheHistory(t *testing.T) {
 }
 
 func TestAPeakBetweenTwoLooksIsKept(t *testing.T) {
-	s := NewTotalMixService(TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal})
 	for _, db := range []float32{-30, -4, -40} {
 		s.applyOSC("/level/out/0", []interface{}{db})
 	}

@@ -11,21 +11,10 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/audiocap"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/measure"
 	"k8s.io/klog/v2"
 )
-
-// AudioConfig switches the measurements that need the audio: spectrum, loudness
-// and phase. TotalMix sends levels only, so the audio itself has to come from
-// Windows or macOS, which has what it plays and records. The hardware outputs are
-// mixed inside the interface, so the computer has only those with Loopback on in
-// TotalMix: they arrive on the input of the same number. RMEdiy never switches it.
-type AudioConfig struct {
-	Enabled bool `yaml:"enabled" json:"enabled"`
-	// Inputs adds the hardware inputs, and the outputs that arrive on them.
-	// The computer shows its microphone sign then.
-	Inputs bool `yaml:"inputs" json:"inputs"`
-}
 
 // audioFrame is what was measured since the last frame.
 type audioFrame struct {
@@ -194,7 +183,7 @@ func (m *AudioMeter) Frame() audioFrame {
 
 // Status goes out with the rest of the state.
 func (m *AudioMeter) Status() map[string]interface{} {
-	cfg := currentConfig().Audio
+	cfg := config.Current().Audio
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return map[string]interface{}{
@@ -236,7 +225,7 @@ func (m *AudioMeter) run() {
 		framed, listed   time.Time
 		keys, sources    []string
 		devices          [][]string
-		was              AudioConfig
+		was              config.AudioConfig
 		shown            shownRequest
 		left             []string
 		carried          map[string][]string // the channels of each device
@@ -251,7 +240,7 @@ func (m *AudioMeter) run() {
 		}
 	}
 	for {
-		cfg, now := currentConfig().Audio, time.Now()
+		cfg, now := config.Current().Audio, time.Now()
 		if !cfg.Enabled {
 			closeAll()
 			m.report(nil, nil, nil, nil, false, "")

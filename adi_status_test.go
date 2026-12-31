@@ -3,6 +3,9 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // The two words an ADI-2 Pro sent while set to internal clock at 48 kHz, with
@@ -105,14 +108,14 @@ func TestTheEXHasItsOwnInputLists(t *testing.T) {
 	old := adiStatus
 	adiStatus = ADIStatus{Seen: true, Revision: 1}
 	adiStatusMu.Unlock()
-	oldID, oldStatus := config.ADI.ID, CurrentDeviceStatusMap
+	oldID, oldStatus := config.Running.ADI.ID, CurrentDeviceStatusMap
 	defer func() {
 		adiStatusMu.Lock()
 		adiStatus = old
 		adiStatusMu.Unlock()
-		config.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus
+		config.Running.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus
 	}()
-	config.ADI.ID, CurrentDeviceStatusMap = ADI24, nil
+	config.Running.ADI.ID, CurrentDeviceStatusMap = adi.Pro24, nil
 
 	p, ok := LookupParam(0, 1)
 	if !ok || len(p.Options) != 11 {
@@ -133,7 +136,7 @@ func TestTheEXHasItsOwnInputLists(t *testing.T) {
 	if _, ok := LookupParam(0, 13); !ok {
 		t.Error("the EX has a balanced impedance switch")
 	}
-	config.ADI.ID = ADI2Pro
+	config.Running.ADI.ID = adi.Pro
 	if _, ok := LookupParam(0, 13); ok {
 		t.Error("the Pro has no balanced impedance switch")
 	}

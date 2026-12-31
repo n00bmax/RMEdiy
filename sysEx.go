@@ -8,6 +8,7 @@ import (
 	"bytes"
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -22,8 +23,8 @@ var rmeSysExCommandBase = []byte{}
 var SysExClose = []byte{0xF7}
 
 func setSysexBase() {
-	klog.Info(byte(currentConfig().ADI.ID))
-	sysexDeviceBase = slices.Concat(sysexBase, []byte{byte(currentConfig().ADI.ID)})
+	klog.Info(byte(config.Current().ADI.ID))
+	sysexDeviceBase = slices.Concat(sysexBase, []byte{byte(config.Current().ADI.ID)})
 	rmeSysExCommandBase = slices.Concat(sysexDeviceBase, []byte{0x02})
 }
 
@@ -57,7 +58,7 @@ func RestartSysExListener() error {
 	 * name. Reopening a number can hand back a different device entirely. */
 	want := listenName
 	if want == "" {
-		port, err := midi.InPort(currentConfig().InPort)
+		port, err := midi.InPort(config.Current().InPort)
 		if err != nil {
 			return fmt.Errorf("opening the ADI-2 MIDI in port: %w", err)
 		}

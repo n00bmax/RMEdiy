@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // mcpRig is a mixer with a few named channels, whose writes land on a socket
@@ -23,7 +25,7 @@ func mcpRig(t *testing.T) (*TotalMixService, func() string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := testService(TotalMixModeGlobal)
+	s := testService(config.TotalMixModeGlobal)
 	s.cfg.ID = "ufx"
 	s.conn = conn
 	s.online = true
@@ -44,7 +46,7 @@ func mcpRig(t *testing.T) (*TotalMixService, func() string) {
 	was, wasAll := totalMix, totalMixes
 	totalMix, totalMixes = s, []*TotalMixService{s}
 	totalMixesMu.Unlock()
-	undo := withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")
+	undo := withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")
 	wasADI := adiAvailable.Load()
 	adiAvailable.Store(false)
 	t.Cleanup(func() {

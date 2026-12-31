@@ -15,6 +15,7 @@ import (
 
 	"k8s.io/klog/v2"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
@@ -104,7 +105,7 @@ type TotalMixService struct {
 }
 
 type totalMixCore struct {
-	cfg      TotalMixConfig
+	cfg      config.TotalMixConfig
 	conn     *net.UDPConn
 	listener *net.UDPConn
 	hold     holdFeed
@@ -216,8 +217,8 @@ const oscLogSize = 3000
 
 var totalMix *TotalMixService
 
-func NewTotalMixService(cfg TotalMixConfig) *TotalMixService {
-	cfg.applyDefaults()
+func NewTotalMixService(cfg config.TotalMixConfig) *TotalMixService {
+	cfg.ApplyDefaults()
 	s := &TotalMixService{totalMixCore: &totalMixCore{
 		cfg:         cfg,
 		channels:    make(map[int]*TotalMixChannel),
@@ -247,7 +248,7 @@ func (s *TotalMixService) seedChannels() {
 	// where /setSubmix picks the destination before a fader is addressed. In
 	// Global OSC a submix send has its own absolute address, served by
 	// SetMixSend instead.
-	if s.cfg.Mode == TotalMixModeClassic {
+	if s.cfg.Mode == config.TotalMixModeClassic {
 		for i := 0; i < s.cfg.SubmixCount; i++ {
 			s.ensure("submix", i)
 		}
@@ -486,7 +487,7 @@ func (s *TotalMixService) SetMeterSource(source string) error {
 	default:
 		return fmt.Errorf("meter source must be peak, rms or fx")
 	}
-	if s.cfg.Mode != TotalMixModeGlobal {
+	if s.cfg.Mode != config.TotalMixModeGlobal {
 		return fmt.Errorf("the meter source is a Global OSC command; this device is in classic mode")
 	}
 	s.mu.Lock()
@@ -513,7 +514,7 @@ func (s *TotalMixService) MeterSource() string {
 // carry. Global OSC only; the classic layout has no equivalent command and
 // relies on the "Send Level Messages" checkbox alone.
 func (s *TotalMixService) requestMeters() {
-	if s.cfg.Mode != TotalMixModeGlobal {
+	if s.cfg.Mode != config.TotalMixModeGlobal {
 		return
 	}
 	source := s.MeterSource()
@@ -775,7 +776,7 @@ func (s *TotalMixService) SoloChannel(id int, solo bool) error {
 	if err != nil {
 		return err
 	}
-	if ch.Bus == busOutput && s.cfg.Mode == TotalMixModeGlobal {
+	if ch.Bus == busOutput && s.cfg.Mode == config.TotalMixModeGlobal {
 		return s.cueOutput(ch, solo)
 	}
 	if err := s.sendChannelSwitch(ch, "solo", solo); err != nil {
@@ -815,7 +816,7 @@ func (s *TotalMixService) SetMasterLevel(db float32) error {
 		return fmt.Errorf("totalmix is disabled")
 	}
 	db = limitOutput(clampDB(db))
-	if s.cfg.Mode == TotalMixModeGlobal {
+	if s.cfg.Mode == config.TotalMixModeGlobal {
 		id, ok := s.mainOutID()
 		if !ok {
 			return fmt.Errorf("no output is assigned as Main Out in TotalMix's control room")
@@ -870,7 +871,7 @@ func (s *TotalMixService) SetMixSend(bus string, source, destination int, db flo
 		return fmt.Errorf("mix source bus must be %q or %q", busInput, busPlayback)
 	}
 	db = clampDB(db)
-	if s.cfg.Mode == TotalMixModeGlobal {
+	if s.cfg.Mode == config.TotalMixModeGlobal {
 		if db <= totalMixMinDB {
 			db = totalMixOffDB
 		}
@@ -945,7 +946,7 @@ func busSegment(bus string) string {
 // sendChannel writes a continuous control. globalValue is an absolute value
 // (dB, percent); classicValue is the same setting mapped to 0..1.
 func (s *TotalMixService) sendChannel(ch TotalMixChannel, control string, globalValue, classicValue float32) error {
-	if s.cfg.Mode == TotalMixModeGlobal {
+	if s.cfg.Mode == config.TotalMixModeGlobal {
 		if address, ok := s.mixAddress(ch, control); ok {
 			return s.Send(address, globalValue)
 		}
@@ -963,7 +964,7 @@ func (s *TotalMixService) sendChannel(ch TotalMixChannel, control string, global
 }
 
 func (s *TotalMixService) sendChannelSwitch(ch TotalMixChannel, control string, enabled bool) error {
-	if s.cfg.Mode == TotalMixModeGlobal {
+	if s.cfg.Mode == config.TotalMixModeGlobal {
 		if address, ok := s.mixAddress(ch, control); ok {
 			return s.Send(address, osc.BoolInt(enabled))
 		}
@@ -1090,7 +1091,7 @@ func changesDesk(address string) bool {
 // TotalMix FX 2.1 beta; an older version ignores it. Requests close together
 // become one, because the answer is about 17,000 messages.
 func (s *TotalMixService) RequestRefresh(reason string) {
-	if s.cfg.Mode != TotalMixModeGlobal || !s.refreshPending.CompareAndSwap(false, true) {
+	if s.cfg.Mode != config.TotalMixModeGlobal || !s.refreshPending.CompareAndSwap(false, true) {
 		return
 	}
 	time.AfterFunc(refreshDelay, func() {
@@ -1171,7 +1172,7 @@ func (s *TotalMixService) Send(address string, args ...interface{}) error {
 // opening a source into a submix it never fed is exactly such a write. Classic mode is left alone, because
 // its /1/volume3 means whichever channel the bank happens to show.
 func (s *TotalMixService) reflectWrite(address string, args []interface{}) {
-	if s.cfg.Mode != TotalMixModeGlobal {
+	if s.cfg.Mode != config.TotalMixModeGlobal {
 		return
 	}
 	address, args = inDB(address, args)
@@ -1562,7 +1563,7 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 		switch control {
 		case "fader":
 			level := value
-			if s.cfg.Mode == TotalMixModeClassic {
+			if s.cfg.Mode == config.TotalMixModeClassic {
 				level = totalMixOSCToDB(value)
 			}
 			s.updateChannel(id, func(c *TotalMixChannel) { c.Level = clampDB(level) })
@@ -1571,7 +1572,7 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 			s.updateChannel(id, func(c *TotalMixChannel) { c.Level = clampDB(value) })
 		case "pan":
 			pan := value
-			if s.cfg.Mode == TotalMixModeClassic {
+			if s.cfg.Mode == config.TotalMixModeClassic {
 				pan = totalMixOSCToPan(value)
 			}
 			s.updateChannel(id, func(c *TotalMixChannel) { c.Pan = clampUnit(pan) })
@@ -1587,7 +1588,7 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 		// A "...Val" address carries the formatted dB readout ("-12.1 dB"),
 		// already parsed to a number above. Only the plain address carries the
 		// classic layout's 0..1 control value, so only that one is converted.
-		if s.cfg.Mode == TotalMixModeClassic && !strings.HasSuffix(address, "Val") {
+		if s.cfg.Mode == config.TotalMixModeClassic && !strings.HasSuffix(address, "Val") {
 			level = totalMixOSCToDB(value)
 		}
 		s.mu.Lock()
@@ -1809,9 +1810,9 @@ func (s *TotalMixService) MainDestination() int {
 // TotalMix in classic mode, and the symptom - controls that do nothing - gives
 // no hint why.
 func (s *TotalMixService) noteDialect(classic bool) {
-	observed := TotalMixModeGlobal
+	observed := config.TotalMixModeGlobal
 	if classic {
-		observed = TotalMixModeClassic
+		observed = config.TotalMixModeClassic
 	}
 	s.mu.Lock()
 	changed := s.observedMode != observed
@@ -1959,7 +1960,7 @@ func (s *TotalMixService) meterIndexInRange(index int) bool {
 // feedbackTarget maps an incoming address onto an internal channel id and the
 // control it carries.
 func (s *TotalMixService) feedbackTarget(address string) (int, string, bool) {
-	if s.cfg.Mode == TotalMixModeGlobal {
+	if s.cfg.Mode == config.TotalMixModeGlobal {
 		return s.globalFeedbackTarget(address)
 	}
 	return s.classicFeedbackTarget(address)

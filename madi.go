@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
@@ -242,7 +244,7 @@ func madiSearches(name string) bool {
 	if looksLikeRME(name) {
 		return true
 	}
-	for _, part := range currentConfig().MADI.Ports {
+	for _, part := range config.Current().MADI.Ports {
 		if part = strings.TrimSpace(part); part != "" && strings.Contains(strings.ToLower(name), strings.ToLower(part)) {
 			return true
 		}
@@ -278,7 +280,7 @@ func ListenMADI(seconds int) MADIScan {
 		if !madiSearches(name) {
 			continue
 		}
-		if adiAvailable.Load() && in.Number() == currentConfig().ADI.InPort {
+		if adiAvailable.Load() && in.Number() == config.Current().ADI.InPort {
 			continue
 		}
 		port, err := midi.InPort(in.Number())
@@ -369,7 +371,7 @@ func scanMADI(full bool) MADIScan {
 		}
 		// Skip the port the ADI-2 is already using; it is held open by the
 		// SysEx listener and is not a MADI transport anyway.
-		if adiAvailable.Load() && in.Number() == currentConfig().ADI.InPort {
+		if adiAvailable.Load() && in.Number() == config.Current().ADI.InPort {
 			continue
 		}
 		out, ok := matchingOutPort(name, outList)
@@ -515,7 +517,7 @@ func parseMADIReply(msg []byte) (MADIDevice, bool) {
 	}
 	model := msg[start+3]
 	// An ADI-2 answering its own id is not a MADI device.
-	if _, isADI := ADIDevices[DeviceID(model)]; isADI {
+	if _, isADI := adi.Devices[adi.DeviceID(model)]; isADI {
 		return MADIDevice{}, false
 	}
 	if len(msg) < start+6 {
@@ -586,9 +588,9 @@ func StartMADIDiscovery() {
 
 	// Level meters are a separate poll from the status scan: the scan is a
 	// few seconds apart, a meter has to be a few times a second.
-	StartMADILevelPolling(time.Duration(currentConfig().MADI.LevelIntervalMS) * time.Millisecond)
+	StartMADILevelPolling(time.Duration(config.Current().MADI.LevelIntervalMS) * time.Millisecond)
 
-	every := time.Duration(currentConfig().MADI.RescanSeconds) * time.Second
+	every := time.Duration(config.Current().MADI.RescanSeconds) * time.Second
 	if every <= 0 {
 		return
 	}

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 // Windows reports a packet larger than the buffer as an error. The listener
@@ -58,7 +60,7 @@ func TestTheOSCListenerSurvivesABadRead(t *testing.T) {
 }
 
 func TestAnUnknownSendControlLeavesNoSend(t *testing.T) {
-	s := NewTotalMixService(TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal, MaxChannels: 64})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, MaxChannels: 64})
 	if _, ok := s.applyMixSend("/mix/in/3/4/nonsense", 1); ok || len(s.sends) != 0 {
 		t.Errorf("ok=%v, %d send(s) kept", ok, len(s.sends))
 	}
@@ -66,7 +68,7 @@ func TestAnUnknownSendControlLeavesNoSend(t *testing.T) {
 
 // The ring's index must agree with the ring, also after it has wrapped.
 func TestTheLogKnowsWhichAddressesItHolds(t *testing.T) {
-	s := NewTotalMixService(TotalMixConfig{Enabled: true, Mode: TotalMixModeGlobal, MaxChannels: 64})
+	s := NewTotalMixService(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, MaxChannels: 64})
 	s.logOSC("/first", nil, "")
 	for i := 0; i < oscLogSize; i++ {
 		s.logOSC("/later", nil, "")
@@ -181,11 +183,11 @@ func TestOldWriteEndpointsReportAFailure(t *testing.T) {
 }
 
 func TestTheOldStatusCallKeepsTheKey(t *testing.T) {
-	configMu.Lock()
-	saved := config
-	config.Rmediator.APIKey = "a-secret-key"
-	configMu.Unlock()
-	defer func() { configMu.Lock(); config = saved; configMu.Unlock() }()
+	config.Mu.Lock()
+	saved := config.Running
+	config.Running.Rmediator.APIKey = "a-secret-key"
+	config.Mu.Unlock()
+	defer func() { config.Mu.Lock(); config.Running = saved; config.Mu.Unlock() }()
 	w := httptest.NewRecorder()
 	RmediyStatus(w, httptest.NewRequest("GET", "/status", nil), nil)
 	if strings.Contains(w.Body.String(), "a-secret-key") {

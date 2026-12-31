@@ -1,33 +1,19 @@
 package main
 
-import "testing"
+import (
+	"testing"
 
-// A colour push must be refused unless SignalRGB owns the source, or the
-// screen sampler and SignalRGB write to the device in turn and the meters
-// flicker between the two.
-func TestColourSourceDefaultsToScreen(t *testing.T) {
-	cases := map[string]string{
-		"":           RGBSourceScreen,
-		"screen":     RGBSourceScreen,
-		"signalrgb":  RGBSourceSignalRGB,
-		"manual":     RGBSourceManual,
-		"nonsense!!": RGBSourceScreen,
-	}
-	for in, want := range cases {
-		if got := (RGBConfig{Source: in}).ColourSource(); got != want {
-			t.Errorf("ColourSource(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
+	"github.com/n00bmax/RMEdiy/internal/config"
+)
 
 func TestSetSourceRejectsAnUnknownName(t *testing.T) {
-	old := config.Sync.RGB.Source
-	defer func() { config.Sync.RGB.Source = old }()
+	old := config.Running.Sync.RGB.Source
+	defer func() { config.Running.Sync.RGB.Source = old }()
 	if err := rgbSync.SetSource("rainbow"); err == nil {
 		t.Fatal("an unknown colour source should be refused")
 	}
-	if config.Sync.RGB.Source != old {
-		t.Errorf("a refused source must not be stored, got %q", config.Sync.RGB.Source)
+	if config.Running.Sync.RGB.Source != old {
+		t.Errorf("a refused source must not be stored, got %q", config.Running.Sync.RGB.Source)
 	}
 }
 
@@ -77,37 +63,37 @@ func TestSaturatedColoursStillMapByHue(t *testing.T) {
 }
 
 func TestPulseColoursSkipMonochromeByDefault(t *testing.T) {
-	old := config.Sync.RGB.PulseColors
-	defer func() { config.Sync.RGB.PulseColors = old }()
+	old := config.Running.Sync.RGB.PulseColors
+	defer func() { config.Running.Sync.RGB.PulseColors = old }()
 
-	config.Sync.RGB.PulseColors = nil
+	config.Running.Sync.RGB.PulseColors = nil
 	for _, index := range pulseColors() {
 		if index == meterColorMonochrome {
 			t.Error("monochrome reads as no colour, so it does not belong in the default cycle")
 		}
 	}
 	// Out-of-range entries must not index past the colour list at runtime.
-	config.Sync.RGB.PulseColors = []int{1, 99, -3}
+	config.Running.Sync.RGB.PulseColors = []int{1, 99, -3}
 	got := pulseColors()
 	if len(got) != 1 || got[0] != 1 {
 		t.Errorf("pulseColors() = %v, want only the valid entry [1]", got)
 	}
-	config.Sync.RGB.PulseColors = []int{42}
+	config.Running.Sync.RGB.PulseColors = []int{42}
 	if len(pulseColors()) == 0 {
 		t.Error("an all-invalid list must fall back to the default, not cycle nothing")
 	}
 }
 
 func TestPulseIntervalHasAFloor(t *testing.T) {
-	old := config.Sync.RGB.PulseInterval
-	defer func() { config.Sync.RGB.PulseInterval = old }()
+	old := config.Running.Sync.RGB.PulseInterval
+	defer func() { config.Running.Sync.RGB.PulseInterval = old }()
 	for _, ms := range []int{0, -1, 10, 99} {
-		config.Sync.RGB.PulseInterval = ms
+		config.Running.Sync.RGB.PulseInterval = ms
 		if pulseInterval() < 100_000_000 { // 100ms
 			t.Errorf("pulseInterval(%d) = %v, want the 1s fallback", ms, pulseInterval())
 		}
 	}
-	config.Sync.RGB.PulseInterval = 250
+	config.Running.Sync.RGB.PulseInterval = 250
 	if pulseInterval() != 250_000_000 {
 		t.Errorf("pulseInterval(250) = %v, want 250ms", pulseInterval())
 	}

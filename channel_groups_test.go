@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 func TestAGroupMovesTogetherAndKeepsItsDistances(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 	defer withStateFile(t)()
 	s := withTestDesk(t)
 	level := map[string]float32{

@@ -4,11 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
 func TestRemoteRMSByBus(t *testing.T) {
-	s := NewTotalMixService(TotalMixConfig{Mode: TotalMixModeGlobal, RMSPort: 7009, ChannelBase: 1, InputCount: 1, PlaybackCount: 1, OutputCount: 2})
+	s := NewTotalMixService(config.TotalMixConfig{Mode: config.TotalMixModeGlobal, RMSPort: 7009, ChannelBase: 1, InputCount: 1, PlaybackCount: 1, OutputCount: 2})
 	s.online = true
 	s.device = "Fireface UFX+ (1)"
 	s.rms = rmsFeed{at: time.Now(), device: s.device, rows: tmremote.Rows{
@@ -38,10 +39,10 @@ func TestRemoteRMSByBus(t *testing.T) {
 }
 
 func TestRemoteRMSIsOptInAndLocal(t *testing.T) {
-	for _, cfg := range []TotalMixConfig{
-		{Mode: TotalMixModeGlobal},
-		{Mode: TotalMixModeClassic, RMSPort: 7009},
-		{Mode: TotalMixModeGlobal, RMSPort: 7009, Host: "192.0.2.1"},
+	for _, cfg := range []config.TotalMixConfig{
+		{Mode: config.TotalMixModeGlobal},
+		{Mode: config.TotalMixModeClassic, RMSPort: 7009},
+		{Mode: config.TotalMixModeGlobal, RMSPort: 7009, Host: "192.0.2.1"},
 	} {
 		s := NewTotalMixService(cfg)
 		s.startRMSFeed()
@@ -53,7 +54,7 @@ func TestRemoteRMSIsOptInAndLocal(t *testing.T) {
 }
 
 func TestHiddenSendsAreThoseOSCDoesNotHave(t *testing.T) {
-	s := NewTotalMixService(TotalMixConfig{Mode: TotalMixModeGlobal, RMSPort: 7009, Enabled: true})
+	s := NewTotalMixService(config.TotalMixConfig{Mode: config.TotalMixModeGlobal, RMSPort: 7009, Enabled: true})
 	if _, err := s.hiddenSends(); err == nil {
 		t.Error("compared before anything was read")
 	}

@@ -5,11 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
 func TestRemoteCheckFindsOnlyWhatStaysDifferent(t *testing.T) {
-	s := NewTotalMixService(TotalMixConfig{Mode: TotalMixModeGlobal, RMSPort: 7009, Enabled: true})
+	s := NewTotalMixService(config.TotalMixConfig{Mode: config.TotalMixModeGlobal, RMSPort: 7009, Enabled: true})
 	s.device = "UFX"
 	for address, v := range map[string]float32{"/mix/pb/2/0/fader": -300, "/mix/pb/4/0/fader": -10, "/mix/in/1/0/fader": -3, "/output/0/volume": -20} {
 		s.recordOSC(address, []interface{}{v})

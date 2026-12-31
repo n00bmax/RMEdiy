@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
 func TestASceneHoldsOnlyWhatIsAllowed(t *testing.T) {
@@ -41,7 +42,7 @@ func withTestDesk(t *testing.T) *TotalMixService {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, was := testService(TotalMixModeGlobal), totalMix
+	s, was := testService(config.TotalMixModeGlobal), totalMix
 	s.conn, s.online, totalMix = conn, true, s
 	t.Cleanup(func() {
 		totalMix = was
@@ -52,7 +53,7 @@ func withTestDesk(t *testing.T) *TotalMixService {
 }
 
 func TestRecallWritesTheDifferenceAndCanBeUndone(t *testing.T) {
-	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
+	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 	defer withStateFile(t)()
 
 	s := withTestDesk(t)
