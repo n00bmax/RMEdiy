@@ -454,15 +454,16 @@ func SetCurrentStatusMap(vals map[int]map[int]int) {
 func SendCommand(channel, parameterIndex, parameterValue int) error {
 	parameterValue = Limit(channel, parameterIndex, parameterValue)
 	var mess = []byte{}
+	_, command := bases()
 	if channel == 12 {
 		klog.V(3).Infoln(channel, parameterIndex)
 
-		mess = append([]byte{}, rmeSysExCommandBase...)
+		mess = append([]byte{}, command...)
 		mess = append(mess, GenerateDeviceCommand(parameterIndex, parameterValue)...)
 
 	} else if channel >= 0 && channel <= 15 {
 		klog.V(3).Infoln(channel, parameterIndex)
-		mess = append([]byte{}, rmeSysExCommandBase...)
+		mess = append([]byte{}, command...)
 		if IsEQAddress(channel) {
 			// EQ frequencies need the factor-of-ten flag to reach past 2047 Hz.
 			mess = append(mess, GenerateEQCommand(channel, parameterIndex, parameterValue)...)
@@ -472,7 +473,7 @@ func SendCommand(channel, parameterIndex, parameterValue int) error {
 	} else {
 		return fmt.Errorf("the ADI-2 has no address %d", channel)
 	}
-	if len(mess) != len(rmeSysExCommandBase)+3 {
+	if len(mess) != len(command)+3 {
 		return fmt.Errorf("%d is out of range for ADI-2 parameter %d.%d", parameterValue, channel, parameterIndex)
 	}
 	mess = append(mess, SysExClose...)

@@ -28,7 +28,9 @@ function renderLink() {
 
 // Only prompt on pages affected by a missing device. A lost socket means
 // feedback is stale even when the REST control path still works.
-function connectionHelp(view, connected, devices, model, tm) {
+function connectionHelp(view, connected, devices, model, tm, why) {
+  if (!connected && why === "signin") return ["Live updates need a sign-in", "RMEdiy answers, but reading live values needs you to sign in. Use Sign in at the top."];
+  if (!connected && why === "blocked") return ["Live updates do not come through", "RMEdiy answers, but its websocket does not. A proxy in between may not pass websockets on."];
   if (!connected) return ["Live updates paused", "Reconnecting to RMEdiy. Displayed settings may be out of date."];
   if (view === "adi" || view === "eq") {
     if (model?.available === false) return ["No ADI-2 detected", "Connect the ADI-2 by USB. Check its MIDI ports in Setup or run Detect ADI-2."];
@@ -46,7 +48,7 @@ function connectionHelp(view, connected, devices, model, tm) {
 function showConnectionHelp() {
   const up = liveSocket?.readyState === 1;
   const help = !document.body.dataset.embed && (up ? state.devicesLoaded : state.retry)
-    && connectionHelp(state.view, up, state.devices, state.adiModel, state.status?.totalmix);
+    && connectionHelp(state.view, up, state.devices, state.adiModel, state.status?.totalmix, state.socketWhy);
   const panel = $("#connection-help");
   const changed = panel.hidden !== !help || (help && $("#help-title").textContent !== help[0]);
   setHidden(panel, !help);

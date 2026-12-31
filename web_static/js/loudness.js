@@ -5,12 +5,14 @@
  * and true peak, for the channels it carries. Pauses count for neither. */
 
 const LOUD_GATE = -70;
+// A range needs some music to mean anything: 20 seconds, in tenths.
+const LOUD_RANGE_MIN = 200;
 /* The cells that cards drew lately. Each card has its own, since each was started at
  * its own time, and a cell is known by its channels: "pb/62,pb/63". */
 const loudLive = new Set();
 const cellID = (cell) => cell.keys.join(",");
 function newLoudCell(keys) {
-  return { id: keys.join(","), on: measuredElsewhere(keys), keys, at: -1e9, power: 0, n: 0, held: -Infinity, sides: [], recent: [], blockAt: -1e9, run: null, seen: 0, missed: 0, bins: new Map(), truePeak: -Infinity };
+  return { id: keys.join(","), on: measuredElsewhere(keys), keys, at: -1e9, power: 0, n: 0, held: -Infinity, sides: [], recent: [], blockAt: -1e9, run: null, seen: 0, missed: 0, shorts: new Map(), bins: new Map(), truePeak: -Infinity };
 }
 /* One measured on another channel from now on starts again. */
 function loudCell(card, cell) {
@@ -102,6 +104,7 @@ function noteLoudness(frame, now) {
     for (const block of r.b.slice(-fresh)) {
       c.recent.push(powerOf(block));
       if (c.recent.length > 30) c.recent.shift();
+      if (c.recent.length === 30) noteRange(c.shorts, c.recent.reduce((a, b) => a + b, 0) / 30);
       if (c.recent.length < 4) continue;
       const power = c.recent.slice(-4).reduce((a, b) => a + b, 0) / 4;
       if (dbOf(power) <= LOUD_GATE) continue;
@@ -133,16 +136,43 @@ function integratedLoudness(bins) {
   const all = mean(0);
   return all ? dbOf(mean(all / 10)) : null;
 }
+/* How far apart the quiet and the loud parts are, after EBU Tech 3342: from the 10th to
+ * the 95th part in a hundred of all three second values, without silence and without
+ * what is more than 20 LU below the mean. */
+const RANGE_STEP = 0.05;
+function noteRange(shorts, power) {
+  const db = dbOf(power);
+  if (db <= LOUD_GATE) return;
+  const at = Math.round(db / RANGE_STEP), had = shorts.get(at) || { n: 0, power: 0 };
+  had.n += 1;
+  had.power += power;
+  shorts.set(at, had);
+}
+function loudnessRange(shorts) {
+  const all = [...shorts.entries()].sort((a, b) => a[0] - b[0]);
+  const count = all.reduce((sum, [, s]) => sum + s.n, 0);
+  if (count < LOUD_RANGE_MIN) return null;
+  const gate = dbOf(all.reduce((sum, [, s]) => sum + s.power, 0) / count) - 20;
+  const kept = all.filter(([at]) => at * RANGE_STEP >= gate), n = kept.reduce((sum, [, s]) => sum + s.n, 0);
+  const part = (share) => {
+    let left = Math.round((n - 1) * share);
+    for (const [at, s] of kept) { if (left < s.n) return at * RANGE_STEP; left -= s.n; }
+    return kept.at(-1)[0] * RANGE_STEP;
+  };
+  return part(0.95) - part(0.1);
+}
 function loudFigures(card, cell, now) {
   const c = loudCell(card, cell);
   c.at = now;
   loudLive.add(c);
   const average = c.n ? dbOf(c.power / c.n) : null;
-  const fresh = now - c.blockAt < 1000 && c.recent.length === 30;
+  const live = now - c.blockAt < 1000, fresh = live && c.recent.length === 30;
+  const moment = live && c.recent.length >= 4 ? dbOf(c.recent.slice(-4).reduce((a, b) => a + b, 0) / 4) : null;
   const short = fresh ? dbOf(c.recent.reduce((a, b) => a + b, 0) / 30) : null;
   return {
     average, dynamics: average === null || c.held === -Infinity ? null : c.held - average,
-    lufs: integratedLoudness(c.bins), short: short !== null && short > LOUD_GATE ? short : null,
+    lufs: integratedLoudness(c.bins), range: loudnessRange(c.shorts),
+    moment: moment !== null && moment > LOUD_GATE ? moment : null, short: short !== null && short > LOUD_GATE ? short : null,
     truePeak: c.truePeak > -100 ? c.truePeak : null, missed: c.missed,
   };
 }
@@ -165,14 +195,15 @@ function loudnessMarkup(rows, card) {
   const first = rows.find((r) => r.id === card.chosen) || rows[0];
   const head = [["Channel", ""], ["Average", `TotalMix's RMS since the start, pauses left out, in dBFS${state.status?.totalmix?.rms_feed?.post_fx === false ? ", before the channel's own low cut and EQ" : ""}. A pair is the mean of both sides.`],
     ["Dynamics", "The highest peak above that average, in dB. Small means strongly compressed. TotalMix's RMS of a full scale sine is 0 dBFS, so a sine reads 0 here and not 3."],
-    ...(measured ? [["LUFS", "Loudness since the start, after ITU-R BS.1770, before TotalMix's faders for playback"], ["3 s", "Loudness of the last three seconds, in LUFS"],
+    ...(measured ? [["LUFS", "Loudness since the start, after ITU-R BS.1770, before TotalMix's faders for playback"], ["0.4 s", "Loudness of the last 0.4 seconds, in LUFS"], ["3 s", "Loudness of the last three seconds, in LUFS"],
+      ["Range", "Loudness range in LU, after EBU Tech 3342: how far apart the quiet and the loud parts are. It appears after 20 seconds of music."],
       ["True peak", "The highest level between the samples too, in dBTP"]] : []),
     [card.before ? "Change" : "Difference", card.before ? `From the remembered figures, by ${basis === "lufs" ? "LUFS" : "average"}` : `From ${first.name}, by ${basis === "lufs" ? "LUFS" : "average"}. Press a channel to compare with that one.`]];
   const body = rows.map((r) => {
     const diff = loudDifference(r, rows, basis, card.before, first.id);
     return `<tr${!card.before && r === first ? ' data-chosen="1"' : ""}><td><button type="button" data-loud-from="${esc(r.id)}">${esc(r.name)}</button></td>`
       + `<td>${loudText(r.average)}</td><td>${loudText(r.dynamics)}</td>`
-      + (measured ? `<td${r.on ? ` title="Measured on ${esc(r.on)}"` : ""}>${loudText(r.lufs)}${r.on ? "*" : ""}</td><td>${loudText(r.short)}</td><td>${loudText(r.truePeak)}</td>` : "")
+      + (measured ? `<td${r.on ? ` title="Measured on ${esc(r.on)}"` : ""}>${loudText(r.lufs)}${r.on ? "*" : ""}</td><td>${loudText(r.moment ?? null)}</td><td>${loudText(r.short)}</td><td>${loudText(r.range ?? null)}</td><td>${loudText(r.truePeak)}</td>` : "")
       + `<td><b>${signedText(diff)}</b></td></tr>`;
   }).join("");
   const on = rows.filter((r) => r.measured && r.on).map((r) => `${r.name} on ${r.on}`);

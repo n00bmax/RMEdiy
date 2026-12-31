@@ -122,7 +122,7 @@ var apiRoutes = []apiRoute{
 var apiNotListed = map[string]string{
 	"/": "the console", "/app.js": "the console", "/js/:file": "the console", "/css/:file": "the console",
 	"/rme-logo.png": "the console", "/manifest.webmanifest": "the console", "/img/:name": "the console",
-	"/auth/login": "the login pages", "/auth/callback": "the login pages", "/auth/logout": "the login pages",
+	"/auth/login": "the login pages", "/auth/callback": "the login pages", "/auth/logout": "the login pages", "/auth/key": "the login pages",
 	"/status": "older than /api", "/settings/:setting": "older than /api", "/metercolor/:color": "older than /api",
 	"/set/:channel/:param/:value": "older than /api",
 	"/mcp/status":                 "older than /mcp", "/mcp/command": "older than /mcp",

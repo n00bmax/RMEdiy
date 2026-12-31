@@ -120,8 +120,6 @@ func Open() {
 // startADI listens to the ADI-2 and asks for its settings.
 func Start() {
 	SetSysexBase()
-	klog.Info(sysexDeviceBase)
-	klog.Info(rmeSysExCommandBase)
 
 	go SysExListener()
 

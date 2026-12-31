@@ -5,7 +5,7 @@ import { makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const fail = (m) => failures.push(m);
 const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "sendSpeakerLevel",
-  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "surroundState", "meterOpts"]);
+  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "surroundState", "meterOpts"]);
 const sent = [];
 let reply = { ok: true };
 sandbox.fetch = async (path, o = {}) => {
@@ -82,6 +82,15 @@ for (const bad of [{ name: "", speakers: [{ target: "adi:3" }] }, { name: "A", s
   let refused = false;
   try { app.speakerDraftResult({ sets: [bad], match: false, dim_db: 20 }); } catch { refused = true; }
   if (!refused) fail(`saved a set that cannot work: ${JSON.stringify(bad)}`);
+}
+{ // A stereo output also drives the other side, and that row says so.
+  const set = { name: "S", layout: "stereo", speakers: [{ role: "L", target: "", trim: 0 }, { role: "R", target: "adi:3", trim: 0 }] };
+  app.chooseSpeakerTarget(set, 0, "adi:6");
+  if (set.speakers[1].target) fail("the right speaker kept an output although the left one's is stereo");
+  const html = app.speakerEditorMarkup({ sets: [set], at: 0 });
+  if (!html.includes("right side") || (html.match(/data-spk-target/g) || []).length !== 1) fail("the covered speaker still asks for an output");
+  app.chooseSpeakerTarget(set, 0, "");
+  if ((app.speakerEditorMarkup({ sets: [set], at: 0 }).match(/data-spk-target/g) || []).length !== 2) fail("the right speaker cannot be chosen again");
 }
 app.setSpeakers({ ...view, sets: [{ ...view.sets[0], name: "<i>" }] });
 if (app.speakerPanelMarkup().includes("<i>")) fail("a set's name is not escaped");

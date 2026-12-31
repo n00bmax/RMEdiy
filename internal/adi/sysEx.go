@@ -14,6 +14,8 @@ import (
 	"k8s.io/klog/v2"
 )
 
+var baseMu sync.RWMutex
+
 var sysexBase = []byte{0xF0, 0x00, 0x20, 0x0D}
 
 var sysexDeviceBase = []byte{}
@@ -23,9 +25,19 @@ var rmeSysExCommandBase = []byte{}
 var SysExClose = []byte{0xF7}
 
 func SetSysexBase() {
+	baseMu.Lock()
+	defer baseMu.Unlock()
 	klog.Info(byte(config.Current().ADI.ID))
 	sysexDeviceBase = slices.Concat(sysexBase, []byte{byte(config.Current().ADI.ID)})
 	rmeSysExCommandBase = slices.Concat(sysexDeviceBase, []byte{0x02})
+}
+
+// bases gives how a request and a command begin. Detecting another unit changes both
+// while the poll uses them. Neither slice is ever written to.
+func bases() (device, command []byte) {
+	baseMu.RLock()
+	defer baseMu.RUnlock()
+	return sysexDeviceBase, rmeSysExCommandBase
 }
 
 /* The input handle dies across sleep the same way the output one does, and
@@ -134,5 +146,6 @@ var sysExHandler = sysExHandlerBody
 
 func generateSysexStatusRequest() []byte {
 	// A new slice each time: two requests at once must not share one.
-	return slices.Concat(sysexDeviceBase, []byte{0x03, 0x09}, SysExClose)
+	device, _ := bases()
+	return slices.Concat(device, []byte{0x03, 0x09}, SysExClose)
 }

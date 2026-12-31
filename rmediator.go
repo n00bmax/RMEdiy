@@ -1138,6 +1138,7 @@ func initRmediator() {
 	router.GET("/api/auth/me", auth.Me)
 	router.GET("/auth/login", auth.Login)
 	router.GET("/auth/callback", auth.Callback)
+	router.POST("/auth/key", auth.KeyLogin)
 	router.POST("/auth/logout", auth.Logout)
 	// MCP. The paths below it are older plain JSON endpoints, kept for clients
 	// that use them.

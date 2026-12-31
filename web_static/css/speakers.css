@@ -3,7 +3,7 @@
 .speaker-bar[hidden] { display: none; }
 .speaker-panel { --dial: var(--meter-mid); display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 12px 28px; min-width: 0; }
 .speaker-panel > .hint { margin: 0; flex: 1 1 200px; }
-.spk-sets { display: grid; flex: 1 1 340px; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; min-width: 0; }
+.spk-sets { display: grid; flex: 1 1 340px; grid-template-columns: repeat(auto-fit, minmax(132px, 320px)); gap: 8px; min-width: 0; }
 .spk-set {
   appearance: none; display: grid; gap: 2px; min-width: 0; min-height: 52px; padding: 7px 14px; cursor: pointer;
   font: inherit; text-align: left; color: var(--text-dim);
@@ -28,8 +28,16 @@
 .spk-keys [data-spk-key="ref"]::before { display: none; }
 .speaker-tools { display: grid; gap: 6px; }
 
-/* A set with many outputs: smaller knobs, so they stay in view together. */
-.over-grid .monitor-bank:has(> :nth-child(5)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); }
+/* A set with many outputs: smaller knobs in a row of their own, and the meters below
+ * them side by side. */
+@media (min-width: 941px) {
+  .over-grid[data-layout="grouped"]:has(.monitor-bank > :nth-child(5)) { grid-template-columns: minmax(0, 1fr); }
+}
+.over-grid .monitor-bank:has(> :nth-child(5)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); padding-block: 14px; }
+.meter-bank:has(> :nth-child(5)) { --bank-col: 290px; }
+@media (min-width: 761px) {
+  .meter-bank:has(> :nth-child(5)) .monitor-signal[data-pair="1"] { grid-column: span 2; }
+}
 .monitor-bank:has(> :nth-child(5)) .monitor-dial .knob { --knob-d: 84px; }
 .monitor-bank:has(> :nth-child(5)) .big-readout { margin-bottom: 6px; }
 .monitor-bank:has(> :nth-child(5)) .monitor-value { font-size: 24px; }
@@ -45,6 +53,8 @@
 .spk-rows thead th { color: var(--text-dim); font-size: var(--fs-base); }
 .spk-rows tr > :first-child { width: 3em; color: var(--text-dim); }
 .spk-rows select { width: 100%; }
+.spk-covered td { height: 34px; color: var(--text-dim); }
+.spk-covered td:nth-child(2) { padding-left: 11px; }
 .spk-rows input[type="number"] { width: 6em; }
 .spk-rows .spk-lfe { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .spk-acts { margin: 10px 0; }

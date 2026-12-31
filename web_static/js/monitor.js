@@ -147,7 +147,9 @@ const overviewMonitor = (() => {
       grid.innerHTML = visible.length || !targets.length ? "" : '<p class="hint">Use Choose controls to add a channel.</p>';
       if (visible.length && monitor.layout === "grouped") {
         grid.innerHTML = '<section class="panel monitor-bank" aria-label="Controls"></section>'
+          + (visible.length > 1 ? `<nav class="bank-names" aria-label="Choose a control">${visible.map((t) => `<button type="button">${esc(t.name)}</button>`).join("")}</nav>` : "")
           + '<section class="panel meter-bank" aria-label="Meters"></section>';
+        if (visible.length > 1) wireBankNames($(".monitor-bank", grid), $$(".bank-names button", grid));
       }
       monitor.cards = visible.map((t) => buildMonitorCard(t, (root, controls, signal) => {
         if (monitor.layout !== "grouped") { grid.append(root); return; }
@@ -187,6 +189,7 @@ const overviewMonitor = (() => {
       card.cells = (feed?.keys || []).map((key, j) => ({
         key: t.id + ":" + key, keys: [key], label: j ? "R" : feed.keys.length > 1 ? "L" : "",
       }));
+      card.signal.dataset.pair = card.cells.length > 1 ? "1" : "0";
       paintMonitor(card);
     });
   }
@@ -392,7 +395,7 @@ const overviewMonitor = (() => {
     if (textFrame) {
       // Nothing there, nothing sent and silence are three different things. A
       // face that prints the level itself is not repeated below.
-      setHidden(label, loudest !== null && style === "dorrough" && !isVertical());
+      setHidden(label, loudest !== null && (style === "analogue" || (style === "dorrough" && !isVertical())));
       const inBars = style === "digital" && !isVertical() && meterOpts.readout;   // printed beside each bar
       setText(label, !cells.length ? "Not connected" : loudest === null ? "No level reported"
         : loudest <= -99 ? "Silent" : inBars ? "dBFS" : `${loudest.toFixed(1)} dBFS`);
@@ -413,6 +416,18 @@ const overviewMonitor = (() => {
       t.dim = t.device.primary ? ctlValue("/controlroom/dim") : pair?.dim;
     }
     return true;
+  }
+  /* On a phone the controls lie side by side and only one is on screen. Their names
+   * below say that there are more, and lead there. */
+  function wireBankNames(bank, buttons) {
+    const mark = () => {
+      const step = (bank.scrollWidth - bank.clientWidth) / (buttons.length - 1);
+      const at = step > 0 ? Math.round(bank.scrollLeft / step) : 0;
+      buttons.forEach((b, i) => b.setAttribute("aria-current", String(i === at)));
+    };
+    buttons.forEach((b, i) => b.addEventListener("click", () => bank.children[i]?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" })));
+    bank.addEventListener("scroll", mark, { passive: true });
+    mark();
   }
   /* One control on its own, for a dashboard. No id means the main output. */
   function mount(host, id) {

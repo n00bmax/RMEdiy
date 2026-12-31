@@ -153,6 +153,10 @@ func Identify(r *http.Request) Identity {
 	}
 
 	switch cfg.Auth.Mode {
+	case config.AuthModeAPIKey:
+		if identity, ok := identifyKeyCookie(r); ok {
+			return identity
+		}
 	case config.AuthModeForward:
 		if identity, ok := identifyForward(r); ok {
 			return identity

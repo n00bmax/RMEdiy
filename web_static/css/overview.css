@@ -114,9 +114,11 @@
   .over-grid .monitor-bank:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* The first name sits level with the first control's. */
-.over-grid .meter-bank { padding: 20px 12px; gap: 16px; justify-content: center; }
+.over-grid .meter-bank {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--bank-col, 560px)), 1fr));
+  padding: 20px 12px; gap: 18px 16px; align-content: center;
+}
 .meter-bank .monitor-signal { border: 0; padding: 0 4px; gap: 3px; }
-.meter-bank .monitor-signal + .monitor-signal { border-top: 1px solid var(--line); padding-top: 14px; }
 .meter-bank .main-out-meter { flex: none; }
 .meter-bank label { padding-inline: 4px; min-height: 26px; }
 .meter-bank label span { font-size: var(--fs-title); font-weight: 600; color: var(--text); }

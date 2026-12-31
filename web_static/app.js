@@ -652,8 +652,7 @@ async function loadIdentity() {
         "Check the client's claims policy includes groups.";
     }
     box.dataset.nogroups = noGroups ? "1" : "0";
-    $("#login-link").hidden = !(me.login_url && !me.identity?.authenticated);
-    if (me.login_url) $("#login-link").href = `${me.login_url}?return=${encodeURIComponent(location.pathname)}`;
+    setLoginLink(me, me.login_url && !me.identity?.authenticated);
     $("#logout-button").hidden = !(me.identity?.authenticated && me.identity?.via === "oidc");
 
     document.body.dataset.readonly = me.can_write ? "0" : "1";

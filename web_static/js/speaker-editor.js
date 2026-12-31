@@ -19,6 +19,26 @@ function speakerTargetSelect(i, target, choices) {
     + choices.map(([name, list]) => `<optgroup label="${name}">${list.map(([id, label]) =>
       `<option value="${esc(id)}"${id === target ? " selected" : ""}>${esc(label)}</option>`).join("")}</optgroup>`).join("") + "</select>";
 }
+/* A stereo output drives a left and a right speaker at once. The row of the other one
+ * then says so, or it would look as if something were still to be chosen. */
+const speakerPartner = (role) => (/L$/.test(role) ? role.replace(/L$/, "R") : /R$/.test(role) ? role.replace(/R$/, "L") : "");
+function speakerTargetIsPair(target) {
+  if (target.startsWith("adi:")) return true;
+  const ch = state.channelsByKey.get(target.slice(3));
+  return Boolean(ch) && stripKeys(ch).length > 1;
+}
+/* The speaker whose stereo output also drives this one, or null. */
+function speakerCoveredBy(set, sp) {
+  if (!set.layout || sp.target) return null;
+  const other = set.speakers.find((o) => o.target && o.role === speakerPartner(sp.role));
+  return other && speakerTargetIsPair(other.target) ? other : null;
+}
+function chooseSpeakerTarget(set, i, target) {
+  const sp = set.speakers[i];
+  sp.target = target;
+  const other = set.layout && target && speakerTargetIsPair(target) && set.speakers.find((o) => o.role === speakerPartner(sp.role));
+  if (other) other.target = "";
+}
 /* One row per speaker of the layout. What was chosen for a speaker stays; the
  * rest starts with what the Surround page uses for the same layout. */
 function speakersForLayout(set, layout) {
@@ -42,10 +62,12 @@ function speakerEditorMarkup(draft) {
     + (draft.sets.length < 8 ? '<button type="button" class="chip" data-spk-do="add">Add a set</button>' : "");
   if (!set) return `<div class="spk-tabs">${tabs}</div><p class="hint">A set is the outputs that play together, such as your main speakers or a surround system. Choosing one mutes the outputs of the others.</p>`;
   const choices = speakerChoices();
-  const rows = set.speakers.map((sp, i) => `<tr><th>${set.layout ? esc(sp.role) : i + 1}</th><td>${speakerTargetSelect(i, sp.target, choices)}</td>`
+  const label = (target) => choices.flatMap(([, list]) => list).find(([id]) => id === target)?.[1].replace(/ \(stereo\)$/, "") || "that output";
+  const covered = (sp, by) => `<tr class="spk-covered"><th>${esc(sp.role)}</th><td>${esc(label(by.target))}, ${/L$/.test(sp.role) ? "left" : "right"} side</td><td>as ${esc(by.role)}</td></tr>`;
+  const rows = set.speakers.map((sp, i) => (speakerCoveredBy(set, sp) ? covered(sp, speakerCoveredBy(set, sp)) : `<tr><th>${set.layout ? esc(sp.role) : i + 1}</th><td>${speakerTargetSelect(i, sp.target, choices)}</td>`
     + `<td><input type="number" data-spk-trim="${i}" min="-40" max="12" step="0.1" value="${sp.trim}" aria-label="Trim in dB"></td>`
     + (set.layout ? "" : `<td><label class="spk-lfe"><input type="checkbox" data-spk-lfe="${i}"${speakerIsSub(sp) ? " checked" : ""}> Subwoofer</label></td>`
-      + `<td><button type="button" class="chip" data-spk-drop="${i}" aria-label="Remove this output">×</button></td>`) + "</tr>").join("");
+      + `<td><button type="button" class="chip" data-spk-drop="${i}" aria-label="Remove this output">×</button></td>`) + "</tr>")).join("");
   return `<div class="spk-tabs">${tabs}</div>
     <div class="spk-form">
       <label class="field"><span>Name</span><input type="text" data-spk-name maxlength="40" value="${esc(set.name)}" placeholder="Such as Studio"></label>
@@ -56,7 +78,7 @@ function speakerEditorMarkup(draft) {
     <div class="spk-acts">${set.layout ? "" : '<button type="button" class="chip" data-spk-do="row">Add an output</button>'}
       <button type="button" class="chip" data-spk-do="delete">Delete this set</button></div>
     <p class="hint">A trim evens out how loud the outputs are. Play the same sound on each and adjust until they match.${
-  set.layout ? " A stereo pair goes in one row, and the other side stays empty." : ""}</p>`;
+  set.layout ? " A stereo output drives the left and the right speaker together, so it is chosen once." : ""}</p>`;
 }
 function drawSpeakerEditor() {
   $("#speaker-edit").innerHTML = speakerEditorMarkup(speakerDraft);
@@ -112,7 +134,11 @@ function wireSpeakerEditor() {
   });
   host.addEventListener("change", (event) => {
     const { spkTarget, spkLayout, spkLfe } = event.target.dataset;
-    if (spkTarget !== undefined) set().speakers[spkTarget].target = event.target.value;
+    if (spkTarget !== undefined) {
+      chooseSpeakerTarget(set(), Number(spkTarget), event.target.value);
+      drawSpeakerEditor();
+      $(`[data-spk-target="${spkTarget}"]`, host)?.focus();
+    }
     else if (spkLfe !== undefined) set().speakers[spkLfe].role = event.target.checked ? "LFE" : "";
     else if (spkLayout !== undefined) {
       set().speakers = speakersForLayout(set(), event.target.value);

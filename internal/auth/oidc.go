@@ -138,6 +138,10 @@ func loginNotReady(w http.ResponseWriter) {
 
 // AuthLogin starts the authorization code flow.
 func Login(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if keyLogin() {
+		writeKeyPage(w, http.StatusOK, "")
+		return
+	}
 	client := OidcClient.Load()
 	if client == nil {
 		loginNotReady(w)
@@ -314,6 +318,7 @@ func Callback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // AuthLogout drops the session.
 func Logout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	clearSessionCookie(w)
+	setKeyCookie(w, r, "", -time.Second)
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 }
 
@@ -332,6 +337,9 @@ func Me(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func LoginURL() string {
+	if keyLogin() {
+		return "/auth/login"
+	}
 	if config.Current().Auth.Mode == config.AuthModeOIDC && OidcClient.Load() != nil {
 		return "/auth/login"
 	}

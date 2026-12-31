@@ -419,7 +419,7 @@ Notes:
   cannot wipe it.
 - An empty `api_key` does not mean "no auth" — it means every write is refused
   with 403. Set one before you expect to control anything remotely.
-- The websocket is read-only and needs no key.
+- The websocket is read-only. It needs a sign-in only with `auth.require_auth_for_reads`.
 - The key is stored in plain text in `config.yaml`. Keep the file readable only
   by the account running RMEdiy, and do not commit it.
 
@@ -549,8 +549,9 @@ the read-only fallback working as intended.
   admin. Otherwise turning on OIDC would lock you out of your own mixer.
 - Reads are open unless `auth.require_auth_for_reads: true`. A wall display
   showing meters should not need to log in.
-- The websocket is read-only and unauthenticated. Under forward auth the proxy
-  covers it.
+- The websocket is read-only and follows the same setting. A browser cannot send
+  a key with it, so in API key mode **Sign in** asks for the key once and keeps a
+  cookie for 30 days. Changing the key ends it.
 
 ## TotalMix FX
 
@@ -673,7 +674,7 @@ that can be measured shows its spectrum behind the curve:
 - **Spectrogram**: the sound over the last minutes, in 48 steps an octave, so two bass notes beside each other stay two lines. Bass is listened to for longer and comes 0.7 s after the treble at the right edge. The mouse shows the frequency and the note. Options has the 31 bands instead. It starts empty, and four channels can have one at a time.
 - **Phase**: a picture of both sides of a pair, mono upright, and their correlation.
   Below 0, one side is turned round and mono loses sound.
-- **Loudness**: LUFS and true peak after ITU-R BS.1770, beside the average and the
+- **Loudness**: LUFS (0.4 s, 3 s and whole), loudness range after EBU Tech 3342 and true peak after ITU-R BS.1770, beside the average and the
   dynamics that come from TotalMix's own RMS. The card works with either source. The
   difference between channels is by LUFS, or by the average when one of them is measured
   on another channel.

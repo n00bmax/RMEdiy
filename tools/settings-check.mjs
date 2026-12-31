@@ -1120,6 +1120,9 @@ if (fire("opt-reset", "click")) {
   near(f.dynamics, 12, "the dynamics");
   near(f.lufs, -23, "integrated loudness");
   near(f.short, -36, "the last three seconds");
+  near(f.moment, -36, "the last 0.4 seconds");
+  if (Math.abs(f.range - 13) > 0.5) fail(`the loudness range is ${f.range}, not 13 LU`);
+  if (fresh.range !== null) fail("a card that has just begun shows a loudness range");
   near(f.truePeak, -1.5, "the true peak");
   // Frames that were missed are made up for by the next one, up to half a second.
   for (let i = 0; i < 4; i++) send([-20], -9, false);

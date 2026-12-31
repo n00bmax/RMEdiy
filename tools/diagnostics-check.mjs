@@ -65,6 +65,8 @@ same(app.connectionHelp("overview", true, [good.adi]), null, "one working device
 same(app.connectionHelp("overview", true, [])[0], "No devices online", "a socket is not hardware");
 same(app.connectionHelp("eq", true, [], { available: false })[0], "No ADI-2 detected", "EQ needs the ADI-2");
 same(app.connectionHelp("mixer", false, [good.adi])[0], "Live updates paused", "lost feedback takes priority");
+same(app.connectionHelp("mixer", false, [], null, null, "signin")[0], "Live updates need a sign-in", "waiting does not help there");
+same(app.connectionHelp("mixer", false, [], null, null, "blocked")[0], "Live updates do not come through", "RMEdiy itself answers");
 same(app.connectionHelp("room", true, []), null, "no setup interruption while measuring");
 same(app.connectionHelp("mixer", true, [good.adi], null, { enabled: true, online: false })[0], "TotalMix is offline", "a working ADI-2 cannot vouch for the mixer");
 

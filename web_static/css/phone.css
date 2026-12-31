@@ -20,7 +20,7 @@
 }
 
 /* The buttons a phone gets and a desktop does not need. */
-.tab-more, .monitor-steps { display: none; }
+.tab-more, .monitor-steps, .bank-names { display: none; }
 
 @media (max-width: 760px) {
   /* The pages go to the bottom, within reach of a thumb. The rest is behind More. */
@@ -65,6 +65,10 @@
   .over-grid[data-layout="grouped"] .monitor-bank {
     display: flex; flex-flow: row; gap: 0; padding: 14px 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
   }
+  .bank-names { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
+  .bank-names button { padding: 7px 12px; border: 0; background: none; color: var(--text-dim); font-size: var(--fs-base); border-radius: var(--radius); }
+  .bank-names button[aria-current="true"] { color: var(--neon); background: var(--key-soft); }
+  .mix-note { display: none; }
   .monitor-bank .monitor-section { flex: 0 0 86%; scroll-snap-align: center; }
   .monitor-bank .monitor-section:only-child { flex-basis: 100%; }
   .monitor-bank .monitor-section .monitor-body, .monitor-bank .monitor-section:only-child .monitor-body { flex-flow: column; }

@@ -26,6 +26,7 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 		// write to a bounded in-memory ring used for diagnostics.
 		"APIConsoleStatsReport": "diagnostics intake; bounded ring, no device access",
 		"APIConsoleErrorReport": "diagnostics intake; bounded ring, no device access",
+		"auth.KeyLogin":         "takes the key itself; whoever has no key gets nothing",
 		// Ending your own session cannot require proving you have one.
 		"auth.Logout": "clears the caller's own session",
 	}

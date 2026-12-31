@@ -7,7 +7,7 @@ function connect() {
   liveSocket = socket;
   renderLink();
 
-  socket.addEventListener("open", () => { state.retry = 0; shownAnew(); renderLink(); });
+  socket.addEventListener("open", () => { state.retry = 0; state.socketWhy = ""; shownAnew(); renderLink(); });
   socket.addEventListener("message", (event) => {
     let frame;
     try { frame = JSON.parse(event.data); } catch { return; }
@@ -24,10 +24,27 @@ function connect() {
     state.dirty.strips = state.dirty.bridge = state.dirty.overview = true;
     perf.reconnects += 1;
     state.retry = Math.min(state.retry + 1, 6);
+    whyNoSocket();
     renderLink();
     setTimeout(connect, 400 * state.retry);
   });
   socket.addEventListener("error", () => socket.close());
+}
+/* RMEdiy can answer while its websocket does not: a sign-in is missing, or a proxy in
+ * between does not pass websockets on. Those need something else than waiting. */
+async function whyNoSocket() {
+  if (state.retry < 2) { state.socketWhy = ""; return; }
+  try {
+    const me = await request("/api/auth/me");
+    state.socketWhy = me.reads_require_auth && me.login_url ? "signin" : "blocked";
+    if (state.socketWhy === "signin") setLoginLink(me, true);
+  } catch { state.socketWhy = ""; }
+  renderLink();
+}
+function setLoginLink(me, needed) {
+  const link = $("#login-link");
+  link.hidden = !needed;
+  if (me.login_url) link.href = `${me.login_url}?return=${encodeURIComponent(location.pathname)}`;
 }
 /* Reload a page whose code the server has moved on from.
  *

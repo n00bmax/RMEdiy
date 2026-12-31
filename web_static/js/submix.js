@@ -289,7 +289,7 @@ function applySubmixHighlight() {
     const name = chosenKey ? state.channelsByKey.get(chosenKey)?.name : null;
     $("#submix-bar").dataset.on = active ? "1" : "0";
     for (const el of $$(".mix-into")) {
-      el.innerHTML = `Mix into <b>${esc(stripDestLabel())}</b> · mute acts on every mix`;
+      el.innerHTML = `Mix into <b>${esc(stripDestLabel())}</b><span class="mix-note"> · mute acts on every mix</span>`;
       el.title = el.textContent;
     }
     hint.innerHTML = active
