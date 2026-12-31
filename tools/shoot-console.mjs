@@ -109,6 +109,10 @@ const SHOTS = [
       return d.textContent.trim().slice(0, 40);
     })()` },
   { file: "console-adi.png", view: "adi", opts: {}, w: 1600, h: 1100 },
+  { file: "classic-overview.png", view: "overview", opts: {}, w: 1600, h: 1000, theme: "classic",
+    face: "dorrough", action: clickFace("dorrough") },
+  { file: "classic-mixer.png", view: "mixer", opts: {}, w: 1600, h: 900, theme: "classic" },
+  { file: "classic-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, theme: "classic", face: "dorrough" },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -189,6 +193,7 @@ async function main() {
         // so clicking VU for one shot left every later shot on VU, and the
         // dash came out showing a Dorrough wall. Set it for every shot.
         localStorage.setItem("rmediy.meterStyle", ${JSON.stringify(shot.face || "digital")});
+        localStorage.setItem("rmediy.theme", ${JSON.stringify(shot.theme || "dark")});
       })()`,
     });
     /* A Page.navigate whose URL differs only in the fragment is a

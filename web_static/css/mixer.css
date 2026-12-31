@@ -292,7 +292,7 @@ code, pre, kbd, textarea, #osc table, #osc input { font-family: var(--mono); }
 .rail-grow--head span { font-size: var(--fs-tiny); color: var(--text-faint); text-align: center; }
 /* The member count on a fader group. Only the fader column can carry one:
    TotalMix publishes mute and solo membership nowhere. */
-.rail-slot i { font-style: normal; font-weight: 400; font-size: var(--fs-tiny); margin-left: 6px; opacity: 0.75; }
+.rail-slot i { font-style: normal; font-weight: 400; font-size: var(--fs-tiny); margin-left: 6px; opacity: 0.95; }
 /* The four group colour pickers. A native colour input: one click to a
    full picker, keyboard and screen-reader accessible for free, and no
    second colour UI to keep in step with the theme. */

@@ -32,19 +32,61 @@ function adi8qsSegColour(t, i) {
   if (i >= 3) return t["--meter-mid"];
   return t["--meter-low"];
 }
+/* The eight steps lying down, lit up to the one the unit reports. */
+function adi8qsSegments(ctx, t, step, x, y, segW, gap, h) {
+  for (let i = 0; i < ADI8QS_LABELS.length; i += 1) {
+    ctx.fillStyle = adi8qsSegColour(t, i + 1);
+    ctx.globalAlpha = step >= i + 1 ? 1 : 0.22;
+    ctx.fillRect(x + i * segW, y, Math.max(1, segW - gap), h);
+  }
+  ctx.globalAlpha = 1;
+}
+/* The limiter's own reading, on the key madi_levels publishes beside the level.
+ * It is A/D only - the table says so - so a D/A channel has none. */
+function adi8qsLimiter(speaker) {
+  const values = speaker.key?.includes("/ad/") ? meterValues(speaker.key.replace("/ad/", "/gr/")) : [];
+  return values.length ? Math.max(...values) : null;
+}
+const adi8qsShortName = (label) => label.replace(/ \u00b7 MADI \d+$/, "").replace(/^ADI-(?=8 QS )/, "");
+/* The same ladder as a row of the digital face: name, bar and figure in one line,
+ * where the bars around it have theirs. The steps stay steps, because a bar that
+ * ends between two of them would be a level the unit never sent. */
+function drawADI8QSBar(ctx, x, y, w, h, speaker) {
+  const t = theme();
+  const step = adi8qsStep(speaker.raw !== undefined ? speaker.raw : speaker.db);
+  const { barX, barW, barY, barH, midY, padX, nameW } = digitalRow(x, y, w, h, 52);
+  ctx.save();
+  ctx.fillStyle = t["--meter-track"];
+  ctx.fillRect(barX, barY, barW, barH);
+  adi8qsSegments(ctx, t, step, barX + 1, barY + 1, (barW - 1) / ADI8QS_LABELS.length, 1, barH - 2);
+  ctx.strokeStyle = t["--line"];
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX, barY, barW, barH);
+  const gr = adi8qsLimiter(speaker);
+  if (gr > 0) {
+    ctx.fillStyle = t["--meter-clip"];
+    ctx.fillRect(barX, barY + barH + 2, barW * Math.min(7, Math.max(1, Math.round(gr))) / 7, 2);
+  }
+  ctx.font = `10px ${CANVAS_FONT}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
+  ctx.fillText(fitText(ctx, adi8qsShortName(speaker.label), nameW - 6), x + padX, midY);
+  if (meterOpts.readout) {
+    ctx.font = `9px ${CANVAS_FONT}`;
+    ctx.textAlign = "right";
+    ctx.fillStyle = t["--text-dim"];
+    ctx.fillText(adi8qsBandShort(step), x + w - padX, midY);
+  }
+  ctx.restore();
+}
 function drawADI8QS(ctx, x, y, w, h, speaker, now) {
   const t = theme();
   ctx.fillStyle = t["--meter-track"];
   ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
 
   const step = adi8qsStep(speaker.raw !== undefined ? speaker.raw : speaker.db);
-  /* The limiter's own reading, on the key madi_levels publishes beside the
-   * level. It is A/D only - the table says so - so a D/A channel simply has
-   * no gr key and the row is not drawn, rather than drawn empty. */
-  const grKey = speaker.key && speaker.key.includes("/ad/")
-    ? speaker.key.replace("/ad/", "/gr/") : null;
-  const grValues = grKey ? meterValues(grKey) : [];
-  const gr = grValues.length ? Math.max(...grValues) : null;
+  const gr = adi8qsLimiter(speaker);
 
   ctx.font = `600 10px ${CANVAS_FONT}`;
   ctx.textAlign = "left";
@@ -52,7 +94,7 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
   ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
   // A cell sized for another face can be narrow: the name and band are then short.
   const short = w < 240;
-  const name = short ? speaker.label.replace(/ \u00b7 MADI \d+$/, "").replace(/^ADI-(?=8 QS )/, "") : speaker.label;
+  const name = short ? adi8qsShortName(speaker.label) : speaker.label;
   const words = short ? adi8qsBandShort(step) : adi8qsBand(step);
   if (w < 120 && h > w) return drawADI8QSUpright(ctx, x, y, w, h, name.replace(/^8 QS /, ""), step, words, t);
   const note = gr ? `${words}  lim -${gr.toFixed(0)}` : words;
@@ -72,13 +114,7 @@ function drawADI8QS(ctx, x, y, w, h, speaker, now) {
   const barH = Math.max(7, Math.min(14, h - 40));
   const segW = span / ADI8QS_LABELS.length;
   const gap = segW > 6 ? 2 : 1;
-  for (let i = 0; i < ADI8QS_LABELS.length; i += 1) {
-    const lit = step >= i + 1;
-    ctx.fillStyle = adi8qsSegColour(t, i + 1);
-    ctx.globalAlpha = lit ? 1 : 0.22;
-    ctx.fillRect(left + i * segW, barY, Math.max(1, segW - gap), barH);
-  }
-  ctx.globalAlpha = 1;
+  adi8qsSegments(ctx, t, step, left, barY, segW, gap, barH);
 
   /* The limiter row, under the level and only where there is one. The
    * panel's limiter lamps are a separate column of LEDs, not part of the

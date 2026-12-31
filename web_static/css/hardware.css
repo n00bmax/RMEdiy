@@ -107,9 +107,9 @@
   border: 4px solid transparent; border-right: 0; border-left: 6px solid var(--line-hot);
 }
 .adi-path li > .path-dsp { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 3px 10px; }
-.path-dsp i { font-style: normal; font-size: var(--fs-small); color: var(--text-faint); }
+.path-dsp i { font-style: normal; font-size: var(--fs-small); color: var(--text-dim); }
 .path-dsp i[data-on="1"] { color: var(--neon); font-weight: 600; }
-.adi-path li[data-off="1"] .path-stop { opacity: 0.55; }
+.adi-path li[data-off="1"] .path-stop { opacity: 0.9; }
 @media (max-width: 620px) {
   .adi-path li { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-bottom: 8px; }
   .path-stop + .path-stop::before, .path-stop + .path-stop::after { display: none; }

@@ -4,6 +4,7 @@ function drawFace(ctx, x, y, w, h, speaker, now, style) {
   // The dial has no orientation to have - it is round.
   /* The converter's own ladder is not a style the user picks: every ADI-8 QS
    * channel gets it (paintFaceGrid). */
+  if (style === "adi8qs-bar") return drawADI8QSBar(ctx, x, y, w, h, speaker);
   if (style === "adi8qs") return drawADI8QS(ctx, x, y, w, h, speaker, now);
   if (style === "analogue") return drawVU(ctx, x, y, w, h, speaker, now);
   if (style === "dorrough") return drawDorrough(ctx, x, y, w, h, speaker, now);
@@ -175,18 +176,20 @@ function meterGradient(ctx, x0, y0, x1, y1, t) {
   g.addColorStop(1, t["--meter-clip"]);
   return g;
 }
-function drawDigitalH(ctx, x, y, w, h, speaker, now) {
-  const t = theme();
-  const floor = meterFloor(now);
+/* Where the name, the bar and the figure of one row are. */
+function digitalRow(x, y, w, h, figureW = 44) {
   const padX = 8;
   const nameW = Math.min(88, Math.max(34, w * 0.28));
-  const readW = meterOpts.readout ? 44 : 0;
-  const barX = x + padX + nameW;
-  const barW = Math.max(12, w - padX * 2 - nameW - readW);
+  const barW = Math.max(12, w - padX * 2 - nameW - (meterOpts.readout ? figureW : 0));
   const scaled = h >= 50;   // the Overview's outputs carry their own scale
   const barH = scaled ? 22 : Math.max(7, Math.min(14, h - 10));
   const barY = scaled ? y + 6 : y + (h - barH) / 2;
-  const midY = barY + barH / 2;
+  return { padX, nameW, barX: x + padX + nameW, barW, scaled, barH, barY, midY: barY + barH / 2 };
+}
+function drawDigitalH(ctx, x, y, w, h, speaker, now) {
+  const t = theme();
+  const floor = meterFloor(now);
+  const { padX, nameW, barX, barW, scaled, barH, barY, midY } = digitalRow(x, y, w, h);
 
   ctx.save();
   ctx.fillStyle = t["--meter-track"];

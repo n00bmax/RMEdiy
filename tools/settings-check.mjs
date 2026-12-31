@@ -476,6 +476,20 @@ if (fire("opt-reset", "click")) {
     fail(`dash: the link does not carry the board: ${JSON.stringify(carried)}`);
   }
 
+  // A shared board joins the ones this browser has and never replaces them.
+  sandbox.localStorage.setItem("rmediy.dashboards", JSON.stringify({ active: "a", list: [{ id: "a", name: "Mine", items: ["scope"] }] }));
+  sandbox.location.search = `?dash=${encodeURIComponent(encodeURIComponent(JSON.stringify({ name: "Theirs", items: [{ t: "main", x: 0, y: 0, w: 4, h: 4 }] })))}`;
+  for (let i = 0; i < 2; i += 1) {   // the second time it is known already
+    const query = sandbox.location.search;
+    loadDash();
+    if (dashBoard().name !== "Theirs") fail(`dash: a link opens on ${dashBoard().name}`);
+    saveDash();
+    sandbox.location.search = query;
+  }
+  const kept = JSON.parse(sandbox.localStorage.getItem("rmediy.dashboards")).list.map((b) => b.name).join();
+  if (kept !== "Mine,Theirs") fail(`dash: after opening a shared board twice the browser has ${kept}`);
+  sandbox.localStorage.removeItem("rmediy.dashboards");
+
   // The URL wins at boot, and then stops winning once a choice is saved.
   sandbox.location.search = "?panels=faces,scope";
   loadDash();

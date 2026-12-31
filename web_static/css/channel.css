@@ -138,7 +138,7 @@
   font-size: var(--fs-tiny); font-weight: 700; text-align: center;
   line-height: 18px;
   border-radius: 2px;
-  color: var(--band, var(--neon));
+  color: color-mix(in srgb, var(--band, var(--neon)) 80%, var(--text));
   background: color-mix(in srgb, var(--band, var(--neon)) 12%, var(--sunken));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--band, var(--neon)) 40%, transparent) inset;
 }

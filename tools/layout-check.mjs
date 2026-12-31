@@ -171,7 +171,7 @@ const COUNTS = [1, 2, 4, 6, 8, 12];
  * It is a face, it paints into a shared bitmap like every other one, and
  * a mark escaping its cell looks exactly the same whether the face was
  * picked from a menu or forced by the hardware it represents. */
-const STYLES = ["digital", "analogue", "dorrough", "adi8qs"];
+const STYLES = ["digital", "analogue", "dorrough", "adi8qs", "adi8qs-bar"];
 const ORIENTATIONS = ["horizontal", "vertical"];
 const TOLERANCE = 0.5;        // half a pixel of rounding is not an overlap
 const failures = [];
@@ -252,6 +252,7 @@ for (const style of ["digital", "dorrough"]) {
 for (const orientation of ORIENTATIONS) {
   api.meterOpts.orientation = orientation;
   for (const style of STYLES) {
+  if (style === "adi8qs-bar" && orientation === "vertical") continue;   // upright it is the ladder
   // A pair has its own cell size and, on a Dorrough, a scale between its bars;
   // a mixed wall draws a single channel in a pair's cell.
   for (const dots of style === "dorrough" ? [false, true] : [false]) {

@@ -229,10 +229,14 @@ function applySubmixHighlight() {
   if (hint) {
     const name = chosenKey ? state.channelsByKey.get(chosenKey)?.name : null;
     $("#submix-bar").dataset.on = active ? "1" : "0";
-    for (const el of $$(".mix-into")) el.innerHTML = `Mix into <b>${esc(stripDestLabel())}</b> · mute acts on every mix`;
+    for (const el of $$(".mix-into")) {
+      el.innerHTML = `Mix into <b>${esc(stripDestLabel())}</b> · mute acts on every mix`;
+      el.title = el.textContent;
+    }
     hint.innerHTML = active
       ? `Submix <b>${esc(name || `output ${chosen + 1}`)}</b> · fed by <b>${esc(submixFeeders(sends))}</b>`
       : "Click an output to show and set what feeds it";
+    hint.title = hint.textContent;
   }
 
   for (const [key, nodes] of stripNodes) {

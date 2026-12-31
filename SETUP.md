@@ -528,8 +528,8 @@ auth:
 whenever there is TLS, so the session cookie is marked Secure.
 
 **3.** Restart. RMEdiy fetches the discovery document at startup; if the issuer
-is unreachable it logs the error and falls back to the API key rather than
-locking you out.
+is unreachable it logs the error, falls back to the API key rather than
+locking you out, and keeps trying until the issuer answers.
 
 **4.** Open the console. A **Sign in** button appears in the top right;
 authorization code flow with PKCE, then a signed session cookie.
@@ -1264,7 +1264,7 @@ are in AGENTS.md if you want the numbers.
   under `localStorage` key `rmediy.meterOpts`, not in `config.yaml`, so two
   people watching the same RMEdiy can disagree about them.
   **Devices** chooses which units the panel shows. An ADI-8 QS sends a band, not a
-  level, so its channels always have their own ladder, under the others. An ADI-2 and an ADI-6432 send no level.
+  level, so its channels always have its eight steps, under the others: a slim row with the Digital face, the full ladder otherwise. An ADI-2 and an ADI-6432 send no level.
 - **Mixer** — TotalMix's three rows: hardware in, software playback, hardware
   out. Each row scrolls sideways and folds from its header. Click an output to
   choose its submix; the two rows above then light the channels that feed it,
@@ -1662,7 +1662,7 @@ left out, and the page says so.
 - **Its outputs below** shows the volume and meter of each output of the chosen set.
 
 A fader group that is on in TotalMix moves its members together, including ones in no
-set. If a switch would need them to move by different amounts it is refused. The sets
+set. If a switch, a level or a dim would need them to move by different amounts it is refused. The sets
 are also a dashboard card, and `rmediy-speakers.json` holds them.
 
 ```bash

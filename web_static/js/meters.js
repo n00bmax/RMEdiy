@@ -246,7 +246,9 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   // A wall of nothing but converter channels takes the ladder's own cell
   // size; a mixed one keeps the chosen face's and fits the ladder in it.
   const own = levels.map((l) => isADI8QSKey(l.key));
-  const style = levels.length && own.every(Boolean) ? "adi8qs" : chosenStyle;
+  // Among digital rows the ladder is a row too.
+  const ladder = chosenStyle === "digital" && !isVertical() ? "adi8qs-bar" : "adi8qs";
+  const style = ladder === "adi8qs" && levels.length && own.every(Boolean) ? "adi8qs" : chosenStyle;
   const width = Math.max(opts.minWidth || 240, hostWidth(canvas, opts.fallbackWidth || 640));
   const pairs = levels.some(dorroughIsPair);
   const grid = meterGrid(width, levels.length, style, pairs);
@@ -337,7 +339,7 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   clearPhaseSpots(canvas);
   const draw = (level, i) => {
     const { x, y } = place(i);
-    drawFace(ctx, x, y, cellW, cellH, level, now, own[i] ? "adi8qs" : style);
+    drawFace(ctx, x, y, cellW, cellH, level, now, own[i] ? ladder : style);
   };
   if (links) for (const level of inView) level.clasped = false;
   if (links) markClasped(inView, place);
@@ -437,13 +439,13 @@ function renderOverviewMeters(now = performance.now()) {
    * The toggle used to reach only the Main Out meter and the surround view,
    * so the list that is actually on screen never changed at all. */
   const style = state.meterStyle;
-  // A converter that reports bands has no digital, needle or Dorrough form,
-  // so its channels are a block of their own under the others.
+  // A converter that reports bands keeps its own steps on every face,
+  // and there is no place for them on the list's dB scale, so its channels are a block of their own under the others.
   const bands = channels.filter((ch) => isADI8QSKey(ch.key));
   const ladder = $("#overview-bands");
   setHidden(ladder, !bands.length);
   if (bands.length) {
-    paintSignalVU(now, ladder, bands);
+    paintMeterCells(now, ladder, signalCells(bands), style, { evenRows: true });
     channels = channels.filter((ch) => !isADI8QSKey(ch.key));
   }
   // The Signal list *is* the horizontal digital face, built in DOM so its

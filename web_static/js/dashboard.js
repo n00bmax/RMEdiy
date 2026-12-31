@@ -348,6 +348,8 @@ function dashLayout() {
   return dashPack((dashBoard().items || []).map(normaliseItem).filter(Boolean));
 }
 function saveDash() {
+  // An embedded page shows the board of its link and has none of its own.
+  if (isEmbedded()) return;
   try {
     localStorage.setItem("rmediy.dashboards",
       JSON.stringify({ active: state.dashId, list: dashBoards() }));
@@ -357,12 +359,21 @@ function saveDash() {
    * and silently threw away whatever had been chosen since. */
   try {
     const url = new URL(location.href);
-    if ((url.searchParams.has("panels") || url.searchParams.has("dash")) && !isEmbedded()) {
+    if (url.searchParams.has("panels") || url.searchParams.has("dash")) {
       url.searchParams.delete("panels");
       url.searchParams.delete("dash");
       history.replaceState(null, "", url.toString());
     }
   } catch { /* no URL support */ }
+}
+/* The board of a link, beside the ones this browser has. Alone in the list, the
+ * first change to it would have saved over all of them. */
+function openLinkedBoard(made) {
+  readSavedBoards();
+  const own = state.dashBoards || [], same = (b) => b.name === made.name && JSON.stringify(b.items) === JSON.stringify(made.items);
+  const known = own.find(same);
+  state.dashBoards = known ? own : [...own, made];
+  state.dashId = (known || made).id;
 }
 const isEmbedded = () => document.body.dataset.embed === "1";
 function loadDash() {
@@ -378,20 +389,19 @@ function loadDash() {
       if (items.length || board.name) {
         const made = newBoard(board.name || "Shared", []);
         made.items = items;
-        state.dashBoards = [made];
-        state.dashId = made.id;
+        openLinkedBoard(made);
         return;
       }
     }
     const panels = q.get("panels");
     if (panels !== null) {
-      const made = newBoard("Shared", panels.split(",").filter(Boolean));
-      state.dashBoards = [made];
-      state.dashId = made.id;
+      openLinkedBoard(newBoard("Shared", panels.split(",").filter(Boolean)));
       return;
     }
   } catch { /* a malformed link falls through to storage */ }
-
+  readSavedBoards();
+}
+function readSavedBoards() {
   try {
     const saved = JSON.parse(localStorage.getItem("rmediy.dashboards") || "null");
     if (saved && Array.isArray(saved.list) && saved.list.length) {
@@ -792,17 +802,9 @@ function openCardOptions(i) {
   optsIndex = i;
   pickTarget = null;
   const spec = DASH_ELEMENTS[item.t];
-  // Each tick redraws the list, which must not lose the search or the place.
-  const search = sheet.open ? $("#dash-chan-filter")?.value || "" : "";
-  const scrolled = sheet.open ? $("#dash-card-body .dash-chans")?.scrollTop || 0 : 0;
   $("#dash-card-title").textContent = spec.name;
-  $("#dash-card-body").innerHTML = (item.t === "note" ? "" : `<label class="field"><span>Name</span><input type="text" data-dopt="title" maxlength="60"`
-    + ` value="${esc(item.o.title || "")}" placeholder="${esc(spec.name)}"></label>`) + spec.opts.map((k) => dashOptField(k, item)).join("");
-  if (search) {
-    $("#dash-chan-filter").value = search;
-    filterChanRows(search);
-  }
-  if (scrolled) $("#dash-card-body .dash-chans").scrollTop = scrolled;
+  drawCardBody((item.t === "note" ? "" : `<label class="field"><span>Name</span><input type="text" data-dopt="title" maxlength="60"`
+    + ` value="${esc(item.o.title || "")}" placeholder="${esc(spec.name)}"></label>`) + spec.opts.map((k) => dashOptField(k, item)).join(""));
   // showModal() throws InvalidStateError on an already-open dialog, which
   // would kill the button for the rest of the session.
   if (!sheet.open) sheet.showModal();
@@ -818,12 +820,26 @@ function openSignalPicker() {
   if (!sheet) return;
   pickTarget = "signal";
   chanOrder = [];
-  const item = { t: "meters", o: { chans: meterOpts.signalChans || "" } };
   $("#dash-card-title").textContent = "Signal channels";
-  $("#dash-card-body").innerHTML =
-    `<p class="hint">Chosen channels are shown in this order. Choose none to ` +
-    `go back to the bus filter.</p>` + dashOptField("chans", item);
+  drawSignalPicker();
   if (!sheet.open) sheet.showModal();
+}
+function drawSignalPicker() {
+  const item = { t: "meters", o: { chans: meterOpts.signalChans || "" } };
+  drawCardBody(`<p class="hint">Chosen channels are shown in this order. Choose none to ` +
+    `go back to the bus filter.</p>` + dashOptField("chans", item));
+}
+/* Each tick redraws the list, which must not lose the search or the place. */
+function drawCardBody(html) {
+  const open = $("#dash-card-settings").open;
+  const search = open ? $("#dash-chan-filter")?.value || "" : "";
+  const scrolled = open ? $("#dash-card-body .dash-chans")?.scrollTop || 0 : 0;
+  $("#dash-card-body").innerHTML = html;
+  if (search && $("#dash-chan-filter")) {
+    $("#dash-chan-filter").value = search;
+    filterChanRows(search);
+  }
+  if (scrolled && $("#dash-card-body .dash-chans")) $("#dash-card-body .dash-chans").scrollTop = scrolled;
 }
 function readSignalPicker() {
   const picked = $$("#dash-card-body [data-dchan]");
@@ -1030,7 +1046,10 @@ function wireDash() {
     readCardOptions();
     // Re-rendering the body would lose the caret, so only a channel tick
     // rewrites it - and that is wanted, because the numbering has moved.
-    if (event.target.dataset.dchan !== undefined) openCardOptions(optsIndex);
+    if (event.target.dataset.dchan !== undefined) {
+      if (pickTarget === "signal") drawSignalPicker();
+      else openCardOptions(optsIndex);
+    }
     // A new layout has different speakers, so their rows have to be redrawn.
     // Another bus numbers its channels anew.
     if (["lay", "src", "from", "link"].includes(event.target.dataset.dopt)) openCardOptions(optsIndex);

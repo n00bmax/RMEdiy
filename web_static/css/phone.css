@@ -111,4 +111,8 @@
   #overview .segmented button, #overview .lvl-head .chip, #monitor-picker summary, .monitor-bar > .chip,
   .pick-shown button, .pick-add { min-height: 40px; }
   input[type="checkbox"] { width: 20px; height: 20px; }
+  .rail-slot.gcolour-reset, .fx-power, .ctl-toggle, .ctl-sel { min-height: 32px; }
+  /* These stay small and take the finger around them as well. */
+  .mix-fold, .mix-narrow, .toggle { position: relative; }
+  .mix-fold::before, .mix-narrow::before, .toggle::before { content: ""; position: absolute; inset: -11px -8px; }
 }

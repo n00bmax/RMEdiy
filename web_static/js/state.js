@@ -172,7 +172,7 @@ function restoreSurroundPage() {
   const set = (id, v) => { const el = $(id); if (el) el.value = String(v); };
   set("#surround-layout", surroundState.layout);
   set("#surround-bus", surroundState.bus);
-  set("#surround-base", surroundState.base);
+  set("#surround-base", surroundState.base + 1);
 }
 function saveMeterOpts() {
   // The two that also have a header control live in state; copy them across

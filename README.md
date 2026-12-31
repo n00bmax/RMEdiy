@@ -61,11 +61,21 @@ Every face reads in dBFS, so a channel at -12 says -12 on all three;
 nothing is converted to VU behind your back. An ADI-8 QS channel is always
 drawn as the converter's own eight-segment ladder, because the unit reports a
 band rather than a level and any other face would invent a number it never
-sent.
+sent. Among digital meters the ladder is a slim row like the others, still in
+eight steps.
 
 ![VU meters](./docs/img/console-meters-vu.png)
 
 ![Dorrough meters](./docs/img/console-meters-dorrough.png)
+
+**Three themes**: Neon, as in the pictures above, Light, and Classic, with grey
+panels and meters from green to amber to red.
+
+![The Overview in the Classic theme](./docs/img/classic-overview.png)
+
+![The mixer in the Classic theme](./docs/img/classic-mixer.png)
+
+![A dashboard in the Classic theme](./docs/img/classic-dash.png)
 
 **The surround view** plots the speakers on a scope with the outline
 interpolated over angle, so it is star-shaped about the centre by construction

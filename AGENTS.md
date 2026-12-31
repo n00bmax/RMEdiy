@@ -3319,10 +3319,17 @@ then loads its settings list again.
 
 **Active signals holds every device that sends a level** (`signal-devices.js`). The
 devices left out are what is saved, so a new one is shown. An ADI-8 QS channel
-always has its own ladder, on every wall and whatever the chosen face, and is not smoothed,
+always has its own eight steps, on every wall and whatever the chosen face, and is not smoothed,
 because there is no reading between two bands. In Active signals its channels are a block of
 their own under the others. Giving them the wall's face was tried and rejected: a bar on a dB
-scale looks like a level the unit sent.
+scale looks like a level the unit sent. Among digital rows the steps are drawn as a row
+(`drawADI8QSBar`), which changes the shape and not what is said.
+
+**A slider or knob moves on a drag only, on every page** (`wireDragOnly`, called by
+`wireControlHost`). A value the server refused is put back at once, also in the control
+that has the focus.
+
+**A picture of the desktop needs the key** (`/api/displays/preview`), as a write does.
 
 **The dot on the surround scope is worked out, not measured** (`levelLean`): the
 speakers' directions weighted with their power. A plain sum would lean to the front

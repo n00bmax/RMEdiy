@@ -835,7 +835,8 @@ function initSurround() {
   });
   const base = $("#surround-base");
   if (base) base.addEventListener("change", () => {
-    surroundState.base = Math.max(0, Number(base.value) || 0);
+    surroundState.base = Math.max(0, (Number(base.value) || 1) - 1);
+    base.value = String(surroundState.base + 1);
     meterOpts.surroundBase = surroundState.base;
     saveMeterOpts();
   });

@@ -291,7 +291,7 @@ function paintRowInfo(rows) {
   for (const { bus } of MIX_ROWS) {
     const row = rows[bus];
     const name = row?.key ? state.channelsByKey.get(row.key)?.name : "";
-    setText($(`#mix-info-${bus}`), !row ? "" : `${row.live} with signal`
+    setLine($(`#mix-info-${bus}`), !row ? "" : `${row.live} with signal`
       + (name && row.live ? ` · loudest ${name} ${row.best.toFixed(1)} dBFS` : ""));
   }
 }

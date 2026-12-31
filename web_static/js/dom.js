@@ -54,6 +54,11 @@ function setText(node, text) {
   if (!node || node.textContent === text) return;
   node.textContent = text;
 }
+/* The same for a line that may be cut off: the whole of it is in its tooltip. */
+function setLine(node, text) {
+  setText(node, text);
+  if (node && node.title !== text) node.title = text;
+}
 /* True about ten times a second. Set once per paint by frame(), so that two
  * painters in the same frame agree rather than each advancing the clock.
  * It has to be per paint and not per animation frame: on a display faster
