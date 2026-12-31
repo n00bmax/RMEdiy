@@ -135,7 +135,7 @@ const hzToX = (hz, w) =>
 const xToHz = (x, w) =>
   Math.pow(10, Math.log10(EQ_MIN_HZ) + (clamp(x, 0, w) / w) * (Math.log10(EQ_MAX_HZ) - Math.log10(EQ_MIN_HZ)));
 const dbToY = (db, h, range = EQ_RANGE_DB) => h / 2 - (clamp(db, -range, range) / range) * (h / 2 - 10);
-const yToDB = (y, h) => clamp(((h / 2 - y) / (h / 2 - 10)) * EQ_RANGE_DB, -12, 12);
+const yToDB = (y, h, range = EQ_RANGE_DB) => clamp(((h / 2 - y) / (h / 2 - 10)) * range, -range, range);
 function eqAddress() {
   const section = state.adiModel?.sections.find((s) => s.address === state.eqChannel);
   if (!section) return null;
@@ -333,7 +333,7 @@ function drawEQCurve(canvas, bands, opts = {}) {
   });
 
   canvas._bands = bands;
-  canvas._size = { w: cssW, h: cssH };
+  canvas._size = { w: cssW, h: cssH, range };
 }
 /* One colour a band, nine for the Room EQ. None is one that means good or bad. */
 function bandColour(i, colour) {
@@ -415,29 +415,25 @@ function buildEQSelectors() {
     };
   }
 }
+/* The band whose handle is under the pointer. */
+function bandUnder(canvas, event) {
+  const size = canvas._size;
+  if (!size) return null;
+  const rect = canvas.getBoundingClientRect();
+  let best = null, nearest = 18;
+  for (const band of canvas._bands || []) {
+    const distance = Math.hypot(hzToX(band.freq, size.w) - (event.clientX - rect.left), dbToY(band.gain, size.h, size.range) - (event.clientY - rect.top));
+    if (distance < nearest) { best = band; nearest = distance; }
+  }
+  return best && { band: best, size };
+}
 /* Dragging a handle sets that band's frequency and gain at once, the way a
  * real EQ behaves. */
 function wireEQDrag() {
   const canvas = $("#eq-curve");
   let active = null;
 
-  const pick = (event) => {
-    const rect = canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    const bands = canvas._bands || [];
-    const size = canvas._size;
-    if (!size) return null;
-    let best = null;
-    let bestDistance = 18;
-    bands.forEach((band) => {
-      const bx = hzToX(band.freq, size.w);
-      const by = dbToY(band.gain, size.h);
-      const distance = Math.hypot(bx - x, by - y);
-      if (distance < bestDistance) { best = band; bestDistance = distance; }
-    });
-    return best ? { band: best, size } : null;
-  };
+  const pick = (event) => bandUnder(canvas, event);
 
   canvas.addEventListener("pointerdown", (event) => {
     active = pick(event);
@@ -451,7 +447,7 @@ function wireEQDrag() {
     if (!active) return;
     const rect = canvas.getBoundingClientRect();
     const hz = Math.round(xToHz(event.clientX - rect.left, active.size.w));
-    const db = Math.round(yToDB(event.clientY - rect.top, active.size.h) * 2) / 2;
+    const db = clamp(Math.round(yToDB(event.clientY - rect.top, active.size.h) * 2) / 2, -12, 12);
     const { roles } = active.band;
     // Only move what there is a parameter for, and only as far as that
     // parameter goes. Setting band.freq/gain unconditionally moved the handle

@@ -99,6 +99,7 @@
  * canvas is measured - a canvas sized from a zero-width parent paints
  * nothing, which looks exactly like an EQ that has no data. */
 .chan-curve {
+  touch-action: none;
   display: block;
   width: 100%;
   margin-bottom: 10px;

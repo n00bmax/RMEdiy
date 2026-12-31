@@ -355,6 +355,7 @@ function renderChannelEditor() {
      buildStrips makes a fresh element each time, and wireControlHost
      marks what it has wired, so this wires each new panel once. */
   wireControlHost(host, renderChannelEditor);
+  wireCurveDrag(host);
   // The curve is painted after the markup exists, because it sizes itself
   // from the parent that the markup just created.
   paintChannelCurves(host, true);
@@ -382,6 +383,45 @@ function paintChannelCurves(host, force) {
       behind,
     });
   }
+}
+/* A band's handle on the curve moves its frequency and gain together. The knobs beside it
+ * say how far each one goes, and follow. */
+function wireCurveDrag(host) {
+  if (host.dataset.curveWired) return;
+  host.dataset.curveWired = "1";
+  host.addEventListener("pointermove", (event) => {
+    const canvas = event.target.closest?.(".chan-curve");
+    if (canvas) canvas.style.cursor = bandUnder(canvas, event) ? "grab" : "default";
+  });
+  host.addEventListener("pointerdown", (event) => {
+    const canvas = event.target.closest(".chan-curve");
+    const held = canvas && event.button === 0 && state.canWrite && bandUnder(canvas, event);
+    if (!held) return;
+    event.preventDefault();
+    const { band, size } = held, step = newStep(`${curveChannel(canvas.dataset.prefix)?.name || "Channel"} EQ band`);
+    const set = (address, value) => {
+      const input = $(`.knob[data-knob="${address}"] input`, host);
+      if (!input || input.disabled) return;
+      const grain = Number(input.step) || 0.1;
+      const next = clamp(Number((Math.round(value / grain) * grain).toFixed(4)), Number(input.min), Number(input.max));
+      if (ctlValue(address) === next) return;
+      const knob = input.closest(".knob");
+      knobSet(knob, next, { step: grain, unit: knobUnitOf(knob) });
+      sendControl(address, next, () => paintChannelCurves(host), step);
+    };
+    holdStrips(true);
+    const move = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      set(band.addresses.freq, xToHz(clamp(e.clientX - rect.left, 0, size.w), size.w));
+      set(band.addresses.gain, yToDB(e.clientY - rect.top, size.h, size.range));
+    };
+    const up = () => {
+      holdStrips(false);
+      releaseStrips();
+      for (const [kind, run] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) window.removeEventListener(kind, run);
+    };
+    for (const [kind, run] of [["pointermove", move], ["pointerup", up], ["pointercancel", up]]) window.addEventListener(kind, run);
+  });
 }
 /* "/output/6" is the channel "out/6". */
 function curveChannel(prefix) {
@@ -431,6 +471,7 @@ function wireChannelSheet() {
   setInterval(followSpectrum, 80);
   const body = $("#channel-editor-body");
   wireControlHost(body, () => updateChannelSheet());
+  wireCurveDrag(body);
   // The sheet is a form, and a switch pressed in it must not submit it.
   body.addEventListener("click", (event) => {
     if (event.target.closest("button")) event.preventDefault();
