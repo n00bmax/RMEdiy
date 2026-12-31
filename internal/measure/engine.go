@@ -26,6 +26,16 @@ func (c Cells) Each(change func([]string) []string) Cells {
 	return Cells{Bands: change(c.Bands), Fine: change(c.Fine), Loud: change(c.Loud), Phase: change(c.Phase), Sides: change(c.Sides)}
 }
 
+// AddUpTo joins two lists without repeats, up to a length.
+func AddUpTo(most int, list, more []string) []string {
+	for _, key := range more {
+		if len(list) < most && !slices.Contains(list, key) {
+			list = append(list, key)
+		}
+	}
+	return list
+}
+
 // Reading is what was measured since the one before. Bands are the power in each
 // band, in dBFS where a full scale sine reads 0.
 type Reading struct {

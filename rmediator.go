@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -91,7 +92,7 @@ func apiStatusPayload() map[string]interface{} {
 			"port":     cfg.Rmediator.Port,
 			"disabled": cfg.Rmediator.Disabled,
 			"auth":     cfg.Rmediator.APIKey != "",
-			"clients":  hub.Clients(),
+			"clients":  hub.Default.Clients(),
 		},
 	}
 }
@@ -1136,7 +1137,7 @@ func initRmediator() {
 	router.POST("/api/totalmix/osc", APITotalMixOSC)
 	// Live push for the console and Home Assistant: status, channel state,
 	// ADI parameters and meter frames.
-	router.GET("/ws", readGate(ServeWS))
+	router.GET("/ws", readGate(hub.ServeWS))
 	// Identity and the OIDC flow.
 	router.GET("/api/auth/me", AuthMe)
 	router.GET("/auth/login", AuthLogin)

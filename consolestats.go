@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"math"
 	"net/http"
 	"sort"
@@ -155,10 +156,8 @@ func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	// it: 2 browser sockets and 0 reporting pages means cached JavaScript. A page
 	// that has just opened has had no time to report yet and does not count.
 	cached := 0
-	if hub != nil {
-		if b := hub.Stats().Settled; b > len(pages) {
-			cached = b - len(pages)
-		}
+	if b := hub.Counters().Settled; b > len(pages) {
+		cached = b - len(pages)
 	}
 
 	out := map[string]interface{}{
@@ -172,7 +171,7 @@ func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 		// The server's half of the same question: a page that paints fine
 		// but is being starved by the hub looks identical, from the page, to
 		// a page whose renderer is slow.
-		"hub": hubStatsOrNil(),
+		"hub": hub.Counters(),
 		"stale_note": "a stale page is running an older app.js; reload it " +
 			"(ctrl-shift-R) before trusting anything it reports",
 		"cached_note": "cached_pages counts browser websockets that never " +
@@ -212,14 +211,6 @@ func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	}
 
 	httpjson.Write(w, http.StatusOK, out)
-}
-
-// hubStatsOrNil reports the websocket fan-out counters when a hub is running.
-func hubStatsOrNil() interface{} {
-	if hub == nil {
-		return nil
-	}
-	return hub.Stats()
 }
 
 // round1 keeps a rate readable: these are measurements, not identities, and

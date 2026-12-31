@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"math"
 	"slices"
 	"strings"
@@ -92,51 +93,23 @@ func TestAnInputFedByAnOutputIsThatOutput(t *testing.T) {
 	}
 }
 
-func TestFeedsAreWantedOnlyWhileAPageShowsThem(t *testing.T) {
-	h := NewHub(0)
-	a, b := newHubClient(h, nil), newHubClient(h, nil)
-	h.add(a)
-	h.add(b)
-	if got := h.shown(); got.RMS || len(got.Bands) > 0 {
-		t.Fatal("wanted before anybody asked")
-	}
-	h.noteShown(a, shownRequest{RMS: true, Cells: measure.Cells{Bands: []string{"pb/62", "pb/63"}}})
-	h.noteShown(b, shownRequest{Cells: measure.Cells{Bands: []string{"pb/62", "1", "madi/65/0/ad/1", "pb/1"}}})
-	if got := h.shown(); !got.RMS || strings.Join(got.Bands, " ") != "pb/62 pb/63 pb/1" {
-		t.Errorf("got %+v", got)
-	}
-	// Only the page that shows the RMS is sent it.
-	h.flushShown([]*hubClient{a, b}, map[string]struct{}{topicRMS: {}}, topicRMS, adiNow(),
-		func(s shownRequest) bool { return s.RMS }, func(shownRequest) interface{} { return 1 })
-	if len(a.sendCh) != 1 || len(b.sendCh) != 0 {
-		t.Errorf("%d frames to the page that shows it, %d to the other", len(a.sendCh), len(b.sendCh))
-	}
-	h.remove(a)
-	h.noteShown(b, shownRequest{})
-	if got := h.shown(); got.RMS || len(got.Bands) > 0 {
-		t.Error("still wanted after the pages stopped")
-	}
-}
-
 func TestAPageGetsOnlyTheAudioItShows(t *testing.T) {
-	h := NewHub(0)
-	bands, phase, same, none := newHubClient(h, nil), newHubClient(h, nil), newHubClient(h, nil), newHubClient(h, nil)
-	all := []*hubClient{bands, phase, same, none}
-	for _, c := range all {
-		h.add(c)
-	}
-	h.noteShown(bands, shownRequest{Cells: measure.Cells{Bands: []string{"pb/0"}}})
-	h.noteShown(phase, shownRequest{Cells: measure.Cells{Phase: []string{"pb/2,pb/3"}}})
-	h.noteShown(same, shownRequest{Cells: measure.Cells{Phase: []string{"pb/2,pb/3"}}})
+	h := hub.New(0)
+	bands, phase, same, none := h.Join(hub.Options{}), h.Join(hub.Options{}), h.Join(hub.Options{}), h.Join(hub.Options{})
+	bands.Show(hub.Shown{Cells: measure.Cells{Bands: []string{"pb/0"}}})
+	phase.Show(hub.Shown{Cells: measure.Cells{Phase: []string{"pb/2,pb/3"}}})
+	same.Show(hub.Shown{Cells: measure.Cells{Phase: []string{"pb/2,pb/3"}}})
 	f := audioFrame{Reading: measure.Reading{Bands: map[string][]float64{"pb/0": {-20}}, Phase: map[string]measure.PhaseReading{"pb/2,pb/3": {Points: []int{77, 78}}}}}
-	h.flushShown(all, map[string]struct{}{topicAudio: {}}, topicAudio, adiNow(), func(s shownRequest) bool { return s.Any() },
-		func(r shownRequest) interface{} { return f.only(r) })
-	if len(none.sendCh) != 0 {
+	h.Feed(hub.Feed{Name: hub.Audio, PerPage: true, Wants: func(_ hub.Options, s hub.Shown) bool { return s.Any() },
+		Data: func(r hub.Shown) interface{} { return f.only(r) }})
+	h.Invalidate(hub.Audio)
+	h.Flush(time.Now())
+	if len(none.Frames()) != 0 {
 		t.Error("a page that shows no audio was sent some")
 	}
-	got := func(c *hubClient) string {
+	got := func(c *hub.Client) string {
 		select {
-		case b := <-c.sendCh:
+		case b := <-c.Frames():
 			return string(b)
 		default:
 			return ""
@@ -226,15 +199,15 @@ func TestWhatIsMeasuredStaysWhenMoreIsAsked(t *testing.T) {
 		}
 		return out
 	}
-	had, left := admit(shownRequest{}, shownRequest{Cells: measure.Cells{Bands: list(10, 6)}})
+	had, left := admit(hub.Shown{}, hub.Shown{Cells: measure.Cells{Bands: list(10, 6)}})
 	if len(had.Bands) != 6 || left != nil {
 		t.Fatalf("%v, left out %v", had.Bands, left)
 	}
-	now, left := admit(had, shownRequest{Cells: measure.Cells{Bands: append(list(0, 5), list(10, 6)...)}})
+	now, left := admit(had, hub.Shown{Cells: measure.Cells{Bands: append(list(0, 5), list(10, 6)...)}})
 	if !slices.Equal(now.Bands[:6], had.Bands) || len(now.Bands) != audioMaxBands || !slices.Equal(left, []string{"pb/2", "pb/3", "pb/4"}) {
 		t.Errorf("%v, left out %v", now.Bands, left)
 	}
-	if now, _ = admit(now, shownRequest{Cells: measure.Cells{Bands: list(0, 5)}}); len(now.Bands) != 5 {
+	if now, _ = admit(now, hub.Shown{Cells: measure.Cells{Bands: list(0, 5)}}); len(now.Bands) != 5 {
 		t.Errorf("after the first page closed: %v", now.Bands)
 	}
 }

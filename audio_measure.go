@@ -1,10 +1,8 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
-	"maps"
-	"math"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"reflect"
 	"slices"
 	"sync"
@@ -24,15 +22,8 @@ type audioFrame struct {
 
 // only is the part of a frame that one page shows. All pages are measured together,
 // and what another one shows is none of its business.
-func (f audioFrame) only(r shownRequest) audioFrame {
+func (f audioFrame) only(r hub.Shown) audioFrame {
 	return audioFrame{f.Seconds, f.For(r.Cells, func(cell string) string { return cell })}
-}
-
-// shownRequest is what one page is showing at the moment.
-type shownRequest struct {
-	RMS bool `json:"rms"`
-	Pre bool `json:"pre"` // levels from before the effects
-	measure.Cells
 }
 
 const (
@@ -40,7 +31,6 @@ const (
 	audioMaxLoud  = 16
 	audioMaxPhase = 4
 	audioMaxSides = 48
-	audioMaxAsked = 64 // of one kind, by one page
 	audioFrameGap = 50 * time.Millisecond
 	audioIdle     = 3 * time.Second // kept open while a page changes its mind
 	// How long a source may be silent before another one with the same channel is
@@ -135,11 +125,11 @@ func (p audioPins) choose(wanted []string, open []*audioStream, now time.Time) m
 // admit keeps the work within limits. What was measured before goes on, so a new
 // page cannot take a figure away from another one. The second result is what had to
 // be left out.
-func admit(had, asked shownRequest) (shownRequest, []string) {
+func admit(had, asked hub.Shown) (hub.Shown, []string) {
 	var left []string
 	some := func(most int, had, asked []string) []string {
 		kept := slices.DeleteFunc(slices.Clone(had), func(cell string) bool { return !slices.Contains(asked, cell) })
-		kept = addUpTo(most, kept, asked)
+		kept = measure.AddUpTo(most, kept, asked)
 		for _, cell := range asked {
 			if !slices.Contains(kept, cell) && !slices.Contains(left, cell) {
 				left = append(left, cell)
@@ -147,7 +137,7 @@ func admit(had, asked shownRequest) (shownRequest, []string) {
 		}
 		return kept
 	}
-	return shownRequest{asked.RMS, asked.Pre, measure.Cells{Bands: some(audioMaxBands, had.Bands, asked.Bands), Fine: some(measure.MaxFine, had.Fine, asked.Fine),
+	return hub.Shown{RMS: asked.RMS, Pre: asked.Pre, Cells: measure.Cells{Bands: some(audioMaxBands, had.Bands, asked.Bands), Fine: some(measure.MaxFine, had.Fine, asked.Fine),
 		Loud: some(audioMaxLoud, had.Loud, asked.Loud), Phase: some(audioMaxPhase, had.Phase, asked.Phase), Sides: some(audioMaxSides, had.Sides, asked.Sides)}}, left
 }
 
@@ -203,7 +193,7 @@ func (m *AudioMeter) report(channels, sources []string, devices [][]string, left
 	m.channels, m.sources, m.devices, m.left, m.running, m.problem = channels, sources, devices, left, running, problem
 	m.mu.Unlock()
 	if changed {
-		hub.Invalidate(topicStatus)
+		hub.Invalidate(hub.Status)
 	}
 }
 
@@ -226,11 +216,11 @@ func (m *AudioMeter) run() {
 		keys, sources    []string
 		devices          [][]string
 		was              config.AudioConfig
-		shown            shownRequest
+		shown            hub.Shown
 		left             []string
 		carried          map[string][]string // the channels of each device
 		shows            map[string]bool     // whether a page shows something of it
-		showsFor         shownRequest
+		showsFor         hub.Shown
 		pins             = audioPins{}
 	)
 	closeAll := func() {
@@ -274,7 +264,7 @@ func (m *AudioMeter) run() {
 			shows = nil
 		}
 		assigned := currentLoopbacks()
-		shown, left = admit(shown, hub.shown())
+		shown, left = admit(shown, hub.Asked())
 		want := assigned.sources(shown)
 		if want.Any() {
 			wantedAt = now
@@ -424,47 +414,7 @@ func (m *AudioMeter) publish(f audioFrame) {
 	m.mu.Lock()
 	m.frame = f
 	m.mu.Unlock()
-	hub.Invalidate(topicAudio)
-}
-
-// noteShown keeps what a page is showing. It counts until the page says
-// otherwise or its connection ends.
-func (h *Hub) noteShown(c *hubClient, r shownRequest) {
-	r.Cells = r.Each(func(list []string) []string {
-		list = slices.DeleteFunc(list, func(cell string) bool { return !measure.IsCell(cell) })
-		return list[:min(len(list), audioMaxAsked)]
-	})
-	h.mu.Lock()
-	c.shown = r
-	h.mu.Unlock()
-}
-
-// shown is what all pages show together, the page that came first first.
-func (h *Hub) shown() shownRequest {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	clients := slices.SortedFunc(maps.Keys(h.clients), func(a, b *hubClient) int { return cmp.Compare(a.order, b.order) })
-	var all shownRequest
-	for _, c := range clients {
-		all.RMS = all.RMS || c.shown.RMS
-		all.Pre = all.Pre || c.shown.Pre
-		all.Bands = addUpTo(math.MaxInt, all.Bands, c.shown.Bands)
-		all.Fine = addUpTo(math.MaxInt, all.Fine, c.shown.Fine)
-		all.Loud = addUpTo(math.MaxInt, all.Loud, c.shown.Loud)
-		all.Phase = addUpTo(math.MaxInt, all.Phase, c.shown.Phase)
-		all.Sides = addUpTo(math.MaxInt, all.Sides, c.shown.Sides)
-	}
-	return all
-}
-
-// addUpTo joins two lists without repeats, up to a length.
-func addUpTo(most int, list, more []string) []string {
-	for _, key := range more {
-		if len(list) < most && !slices.Contains(list, key) {
-			list = append(list, key)
-		}
-	}
-	return list
+	hub.Invalidate(hub.Audio)
 }
 
 // deviceName is the interface TotalMix says it is showing.

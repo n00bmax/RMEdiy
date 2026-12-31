@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"net/http"
 	"regexp"
 	"sort"
@@ -27,7 +28,7 @@ func (s *TotalMixService) keepRemoteState(device string, st tmremote.State) {
 	s.mu.Lock()
 	s.rms.state, s.rms.stateOf, s.rms.stateAt = st, device, time.Now()
 	s.mu.Unlock()
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 }
 
 // TotalMix's own names for slots nobody named.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"strings"
 	"time"
 
@@ -122,7 +123,7 @@ func (s *TotalMixService) runPre(ctx context.Context) {
 			return
 		case <-time.After(250 * time.Millisecond):
 		}
-		if !hub.shown().Pre || time.Now().Before(retry) {
+		if !hub.Asked().Pre || time.Now().Before(retry) {
 			continue
 		}
 		s.mu.RLock()
@@ -134,7 +135,7 @@ func (s *TotalMixService) runPre(ctx context.Context) {
 		asked = time.Now()
 		session, end := context.WithCancel(ctx)
 		_ = tmremote.Listen(session, tmremote.PreFX, s.cfg.RMSPort, device, &tmremote.Link{}, func(tmremote.State) {}, func(rows tmremote.Rows, _ bool) {
-			if hub.shown().Pre {
+			if hub.Asked().Pre {
 				asked = time.Now()
 			}
 			s.mu.Lock()
@@ -145,14 +146,14 @@ func (s *TotalMixService) runPre(ctx context.Context) {
 				end()
 				return
 			}
-			hub.Invalidate(topicPre)
+			hub.Invalidate(hub.Pre)
 			hub.FlushNow()
 		})
 		end()
 		s.mu.Lock()
 		s.rms.pre, s.rms.preAt = tmremote.Rows{}, time.Time{}
 		s.mu.Unlock()
-		hub.Invalidate(topicPre)
+		hub.Invalidate(hub.Pre)
 		retry = time.Now().Add(2 * time.Second)
 	}
 }
@@ -182,12 +183,12 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 				s.mu.Unlock()
 				levelPast.keepRMS(s)
 				if levels {
-					hub.Invalidate(topicMeters)
+					hub.Invalidate(hub.Meters)
 				}
 				if first || had != levels {
-					hub.Invalidate(topicStatus)
+					hub.Invalidate(hub.Status)
 				}
-				hub.Invalidate(topicRMS)
+				hub.Invalidate(hub.RMS)
 				hub.FlushNow()
 			})
 			end()
@@ -198,9 +199,9 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 				s.rms.problem = err.Error()
 			}
 			s.mu.Unlock()
-			hub.Invalidate(topicRMS)
-			hub.Invalidate(topicMeters)
-			hub.Invalidate(topicStatus)
+			hub.Invalidate(hub.RMS)
+			hub.Invalidate(hub.Meters)
+			hub.Invalidate(hub.Status)
 			delay = 5 * time.Second
 		}
 		select {

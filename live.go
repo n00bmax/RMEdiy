@@ -1,0 +1,92 @@
+package main
+
+import (
+	"net/http"
+
+	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/hub"
+)
+
+// describeState tells the hub what a page can be told, and where to read it. The levels
+// come first, because they are the only ones where a few milliseconds show.
+func describeState(h *hub.Hub) {
+	h.Version = AssetVersion
+	h.MayRead = func(r *http.Request) bool {
+		return !config.Current().Auth.RequireAuthForReads || sameOrigin(r)
+	}
+
+	// The main pair of the other desks, for the Overview.
+	h.Feed(hub.Feed{Name: "monitors", Always: true,
+		Wants: func(o hub.Options, _ hub.Shown) bool { return o.Monitors },
+		Data: func(hub.Shown) interface{} {
+			desks := TotalMixServices()
+			if len(desks) < 2 {
+				return nil
+			}
+			pairs := make(map[string]monitorPair, len(desks)-1)
+			for _, desk := range desks[1:] {
+				pairs[desk.cfg.ID] = desk.monitorPair()
+			}
+			return pairs
+		}})
+	h.Feed(hub.Feed{Name: hub.RMS,
+		Wants: func(_ hub.Options, s hub.Shown) bool { return s.RMS },
+		Data:  func(hub.Shown) interface{} { return totalMix.rmsSnapshot() }})
+	h.Feed(hub.Feed{Name: hub.Pre,
+		Wants: func(_ hub.Options, s hub.Shown) bool { return s.Pre },
+		Data:  func(hub.Shown) interface{} { return totalMix.preSnapshot() }})
+	h.Feed(hub.Feed{Name: hub.Audio, PerPage: true,
+		Wants: func(_ hub.Options, s hub.Shown) bool { return s.Any() },
+		Data:  func(s hub.Shown) interface{} { return audioMeter.Frame().only(s) }})
+
+	// desk is a topic that needs TotalMix.
+	desk := func(read func() interface{}) func() (interface{}, bool) {
+		return func() (interface{}, bool) {
+			if totalMix == nil {
+				return nil, false
+			}
+			return read(), true
+		}
+	}
+	// A converter's meters go out in the same frame as TotalMix's, keyed the same way.
+	// Every element that can draw a TotalMix channel can then draw an ADI-8 QS input.
+	h.Topic(hub.Meters, desk(func() interface{} { return meterSnapshot(totalMix) }), nil)
+	h.Topic(hub.Holds, func() (interface{}, bool) {
+		if totalMix == nil || totalMix.cfg.HoldListenPort <= 0 {
+			return nil, false
+		}
+		return totalMix.Holds(), true
+	}, nil)
+	h.Topic(hub.Status, func() (interface{}, bool) { return apiStatusPayload(), true }, nil)
+	h.Topic(hub.MADI, func() (interface{}, bool) { return LastMADIScan(), true }, nil)
+	h.Topic(hub.Channels, desk(func() interface{} { return totalMix.Channels() }), nil)
+	h.Topic(hub.Sends, desk(func() interface{} { return totalMix.Sends() }),
+		func(keys map[string]struct{}) (interface{}, bool) {
+			if totalMix == nil {
+				return nil, false
+			}
+			return totalMix.sendsFor(keys), true
+		})
+	h.Topic(hub.Controls, desk(func() interface{} { return totalMix.Controls("") }),
+		func(keys map[string]struct{}) (interface{}, bool) {
+			if totalMix == nil {
+				return nil, false
+			}
+			return totalMix.controlsFor(keys), true
+		})
+	h.Topic(hub.ADI, func() (interface{}, bool) { return statusSnapshot(), true }, nil)
+	h.Topic(hub.Speakers, func() (interface{}, bool) {
+		if totalMix == nil || !totalMix.Enabled() {
+			return nil, false
+		}
+		view, err := totalMix.speakerView()
+		return view, err == nil
+	}, nil)
+}
+
+// watchADI passes on every change of the ADI-2's settings.
+func watchADI() {
+	for range StatusBroker.Subscribe() {
+		hub.Invalidate(hub.ADI)
+	}
+}

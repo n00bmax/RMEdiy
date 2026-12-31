@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -283,7 +284,7 @@ func StartLevelWatches() error {
 				continue
 			}
 			if levelWatches.look(now, totalMix.Online(), totalMix.Meters(), totalMix.rmsSnapshot()) {
-				hub.Invalidate(topicStatus)
+				hub.Invalidate(hub.Status)
 			}
 		}
 	}()
@@ -336,7 +337,7 @@ func APIWatchSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 	httpjson.Write(w, http.StatusOK, watch)
 }
 
@@ -358,6 +359,6 @@ func APIWatchDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 }

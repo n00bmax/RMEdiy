@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -162,7 +163,7 @@ func (s *TotalMixService) forgetMuteAll() {
 		if err := keepMuted(mutedOutputs{Device: s.cfg.ID}); err != nil {
 			klog.Warningf("mute all: %v", err)
 		}
-		hub.Invalidate(topicStatus)
+		hub.Invalidate(hub.Status)
 	}()
 }
 
@@ -185,7 +186,7 @@ func APIMuteAll(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	recallMu.Lock()
 	defer recallMu.Unlock()
 	n, err := device.setMuteAll(*req.On)
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 	if err != nil {
 		httpjson.Write(w, http.StatusBadGateway, map[string]interface{}{"applied": n, "error": err.Error()})
 		return

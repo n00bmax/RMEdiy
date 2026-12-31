@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"math"
 	"net"
 	"sync"
@@ -122,7 +123,7 @@ func (s *TotalMixService) listenHold(listener *net.UDPConn) {
 		// A frame on every packet, status included, so a page can tell a
 		// live feed whose holds are not moving from a dead one. The hub
 		// coalesces, so this costs one frame per tick at most.
-		hub.Invalidate(topicHolds)
+		hub.Invalidate(hub.Holds)
 	})
 }
 

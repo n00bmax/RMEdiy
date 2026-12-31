@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"slices"
 	"strings"
 	"sync"
@@ -176,7 +177,7 @@ func findMADIOrder(send func([]byte) error, tap *madiOrderTap, devs []MADIDevice
 	} else {
 		klog.Infof("MADI order on %s: %s", port, strings.Join(keys, ", "))
 	}
-	hub.Invalidate(topicMADI)
+	hub.Invalidate(hub.MADI)
 }
 
 func forgetMADIOrder() {

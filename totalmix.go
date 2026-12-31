@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"math"
 	"net"
 	"reflect"
@@ -553,13 +554,13 @@ func (s *TotalMixService) watchdog() {
 			}
 			s.mu.Unlock()
 			if changed {
-				hub.Invalidate(topicMeters)
+				hub.Invalidate(hub.Meters)
 				if online {
 					klog.Infof("TotalMix %s is responding", s.cfg.Name)
 				} else {
 					klog.Warningf("TotalMix %s stopped responding (host asleep?)", s.cfg.Name)
 				}
-				hub.Invalidate(topicStatus)
+				hub.Invalidate(hub.Status)
 			}
 		}
 	}
@@ -1107,7 +1108,7 @@ func (s *TotalMixService) RequestRefresh(reason string) {
 			if s.messages.Load()-before > 1000 {
 				s.snapshotLoaded.Store(false)
 				if !s.refreshAnswered.Swap(true) {
-					hub.Invalidate(topicStatus)
+					hub.Invalidate(hub.Status)
 				}
 			}
 		})
@@ -1201,9 +1202,9 @@ func (s *TotalMixService) updateChannel(id int, apply func(*TotalMixChannel)) {
 	changed := before != *ch
 	s.mu.Unlock()
 	if changed {
-		hub.Invalidate(topicChannels)
+		hub.Invalidate(hub.Channels)
 		if before.Type == "output" {
-			hub.Invalidate(topicStatus) // it may be the main out
+			hub.Invalidate(hub.Status) // it may be the main out
 		}
 		MarkStateDirty()
 	}
@@ -1229,7 +1230,7 @@ func (s *TotalMixService) listen() {
 			s.online = true
 			s.mu.Unlock()
 			klog.Infof("TotalMix %s is responding", s.cfg.Name)
-			hub.Invalidate(topicStatus)
+			hub.Invalidate(hub.Status)
 			s.RequestRefresh("the link came up")
 		} else {
 			s.mu.Unlock()
@@ -1335,7 +1336,7 @@ func (s *TotalMixService) rememberFrom(by, address string, args []interface{}, m
 	s.mu.Unlock()
 	// A refresh repeats thousands of values the clients already have.
 	if previous == nil || previous.Type != kind || !reflect.DeepEqual(previous.Args, args) {
-		hub.InvalidateKey(topicControls, address)
+		hub.InvalidateKey(hub.Controls, address)
 	}
 }
 
@@ -1515,7 +1516,7 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 			s.device = name
 		}
 		s.mu.Unlock()
-		hub.Invalidate(topicStatus)
+		hub.Invalidate(hub.Status)
 		return "status " + field
 	}
 	// Channel metadata is handled before anything numeric, because a name is
@@ -1555,7 +1556,7 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 		// meter bridge - which both iterate channels - render nothing.
 		s.ensureFromMeterKey(key)
 		if !remote {
-			hub.Invalidate(topicMeters)
+			hub.Invalidate(hub.Meters)
 		}
 		return "meter " + key
 	}
@@ -1594,7 +1595,7 @@ func (s *TotalMixService) applyOSC(address string, args []interface{}) string {
 		s.mu.Lock()
 		s.master = clampDB(level)
 		s.mu.Unlock()
-		hub.Invalidate(topicStatus)
+		hub.Invalidate(hub.Status)
 		return "main out"
 	}
 	return "unmatched"
@@ -1654,7 +1655,7 @@ func (s *TotalMixService) applyChannelMeta(address string, args []interface{}) (
 			s.mu.Unlock()
 		}
 		if changed {
-			hub.Invalidate(topicChannels)
+			hub.Invalidate(hub.Channels)
 			MarkStateDirty()
 		}
 		return fmt.Sprintf("name %d", id), true
@@ -1743,7 +1744,7 @@ func (s *TotalMixService) applyMixSend(address string, value float32) (string, b
 			s.mainDest = destination
 		}
 		s.mainDestSet = true
-		hub.Invalidate(topicStatus)
+		hub.Invalidate(hub.Status)
 	}
 	isMain := destination == s.mainDest
 	snapshot := *send
@@ -1764,7 +1765,7 @@ func (s *TotalMixService) applyMixSend(address string, value float32) (string, b
 			})
 		}
 	}
-	hub.InvalidateKey(topicSends, key)
+	hub.InvalidateKey(hub.Sends, key)
 	MarkStateDirty()
 	return fmt.Sprintf("send %s %s", key, control), true
 }
@@ -1835,7 +1836,7 @@ func (s *TotalMixService) noteDialect(classic bool) {
 			"meters still read correctly, but controls will not work until the two agree",
 			s.cfg.Name, observed, s.cfg.Mode)
 	}
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 }
 
 // ObservedMode is the dialect actually seen on the wire, which may differ from
@@ -1874,7 +1875,7 @@ func (s *TotalMixService) ensureFromMeterKey(key string) {
 	// every meter message re-broadcast the whole channel list at meter rate,
 	// which on a 190-channel interface halved the effective meter frame rate.
 	if _, created := s.ensureCreated(bus, index); created {
-		hub.Invalidate(topicChannels)
+		hub.Invalidate(hub.Channels)
 		// A newly discovered channel is worth caching, so the layout is there
 		// next start even if the mixer's host is asleep.
 		MarkStateDirty()

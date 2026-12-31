@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"net/http"
 	"strings"
 	"sync"
@@ -81,7 +82,7 @@ func keepStartingOIDC(try func() error, wait time.Duration) {
 	for {
 		err := try()
 		if err == nil {
-			hub.Invalidate(topicStatus)
+			hub.Invalidate(hub.Status)
 			return
 		}
 		klog.ErrorS(err, "nobody can log in yet", "next_try", wait)

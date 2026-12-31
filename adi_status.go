@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"reflect"
 	"slices"
 	"sync"
@@ -259,7 +260,7 @@ func recordADIStatus(msg []byte) {
 	adiSyncSeen[1].settle(&s.IO.SPDIF, src == 2)
 	// Not the raw words: reserved bits in them change all the time.
 	if !reflect.DeepEqual(s.IO, adiStatus.IO) {
-		hub.Invalidate(topicStatus)
+		hub.Invalidate(hub.Status)
 	}
 	s.Count = adiStatus.Count + 1
 	s.IOChanged1 = adiStatus.IOChanged1 | (s.IOStatus1 ^ adiStatusFirst.w1)

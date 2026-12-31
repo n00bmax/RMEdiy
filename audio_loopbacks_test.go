@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -12,7 +13,7 @@ import (
 
 func TestAnOutputIsMeasuredWhereItIsAssigned(t *testing.T) {
 	l := loopbackMap{"out/0": "out/30", "out/1": "out/31", "out/9": "in/99"}
-	shown := shownRequest{Cells: measure.Cells{Bands: []string{"out/0", "out/30"}, Sides: []string{"out/0,out/1", "pb/0,pb/1"}}}
+	shown := hub.Shown{Cells: measure.Cells{Bands: []string{"out/0", "out/30"}, Sides: []string{"out/0,out/1", "pb/0,pb/1"}}}
 	want := l.sources(shown)
 	if !slices.Equal(want.Bands, []string{"out/30"}) || !slices.Equal(want.Sides, []string{"out/30,out/31", "pb/0,pb/1"}) {
 		t.Errorf("measures %v", want)

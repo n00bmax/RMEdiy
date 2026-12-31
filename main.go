@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"os"
 	"os/signal"
 	"syscall"
@@ -76,8 +77,10 @@ func main() {
 
 	// The hub bridges device state onto websockets; start it before the
 	// backends so their first updates are not dropped.
-	hub.SetInterval(config.Running.TotalMix.Primary().MeterInterval)
-	hub.Start()
+	hub.Default.SetInterval(config.Running.TotalMix.Primary().MeterInterval)
+	describeState(hub.Default)
+	hub.Default.Start()
+	go watchADI()
 
 	startTotalMixServices()
 	StartADIStatusPolling()

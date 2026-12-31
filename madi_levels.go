@@ -21,6 +21,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -409,7 +410,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 			if key, ours := units[ids]; ours {
 				noteMADIReply(key, time.Now())
 				if updateMADIDeviceState(port.PortName, model, device, params) {
-					hub.Invalidate(topicMADI)
+					hub.Invalidate(hub.MADI)
 				}
 			}
 		}
@@ -421,7 +422,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		madiLevelMu.Lock()
 		madiLevels[key] = reading
 		madiLevelMu.Unlock()
-		hub.Invalidate(topicMeters)
+		hub.Invalidate(hub.Meters)
 	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
 	if err != nil {
 		klog.Warningf("MADI poll: cannot listen on %s: %v", port.PortName, err)

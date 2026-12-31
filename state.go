@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"os"
 	"path/filepath"
 	"sync"
@@ -420,7 +421,7 @@ func (s *TotalMixService) SetChannelName(id int, name string) error {
 	s.mu.Unlock()
 
 	MarkStateDirty()
-	hub.Invalidate(topicChannels)
+	hub.Invalidate(hub.Channels)
 	return nil
 }
 

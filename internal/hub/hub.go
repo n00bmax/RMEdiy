@@ -1,7 +1,10 @@
-package main
+package hub
 
 import (
+	"cmp"
 	"encoding/json"
+	"maps"
+	"math"
 	"net/http"
 	"reflect"
 	"slices"
@@ -12,7 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/julienschmidt/httprouter"
-	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/measure"
 	"k8s.io/klog/v2"
 )
 
@@ -22,9 +25,20 @@ import (
 // one. Everything else (channel changes, ADI parameters, connection state) is
 // marked dirty and flushed on the same tick, which keeps a single client to
 // roughly 20 messages a second regardless of how busy the mixer is.
+//
+// It knows nothing of mixers, though: whoever has something to show registers it with
+// Topic or Feed, and says with Invalidate that it changed.
 type Hub struct {
 	mu      sync.Mutex
-	clients map[*hubClient]struct{}
+	clients map[*Client]struct{}
+
+	topics []source
+	feeds  []Feed
+
+	// Version is the build of the pages being served, and MayRead whether a page of
+	// another origin may listen. Both are set before Start.
+	Version func() string
+	MayRead func(r *http.Request) bool
 
 	dirty map[string]struct{}
 	// Which entries of a keyed topic changed since the last tick. See
@@ -43,8 +57,8 @@ type Hub struct {
 	dropped uint64
 }
 
-// HubClientInfo identifies one open socket.
-type HubClientInfo struct {
+// ClientInfo identifies one open socket.
+type ClientInfo struct {
 	Agent   string `json:"agent"`
 	Addr    string `json:"addr"`
 	Browser bool   `json:"browser"`
@@ -57,14 +71,14 @@ type HubClientInfo struct {
 	Dropped uint64 `json:"frames_dropped"`
 }
 
-// HubStats is what the hub will admit to.
-type HubStats struct {
-	Clients int             `json:"clients"`
-	Sent    uint64          `json:"frames_sent"`
-	Dropped uint64          `json:"frames_dropped"`
-	Browser int             `json:"browser_clients"`
-	Settled int             `json:"-"` // browsers connected long enough to have reported
-	Detail  []HubClientInfo `json:"client_detail,omitempty"`
+// Stats is what the hub will admit to.
+type Stats struct {
+	Clients int          `json:"clients"`
+	Sent    uint64       `json:"frames_sent"`
+	Dropped uint64       `json:"frames_dropped"`
+	Browser int          `json:"browser_clients"`
+	Settled int          `json:"-"` // browsers connected long enough to have reported
+	Detail  []ClientInfo `json:"client_detail,omitempty"`
 }
 
 // looksLikeABrowser is deliberately crude: it only has to separate a real page
@@ -78,10 +92,10 @@ func looksLikeABrowser(agent string) bool {
 }
 
 // Stats reports the fan-out counters.
-func (h *Hub) Stats() HubStats {
+func (h *Hub) Stats() Stats {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	out := HubStats{Clients: len(h.clients), Sent: h.sent, Dropped: h.dropped}
+	out := Stats{Clients: len(h.clients), Sent: h.sent, Dropped: h.dropped}
 	now := time.Now()
 	for c := range h.clients {
 		browser := looksLikeABrowser(c.agent)
@@ -91,7 +105,7 @@ func (h *Hub) Stats() HubStats {
 				out.Settled++
 			}
 		}
-		out.Detail = append(out.Detail, HubClientInfo{
+		out.Detail = append(out.Detail, ClientInfo{
 			Agent: c.agent, Addr: c.addr, Browser: browser,
 			AgeSec: int(now.Sub(c.since).Seconds()),
 			Sent:   c.sent, Dropped: c.dropped,
@@ -100,7 +114,7 @@ func (h *Hub) Stats() HubStats {
 	return out
 }
 
-type hubClient struct {
+type Client struct {
 	conn   *websocket.Conn
 	sendCh chan []byte
 	hub    *Hub
@@ -120,10 +134,9 @@ type hubClient struct {
 	dropped uint64
 
 	// Asked for ?delta=1, so keyed topics arrive as patches.
-	delta    bool
-	monitors bool // Overview also needs the main pair of secondary desks.
+	Options
 	// What this page shows of the feeds that only go to pages that show them.
-	shown shownRequest
+	shown Shown
 	// Topics this client needs in full: all of them when it connects, and
 	// any whose frame it was too slow to take. Without the second half a
 	// dropped patch would leave a page wrong until something moved again.
@@ -132,7 +145,7 @@ type hubClient struct {
 	wholeAt map[string]time.Time
 }
 
-type hubMessage struct {
+type message struct {
 	Type string      `json:"type"`
 	Data interface{} `json:"data"`
 	TS   int64       `json:"ts"`
@@ -149,9 +162,57 @@ type hubMessage struct {
 	AV string `json:"av,omitempty"`
 }
 
-var hub = NewHub(50 * time.Millisecond)
+// Options is what a client asks for when it connects.
+type Options struct {
+	Delta    bool // keyed topics as patches
+	Monitors bool // the main pair of the other desks too, for the Overview
+}
 
-var hubUpgrader = websocket.Upgrader{
+// Shown is what one page is showing at the moment.
+type Shown struct {
+	RMS bool `json:"rms"`
+	Pre bool `json:"pre"` // levels from before the effects
+	measure.Cells
+}
+
+// source is a topic every client gets. patch is nil unless it is keyed.
+type source struct {
+	name  string
+	whole func() (interface{}, bool)
+	patch func(keys map[string]struct{}) (interface{}, bool)
+}
+
+// Feed goes only to the clients that want it.
+type Feed struct {
+	Name string
+	// Wants says whether a client is sent it.
+	Wants func(Options, Shown) bool
+	Data  func(Shown) interface{}
+	// PerPage: what a client gets depends on what it shows.
+	PerPage bool
+	// Always sends it at every tick and not only after Invalidate. No data, no frame.
+	Always bool
+}
+
+// Topic registers something every client is told. Topics go out in the order they are
+// registered. With a patch it is keyed: see InvalidateKey.
+func (h *Hub) Topic(name string, whole func() (interface{}, bool), patch func(keys map[string]struct{}) (interface{}, bool)) {
+	h.topics = append(h.topics, source{name, whole, patch})
+}
+
+// Feed registers something only some clients are told. Feeds go out before the topics.
+func (h *Hub) Feed(f Feed) { h.feeds = append(h.feeds, f) }
+
+// Default is the server's hub. The functions named like its methods act on it.
+var Default = New(50 * time.Millisecond)
+
+func Invalidate(topic string)         { Default.Invalidate(topic) }
+func InvalidateKey(topic, key string) { Default.InvalidateKey(topic, key) }
+func FlushNow()                       { Default.FlushNow() }
+func Counters() Stats                 { return Default.Stats() }
+func Asked() Shown                    { return Default.Asked() }
+
+var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 8192,
 	// Only used for large frames; see writeLoop.
@@ -159,55 +220,49 @@ var hubUpgrader = websocket.Upgrader{
 	// The console is served from the same origin as the API, but Home
 	// Assistant and other local clients connect cross-origin. This server is
 	// meant for a trusted LAN and write operations are gated on the API key,
-	// so any origin may read the stream.
+	// so any origin may read the stream, unless reading needs a login.
 	CheckOrigin: func(r *http.Request) bool {
-		return !config.Current().Auth.RequireAuthForReads || sameOrigin(r)
+		return Default.MayRead == nil || Default.MayRead(r)
 	},
 }
 
 const (
-	topicMeters   = "meters"
-	topicChannels = "channels"
-	topicSends    = "sends"
-	topicControls = "controls"
-	topicADI      = "adi"
-	topicStatus   = "status"
+	Meters   = "meters"
+	Channels = "channels"
+	Sends    = "sends"
+	Controls = "controls"
+	ADI      = "adi"
+	Status   = "status"
 	// The converters on the MADI ports: their settings, not their levels.
-	topicMADI = "madi"
+	MADI = "madi"
 	// TotalMix's own held peaks, from a second remote slot with Peak Hold
 	// on. Empty when that slot is not configured or has gone quiet.
-	topicHolds = "holds"
+	Holds = "holds"
 	// The speaker sets, sent when one is chosen, dimmed or edited.
-	topicSpeakers = "speakers"
-	// These two go only to the pages that show them, so not in topicOrder:
+	Speakers = "speakers"
+	// These go only to the pages that show them, as a Feed:
 	// TotalMix's own RMS and the peak beside it, and what was measured in the audio.
-	topicRMS = "rms"
+	RMS = "rms"
 	// The same from before the channel's effects.
-	topicPre   = "pre"
-	topicAudio = "audio"
+	Pre   = "pre"
+	Audio = "audio"
 )
-
-// topicOrder is the order topics go out in. Meters lead because they are the
-// only ones where a few milliseconds show.
-var topicOrder = []string{
-	topicMeters, topicHolds, topicStatus, topicMADI, topicChannels, topicSends, topicControls, topicADI, topicSpeakers,
-}
 
 // Keyed topics are too big to send whole on every change. On a UFX+ the
 // control mirror is 3.5 MB of JSON, and sending it for each step of a fader
 // drag cost 68 MB/s and 18 ms of parsing a frame, with meters queued behind.
-var keyedTopics = map[string]bool{topicControls: true, topicSends: true}
 
 // wholeInterval is how often a client that did not ask for patches is sent a
 // keyed topic. It gets everything, just not twenty times a second.
 const wholeInterval = 2 * time.Second
 
-func NewHub(interval time.Duration) *Hub {
+// New is a hub that sends at most once per interval.
+func New(interval time.Duration) *Hub {
 	if interval <= 0 {
 		interval = 50 * time.Millisecond
 	}
 	return &Hub{
-		clients:  map[*hubClient]struct{}{},
+		clients:  map[*Client]struct{}{},
 		dirty:    map[string]struct{}{},
 		changed:  map[string]map[string]struct{}{},
 		interval: interval,
@@ -230,7 +285,6 @@ func (h *Hub) SetInterval(ms int) {
 func (h *Hub) Start() {
 	h.once.Do(func() {
 		go h.flushLoop()
-		go h.watchADI()
 	})
 }
 
@@ -290,65 +344,49 @@ func (h *Hub) flushLoop() {
 		case <-h.stopCh:
 			return
 		case <-ticker.C:
-			h.flush(time.Now())
+			h.Flush(time.Now())
 		case <-h.now:
-			h.flush(time.Now())
+			h.Flush(time.Now())
 			ticker.Reset(h.interval)
 		}
 	}
 }
 
-// flush sends every client what it is owed. Only this goroutine enqueues, so
+// Flush sends every client what it is owed. Only this goroutine enqueues, so
 // a patch can never overtake the full snapshot it applies to.
-func (h *Hub) flush(now time.Time) {
+func (h *Hub) Flush(now time.Time) {
 	h.mu.Lock()
 	dirty, changed := h.dirty, h.changed
 	h.dirty = map[string]struct{}{}
 	h.changed = map[string]map[string]struct{}{}
-	clients := make([]*hubClient, 0, len(h.clients))
+	clients := make([]*Client, 0, len(h.clients))
 	for c := range h.clients {
 		clients = append(clients, c)
 	}
 	h.mu.Unlock()
 
-	var monitors []*hubClient
-	for _, c := range clients {
-		if c.monitors {
-			monitors = append(monitors, c)
-		}
-	}
-	if len(monitors) > 0 {
-		if desks := TotalMixServices(); len(desks) > 1 {
-			pairs := make(map[string]monitorPair, len(desks)-1)
-			for _, desk := range desks[1:] {
-				pairs[desk.cfg.ID] = desk.monitorPair()
-			}
-			h.send(monitors, "monitors", "monitors", pairs, now)
+	for _, f := range h.feeds {
+		if _, changed := dirty[f.Name]; changed || f.Always {
+			h.flushFeed(clients, f, now)
 		}
 	}
 
-	h.flushShown(clients, dirty, topicRMS, now, func(s shownRequest) bool { return s.RMS },
-		func(shownRequest) interface{} { return totalMix.rmsSnapshot() })
-	h.flushShown(clients, dirty, topicPre, now, func(s shownRequest) bool { return s.Pre },
-		func(shownRequest) interface{} { return totalMix.preSnapshot() })
-	h.flushShown(clients, dirty, topicAudio, now, func(s shownRequest) bool { return s.Any() },
-		func(r shownRequest) interface{} { return audioMeter.Frame().only(r) })
-
-	for _, topic := range topicOrder {
+	for _, from := range h.topics {
+		topic := from.name
 		_, all := dirty[topic]
 		keys := changed[topic]
-		var whole, patch []*hubClient
+		var whole, patch []*Client
 
 		h.mu.Lock()
 		for _, c := range clients {
 			_, stale := c.stale[topic]
 			switch {
-			case stale && keyedTopics[topic] && !c.delta && now.Sub(c.wholeAt[topic]) < wholeInterval:
+			case stale && from.patch != nil && !c.Delta && now.Sub(c.wholeAt[topic]) < wholeInterval:
 				// Still owed, and stays marked until its turn.
 			case stale || all:
 				whole = append(whole, c)
 			case len(keys) == 0:
-			case c.delta:
+			case c.Delta:
 				patch = append(patch, c)
 			case now.Sub(c.wholeAt[topic]) >= wholeInterval:
 				whole = append(whole, c)
@@ -359,7 +397,7 @@ func (h *Hub) flush(now time.Time) {
 		h.mu.Unlock()
 
 		if len(whole) > 0 {
-			if payload, ok := h.snapshot(topic); ok {
+			if payload, ok := from.whole(); ok {
 				h.send(whole, topic, topic, payload, now)
 			} else {
 				h.mu.Lock()
@@ -369,96 +407,16 @@ func (h *Hub) flush(now time.Time) {
 				h.mu.Unlock()
 			}
 		}
-		if len(patch) > 0 {
-			if payload, ok := h.patch(topic, keys); ok {
+		if len(patch) > 0 && from.patch != nil {
+			if payload, ok := from.patch(keys); ok {
 				h.send(patch, topic, topic+"_patch", payload, now)
 			}
 		}
 	}
 }
 
-// watchADI bridges the existing SysEx status broker onto the websocket.
-func (h *Hub) watchADI() {
-	updates := StatusBroker.Subscribe()
-	defer StatusBroker.Unsubscribe(updates)
-	for {
-		select {
-		case <-h.stopCh:
-			return
-		case <-updates:
-			h.Invalidate(topicADI)
-		}
-	}
-}
-
-func (h *Hub) snapshot(topic string) (interface{}, bool) {
-	switch topic {
-	case topicMeters:
-		if totalMix == nil {
-			return nil, false
-		}
-		// A converter's meters go out in the same frame as TotalMix's, keyed
-		// the same way, because a meter is a key and a number wherever it
-		// came from. Every element that can draw a TotalMix channel can then
-		// draw an ADI-8 QS input with no new code on either side - which is
-		// the whole reason the walls take a list of keys rather than a list
-		// of TotalMix channels.
-		return meterSnapshot(totalMix), true
-	case topicHolds:
-		if totalMix == nil || totalMix.cfg.HoldListenPort <= 0 {
-			return nil, false
-		}
-		return totalMix.Holds(), true
-	case topicChannels:
-		if totalMix == nil {
-			return nil, false
-		}
-		return totalMix.Channels(), true
-	case topicSends:
-		if totalMix == nil {
-			return nil, false
-		}
-		return totalMix.Sends(), true
-	case topicControls:
-		if totalMix == nil {
-			return nil, false
-		}
-		return totalMix.Controls(""), true
-	case topicADI:
-		return statusSnapshot(), true
-	case topicStatus:
-		return apiStatusPayload(), true
-	case topicMADI:
-		return LastMADIScan(), true
-	case topicSpeakers:
-		if totalMix == nil || !totalMix.Enabled() {
-			return nil, false
-		}
-		view, err := totalMix.speakerView()
-		return view, err == nil
-	default:
-		return nil, false
-	}
-}
-
-// patch is the changed entries of a keyed topic, in the same shape as the
-// whole topic.
-func (h *Hub) patch(topic string, keys map[string]struct{}) (interface{}, bool) {
-	if totalMix == nil {
-		return nil, false
-	}
-	switch topic {
-	case topicControls:
-		return totalMix.controlsFor(keys), true
-	case topicSends:
-		return totalMix.sendsFor(keys), true
-	default:
-		return nil, false
-	}
-}
-
-func (h *Hub) send(clients []*hubClient, topic, kind string, payload interface{}, now time.Time) {
-	data, err := json.Marshal(hubMessage{Type: kind, Data: payload, TS: now.UnixMilli(), AV: AssetVersion()})
+func (h *Hub) send(clients []*Client, topic, kind string, payload interface{}, now time.Time) {
+	data, err := json.Marshal(message{Type: kind, Data: payload, TS: now.UnixMilli(), AV: h.version()})
 	if err != nil {
 		klog.ErrorS(err, "failed to encode websocket payload", "topic", kind)
 		return
@@ -488,13 +446,20 @@ func (h *Hub) send(clients []*hubClient, topic, kind string, payload interface{}
 	}
 }
 
-func (h *Hub) add(client *hubClient) {
+func (h *Hub) version() string {
+	if h.Version == nil {
+		return ""
+	}
+	return h.Version()
+}
+
+func (h *Hub) add(client *Client) {
 	h.mu.Lock()
 	h.clients[client] = struct{}{}
 	h.mu.Unlock()
 }
 
-func (h *Hub) remove(client *hubClient) {
+func (h *Hub) remove(client *Client) {
 	h.mu.Lock()
 	if _, ok := h.clients[client]; ok {
 		delete(h.clients, client)
@@ -503,39 +468,51 @@ func (h *Hub) remove(client *hubClient) {
 	h.mu.Unlock()
 }
 
-// hubClients numbers the clients in the order they came.
-var hubClients atomic.Uint64
+// joined numbers the clients in the order they came.
+var joined atomic.Uint64
 
-// newHubClient owes its client every topic, so the next tick sends a freshly
+// newClient owes its client every topic, so the next tick sends a freshly
 // loaded page the full state without waiting for a device to change.
 //
 // Controls has to be among them. It was once left out for its size, and every
 // panel built on the mirror stayed blank on a desk nobody was touching, which
 // reads exactly like "this desk has no such control".
-func newHubClient(h *Hub, conn *websocket.Conn) *hubClient {
-	c := &hubClient{
-		conn: conn, sendCh: make(chan []byte, 16), hub: h, since: time.Now(), order: hubClients.Add(1),
+func newClient(h *Hub, o Options) *Client {
+	c := &Client{
+		Options: o, sendCh: make(chan []byte, 16), hub: h, since: time.Now(), order: joined.Add(1),
 		stale: map[string]struct{}{}, wholeAt: map[string]time.Time{},
 	}
-	for _, topic := range topicOrder {
-		c.stale[topic] = struct{}{}
+	for _, topic := range h.topics {
+		c.stale[topic.name] = struct{}{}
 	}
 	return c
 }
 
+// Join adds a client that has no socket: its frames wait in Frames.
+func (h *Hub) Join(o Options) *Client {
+	c := newClient(h, o)
+	h.add(c)
+	return c
+}
+
+// Frames are the messages waiting for this client.
+func (c *Client) Frames() <-chan []byte { return c.sendCh }
+
+// Leave ends a client that Join added.
+func (c *Client) Leave() { c.hub.remove(c) }
+
 // ServeWS upgrades the connection and hands it to the hub.
 func ServeWS(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	conn, err := hubUpgrader.Upgrade(w, r, nil)
+	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		klog.V(2).ErrorS(err, "websocket upgrade failed")
 		return
 	}
-	client := newHubClient(hub, conn)
-	client.delta = r.URL.Query().Get("delta") == "1"
-	client.monitors = r.URL.Query().Get("monitors") == "1"
-	client.agent, client.addr = r.UserAgent(), r.RemoteAddr
-	hub.add(client)
-	klog.V(2).Infof("websocket client connected (%d total)", hub.Clients())
+	asked := r.URL.Query()
+	client := newClient(Default, Options{Delta: asked.Get("delta") == "1", Monitors: asked.Get("monitors") == "1"})
+	client.conn, client.agent, client.addr = conn, r.UserAgent(), r.RemoteAddr
+	Default.add(client)
+	klog.V(2).Infof("websocket client connected (%d total)", Default.Clients())
 
 	go client.writeLoop()
 	client.readLoop()
@@ -547,23 +524,20 @@ const (
 	wsPingPeriod = 25 * time.Second
 )
 
-// flushShown sends a topic to the pages that show it, each what it asked for. Pages
-// that show the same get one frame.
-func (h *Hub) flushShown(clients []*hubClient, dirty map[string]struct{}, topic string, now time.Time, wants func(shownRequest) bool, data func(shownRequest) interface{}) {
-	if _, changed := dirty[topic]; !changed {
-		return
-	}
+// flushFeed sends a feed to the clients that want it. Those that are to get the same
+// get one frame.
+func (h *Hub) flushFeed(clients []*Client, f Feed, now time.Time) {
 	type group struct {
-		shown   shownRequest
-		clients []*hubClient
+		shown   Shown
+		clients []*Client
 	}
 	var groups []*group
 	h.mu.Lock()
 	for _, c := range clients {
-		if !wants(c.shown) {
+		if !f.Wants(c.Options, c.shown) {
 			continue
 		}
-		at := slices.IndexFunc(groups, func(g *group) bool { return topic != topicAudio || reflect.DeepEqual(g.shown, c.shown) })
+		at := slices.IndexFunc(groups, func(g *group) bool { return !f.PerPage || reflect.DeepEqual(g.shown, c.shown) })
 		if at < 0 {
 			at, groups = len(groups), append(groups, &group{shown: c.shown})
 		}
@@ -571,15 +545,50 @@ func (h *Hub) flushShown(clients []*hubClient, dirty map[string]struct{}, topic 
 	}
 	h.mu.Unlock()
 	for _, g := range groups {
-		h.send(g.clients, topic, topic, data(g.shown), now)
+		if data := f.Data(g.shown); data != nil || !f.Always {
+			h.send(g.clients, f.Name, f.Name, data, now)
+		}
 	}
+}
+
+// maxAsked is how much of one kind a page may ask to have measured.
+const maxAsked = 64
+
+// Show keeps what a page is showing. It counts until the page says otherwise or its
+// connection ends.
+func (c *Client) Show(r Shown) {
+	r.Cells = r.Each(func(list []string) []string {
+		list = slices.DeleteFunc(list, func(cell string) bool { return !measure.IsCell(cell) })
+		return list[:min(len(list), maxAsked)]
+	})
+	c.hub.mu.Lock()
+	c.shown = r
+	c.hub.mu.Unlock()
+}
+
+// Asked is what all pages show together, the page that came first first.
+func (h *Hub) Asked() Shown {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	clients := slices.SortedFunc(maps.Keys(h.clients), func(a, b *Client) int { return cmp.Compare(a.order, b.order) })
+	var all Shown
+	for _, c := range clients {
+		all.RMS = all.RMS || c.shown.RMS
+		all.Pre = all.Pre || c.shown.Pre
+		all.Bands = measure.AddUpTo(math.MaxInt, all.Bands, c.shown.Bands)
+		all.Fine = measure.AddUpTo(math.MaxInt, all.Fine, c.shown.Fine)
+		all.Loud = measure.AddUpTo(math.MaxInt, all.Loud, c.shown.Loud)
+		all.Phase = measure.AddUpTo(math.MaxInt, all.Phase, c.shown.Phase)
+		all.Sides = measure.AddUpTo(math.MaxInt, all.Sides, c.shown.Sides)
+	}
+	return all
 }
 
 // readLoop drains incoming frames. The console never sends commands over the
 // socket (writes go through the authenticated REST endpoints). The one thing it
 // says is which of the feeds above it is showing. Beyond that the loop notices
 // disconnects and keeps pong deadlines moving.
-func (c *hubClient) readLoop() {
+func (c *Client) readLoop() {
 	defer c.hub.remove(c)
 	c.conn.SetReadLimit(4096)
 	_ = c.conn.SetReadDeadline(time.Now().Add(wsPongWait))
@@ -592,15 +601,15 @@ func (c *hubClient) readLoop() {
 			return
 		}
 		var said struct {
-			Shown *shownRequest `json:"shown"`
+			Shown *Shown `json:"shown"`
 		}
 		if json.Unmarshal(data, &said) == nil && said.Shown != nil {
-			c.hub.noteShown(c, *said.Shown)
+			c.Show(*said.Shown)
 		}
 	}
 }
 
-func (c *hubClient) writeLoop() {
+func (c *Client) writeLoop() {
 	ticker := time.NewTicker(wsPingPeriod)
 	defer func() {
 		ticker.Stop()

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"sync"
 	"time"
 
@@ -169,7 +170,7 @@ func (s *RGBSyncService) SetSource(source string) error {
 		klog.ErrorS(err, "could not persist the meter colour source")
 	}
 	klog.Infof("meter colour source: %s", source)
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 	return nil
 }
 
@@ -236,7 +237,7 @@ func (s *RGBSyncService) startPulse() error {
 				s.state.SetBy = config.RGBSourcePulse
 				s.mu.Unlock()
 				s.write(index)
-				hub.Invalidate(topicStatus)
+				hub.Invalidate(hub.Status)
 			}
 		}
 	}()
@@ -282,7 +283,7 @@ func (s *RGBSyncService) Push(r, g, b int, by string) (int, error) {
 			return index, err
 		}
 	}
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 	return index, nil
 }
 
@@ -336,7 +337,7 @@ func (s *RGBSyncService) NoteRefusal(reason string) {
 	s.state.Refused++
 	s.state.LastRefusal = reason
 	s.mu.Unlock()
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 }
 
 // rawMeterColor reads the meter colour the device last reported, or -1.
@@ -372,7 +373,7 @@ func (s *RGBSyncService) Set(enabled bool) error {
 		}
 		s.mu.Unlock()
 		klog.Info("meter colour sync stopped")
-		hub.Invalidate(topicStatus)
+		hub.Invalidate(hub.Status)
 		return nil
 	}
 	cancel := make(chan struct{})
@@ -382,7 +383,7 @@ func (s *RGBSyncService) Set(enabled bool) error {
 
 	go s.loop(cancel, time.Duration(rate)*time.Millisecond)
 	klog.Infof("meter colour sync started at %dms", rate)
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 	return nil
 }
 
@@ -423,7 +424,7 @@ func (s *RGBSyncService) loop(cancel chan struct{}, interval time.Duration) {
 					lastIndex = -1 // try again on the next sample
 				}
 			}
-			hub.Invalidate(topicStatus)
+			hub.Invalidate(hub.Status)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"maps"
 	"slices"
 	"strings"
@@ -407,7 +408,7 @@ func scanMADI(full bool) MADIScan {
 	lastMADIScanMu.Lock()
 	lastMADIScan = scan
 	lastMADIScanMu.Unlock()
-	hub.Invalidate(topicMADI)
+	hub.Invalidate(hub.MADI)
 	// Finding hardware is worth remembering: a scan is a deliberate act and
 	// the result should outlive a restart.
 	if len(scan.Devices) > 0 || len(before.Devices) > 0 {

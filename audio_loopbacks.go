@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -78,7 +79,7 @@ func (l loopbackMap) cell(cell string) string {
 }
 
 // sources turns what the pages show into what has to be measured for it.
-func (l loopbackMap) sources(r shownRequest) shownRequest {
+func (l loopbackMap) sources(r hub.Shown) hub.Shown {
 	each := func(cells []string) []string {
 		var out []string
 		for _, cell := range cells {
@@ -93,7 +94,7 @@ func (l loopbackMap) sources(r shownRequest) shownRequest {
 }
 
 // name gives what was measured to the cells it was measured for.
-func (l loopbackMap) name(f audioFrame, r shownRequest) audioFrame {
+func (l loopbackMap) name(f audioFrame, r hub.Shown) audioFrame {
 	return audioFrame{f.Seconds, f.For(r.Cells, l.cell)}
 }
 
@@ -172,6 +173,6 @@ func APIAudioLoopbacksSave(w http.ResponseWriter, r *http.Request, _ httprouter.
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{"loopbacks": req.Loopbacks})
 }

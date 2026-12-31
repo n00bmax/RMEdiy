@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"math"
 
 	"testing"
@@ -108,7 +109,7 @@ func TestFineSpectrumIsQuickEnough(t *testing.T) {
 func TestFineSpectrumOfAStream(t *testing.T) {
 	now := time.Now()
 	a := testStream("one", 2, now)
-	want := shownRequest{Cells: measure.Cells{Fine: []string{"pb/1"}}}
+	want := hub.Shown{Cells: measure.Cells{Fine: []string{"pb/1"}}}
 	a.engine.Configure(want.Cells)
 	samples := make([]float32, 2*48000)
 	for i := range 48000 {
@@ -123,7 +124,7 @@ func TestFineSpectrumOfAStream(t *testing.T) {
 	if got := sumAround(v, 1000); math.Abs(got+20) > 0.5 {
 		t.Errorf("the tone on the second channel reads %.1f dB", got)
 	}
-	if len(f.only(shownRequest{Cells: measure.Cells{Bands: []string{"pb/1"}}}).Fine) != 0 || len(f.only(want).Fine) != 1 {
+	if len(f.only(hub.Shown{Cells: measure.Cells{Bands: []string{"pb/1"}}}).Fine) != 0 || len(f.only(want).Fine) != 1 {
 		t.Error("the slices go to the wrong pages")
 	}
 	if !want.Any() {

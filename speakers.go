@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -493,7 +494,7 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 	if !ok {
 		return http.StatusNotFound, fmt.Errorf("no such speaker set")
 	}
-	defer hub.Invalidate(topicSpeakers)
+	defer hub.Invalidate(hub.Speakers)
 
 	// Sets are switched with mutes, so without them every set would play at once.
 	if (act.Select || act.Sub != nil || act.Mute != nil && *act.Mute) && s.mutesWaiting() && c.onTotalMix() {
@@ -658,7 +659,7 @@ func APISpeakersSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	hub.Invalidate(topicSpeakers)
+	hub.Invalidate(hub.Speakers)
 	APISpeakers(w, r, nil)
 }
 

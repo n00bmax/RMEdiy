@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"sync"
 	"time"
 
@@ -382,7 +383,7 @@ func lookForADI() {
 	if !was {
 		rgbSync.Resume()
 	}
-	hub.Invalidate(topicStatus)
+	hub.Invalidate(hub.Status)
 }
 
 // StartADIStatusPolling asks the ADI-2 for its full parameter state on a

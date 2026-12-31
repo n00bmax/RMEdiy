@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/internal/hub"
 	"math"
 	"time"
 
@@ -101,7 +102,7 @@ func (s *TotalMixService) runRemoteChecks(ctx context.Context) {
 		due := s.rmsLiveLocked() && len(s.sends) > 0 && time.Since(s.rms.check.At) >= every
 		device := s.device
 		s.mu.RUnlock()
-		if due && hub.Stats().Browser > 0 {
+		if due && hub.Counters().Browser > 0 {
 			s.checkRemote(ctx, func() (tmremote.State, error) {
 				one, cancel := context.WithTimeout(ctx, 5*time.Second)
 				defer cancel()
@@ -117,7 +118,7 @@ func (s *TotalMixService) checkRemote(ctx context.Context, read func() (tmremote
 		s.mu.Lock()
 		s.rms.check = note
 		s.mu.Unlock()
-		hub.Invalidate(topicStatus)
+		hub.Invalidate(hub.Status)
 	}()
 	st, err := read()
 	if err != nil {
