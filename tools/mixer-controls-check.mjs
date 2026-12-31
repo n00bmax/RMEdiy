@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["rulerPercent", "METER_FOOT", "setDocked", "dockKeys", "dockedChannels", "moveStrip", "picked", "togglePicked", "clearPicked", "channelsMeant", "pickedMenuAction", "pickedChannels", "moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["rulerPercent", "METER_FOOT", "setDocked", "placeStrips", "stripIsNarrow", "setRowNarrow", "dockKeys", "dockedChannels", "moveStrip", "picked", "togglePicked", "clearPicked", "channelsMeant", "pickedMenuAction", "pickedChannels", "moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -769,6 +769,22 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (app.dockKeys().length !== 3 || !app.stripNodes.get(first.key)?.dock) fail("an added channel is not in the block");
   app.moveStrip("input", first.key, outs[0].key, false);
   if (app.dockKeys()[1] !== first.key) fail(`moved within the block: [${app.dockKeys()}]`);
+  // Its width is its own, whatever the rows have.
+  app.setRowNarrow("input", true);
+  if (app.stripIsNarrow(first)) fail("narrowing the inputs narrowed a channel in the control room");
+  app.meterOpts.dockNarrow = true;
+  app.setRowNarrow("input", false);
+  if (!app.stripIsNarrow(first)) fail("the control room cannot be narrowed alone");
+  app.meterOpts.dockNarrow = false;
+  // Several are dropped at once, then one goes back to its row and one is fixed at its start.
+  const ins = [...app.stripNodes.keys()].filter((k) => k !== outs[0].key && k !== outs.at(-1).key).slice(0, 2);
+  if (ins.length < 2) fail("the check has too few channels");
+  app.setDocked(first, false);
+  app.placeStrips("dock", ins, outs[0].key, false);
+  if (app.dockKeys().join() !== [outs.at(-1).key, ...ins, outs[0].key].join()) fail(`two dropped in: [${app.dockKeys()}]`);
+  app.placeStrips("pinned", [ins[1]]);
+  if (app.dockKeys().includes(ins[1]) || !app.stripNodes.get(ins[1])?.pinned) fail("a channel dragged to the fixed ones is not there");
+  app.setPinned(app.state.channelsByKey.get(ins[1]), false);
   app.setDocked(first, false);
   if (app.dockKeys().includes(first.key) || app.stripNodes.get(first.key)?.dock) fail("a channel taken out is still in the block");
   app.meterOpts.dock = null;

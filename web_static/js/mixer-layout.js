@@ -31,13 +31,17 @@ function saveStripOrder(bus, keys) {
 /* Put one strip beside another of its row. The whole row's order is worked
  * on, so moving one while a search hides others leaves those in place. */
 function moveStrip(bus, key, target, after) {
-  if (key === target) return;
-  if (dockKeys().includes(key)) { moveInDock(key, target, after); return; }
-  const keys = rowStrips(bus).map((c) => c.key).filter((k) => k !== key);
-  const at = keys.indexOf(target);
-  if (at < 0) return;
-  keys.splice(at + (after ? 1 : 0), 0, key);
-  saveStripOrder(bus, keys);
+  const fixed = (meterOpts.pinned || []).includes(key);
+  placeStrips(dockKeys().includes(key) ? "dock" : fixed ? "pinned" : "row", [key], target, after);
+}
+/* Where a dragged strip would land. A place that is empty is not on screen, so the button
+ * that opens its list takes the drop instead. */
+function dropPlace(x, y, bus, own) {
+  const at = document.elementFromPoint?.(x, y);
+  const button = at?.closest(`#dock-open, [data-fixed-open="${bus}"]`);
+  if (button) return { zone: button.id === "dock-open" ? "dock" : "pinned", host: button };
+  const host = at?.closest(`#strips-dock, #pinned-${bus}, #strips-${bus}`) || own;
+  return { zone: host.id === "strips-dock" ? "dock" : host.id === `pinned-${bus}` ? "pinned" : "row", host };
 }
 /* One place left or right among the strips on screen. */
 function nudgeStrip(ch, by) {
@@ -55,11 +59,15 @@ function wireStripMove(host) {
     if (!head || event.button !== 0 || event.pointerType === "touch") return;
     if (event.target.closest("input, button")) return;
     const root = head.closest(".strip");
-    const scroller = root.closest(".strips");
+    const own = root.closest(".strips");
     const { key, bus } = root.dataset;
     const startX = event.clientX;
-    let mark = null, after = false;
-    const clear = () => { if (mark) delete mark.dataset.drop; mark = null; };
+    let mark = null, after = false, place = null;
+    const clear = () => {
+      if (mark) delete mark.dataset.drop;
+      if (place) delete place.host.dataset.dropPlace;
+      mark = place = null;
+    };
     const move = (e) => {
       if (!movingStrip) {
         if (Math.abs(e.clientX - startX) < 6) return;
@@ -67,10 +75,13 @@ function wireStripMove(host) {
         root.dataset.moving = "1";
       }
       e.preventDefault();
+      clear();
+      place = dropPlace(e.clientX, e.clientY, bus, own);
+      const scroller = place.host;
+      if (scroller !== own) scroller.dataset.dropPlace = "1";
       const box = scroller.getBoundingClientRect();
       if (e.clientX < box.left + 40) scroller.scrollLeft -= 24;
       if (e.clientX > box.right - 40) scroller.scrollLeft += 24;
-      clear();
       const over = [...scroller.querySelectorAll(".strip")].find((el) => {
         const r = el.getBoundingClientRect();
         return e.clientX >= r.left && e.clientX <= r.right;
@@ -87,7 +98,7 @@ function wireStripMove(host) {
       window.removeEventListener("pointercancel", end);
       window.removeEventListener("keydown", escape);
       if (!movingStrip) return;
-      const target = e.type === "pointerup" ? mark?.dataset.key : null;
+      const target = mark?.dataset.key, landed = e.type === "pointerup" ? place : null;
       clear();
       movingStrip = false;
       delete root.dataset.moving;
@@ -97,7 +108,10 @@ function wireStripMove(host) {
         window.addEventListener("click", swallow, { capture: true, once: true });
         setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
       }
-      if (target) moveStrip(bus, key, target, after); else buildStrips();
+      // Selected channels move together. Only the block takes channels of every row.
+      const moved = channelsMeant(state.channelsByKey.get(key)).filter((ch) => landed?.zone === "dock" || ch.type === bus).map((ch) => ch.key);
+      if (landed && !moved.includes(target) && (target || landed.host !== own)) placeStrips(landed.zone, moved, target, after);
+      else buildStrips();
     };
     const escape = (e) => { if (e.key === "Escape") end(e); };
     window.addEventListener("pointermove", move);
@@ -143,14 +157,16 @@ function stripIsNarrow(ch) {
   const own = meterOpts.stripWidths[ch.key];
   if (own === "wide") return false;
   if (own === "narrow") return true;
-  return (meterOpts.narrowRows || []).includes(ch.type);
+  return narrowByDefault(ch);
 }
+/* The control room block has a width of its own. */
+const narrowByDefault = (ch) => (isDocked(ch) ? meterOpts.dockNarrow : (meterOpts.narrowRows || []).includes(ch.type));
 function setRowNarrow(bus, narrow) {
   const rows = new Set(meterOpts.narrowRows || []);
   if (narrow) rows.add(bus); else rows.delete(bus);
   meterOpts.narrowRows = [...rows];
   meterOpts.stripWidths = Object.fromEntries(Object.entries(meterOpts.stripWidths)
-    .filter(([key]) => state.channelsByKey.get(key)?.type !== bus));
+    .filter(([key]) => state.channelsByKey.get(key)?.type !== bus || dockKeys().includes(key)));
   saveMeterOpts();
   applyRowWidths();
 }
@@ -164,7 +180,7 @@ function toggleStripWidth(key) {
 function setStripNarrow(ch, narrow) {
   const key = ch.key;
   const widths = { ...meterOpts.stripWidths };
-  if (narrow === (meterOpts.narrowRows || []).includes(ch.type)) delete widths[key];
+  if (narrow === narrowByDefault(ch)) delete widths[key];
   else widths[key] = narrow ? "narrow" : "wide";
   meterOpts.stripWidths = widths;
 }
@@ -210,6 +226,16 @@ function fitPinnedRow(line) {
   const others = Math.floor((room - own * STRIP_W) / (STRIP_W + 3));
   if (others > 0) line.style.setProperty("--strip-w", `${((room - 3 * others) / (own + others)).toFixed(3)}px`);
 }
+/* As many whole strips as a row holds, so the last one is not cut. The full line is
+ * measured: a row with fixed channels gets a width of its own. */
+function fitStripWidths(host) {
+  const wide = host.querySelector(".strips-line")?.clientWidth || 0;
+  const count = Math.floor((wide + 3) / (STRIP_W + 3));
+  if (count > 0) {
+    document.documentElement.style.setProperty("--strip-w", `${((wide + 3) / count - 3).toFixed(3)}px`);
+  }
+  host.querySelectorAll(".strips-line").forEach(fitPinnedRow);
+}
 function fitMixerHeight() {
   const host = $("#mix-rows");
   if (!host || state.view !== "mixer") return;
@@ -231,13 +257,7 @@ function fitMixerHeight() {
      is tall enough to pass a bare height check and short enough to
      conclude that every strip can have the maximum. */
   if (!host.querySelector(".strip")) return;
-  /* As many whole strips as the row holds, so the last one is not cut. */
-  const wide = host.querySelector(".strips:not(.strips--pinned, .strips--dock)")?.clientWidth || 0;
-  const count = Math.floor((wide + 3) / (STRIP_W + 3));
-  if (count > 0) {
-    document.documentElement.style.setProperty("--strip-w", `${((wide + 3) / count - 3).toFixed(3)}px`);
-  }
-  host.querySelectorAll(".strips-line").forEach(fitPinnedRow);
+  fitStripWidths(host);
   if (host.getBoundingClientRect().height < 20) return;
 
   /* Converge on the height rather than compute it.
@@ -304,6 +324,12 @@ function applyRowWidths() {
       setPressed(button, narrow);
     }
   });
+  const dock = $("#dock-narrow");
+  if (dock) {
+    dock.dataset.on = meterOpts.dockNarrow ? "1" : "0";
+    dock.title = `${meterOpts.dockNarrow ? "Widen" : "Narrow"} the control room only`;
+    setPressed(dock, meterOpts.dockNarrow);
+  }
   dropLanes();
   for (const [key, nodes] of stripNodes) {
     const ch = state.channelsByKey.get(key);
@@ -317,4 +343,5 @@ function applyRowWidths() {
       nodes.width.setAttribute("aria-label", nodes.width.title);
     }
   }
+  if (stripNodes.size && state.view === "mixer" && window.innerWidth > 760) fitStripWidths($("#mix-rows"));
 }

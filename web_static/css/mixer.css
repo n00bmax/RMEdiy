@@ -1028,10 +1028,14 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 :is(.strips--pinned, .strips--dock)[hidden] { display: none; }
 .dock-open { flex: none; padding: 2px 8px; border: 0; border-radius: var(--radius); background: var(--key); color: var(--text-dim); font: 500 var(--fs-base) var(--ui); cursor: pointer; }
 .dock-open:hover { color: var(--text); background: var(--key-hot); }
-.dock-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
-.dock-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dock-tools { display: inline-flex; align-items: center; gap: 2px; }
+.fixed-list { display: grid; gap: 1px; max-height: min(320px, 45vh); overflow-y: auto; }
+.fixed-list > b { margin-top: 6px; font-size: var(--fs-small); color: var(--text-dim); }
+.fixed-list label { display: flex; align-items: center; gap: 8px; padding: 3px 2px; border-radius: 4px; cursor: pointer; }
+.fixed-list label:hover { background: var(--key-hot); }
+[data-drop-place="1"] { outline: 2px solid var(--neon); outline-offset: 2px; border-radius: 4px; }
 .dock-show { display: flex; align-items: center; gap: 8px; }
-@media (max-width: 760px) { .dock-open { display: none; } }
+@media (max-width: 760px) { .dock-tools { display: none; } }
 .rail-body > .hint { margin: 0 0 6px; }
 
 /* What a scene recall may change. */
