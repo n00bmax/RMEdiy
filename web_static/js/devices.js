@@ -161,7 +161,7 @@ function controlRoomBlocks() {
   blocks.push(devBlock("Monitoring routing", ROOM_ASSIGN.map(ctlChannel).join("")));
 
   const global = [
-    ctlToggle("/globalmute", "Global mute"),
+    ctlToggle("/globalmute", "TotalMix's global mute"),
     ctlToggle("/globalsolo", "Global solo"),
   ].filter(Boolean).join("");
   if (global) blocks.push(devBlock("Global", global));

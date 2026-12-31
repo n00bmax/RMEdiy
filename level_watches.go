@@ -239,7 +239,11 @@ func (l *watchList) look(now time.Time, online bool, peaks map[string]float32, r
 		active, problem := s.active, s.problem
 		s.step(now, levels, means)
 		if s.active != active {
-			l.events = append(l.events, WatchEvent{now, s.watch.Name, s.watch.text(s.active), s.active})
+			text := s.watch.text(s.active)
+			if s.problem != "" { // it did not get better, it is not known any more
+				text = "cannot be judged now: " + s.problem
+			}
+			l.events = append(l.events, WatchEvent{now, s.watch.Name, text, s.active})
 			l.events = l.events[max(0, len(l.events)-maxWatchEvents):]
 		}
 		changed = changed || s.active != active || s.problem != problem

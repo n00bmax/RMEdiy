@@ -42,7 +42,7 @@ func withTestDesk(t *testing.T) *TotalMixService {
 		t.Fatal(err)
 	}
 	s, was := testService(TotalMixModeGlobal), totalMix
-	s.conn, totalMix = conn, s
+	s.conn, s.online, totalMix = conn, true, s
 	t.Cleanup(func() {
 		totalMix = was
 		conn.Close()

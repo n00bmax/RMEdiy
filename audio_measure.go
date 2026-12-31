@@ -55,6 +55,7 @@ func onlyKeys[T any](from map[string]T, keys []string) map[string]T {
 // shownRequest is what one page is showing at the moment.
 type shownRequest struct {
 	RMS   bool     `json:"rms"`
+	Pre   bool     `json:"pre"` // levels from before the effects
 	Bands []string `json:"bands"`
 	Loud  []string `json:"loud"`
 	Phase []string `json:"phase"`
@@ -235,7 +236,8 @@ func (p audioPins) pick(cell string, open []*audioStream, now time.Time) *audioS
 }
 
 // choose picks a device for every cell. One that is taken over from another device
-// starts its loudness anew: what it did until now was not part of that measurement.
+// starts its loudness anew, with the tenth of a second in which it was noticed: what it
+// did before that was not part of that measurement.
 func (p audioPins) choose(wanted []string, open []*audioStream, now time.Time) map[string]*audioStream {
 	from := map[string]*audioStream{}
 	for _, cell := range wanted {
@@ -245,7 +247,7 @@ func (p audioPins) choose(wanted []string, open []*audioStream, now time.Time) m
 		had := p[cell]
 		a := p.pick(cell, open, now)
 		if a != nil && had != "" && had != a.block.ID && a.loud[cell] != nil {
-			a.loud[cell] = newLoudBank(a.loud[cell].channels, a.stream.Rate)
+			a.loud[cell].takeOver()
 		}
 		from[cell] = a
 	}
@@ -270,7 +272,7 @@ func admit(had, asked shownRequest) (shownRequest, []string) {
 		}
 		return kept
 	}
-	return shownRequest{RMS: asked.RMS, Bands: some(audioMaxBands, had.Bands, asked.Bands), Loud: some(audioMaxLoud, had.Loud, asked.Loud),
+	return shownRequest{RMS: asked.RMS, Pre: asked.Pre, Bands: some(audioMaxBands, had.Bands, asked.Bands), Loud: some(audioMaxLoud, had.Loud, asked.Loud),
 		Phase: some(audioMaxPhase, had.Phase, asked.Phase), Sides: some(audioMaxSides, had.Sides, asked.Sides)}, left
 }
 
@@ -552,6 +554,12 @@ func measured(open []*audioStream, want shownRequest, pins audioPins, now time.T
 	from := pins.choose(wanted, open, now)
 	for _, a := range open {
 		late := a.frames == 0 && now.Sub(a.last) < audioLate
+		// Nothing more comes for now, so what the last packet had is said at once.
+		stopped := a.frames == 0 && !late && a.begun
+		if stopped {
+			a.broken(false)
+			a.begun = false
+		}
 		// All are read, or a device that is taken later would begin with a mean of
 		// everything it did until then.
 		for c, bank := range a.bands {
@@ -563,8 +571,10 @@ func measured(open []*audioStream, want shownRequest, pins audioPins, now time.T
 			}
 		}
 		// A device that sent nothing has nothing to add to these.
-		if a.frames > 0 {
+		if a.frames > 0 || stopped {
 			readCells(a, from, a.loud, f.Loud, (*loudBank).read)
+		}
+		if a.frames > 0 {
 			readCells(a, from, a.phase, f.Phase, (*phaseBank).read)
 			readCells(a, from, a.sides, f.Sides, func(b *phaseBank) sidesReading { return b.read().sidesReading })
 		}
@@ -610,6 +620,7 @@ func (h *Hub) shown() shownRequest {
 	var all shownRequest
 	for _, c := range clients {
 		all.RMS = all.RMS || c.shown.RMS
+		all.Pre = all.Pre || c.shown.Pre
 		all.Bands = addUpTo(math.MaxInt, all.Bands, c.shown.Bands)
 		all.Loud = addUpTo(math.MaxInt, all.Loud, c.shown.Loud)
 		all.Phase = addUpTo(math.MaxInt, all.Phase, c.shown.Phase)

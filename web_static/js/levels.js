@@ -209,6 +209,11 @@ function delayFor(asked) {
 const rmsHist = new Map();
 const levelsAreRemote = () => !!state.status?.totalmix?.rms_feed?.levels;
 const noteMeterArrivals = (data, t) => noteArrivals(meterHist, data, t, (v) => v, levelsAreRemote());
+const preHist = new Map(), preRMSHist = new Map();
+function notePreArrivals(data, t) {
+  noteArrivals(preHist, data, t, (pair) => pair[1], true);
+  noteArrivals(preRMSHist, data, t, (pair) => pair[0], true);
+}
 const noteRMSArrivals = (data, t) => noteArrivals(rmsHist, data, t, (pair) => pair[0], true);
 /* A steady feed reports every channel twenty times a second, so a level that did not
  * change was measured to be the same. OSC says nothing then, or misses a beat. */
@@ -234,6 +239,9 @@ function noteArrivals(hist, data, t, of, steady) {
 }
 function meterLevel(key, face = "digital") {
   if (key.startsWith("monitor/")) return overviewMonitor.level(key);
+  // One that was never heard stays without a level, before the effects too.
+  const pre = prePoint() && prePeaks && state.meters[key] !== undefined && state.pre[key];
+  if (pre) return levelAt(preHist.get(key), pre[1], delayFor(face));
   return levelAt(meterHist.get(key), state.meters[key], delayFor(face));
 }
 /* A reading as it was `delay` ms ago, on the line between two that arrived. */
@@ -260,13 +268,13 @@ function levelAt(h, latest, delay) {
  * looks and was shown lower, by how much depending on the screen. */
 const passed = new Map();
 function topSince(key, face, now) {
-  const id = `${face}|${key}`, had = passed.get(id);
+  const id = `${face}|${key}|${levelPoint}`, had = passed.get(id);
   if (had?.now === now) return had.top;
   const at = performance.now() - delayFor(face);
   let top = -Infinity;
   if (had && at - had.at < AWAY_MS) {
     for (const k of [key, `${key}L`, `${key}R`]) {
-      const h = meterHist.get(k);
+      const h = (prePoint() && prePeaks && preHist.get(k)) || meterHist.get(k);
       if (!h) continue;
       for (let i = h.t.length - 1; i >= 0 && h.t[i] > had.at; i -= 1) if (h.t[i] <= at) top = Math.max(top, h.v[i]);
     }
@@ -301,7 +309,7 @@ function levelNow(key) {
  * and a hold the bar has not reached yet would otherwise sit under it. */
 const HOLD_FEED_STALE_MS = 3000;
 function deviceHold(meterKey, shownDb, isLfe = false) {
-  if (meterOpts.holdSource === "local" || !meterKey || !state.holds) return undefined;
+  if (prePoint() || meterOpts.holdSource === "local" || !meterKey || !state.holds) return undefined;
   if (!(performance.now() - (state.holdsAt || 0) < HOLD_FEED_STALE_MS)) return undefined;
   const held = state.holds[meterKey];
   if (typeof held !== "number") return undefined;

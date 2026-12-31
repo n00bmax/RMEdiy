@@ -211,12 +211,16 @@ func APIREWAudio(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		writeREWError(w, err)
 		return
 	}
+	quiet := []int{}
+	if device := totalMixFor(r); device != nil {
+		quiet = device.quietPlaybacks()
+	}
 	cals := []string{}
 	for name := range micCalFiles() {
 		cals = append(cals, name)
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"now": now, "inputs": inputs, "outputs": outputs, "calibrations": cals,
-		"level": level.Value, "level_unit": level.Unit,
+		"level": level.Value, "level_unit": level.Unit, "quiet_playbacks": quiet,
 	})
 }

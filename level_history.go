@@ -110,6 +110,23 @@ func (h *levelHistory) finish(at int64, peaks map[string]float32) {
 	h.last, h.second = at-1, at
 }
 
+// loudest is the highest level of a channel in the last finished seconds.
+func (h *levelHistory) loudest(key string, seconds int64) float64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	top := math.Inf(-1)
+	if r := h.rows[key]; r != nil {
+		for at := max(h.first, h.last-seconds+1); at <= h.last; at++ {
+			for _, v := range []int16{r.rms[at%levelHistorySeconds], r.peak[at%levelHistorySeconds]} {
+				if v != levelHistoryNone {
+					top = max(top, float64(v)/10)
+				}
+			}
+		}
+	}
+	return top
+}
+
 type levelSpan struct {
 	RMS  string `json:"rms"`
 	Peak string `json:"peak"`

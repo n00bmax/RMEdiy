@@ -6,7 +6,7 @@
  * switch are two. Changes made in TotalMix, on a unit or by another client are
  * not in the list. */
 const UNDO_PAGE_KEY = "rmediy.undoPage";
-const UNDO_PATHS = /^\/api\/(undo$|adi\/value$|scenes\/[^/]+\/recall$|groups\/[^/]+\/act$|speakers\/act$|totalmix\/(control|controls|channel|hardware|master|mix)\b)/;
+const UNDO_PATHS = /^\/api\/(undo$|adi\/value$|scenes\/[^/]+\/recall$|groups\/[^/]+\/act$|speakers\/act$|totalmix\/(mute-all|control|controls|channel|hardware|master|mix)\b)/;
 const undoSteps = { undo: [], redo: [] };   // the next one first
 const undoHere = new Map();                 // a button beside a control -> the step it takes back
 let undoPageId = null, undoChain = Promise.resolve(), undoTimer = 0;

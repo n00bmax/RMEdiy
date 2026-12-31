@@ -10,6 +10,8 @@
   .toolbar--rail { order: -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8px; }
   .toolbar--rail > :is(#channel-search, .spacer, .hint, #submix-copy-field, #submix-copy) { grid-column: 1 / -1; }
   .toolbar--rail > .spacer { display: none; }
+  /* Where a row is mixed into matters more than how many of it play. */
+  .mix-row-head:has(.mix-into:not([hidden])) :is(.row-info, .hint) { display: none; }
   .strip-switches button, .rail-slot, .rail-sw { min-height: 28px; }
   .device-rail { grid-template-columns: 1fr 1fr; gap: 6px; }
   .device-rail .kind { display: none; }

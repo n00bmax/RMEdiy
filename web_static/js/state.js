@@ -46,6 +46,9 @@ const meterOpts = {
   mixerHideSilent: false,
   mixerSilentLoops: false,
   mixerFeeds: "mark",
+  mixerMeters: "peak",       // peak | rms | both, for the bars on the strips
+  mixerPoint: "post",        // post | pre: after or before low cut, EQ and dynamics
+  meterPoint: "post",        // the same for every other meter
   /* Which rail blocks are folded shut, by id. */
   railShut: [],
   railOrder: [],             // the blocks of the mixer's right-hand column
@@ -215,6 +218,7 @@ function wireSettingsSync(redraw) {
     applyRowWidths();
     invalidateWidths();
     buildStrips();
+    showStripMeters();
   });
 }
 const SAMPLE_RATE = 48000;

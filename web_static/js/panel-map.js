@@ -68,7 +68,7 @@ async function loadPanelMaps(slugs) {
  * place and in proportion at any size. A lamp that is off draws nothing: the
  * pictures have every lamp unlit (tools/portfind/lamps-off.mjs). */
 let lampLayers = 0;
-function panelLampsMarkup(slug, lamps) {
+function panelLampsMarkup(slug, lamps, unit) {
   const glow = `glow-${++lampLayers}`;
   const { width, height } = RIG_PANELS[slug];
   const shape = ({ box: b, tone }) => (b.round
@@ -78,5 +78,5 @@ function panelLampsMarkup(slug, lamps) {
     + [[0.45, 0.5], [0.7, 0.16], [1, 0]].map(([at, much]) => `<stop offset="${at}" stop-opacity="${much}" style="stop-color:var(--lamp-${tone})"/>`).join("")
     + "</radialGradient>").join("");
   return `<svg class="rig-lamp-layer" viewBox="0 0 ${width} ${height}"><defs>${glows}</defs>${lamps.map((l) =>
-    `<g class="rig-led" data-slug="${slug}" data-lamp="${l.id}" data-tone="${l.tone}" data-lit="${l.lit ? 1 : 0}"${l.flash ? ' data-flash="1"' : ""}><title>${esc(l.why)}</title>${shape(l)}</g>`).join("")}</svg>`;
+    `<g class="rig-led" data-slug="${slug}" data-unit="${esc(unit || "")}" data-lamp="${l.id}" data-tone="${l.tone}" data-lit="${l.lit ? 1 : 0}"${l.flash ? ' data-flash="1"' : ""}><title>${esc(l.why)}</title>${shape(l)}</g>`).join("")}</svg>`;
 }

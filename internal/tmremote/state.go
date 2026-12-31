@@ -101,6 +101,6 @@ func parseState(rec map[uint32][4]byte) State {
 
 // ReadState asks for the state once more.
 func ReadState(ctx context.Context, port int, device string) (State, error) {
-	_, rec, err := session(ctx, port, device)
+	_, rec, err := session(ctx, PostFX, port, device)
 	return parseState(rec), err
 }

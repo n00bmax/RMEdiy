@@ -13,9 +13,38 @@ const RMS_GLIDE = 0.03;
 const SHOWN_MS = 1500;
 let rmsShownAt = -1e9;
 let shownSaid = "";
+/* Where in a channel the levels are taken. TotalMix sends them after low cut, EQ and
+ * dynamics. The server can open a second connection for the ones before, and does so
+ * while a page asks. What decides something, such as an overload, the session's peaks,
+ * the watches or the history, always takes them after.
+ *
+ * The painters run inside levelsAt, so every meter they draw has both its peak and its
+ * RMS from the same place. */
+let levelPoint = "post";
+let prePeaks = false; // while TotalMix holds its peaks for long, only the RMS moves
+let preShownAt = -1e9;
+const preLive = () => performance.now() - (state.preAt || -1e9) < RMS_STALE_MS && Object.keys(state.pre || {}).length > 0;
+function levelsAt(point, run, needsPeak = true) {
+  if (point !== "pre") return run();
+  const peaks = Boolean(state.status?.totalmix?.rms_feed?.levels);
+  if (needsPeak && !peaks) return run();
+  preShownAt = performance.now();
+  if (!preLive()) return run();
+  levelPoint = "pre";
+  prePeaks = peaks;
+  try { return run(); } finally { levelPoint = "post"; }
+}
+const prePoint = () => levelPoint === "pre";
+/* Why the choice cannot be followed, or "". */
+function preTrouble(needsPeak = true) {
+  const feed = state.status?.totalmix?.rms_feed;
+  if (!feed?.live) return "Pre FX needs TotalMix's Network Remote port in Setup. These are the levels after the effects.";
+  if (needsPeak && !feed.levels) return "Peaks before the effects need TotalMix's Peak Hold Time at 0.1 s (F2, Level Meters). These are the levels after the effects.";
+  return "";
+}
 function sayWhatIsShown() {
   const now = performance.now();
-  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, bands: spectrumShown(now), loud: loudnessWanted(now), phase: phaseWanted(now), sides: sidesWanted(now) } });
+  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, pre: now - preShownAt < SHOWN_MS, bands: spectrumShown(now), loud: loudnessWanted(now), phase: phaseWanted(now), sides: sidesWanted(now) } });
   if (shown === shownSaid || liveSocket?.readyState !== 1) return;
   shownSaid = shown;
   liveSocket.send(shown);
@@ -49,13 +78,14 @@ function powerAverage(key, db, tau, now) {
 function rmsReading(keys, now, face = "digital") {
   if (!state.status?.totalmix?.rms_feed?.port) return null;
   askForRMS();
-  if (rmsShownAt - state.rmsAt > RMS_STALE_MS) return null;
+  const pre = prePoint();
+  if (!pre && rmsShownAt - state.rmsAt > RMS_STALE_MS) return null;
   let avg = -Infinity;
   const delay = delayFor(face);
   for (const key of keys) {
-    const pair = state.rms[key];
+    const pair = (pre ? state.pre : state.rms)[key];
     if (!pair) return null;
-    avg = Math.max(avg, delay > 0 ? levelAt(rmsHist.get(key), pair[0], delay) : powerAverage(`rms:${key}`, pair[0], RMS_GLIDE, now));
+    avg = Math.max(avg, delay > 0 ? levelAt((pre ? preRMSHist : rmsHist).get(key), pair[0], delay) : powerAverage(`${pre ? "pre" : "rms"}:${key}`, pair[0], RMS_GLIDE, now));
   }
   return { avg };
 }
@@ -66,9 +96,10 @@ function drawRMSMark(ctx, right, middle, nameEnd) {
   ctx.font = `8px ${CANVAS_FONT}`;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
-  if (right - textWidth(ctx, "RMS") > nameEnd + 4) {
+  const mark = prePoint() ? "RMS pre FX" : "RMS";
+  if (right - textWidth(ctx, mark) > nameEnd + 4) {
     ctx.fillStyle = theme()["--text-dim"];
-    ctx.fillText("RMS", right, middle);
+    ctx.fillText(mark, right, middle);
   }
   ctx.restore();
 }

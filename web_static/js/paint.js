@@ -179,7 +179,7 @@ function frame(now) {
       const t0 = performance.now();
       lastPaintAt = now;
       openTextWindow(now);
-      paintDash(now);
+      levelsAt(meterOpts.meterPoint, () => paintDash(now));
       notePerfFrame(now, performance.now() - t0);
       frameShown(now);
     }
@@ -238,19 +238,19 @@ function frame(now) {
     lastPaintAt = now;
     openTextWindow(now);
     if (state.view === "surround") {
-      paintSurround(now);
+      levelsAt(meterOpts.meterPoint, () => paintSurround(now));
     } else if (state.view === "mixer") {
       if (now - silentCheckedAt >= 500) { silentCheckedAt = now; refreshSilent(); }
-      paintStripMeters(now); state.dirty.strips = false; }
-    else if (state.view === "meters") { paintBridge(now); state.dirty.bridge = false; }
+      levelsAt(meterOpts.mixerPoint, () => paintStripMeters(now), stripMeters() !== "rms"); state.dirty.strips = false; }
+    else if (state.view === "meters") { levelsAt(meterOpts.meterPoint, () => paintBridge(now)); state.dirty.bridge = false; }
     else if (state.view === "overview") {
       for (const { canvas, spec, slug } of headerScreens) {
         RIG_SCREENS[spec.draw](canvas.getContext("2d"), canvas.width, canvas.height, now, spec, rigScanFor(slug));
       }
       updatePanelLamps(headerLamps);
-      overviewMonitor.paint(now);
+      levelsAt(meterOpts.meterPoint, () => overviewMonitor.paint(now));
       if (textFrame) paintSpeakerBar();
-      renderOverviewMeters();
+      levelsAt(meterOpts.meterPoint, renderOverviewMeters);
       state.dirty.overview = false;
     }
     notePerfFrame(now, performance.now() - t0);

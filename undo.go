@@ -248,23 +248,23 @@ func (e undoEntry) matches(a, b float64) bool {
 	return math.Abs(a-b) <= math.Max(0.011, 0.005*math.Abs(b))
 }
 
-// rank orders the writes of a step: what decides the meaning of the rest first,
-// and levels and mutes last, so nothing gets loud before its EQ is in place.
-func (e undoEntry) rank() int {
-	if e.Device == "" {
-		meta, _ := LookupParam(e.Param[0], e.Param[1])
-		switch {
-		case e.Param[0] == 12:
-			return 0
-		case meta.Name == "Volume" || meta.Name == "Mute" || meta.Name == "Dim":
-			return 2
-		}
-		return 1
+// rank orders the writes of a step: what makes it quieter first, then what decides the
+// meaning of the rest, and what makes it louder last (desk_writes.go).
+func (e undoEntry) rank(to float64) int {
+	now, known := e.current()
+	if e.Device != "" {
+		return 2 * writeStep(e.Address, now, known, to)
 	}
-	if e.isLevel() || strings.HasSuffix(e.Address, "/mute") {
-		return 2
+	meta, _ := LookupParam(e.Param[0], e.Param[1])
+	switch {
+	case e.Param[0] == 12:
+		return 2*stepShape - 1
+	case meta.Name == "Volume":
+		return 2 * writeStep("/volume", now, known, to)
+	case meta.Name == "Mute" || meta.Name == "Dim":
+		return 2 * writeStep("/mute", now, known, to)
 	}
-	return 1
+	return 2 * stepShape
 }
 
 // undoValue is one setting as the console shows it, in display units.
@@ -352,6 +352,11 @@ func (s *undoStep) plan(redo bool) ([]undoWrite, []undoReason, error) {
 			target, left = left, target
 		}
 		now, known := e.current()
+		if e.Device != "" {
+			if err := totalMixByID(e.Device).answering(); err != nil {
+				return nil, nil, err
+			}
+		}
 		if !known {
 			return nil, nil, fmt.Errorf("the device is not reporting this setting now")
 		}
@@ -377,7 +382,7 @@ func (s *undoStep) plan(redo bool) ([]undoWrite, []undoReason, error) {
 		}
 		writes = append(writes, undoWrite{e, target})
 	}
-	slices.SortStableFunc(writes, func(a, b undoWrite) int { return a.entry.rank() - b.entry.rank() })
+	slices.SortStableFunc(writes, func(a, b undoWrite) int { return a.entry.rank(a.value) - b.entry.rank(b.value) })
 	return writes, reasons, nil
 }
 

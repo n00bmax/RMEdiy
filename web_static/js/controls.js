@@ -153,9 +153,14 @@ function wireControlHost(host, redraw) {
   host.addEventListener("click", async (event) => {
     const preset = event.target.closest("[data-preset]");
     if (preset) { choosePreset(preset.dataset.preset, preset.dataset.at); return; }
+    if (event.target.closest("[data-mute-all]")) { pressMuteAll(); return; }
     const el = event.target.closest("[data-ctl]");
     if (!el || el.disabled) return;
     const kind = el.dataset.ctlKind;
+    if (el.dataset.ctl === "/globalmute" && !anyMuteSet()) {
+      notify("No mute is set, so TotalMix's Global Mute has nothing to switch. Mute all silences every output.", "info");
+      return;
+    }
     if (kind === "toggle") sendControl(el.dataset.ctl, ctlOn(el.dataset.ctl) ? 0 : 1, redraw);
     if (kind === "action") {
       if (el.dataset.confirm && !await askYes(el.dataset.confirm)) return;

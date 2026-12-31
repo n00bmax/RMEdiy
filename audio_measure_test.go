@@ -392,14 +392,40 @@ func TestAnotherDeviceStartsItsOwnMeasurement(t *testing.T) {
 	if r := measure(); r.N != 5 || r.Peaks[0] > -35 {
 		t.Fatalf("not the first device: %+v", r)
 	}
+	take(two, 0) // it goes quiet, and later it is the one that plays
 	now = now.Add(audioPinned)
-	two.heard[0] = now
-	if r := measure(); r.N != 0 || len(r.Peaks) != 0 || len(r.Tail) != 0 {
+	two.take(slices.Repeat([]float32{0.5}, 2400), 2400, false, now)
+	if r := measure(); r.N != 1 || r.Peaks[0] > -100 || len(r.Tail) != 0 {
 		t.Errorf("the other device came with its past: %+v", r)
 	}
+	two.take(make([]float32, 2400), 2400, false, now)
+	if r := measure(); r.N != 2 || r.Peaks[1] < -6.1 {
+		t.Errorf("the packet it was chosen for is not in it: %+v", r)
+	}
 	take(two, 0.5)
-	if r := measure(); r.N != 5 {
+	if r := measure(); r.N != 7 {
 		t.Errorf("then it does not go on: %+v", r)
+	}
+}
+
+// The last peak is said when a device stops, and not when it plays again.
+func TestTheLastPeakIsNotKeptBack(t *testing.T) {
+	now, cell := adiNow(), "pb/0"
+	a := &audioStream{block: audioBlock{Endpoint: audiocap.Endpoint{ID: "one"}}, keys: []string{cell}, stream: &audiocap.Stream{Rate: 48000}, bands: make([]*bandBank, 1), heard: make([]time.Time, 1)}
+	want, pins := shownRequest{Loud: []string{cell}}, audioPins{}
+	a.want(want)
+	a.last, a.looked = now, now
+	last := make([]float32, 2400)
+	last[2398], last[2399] = 1, 1 // higher between and after them than on them
+	a.take(last, 2400, false, now)
+	a.frames = 0 // the last frame had it
+	now = now.Add(time.Second)
+	r, sent := measured([]*audioStream{a}, want, pins, now).Loud[cell]
+	if !sent || len(r.Tail) != 1 || r.Tail[0] < 1.9 || r.N != 0 {
+		t.Errorf("after it stopped: %v %+v", sent, r)
+	}
+	if _, again := measured([]*audioStream{a}, want, pins, now.Add(time.Second)).Loud[cell]; again {
+		t.Error("it is said again and again")
 	}
 }
 

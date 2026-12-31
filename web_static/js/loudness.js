@@ -71,6 +71,25 @@ function newTenths(c, r) {
   }
   return Math.min(fresh, r.b.length);
 }
+/* A bin is a tenth of a dB. Its blocks are kept one by one until there are many, and
+ * from then on in steps of a thousandth: a day is not a million numbers. */
+const LOUD_BIN_LIST = 200;
+function addToBin(bin, power) {
+  if (!bin.fine) {
+    bin.all.push(power);
+    if (bin.all.length <= LOUD_BIN_LIST) return;
+    const list = bin.all;
+    bin.all = [];
+    bin.fine = new Map();
+    for (const p of list) addToBin(bin, p);
+    return;
+  }
+  const at = Math.floor(dbOf(power) * 1000);
+  const step = bin.fine.get(at) || { n: 0, power: 0 };
+  step.n += 1;
+  step.power += power;
+  bin.fine.set(at, step);
+}
 /* The loudness of finished tenths of a second. The standard judges 0.4 s at a
  * time, each starting a tenth after the one before. */
 function noteLoudness(frame, now) {
@@ -86,11 +105,12 @@ function noteLoudness(frame, now) {
       const power = c.recent.slice(-4).reduce((a, b) => a + b, 0) / 4;
       if (dbOf(power) <= LOUD_GATE) continue;
       const key = Math.floor(dbOf(power) * 10);
-      const bin = c.bins.get(key) || { power: 0, low: Infinity, high: 0, all: [] };
+      const bin = c.bins.get(key) || { power: 0, n: 0, low: Infinity, high: 0, all: [], fine: null };
       bin.power += power;
+      bin.n += 1;
       bin.low = Math.min(bin.low, power);
       bin.high = Math.max(bin.high, power);
-      bin.all.push(power);
+      addToBin(bin, power);
       c.bins.set(key, bin);
     }
   }
@@ -103,9 +123,9 @@ function integratedLoudness(bins) {
     let n = 0, power = 0;
     for (const b of bins.values()) {
       if (b.high <= gate) continue;
-      const over = b.low > gate ? b.all : b.all.filter((p) => p > gate);
-      n += over.length;
-      power += over === b.all ? b.power : over.reduce((x, y) => x + y, 0);
+      if (b.low > gate) { n += b.n; power += b.power; continue; }
+      const parts = b.fine ? [...b.fine.values()] : b.all.map((p) => ({ n: 1, power: p }));
+      for (const p of parts) if (p.power / p.n > gate) { n += p.n; power += p.power; }
     }
     return n ? power / n : 0;
   };

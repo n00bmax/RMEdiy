@@ -24,7 +24,7 @@ async function request(path, { step, ...options } = {}) {
   if (options.method === "POST") undoMayHaveChanged(path);
   let body;
   try { body = text ? JSON.parse(text) : null; } catch { body = { error: text }; }
-  if (!res.ok) throw new Error(body?.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(body?.error || res.statusText), { status: res.status });
   return body;
 }
 async function post(path, payload, label, step) {

@@ -162,14 +162,7 @@ func (s *TotalMixService) sceneDiff(scene Scene) []sceneWrite {
 		}
 		writes = append(writes, sceneWrite{address, value})
 	}
-	// Levels go last, so nothing is turned up before its EQ is in place.
-	last := func(a string) bool { return strings.HasSuffix(a, "/volume") || strings.HasSuffix(a, "/mute") }
-	sort.Slice(writes, func(i, j int) bool {
-		if a, b := last(writes[i].Address), last(writes[j].Address); a != b {
-			return b
-		}
-		return writes[i].Address < writes[j].Address
-	})
+	sort.Slice(writes, func(i, j int) bool { return writes[i].Address < writes[j].Address })
 	return writes
 }
 
@@ -289,6 +282,9 @@ func (device *TotalMixService) saveScene(scene Scene) (Scene, int, error) {
 			return Scene{}, http.StatusBadRequest, fmt.Errorf("there is nothing in this file that a scene can hold")
 		}
 	} else {
+		if err := device.answering(); err != nil {
+			return Scene{}, http.StatusServiceUnavailable, fmt.Errorf("TotalMix does not answer, so its settings now are not known")
+		}
 		scene.Values = device.captureScene(parts)
 	}
 	if len(scene.Values) == 0 {
@@ -355,6 +351,9 @@ func APISceneRecall(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 func (device *TotalMixService) recallScene(id string, skip *SceneSkip, keep bool) (int, int, error) {
 	recallMu.Lock()
 	defer recallMu.Unlock()
+	if err := device.answering(); err != nil {
+		return 0, http.StatusServiceUnavailable, err
+	}
 	scene, ok, err := findScene(device.cfg.ID, id)
 	if err != nil {
 		return 0, http.StatusInternalServerError, err
@@ -391,15 +390,26 @@ func (device *TotalMixService) recallScene(id string, skip *SceneSkip, keep bool
 			return 0, http.StatusInternalServerError, fmt.Errorf("nothing was changed, the undo could not be saved: %w", err)
 		}
 	}
-	if n, err := device.writeAll(writes); err != nil {
-		return n, http.StatusBadGateway, err
+	extra := 0
+	if device.snapshotLoaded.Load() {
+		writes, extra = closedFirst(writes)
 	}
-	return len(writes), http.StatusOK, nil
+	if n, err := device.writeAll(writes); err != nil {
+		return max(0, n-extra), http.StatusBadGateway, err
+	}
+	return len(writes) - extra, http.StatusOK, nil
 }
 
-// writeAll sends a list of settings and says how many went out.
+// writeAll sends a list of settings in an order that is safe (desk_writes.go), and says
+// how many went out. It sends none while TotalMix does not answer.
 func (device *TotalMixService) writeAll(writes []sceneWrite) (int, error) {
-	for i, one := range writes {
+	if len(writes) == 0 {
+		return 0, nil
+	}
+	if err := device.answering(); err != nil {
+		return 0, err
+	}
+	for i, one := range device.quietOrder(writes) {
 		if err := device.SetControl(one.Address, one.Value); err != nil {
 			return i, fmt.Errorf("stopped after %d of %d, at %s: %w", i, len(writes), one.Address, err)
 		}

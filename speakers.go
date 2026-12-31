@@ -239,6 +239,23 @@ func (s *TotalMixService) muteWrites(speakers []Speaker, on bool) []speakerWrite
 	return writes
 }
 
+// mutesKnown is an error when a mute that a switch depends on is not reported. An ADI-2
+// that does not answer is no reason to refuse, or a unit that is switched off would
+// block every switch. The answer says that it was left out (missedADI).
+func (s *TotalMixService) mutesKnown(speakers []Speaker) error {
+	for _, sp := range speakers {
+		if _, ok := s.speakerValue(sp.Target, "mute"); !ok && !silentADI(sp.Target) {
+			return fmt.Errorf("the mute of %s is not reported now, so nothing was changed", s.speakerName(sp.Target))
+		}
+	}
+	return nil
+}
+
+// silentADI says whether a speaker is on an ADI-2 that does not answer.
+func silentADI(target string) bool {
+	return strings.HasPrefix(target, "adi:") && !adiAnswers()
+}
+
 func (s *TotalMixService) levelWrites(speakers []Speaker, levels map[string]float64) []speakerWrite {
 	writes := []speakerWrite{}
 	for _, sp := range speakers {
@@ -287,6 +304,9 @@ func (s *TotalMixService) planSelect(c SpeakerConfig, set SpeakerSet) (writes []
 				others = append(others, sp)
 			}
 		}
+	}
+	if err := s.mutesKnown(append(slices.Clone(others), set.Speakers...)); err != nil {
+		return nil, nil, 0, err
 	}
 	writes = s.muteWrites(others, true)
 	if set.SubOff {
@@ -434,6 +454,9 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 	defer recallMu.Unlock()
 	speakerMu.Lock()
 	defer speakerMu.Unlock()
+	if err := s.answering(); err != nil {
+		return http.StatusServiceUnavailable, err
+	}
 	c, err := loadSpeakers(s.cfg.ID)
 	if err != nil {
 		return http.StatusInternalServerError, err
@@ -462,13 +485,15 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 		if rise > undoRiseDB && !act.Confirm {
 			return http.StatusOK, errRise(rise)
 		}
-		c.Selected = set.ID
-		if err := saveSpeakers(c); err != nil {
-			return http.StatusInternalServerError, fmt.Errorf("nothing was changed: %w", err)
-		}
-		speakerDims[c.Device] = dim
+		// Chosen only once it plays. After a failure the earlier set still is, so the
+		// next level or mute goes to the outputs that are open.
 		if err := s.writeSpeakers(writes); err != nil {
-			return http.StatusBadGateway, err
+			return http.StatusBadGateway, fmt.Errorf("%s was not chosen: %w", set.Name, err)
+		}
+		c.Selected = set.ID
+		speakerDims[c.Device] = dim
+		if err := saveSpeakers(c); err != nil {
+			return http.StatusInternalServerError, fmt.Errorf("%s plays now, but that could not be saved: %w", set.Name, err)
 		}
 		return http.StatusOK, nil
 	}
@@ -477,13 +502,13 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 	}
 
 	var writes []speakerWrite
+	dimEnds := false // once everything was written
 	switch {
 	case act.Level != nil:
 		if !finite(*act.Level, -200, 20) {
 			return http.StatusBadRequest, fmt.Errorf("the level is out of range")
 		}
-		delete(speakerDims, c.Device)
-		writes = s.levelWrites(set.Speakers, s.setLevels(set, *act.Level))
+		writes, dimEnds = s.levelWrites(set.Speakers, s.setLevels(set, *act.Level)), true
 	case act.Dim != nil:
 		dim := s.dimOf(c)
 		switch {
@@ -499,7 +524,7 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 			writes = s.levelWrites(set.Speakers, dim.After)
 		case !*act.Dim:
 			// Without a dim of ours there is nothing to raise again.
-			delete(speakerDims, c.Device)
+			dimEnds = true
 			if dim != nil {
 				writes = s.levelWrites(set.Speakers, dim.Before)
 			}
@@ -529,6 +554,9 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 	}
 	if err := s.writeSpeakers(writes); err != nil {
 		return http.StatusBadGateway, err
+	}
+	if dimEnds {
+		delete(speakerDims, c.Device)
 	}
 	return http.StatusOK, nil
 }
@@ -623,5 +651,19 @@ func APISpeakersAct(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		writeAPIError(w, code, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+	out := map[string]interface{}{"ok": true}
+	if act.Select && device.missedADI() {
+		out["note"] = "The ADI-2 does not answer, so its outputs were not muted"
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// missedADI says whether a set that is not chosen has an output on a silent ADI-2.
+func (s *TotalMixService) missedADI() bool {
+	speakerMu.Lock()
+	defer speakerMu.Unlock()
+	c, _ := loadSpeakers(s.cfg.ID)
+	return slices.ContainsFunc(c.Sets, func(set SpeakerSet) bool {
+		return set.ID != c.Selected && slices.ContainsFunc(set.Speakers, func(sp Speaker) bool { return silentADI(sp.Target) })
+	})
 }

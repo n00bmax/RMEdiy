@@ -17,6 +17,57 @@ function setLevel(nodes, i, lit, peak) {
   nodes.levels[i * 2 + 1] = p;
   lanesDirty = true;
 }
+/* What the bars show: the peak, TotalMix's RMS, or both. It is the mixer's own choice.
+ * None of the meter-face settings reach these bars. */
+const STRIP_METERS = ["peak", "rms", "both"];
+const stripMeters = () => (STRIP_METERS.includes(meterOpts.mixerMeters) ? meterOpts.mixerMeters : "peak");
+/* A lane with the RMS as its bar: `soft` is the peak above it, faint, or -1. Without a
+ * reading it stays a peak meter, and the note beside the choice says so. */
+function setSoft(nodes, i, lit) {
+  const q = lit === null ? -1 : Math.round(lit * 10);
+  nodes.soft ??= [];
+  if ((nodes.soft[i] ?? -1) === q) return;
+  nodes.soft[i] = q;
+  lanesDirty = true;
+}
+function showStripMeters() {
+  const chosen = stripMeters();
+  for (const b of $$("#mix-meters button")) {
+    b.classList.toggle("is-active", b.dataset.meters === chosen);
+    setPressed(b, b.dataset.meters === chosen);
+  }
+  for (const b of $$("#mix-point button")) {
+    const on = (b.dataset.point === "pre") === (meterOpts.mixerPoint === "pre");
+    b.classList.toggle("is-active", on);
+    setPressed(b, on);
+  }
+  noteStripMeters();
+}
+/* A choice that cannot be followed now says so. */
+function noteStripMeters() {
+  const why = (meterOpts.mixerPoint === "pre" && preTrouble(stripMeters() !== "rms"))
+    || (stripMeters() !== "peak" && !tmStatus().rms_feed?.live && "TotalMix sends no RMS now, so this is the peak. It needs the Network Remote port in Setup.") || "";
+  $("#mix-meters-note").textContent = why;
+  $("#mix-meters-note").hidden = !why;
+}
+function wireStripMeters() {
+  $("#mix-meters").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-meters]");
+    if (!button) return;
+    meterOpts.mixerMeters = button.dataset.meters;
+    saveMeterOpts();
+    showStripMeters();
+  });
+  $("#mix-point").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-point]");
+    if (!button) return;
+    meterOpts.mixerPoint = button.dataset.point;
+    saveMeterOpts();
+    forgetPeaks();
+    showStripMeters();
+  });
+  showStripMeters();
+}
 /* Read before the frame writes anything, so it costs no layout. */
 function laneScroll() {
   return STRIP_HOSTS.map((row) => $(row.host)?.scrollLeft || 0);
@@ -110,7 +161,7 @@ function drawLanes(scrolled) {
         nodes.texts.forEach((text, i) => {
           if (!text) return;
           const mid = x + column.num.dx + each * (i + 0.5);
-          const over = text[0] !== "-" || Number(text) >= -0.2;
+          const over = nodes.overs?.[i];
           if (over) {
             ctx.fillStyle = clip;
             ctx.fillRect(mid - each / 2 + 1, y - 6.5, each - 2, 13);
@@ -126,8 +177,15 @@ function drawLanes(scrolled) {
         const at = isLoop ? x + column.dx + column.w - loops + (i - n) * 4 : x0 + i * (lane + 2);
         const wide = isLoop ? 3 : lane;
         const peak = nodes.levels[i * 2 + 1];
-        const lit = barBelowPeak((nodes.levels[i * 2] || 0) / 1000 * travel,
-          peak >= 0 ? peak / 1000 * travel : null, travel);
+        const held = peak >= 0 ? peak / 1000 * travel : null;
+        const lit = barBelowPeak((nodes.levels[i * 2] || 0) / 1000 * travel, held, travel);
+        const soft = nodes.soft?.[i] ?? -1;
+        if (soft > 0) {
+          const top = barBelowPeak(soft / 1000 * travel, held, travel);
+          ctx.globalAlpha = 0.32;
+          ctx.fillStyle = row.ramp;
+          if (top > lit) ctx.fillRect(at, h - LANE_INSET - top, wide, top - lit);
+        }
         if (lit > 0) {
           // Slightly see-through, so the digits show as strongly as in TotalMix.
           ctx.globalAlpha = isLoop ? 1 : 0.78;
@@ -145,6 +203,7 @@ function drawLanes(scrolled) {
 }
 function paintStripMeters(now) {
   // Pure: none of the meter-face settings reach the mixer.
+  const show = stripMeters();
   if (movingStrip) laneGeometry = null;
   const scrolled = laneScroll();
   const rows = {};
@@ -161,19 +220,21 @@ function paintStripMeters(now) {
       const v = meterValues(k, "digital");
       return v.length ? Math.max(...v) : undefined;
     });
+    const averages = (nodes.keys || [key]).map((k) => (show === "peak" ? undefined : rmsReading([k], now, "digital")?.avg));
     let clipped = false;
     for (let i = 0; i < nodes.lanes; i += 1) {
-      const raw = values[i];
-      if (raw === undefined) { setLevel(nodes, i, 0, null); continue; }
+      const raw = values[i], average = averages[i];
+      if (raw === undefined) { setLevel(nodes, i, 0, null); setSoft(nodes, i, null); continue; }
       const db = ballistic(`strip:${key}:${i}`, raw, now);
       if (Math.max(raw, db) >= FULL_SCALE_DB) clipped = true;
       let peak = null;
-      if (state.peakHold) {
+      if (state.peakHold && !(show === "rms" && average !== undefined)) {
         const held = deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)
           ?? peakFor(`${key}:${i}`, heldFrom((nodes.keys || [key])[i] ?? key, db, now), now);
         if (held > MIN_DB) peak = rulerPercent(held);
       }
-      setLevel(nodes, i, rulerPercent(db), peak);
+      setLevel(nodes, i, rulerPercent(average ?? db), peak);
+      setSoft(nodes, i, show === "both" && average !== undefined ? rulerPercent(db) : null);
     }
     /* The loopback mirror, once for the strip and outside the per-lane
      * loop - a loopback-fed input usually has nothing of its own, that
@@ -193,7 +254,8 @@ function paintStripMeters(now) {
         const outKey = chan ? `out/${chan.index}` : null;
         const lv = outKey ? meterValues(outKey, "digital") : [];
         const lraw = lv.length ? Math.max(...lv) : undefined;
-        setLevel(nodes, nodes.lanes + i, lraw === undefined ? 0 : rulerPercent(ballistic(`loop:${outKey}`, lraw, now)), null);
+        const lavg = show === "peak" || !outKey ? undefined : rmsReading([outKey], now, "digital")?.avg;
+        setLevel(nodes, nodes.lanes + i, lraw === undefined ? 0 : rulerPercent(lavg ?? ballistic(`loop:${outKey}`, lraw, now)), null);
       });
     }
     nodes.meter.classList.toggle("is-clipped", clipped);
@@ -211,9 +273,13 @@ function paintStripMeters(now) {
       const db = values[i];
       const over = db !== undefined && db >= -0.2;
       if (!textFrame && !over) continue;
-      const text = db === undefined || db <= -99 ? "" : db.toFixed(1);
-      if (nodes.texts[i] === text) continue;
+      // An overload is one of the peak, and shows whatever the number is.
+      const figure = show === "rms" && !over ? averages[i] ?? db : db;
+      const text = figure === undefined || figure <= -99 ? "" : figure.toFixed(1);
+      nodes.overs ??= [];
+      if (nodes.texts[i] === text && nodes.overs[i] === over) continue;
       nodes.texts[i] = text;
+      nodes.overs[i] = over;
       lanesDirty = true;
     }
   }
@@ -226,6 +292,6 @@ function paintRowInfo(rows) {
     const row = rows[bus];
     const name = row?.key ? state.channelsByKey.get(row.key)?.name : "";
     setText($(`#mix-info-${bus}`), !row ? "" : `${row.live} with signal`
-      + (name ? ` · loudest ${name} ${row.best.toFixed(1)} dBFS` : ""));
+      + (name && row.live ? ` · loudest ${name} ${row.best.toFixed(1)} dBFS` : ""));
   }
 }

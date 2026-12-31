@@ -20,10 +20,9 @@ import (
 )
 
 const (
-	clientIP = "127.0.0.2"
-	hostIP   = "127.0.0.1"
-	period   = 50 * time.Millisecond
-	Stale    = time.Second
+	hostIP = "127.0.0.1"
+	period = 50 * time.Millisecond
+	Stale  = time.Second
 
 	postFXKey   = 0xb000001e
 	postFXTries = 20 // a try goes out with every fifth heartbeat
@@ -43,6 +42,17 @@ func postFX(id uint16) []byte {
 func postFXSet(b []byte, id uint16) bool {
 	return len(b) == 8 && le.Uint16(b) == 0x5a09 && le.Uint16(b[2:]) == id && le.Uint16(b[4:]) == 1
 }
+
+// Point is where in a channel the levels are taken.
+type Point string
+
+const (
+	PostFX Point = "127.0.0.2" // after low cut, EQ and dynamics
+	PreFX  Point = "127.0.0.3" // before them, as every new session has it
+)
+
+// TotalMix answers at the port it listens on itself, so two sessions need two addresses.
+func (p Point) ip() string { return string(p) }
 
 // changes reads a packet with values that changed on the host, and gives the answer
 // RME's Remote app sends for it. A name comes whole, a fader several times a second.
@@ -95,8 +105,8 @@ func decode(b []byte, id uint16) (Rows, bool) {
 
 // TotalMix emits HTTP-like replies but expects a request target without
 // a leading slash. No redirects, credential handling or proxy discovery.
-func query(ctx context.Context, port int, target string, limit int64) ([]byte, error) {
-	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(clientIP)}, Timeout: 2 * time.Second}
+func query(ctx context.Context, from Point, port int, target string, limit int64) ([]byte, error) {
+	d := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.ParseIP(from.ip())}, Timeout: 2 * time.Second}
 	c, err := d.DialContext(ctx, "tcp4", net.JoinHostPort(hostIP, fmt.Sprint(port)))
 	if err != nil {
 		return nil, err
@@ -119,13 +129,13 @@ func query(ctx context.Context, port int, target string, limit int64) ([]byte, e
 	return io.ReadAll(r.Body)
 }
 
-func session(ctx context.Context, port int, device string) (uint16, map[uint32][4]byte, error) {
+func session(ctx context.Context, from Point, port int, device string) (uint16, map[uint32][4]byte, error) {
 	if len(device) == 0 || len(device) > 99 || strings.IndexFunc(device, func(c rune) bool {
 		return !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune(" ._+()-", c))
 	}) >= 0 {
 		return 0, nil, errors.New("unsupported TotalMix device name")
 	}
-	list, err := query(ctx, port, "?t=deviceList", 16384)
+	list, err := query(ctx, from, port, "?t=deviceList", 16384)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -145,7 +155,7 @@ func session(ctx context.Context, port int, device string) (uint16, map[uint32][
 	}
 	// The first record of the initial mixer dump identifies this session.
 	// The rest gives names and open sends (state.go).
-	b, err := query(ctx, port, "totalmix/"+strings.ReplaceAll(device, " ", "-")+"?t=all", 4<<20)
+	b, err := query(ctx, from, port, "totalmix/"+strings.ReplaceAll(device, " ", "-")+"?t=all", 4<<20)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -163,17 +173,17 @@ func session(ctx context.Context, port int, device string) (uint16, map[uint32][
 // at the same port number the host listens on. Keep the two IPs distinct.
 // publish also gets whether the levels are taken after the effects. state gets the
 // mixer as it is at the start, and again no more than once a second while it changes.
-func Listen(ctx context.Context, port int, device string, state func(State), publish func(Rows, bool)) error {
+func Listen(ctx context.Context, from Point, port int, device string, state func(State), publish func(Rows, bool)) error {
 	if port < 1 || port > 65535 {
 		return errors.New("invalid TotalMix Remote port")
 	}
 	lc := listenConfig()
-	c, err := lc.ListenPacket(ctx, "udp4", net.JoinHostPort(clientIP, fmt.Sprint(port)))
+	c, err := lc.ListenPacket(ctx, "udp4", net.JoinHostPort(from.ip(), fmt.Sprint(port)))
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	id, mixer, err := session(ctx, port, device)
+	id, mixer, err := session(ctx, from, port, device)
 	if err != nil {
 		return err
 	}
@@ -195,7 +205,7 @@ func Listen(ctx context.Context, port int, device string, state func(State), pub
 			state(parseState(mixer))
 			told, changed = time.Now(), false
 		}
-		if !post && n%5 == 0 && n/5 < postFXTries {
+		if from == PostFX && !post && n%5 == 0 && n/5 < postFXTries {
 			if _, err = c.WriteTo(postFX(id), host); err != nil {
 				return err
 			}

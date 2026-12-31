@@ -641,6 +641,31 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			},
 		})
 	}
+	if has("/output/0/mute") {
+		add(mcpTool{
+			Name:        "mute_all",
+			Description: "Mute every output. Off opens only the outputs this muted, not the ones that were muted before.",
+			Properties:  map[string]interface{}{"on": mcpBool("true to mute, false to bring them back."), "confirm": mcpConfirm},
+			Required:    []string{"on"},
+			Run: func(a mcpArgs) (interface{}, error) {
+				s, err := pick(a)
+				if err != nil {
+					return nil, err
+				}
+				on, err := a.on()
+				if err != nil {
+					return nil, err
+				}
+				if !on && len(s.mutedAll()) > 0 {
+					if err := confirmed(a, "The outputs that were muted will be heard again."); err != nil {
+						return nil, err
+					}
+				}
+				n, err := s.setMuteAll(on)
+				return fmt.Sprintf("Mute all %s, %d outputs changed.", onOff(on), n), err
+			},
+		})
+	}
 	switches := []string{}
 	for _, name := range sortedKeys(controlRoomSwitches) {
 		if has(controlRoomSwitches[name]) {

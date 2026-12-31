@@ -201,13 +201,18 @@ function updateRackAndRail() {
   // Another reverb type, chosen in TotalMix, has other controls.
   if (!draggingControl && $("#mix-rail .fx-card") && FX_RACK.map(fxType).join() !== fxTypesDrawn) renderMixRail();
   const panel = $(".chan-panel");
-  for (const host of [document.getElementById("mix-rail"), panel]) {
+  for (const host of [$("#mix-rail"), panel]) {
     if (host && !host.hidden) updateControlNodes(host);
   }
   paintChannelCurves(panel);
   updateChannelSheet();
 }
 function updateControlNodes(host) {
+  host.querySelectorAll("[data-mute-all]").forEach((el) => {
+    const on = allMuted();
+    el.dataset.on = on ? "1" : "0";
+    setPressed(el, on);
+  });
   host.querySelectorAll("[data-ctl][data-ctl-kind='toggle']").forEach((el) => {
     const on = ctlOn(el.dataset.ctl) ? "1" : "0";
     if (el.dataset.on !== on) el.dataset.on = on;
@@ -292,7 +297,8 @@ function railDesk() {
 }
 function railGlobals() {
   const rows = [
-    ctlHas("/globalmute") && railSwitch("/globalmute", "Mute", "Switch every mute that is set off, and on again"),
+    ctlHas("/output/0/mute") && muteAllButton(),
+    ctlHas("/globalmute") && railSwitch("/globalmute", "TM mute", GLOBAL_MUTE_IS),
     ctlHas("/globalsolo") && railSwitch("/globalsolo", "Solo", "Switch every solo that is set off, and on again"),
     ctlHas("/controlroom/dim") && railSwitch("/controlroom/dim", "Dim", "Dim the main out"),
   ].filter(Boolean).join("");
@@ -306,6 +312,19 @@ function railGlobals() {
   ].join("") : "";
   return rows || desk ? railBlock("Whole desk", (rows ? `<div class="rail-switches">${rows}</div>` : "")
     + `<div class="rail-switches">${desk}<button class="rail-sw rail-history" data-history="1">Last changes</button></div>`) : "";
+}
+/* TotalMix's Global Mute is a master for the mutes that are set, so on a desk with none
+ * it does nothing. Mute all is RMEdiy's own. */
+const GLOBAL_MUTE_IS = "TotalMix's Global Mute: switches the mutes that are set off, and on again. It mutes nothing by itself";
+const anyMuteSet = () => state.channels.some((ch) => ch.mute);
+const allMuted = () => (tmStatus().muted_all || []).some((key) => state.channelsByKey.get(key)?.mute);
+function muteAllButton() {
+  const on = allMuted();
+  return `<button class="rail-sw" data-mute-all="1" data-on="${on ? 1 : 0}" aria-pressed="${on}" title="Mute every output. Press again to bring back the ones it muted"${state.canWrite ? "" : " disabled"}>Mute all</button>`;
+}
+function pressMuteAll() {
+  const on = !allMuted();
+  return post("/api/totalmix/mute-all", { on }, "Mute all", newStep(on ? "Mute all" : "Mute all off")).catch(() => {});
 }
 function railAction(address, label, title, confirmText = "") {
   return `<button class="rail-sw" data-ctl="${esc(address)}" data-ctl-kind="action"`

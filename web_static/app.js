@@ -77,10 +77,10 @@ function wire() {
       const dot = event.target.closest(".rig-port");
       if (!dot) return;
       if (dot.dataset.has !== "1") return;
-      const pick = { slug: dot.dataset.slug, id: dot.dataset.port };
+      const pick = { slug: dot.dataset.slug, unit: dot.dataset.unit, id: dot.dataset.port };
       // Clicking the open socket again closes it, so the panel is not a
       // thing you can only get rid of by finding its close button.
-      state.rigPort = (state.rigPort && state.rigPort.slug === pick.slug
+      state.rigPort = (state.rigPort && state.rigPort.unit === pick.unit
         && state.rigPort.id === pick.id) ? null : pick;
       /* Move the open mark and redraw the rail, rather than rebuilding
        * the whole chain. A rebuild throws away every panel's live screen
@@ -261,6 +261,9 @@ function wire() {
           (state.status?.totalmix?.rms_feed?.live ? " A channel marked RMS is not shortened: only one LED under its dot is dark." : "");
       }
     }
+    set("#opt-point", meterOpts.meterPoint);
+    setText($("#opt-point-note"), (meterOpts.meterPoint === "pre" && preTrouble())
+      || "For all meters but the mixer, which has its own choice. Overloads, watches, history and loudness always count after the effects.");
     const dm = $("#opt-dorrough-mode");
     if (dm) dm.value = meterOpts.dorroughMode;
     check("#opt-auto-scale", meterOpts.autoScale);
@@ -373,6 +376,12 @@ function wire() {
       applyMeterOpts({ rebuild: false });
       syncOptForm();
     });
+    bindSelect("#opt-point", (v) => {
+      meterOpts.meterPoint = v === "pre" ? "pre" : "post";
+      forgetPeaks();
+      applyMeterOpts({ rebuild: false });
+      syncOptForm();
+    });
     bindSelect("#opt-dorrough-mode", (v) => {
       meterOpts.dorroughMode = ["level", "fine"].includes(v) ? v : "loudness";
       applyMeterOpts({ rebuild: false });
@@ -456,7 +465,7 @@ function wire() {
     if (reset) {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
-          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "level", holdSource: "device", holdColour: "peak", reference: -18,
+          orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "level", meterPoint: "post", holdSource: "device", holdColour: "peak", reference: -18,
           holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true, scopeDot: true, scopeTrail: true, scopeFit: true, phaseDots: false, phaseLinks: {},
           stereo: true, pairOverrides: {}, lfeTrim: 10, floorPerFace: false, floorBy: {},
           ...BALLISTIC_DEFAULTS,

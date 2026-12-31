@@ -79,6 +79,30 @@ func TestAWatchSaysWhenTheAverageStaysHigh(t *testing.T) {
 	}
 }
 
+// A desk that went away is not a channel that got better.
+func TestAWatchDoesNotRecoverByLosingTheDesk(t *testing.T) {
+	l := &watchList{list: []*watchState{{watch: LevelWatch{Name: "x", Kind: "silent", Channel: []string{"in/0"}, DB: -60, Seconds: 1}}}}
+	now := time.Unix(1000, 0)
+	look := func(online bool, db float32) string {
+		now = now.Add(600 * time.Millisecond)
+		l.look(now, online, map[string]float32{"in/0": db}, nil)
+		if len(l.events) == 0 {
+			return ""
+		}
+		return l.events[len(l.events)-1].Text
+	}
+	for range 3 {
+		look(true, -90)
+	}
+	if got := look(false, -90); !strings.Contains(got, "cannot be judged") {
+		t.Errorf("the desk went away: %q", got)
+	}
+	look(true, -90)
+	if l.list[0].active {
+		t.Error("it was judged without looking for its whole time again")
+	}
+}
+
 func TestWatchesAreSavedAndChecked(t *testing.T) {
 	was, list := statePath, levelWatches
 	statePath, levelWatches = filepath.Join(t.TempDir(), "state.json"), &watchList{}

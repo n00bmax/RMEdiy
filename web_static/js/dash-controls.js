@@ -13,7 +13,7 @@ function mountMarkup(host, markup, refresh = () => {}) {
     refresh(host);
   };
 }
-const DASH_ROOM = [["/globalmute", "Mute all"], ["/controlroom/dim", "Dim"], ["/controlroom/mainmono", "Mono"],
+const DASH_ROOM = [["/globalmute", "TM mute"], ["/controlroom/dim", "Dim"], ["/controlroom/mainmono", "Mono"],
   ["/controlroom/speakerb", "Speaker B"], ["/controlroom/talkback", "Talkback"], ["/controlroom/externalin", "External in"],
   ["/controlroom/mutefx", "Mute FX"]];
 function dashRoomMarkup() {
@@ -22,7 +22,7 @@ function dashRoomMarkup() {
   const key = present.map(([address, label]) => [address, label, state.canWrite]).join();
   if (dashRoomMarkup.key !== key) {
     dashRoomMarkup.key = key;
-    dashRoomMarkup.html = `<div class="dash-keys">${present.map(([address, label]) => railSwitch(address, label, label)).join("")}</div>`;
+    dashRoomMarkup.html = `<div class="dash-keys">${ctlHas("/output/0/mute") ? muteAllButton() : ""}${present.map(([address, label]) => railSwitch(address, label, address === "/globalmute" ? GLOBAL_MUTE_IS : label)).join("")}</div>`;
   }
   return dashRoomMarkup.html;
 }

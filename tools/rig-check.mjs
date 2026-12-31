@@ -39,7 +39,7 @@ const EXPORTS = ["usePanelMap", "rigMark", "cablesAt", "setCables", "madiLines",
   "adi8qsMeterKeys", "adi8qsADLive", "rigScanFor", "rigDeviceFor",
   "madiFacts", "madiReportHTML", "rigDeviceCard", "usePanelMap", "RIG_PANELS",
   "RIG_SCREENS", "madiSocket", "rigSocketInfo", "RIG_PHOTOS", "rigLedsFor", "interfaceLamp", "drawLEDWindow", "handleFrame",
-  "adi8qsFirst", "sharedWithQS", "onUFXPlus", "adi8qsMeterLeds", "panelLampsMarkup", "RIG_LEDS"];
+  "adi8qsFirst", "sharedWithQS", "onUFXPlus", "adi8qsMeterLeds", "panelLampsMarkup", "RIG_LEDS", "forRigUnit"];
 const { app } = makeSandbox(EXPORTS);
 const mapOf = (slug, face) => readFileSync(new URL(`../web_static/img/${slug}-${face}.svg`, import.meta.url), "utf8");
 for (const { slug } of app.RIG_PHOTOS) app.usePanelMap(slug, mapOf(slug, "front"), mapOf(slug, "back"));
@@ -492,6 +492,27 @@ if (app.rigMark("one", plug, null, null).state !== "noted") fail("a noted cable 
 if (app.cablesAt("one", "plug").join() !== "to Left speaker") fail(`the socket says ${app.cablesAt("one", "plug")}`);
 if (app.rigMark("ufx", { id: "usb", label: "USB" }, null, null).state === "noted") fail("a note replaced a reading");
 app.setCables([]);
+
+/* Two converters of one model: each picture shows its own, in whatever order they are. */
+{
+  const first = app.state.devices.find((d) => d.id === "madi-99-0");
+  const other = { ...first, id: "madi-99-1", name: "Second" };
+  const scan = { ...MADI.adi6432, model_id: 99, device_id: 1, state: { ...MADI.adi6432.state, active_input: "Coaxial" } };
+  app.state.devices.push(other);
+  app.state.madi.devices.push(scan);
+  const inUse = (id) => app.forRigUnit(id, () => app.rigScanFor("adi6432"))?.state.active_input;
+  for (const turn of ["as they came", "the other way round"]) {
+    const got = [inUse("madi-99-0"), inUse("madi-99-1")].join();
+    if (got !== "Optical,Coaxial") fail(`two ADI-6432, ${turn}: they show ${got}`);
+    app.state.devices.reverse();
+    app.state.madi.devices.reverse();
+  }
+  if (app.rigDeviceFor("adi6432")?.id !== "madi-99-0") fail("outside a picture, another unit is meant than before");
+  const lamps = app.panelLampsMarkup("adi6432", app.rigLedsFor("adi6432", scan), "madi-99-1");
+  if (!lamps.includes("madi-99-1")) fail("the lamps do not say whose they are");
+  app.state.devices.splice(app.state.devices.indexOf(other), 1);
+  app.state.madi.devices.splice(app.state.madi.devices.indexOf(scan), 1);
+}
 
 if (!clickable) fail("no socket is clickable - nothing on the page opens");
 

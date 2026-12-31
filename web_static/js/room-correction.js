@@ -44,7 +44,9 @@ function roomCorrPlan(target, enable, filters) {
  * is the playback whose name ends in 11/12 at index 10. Where no pair matches
  * both ways, the user routes REW by hand. */
 const isMeasureMic = (name) => /umik|minidsp|dayton|omnimic|umm-?6/i.test(name) && !name.startsWith("EXCL:");
-function roomPlayback(outputs) {
+/* `quiet` is the pairs the server heard nothing on, by their left side. It watches both
+ * sides over some seconds, and leaves out a pair whose level is not known. */
+function roomPlayback(outputs, quiet) {
   const pairs = [];
   for (const device of outputs) {
     const m = device.match(/^Analog \((\d+)\+(\d+)\) \(RME (?!ADI)/);
@@ -53,16 +55,21 @@ function roomPlayback(outputs) {
     const ch = state.channels.find((c) => c.type === "playback" && c.index === index);
     if (ch && ch.name.endsWith(` ${m[1]}/${m[2]}`)) pairs.push({ device, index, name: ch.name, key: ch.key });
   }
-  // The last pair is the least likely to be in use; one with sound on it is not free.
-  return pairs.reverse().find((p) => (state.meters[p.key] ?? -120) < -90) || null;
+  // The last pair is the least likely to be in use.
+  return pairs.reverse().find((p) => (quiet || []).includes(p.index)) || null;
 }
 /* The server routes the pair, keeps what was there, and puts it back when this
  * page is left. */
+const roomTaken = (rc) => Boolean(rc?.rew?.prepared && !rc.session);
+const roomSessionPath = (rc, take) => `/api/rew/session?${take ? "take=1" : `id=${encodeURIComponent(rc.session)}`}`;
 async function roomPrepare(rc) {
-  const audio = rc.audio;
+  const take = roomTaken(rc);
+  if (take && !await askYes("Another page is measuring", "End it and prepare here", { danger: true, note: `The routing is set for ${roomSpeakerName(rc.rew.prepared_for)}. A sweep that is running there would be spoiled.` })) return;
+  // Asked again: what plays has changed since the page was opened.
+  const audio = rc.audio = await request("/api/rew/audio");
   if (audio.level_unit !== "dBFS") throw new Error("set REW's sweep level to dBFS in its Measure window");
   const want = { input: $("#room-corr-mic").value, cal: $("#room-corr-cal").value };
-  const playback = roomPlayback(audio.outputs);
+  const playback = roomPlayback(audio.outputs, audio.quiet_playbacks);
   if (playback) {
     want.output = playback.device;
     // One side only: a mono speaker would get the sum of both.
@@ -71,9 +78,15 @@ async function roomPrepare(rc) {
   const level = clamp(Number($("#room-corr-level").value) || 0, -60, 0);
   const send = clamp(Math.round((level - audio.level) * 10) / 10, -60, 0);
   rc.ready = "";
+  // Known before the answer, so leaving meanwhile ends this session and no other.
+  const replaces = rc.session;
+  rc.session = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
   const got = await request("/api/rew/session", {
     method: "POST",
-    body: JSON.stringify({ enable: rc.enable, playback: playback ? playback.index : -1, send, audio: want }),
+    body: JSON.stringify({ id: rc.session, replaces, take, enable: rc.enable, playback: playback ? playback.index : -1, send, audio: want }),
+  }).catch((err) => {
+    if (err.status === 409) rc.session = replaces; // refused, so what was there still is
+    throw err;
   });
   rc.prepared = true;
   rc.eqWasOn = got.eq_was_on;
@@ -84,10 +97,16 @@ async function roomPrepare(rc) {
       + `${Math.abs(real - level) > 0.05 ? ", as near as REW's own level allows" : ""}. Press Measure in REW.`;
 }
 async function roomPutBack(rc) {
-  await request("/api/rew/session", { method: "DELETE" });
-  if (rc) { rc.prepared = false; rc.ready = ""; }
+  await request(roomSessionPath(rc, false), { method: "DELETE" });
+  rc.prepared = false; rc.ready = ""; rc.session = "";
 }
-const roomKeep = (rc) => request("/api/rew/session", { method: "PUT", body: JSON.stringify({ corrected: rc.written }) });
+/* The button, which another page's routing has too. */
+async function roomPutBackAsked(rc) {
+  if (!roomTaken(rc)) return roomPutBack(rc);
+  if (!await askYes("Put back what another page has set up?", "Put it back", { danger: true, note: "A sweep that is running there would be spoiled." })) return;
+  await request(roomSessionPath(rc, true), { method: "DELETE" });
+}
+const roomKeep = (rc) => request("/api/rew/session", { method: "PUT", body: JSON.stringify({ id: rc.session, corrected: rc.written }) });
 async function loadRoomAudio(rc) {
   try { rc.audio = await request("/api/rew/audio"); rc.audioError = ""; } catch (err) { rc.audio = null; rc.audioError = err.message; }
   if (rc !== roomCorr || !rc.audio) return;
@@ -207,7 +226,7 @@ const newRoomCorr = (speaker) => ({
   rew: roomCorr?.rew || null, info: roomCorr?.info || null, seen: roomCorr?.seen || null, busy: false,
   before: "", after: "", written: false, result: null, plan: null, range: null, beforeCurve: null, afterCurve: null,
   compare: roomCorr?.compare || new Map(), room: roomCorr?.room || null,
-  audio: roomCorr?.audio || null, audioError: "", ready: "", prepared: false, eqWasOn: false,
+  audio: roomCorr?.audio || null, audioError: "", ready: "", prepared: false, session: "", eqWasOn: false,
 });
 /* Another speaker: what was routed for the last one goes back first. */
 function chooseRoomSpeaker(prefix) {
@@ -225,7 +244,7 @@ function chooseRoomSpeaker(prefix) {
 }
 function releaseRoom() {
   const rc = roomCorr;
-  if (!rc || !(rc.prepared || rc.busy || rc.rew?.prepared)) return;
+  if (!rc?.session) return; // nothing, or another page's
   if (rc.rew) rc.rew = { ...rc.rew, prepared: false };
   roomPutBack(rc).then(() => notify("The routing is as it was"))
     .catch((err) => notify(`The routing could not be put back yet: ${err.message}. RMEdiy keeps trying`, "error"));
@@ -277,7 +296,7 @@ async function pollRoomCorr() {
   }
   if (rc.prepared && !rc.busy) {
     const still = await roomKeep(rc).catch(() => null);
-    if (still && !still.active && !rc.busy) { rc.prepared = false; rc.ready = ""; }
+    if (still && !still.active && !rc.busy) { rc.prepared = false; rc.ready = ""; rc.session = ""; }
     if (rc !== roomCorr) return;
   }
   if (rc.rew.available) {
@@ -401,7 +420,7 @@ function wireRoomCorr() {
   });
   // A page that is reloaded or closed; the server notices by itself, but later.
   window.addEventListener("pagehide", () => {
-    if (roomCorr && (roomCorr.prepared || roomCorr.busy)) request("/api/rew/session", { method: "DELETE", keepalive: true }).catch(() => {});
+    if (roomCorr?.session) request(roomSessionPath(roomCorr, false), { method: "DELETE", keepalive: true }).catch(() => {});
   });
   $("#room").addEventListener("click", (event) => {
     const speaker = event.target.closest("[data-room-speaker]");
@@ -429,7 +448,7 @@ function wireRoomCorr() {
     $(`#room-corr-${slot}`).addEventListener("change", (e) => { setRoomMeasurement(slot, e.target.value); paintRoomCorr(); });
   }
   $("#room-corr-prepare").addEventListener("click", () => roomTask("Preparing", roomPrepare));
-  $("#room-corr-putback").addEventListener("click", () => roomTask("Putting the routing back", roomPutBack));
+  $("#room-corr-putback").addEventListener("click", () => roomTask("Putting the routing back", roomPutBackAsked));
   $("#room-corr-calc").addEventListener("click", () => roomTask("The calculation", roomCalculate));
   $("#room-corr-write").addEventListener("click", () => roomTask("Writing", async (rc) => {
     await roomWrite(rc, rc.plan.writes);

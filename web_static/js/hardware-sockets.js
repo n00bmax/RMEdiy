@@ -218,7 +218,7 @@ function rigInfoHTML({ why, rows }) {
 function refreshRigInfo() {
   const box = $("#rig-detail .rig-info");
   if (!box || !state.rigPort) return;
-  const info = rigSocketInfo(state.rigPort.slug, state.rigPort.id);
+  const info = forRigUnit(state.rigPort.unit, () => rigSocketInfo(state.rigPort.slug, state.rigPort.id));
   const html = info ? rigInfoHTML(info) : "";
   if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }
 }

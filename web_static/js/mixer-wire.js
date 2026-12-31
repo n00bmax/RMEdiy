@@ -83,6 +83,7 @@ function wireMixer() {
     meterOpts.mixerFavourites = e.target.checked;
     refilterStrips();
   });
+  wireStripMeters();
   $("#mixer-feeds").addEventListener("change", (e) => {
     meterOpts.mixerFeeds = e.target.value;
     refilterStrips();

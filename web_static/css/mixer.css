@@ -856,6 +856,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 }
 .toolbar--rail .segmented { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
 .toolbar--rail .segmented:has(> :last-child:nth-child(2)) { grid-template-columns: repeat(2, 1fr); }
+.toolbar--rail .segmented:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
 .toolbar--rail .segmented button { padding: 4px 0; }
 .toolbar--rail .field { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .toolbar--rail .field--check { flex-direction: row; align-items: center; gap: 6px; }

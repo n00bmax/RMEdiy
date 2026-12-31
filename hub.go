@@ -180,7 +180,9 @@ const (
 	topicSpeakers = "speakers"
 	// These two go only to the pages that show them, so not in topicOrder:
 	// TotalMix's own RMS and the peak beside it, and what was measured in the audio.
-	topicRMS   = "rms"
+	topicRMS = "rms"
+	// The same from before the channel's effects.
+	topicPre   = "pre"
 	topicAudio = "audio"
 )
 
@@ -326,6 +328,8 @@ func (h *Hub) flush(now time.Time) {
 
 	h.flushShown(clients, dirty, topicRMS, now, func(s shownRequest) bool { return s.RMS },
 		func(shownRequest) interface{} { return totalMix.rmsSnapshot() })
+	h.flushShown(clients, dirty, topicPre, now, func(s shownRequest) bool { return s.Pre },
+		func(shownRequest) interface{} { return totalMix.preSnapshot() })
 	h.flushShown(clients, dirty, topicAudio, now, shownRequest.audio,
 		func(r shownRequest) interface{} { return audioMeter.Frame().only(r) })
 
@@ -557,7 +561,7 @@ func (h *Hub) flushShown(clients []*hubClient, dirty map[string]struct{}, topic 
 		if !wants(c.shown) {
 			continue
 		}
-		at := slices.IndexFunc(groups, func(g *group) bool { return topic == topicRMS || reflect.DeepEqual(g.shown, c.shown) })
+		at := slices.IndexFunc(groups, func(g *group) bool { return topic != topicAudio || reflect.DeepEqual(g.shown, c.shown) })
 		if at < 0 {
 			at, groups = len(groups), append(groups, &group{shown: c.shown})
 		}

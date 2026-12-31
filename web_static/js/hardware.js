@@ -1,6 +1,8 @@
 /* The Hardware page: device cards and the panel a socket opens. */
 
-function rigPanel(photo, face, device, madi, screens = rigScreens) {
+const rigPanel = (photo, face, device, madi, screens = rigScreens) =>
+  forRigUnit(device?.id, () => rigPanelOf(photo, face, device, madi, screens));
+function rigPanelOf(photo, face, device, madi, screens) {
   const thumbnail = screens === headerScreens;
   const frame = document.createElement("div");
   frame.className = "rig-frame";
@@ -16,7 +18,7 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
   // The lamps are drawn whether or not Show connections is on. The picture has
   // every lamp unlit, so without them each unit would look switched off.
   if (face === "front" && RIG_PANELS[photo.slug]?.lamps.length) {
-    frame.insertAdjacentHTML("beforeend", panelLampsMarkup(photo.slug, rigLedsFor(photo.slug, madi)));
+    frame.insertAdjacentHTML("beforeend", panelLampsMarkup(photo.slug, rigLedsFor(photo.slug, madi), device?.id));
   }
 
   // The screen is live for the same reason.
@@ -29,7 +31,7 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
     canvas.style.height = `${screen.h * 100}%`;
     canvas.title = SCREEN_TITLES[screen.draw] || "live, from the device - not the photograph";
     frame.append(canvas);
-    screens.push({ canvas, spec: screen, slug: photo.slug });
+    screens.push({ canvas, spec: screen, slug: photo.slug, unit: device?.id });
     // Render small LCDs at a readable resolution. CSS scales the bitmap
     // in proportion to the photograph, even before the image has loaded.
     if (thumbnail) {
@@ -77,6 +79,7 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
       dot.title = [`${port.label} - ${why}`, ...cablesAt(photo.slug, port.id).map((c) => `cable ${c}, noted by you`)].join("\n");
       dot.dataset.port = port.id;
       dot.dataset.slug = photo.slug;
+      dot.dataset.unit = device?.id || "";
       /* No name printed on the picture.
        *
        * Every marked socket used to carry its own label, and on a rear
@@ -91,7 +94,7 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
        * clicking it opens that beside the photo. */
       const chans = rigSocketChannels(photo.slug, port.id);
       if (rigSocketKnown(photo.slug, port.id)) dot.dataset.has = "1";
-      const open = state.rigPort && state.rigPort.slug === photo.slug
+      const open = state.rigPort && state.rigPort.slug === photo.slug && state.rigPort.unit === device?.id
         && state.rigPort.id === port.id;
       if (open) dot.dataset.open = "1";
       /* One label at a time, on the socket you are pointing at.
@@ -119,7 +122,16 @@ function rigPanel(photo, face, device, madi, screens = rigScreens) {
  * only thing that read a socket's state. The frame loop now re-reads
  * every marker, and a marker knows only its slug, so the lookup has to
  * exist outside that one function. */
+/* Two units of one model have the same photograph. While a unit's own marks, lamps and
+ * readings are worked out, its slug means that unit and not the first one like it. */
+let rigUnitNow = null;
+function forRigUnit(id, run) {
+  const before = rigUnitNow;
+  rigUnitNow = (state.devices || []).find((d) => d.id === id) || null;
+  try { return run(); } finally { rigUnitNow = before; }
+}
 function rigDeviceFor(slug) {
+  if (rigUnitNow && rigPhoto(rigUnitNow)?.slug === slug) return rigUnitNow;
   return (state.devices || []).find((d) => rigPhoto(d)?.slug === slug) || null;
 }
 function rigScanFor(slug) {
@@ -688,7 +700,7 @@ function renderRigDetail() {
   dropDetachedRigMeters();
   if (!state.rigPort) { rail.hidden = true; return; }
   const before = rigMeters.length;
-  const panel = rigPortPanel(state.rigPort.slug, state.rigPort.id);
+  const panel = forRigUnit(state.rigPort.unit, () => rigPortPanel(state.rigPort.slug, state.rigPort.id));
   if (!panel) { rail.hidden = true; return; }
   rail.hidden = false;
   const cables = cableNotes(state.rigPort.slug, state.rigPort.id);
@@ -739,7 +751,7 @@ function positionRigRail() {
   const chain = $("#rig-chain");
   if (!rail || rail.hidden || !chain || !state.rigPort) return;
   const card = [...$$(".rig-node")].find((n) =>
-    n.querySelector(`.rig-port[data-slug="${state.rigPort.slug}"]`));
+    n.querySelector(`.rig-port[data-unit="${state.rigPort.unit}"]`));
   if (!card) return;
   const chainTop = chain.getBoundingClientRect().top;
   const cardTop = card.getBoundingClientRect().top - chainTop;

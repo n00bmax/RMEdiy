@@ -385,13 +385,13 @@ function refreshRigTones() {
     const port = (RIG_PORTS[slug] || []).find((x) => x.id === dot.dataset.port);
     if (!port) continue;
     const { state: tone, why } =
-      rigMark(slug, port, rigDeviceFor(slug), rigScanFor(slug));
+      forRigUnit(dot.dataset.unit, () => rigMark(slug, port, rigDeviceFor(slug), rigScanFor(slug)));
     if (tone === "unknown") { dot.hidden = true; continue; }
     dot.hidden = false;
     if (dot.dataset.tone !== tone) dot.dataset.tone = tone;
     const label = [`${port.label}${why ? ` - ${why}` : ""}`, ...cablesAt(slug, port.id).map((c) => `cable ${c}, noted by you`)].join("\n");
     if (dot.title !== label) dot.title = label;
-    const has = rigSocketKnown(slug, port.id) ? "1" : "";
+    const has = forRigUnit(dot.dataset.unit, () => rigSocketKnown(slug, port.id)) ? "1" : "";
     if ((dot.dataset.has || "") !== has) {
       if (has) dot.dataset.has = "1";
       else dot.removeAttribute("data-has");
@@ -417,11 +417,11 @@ function refreshRigLamps() {
 function updatePanelLamps(elements) {
   const lamps = new Map();
   for (const el of elements) {
-    const { slug, lamp } = el.dataset;
-    if (!lamps.has(slug)) {
-      lamps.set(slug, new Map(rigLedsFor(slug, rigScanFor(slug)).map((l) => [l.id, l])));
+    const { slug, unit, lamp } = el.dataset;
+    if (!lamps.has(unit)) {
+      lamps.set(unit, forRigUnit(unit, () => new Map(rigLedsFor(slug, rigScanFor(slug)).map((l) => [l.id, l]))));
     }
-    const l = lamps.get(slug).get(lamp);
+    const l = lamps.get(unit).get(lamp);
     if (!l) continue;
     const lit = l.lit ? "1" : "0";
     if (el.dataset.lit !== lit) el.dataset.lit = lit;

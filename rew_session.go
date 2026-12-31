@@ -26,6 +26,8 @@ import (
 // be reloaded or closed at any moment.
 
 type rewSession struct {
+	// ID is known to the page that prepared it, and to no other.
+	ID       string             `json:"id"`
 	Device   string             `json:"device"`
 	Enable   string             `json:"enable"`
 	Playback int                `json:"playback"`
@@ -194,29 +196,101 @@ func StartREWSessions() {
 }
 
 type rewSessionRequest struct {
+	ID       string   `json:"id"`       // chosen by the page
+	Replaces string   `json:"replaces"` // the page's own earlier session
+	Take     bool     `json:"take"`     // end another page's
 	Enable   string   `json:"enable"`
 	Playback int      `json:"playback"` // -1: the user routes REW
 	Send     float64  `json:"send"`
 	Audio    rewAudio `json:"audio"`
 }
 
+// playbackQuiet says whether nothing was heard on a playback pair for five seconds.
+// known is false when that cannot be told: TotalMix sends no level of a channel that
+// was silent all along, which says something only while it sends levels at all.
+func (s *TotalMixService) playbackQuiet(left int) (quiet, known bool) {
+	s.mu.RLock()
+	levels, remote := s.levelsLocked(), s.rmsLiveLocked()
+	known = s.online && (remote || s.cfg.MetersEnabled() && s.levelMessages.Load() > 0)
+	s.mu.RUnlock()
+	if !known {
+		return false, false
+	}
+	for side := left; side <= left+1; side++ {
+		key := fmt.Sprintf("pb/%d", side)
+		if v, ok := levels[key]; ok && v > rewQuiet || levelPast.loudest(key, 5) > rewQuiet {
+			return false, true
+		}
+	}
+	return true, true
+}
+
+const rewQuiet = -90
+
+// quietPlaybacks lists the left sides of the pairs nothing plays on.
+func (s *TotalMixService) quietPlaybacks() []int {
+	free := []int{}
+	for _, ch := range s.Channels() {
+		if ch.Type == "playback" && ch.Index%2 == 0 {
+			if quiet, known := s.playbackQuiet(ch.Index); quiet && known {
+				free = append(free, ch.Index)
+			}
+		}
+	}
+	return free
+}
+
+// missingSends counts the outputs that other sources can be sent to and this playback
+// has no report for. An open send nobody knows of would play the sweep too.
+func (s *TotalMixService) missingSends(playback int) int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	all, own := map[string]bool{}, 0
+	mine := fmt.Sprintf("/mix/pb/%d/", playback)
+	for address := range s.controls {
+		at, ok := strings.CutSuffix(address, "/fader")
+		if !ok || !strings.HasPrefix(at, "/mix/") {
+			continue
+		}
+		all[at[strings.LastIndexByte(at, '/')+1:]] = true
+		if strings.HasPrefix(address, mine) {
+			own++
+		}
+	}
+	return len(all) - own
+}
+
+// checkREWSession refuses a request that cannot be carried out, before anything that is
+// running is touched.
+func checkREWSession(device *TotalMixService, req rewSessionRequest) error {
+	if rewRoomEQ.FindStringSubmatch(req.Enable) == nil || req.Playback < -1 || req.Send > 0 || req.Send < -65 || len(req.ID) > 64 {
+		return errors.New("that is not a speaker and a playback pair")
+	}
+	if _, ok := device.controlValue(req.Enable); !ok {
+		return errors.New("TotalMix has not reported a Room EQ for that output")
+	}
+	if req.Playback < 0 {
+		return nil
+	}
+	if n := device.missingSends(req.Playback); n > 0 {
+		return fmt.Errorf("TotalMix has not reported all sends of that playback yet (%d are missing), so the sweep could reach other speakers", n)
+	}
+	return nil
+}
+
 // startREWSession sets REW up, then the desk, opening the speaker last so that
 // nothing plays before the other sends are closed.
 func startREWSession(ctx context.Context, device *TotalMixService, req rewSessionRequest) (*rewSession, error) {
-	match := rewRoomEQ.FindStringSubmatch(req.Enable)
-	if match == nil || req.Playback < -1 || req.Send > 0 || req.Send < -65 {
-		return nil, errors.New("that is not a speaker and a playback pair")
+	if err := checkREWSession(device, req); err != nil {
+		return nil, err
 	}
-	output, err := strconv.Atoi(match[1])
+	output, err := strconv.Atoi(rewRoomEQ.FindStringSubmatch(req.Enable)[1])
 	if err != nil {
 		return nil, err
 	}
-	s := &rewSession{Device: device.cfg.ID, Enable: req.Enable, Playback: req.Playback,
+	s := &rewSession{ID: req.ID, Device: device.cfg.ID, Enable: req.Enable, Playback: req.Playback,
 		Before: device.numbers(sessionCovers(req.Playback, req.Enable)), deadline: time.Now().Add(rewLease)}
 	speaker := fmt.Sprintf("/mix/pb/%d/%d/", req.Playback, output)
-	if _, ok := s.Before[req.Enable]; !ok {
-		return nil, errors.New("TotalMix has not reported a Room EQ for that output")
-	}
 	if _, ok := s.Before[speaker+"fader"]; !ok && req.Playback >= 0 {
 		return nil, errors.New("TotalMix has not reported that playback's sends")
 	}
@@ -297,6 +371,32 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 	defer cancel()
 	rewSessionMu.Lock()
 	defer rewSessionMu.Unlock()
+	if req.ID == "" {
+		token, err := randomToken()
+		if err != nil {
+			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		req.ID = token
+	}
+	if err := checkREWSession(device, req); err != nil {
+		writeAPIError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if _, err := rewAudioNow(ctx); err != nil {
+		writeREWError(w, err)
+		return
+	}
+	own := rewSessionNow != nil && rewSessionNow.ID == req.Replaces
+	if rewSessionNow != nil && !own && !req.Take {
+		writeJSON(w, http.StatusConflict, map[string]interface{}{"taken": true, "error": "another page is measuring"})
+		return
+	}
+	// A page's own pair is exempt, for the last sweep may have been a moment ago.
+	if quiet, known := device.playbackQuiet(req.Playback); req.Playback >= 0 && !(own && rewSessionNow.Playback == req.Playback) && !(quiet && known) {
+		writeAPIError(w, http.StatusConflict, "something plays on that playback pair, or its level is not known")
+		return
+	}
 	if err := endREWSession(); err != nil {
 		writeAPIError(w, http.StatusConflict, "the earlier routing could not be put back: "+err.Error())
 		return
@@ -308,7 +408,7 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 	}
 	time.Sleep(rewLinkDelay)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"also": s.alsoPlaying(device), "eq_was_on": s.Before[s.Enable] != 0,
+		"id": s.ID, "also": s.alsoPlaying(device), "eq_was_on": s.Before[s.Enable] != 0,
 	})
 }
 
@@ -318,7 +418,8 @@ func APIREWSessionKeep(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		return
 	}
 	var req struct {
-		Corrected bool `json:"corrected"`
+		ID        string `json:"id"`
+		Corrected bool   `json:"corrected"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
 		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
@@ -326,7 +427,11 @@ func APIREWSessionKeep(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	}
 	rewSessionMu.Lock()
 	defer rewSessionMu.Unlock()
-	if s := rewSessionNow; s != nil {
+	s := rewSessionNow
+	if s != nil && s.ID != req.ID {
+		s = nil // somebody else's
+	}
+	if s != nil {
 		s.deadline = time.Now().Add(rewLease)
 		if s.Corrected != req.Corrected {
 			s.Corrected = req.Corrected
@@ -336,16 +441,22 @@ func APIREWSessionKeep(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"active": rewSessionNow != nil})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"active": s != nil})
 }
 
-// APIREWSessionEnd puts everything back.
+// APIREWSessionEnd puts everything back. It takes the id of the session, or take=1 from
+// somebody who means to end another page's.
 func APIREWSessionEnd(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if !requireAPIKey(w, r) {
 		return
 	}
 	rewSessionMu.Lock()
 	defer rewSessionMu.Unlock()
+	q := r.URL.Query()
+	if s := rewSessionNow; s != nil && s.ID != q.Get("id") && q.Get("take") != "1" {
+		writeJSON(w, http.StatusConflict, map[string]interface{}{"taken": true, "error": "another page is measuring"})
+		return
+	}
 	if err := endREWSession(); err != nil {
 		// The loop keeps trying.
 		if rewSessionNow != nil {

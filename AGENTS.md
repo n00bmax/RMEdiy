@@ -571,6 +571,8 @@ accepts any origin; it is meant for a trusted LAN.
 | `api_docs.go` | the list of API calls. A test compares it with the router |
 | `audio_loopbacks.go` | outputs measured on another channel, `rmediy-loopbacks.json` |
 | `cables.go` | cables the user noted, `rmediy-cables.json` |
+| `desk_writes.go` | the order of several writes, so that nothing is louder on the way than at either end |
+| `mute_all.go` | mutes every output, and brings back only those, `rmediy-muted.json` |
 | `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
 | `scene_scope.go` | what a recall leaves alone, protected outputs, `rmediy-protected.json` |
 | `connections.go` | when each device started and stopped answering, and when this computer slept |
@@ -3270,9 +3272,7 @@ read all of a manual before drawing its unit:
 **Two converters can agree in model and device id**, one on each MADI line. The
 second gets its MIDI port in its key (`nameMADIUnits`) and keeps it when the first is
 unplugged, until RMEdiy restarts; everything that names a unit
-uses `unitKey` in Go and `madiKeyOf` in the page. The Hardware page finds a unit by
-its picture, so of two units of one model it still marks the first one's sockets on
-both.
+uses `unitKey` in Go and `madiKeyOf` in the page.
 
 **A large volume rise is confirmed for one control, one mix and one level**, and is
 measured from the bottom of that control's own range: -114.5 dB on an ADI-2, not the
@@ -3386,6 +3386,24 @@ each card starts its own count.
 
 **Each page gets its own part of the audio frame** (`audioFrame.only`), and each
 Loudness card its own count. A review found both shared.
+
+**Several writes go out in `quietOrder`**: close mutes, lower levels, change the rest,
+raise levels, open mutes. After a snapshot the mirror does not know the levels, so
+`closedFirst` mutes the outputs of the scene meanwhile. Everything that writes a batch
+asks `answering()` first: a write to a sleeping host changes the mirror and nothing else.
+
+**A room measurement belongs to the page that started it.** Its id comes with every
+request. Another page is refused with 409 until the user takes it over, and a request is
+checked before the running session is ended.
+
+**Two units of one model** share a picture, so whatever draws one runs inside
+`forRigUnit(id, …)`, and `rigDeviceFor` answers with that unit.
+
+**Pre FX is a second Network Remote session** from 127.0.0.3, because TotalMix keeps the
+setting for each session (`tmremote.Point`). It is open only while a page shows it. The
+painters run inside `levelsAt`, so a meter never mixes a peak from after the effects with
+an RMS from before them. With a long Peak Hold Time only the RMS moves, and only a meter
+that needs no peak (the mixer on RMS) follows the choice then.
 
 **A held mark is taken from the readings, not from what was drawn** (`topSince`). A
 meter looks at the level once a frame, so a short peak was held up to 13 dB low, by how

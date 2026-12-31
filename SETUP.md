@@ -624,6 +624,16 @@ RMEdiy asks TotalMix for that on its own connection, so it does not matter wheth
 before them, and the distance between the two can be off by a few dB. **RMS levels** in
 the connection check says which one it is.
 
+**Before or after the effects.** The meters can also show the levels from before low
+cut, EQ and dynamics. The mixer has its own **Pre FX / Post FX** beside its **Meters**
+choice, and all other meters share **Measured** in the meter settings. RMEdiy opens a
+second connection for it while a page shows it. A meter that needs moving peaks can do
+this only with the short Peak Hold Time above. The mixer on **RMS** does it with any.
+Overloads, watches, history and loudness always count after the effects.
+
+**Meters** on the mixer chooses Peak, RMS or both. With both, the solid bar is the RMS
+and the faint part above it the peak.
+
 The same connection gives more, and follows changes made in TotalMix:
 
 - the names you gave the snapshots, layouts and presets in TotalMix. They appear on the
@@ -755,8 +765,7 @@ was checked on a live UFX+ rather than inferred:
   on the hardware outputs row TotalMix shows CUE in that position.
 - **Pan is `balpan` and runs −1…+1**, not `pan` over ±100.
 - **An output's `groupflags` says which groups it is in.** Bit 0 is the global mute,
-  bits 1–4 are mute groups 1–4, bit 6 the global solo, bits 7–10 solo
-  groups 1–4, bits 12–15 fader groups 1–4, and bit 16 the free
+  bits 1–4 are mute groups 1–4, bits 6–9 solo groups 1–4, bits 12–15 fader groups 1–4, and bit 16 the free
   shift-click group. A source has one per submix instead, at
   `/mix/{in|pb}/{source}/{destination}/groupflags`.
 - **`/mutegroup/{n}`, `/sologroup/{n}` and `/fadergroup/{n}` are the groups'
@@ -1340,6 +1349,10 @@ answers there. The free version is enough.
 6. Measure again without moving the microphone or changing the volume. The new
    curve and its distance from the target appear beside the first.
 
+A pair is refused while either of its sides plays, and so is a speaker whose routing
+TotalMix has not sent completely. Only one page can measure at a time. Another one is
+told so, and can take over.
+
 Leaving the page, or closing it, puts the routing and REW's output back. If the
 browser crashes, RMEdiy does it after two and a half minutes. Outputs linked in
 TotalMix play the sweep too, and the page names them.
@@ -1616,12 +1629,28 @@ send, solo, the output's level, the control room and, where you noted what feeds
 the ADI-2. The first thing in the way is named, and **Show** goes to it. It changes
 nothing. It cannot see past the last output, so cables and amplifiers are yours to check.
 
+## Mute all
+
+**Mute all** in the mixer's control room mutes every output that is not muted yet.
+Pressing it again opens those outputs, and leaves the ones you had muted before. It
+survives a restart of RMEdiy. Loading a snapshot ends it, because a snapshot sets the
+mutes itself.
+
+TotalMix's own **Global Mute** is something else: a master switch for mutes that are
+set already. With no mute set it does nothing. It is shown as **TM mute**.
+
+```bash
+curl -X POST http://localhost:3333/api/totalmix/mute-all -H "X-RMEdiy-Key: change-me" -d '{"on":true}'
+```
+
 ## Speaker sets
 
 A speaker set is the outputs that play together: a pair, or a whole surround system.
 They can be outputs of TotalMix and of the ADI-2. Make them with **Speaker sets** on
 the Overview. Choosing one mutes the outputs that only the other sets use, then opens
-its own. Outputs in no set are not written.
+its own. Outputs in no set are not written. If TotalMix does not answer, or has not
+said which outputs are muted, nothing is switched. An ADI-2 that does not answer is
+left out, and the page says so.
 
 - **Trim** evens out how loud the outputs are.
 - **Same listening level on every set** carries the level over, with the trims. Without
@@ -1715,6 +1744,7 @@ The tools depend on what is connected and what it reports:
 | `set_level`, `set_pan`, `set_mute`, `set_solo` | one channel by name; an input or playback per output | TotalMix |
 | `set_group` | mute, solo and fader groups 1 to 4 | the groups TotalMix reports |
 | `set_switch` | dim, mono, speaker B, link A/B, talkback, external in, mute FX, global mute and solo, reverb, echo | the switches TotalMix reports |
+| `mute_all` | mutes every output, and brings back only the ones it muted | the outputs TotalMix reports |
 | `assign_output` | which channel is main, main B, phones, cue, talkback or external in | the assignments TotalMix reports |
 | `rename_channel` | a channel's name in TotalMix | TotalMix |
 | `copy_submix` | give one output the same mix as another; the old mix is kept as a scene | TotalMix |

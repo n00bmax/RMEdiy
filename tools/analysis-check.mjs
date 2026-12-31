@@ -5,7 +5,8 @@ import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
 const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
-  "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "noteBandMean", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField"]);
+  "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "noteBandMean", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
+  "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble"]);
 await new Promise((r) => setTimeout(r, 80));
 
 const pack = (values) => {
@@ -147,6 +148,67 @@ for (const type of ["stereo", "spectrum"]) {
   const host = makeElement();
   host.querySelector = () => makeElement();
   if (!app.DASH_ELEMENTS[type].mount(host, {}).everyFrame) failures.push(`${type} is not drawn on every frame`);
+}
+
+// A long measurement keeps few numbers, and reads the same as one that keeps them all.
+{
+  const bins = new Map(), every = [];
+  let seed = 7;
+  const add = (db) => {
+    const power = 10 ** ((db + 0.691) / 10), key = Math.floor(10 * Math.log10(power));
+    const bin = bins.get(key) || { power: 0, n: 0, low: Infinity, high: 0, all: [], fine: null };
+    bin.power += power; bin.n += 1; bin.low = Math.min(bin.low, power); bin.high = Math.max(bin.high, power);
+    app.addToBin(bin, power);
+    bins.set(key, bin);
+    every.push(power);
+  };
+  for (let i = 0; i < 60000; i++) { seed = (seed * 16807) % 2147483647; add(-45 + 30 * (seed / 2147483647)); }
+  const over = (gate) => { const some = every.filter((p) => p > gate); return some.reduce((a, b) => a + b, 0) / some.length; };
+  const exact = 10 * Math.log10(over(over(0) / 10)) , got = app.integratedLoudness(bins);
+  const offset = got - exact; // the display's own constant, the same for every list
+  if (!(Math.abs(offset) < 0.002 || Math.abs(Math.abs(offset) - 0.691) < 0.002)) failures.push(`an hour and a half reads ${got}, one by one it is ${exact}`);
+  let kept = 0;
+  for (const b of bins.values()) kept += b.all.length + (b.fine?.size || 0);
+  if (kept > 40000) failures.push(`${kept} numbers are kept of ${every.length}`);
+}
+
+// Before the effects, the level and its RMS both come from there, and nothing else changes.
+{
+  const { state, meterOpts } = app, was = { meters: state.meters, rms: state.rms, status: state.status };
+  let now = 900000;
+  const clock = sandbox.performance.now;
+  sandbox.performance.now = () => now;
+  state.meters = { "out/3": -62, "madi/65/4/ad/0": -12 };
+  state.rms = { "out/3": [-70, -62] };
+  state.rmsAt = now;
+  state.status = { totalmix: { rms_feed: { port: 7009, live: true, levels: true } } };
+  const both = () => [app.meterLevel("out/3", "digital"), app.rmsReading(["out/3"], now, "digital")?.avg].map((v) => Math.round(v)).join();
+  const pre = () => app.levelsAt("pre", both);
+  if (pre() !== "-62,-70") failures.push(`without a feed from before the effects it reads ${pre()}`);
+  state.pre = { "out/3": [-64, -56], "out/9": [-20, -10] };
+  state.preAt = now;
+  app.notePreArrivals(state.pre, now);
+  if (pre() !== "-56,-64") failures.push(`before the effects it reads ${pre()}`);
+  if (both() !== "-62,-70") failures.push(`after them it reads ${both()}`);
+  if (app.levelsAt("pre", () => app.meterLevel("madi/65/4/ad/0", "digital")) !== -12) failures.push("a converter lost its level");
+  if (app.levelsAt("pre", () => app.meterLevel("out/9", "digital")) !== undefined) failures.push("a channel that was never heard has a level");
+  try { app.levelsAt("pre", () => { throw new Error("x"); }); } catch { /* a painter that fails */ }
+  if (both() !== "-62,-70") failures.push("a painter that fails leaves every meter before the effects");
+  now += 5000;
+  state.rmsAt = now;
+  if (pre() !== "-62,-70") failures.push(`a feed that stopped still reads ${pre()}`);
+  // Peaks that are held for long do not move. The RMS does.
+  state.preAt = now;
+  state.status = { totalmix: { rms_feed: { port: 7009, live: true, levels: false } } };
+  if (pre() !== "-62,-70") failures.push(`with held peaks a meter that needs them reads ${pre()}`);
+  const average = app.levelsAt("pre", both, false);
+  if (average !== "-62,-64") failures.push(`with held peaks the RMS alone reads ${average}`);
+  if (app.preTrouble(false)) failures.push("the RMS alone needs no short hold");
+  if (!/0\.1 s/.test(app.preTrouble())) failures.push("nothing says what Pre FX needs");
+  state.status.totalmix.rms_feed.levels = true;
+  if (app.preTrouble()) failures.push("it complains without a reason");
+  sandbox.performance.now = clock;
+  Object.assign(state, was, { pre: {} });
 }
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

@@ -63,7 +63,7 @@ async function chooseSpeakers(id, now = performance.now()) {
     if (done?.ok === false) {
       speakerAsked = { id, at: performance.now() };
       notify(`${set.name} would be ${Math.round(done.rise)} dB louder than it was. Press again to confirm.`);
-    }
+    } else if (done?.note) notify(done.note);
   } catch (err) { notify(`${set.name}: ${err.message}`, "error"); }
 }
 /* A drag is many writes to several outputs, so it carries its own undo step. */

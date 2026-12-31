@@ -655,6 +655,23 @@ for (let db = -60; db <= 6; db += 0.5) {
     if (!line) fail(`the ruler prints no ${db}`);
     else if (Math.abs(lit - Number(line[1])) > 0.002) fail(`${db} dB lights ${lit.toFixed(3)} of the bar, the ruler has it at ${line[1]}`);
   }
+  // Peak, RMS or both, on the one ruler.
+  const key = "out/97", sw = app.state.rms, status = app.state.status;
+  app.state.status = { totalmix: { rms_feed: { port: 7009, live: true } } };
+  app.state.meters = { [key]: -10 };
+  app.stripNodes.clear();
+  app.stripNodes.set(key, Object.assign(nodes, { keys: [key] }));
+  for (const [mode, bar, soft] of [["peak", -10, -1], ["rms", -20, -1], ["both", -20, -10]]) {
+    app.meterOpts.mixerMeters = mode;
+    app.state.rms = { [key]: [-20, -10] };
+    for (let i = 0; i < 60; i += 1) { app.state.rmsAt = sandbox.performance.now(); app.paintStripMeters(5000 + i * 100); }
+    const at = (db) => Math.round(Number(new RegExp(`\\* ([\\d.]+)\\)"[^>]*>${Math.abs(db)}<`).exec(app.stripScaleMarkup())[1]) * 1000);
+    const got = [nodes.levels[0], nodes.soft?.[0] ?? -1], want = [at(bar), soft === -1 ? -1 : at(soft)];
+    if (got.some((v, i) => Math.abs(v - want[i]) > 3)) fail(`meters on ${mode}: bar and peak at ${got}, want ${want}`);
+  }
+  app.meterOpts.mixerMeters = "peak";
+  app.state.rms = sw;
+  app.state.status = status;
   app.state.meters = meters;
   app.stripNodes.clear();
   for (const [k, v] of kept) app.stripNodes.set(k, v);

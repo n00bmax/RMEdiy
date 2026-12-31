@@ -612,6 +612,7 @@ func (s *TotalMixService) Status() map[string]interface{} {
 		"meter_source": source,
 		"hold_feed":    s.holdStatus(),
 		"rms_feed":     s.rmsStatus(),
+		"muted_all":    s.mutedAll(),
 		"slot_names":   s.slotNames(),
 		"remote_check": s.remoteCheck(),
 		"full_refresh": s.refreshAnswered.Load(),
@@ -1070,6 +1071,7 @@ func (s *TotalMixService) noteSnapshot(address string, args []interface{}, previ
 	before, had := firstOSCFloat(previous.Args)
 	if ok && had && now == 2 && before != 2 {
 		s.snapshotLoaded.Store(true)
+		s.forgetMuteAll()
 		s.RequestRefresh("a snapshot was loaded")
 	}
 }
@@ -1139,6 +1141,7 @@ func (s *TotalMixService) Send(address string, args ...interface{}) error {
 	if changesDesk(address) {
 		if strings.HasPrefix(address, "/snapshot/load/") {
 			s.snapshotLoaded.Store(true)
+			s.forgetMuteAll()
 		}
 		s.RequestRefresh(address)
 		return nil

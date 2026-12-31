@@ -346,6 +346,20 @@
               <option value="off">Do not mark</option>
             </select>
           </label>
+          <div class="field" title="The level is a peak meter. The RMS is TotalMix's own average, which is closer to how loud it sounds"><span>Meters</span>
+            <div class="segmented" id="mix-meters" role="group" aria-label="What the meters on the channels show">
+              <button data-meters="peak">Peak</button>
+              <button data-meters="rms">RMS</button>
+              <button data-meters="both" title="The RMS as the solid bar and the peak faint above it">Both</button>
+            </div>
+          </div>
+          <div class="field" title="Where in the channel the meters measure: after its low cut, EQ and dynamics, or before them"><span>Measured</span>
+            <div class="segmented" id="mix-point" role="group" aria-label="Where in the channel the meters measure">
+              <button data-point="pre">Pre FX</button>
+              <button data-point="post">Post FX</button>
+            </div>
+          </div>
+          <span class="hint" id="mix-meters-note" hidden></span>
           <span class="spacer"></span>
           <span class="hint" id="mixer-hint"></span>
           <!-- Copy one output's whole mix into another. RME agreed a
@@ -1079,6 +1093,13 @@
           <option value="analogue">Analogue VU</option>
           <option value="dorrough">Dorrough</option>
         </select>
+      </label>
+      <label class="field"><span>Measured</span>
+        <select id="opt-point">
+          <option value="post">Post FX, after low cut, EQ and dynamics</option>
+          <option value="pre">Pre FX, before them</option>
+        </select>
+        <small id="opt-point-note"></small>
       </label>
       <label class="field"><span>Orientation</span>
         <select id="opt-orientation">

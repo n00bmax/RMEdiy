@@ -18,6 +18,7 @@ function connect() {
     // Nothing is arriving, so nothing is shown: a level left standing looks live.
     state.meters = {};
     state.rms = {};
+    state.pre = {};
     overviewMonitor.setPairs(null);
     overviewMonitor.updateContext(false);
     state.dirty.strips = state.dirty.bridge = state.dirty.overview = true;
@@ -197,6 +198,8 @@ function handleFrame(frame) {
       state.dirty.adi = true;
       renderStatus();
       watchesChanged();
+      noteStripMeters();
+      updateRackAndRail();
       if (tmStatus().full_refresh !== could) renderMixRail();
       break;
     }
@@ -252,6 +255,11 @@ function handleFrame(frame) {
       state.rmsAt = performance.now();
       noteRMSArrivals(state.rms, state.rmsAt);
       noteRMSFrame(state.rms, state.rmsAt);
+      break;
+    case "pre":
+      state.pre = frame.data || {};
+      state.preAt = performance.now();
+      notePreArrivals(state.pre, state.preAt);
       break;
     case "holds":
       state.holds = frame.data || {};

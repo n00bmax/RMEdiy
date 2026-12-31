@@ -11,7 +11,7 @@ const same = (got, want, what) => {
     fail(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["state", "parseEQFilters", "fitEQFilters", "eqImportWrites", "eqNumber",
+const { app, sandbox } = makeSandbox(["roomPrepare", "state", "parseEQFilters", "fitEQFilters", "eqImportWrites", "eqNumber",
   "roomEQTarget", "adiEQTarget", "handleFrame",
   "roomCorrPlan", "curveMiss", "roomEQNow",
   "roomPlayback", "isMeasureMic", "roomSpeakers", "chooseRoomSpeaker", "switchView", "roomCorrNow"]);
@@ -74,10 +74,10 @@ app.handleFrame({ type: "controls", data: [...controls, { address: "/output/6/ro
 const devices = ["Default Device", "Speakers (RME UFX+ USB 3.0)", "Analog (9+10) (RME UFX+ USB 3.0)",
   "EXCL: Analog (11+12) (RME UFX+ USB 3.0)", "Analog (11+12) (RME UFX+ USB 3.0)", "Analog (1+2) (RME ADI-2 Pro)"];
 app.state.meters = {};
-same(app.roomPlayback(devices).index, 10, "the last pair is used");
-app.state.meters = { "pb/10": -20 };
-same(app.roomPlayback(devices).index, 8, "a pair with sound on it is not free");
-same(app.roomPlayback(["Analog (1+2) (RME ADI-2 Pro)"]), null, "an ADI-2 is not a TotalMix pair");
+same(app.roomPlayback(devices, [8, 10]).index, 10, "the last pair is used");
+same(app.roomPlayback(devices, [8]).index, 8, "a pair with sound on it is not free");
+same(app.roomPlayback(devices, []), null, "without a pair known to be quiet the user routes REW");
+same(app.roomPlayback(["Analog (1+2) (RME ADI-2 Pro)"], [0]), null, "an ADI-2 is not a TotalMix pair");
 app.state.meters = {};
 same(["UMIK-1 Gain: 18dB (Umik-1)", "EXCL: Umik-1", "Analog (9+10) (RME)"].map(app.isMeasureMic), [true, false, false], "microphone names");
 
@@ -125,10 +125,38 @@ same(app.roomSpeakers().map((s) => [s.name, s.prefix, s.enable]), [
 app.switchView("room");
 app.chooseRoomSpeaker("/output/7");
 same(app.roomCorrNow().prefix, "/output/7", "the speaker chosen");
-app.roomCorrNow().prepared = true;
+const roomChannels = app.state.channels, roomControls = app.state.controls;
+app.roomCorrNow().rew = { available: true, prepared: true, measurements: [] };
+app.switchView("mixer");
+await new Promise((r) => setImmediate(r));
+same(app.roomCorrNow().rew.prepared, true, "leaving the page touches nothing of another page");
+app.state.channels = roomChannels;
+app.state.controls = roomControls;
+app.switchView("room");
+Object.assign(app.roomCorrNow(), { prepared: true, session: "mine" });
 app.switchView("mixer");
 await new Promise((r) => setImmediate(r));
 same(app.roomCorrNow().prepared, false, "leaving the page puts the routing back");
+
+// A refused Prepare leaves the page's earlier routing as it is, and still its own.
+{
+  const was = sandbox.fetch;
+  const answer = (status, body) => ({ ok: status < 400, status, statusText: "", text: async () => JSON.stringify(body) });
+  const rc = app.roomCorrNow();
+  for (const [status, keeps] of [[409, true], [502, false]]) {
+    Object.assign(rc, { session: "mine", prepared: true, rew: { available: true, prepared: true, measurements: [] } });
+    let sent = null;
+    sandbox.fetch = async (path, o) => {
+      if (o?.method === "POST") { sent = JSON.parse(o.body); return answer(status, { error: "no" }); }
+      return answer(200, { outputs: [], inputs: [], quiet_playbacks: [], level: -12, level_unit: "dBFS", calibrations: [] });
+    };
+    let failed = "";
+    await app.roomPrepare(rc).catch((err) => { failed = err.message; });
+    same([failed, sent?.replaces], ["no", "mine"], `Prepare answered with ${status}`);
+    same(rc.session === "mine", keeps, `after ${status} the page still has its session`);
+  }
+  sandbox.fetch = was;
+}
 
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));

@@ -1099,6 +1099,7 @@ func initRmediator() {
 	router.GET("/api/watches", readGate(APIWatches))
 	router.POST("/api/watches", APIWatchSave)
 	router.DELETE("/api/watches/:id", APIWatchDelete)
+	router.POST("/api/totalmix/mute-all", APIMuteAll)
 	router.GET("/api/groups", readGate(APIGroups))
 	router.POST("/api/groups", APIGroupSave)
 	router.POST("/api/groups/:id/act", APIGroupAct)

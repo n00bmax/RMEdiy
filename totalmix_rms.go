@@ -25,6 +25,9 @@ type rmsFeed struct {
 	stateAt time.Time
 	check   remoteCheck
 	asked   time.Time // when a difference last led to a refresh
+	// From before the effects, over a session of its own.
+	pre   tmremote.Rows
+	preAt time.Time
 }
 
 func (s *TotalMixService) rmsLiveLocked() bool {
@@ -52,17 +55,37 @@ func (s *TotalMixService) rmsSnapshot() map[string][2]float32 {
 	return out
 }
 
+// preSnapshot is the same from before low cut, EQ and dynamics. It is empty while no
+// page shows it. With a long Peak Hold Time only its RMS is a level (see levelSource).
+func (s *TotalMixService) preSnapshot() map[string][2]float32 {
+	out := map[string][2]float32{}
+	if s == nil {
+		return out
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if time.Since(s.rms.preAt) > tmremote.Stale {
+		return out
+	}
+	s.eachRowLocked(s.rms.pre, func(key string, rms, peak float32) { out[key] = [2]float32{rms, max(peak, levelSilence)} })
+	return out
+}
+
 // eachRemoteLocked goes through the last frame, channel by channel.
 func (s *TotalMixService) eachRemoteLocked(do func(key string, rms, peak float32)) {
+	s.eachRowLocked(s.rms.rows, do)
+}
+
+func (s *TotalMixService) eachRowLocked(rows tmremote.Rows, do func(key string, rms, peak float32)) {
 	for _, ch := range s.channels {
 		var row []tmremote.Reading
 		switch ch.Bus {
 		case busInput:
-			row = s.rms.rows[0]
+			row = rows[0]
 		case busPlayback:
-			row = s.rms.rows[1]
+			row = rows[1]
 		case busOutput:
-			row = s.rms.rows[2]
+			row = rows[2]
 		}
 		if ch.Index >= 0 && ch.Index < len(row) {
 			do(ch.Key, row[ch.Index].RMS, row[ch.Index].Peak)
@@ -83,7 +106,54 @@ func (s *TotalMixService) startRMSFeed() {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { <-s.stopCh; cancel() }()
 	go s.runRMS(ctx)
+	go s.runPre(ctx)
 	go s.runRemoteChecks(ctx)
+}
+
+// runPre has a second session open while a page shows levels from before the effects.
+// The first one goes on, so nobody else's meters change.
+func (s *TotalMixService) runPre(ctx context.Context) {
+	const idle = 5 * time.Second
+	var asked, retry time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+		if !hub.shown().Pre || time.Now().Before(retry) {
+			continue
+		}
+		s.mu.RLock()
+		device, ready := s.device, s.rmsLiveLocked()
+		s.mu.RUnlock()
+		if !ready {
+			continue
+		}
+		asked = time.Now()
+		session, end := context.WithCancel(ctx)
+		_ = tmremote.Listen(session, tmremote.PreFX, s.cfg.RMSPort, device, func(tmremote.State) {}, func(rows tmremote.Rows, _ bool) {
+			if hub.shown().Pre {
+				asked = time.Now()
+			}
+			s.mu.Lock()
+			gone := !s.online || s.device != device || time.Since(asked) > idle
+			s.rms.pre, s.rms.preAt = rows, time.Now()
+			s.mu.Unlock()
+			if gone {
+				end()
+				return
+			}
+			hub.Invalidate(topicPre)
+			hub.FlushNow()
+		})
+		end()
+		s.mu.Lock()
+		s.rms.pre, s.rms.preAt = tmremote.Rows{}, time.Time{}
+		s.mu.Unlock()
+		hub.Invalidate(topicPre)
+		retry = time.Now().Add(2 * time.Second)
+	}
 }
 
 func (s *TotalMixService) runRMS(ctx context.Context) {
@@ -94,7 +164,7 @@ func (s *TotalMixService) runRMS(ctx context.Context) {
 		delay := time.Second
 		if online && device != "" {
 			session, end := context.WithCancel(ctx)
-			err := tmremote.Listen(session, s.cfg.RMSPort, device, func(st tmremote.State) { s.keepRemoteState(device, st) }, func(rows tmremote.Rows, post bool) {
+			err := tmremote.Listen(session, tmremote.PostFX, s.cfg.RMSPort, device, func(st tmremote.State) { s.keepRemoteState(device, st) }, func(rows tmremote.Rows, post bool) {
 				s.mu.Lock()
 				if !s.online || s.device != device {
 					s.mu.Unlock()

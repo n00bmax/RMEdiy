@@ -128,12 +128,12 @@ function screenSize(canvas) {
   return size;
 }
 function paintRigScreens(now = performance.now()) {
-  for (const { canvas, spec, slug } of rigScreens) {
+  for (const { canvas, spec, slug, unit } of rigScreens) {
     if (!canvas.isConnected) continue;
     const { w, h } = screenSize(canvas);
     if (w < 4 || h < 4) continue;
     const ctx = hidpi(canvas, w, h);
-    RIG_SCREENS[spec.draw](ctx, w, h, now, spec, rigScanFor(slug));
+    forRigUnit(unit, () => RIG_SCREENS[spec.draw](ctx, w, h, now, spec, rigScanFor(slug)));
   }
 }
 // The UFX+'s screen is two meter blocks - inputs above outputs - over a

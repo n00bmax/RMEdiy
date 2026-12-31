@@ -108,6 +108,53 @@ func TestDimLowersAndGivesBackOnlyWhatItLowered(t *testing.T) {
 	u.want("/output/6/volume", -25)
 }
 
+// Two pairs must not play because one of them was not heard from.
+func TestASwitchNeedsToKnowEveryMute(t *testing.T) {
+	u := speakerRig(t, false)
+	u.act(`{"select":true,"set":"a"}`, 200)
+	u.s.mu.Lock()
+	delete(u.s.controls, "/output/0/mute")
+	u.s.mu.Unlock()
+	u.act(`{"select":true,"set":"b"}`, 409)
+	u.want("/output/6/mute", 1)
+	u.s.recordOSC("/output/0/mute", []interface{}{float32(0)})
+
+	// What failed was not chosen: the next level goes to what still plays.
+	conn := u.s.conn
+	u.s.conn = nil
+	u.act(`{"select":true,"set":"b"}`, 502)
+	u.s.conn = conn
+	if view, _ := u.s.speakerView(); view["selected"] != "a" {
+		t.Errorf("chosen after a failure: %v", view["selected"])
+	}
+	u.s.mu.Lock()
+	u.s.online = false
+	u.s.mu.Unlock()
+	u.act(`{"select":true,"set":"b"}`, 503)
+	u.want("/output/0/mute", 0)
+	u.s.mu.Lock()
+	u.s.online = true
+	u.s.mu.Unlock()
+	u.act(`{"select":true,"set":"b"}`, 200)
+	u.want("/output/0/mute", 1)
+}
+
+// An ADI-2 that is switched off cannot play and must not block the others.
+func TestASwitchSaysThatTheADIWasLeftOut(t *testing.T) {
+	u := speakerRig(t, false)
+	was := adiAnswers
+	adiAnswers = func() bool { return false }
+	defer func() { adiAnswers = was }()
+	if code, out := u.call(APISpeakersSave, http.MethodPut, `{"dim_db":20,"sets":[
+		{"id":"a","name":"A","speakers":[{"target":"ch:out/0"}]},{"id":"h","name":"H","speakers":[{"target":"adi:6"}]}]}`); code != 200 {
+		t.Fatal(out)
+	}
+	if out := u.act(`{"select":true,"set":"a"}`, 200); out["note"] == nil {
+		t.Errorf("nothing said about the ADI-2: %v", out)
+	}
+	u.act(`{"select":true,"set":"h"}`, 409)
+}
+
 func TestASpeakerSwitchIsOneStepOfUndo(t *testing.T) {
 	u := speakerRig(t, true)
 	u.act(`{"select":true,"set":"a"}`, 200)

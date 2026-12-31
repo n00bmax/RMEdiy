@@ -35,7 +35,7 @@ func TestRemoteSubscription(t *testing.T) {
 	done, names := make(chan error, 1), make(chan string, 9)
 	var renamed atomic.Bool
 	go func() {
-		done <- Listen(ctx, port, "Fireface UFX+ (1)", func(st State) {
+		done <- Listen(ctx, PostFX, port, "Fireface UFX+ (1)", func(st State) {
 			names <- st.Slots["layout"][0]
 			renamed.Store(st.Slots["layout"][0] == "Layout test")
 		}, func(rows Rows, post bool) {
@@ -60,7 +60,7 @@ func TestRemoteSubscription(t *testing.T) {
 		}
 		c.SetDeadline(deadline)
 		line, err := bufio.NewReader(c).ReadString('\n')
-		if err != nil || line != "GET "+req.path+" HTTP/1.1\r\n" || c.RemoteAddr().(*net.TCPAddr).IP.String() != clientIP {
+		if err != nil || line != "GET "+req.path+" HTTP/1.1\r\n" || c.RemoteAddr().(*net.TCPAddr).IP.String() != PostFX.ip() {
 			c.Close()
 			t.Fatalf("unexpected request %q, %v", line, err)
 		}
@@ -72,7 +72,7 @@ func TestRemoteSubscription(t *testing.T) {
 	}
 	var packet [100]byte
 	n, addr, err := udp.ReadFromUDP(packet[:])
-	if err != nil || addr.Port != port || addr.IP.String() != clientIP || !bytes.Equal(packet[:n], []byte{1, 90, 15, 1, 0, 0, 8, 0}) {
+	if err != nil || addr.Port != port || addr.IP.String() != PostFX.ip() || !bytes.Equal(packet[:n], []byte{1, 90, 15, 1, 0, 0, 8, 0}) {
 		t.Fatalf("unexpected heartbeat %x from %v, %v", packet[:n], addr, err)
 	}
 	// An answer that got lost is asked for again.
@@ -156,7 +156,7 @@ func TestLocalRemote(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	count := 0
-	err := Listen(ctx, 7009, device, func(State) {}, func(rows Rows, post bool) {
+	err := Listen(ctx, PostFX, 7009, device, func(State) {}, func(rows Rows, post bool) {
 		count++
 		if count == 20 && !post {
 			t.Error("the levels are not taken after the effects")

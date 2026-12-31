@@ -92,6 +92,13 @@ const loudRepeat = 5 // tenths of a second in each frame
 
 var loudRuns atomic.Int64
 
+// end says what lies between the last samples, when silence follows them.
+func (t *truePeak) end() {
+	for range t.recent {
+		t.add(0)
+	}
+}
+
 type loudBank struct {
 	channels []int
 	filters  [][2]biquad
@@ -116,6 +123,9 @@ func newLoudBank(channels []int, rate int) *loudBank {
 func (b *loudBank) broken(lost bool) {
 	top := b.unread
 	for i := range b.peaks {
+		if !lost {
+			b.peaks[i].end()
+		}
 		top = max(top, b.peaks[i].max)
 	}
 	tail := []float64(nil)
@@ -133,6 +143,13 @@ func (b *loudBank) broken(lost bool) {
 		}
 		b.peaks[i] = truePeak{}
 	}
+}
+
+// takeOver begins a measurement on a device that was running already. It keeps the tenth
+// that ended last and the one now being filled: the sound it was chosen for is in them.
+func (b *loudBank) takeOver() {
+	b.now = loudReading{Run: loudRuns.Add(1), N: min(b.now.N, 1), Blocks: slices.Clone(lastOf(1, b.now.Blocks)), Peaks: slices.Clone(lastOf(1, b.now.Peaks))}
+	b.unread = 0
 }
 
 // add takes one frame, which holds a sample for every channel of the device.
