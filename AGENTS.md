@@ -1972,10 +1972,11 @@ reported once something in it is not 0. The position of Setup 5's flag
 did not survive the PDF's text extraction; the byte holds nothing else,
 so any set bit counts.
 
-**Every other converter goes through one report** (`internal/converters/report.go`): facts,
+**Every other converter goes through one report** (`internal/converters/report.go`), and each unit
+has a file of its own there (`micstasy.go`, `mseries.go` and so on) with its decoder and front panel: facts,
 lamps, a channel table and routing, which the console and MCP draw without
 knowing the model. To add a unit, read its manual's MIDI chapter, then add the
-id, a decoder and a level request if it has one. Things the tables taught:
+id, a file with its decoder, a line in `Decoders`, and a level request if it has one. Things the tables taught:
 
 - 66h and 67h were in the model list with no source, and the Micstasy is 68h.
 - The M series puts its levels in the status dump, so it is polled with 10h.
