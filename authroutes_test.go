@@ -27,7 +27,7 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 		"APIConsoleStatsReport": "diagnostics intake; bounded ring, no device access",
 		"APIConsoleErrorReport": "diagnostics intake; bounded ring, no device access",
 		// Ending your own session cannot require proving you have one.
-		"AuthLogout": "clears the caller's own session",
+		"auth.Logout": "clears the caller's own session",
 	}
 
 	_, files := parsedPackage(t)
@@ -44,7 +44,11 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
 			if ok && fn.Recv == nil {
-				bodies[fn.Name.Name] = fn
+				name := fn.Name.Name
+				if file.Name.Name != "main" {
+					name = file.Name.Name + "." + name
+				}
+				bodies[name] = fn
 			}
 		}
 		ast.Inspect(file, func(n ast.Node) bool {
@@ -69,11 +73,7 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 			if !ok {
 				return true
 			}
-			ident, ok := call.Args[1].(*ast.Ident)
-			if !ok {
-				return true
-			}
-			routes = append(routes, route{sel.Sel.Name, strings.Trim(lit.Value, `"`), ident.Name})
+			routes = append(routes, route{sel.Sel.Name, strings.Trim(lit.Value, `"`), calledName(call.Args[1])})
 			return true
 		})
 	}
@@ -82,7 +82,7 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 		t.Fatalf("only found %d mutating routes; the walker is not seeing the router", len(routes))
 	}
 
-	gates := []string{"requireWrite", "requireAPIKey", "requireRole", "requireAdmin"}
+	gates := []string{"auth.RequireWrite", "auth.RequireAPIKey"}
 	// Declared first: it recurses, to follow a handler that delegates.
 	var gated func(string, int) bool
 	gated = func(name string, depth int) bool {
@@ -96,18 +96,15 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 			if !ok {
 				return true
 			}
-			id, ok := call.Fun.(*ast.Ident)
-			if !ok {
-				return true
-			}
+			called := calledName(call.Fun)
 			for _, g := range gates {
-				if id.Name == g {
+				if called == g {
 					found = true
 					return false
 				}
 			}
 			// A handler that delegates to another handler inherits its gate.
-			if strings.HasPrefix(id.Name, "API") && gated(id.Name, depth+1) {
+			if strings.HasPrefix(called, "API") && gated(called, depth+1) {
 				found = true
 				return false
 			}
@@ -191,9 +188,8 @@ func TestEveryReadRouteIsGated(t *testing.T) {
 			// The handler argument must itself be a readGate/readGatePage call.
 			wrapped := false
 			if wrap, ok := call.Args[1].(*ast.CallExpr); ok {
-				if ident, ok := wrap.Fun.(*ast.Ident); ok {
-					wrapped = ident.Name == "readGate" || ident.Name == "readGatePage"
-				}
+				name := calledName(wrap.Fun)
+				wrapped = name == "auth.ReadGate" || name == "auth.ReadGatePage"
 			}
 			if !wrapped {
 				ungated = append(ungated, path)
@@ -211,4 +207,17 @@ func TestEveryReadRouteIsGated(t *testing.T) {
 			path)
 	}
 	t.Logf("checked %d read routes, %d exempt by design", checked, exempt)
+}
+
+// calledName is a function as the main package writes it: Name, or package.Name.
+func calledName(e ast.Expr) string {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return e.Name
+	case *ast.SelectorExpr:
+		if from, ok := e.X.(*ast.Ident); ok {
+			return from.Name + "." + e.Sel.Name
+		}
+	}
+	return ""
 }

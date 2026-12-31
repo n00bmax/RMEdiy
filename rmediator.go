@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
@@ -20,7 +21,7 @@ import (
 func RmediyColor(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	// Legacy endpoint, but it still changes the device, so it is gated like
 	// any other write.
-	if !requireWrite(w, r) {
+	if !auth.RequireWrite(w, r) {
 		return
 	}
 	col, err := strconv.Atoi(ps.ByName("color"))
@@ -85,7 +86,7 @@ func apiStatusPayload() map[string]interface{} {
 			"mode":               cfg.Auth.Mode,
 			"admin_groups":       cfg.Auth.AdminGroups,
 			"reads_require_auth": cfg.Auth.RequireAuthForReads,
-			"login_url":          loginURL(),
+			"login_url":          auth.LoginURL(),
 		},
 		"server": map[string]interface{}{
 			"ip":       cfg.Rmediator.IP,
@@ -116,7 +117,7 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	case http.MethodGet:
 		httpjson.Write(w, http.StatusOK, sanitizedConfig())
 	case http.MethodPut:
-		if !requireAPIKey(w, r) {
+		if !auth.RequireAPIKey(w, r) {
 			return
 		}
 		// Start from what is set now, so leaving something out keeps it. The
@@ -203,7 +204,7 @@ func APIMIDIPorts(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // APIADIDiscover re-runs detection. It is a write operation because the probe
 // puts SysEx status requests on every candidate MIDI port.
 func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	result := DiscoverADI(true)
@@ -228,7 +229,7 @@ func APIMADILevels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) 
 // devices reachable over MIDI - including MIDI embedded in a MADI stream.
 func APIMADIScan(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if r.Method == http.MethodPost {
-		if !requireWrite(w, r) {
+		if !auth.RequireWrite(w, r) {
 			return
 		}
 		// ?listen=10 watches the ports instead of querying them, which tells
@@ -294,7 +295,7 @@ func APITotalMixSends(w http.ResponseWriter, r *http.Request, _ httprouter.Param
 // table in one place instead of duplicating it in JavaScript, and lets RMEdiy
 // rate-limit the writes so a 60 fps effect does not flood the MIDI port.
 func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var req struct {
@@ -371,7 +372,7 @@ func APIMeterColor(w http.ResponseWriter, r *http.Request, _ httprouter.Params) 
 // APIMeterColorSync turns the sync loop on or off, or samples the screen once
 // without changing the device.
 func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var req struct {
@@ -433,7 +434,7 @@ func APITotalMixControls(w http.ResponseWriter, r *http.Request, _ httprouter.Pa
 // APITotalMixSetMeterSource is kept for older clients.
 func APITotalMixSetMeterSource(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if device == nil || !device.Enabled() {
@@ -458,7 +459,7 @@ func APITotalMixSetMeterSource(w http.ResponseWriter, r *http.Request, _ httprou
 // type the device last reported for it.
 func APITotalMixSetControl(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if device == nil || !device.Enabled() {
@@ -498,7 +499,7 @@ const (
 
 func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if device == nil || !device.Enabled() {
@@ -558,7 +559,7 @@ func APIADIModel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // on), converting with the parameter's scale. The raw endpoint stays available
 // for anything the model does not describe.
 func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var req struct {
@@ -639,7 +640,7 @@ func withoutLevels(log []OSCLogEntry) []OSCLogEntry {
 }
 
 func APIADISet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var req MCPCommandRequest
@@ -660,7 +661,7 @@ func APIADISet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	device := totalMixFor(r)
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if device == nil || !device.Enabled() {
@@ -738,7 +739,7 @@ func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprou
 
 func APITotalMixHardwareLevel(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	device := totalMixFor(r)
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if device == nil || !device.Enabled() {
@@ -766,7 +767,7 @@ func APITotalMixHardwareLevel(w http.ResponseWriter, r *http.Request, ps httprou
 // reaches a destination hardware output.
 func APITotalMixMixSend(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	device := totalMixFor(r)
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if device == nil || !device.Enabled() {
@@ -798,7 +799,7 @@ func APITotalMixMixSend(w http.ResponseWriter, r *http.Request, ps httprouter.Pa
 
 func APITotalMixMasterLevel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if device == nil || !device.Enabled() {
@@ -818,7 +819,7 @@ func APITotalMixMasterLevel(w http.ResponseWriter, r *http.Request, _ httprouter
 
 func APITotalMixOSC(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if device == nil || !device.Enabled() {
@@ -845,7 +846,7 @@ func APITotalMixOSC(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "address": req.Address, "args": args})
 }
 func RmediySet(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
-	if !requireWrite(w, r) {
+	if !auth.RequireWrite(w, r) {
 		return
 	}
 
@@ -934,7 +935,7 @@ func MCPStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	// This puts arbitrary SysEx on the MIDI bus. It predates the role system
 	// and was left open; it is a write like any other.
-	if !requireWrite(w, r) {
+	if !auth.RequireWrite(w, r) {
 		return
 	}
 	var req MCPCommandRequest
@@ -967,7 +968,7 @@ func MCPUnifiedStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Param
 }
 
 func MCPTotalMixCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	APITotalMixOSC(w, r, nil)
@@ -1037,97 +1038,97 @@ func sameSiteWrites(next http.Handler) http.Handler {
 func initRmediator() {
 	cfg := config.Current()
 	router := httprouter.New()
-	router.GET("/", readGatePage(WebIndex))
-	router.GET("/app.js", readGatePage(WebAsset))
-	router.GET("/js/:file", readGatePage(WebScript))
-	router.GET("/css/:file", readGatePage(WebStyle))
-	router.GET("/rme-logo.png", readGatePage(WebAsset))
-	router.GET("/manifest.webmanifest", readGatePage(WebAsset))
-	router.GET("/img/:name", readGate(WebImage))
-	router.GET("/status", readGate(RmediyStatus))
-	router.GET("/metercolor/:color", readGate(RmediyColor))
-	router.GET("/settings/:setting", readGate(RmediySettings))
-	router.GET("/api/status", readGate(APIStatus))
-	router.GET("/api/docs", readGate(APIDocs))
-	router.GET("/api/devices", readGate(APIDevices))
-	router.GET("/api/connections", readGate(APIConnections))
-	router.GET("/api/config", readGate(APIConfig))
+	router.GET("/", auth.ReadGatePage(WebIndex))
+	router.GET("/app.js", auth.ReadGatePage(WebAsset))
+	router.GET("/js/:file", auth.ReadGatePage(WebScript))
+	router.GET("/css/:file", auth.ReadGatePage(WebStyle))
+	router.GET("/rme-logo.png", auth.ReadGatePage(WebAsset))
+	router.GET("/manifest.webmanifest", auth.ReadGatePage(WebAsset))
+	router.GET("/img/:name", auth.ReadGate(WebImage))
+	router.GET("/status", auth.ReadGate(RmediyStatus))
+	router.GET("/metercolor/:color", auth.ReadGate(RmediyColor))
+	router.GET("/settings/:setting", auth.ReadGate(RmediySettings))
+	router.GET("/api/status", auth.ReadGate(APIStatus))
+	router.GET("/api/docs", auth.ReadGate(APIDocs))
+	router.GET("/api/devices", auth.ReadGate(APIDevices))
+	router.GET("/api/connections", auth.ReadGate(APIConnections))
+	router.GET("/api/config", auth.ReadGate(APIConfig))
 	router.PUT("/api/config", APIConfig)
-	router.GET("/api/adi/status", readGate(APIADIStatus))
-	router.GET("/api/adi/parameters", readGate(APIADIParameters))
-	router.GET("/api/adi/parameters/:setting", readGate(APIADIParameters))
+	router.GET("/api/adi/status", auth.ReadGate(APIADIStatus))
+	router.GET("/api/adi/parameters", auth.ReadGate(APIADIParameters))
+	router.GET("/api/adi/parameters/:setting", auth.ReadGate(APIADIParameters))
 	router.POST("/api/adi/set", APIADISet)
-	router.GET("/api/midi/ports", readGate(APIMIDIPorts))
-	router.GET("/api/displays", readGate(APIDisplays))
-	router.GET("/api/displays/preview", readGate(APIDisplayPreview))
+	router.GET("/api/midi/ports", auth.ReadGate(APIMIDIPorts))
+	router.GET("/api/displays", auth.ReadGate(APIDisplays))
+	router.GET("/api/displays/preview", auth.ReadGate(APIDisplayPreview))
 	router.POST("/api/adi/discover", APIADIDiscover)
-	router.GET("/api/midi/madi", readGate(APIMADIScan))
+	router.GET("/api/midi/madi", auth.ReadGate(APIMADIScan))
 	router.POST("/api/midi/madi/scan", APIMADIScan)
-	router.GET("/api/midi/madi/levels", readGate(APIMADILevels))
-	router.GET("/api/totalmix/status", readGate(APITotalMixStatus))
-	router.GET("/api/totalmix/channels", readGate(APITotalMixChannels))
-	router.GET("/api/totalmix/meters", readGate(APITotalMixMeters))
-	router.GET("/api/totalmix/osc/log", readGate(APITotalMixOSCLog))
+	router.GET("/api/midi/madi/levels", auth.ReadGate(APIMADILevels))
+	router.GET("/api/totalmix/status", auth.ReadGate(APITotalMixStatus))
+	router.GET("/api/totalmix/channels", auth.ReadGate(APITotalMixChannels))
+	router.GET("/api/totalmix/meters", auth.ReadGate(APITotalMixMeters))
+	router.GET("/api/totalmix/osc/log", auth.ReadGate(APITotalMixOSCLog))
 
 	// Console render diagnostics. Reads and reports both change nothing on
 	// any device, so neither is gated: the setups most likely to need these
 	// numbers are the ones least likely to have a key to hand.
 	router.POST("/api/console/stats", APIConsoleStatsReport)
-	router.GET("/api/console/stats", readGate(APIConsoleStats))
+	router.GET("/api/console/stats", auth.ReadGate(APIConsoleStats))
 	router.POST("/api/console/error", APIConsoleErrorReport)
-	router.GET("/api/console/errors", readGate(APIConsoleErrors))
-	router.GET("/api/totalmix/sends", readGate(APITotalMixSends))
-	router.GET("/api/totalmix/controls", readGate(APITotalMixControls))
+	router.GET("/api/console/errors", auth.ReadGate(APIConsoleErrors))
+	router.GET("/api/totalmix/sends", auth.ReadGate(APITotalMixSends))
+	router.GET("/api/totalmix/controls", auth.ReadGate(APITotalMixControls))
 	router.POST("/api/totalmix/control", APITotalMixSetControl)
 	router.POST("/api/totalmix/controls", APITotalMixSetControls)
-	router.GET("/api/rew", readGate(APIREW))
-	router.GET("/api/rew/measurements/:id/:kind", readGate(APIREWCurve))
-	router.GET("/api/rew/audio", readGate(APIREWAudio))
-	router.GET("/api/rew/status", readGate(APIREWStatus))
+	router.GET("/api/rew", auth.ReadGate(APIREW))
+	router.GET("/api/rew/measurements/:id/:kind", auth.ReadGate(APIREWCurve))
+	router.GET("/api/rew/audio", auth.ReadGate(APIREWAudio))
+	router.GET("/api/rew/status", auth.ReadGate(APIREWStatus))
 	router.POST("/api/rew/session", APIREWSessionStart)
 	router.PUT("/api/rew/session", APIREWSessionKeep)
 	router.DELETE("/api/rew/session", APIREWSessionEnd)
-	router.GET("/api/rew/room", readGate(APIREWRoom))
+	router.GET("/api/rew/room", auth.ReadGate(APIREWRoom))
 	router.POST("/api/rew/measurements/:id/correct", APIREWCorrect)
-	router.GET("/api/history", readGate(APIHistory))
-	router.GET("/api/undo", readGate(APIUndoList))
+	router.GET("/api/history", auth.ReadGate(APIHistory))
+	router.GET("/api/undo", auth.ReadGate(APIUndoList))
 	router.POST("/api/undo", APIUndo)
-	router.GET("/api/audio/loopbacks", readGate(APIAudioLoopbacks))
+	router.GET("/api/audio/loopbacks", auth.ReadGate(APIAudioLoopbacks))
 	router.PUT("/api/audio/loopbacks", APIAudioLoopbacksSave)
-	router.GET("/api/cables", readGate(APICables))
+	router.GET("/api/cables", auth.ReadGate(APICables))
 	router.PUT("/api/cables", APICablesSave)
-	router.GET("/api/totalmix/hidden", readGate(APITotalMixHidden))
-	router.GET("/api/levels/history", readGate(APILevelHistory))
-	router.GET("/api/watches", readGate(APIWatches))
+	router.GET("/api/totalmix/hidden", auth.ReadGate(APITotalMixHidden))
+	router.GET("/api/levels/history", auth.ReadGate(APILevelHistory))
+	router.GET("/api/watches", auth.ReadGate(APIWatches))
 	router.POST("/api/watches", APIWatchSave)
 	router.DELETE("/api/watches/:id", APIWatchDelete)
 	router.POST("/api/totalmix/mute-all", APIMuteAll)
 	router.POST("/api/totalmix/trim", APITotalMixTrim)
-	router.GET("/api/groups", readGate(APIGroups))
+	router.GET("/api/groups", auth.ReadGate(APIGroups))
 	router.POST("/api/groups", APIGroupSave)
 	router.POST("/api/groups/:id/act", APIGroupAct)
 	router.DELETE("/api/groups/:id", APIGroupDelete)
-	router.GET("/api/scenes", readGate(APIScenes))
-	router.GET("/api/scenes/:id", readGate(APIScene))
-	router.GET("/api/scenes/:id/changes", readGate(APISceneChanges))
-	router.GET("/api/speakers", readGate(APISpeakers))
+	router.GET("/api/scenes", auth.ReadGate(APIScenes))
+	router.GET("/api/scenes/:id", auth.ReadGate(APIScene))
+	router.GET("/api/scenes/:id/changes", auth.ReadGate(APISceneChanges))
+	router.GET("/api/speakers", auth.ReadGate(APISpeakers))
 	router.PUT("/api/speakers", APISpeakersSave)
 	router.POST("/api/speakers/act", APISpeakersAct)
-	router.GET("/api/protected", readGate(APIProtected))
+	router.GET("/api/protected", auth.ReadGate(APIProtected))
 	router.POST("/api/protected", APIProtect)
 	router.POST("/api/scenes", APISceneSave)
 	router.POST("/api/scenes/:id/recall", APISceneRecall)
 	router.DELETE("/api/scenes/:id", APISceneDelete)
 	router.POST("/api/totalmix/metersource", APITotalMixSetMeterSource)
-	router.GET("/api/adi/model", readGate(APIADIModel))
-	router.GET("/api/adi/metercolor", readGate(APIMeterColor))
-	router.GET("/api/signalrgb/plugin", readGate(APISignalRGBPlugin))
+	router.GET("/api/adi/model", auth.ReadGate(APIADIModel))
+	router.GET("/api/adi/metercolor", auth.ReadGate(APIMeterColor))
+	router.GET("/api/signalrgb/plugin", auth.ReadGate(APISignalRGBPlugin))
 	router.POST("/api/signalrgb/plugin/install", APISignalRGBPluginInstall)
 	router.POST("/api/adi/metercolor/sync", APIMeterColorSync)
 	router.POST("/api/adi/metercolor/push", APIMeterColorPush)
 	router.POST("/api/adi/value", APIADISetValue)
-	router.GET("/api/adi/backups", readGate(APIADIBackups))
-	router.GET("/api/adi/backups/:id", readGate(APIADIBackup))
+	router.GET("/api/adi/backups", auth.ReadGate(APIADIBackups))
+	router.GET("/api/adi/backups/:id", auth.ReadGate(APIADIBackup))
 	router.POST("/api/adi/backups", APIADIBackupSave)
 	router.DELETE("/api/adi/backups/:id", APIADIBackupDelete)
 	router.POST("/api/totalmix/channel/:id/:action", APITotalMixChannelAction)
@@ -1137,18 +1138,18 @@ func initRmediator() {
 	router.POST("/api/totalmix/osc", APITotalMixOSC)
 	// Live push for the console and Home Assistant: status, channel state,
 	// ADI parameters and meter frames.
-	router.GET("/ws", readGate(hub.ServeWS))
+	router.GET("/ws", auth.ReadGate(hub.ServeWS))
 	// Identity and the OIDC flow.
-	router.GET("/api/auth/me", AuthMe)
-	router.GET("/auth/login", AuthLogin)
-	router.GET("/auth/callback", AuthCallback)
-	router.POST("/auth/logout", AuthLogout)
+	router.GET("/api/auth/me", auth.Me)
+	router.GET("/auth/login", auth.Login)
+	router.GET("/auth/callback", auth.Callback)
+	router.POST("/auth/logout", auth.Logout)
 	// MCP. The paths below it are older plain JSON endpoints, kept for clients
 	// that use them.
 	router.POST("/mcp", APIMCP)
-	router.GET("/mcp/status", readGate(MCPStatus))
+	router.GET("/mcp/status", auth.ReadGate(MCPStatus))
 	router.POST("/mcp/command", MCPCommand)
-	router.GET("/mcp/unified/status", readGate(MCPUnifiedStatus))
+	router.GET("/mcp/unified/status", auth.ReadGate(MCPUnifiedStatus))
 	router.POST("/mcp/totalmix/command", MCPTotalMixCommand)
 
 	router.POST("/set/:channel/:param/:value", RmediySet)
@@ -1158,7 +1159,7 @@ func initRmediator() {
 		addr = ":" + cfg.Rmediator.Port
 	}
 	klog.Infof("RMEdiator serving requests at %s", addr)
-	if reason := validateEmbedding(cfg); reason != "" {
+	if reason := auth.ValidateEmbedding(cfg); reason != "" {
 		klog.Warning(reason)
 	}
 	if len(cfg.Auth.FrameAncestors) > 0 {

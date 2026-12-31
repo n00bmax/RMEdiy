@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
 	"k8s.io/klog/v2"
@@ -127,7 +128,7 @@ func APIAudioLoopbacks(w http.ResponseWriter, _ *http.Request, _ httprouter.Para
 
 // APIAudioLoopbacksSave replaces the list: {"loopbacks": [{"output": "out/0", "source": "out/30"}]}.
 func APIAudioLoopbacksSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var req struct {

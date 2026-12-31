@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/screen"
@@ -52,7 +53,7 @@ func APIDisplays(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // It shows what is on the screen, so it asks for more than the right to look at
 // levels.
 func APIDisplayPreview(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireWrite(w, r) {
+	if !auth.RequireWrite(w, r) {
 		return
 	}
 	index := config.Current().Sync.RGB.Display

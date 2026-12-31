@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
@@ -1030,7 +1031,7 @@ type mcpMessage struct {
 // APIMCP answers one JSON-RPC message.
 func APIMCP(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	// Every client is an operator. Checked before anything is parsed.
-	if !requireWrite(w, r) {
+	if !auth.RequireWrite(w, r) {
 		return
 	}
 	// A web page the user happens to visit can post to localhost. The spec

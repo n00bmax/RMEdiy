@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/store"
@@ -628,7 +629,7 @@ func APISpeakers(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // APISpeakersSave replaces the sets and the settings they share. It changes
 // nothing on the desk.
 func APISpeakersSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)
@@ -666,7 +667,7 @@ func APISpeakersSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 // APISpeakersAct chooses a set, or changes the chosen one's level, dim, mute or
 // subwoofer.
 func APISpeakersAct(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)

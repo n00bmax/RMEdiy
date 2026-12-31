@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
@@ -15,15 +16,15 @@ import (
 // that Setup would save.
 func TestALateLoginServerIsTriedAgain(t *testing.T) {
 	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
-	defer oidcClient.Store(oidcClient.Swap(nil))
+	defer auth.OidcClient.Store(auth.OidcClient.Swap(nil))
 
 	w := httptest.NewRecorder()
-	AuthLogin(w, httptest.NewRequest(http.MethodGet, "/auth/login", nil), nil)
+	auth.Login(w, httptest.NewRequest(http.MethodGet, "/auth/login", nil), nil)
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "keeps trying") {
 		t.Errorf("before the provider answers: %d %s", w.Code, w.Body)
 	}
 	tries := 0
-	keepStartingOIDC(func() error {
+	auth.KeepStartingOIDC(func() error {
 		if tries++; tries < 3 {
 			return errors.New("no route to host")
 		}

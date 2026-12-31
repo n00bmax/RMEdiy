@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
 	"k8s.io/klog/v2"
@@ -368,7 +369,7 @@ func (s *rewSession) alsoPlaying(device *TotalMixService) []string {
 
 // APIREWSessionStart prepares a measurement of one speaker.
 func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := totalMixFor(r)
@@ -387,7 +388,7 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 	rewSessionMu.Lock()
 	defer rewSessionMu.Unlock()
 	if req.ID == "" {
-		token, err := randomToken()
+		token, err := auth.RandomToken()
 		if err != nil {
 			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
@@ -429,7 +430,7 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 
 // APIREWSessionKeep is the page saying it is still there.
 func APIREWSessionKeep(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var req struct {
@@ -462,7 +463,7 @@ func APIREWSessionKeep(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 // APIREWSessionEnd puts everything back. It takes the id of the session, or take=1 from
 // somebody who means to end another page's.
 func APIREWSessionEnd(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	rewSessionMu.Lock()

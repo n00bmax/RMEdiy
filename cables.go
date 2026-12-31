@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
 )
@@ -68,7 +69,7 @@ func APICables(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
 
 // APICablesSave replaces the list: {"cables": [{"from": {...}, "to": {...}}]}.
 func APICablesSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var req struct {

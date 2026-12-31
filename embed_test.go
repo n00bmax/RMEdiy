@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
@@ -33,12 +34,12 @@ func TestCrossSiteCookieNeedsFrameAncestors(t *testing.T) {
 	cfg := embedConfig()
 	cfg.Auth.OIDC.CrossSiteCookie = true
 
-	if got := cookieSameSite(cfg); got != http.SameSiteLaxMode {
+	if got := auth.CookieSameSite(cfg); got != http.SameSiteLaxMode {
 		t.Fatalf("SameSite with no frame_ancestors = %v, want Lax: turning the "+
 			"browser's CSRF defence off without naming who may frame the console "+
 			"is the clickjacking case the interlock exists to prevent", got)
 	}
-	reason := validateEmbedding(cfg)
+	reason := auth.ValidateEmbedding(cfg)
 	if !strings.Contains(reason, "frame_ancestors") {
 		t.Fatalf("validateEmbedding = %q, want it to name frame_ancestors", reason)
 	}
@@ -52,10 +53,10 @@ func TestCrossSiteCookieRefusesInsecure(t *testing.T) {
 
 	// A browser rejects SameSite=None without Secure, so this pair would drop
 	// every session cookie rather than merely being less safe.
-	if got := cookieSameSite(cfg); got != http.SameSiteLaxMode {
+	if got := auth.CookieSameSite(cfg); got != http.SameSiteLaxMode {
 		t.Fatalf("SameSite with insecure = %v, want Lax", got)
 	}
-	if reason := validateEmbedding(cfg); !strings.Contains(reason, "insecure") {
+	if reason := auth.ValidateEmbedding(cfg); !strings.Contains(reason, "insecure") {
 		t.Fatalf("validateEmbedding = %q, want it to name insecure", reason)
 	}
 }
@@ -65,10 +66,10 @@ func TestCrossSiteCookieAppliesWhenConfiguredProperly(t *testing.T) {
 	cfg.Auth.OIDC.CrossSiteCookie = true
 	cfg.Auth.FrameAncestors = []string{"https://ha.example.net"}
 
-	if got := cookieSameSite(cfg); got != http.SameSiteNoneMode {
+	if got := auth.CookieSameSite(cfg); got != http.SameSiteNoneMode {
 		t.Fatalf("SameSite = %v, want None", got)
 	}
-	if reason := validateEmbedding(cfg); reason != "" {
+	if reason := auth.ValidateEmbedding(cfg); reason != "" {
 		t.Fatalf("validateEmbedding = %q, want no complaint", reason)
 	}
 }
@@ -76,11 +77,11 @@ func TestCrossSiteCookieAppliesWhenConfiguredProperly(t *testing.T) {
 func TestTheDefaultCookieStaysLax(t *testing.T) {
 	cfg := embedConfig()
 	cfg.Auth.FrameAncestors = []string{"https://ha.example.net"}
-	if got := cookieSameSite(cfg); got != http.SameSiteLaxMode {
+	if got := auth.CookieSameSite(cfg); got != http.SameSiteLaxMode {
 		t.Fatalf("SameSite = %v, want Lax: naming frame ancestors alone must not "+
 			"open the cookie cross-site", got)
 	}
-	if reason := validateEmbedding(cfg); reason != "" {
+	if reason := auth.ValidateEmbedding(cfg); reason != "" {
 		t.Fatalf("validateEmbedding = %q, want silence when the option is off", reason)
 	}
 }
@@ -127,7 +128,7 @@ func TestAFramedPageGetsAnExplanationNotARedirect(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.Header.Set("Sec-Fetch-Dest", dest)
 		rec := httptest.NewRecorder()
-		readGatePage(func(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
+		auth.ReadGatePage(func(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
 			t.Fatal("the gate let an unauthenticated request through")
 		})(rec, req, nil)
 
@@ -161,7 +162,7 @@ func TestAnOrdinaryNavigationStillRedirects(t *testing.T) {
 			req.Header.Set("Sec-Fetch-Dest", dest)
 		}
 		rec := httptest.NewRecorder()
-		readGatePage(func(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
+		auth.ReadGatePage(func(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
 			t.Fatal("the gate let an unauthenticated request through")
 		})(rec, req, nil)
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
 )
@@ -108,7 +109,7 @@ func APIADIBackup(w http.ResponseWriter, _ *http.Request, p httprouter.Params) {
 
 // APIADIBackupSave keeps a new backup: {"name": "...", "data": {...}}.
 func APIADIBackupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var req struct {
@@ -145,7 +146,7 @@ func APIADIBackupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Param
 
 // APIADIBackupDelete forgets one backup. The ADI-2 is not touched.
 func APIADIBackupDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	found := false

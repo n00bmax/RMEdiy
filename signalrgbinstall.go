@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"k8s.io/klog/v2"
 )
@@ -200,7 +201,7 @@ func APISignalRGBPlugin(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 // APISignalRGBPluginInstall writes the embedded plugin into SignalRGB's
 // Plugins folder. It is a write, so it is gated like any other.
 func APISignalRGBPluginInstall(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireWrite(w, r) {
+	if !auth.RequireWrite(w, r) {
 		return
 	}
 	if runtime.GOOS != "windows" {

@@ -1,4 +1,4 @@
-package main
+package auth
 
 import (
 	"context"
@@ -35,7 +35,7 @@ type oidcProvider struct {
 }
 
 var (
-	oidcClient atomic.Pointer[oidcProvider] // nil until the provider has answered
+	OidcClient atomic.Pointer[oidcProvider] // nil until the provider has answered
 	oidcStates sync.Map                     // state -> pendingLogin
 )
 
@@ -61,7 +61,7 @@ func startOIDC() error {
 		return fmt.Errorf("could not reach the OIDC issuer %q: %w", cfg.Issuer, err)
 	}
 
-	oidcClient.Store(&oidcProvider{
+	OidcClient.Store(&oidcProvider{
 		provider: provider,
 		verifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
 		config: oauth2.Config{
@@ -78,7 +78,7 @@ func startOIDC() error {
 
 // keepStartingOIDC tries until the provider answers. After a power cut RMEdiy is often
 // up before it is. Meanwhile earlier logins, the API key and trusted networks work.
-func keepStartingOIDC(try func() error, wait time.Duration) {
+func KeepStartingOIDC(try func() error, wait time.Duration) {
 	for {
 		err := try()
 		if err == nil {
@@ -106,7 +106,7 @@ func pruneOIDCStates() {
 	}
 }
 
-func randomToken() (string, error) {
+func RandomToken() (string, error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", err
@@ -121,8 +121,8 @@ func setLoginCookie(w http.ResponseWriter, state string, maxAge int) {
 	cfg := config.Current()
 	http.SetCookie(w, &http.Cookie{
 		Name: loginCookieName(state), Value: state, Path: "/auth/", MaxAge: maxAge, HttpOnly: true,
-		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
-		SameSite: cookieSameSite(cfg),
+		Secure:   !cfg.Auth.OIDC.Insecure || CookieSameSite(cfg) == http.SameSiteNoneMode,
+		SameSite: CookieSameSite(cfg),
 	})
 }
 
@@ -137,18 +137,18 @@ func loginNotReady(w http.ResponseWriter) {
 }
 
 // AuthLogin starts the authorization code flow.
-func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	client := oidcClient.Load()
+func Login(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	client := OidcClient.Load()
 	if client == nil {
 		loginNotReady(w)
 		return
 	}
-	state, err := randomToken()
+	state, err := RandomToken()
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	verifier, err := randomToken()
+	verifier, err := RandomToken()
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
@@ -187,8 +187,8 @@ func restartLogin(w http.ResponseWriter, r *http.Request) {
 	cfg := config.Current()
 	retry := &http.Cookie{
 		Name: loginRetryCookie, Value: "1", Path: "/auth/", MaxAge: 60, HttpOnly: true,
-		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
-		SameSite: cookieSameSite(cfg),
+		Secure:   !cfg.Auth.OIDC.Insecure || CookieSameSite(cfg) == http.SameSiteNoneMode,
+		SameSite: CookieSameSite(cfg),
 	}
 	if _, err := r.Cookie(loginRetryCookie); err == nil {
 		retry.MaxAge = -1
@@ -214,9 +214,9 @@ a{color:#00e5ff}
 }
 
 // AuthCallback completes the flow and issues the session cookie.
-func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+func Callback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	cfg := config.Current()
-	client := oidcClient.Load()
+	client := OidcClient.Load()
 	if client == nil {
 		loginNotReady(w)
 		return
@@ -296,7 +296,7 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 	user := firstStringClaim(claims, "preferred_username", "sub")
 	groups := stringSliceClaim(claims, cfg.Auth.OIDC.GroupsClaim)
-	s := session{
+	s := Session{
 		User:    user,
 		Name:    firstStringClaim(claims, "name"),
 		Email:   firstStringClaim(claims, "email"),
@@ -307,32 +307,32 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	klog.Infof("login: %s (groups %v) -> %s", user, groups, roleFor(user, groups))
+	klog.Infof("login: %s (groups %v) -> %s", user, groups, RoleFor(user, groups))
 	http.Redirect(w, r, pending.Return, http.StatusFound)
 }
 
 // AuthLogout drops the session.
-func AuthLogout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+func Logout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	clearSessionCookie(w)
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 }
 
 // AuthMe reports the caller's identity so the console can hide what they
 // cannot use and show who they are.
-func AuthMe(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+func Me(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	cfg := config.Current()
-	identity := identify(r)
+	identity := Identify(r)
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"identity":           identity,
 		"mode":               cfg.Auth.Mode,
 		"can_write":          identity.CanWrite(),
-		"login_url":          loginURL(),
+		"login_url":          LoginURL(),
 		"reads_require_auth": cfg.Auth.RequireAuthForReads,
 	})
 }
 
-func loginURL() string {
-	if config.Current().Auth.Mode == config.AuthModeOIDC && oidcClient.Load() != nil {
+func LoginURL() string {
+	if config.Current().Auth.Mode == config.AuthModeOIDC && OidcClient.Load() != nil {
 		return "/auth/login"
 	}
 	return ""

@@ -1,4 +1,4 @@
-package main
+package auth
 
 import (
 	"crypto/hmac"
@@ -64,9 +64,9 @@ type Identity struct {
 func (i Identity) CanWrite() bool { return i.Role == RoleAdmin }
 
 // cookieKey is the HMAC key for session cookies.
-var cookieKey []byte
+var CookieKey []byte
 
-func initAuth() {
+func Start() {
 	config.ApplyAuthDefaults()
 	// After the defaults, not before: every read below depends on them, and
 	// a snapshot taken first reports auth.mode as empty.
@@ -77,13 +77,13 @@ func initAuth() {
 		if _, err := rand.Read(buf); err != nil {
 			klog.ErrorS(err, "could not generate a session key")
 		}
-		cookieKey = buf
+		CookieKey = buf
 		if cfg.Auth.Mode == config.AuthModeOIDC {
 			klog.Warning("auth.oidc.cookie_secret is empty; sessions will not survive a restart")
 		}
 	} else {
 		sum := sha256.Sum256([]byte(secret))
-		cookieKey = sum[:]
+		CookieKey = sum[:]
 	}
 	switch cfg.Auth.Mode {
 	case config.AuthModeOpen:
@@ -102,12 +102,12 @@ func initAuth() {
 	}
 	if cfg.Auth.Mode == config.AuthModeOIDC {
 		go pruneOIDCStates()
-		go keepStartingOIDC(startOIDC, 10*time.Second)
+		go KeepStartingOIDC(startOIDC, 10*time.Second)
 	}
 }
 
 // roleFor decides what a set of groups is allowed to do.
-func roleFor(user string, groups []string) Role {
+func RoleFor(user string, groups []string) Role {
 	cfg := config.Current()
 	for _, admin := range cfg.Auth.AdminUsers {
 		if strings.EqualFold(admin, user) && user != "" {
@@ -130,7 +130,7 @@ func roleFor(user string, groups []string) Role {
 }
 
 // identify works out who is making a request.
-func identify(r *http.Request) Identity {
+func Identify(r *http.Request) Identity {
 	cfg := config.Current()
 	// Open mode short-circuits everything. Deliberately first, so there is no
 	// path where some other check could accidentally downgrade it.
@@ -194,7 +194,7 @@ func identifyForward(r *http.Request) (Identity, bool) {
 		Name:          r.Header.Get(cfg.Auth.Forward.NameHeader),
 		Email:         r.Header.Get(cfg.Auth.Forward.EmailHeader),
 		Groups:        groups,
-		Role:          roleFor(user, groups),
+		Role:          RoleFor(user, groups),
 		Via:           "forward",
 	}, true
 }
@@ -287,7 +287,7 @@ func ipInList(remoteAddr string, list []string) bool {
 
 // Session cookies -----------------------------------------------------------
 
-type session struct {
+type Session struct {
 	User    string   `json:"u"`
 	Name    string   `json:"n,omitempty"`
 	Email   string   `json:"e,omitempty"`
@@ -295,38 +295,38 @@ type session struct {
 	Expires int64    `json:"x"`
 }
 
-func signSession(s session) (string, error) {
+func SignSession(s Session) (string, error) {
 	payload, err := json.Marshal(s)
 	if err != nil {
 		return "", err
 	}
 	body := base64.RawURLEncoding.EncodeToString(payload)
-	mac := hmac.New(sha256.New, cookieKey)
+	mac := hmac.New(sha256.New, CookieKey)
 	mac.Write([]byte(body))
 	return body + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }
 
-func verifySession(value string) (session, bool) {
+func VerifySession(value string) (Session, bool) {
 	body, signature, ok := strings.Cut(value, ".")
 	if !ok {
-		return session{}, false
+		return Session{}, false
 	}
-	mac := hmac.New(sha256.New, cookieKey)
+	mac := hmac.New(sha256.New, CookieKey)
 	mac.Write([]byte(body))
 	expected := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	if subtle.ConstantTimeCompare([]byte(signature), []byte(expected)) != 1 {
-		return session{}, false
+		return Session{}, false
 	}
 	payload, err := base64.RawURLEncoding.DecodeString(body)
 	if err != nil {
-		return session{}, false
+		return Session{}, false
 	}
-	var s session
+	var s Session
 	if err := json.Unmarshal(payload, &s); err != nil {
-		return session{}, false
+		return Session{}, false
 	}
 	if time.Now().Unix() > s.Expires {
-		return session{}, false
+		return Session{}, false
 	}
 	return s, true
 }
@@ -336,7 +336,7 @@ func identifySession(r *http.Request) (Identity, bool) {
 	if err != nil {
 		return Identity{}, false
 	}
-	s, ok := verifySession(cookie.Value)
+	s, ok := VerifySession(cookie.Value)
 	if !ok {
 		return Identity{}, false
 	}
@@ -346,7 +346,7 @@ func identifySession(r *http.Request) (Identity, bool) {
 		Name:          s.Name,
 		Email:         s.Email,
 		Groups:        s.Groups,
-		Role:          roleFor(s.User, s.Groups),
+		Role:          RoleFor(s.User, s.Groups),
 		Via:           "oidc",
 	}, true
 }
@@ -356,7 +356,7 @@ func identifySession(r *http.Request) (Identity, bool) {
  * config can be rewritten from the console: a setting that validated once at
  * startup would not stay true. A refusal is silent on purpose at this depth -
  * validateEmbedding reports it once, where somebody will read it. */
-func cookieSameSite(cfg config.Config) http.SameSite {
+func CookieSameSite(cfg config.Config) http.SameSite {
 	if embeddingAllowed(cfg) {
 		return http.SameSiteNoneMode
 	}
@@ -372,7 +372,7 @@ func embeddingAllowed(cfg config.Config) bool {
 // validateEmbedding explains a cross_site_cookie that will not take effect.
 // Returning the reason rather than logging it lets the startup path and the
 // config form say the same thing.
-func validateEmbedding(cfg config.Config) string {
+func ValidateEmbedding(cfg config.Config) string {
 	if !cfg.Auth.OIDC.CrossSiteCookie {
 		return ""
 	}
@@ -388,9 +388,9 @@ func validateEmbedding(cfg config.Config) string {
 	return ""
 }
 
-func setSessionCookie(w http.ResponseWriter, s session) error {
+func setSessionCookie(w http.ResponseWriter, s Session) error {
 	cfg := config.Current()
-	value, err := signSession(s)
+	value, err := SignSession(s)
 	if err != nil {
 		return err
 	}
@@ -399,8 +399,8 @@ func setSessionCookie(w http.ResponseWriter, s session) error {
 		Value:    value,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
-		SameSite: cookieSameSite(cfg),
+		Secure:   !cfg.Auth.OIDC.Insecure || CookieSameSite(cfg) == http.SameSiteNoneMode,
+		SameSite: CookieSameSite(cfg),
 		Expires:  time.Unix(s.Expires, 0),
 	})
 	return nil
@@ -417,8 +417,8 @@ func clearSessionCookie(w http.ResponseWriter) {
 		Path:     "/",
 		HttpOnly: true,
 		MaxAge:   -1,
-		Secure:   !cfg.Auth.OIDC.Insecure || cookieSameSite(cfg) == http.SameSiteNoneMode,
-		SameSite: cookieSameSite(cfg),
+		Secure:   !cfg.Auth.OIDC.Insecure || CookieSameSite(cfg) == http.SameSiteNoneMode,
+		SameSite: CookieSameSite(cfg),
 	})
 }
 
@@ -426,9 +426,9 @@ func clearSessionCookie(w http.ResponseWriter) {
 
 // requireWrite replaces the old requireAPIKey. It answers the question "may
 // this request change the device", and explains the refusal.
-func requireWrite(w http.ResponseWriter, r *http.Request) bool {
+func RequireWrite(w http.ResponseWriter, r *http.Request) bool {
 	cfg := config.Current()
-	identity := identify(r)
+	identity := Identify(r)
 	if identity.CanWrite() {
 		return true
 	}
@@ -450,11 +450,11 @@ func requireWrite(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // requireRead gates reading, which is open unless the config says otherwise.
-func requireRead(w http.ResponseWriter, r *http.Request) bool {
+func RequireRead(w http.ResponseWriter, r *http.Request) bool {
 	if !config.Current().Auth.RequireAuthForReads {
 		return true
 	}
-	if identify(r).Authenticated {
+	if Identify(r).Authenticated {
 		return true
 	}
 	httpjson.Error(w, http.StatusUnauthorized, "authentication required")
@@ -462,8 +462,8 @@ func requireRead(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // requireAPIKey is kept as the old name so existing handlers read the same.
-func requireAPIKey(w http.ResponseWriter, r *http.Request) bool {
-	return requireWrite(w, r)
+func RequireAPIKey(w http.ResponseWriter, r *http.Request) bool {
+	return RequireWrite(w, r)
 }
 
 // readGate wraps a read handler so that, when auth.require_auth_for_reads is
@@ -472,9 +472,9 @@ func requireAPIKey(w http.ResponseWriter, r *http.Request) bool {
 // documented, it was reported by /api/auth/me, and it did nothing at all.
 // Wrapping at registration rather than inside each handler is what makes
 // TestEveryReadRouteIsGated able to prove the coverage by parsing the router.
-func readGate(h httprouter.Handle) httprouter.Handle {
+func ReadGate(h httprouter.Handle) httprouter.Handle {
 	return func(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-		if !requireRead(w, r) {
+		if !RequireRead(w, r) {
 			return
 		}
 		h(w, r, p)
@@ -486,9 +486,9 @@ func readGate(h httprouter.Handle) httprouter.Handle {
 // it to a login - so the shell redirects into the flow instead. It carries no
 // device state itself, so nothing leaks by rendering it; what would leak is
 // the data it then fetches, and those endpoints are behind readGate.
-func readGatePage(h httprouter.Handle) httprouter.Handle {
+func ReadGatePage(h httprouter.Handle) httprouter.Handle {
 	return func(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-		if config.Current().Auth.RequireAuthForReads && !identify(r).Authenticated {
+		if config.Current().Auth.RequireAuthForReads && !Identify(r).Authenticated {
 			if isFramed(r) {
 				writeFrameLogin(w)
 				return

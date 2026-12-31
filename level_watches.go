@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
 )
@@ -301,7 +302,7 @@ func APIWatches(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 // APIWatchSave makes a watch, or changes the one named by its id.
 func APIWatchSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	var watch LevelWatch
@@ -342,7 +343,7 @@ func APIWatchSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func APIWatchDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	l := levelWatches

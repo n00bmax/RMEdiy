@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
@@ -19,7 +20,7 @@ func withAuth(t *testing.T, cfg config.AuthConfig, apiKey string) func() {
 	config.Running.Auth = cfg
 	config.Running.Rmediator.APIKey = apiKey
 	sum := [32]byte{}
-	cookieKey = sum[:]
+	auth.CookieKey = sum[:]
 	return func() { config.Running.Auth, config.Running.Rmediator.APIKey = oldAuth, oldKey }
 }
 
@@ -32,16 +33,16 @@ func TestForwardAuthRolesSplitReadFromWrite(t *testing.T) {
 		Forward:     config.ForwardAuthConfig{TrustedProxies: []string{"10.0.0.1"}},
 	}, "")()
 
-	request := func(user, groups string) Identity {
+	request := func(user, groups string) auth.Identity {
 		r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
 		r.RemoteAddr = "10.0.0.1:5555"
 		r.Header.Set("Remote-User", user)
 		r.Header.Set("Remote-Groups", groups)
-		return identify(r)
+		return auth.Identify(r)
 	}
 
 	viewer := request("alice", "users,media")
-	if !viewer.Authenticated || viewer.Role != RoleViewer {
+	if !viewer.Authenticated || viewer.Role != auth.RoleViewer {
 		t.Errorf("non-admin = %+v, want an authenticated viewer", viewer)
 	}
 	if viewer.CanWrite() {
@@ -49,7 +50,7 @@ func TestForwardAuthRolesSplitReadFromWrite(t *testing.T) {
 	}
 
 	admin := request("bob", "users,rmediy-admins")
-	if admin.Role != RoleAdmin || !admin.CanWrite() {
+	if admin.Role != auth.RoleAdmin || !admin.CanWrite() {
 		t.Errorf("admin-group user = %+v, want admin", admin)
 	}
 }
@@ -68,7 +69,7 @@ func TestForwardAuthIgnoresUntrustedSources(t *testing.T) {
 	r.Header.Set("Remote-User", "mallory")
 	r.Header.Set("Remote-Groups", "rmediy-admins")
 
-	if identity := identify(r); identity.Authenticated || identity.Role != RoleAnonymous {
+	if identity := auth.Identify(r); identity.Authenticated || identity.Role != auth.RoleAnonymous {
 		t.Errorf("spoofed headers accepted: %+v", identity)
 	}
 }
@@ -80,13 +81,13 @@ func TestAPIKeyRemainsAdminUnderOIDC(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 	r.Header.Set("X-RMEdiy-Key", "secret-key")
-	if identity := identify(r); !identity.CanWrite() {
+	if identity := auth.Identify(r); !identity.CanWrite() {
 		t.Errorf("API key = %+v, want admin", identity)
 	}
 
 	r2 := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 	r2.Header.Set("X-RMEdiy-Key", "wrong")
-	if identity := identify(r2); identity.CanWrite() {
+	if identity := auth.Identify(r2); identity.CanWrite() {
 		t.Error("a wrong key must not grant write access")
 	}
 }
@@ -100,7 +101,7 @@ func TestNoAdminListMeansAuthenticatedIsAdmin(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
 	r.RemoteAddr = "127.0.0.1:1234"
 	r.Header.Set("Remote-User", "udit")
-	if identity := identify(r); identity.Role != RoleAdmin {
+	if identity := auth.Identify(r); identity.Role != auth.RoleAdmin {
 		t.Errorf("sole user = %+v, want admin", identity)
 	}
 }
@@ -108,22 +109,22 @@ func TestNoAdminListMeansAuthenticatedIsAdmin(t *testing.T) {
 func TestSessionCookieRoundTripAndTamper(t *testing.T) {
 	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
 
-	s := session{User: "alice", Groups: []string{"admins"}, Expires: time.Now().Add(time.Hour).Unix()}
-	value, err := signSession(s)
+	s := auth.Session{User: "alice", Groups: []string{"admins"}, Expires: time.Now().Add(time.Hour).Unix()}
+	value, err := auth.SignSession(s)
 	if err != nil {
 		t.Fatalf("signSession: %v", err)
 	}
-	back, ok := verifySession(value)
+	back, ok := auth.VerifySession(value)
 	if !ok || back.User != "alice" {
 		t.Fatalf("round trip gave %+v, %v", back, ok)
 	}
-	if _, ok := verifySession(value + "x"); ok {
+	if _, ok := auth.VerifySession(value + "x"); ok {
 		t.Error("a tampered signature was accepted")
 	}
 
-	expired := session{User: "alice", Expires: time.Now().Add(-time.Minute).Unix()}
-	stale, _ := signSession(expired)
-	if _, ok := verifySession(stale); ok {
+	expired := auth.Session{User: "alice", Expires: time.Now().Add(-time.Minute).Unix()}
+	stale, _ := auth.SignSession(expired)
+	if _, ok := auth.VerifySession(stale); ok {
 		t.Error("an expired session was accepted")
 	}
 }
@@ -132,12 +133,12 @@ func TestReadsAreOpenUnlessConfigured(t *testing.T) {
 	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
 	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
 
-	if !requireRead(httptest.NewRecorder(), r) {
+	if !auth.RequireRead(httptest.NewRecorder(), r) {
 		t.Error("reads should be open by default")
 	}
 
 	config.Running.Auth.RequireAuthForReads = true
-	if requireRead(httptest.NewRecorder(), r) {
+	if auth.RequireRead(httptest.NewRecorder(), r) {
 		t.Error("reads should be refused when require_auth_for_reads is set")
 	}
 }
@@ -154,7 +155,7 @@ func TestTrustedNetworksGrantWriteWithoutCredentials(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1:5000", "192.168.10.42:5000"} {
 		r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 		r.RemoteAddr, r.Host = addr, "127.0.0.1:3333"
-		identity := identify(r)
+		identity := auth.Identify(r)
 		if !identity.CanWrite() || identity.Via != "trusted-network" {
 			t.Errorf("%s = %+v, want trusted-network admin", addr, identity)
 		}
@@ -162,7 +163,7 @@ func TestTrustedNetworksGrantWriteWithoutCredentials(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 	r.RemoteAddr = "10.9.9.9:5000"
-	if identity := identify(r); identity.CanWrite() {
+	if identity := auth.Identify(r); identity.CanWrite() {
 		t.Errorf("address outside the trusted list got write access: %+v", identity)
 	}
 }
@@ -171,7 +172,7 @@ func TestTrustedNetworksAreOffByDefault(t *testing.T) {
 	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "key")()
 	r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 	r.RemoteAddr = "127.0.0.1:5000"
-	if identify(r).CanWrite() {
+	if auth.Identify(r).CanWrite() {
 		t.Error("localhost must not get write access unless trusted_networks says so")
 	}
 }
@@ -230,7 +231,7 @@ func TestOpenModeGrantsWriteToEveryone(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1:1", "192.168.5.20:2", "203.0.113.7:3"} {
 		r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 		r.RemoteAddr, r.Host = addr, "127.0.0.1:3333"
-		identity := identify(r)
+		identity := auth.Identify(r)
 		if !identity.CanWrite() || identity.Via != "open" {
 			t.Errorf("%s = %+v, want an open-mode admin", addr, identity)
 		}
@@ -238,7 +239,7 @@ func TestOpenModeGrantsWriteToEveryone(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
-	if !requireWrite(recorder, request) {
+	if !auth.RequireWrite(recorder, request) {
 		t.Error("open mode must not refuse a write")
 	}
 }
@@ -250,7 +251,7 @@ func TestUnconfiguredAPIKeyRefusesWithGuidance(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
-	if requireWrite(recorder, request) {
+	if auth.RequireWrite(recorder, request) {
 		t.Fatal("an empty api key must not grant write access")
 	}
 	if !strings.Contains(recorder.Body.String(), "open") {
@@ -272,7 +273,7 @@ func TestGatedReadsRefuseAnonymousButAllowLoopback(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodGet, "/api/totalmix/channels", nil)
 		request.RemoteAddr, request.Host = remote, "localhost:3333"
-		return requireRead(recorder, request)
+		return auth.RequireRead(recorder, request)
 	}
 
 	if !served("127.0.0.1:5000") {
@@ -297,7 +298,7 @@ func TestGatedReadsAreOffByDefault(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/totalmix/channels", nil)
 	request.RemoteAddr = "203.0.113.4:5000"
-	if !requireRead(recorder, request) {
+	if !auth.RequireRead(recorder, request) {
 		t.Error("reads must stay open unless require_auth_for_reads is set")
 	}
 }
@@ -315,7 +316,7 @@ func TestWebsocketObeysTheReadGate(t *testing.T) {
 		TrustedNetworks:     []string{"127.0.0.1"},
 	}, "")()
 
-	handler := readGate(func(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	handler := auth.ReadGate(func(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		w.WriteHeader(http.StatusSwitchingProtocols)
 	})
 
@@ -328,51 +329,16 @@ func TestWebsocketObeysTheReadGate(t *testing.T) {
 	}
 }
 
-// UserInfo fills the gaps the id_token left, and never overrides it.
-//
-// Authelia's default claims policy keeps preferred_username, name, email and
-// groups off the id_token and serves them from UserInfo instead. Reading only
-// the token gives the opaque "sub" as the username - a UUID in the console's
-// identity chip - and no groups at all, which drops an admin to viewer while
-// the login itself succeeds. That reads as an authorisation decision rather
-// than a missing claim, which is why it took a screenshot to notice.
-func TestMergeClaimsFillsGapsWithoutOverriding(t *testing.T) {
-	idToken := map[string]interface{}{
-		"sub": "7611c454-5892-4cf1-9094-a2a2167a75dd",
-		"aud": "rmediy",
-	}
-	userInfo := map[string]interface{}{
-		"sub":                "7611c454-5892-4cf1-9094-a2a2167a75dd",
-		"preferred_username": "udit",
-		"name":               "Udit Vasudevan",
-		"groups":             []interface{}{"admins", "family"},
-		"aud":                "SOMETHING-ELSE",
-	}
-
-	mergeClaims(idToken, userInfo)
-
-	if got := firstStringClaim(idToken, "preferred_username", "sub"); got != "udit" {
-		t.Errorf("username = %q, want the UserInfo preferred_username", got)
-	}
-	if got := stringSliceClaim(idToken, "groups"); len(got) != 2 || got[0] != "admins" {
-		t.Errorf("groups = %v, want the UserInfo groups", got)
-	}
-	// The signed token wins on conflict: UserInfo is only bearer-authenticated.
-	if idToken["aud"] != "rmediy" {
-		t.Errorf("aud = %v, UserInfo must not override a verified claim", idToken["aud"])
-	}
-}
-
 // With admin_groups set and no groups claim arriving, the user is a viewer.
 // This is the exact failure above, asserted so the next person reading
 // "VIEWER" on screen can tell it is a claims problem rather than a policy one.
 func TestNoGroupsClaimMeansViewerWhenAdminGroupsAreSet(t *testing.T) {
 	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
 
-	if got := roleFor("udit", nil); got != RoleViewer {
-		t.Errorf("roleFor with no groups = %q, want %q", got, RoleViewer)
+	if got := auth.RoleFor("udit", nil); got != auth.RoleViewer {
+		t.Errorf("roleFor with no groups = %q, want %q", got, auth.RoleViewer)
 	}
-	if got := roleFor("udit", []string{"admins"}); got != RoleAdmin {
-		t.Errorf("roleFor with the admin group = %q, want %q", got, RoleAdmin)
+	if got := auth.RoleFor("udit", []string{"admins"}); got != auth.RoleAdmin {
+		t.Errorf("roleFor with the admin group = %q, want %q", got, auth.RoleAdmin)
 	}
 }

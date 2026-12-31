@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/term"
 	"gitlab.com/gomidi/midi/v2"
@@ -71,7 +72,7 @@ func main() {
 	klog.Info("out ports: \n" + midi.GetOutPorts().String())
 	klog.Info("in ports: \n" + midi.GetInPorts().String())
 
-	initAuth()
+	auth.Start()
 	RestoreMADI()
 	initRmediy()
 

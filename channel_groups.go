@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/store"
@@ -161,7 +162,7 @@ func APIGroups(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 // APIGroupSave makes a group, or changes the one named by its id.
 func APIGroupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)
@@ -195,7 +196,7 @@ func APIGroupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 // APIGroupDelete forgets a group. Its channels stay as they are.
 func APIGroupDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)
@@ -224,7 +225,7 @@ func APIGroupDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 // APIGroupAct mutes a group's channels or moves their levels:
 // {"mute": true} or {"db": -1, "submix": 6}.
 func APIGroupAct(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)

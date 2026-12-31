@@ -7,6 +7,7 @@ import (
 
 	"testing"
 
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 )
@@ -74,7 +75,7 @@ func TestTrustedAddressNeedsOurOwnName(t *testing.T) {
 	} {
 		r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 		r.RemoteAddr, r.Host = "127.0.0.1:5000", host
-		if got := identify(r).CanWrite(); got != want {
+		if got := auth.Identify(r).CanWrite(); got != want {
 			t.Errorf("host %s: write = %v, want %v", host, got, want)
 		}
 	}

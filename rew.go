@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
@@ -408,7 +409,7 @@ func APIREWRoom(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 // APIREWCorrect has REW calculate filters. Nothing is written to a device.
 func APIREWCorrect(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	if !rewID.MatchString(p.ByName("id")) {

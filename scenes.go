@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
 )
@@ -232,7 +233,7 @@ func APIScene(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 // APISceneSave stores the desk's current state under a name, or a scene from a
 // file when the request brings its values.
 func APISceneSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)
@@ -318,7 +319,7 @@ func deleteScene(device, id string) (bool, error) {
 // APISceneRecall writes a scene back, keeping the state it replaces. The request
 // may say what to leave alone this time; keep stores that with the scene.
 func APISceneRecall(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)
@@ -474,7 +475,7 @@ func APISceneChanges(w http.ResponseWriter, r *http.Request, p httprouter.Params
 
 // APISceneDelete forgets a scene. It changes nothing on the desk.
 func APISceneDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)

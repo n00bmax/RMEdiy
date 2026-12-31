@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
 )
@@ -156,7 +157,7 @@ func APIProtected(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 // APIProtect protects an output, or lifts that: {"output": 6, "on": true}.
 func APIProtect(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)

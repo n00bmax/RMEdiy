@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
@@ -408,7 +409,7 @@ func APIUndoList(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // APIUndo takes back the named step, or does it again. The step has to be the
 // next one, so a press never undoes something other than what was on the button.
 func APIUndo(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	page := r.Header.Get(undoPageHeader)

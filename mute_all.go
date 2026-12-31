@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
 	"k8s.io/klog/v2"
@@ -169,7 +170,7 @@ func (s *TotalMixService) forgetMuteAll() {
 
 // APIMuteAll mutes every output, or brings back those it muted: {"on": true}.
 func APIMuteAll(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)

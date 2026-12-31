@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
@@ -59,7 +60,7 @@ func (s *TotalMixService) keepTrimmed(bus string, source int, now map[int]float3
 
 // APITotalMixTrim moves all open sends of one channel.
 func APITotalMixTrim(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if !requireAPIKey(w, r) {
+	if !auth.RequireAPIKey(w, r) {
 		return
 	}
 	device := sceneDevice(w, r)
