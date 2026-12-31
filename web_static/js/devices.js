@@ -153,9 +153,7 @@ function controlRoomBlocks() {
     ctlToggle("/controlroom/externalin", "External in"),
     ctlToggle("/controlroom/mutefx", "Mute FX"),
     ctlToggle("/controlroom/linkab", "Link A/B"),
-    ctlNumber("/controlroom/dimreduction", "Dim amount", "dB", 1),
-    ctlNumber("/controlroom/recallvolume", "Recall volume", "dB", 1),
-    ctlNumber("/controlroom/extingain", "External in gain", "dB", 1),
+    ...ROOM_LEVELS.map((k) => ctlNumber(k.addr, k.name, k.unit, k.step, k)),
   ].join("")));
 
   blocks.push(devBlock("Monitoring routing", ROOM_ASSIGN.map(ctlChannel).join("")));

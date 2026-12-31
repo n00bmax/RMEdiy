@@ -437,6 +437,11 @@ function railGroups() {
   }
   return railBlock("Groups", head + body + railGroupColours(), "group");
 }
+const ROOM_LEVELS = [
+  { addr: "/controlroom/dimreduction", min: -60, max: 0, step: 0.5, zero: 0, cap: "dim", name: "Dim amount", unit: "dB" },
+  { addr: "/controlroom/recallvolume", min: -60, max: 6, step: 0.5, zero: 0, cap: "recall", name: "Recall volume", unit: "dB" },
+  { addr: "/controlroom/extingain", min: -60, max: 6, step: 0.5, zero: 0, cap: "ext in", name: "External in gain", unit: "dB" },
+];
 /* The control room: its switches, trims and assignments. */
 function railControlRoom() {
   const sw = [
@@ -446,14 +451,7 @@ function railControlRoom() {
   ].filter(([a]) => ctlHas(a)).map(([a, l]) => railSwitch(a, l, l)).join("")
     + (ctlHas("/controlroom/recallvolume") && tmStatus().full_refresh
       ? railAction("/controlroom/recall", "Recall", "Set the main out to the recall volume") : "");
-  const knobs = [
-    { addr: "/controlroom/dimreduction", min: -60, max: 0, step: 0.5, zero: 0,
-      cap: "dim", unit: "dB" },
-    { addr: "/controlroom/recallvolume", min: -60, max: 6, step: 0.5, zero: 0,
-      cap: "recall", unit: "dB" },
-    { addr: "/controlroom/extingain", min: -60, max: 6, step: 0.5, zero: 0,
-      cap: "ext in", unit: "dB" },
-  ].filter((k) => ctlHas(k.addr))
+  const knobs = ROOM_LEVELS.filter((k) => ctlHas(k.addr))
     .map((k) => knobMarkup({ ...k, size: "sm" }, ctlValue(k.addr))).join("");
   const rows = ROOM_ASSIGN.map(ctlChannel).join("");
   const body = (sw ? `<div class="rail-switches">${sw}</div>` : "")

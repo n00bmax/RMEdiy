@@ -82,6 +82,19 @@ func (h *deskHistory) note(address string, from, to float32, by string, now time
 	}
 }
 
+// ours marks a change that TotalMix made because RMEdiy asked for it. The report over
+// OSC can be here first, and then the entry has the wrong name on it.
+func (h *deskHistory) ours(address string, now time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := len(h.changes) - 1; i >= 0 && now.Sub(h.changes[i].At) <= historyMerge; i-- {
+		if h.changes[i].Address == address {
+			h.changes[i].By = "RMEdiy"
+			return
+		}
+	}
+}
+
 // list is the changes, newest first.
 func (h *deskHistory) list() []DeskChange {
 	h.mu.Lock()

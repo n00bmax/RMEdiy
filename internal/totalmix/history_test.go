@@ -20,3 +20,13 @@ func TestHistorySeesBothDirections(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestATrimIsOursAlsoWhenItsReportIsFirst(t *testing.T) {
+	s := NewTest(config.TotalMixModeGlobal)
+	s.recordOSC("/mix/pb/2/0/fader", []interface{}{float32(-20)})
+	s.recordOSC("/mix/pb/2/0/fader", []interface{}{float32(-17)})
+	s.KeepTrimmed("pb", 2, map[int]float32{0: -17})
+	if got := s.history.list(); len(got) != 1 || got[0].By != "RMEdiy" {
+		t.Fatalf("got %+v", got)
+	}
+}

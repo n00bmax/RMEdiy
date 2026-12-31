@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"time"
 )
 
 // Trim moves all open sends of one input or playback channel together. TotalMix does
@@ -33,7 +34,7 @@ func (s *Service) Trim(ctx context.Context, key string, by float32, drag string)
 	return s.KeepTrimmed(at[1], source, now), nil
 }
 
-// keepTrimmed puts what TotalMix reported into the mirror. Outputs OSC does not show
+// KeepTrimmed puts what TotalMix reported into the mirror. Outputs OSC does not show
 // are left out.
 func (s *Service) KeepTrimmed(bus string, source int, now map[int]float32) map[int]float32 {
 	shown := map[int]float32{}
@@ -44,6 +45,7 @@ func (s *Service) KeepTrimmed(bus string, source int, now map[int]float32) map[i
 		s.mu.RUnlock()
 		if known { // the right side of a pair has no address of its own
 			s.reflectWrite(address, []interface{}{db})
+			s.history.ours(address, time.Now())
 			shown[output] = db
 		}
 	}
