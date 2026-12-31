@@ -292,6 +292,10 @@ directory:
 go run .
 ```
 
+To look at a running RMEdiy from a terminal, also over SSH, use `rmediy tui` or
+`rmediy tui 192.0.2.10:3333`. It shows every channel's meters, and a spectrum, loudness,
+phase and stereo balance for one channel. It changes nothing.
+
 Add `-headless` to skip the terminal UI and run only the web console and API —
 what you want for a service, a Raspberry Pi or a Linux box in a rack:
 

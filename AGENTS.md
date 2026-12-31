@@ -593,6 +593,7 @@ accepts any origin; it is meant for a trusted LAN.
 | `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
 | `web.go`, `web_static/` | the embedded console (`//go:embed`) |
 | `tui*.go`, `rgb.go` | terminal UI and meter colour sync |
+| `internal/term/` | `rmediy tui`: meters and analyser in a terminal, a websocket client that opens no device and writes nothing. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages |
 | `home_assistant_rmediy/` | the Home Assistant custom integration |
 | `mcp.go` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
 | `tools/` | checks, deployment and ODS parsing helpers |

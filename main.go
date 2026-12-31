@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/n00bmax/RMEdiy/internal/term"
 	"gitlab.com/gomidi/midi/v2"
 	_ "gitlab.com/gomidi/midi/v2/drivers/rtmididrv" // autoregisters driver
 	"k8s.io/klog/v2"
@@ -38,9 +39,23 @@ func initHeadlessLogging() {
 // mcpBridge is "rmediy mcp [url]": no hardware, just a pipe to a running one.
 func mcpBridge() bool { return len(os.Args) > 1 && os.Args[1] == "mcp" }
 
+// terminalClient is "rmediy tui [address]": no hardware either, only a look at a running one.
+func terminalClient() bool { return len(os.Args) > 1 && os.Args[1] == "tui" }
+
 func main() {
 	if mcpBridge() {
 		if err := runMCPBridge(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if terminalClient() {
+		at := "http://127.0.0.1:3333"
+		if len(os.Args) > 2 {
+			at = os.Args[2]
+		}
+		if err := term.Run(at); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -134,7 +149,7 @@ func restoreLogging() {
 }
 
 func init() {
-	if mcpBridge() {
+	if mcpBridge() || terminalClient() {
 		return // a second RMEdiy must not open the ports of the first
 	}
 	if err := getConfig(); err != nil {

@@ -226,6 +226,7 @@ go run .
 
 ```sh
 go run . -headless   # no terminal UI; web console and API only
+go run . tui         # meters and analyser of a running RMEdiy; add its address if it is on another computer
 ```
 
 `config.yaml` must be in the working directory. The console is at:
