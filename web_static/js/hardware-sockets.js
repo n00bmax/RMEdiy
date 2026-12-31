@@ -780,7 +780,7 @@ function rigFacts(device, madi) {
         : String(t.controls ?? "--")],
       ["last feedback", rigAgo(t.last_feedback)],
     ];
-    if (t.reported?.dsp !== undefined) rows.push(["DSP load", `${t.reported.dsp}%`]);
+    if (t.reported?.dsp !== undefined) rows.push(["DSP load", String(t.reported.dsp)]);
     if (t.parse_errors) rows.push(["parse errors", String(t.parse_errors)]);
     return rows;
   }

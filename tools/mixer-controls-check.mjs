@@ -23,7 +23,7 @@ const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
   ["ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
-    "handleFrame", "setPanAngle", "stripNodes", "selectSubmix", "updateStripValues",
+    "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
     "setRowNarrow", "routeMenuMarkup", "matrixChannels", "matrixMarkup", "paintMatrixCell", "stripColour", "setFavourite", "setPinned", "setOwnColour", "stripMarkup", "visibleChannels", "refreshSilent", "stripCount", "FX_RACK", "railGroups", "groupMemberCount"]);
@@ -333,6 +333,21 @@ sandbox.window.dispatchEvent({ type: "pointerup" });
 const afterUp = Number(dragNode.value);
 sandbox.window.dispatchEvent({ type: "pointermove", clientY: 100 });
 if (Number(dragNode.value) !== afterUp) fail("the fader kept following the pointer after the release");
+
+// --- an ADI-2 slider lies down: the same rule, dragged sideways ---------
+{
+  const sent = [], on = {};
+  const slider = { min: "-114.5", max: "6", step: "0.5", value: "-60", disabled: false,
+    classList: { contains: () => false }, focus() {}, getBoundingClientRect: () => ({ width: 241, height: 20 }),
+    closest: (s) => (s.includes(".ctl-input") ? slider : null), dispatchEvent() { sent.push(Number(slider.value)); } };
+  app.wireDragOnly({ addEventListener: (type, fn) => { on[type] = fn; } });
+  let swallowed = false;
+  on.pointerdown({ button: 0, clientX: 230, clientY: 10, target: slider, preventDefault() { swallowed = true; } });
+  if (!swallowed || sent.length) fail("a click on an ADI-2 slider moves it, and a volume with it");
+  sandbox.window.dispatchEvent({ type: "pointermove", clientX: 240, clientY: 90 });
+  sandbox.window.dispatchEvent({ type: "pointerup" });
+  if (sent.join() !== "-55") fail(`10 of 241 pixels moved an ADI-2 volume from -60 to ${sent.join()}, want -55`);
+}
 
 // --- a pan is coloured by the side it leans to ---------------------------
 for (const [pan, side] of [[-0.4, "L"], [0.4, "R"], [0, "C"]]) {

@@ -103,6 +103,7 @@
 /* A drag up or down moves the control, sideways swipes the row. Chrome does this
    without being told; it is written down for the other browsers. */
 .fader, .strip-pan input, .knob input { touch-action: pan-x; }
+.ctl-input input[type="range"] { touch-action: pan-y; }
 
 /* Fingers need more than a pointer does. */
 @media (pointer: coarse) {

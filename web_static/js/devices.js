@@ -243,7 +243,7 @@ function totalmixBlocks(device) {
   const reported = extra.reported || {};
   if (Object.keys(reported).length) {
     blocks.push(devBlock("Reported", Object.entries(reported)
-      .map(([k, v]) => devField(k === "dsp" ? "DSP load" : k, `${v}${k === "dsp" ? "%" : ""}`)).join("")));
+      .map(([k, v]) => devField(k === "dsp" ? "DSP load" : k, String(v))).join("")));
   }
 
   // Which sources feed the selected submix, as the mixer highlight shows.

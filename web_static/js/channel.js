@@ -1,8 +1,5 @@
 /* One channel's processing, opened beside its strip. */
 
-/* One delegated listener for the whole detail pane, because renderDevice
- * replaces its innerHTML on every frame that touches the device - anything
- * bound to a node would be thrown away with it. */
 /* ---- the channel editor ------------------------------------------------
  *
  * TotalMix publishes a channel's whole processing chain as OSC addresses -
@@ -263,7 +260,7 @@ function chanBlocks(ch) {
         ctlNumber(addr, `Gain${side}`, "dB", 0.5, inputGainRange(ch))),
       refLevelNames(ch) ? ctlSelect(`${p}/reflevel`, "Reference level", refLevelNames(ch))
         : ctlNumber(`${p}/reflevel`, "Reference level index", "", 1),
-      out ? ctlNumber(`${p}/volume`, "Volume", "dB", 0.5, { min: MIN_DB, max: MAX_DB }) : "",
+      out ? ctlKnobField(`${p}/volume`, "Volume", MIN_DB, MAX_DB, 0.5, "dB") : "",
       out ? ctlKnobField(`${p}/balpan`, "Balance", -1, 1, 0.01, "", 0)
           : ctlKnobField(`${p}/width`, "Width", -1, 1, 0.01, "", 0),
       ctlToggle(`${p}/msproc`, "M/S processing"),
@@ -430,7 +427,6 @@ function updateChannelSheet(force = false) {
 function wireChannelSheet() {
   setInterval(followSpectrum, 80);
   const body = $("#channel-editor-body");
-  wireDragOnly(body);
   wireControlHost(body, () => updateChannelSheet());
   // The sheet is a form, and a switch pressed in it must not submit it.
   body.addEventListener("click", (event) => {

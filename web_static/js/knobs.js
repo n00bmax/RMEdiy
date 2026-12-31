@@ -10,42 +10,48 @@ function stripsMustWait() {
 function releaseStrips() {
   if (stripsStale) buildStrips();
 }
+const DRAGGED = ".fader, .strip-pan input, .knob input, .ctl-input input[type=range]";
 function wireDragOnly(host) {
   /* Double-click centres anything with a centre: pan, balance, width, a band's
    * gain. A level has none, so a fader stays where it is. */
   host.addEventListener("dblclick", (event) => {
-    const input = event.target.closest(".strip-pan input, .knob input");
-    if (!input || input.disabled || Number(input.min) !== -Number(input.max)) return;
+    const input = event.target.closest(DRAGGED);
+    if (event.defaultPrevented || !input || input.disabled || Number(input.min) !== -Number(input.max)) return;
     event.preventDefault();
     if (Number(input.value) === 0) return;
     input.value = 0;
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   host.addEventListener("pointerdown", (event) => {
-    const input = event.target.closest(".fader, .strip-pan input, .knob input");
-    if (!input || event.button !== 0) return;
+    const input = event.target.closest(DRAGGED);
+    // A panel inside a row that is wired as well has been here already.
+    if (event.defaultPrevented || !input || input.disabled || event.button !== 0) return;
     // This is the line that stops the jump. Everything else is bookkeeping.
     event.preventDefault();
     input.focus({ preventScroll: true });
 
     const min = Number(input.min), max = Number(input.max);
     const step = Number(input.step) || 1;
-    let at = knobFrac(Number(input.value), min, max);
-    let lastY = event.clientY;
+    // A slider that lies down is dragged sideways and has an even scale.
+    const flat = !!input.closest(".ctl-input");
+    let at = flat ? (Number(input.value) - min) / (max - min) : knobFrac(Number(input.value), min, max);
+    const along = (e) => (flat ? e.clientX : -e.clientY);
+    let last = along(event);
     /* A drag of the control's own height covers its whole range, which is
      * what a fader does on a desk. The knob is small, so it is given a
      * longer throw than its own 30px or the pan would be unusable - a
      * pixel would be a twentieth of the sweep. */
     const box = input.getBoundingClientRect();
-    const throwPx = Math.max(box.height, input.classList.contains("fader") ? 60 : 110);
+    const throwPx = flat ? Math.max(box.width, 60) : Math.max(box.height, input.classList.contains("fader") ? 60 : 110);
 
     draggingControl = true;
     const move = (e) => {
       // Shift is for the last bit of an adjustment. Not clamped, so a pointer
       // that ran past the end has to come back to where it left.
-      at += (lastY - e.clientY) / throwPx * (e.shiftKey ? 0.15 : 1);
-      lastY = e.clientY;
-      const next = clamp(Math.round(knobAt(at, min, max) / step) * step, min, max);
+      at += (along(e) - last) / throwPx * (e.shiftKey ? 0.15 : 1);
+      last = along(e);
+      const want = flat ? min + clamp(at, 0, 1) * (max - min) : knobAt(at, min, max);
+      const next = clamp(Number((Math.round(want / step) * step).toFixed(4)), min, max);
       if (Number(input.value) === next) return;
       input.value = next;
       input.dispatchEvent(new Event("input", { bubbles: true }));

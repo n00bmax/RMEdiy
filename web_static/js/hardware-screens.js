@@ -155,7 +155,7 @@ function drawUFXScreen(ctx, w, h, now = performance.now()) {
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   const bits = [];
-  if (t?.reported?.dsp !== undefined) bits.push(`DSP ${t.reported.dsp}%`);
+  if (t?.reported?.dsp !== undefined) bits.push(`DSP ${t.reported.dsp}`);
   if (t?.online !== undefined) bits.push(t.online ? "OSC" : "OFFLINE");
   ctx.fillText(bits.join("  "), 3, h - strip / 2);
 }

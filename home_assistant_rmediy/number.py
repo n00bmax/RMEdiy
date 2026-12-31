@@ -139,7 +139,7 @@ class TotalMixMasterEntity(TotalMixEntity, NumberEntity):
     @property
     def native_value(self) -> float | None:
         master = self.coordinator.totalmix.get("master")
-        return None if master is None else float(master)
+        return None if master is None else max(MIN_DB, float(master))
 
     @property
     def extra_state_attributes(self) -> dict[str, str | int | float]:

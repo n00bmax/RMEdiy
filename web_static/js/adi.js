@@ -119,6 +119,8 @@ function adiDetail() {
   try { return localStorage.getItem("rmediy.adiDetail") === "all" ? "all" : "everyday"; } catch { return "everyday"; }
 }
 function wireADIDetail() {
+  // The volumes are among these, so a click on a slider must not jump there.
+  for (const id of ["#adi-groups", "#eq-bands"]) wireDragOnly($(id));
   const show = () => { for (const b of $$("#adi-detail button")) b.classList.toggle("is-active", b.dataset.detail === adiDetail()); };
   for (const button of $$("#adi-detail button")) {
     button.addEventListener("click", () => {
@@ -362,7 +364,8 @@ function showADIValue(meta, value) {
     if (document.activeElement !== control.input) control.input.value = String(value);
   }
 }
-function updateADIValues() {
+/* `back` is the control whose write was refused: it is put back even with the focus. */
+function updateADIValues(back = null) {
   // Builders for the ADI, EQ and overview panels all register here, and each
   // rebuilds independently. Drop anything whose row has left the document so
   // the registry cannot grow without bound or write into detached nodes.
@@ -380,7 +383,8 @@ function updateADIValues() {
     }
     control.readout.textContent = formatValue(control.meta, value);
     // A button keeps the focus after a click, and has nothing half-typed to lose.
-    if (document.activeElement === control.input && control.kind !== "toggle") continue;
+    if (document.activeElement === control.input && control.kind !== "toggle"
+      && back !== `${control.meta.address}.${control.meta.index}`) continue;
     if (control.kind === "toggle") {
       control.input.classList.toggle("is-on", value !== 0);
       control.input.setAttribute("aria-pressed", String(value !== 0));

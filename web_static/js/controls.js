@@ -145,11 +145,32 @@ async function sendControlNow(address, value, redraw, step) {
     // diagnostics ring, which is the only way a handler fault is visible
     // from the server side.
     reportError("device-control", `${address}: ${err.message}`);
+    putControlBack(address);
+    if (typeof redraw === "function") redraw();
+  }
+}
+/* After a refused write, what the desk has, also on the control that has the focus. */
+function putControlBack(address) {
+  const v = ctlValue(address);
+  if (v === null) return;
+  for (const el of $$("[data-ctl], [data-knob]")) {
+    if ((el.dataset.ctl ?? el.dataset.knob) !== address) continue;
+    const kind = el.dataset.ctlKind;
+    if (kind === "toggle") el.dataset.on = Number(v) > 0 ? "1" : "0";
+    else if (kind === "select") el.value = String(Math.round(Number(v)));
+    else if (kind) el.value = String(v);
+    else {
+      const input = $("input", el);
+      if (!input) continue;
+      input.value = String(v);
+      knobSet(el, Number(v), { step: Number(input.step) || 0.1, unit: knobUnitOf(el) });
+    }
   }
 }
 function wireControlHost(host, redraw) {
   if (!host || host.dataset.ctlWired === "1") return;
   host.dataset.ctlWired = "1";
+  wireDragOnly(host);
   host.addEventListener("click", async (event) => {
     const preset = event.target.closest("[data-preset]");
     if (preset) { choosePreset(preset.dataset.preset, preset.dataset.at); return; }
