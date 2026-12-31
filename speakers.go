@@ -19,6 +19,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/store"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // Speaker sets: several pairs, or a whole surround system, of which one plays.
@@ -193,7 +194,7 @@ func (s SpeakerSet) lead() Speaker {
 
 // --- one output, of either device ---------------------------------------------
 
-func (s *TotalMixService) speakerValue(target, what string) (float64, bool) {
+func speakerValue(s *totalmix.Service, target, what string) (float64, bool) {
 	m := speakerTarget.FindStringSubmatch(target)
 	if m == nil {
 		return 0, false
@@ -203,7 +204,7 @@ func (s *TotalMixService) speakerValue(target, what string) (float64, bool) {
 		raw, known := adiRawValue(meta.Address, meta.Index)
 		return meta.Display(raw), ok && known && adiAnswers()
 	}
-	return s.valueOf("/output/" + m[2] + "/" + what)
+	return s.ValueOf("/output/" + m[2] + "/" + what)
 }
 
 func adiSpeakerParam(address, what string) (adi.ParamMeta, bool) {
@@ -222,7 +223,7 @@ func speakerFit(target string, db float64) float64 {
 		db = min(max(db, meta.Min), meta.Max)
 		return meta.Display(adi.Limit(meta.Address, meta.Index, meta.Raw(db)))
 	}
-	return float64(limitOutput(float32(min(max(db, float64(totalMixMinDB)), float64(totalMixMaxDB)))))
+	return float64(totalmix.LimitOutput(float32(min(max(db, float64(totalmix.MinDB)), float64(totalmix.MaxDB)))))
 }
 
 type speakerWrite struct {
@@ -231,9 +232,9 @@ type speakerWrite struct {
 	Value  float64
 }
 
-func (s *TotalMixService) writeSpeakers(writes []speakerWrite) error {
+func writeSpeakers(s *totalmix.Service, writes []speakerWrite) error {
 	// With no mute set yet the master of all mutes can be off. It has to be on for these.
-	if s.mutesIdle() && slices.ContainsFunc(writes, func(w speakerWrite) bool {
+	if s.MutesIdle() && slices.ContainsFunc(writes, func(w speakerWrite) bool {
 		return w.What == "mute" && w.Value > 0.5 && !strings.HasPrefix(w.Target, "adi:")
 	}) {
 		if err := s.SetControl("/globalmute", 1); err != nil {
@@ -245,7 +246,7 @@ func (s *TotalMixService) writeSpeakers(writes []speakerWrite) error {
 		var err error
 		if m[3] != "" {
 			meta, _ := adiSpeakerParam(m[3], one.What)
-			err = sendRecorded(s.rec, meta, meta.Raw(one.Value))
+			err = sendRecorded(s.Recorder(), meta, meta.Raw(one.Value))
 		} else {
 			err = s.SetControl("/output/"+m[2]+"/"+one.What, float32(one.Value))
 		}
@@ -257,10 +258,10 @@ func (s *TotalMixService) writeSpeakers(writes []speakerWrite) error {
 }
 
 // muteWrites sets the mutes of some outputs, those that differ.
-func (s *TotalMixService) muteWrites(speakers []Speaker, on bool) []speakerWrite {
+func muteWrites(s *totalmix.Service, speakers []Speaker, on bool) []speakerWrite {
 	writes := []speakerWrite{}
 	for _, sp := range speakers {
-		if now, ok := s.speakerValue(sp.Target, "mute"); ok && (now > 0.5) != on {
+		if now, ok := speakerValue(s, sp.Target, "mute"); ok && (now > 0.5) != on {
 			writes = append(writes, speakerWrite{sp.Target, "mute", float64(osc.BoolInt(on))})
 		}
 	}
@@ -270,10 +271,10 @@ func (s *TotalMixService) muteWrites(speakers []Speaker, on bool) []speakerWrite
 // mutesKnown is an error when a mute that a switch depends on is not reported. An ADI-2
 // that does not answer is no reason to refuse, or a unit that is switched off would
 // block every switch. The answer says that it was left out (missedADI).
-func (s *TotalMixService) mutesKnown(speakers []Speaker) error {
+func mutesKnown(s *totalmix.Service, speakers []Speaker) error {
 	for _, sp := range speakers {
-		if _, ok := s.speakerValue(sp.Target, "mute"); !ok && !silentADI(sp.Target) {
-			return fmt.Errorf("the mute of %s is not reported now, so nothing was changed", s.speakerName(sp.Target))
+		if _, ok := speakerValue(s, sp.Target, "mute"); !ok && !silentADI(sp.Target) {
+			return fmt.Errorf("the mute of %s is not reported now, so nothing was changed", speakerName(s, sp.Target))
 		}
 	}
 	return nil
@@ -284,11 +285,11 @@ func silentADI(target string) bool {
 	return strings.HasPrefix(target, "adi:") && !adiAnswers()
 }
 
-func (s *TotalMixService) levelWrites(speakers []Speaker, levels map[string]float64) []speakerWrite {
+func levelWrites(s *totalmix.Service, speakers []Speaker, levels map[string]float64) []speakerWrite {
 	writes := []speakerWrite{}
 	for _, sp := range speakers {
 		to, wanted := levels[sp.Target]
-		if now, ok := s.speakerValue(sp.Target, "volume"); wanted && ok && math.Abs(now-to) > 0.01 {
+		if now, ok := speakerValue(s, sp.Target, "volume"); wanted && ok && math.Abs(now-to) > 0.01 {
 			writes = append(writes, speakerWrite{sp.Target, "volume", to})
 		}
 	}
@@ -307,13 +308,13 @@ func (s SpeakerSet) audible() []Speaker {
 }
 
 // dimOf is the dim that is on, or nil once a level is not where it left it.
-func (s *TotalMixService) dimOf(c SpeakerConfig) *speakerDim {
+func dimOf(s *totalmix.Service, c SpeakerConfig) *speakerDim {
 	dim := speakerDims[c.Device]
 	if dim == nil || dim.Set != c.Selected {
 		return nil
 	}
 	for target, after := range dim.After {
-		if now, ok := s.speakerValue(target, "volume"); ok && math.Abs(now-after) > speakerTolerance {
+		if now, ok := speakerValue(s, target, "volume"); ok && math.Abs(now-after) > speakerTolerance {
 			return nil
 		}
 	}
@@ -324,7 +325,7 @@ func (s *TotalMixService) dimOf(c SpeakerConfig) *speakerDim {
 
 // planSelect is what opening a set writes, in order, and the dim that goes with
 // it. The rise is the largest step up among its levels.
-func (s *TotalMixService) planSelect(c SpeakerConfig, set SpeakerSet) (writes []speakerWrite, dim *speakerDim, rise float64, err error) {
+func planSelect(s *totalmix.Service, c SpeakerConfig, set SpeakerSet) (writes []speakerWrite, dim *speakerDim, rise float64, err error) {
 	others := []Speaker{}
 	for _, o := range c.Sets {
 		for _, sp := range o.Speakers {
@@ -333,24 +334,24 @@ func (s *TotalMixService) planSelect(c SpeakerConfig, set SpeakerSet) (writes []
 			}
 		}
 	}
-	if err := s.mutesKnown(append(slices.Clone(others), set.Speakers...)); err != nil {
+	if err := mutesKnown(s, append(slices.Clone(others), set.Speakers...)); err != nil {
 		return nil, nil, 0, err
 	}
-	writes = s.muteWrites(others, true)
+	writes = muteWrites(s, others, true)
 	if set.SubOff {
 		for _, sp := range set.Speakers {
 			if sp.Role == speakerRoleLFE {
-				writes = append(writes, s.muteWrites([]Speaker{sp}, true)...)
+				writes = append(writes, muteWrites(s, []Speaker{sp}, true)...)
 			}
 		}
 	}
 
-	was := s.dimOf(c)
+	was := dimOf(s, c)
 	old, had := c.set(c.Selected)
 	level := math.NaN()
 	if had {
 		lead := old.lead()
-		if now, ok := s.speakerValue(lead.Target, "volume"); ok {
+		if now, ok := speakerValue(s, lead.Target, "volume"); ok {
 			if was != nil {
 				now = was.Before[lead.Target]
 			}
@@ -361,19 +362,19 @@ func (s *TotalMixService) planSelect(c SpeakerConfig, set SpeakerSet) (writes []
 	if was != nil {
 		for _, sp := range old.Speakers {
 			if !set.has(sp.Target) {
-				writes = append(writes, s.levelWrites([]Speaker{sp}, was.Before)...)
+				writes = append(writes, levelWrites(s, []Speaker{sp}, was.Before)...)
 			}
 		}
 	}
 
 	levels := map[string]float64{}
 	if c.Match && had && old.ID != set.ID && !math.IsNaN(level) {
-		levels = s.setLevels(set, level)
+		levels = setLevels(s, set, level)
 	}
 	for _, sp := range set.Speakers {
-		now, ok := s.speakerValue(sp.Target, "volume")
+		now, ok := speakerValue(s, sp.Target, "volume")
 		if !ok {
-			return nil, nil, 0, fmt.Errorf("%s is not reporting now, so nothing was changed", s.speakerName(sp.Target))
+			return nil, nil, 0, fmt.Errorf("%s is not reporting now, so nothing was changed", speakerName(s, sp.Target))
 		}
 		if _, planned := levels[sp.Target]; !planned {
 			levels[sp.Target] = now
@@ -386,22 +387,22 @@ func (s *TotalMixService) planSelect(c SpeakerConfig, set SpeakerSet) (writes []
 		dim = newSpeakerDim(set, levels, c.DimDB)
 		levels = dim.After
 	}
-	for _, one := range s.levelWrites(set.Speakers, levels) {
-		now, _ := s.speakerValue(one.Target, "volume")
+	for _, one := range levelWrites(s, set.Speakers, levels) {
+		now, _ := speakerValue(s, one.Target, "volume")
 		rise = max(rise, one.Value-max(now, speakerFit(one.Target, -200)))
 		writes = append(writes, one)
 	}
-	return append(writes, s.muteWrites(set.audible(), false)...), dim, rise, nil
+	return append(writes, muteWrites(s, set.audible(), false)...), dim, rise, nil
 }
 
 // groupedApart is an error when a fader group that is on holds outputs whose
 // levels would have to move by different amounts. TotalMix moves the members
 // together, so they could not end where they should.
-func (s *TotalMixService) groupedApart(writes []speakerWrite, speakers []Speaker) error {
-	on := s.groupsOn()
+func groupedApart(s *totalmix.Service, writes []speakerWrite, speakers []Speaker) error {
+	on := s.GroupsOn()
 	moves := map[string]float64{}
 	for _, one := range writes {
-		if now, ok := s.speakerValue(one.Target, "volume"); ok && one.What == "volume" {
+		if now, ok := speakerValue(s, one.Target, "volume"); ok && one.What == "volume" {
 			moves[one.Target] = one.Value - now
 		}
 	}
@@ -411,7 +412,7 @@ func (s *TotalMixService) groupedApart(writes []speakerWrite, speakers []Speaker
 		if m[2] == "" {
 			continue
 		}
-		groups := s.faderGroupsAt("/output/"+m[2]+"/volume", on)
+		groups := faderGroupsAt(s, "/output/"+m[2]+"/volume", on)
 		for bit := 1 << 12; bit <= 1<<16; bit <<= 1 {
 			if groups&bit == 0 {
 				continue
@@ -427,7 +428,7 @@ func (s *TotalMixService) groupedApart(writes []speakerWrite, speakers []Speaker
 
 // setLevels puts a set at a listening level. When one output would pass its top
 // all stay below it by as much, so the balance between them is kept.
-func (s *TotalMixService) setLevels(set SpeakerSet, level float64) map[string]float64 {
+func setLevels(s *totalmix.Service, set SpeakerSet, level float64) map[string]float64 {
 	for _, sp := range set.Speakers {
 		level = min(level, speakerFit(sp.Target, 200)-sp.Trim)
 	}
@@ -448,7 +449,7 @@ func newSpeakerDim(set SpeakerSet, before map[string]float64, db float64) *speak
 	return dim
 }
 
-func (s *TotalMixService) speakerName(target string) string {
+func speakerName(s *totalmix.Service, target string) string {
 	m := speakerTarget.FindStringSubmatch(target)
 	if m == nil {
 		return target
@@ -456,7 +457,7 @@ func (s *TotalMixService) speakerName(target string) string {
 	if m[3] != "" {
 		return "the ADI-2"
 	}
-	return s.outputName(atoiOr(m[2], -1))
+	return s.OutputName(atoiOr(m[2], -1))
 }
 
 // speakerAct is one thing to do. Set is the one it is about; without it, the
@@ -477,15 +478,15 @@ type errRise float64
 func (e errRise) Error() string { return fmt.Sprintf("that is %.0f dB louder", float64(e)) }
 
 // actSpeakers carries one act out. On an error the code is the HTTP status.
-func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
+func actSpeakers(s *totalmix.Service, act speakerAct) (int, error) {
 	recallMu.Lock()
 	defer recallMu.Unlock()
 	speakerMu.Lock()
 	defer speakerMu.Unlock()
-	if err := s.answering(); err != nil {
+	if err := s.Answering(); err != nil {
 		return http.StatusServiceUnavailable, err
 	}
-	c, err := loadSpeakers(s.cfg.ID)
+	c, err := loadSpeakers(s.ID())
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -499,11 +500,11 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 	defer hub.Invalidate(hub.Speakers)
 
 	// Sets are switched with mutes, so without them every set would play at once.
-	if (act.Select || act.Sub != nil || act.Mute != nil && *act.Mute) && s.mutesWaiting() && c.onTotalMix() {
+	if (act.Select || act.Sub != nil || act.Mute != nil && *act.Mute) && s.MutesWaiting() && c.onTotalMix() {
 		return http.StatusConflict, errMutesIdle
 	}
 	if act.Select {
-		writes, dim, rise, err := s.planSelect(c, set)
+		writes, dim, rise, err := planSelect(s, c, set)
 		if err != nil {
 			return http.StatusConflict, err
 		}
@@ -511,7 +512,7 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 		if old, had := c.set(c.Selected); had {
 			both = append(slices.Clone(both), old.Speakers...)
 		}
-		if err := s.groupedApart(writes, both); err != nil {
+		if err := groupedApart(s, writes, both); err != nil {
 			return http.StatusConflict, err
 		}
 		if rise > undoRiseDB && !act.Confirm {
@@ -519,7 +520,7 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 		}
 		// Chosen only once it plays. After a failure the earlier set still is, so the
 		// next level or mute goes to the outputs that are open.
-		if err := s.writeSpeakers(writes); err != nil {
+		if err := writeSpeakers(s, writes); err != nil {
 			return http.StatusBadGateway, fmt.Errorf("%s was not chosen: %w", set.Name, err)
 		}
 		c.Selected = set.ID
@@ -541,31 +542,31 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 		if !finite(*act.Level, -200, 20) {
 			return http.StatusBadRequest, fmt.Errorf("the level is out of range")
 		}
-		writes, dimEnds = s.levelWrites(set.Speakers, s.setLevels(set, *act.Level)), true
+		writes, dimEnds = levelWrites(s, set.Speakers, setLevels(s, set, *act.Level)), true
 	case act.Dim != nil:
-		dim := s.dimOf(c)
+		dim := dimOf(s, c)
 		switch {
 		case *act.Dim && dim == nil:
 			now := map[string]float64{}
 			for _, sp := range set.Speakers {
-				if v, ok := s.speakerValue(sp.Target, "volume"); ok {
+				if v, ok := speakerValue(s, sp.Target, "volume"); ok {
 					now[sp.Target] = v
 				}
 			}
 			begun = newSpeakerDim(set, now, c.DimDB)
-			writes = s.levelWrites(set.Speakers, begun.After)
+			writes = levelWrites(s, set.Speakers, begun.After)
 		case !*act.Dim:
 			// Without a dim of ours there is nothing to raise again.
 			dimEnds = true
 			if dim != nil {
-				writes = s.levelWrites(set.Speakers, dim.Before)
+				writes = levelWrites(s, set.Speakers, dim.Before)
 			}
 		}
 	case act.Mute != nil:
 		if *act.Mute {
-			writes = s.muteWrites(set.Speakers, true)
+			writes = muteWrites(s, set.Speakers, true)
 		} else {
-			writes = s.muteWrites(set.audible(), false)
+			writes = muteWrites(s, set.audible(), false)
 		}
 	case act.Sub != nil:
 		subs := slices.DeleteFunc(slices.Clone(set.Speakers), func(sp Speaker) bool { return sp.Role != speakerRoleLFE })
@@ -580,17 +581,17 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 		if err := saveSpeakers(c); err != nil {
 			return http.StatusInternalServerError, err
 		}
-		writes = s.muteWrites(subs, !*act.Sub)
+		writes = muteWrites(s, subs, !*act.Sub)
 	default:
 		return http.StatusBadRequest, fmt.Errorf("give select, level, dim, mute or sub")
 	}
-	if err := s.groupedApart(writes, set.Speakers); err != nil {
+	if err := groupedApart(s, writes, set.Speakers); err != nil {
 		return http.StatusConflict, err
 	}
 	if begun != nil {
 		speakerDims[c.Device] = begun // before the writes: half a dim can be taken back too
 	}
-	if err := s.writeSpeakers(writes); err != nil {
+	if err := writeSpeakers(s, writes); err != nil {
 		return http.StatusBadGateway, err
 	}
 	if dimEnds {
@@ -600,15 +601,15 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 }
 
 // speakerView is what the console gets: the sets and the dim that is on.
-func (s *TotalMixService) speakerView() (map[string]interface{}, error) {
+func speakerView(s *totalmix.Service) (map[string]interface{}, error) {
 	speakerMu.Lock()
 	defer speakerMu.Unlock()
-	c, err := loadSpeakers(s.cfg.ID)
+	c, err := loadSpeakers(s.ID())
 	if err != nil {
 		return nil, err
 	}
 	return map[string]interface{}{"sets": c.Sets, "match": c.Match, "dim_db": c.DimDB,
-		"selected": c.Selected, "dim": s.dimOf(c)}, nil
+		"selected": c.Selected, "dim": dimOf(s, c)}, nil
 }
 
 // --- requests ---------------------------------------------------------------------
@@ -619,7 +620,7 @@ func APISpeakers(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if device == nil {
 		return
 	}
-	view, err := device.speakerView()
+	view, err := speakerView(device)
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
@@ -643,9 +644,9 @@ func APISpeakersSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 		return
 	}
 	speakerMu.Lock()
-	was, err := loadSpeakers(device.cfg.ID)
+	was, err := loadSpeakers(device.ID())
 	if err == nil {
-		next.Device, next.Selected = device.cfg.ID, was.Selected
+		next.Device, next.Selected = device.ID(), was.Selected
 		if next.Sets == nil {
 			next.Sets = []SpeakerSet{}
 		}
@@ -680,7 +681,7 @@ func APISpeakersAct(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
-	code, err := device.actSpeakers(act)
+	code, err := actSpeakers(device, act)
 	if rise, asks := err.(errRise); asks {
 		httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": false, "rise": float64(rise)})
 		return
@@ -690,17 +691,17 @@ func APISpeakersAct(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		return
 	}
 	out := map[string]interface{}{"ok": true}
-	if act.Select && device.missedADI() {
+	if act.Select && missedADI(device) {
 		out["note"] = "The ADI-2 does not answer, so its outputs were not muted"
 	}
 	httpjson.Write(w, http.StatusOK, out)
 }
 
 // missedADI says whether a set that is not chosen has an output on a silent ADI-2.
-func (s *TotalMixService) missedADI() bool {
+func missedADI(s *totalmix.Service) bool {
 	speakerMu.Lock()
 	defer speakerMu.Unlock()
-	c, _ := loadSpeakers(s.cfg.ID)
+	c, _ := loadSpeakers(s.ID())
 	return slices.ContainsFunc(c.Sets, func(set SpeakerSet) bool {
 		return set.ID != c.Selected && slices.ContainsFunc(set.Speakers, func(sp Speaker) bool { return silentADI(sp.Target) })
 	})

@@ -13,11 +13,12 @@ import (
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // mcpRig is a mixer with a few named channels, whose writes land on a socket
 // the test can read.
-func mcpRig(t *testing.T) (*TotalMixService, func() string) {
+func mcpRig(t *testing.T) (*totalmix.Service, func() string) {
 	t.Helper()
 	sink, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -27,36 +28,31 @@ func mcpRig(t *testing.T) (*TotalMixService, func() string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := testService(config.TotalMixModeGlobal)
-	s.cfg.ID = "ufx"
-	s.conn = conn
-	s.online = true
-	s.refreshAnswered.Store(true)
+	s := totalmix.NewTest(config.TotalMixModeGlobal)
+	s.TestConfig().ID = "ufx"
+	s.TestConn(conn)
+	s.TestOnline(true)
+	s.TestAnswered(true)
 	for address, value := range map[string]interface{}{
 		"/output/0/name": "Main", "/output/1/name": "Phones 1", "/output/2/name": "Phones 2", "/output/3/name": "Center",
 		"/input/0/name": "Mic", "/playback/0/name": "Center",
 	} {
-		s.recordOSC(address, []interface{}{value})
+		s.TestFeed(address, []interface{}{value})
 	}
 	for address, value := range map[string]float32{
 		"/output/0/volume": -20, "/output/1/volume": -30, "/controlroom/mainout": 0, "/output/0/stereo": 0,
 		"/mutegroup/1": 0, "/output/1/groupflags": 2, "/controlroom/dim": 0, "/input/0/48v": 0,
 	} {
-		s.recordOSC(address, []interface{}{value})
+		s.TestFeed(address, []interface{}{value})
 	}
-	totalMixesMu.Lock()
-	was, wasAll := totalMix, totalMixes
-	totalMix, totalMixes = s, []*TotalMixService{s}
-	totalMixesMu.Unlock()
+	restore := totalmix.TestDesks(s)
 	undo := testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")
 	wasADI := adi.Available.Load()
 	adi.Available.Store(false)
 	t.Cleanup(func() {
 		undo()
 		adi.Available.Store(wasADI)
-		totalMixesMu.Lock()
-		totalMix, totalMixes = was, wasAll
-		totalMixesMu.Unlock()
+		restore()
 		conn.Close()
 		sink.Close()
 	})
@@ -145,21 +141,21 @@ func TestMCPToolsFollowTheDevices(t *testing.T) {
 	if strings.Contains(names, " load_snapshot ") || strings.Contains(names, " set_adi ") {
 		t.Errorf("offered something this rig does not have:%s", names)
 	}
-	s.recordOSC("/snapshot/load/1", []interface{}{float32(0)})
+	s.TestFeed("/snapshot/load/1", []interface{}{float32(0)})
 	adi.Available.Store(true)
 	names = toolNames()
 	if !strings.Contains(names, " load_snapshot ") || !strings.Contains(names, " set_adi ") {
 		t.Errorf("did not pick up what appeared:%s", names)
 	}
 	// A desk that has not reported might have anything; the call checks.
-	s.refreshAnswered.Store(false)
+	s.TestAnswered(false)
 	if list, _ := json.Marshal(mcpToolSchema(t, "set_group")); !strings.Contains(string(list), `"fader"`) {
 		t.Errorf("before the desk reports, set_group offers %s", list)
 	}
 	if text, _ := mcpCall(t, "get_status", `{}`); strings.Contains(text, `"muted"`) {
 		t.Errorf("get_status claims to know what is muted: %s", text)
 	}
-	s.cfg.Enabled = false
+	s.TestConfig().Enabled = false
 	adi.Available.Store(false)
 	if names := toolNames(); names != " get_status detect_devices " {
 		t.Errorf("with nothing connected the tools are%s", names)
@@ -180,17 +176,17 @@ func mcpToolSchema(t *testing.T, name string) map[string]interface{} {
 func TestMCPFindsTheChannelThatWasMeant(t *testing.T) {
 	s, _ := mcpRig(t)
 	for name, want := range map[string]string{"phones 1": "Phones 1", "mic": "Mic", "output 2": "Phones 1", "main out": "Main"} {
-		ch, err := s.mcpChannel(name, "")
+		ch, err := mcpChannel(s, name, "")
 		if err != nil || ch.Name != want {
 			t.Errorf("%q found %v, %v", name, ch, err)
 		}
 	}
 	for _, name := range []string{"phones", "center", "tuba", ""} {
-		if ch, err := s.mcpChannel(name, ""); err == nil {
+		if ch, err := mcpChannel(s, name, ""); err == nil {
 			t.Errorf("%q should not pick one, got %s", name, ch.Name)
 		}
 	}
-	if ch, err := s.mcpChannel("center", "playback"); err != nil || ch.Type != "playback" {
+	if ch, err := mcpChannel(s, "center", "playback"); err != nil || ch.Type != "playback" {
 		t.Errorf("type did not settle it: %v %v", ch, err)
 	}
 }
@@ -214,8 +210,8 @@ func TestMCPWritesWhatWasAsked(t *testing.T) {
 		t.Errorf("a member of an engaged group is not shown as muted: %s", text)
 	}
 	// A solo group's membership starts at bit 6 of the same mask.
-	rig.recordOSC("/output/2/groupflags", []interface{}{float32(1 << 6)})
-	rig.recordOSC("/sologroup/1", []interface{}{float32(1)})
+	rig.TestFeed("/output/2/groupflags", []interface{}{float32(1 << 6)})
+	rig.TestFeed("/sologroup/1", []interface{}{float32(1)})
 	if text, _ := mcpCall(t, "list_channels", `{"search":"phones 2"}`); !strings.Contains(text, "solo group 1") {
 		t.Errorf("a member of a solo group is not shown as one: %s", text)
 	}
@@ -260,7 +256,7 @@ func TestMasterLevelIsTheMainOutput(t *testing.T) {
 	if got := sent(); got != "/output/0/volume" {
 		t.Errorf("master wrote %q", got)
 	}
-	s.recordOSC("/controlroom/mainout", []interface{}{float32(-1)})
+	s.TestFeed("/controlroom/mainout", []interface{}{float32(-1)})
 	if err := s.SetMasterLevel(-25); err == nil {
 		t.Error("with no main out assigned there is nothing to set")
 	}

@@ -11,11 +11,12 @@ import (
 	"github.com/julienschmidt/httprouter"
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 type undoRig struct {
 	t *testing.T
-	s *TotalMixService
+	s *totalmix.Service
 }
 
 func (u undoRig) call(h httprouter.Handle, method, body string, headers ...string) (int, map[string]interface{}) {
@@ -65,7 +66,7 @@ func (u undoRig) press(redo, confirm bool) map[string]interface{} {
 
 func (u undoRig) want(address string, want float64) {
 	u.t.Helper()
-	if got, _ := u.s.valueOf(address); got < want-0.01 || got > want+0.01 {
+	if got, _ := u.s.ValueOf(address); got < want-0.01 || got > want+0.01 {
 		u.t.Errorf("%s is %v, want %v", address, got, want)
 	}
 }
@@ -118,7 +119,7 @@ func TestUndoLeavesOtherPeoplesChangesAlone(t *testing.T) {
 	u := newUndoRig(t)
 	u.set("/output/0/volume", "-25", undoPageHeader, "")
 	u.set("/output/1/volume", "-35", undoPageHeader, "page-2")
-	u.s.recordOSC("/controlroom/dim", []interface{}{float32(1)})
+	u.s.TestFeed("/controlroom/dim", []interface{}{float32(1)})
 	if undo, _ := u.lists("page-1"); len(undo) != 0 {
 		t.Errorf("another client's change is offered: %v", undo)
 	}
@@ -137,7 +138,7 @@ func TestUndoAsksBeforeItSurprises(t *testing.T) {
 	u := newUndoRig(t)
 	// Moved in TotalMix since.
 	u.set("/output/0/volume", "-25")
-	u.s.recordOSC("/output/0/volume", []interface{}{float32(-27)})
+	u.s.TestFeed("/output/0/volume", []interface{}{float32(-27)})
 	if got := why(u.press(false, false)); got != "changed" {
 		t.Errorf("a value changed since: %s", got)
 	}
@@ -147,7 +148,7 @@ func TestUndoAsksBeforeItSurprises(t *testing.T) {
 	}
 	u.want("/output/0/volume", -20)
 	// Phantom power.
-	u.s.recordOSC("/input/0/48v", []interface{}{float32(1)})
+	u.s.TestFeed("/input/0/48v", []interface{}{float32(1)})
 	u.set("/input/0/48v", "0")
 	if got := why(u.press(false, false)); got != "phantom" {
 		t.Errorf("48 V: %s", got)
@@ -161,7 +162,7 @@ func TestUndoAsksBeforeItSurprises(t *testing.T) {
 	u.want("/output/1/volume", -60)
 	// After a snapshot the mirror cannot be relied on.
 	u.set("/controlroom/dim", "1")
-	u.s.snapshotLoaded.Store(true)
+	u.s.TestUncertain(true)
 	if got := why(u.press(false, false)); got != "snapshot" {
 		t.Errorf("after a snapshot: %s", got)
 	}

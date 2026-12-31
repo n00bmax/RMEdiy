@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import "testing"
 
@@ -8,7 +8,7 @@ import "testing"
 // 15-24, which reads as RMEdiy losing channels rather than as a desk with
 // nothing routed through six of them.
 func TestAChannelFillsTheGapBelowIt(t *testing.T) {
-	s := testService("global")
+	s := NewTest("global")
 	if _, created := s.ensureCreated("out", 11); !created {
 		t.Fatal("out/11 should have been created")
 	}
@@ -35,7 +35,7 @@ func TestAChannelFillsTheGapBelowIt(t *testing.T) {
 // The fill must not overwrite a channel that already carries a real name,
 // which is the trap Restore hit: a generated name that wins permanently.
 func TestTheGapFillLeavesAnExistingChannelAlone(t *testing.T) {
-	s := testService("global")
+	s := NewTest("global")
 	ch, _ := s.ensureCreated("out", 3)
 	ch.Name = "Main"
 	s.ensureCreated("out", 9)

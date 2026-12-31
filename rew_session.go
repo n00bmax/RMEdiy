@@ -20,6 +20,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 	"k8s.io/klog/v2"
 )
 
@@ -71,25 +72,6 @@ func (s *rewSession) save() error {
 	return os.Rename(temp, rewSessionPath())
 }
 
-// numbers reads addresses out of the mirror.
-func (s *TotalMixService) numbers(wanted func(address string) bool) map[string]float32 {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := map[string]float32{}
-	for address, control := range s.controls {
-		if !wanted(address) {
-			continue
-		}
-		switch v := control.Value.(type) {
-		case float32:
-			out[address] = v
-		case int32:
-			out[address] = float32(v)
-		}
-	}
-	return out
-}
-
 // sessionCovers says which addresses a session may move: every send of the
 // playback pair, because outputs linked in TotalMix move together, and its mute
 // and the Room EQ switch.
@@ -105,13 +87,13 @@ func shut(v float32) bool { return v <= -65 }
 
 // putBack writes what differs from before, closing sends before opening any,
 // and looks again: a linked output moves on its own.
-func (s *rewSession) putBack(device *TotalMixService) error {
+func (s *rewSession) putBack(device *totalmix.Service) error {
 	if device == nil || !device.Online() {
 		return errors.New("TotalMix does not answer")
 	}
 	covers := func(address string) bool { _, ok := s.Before[address]; return ok }
 	for round := 0; ; round++ {
-		now := device.numbers(covers)
+		now := device.Numbers(covers)
 		var differs []string
 		for address, before := range s.Before {
 			if address == s.Enable && s.Corrected {
@@ -151,7 +133,7 @@ func endREWSession() error {
 	if s == nil {
 		return nil
 	}
-	if err := s.putBack(totalMixByID(s.Device)); err != nil {
+	if err := s.putBack(totalmix.ByID(s.Device)); err != nil {
 		return err
 	}
 	if s.Audio != nil {
@@ -208,34 +190,14 @@ type rewSessionRequest struct {
 	Audio    rewAudio `json:"audio"`
 }
 
-// playbackQuiet says whether nothing was heard on a playback pair for five seconds.
-// known is false when that cannot be told: TotalMix sends no level of a channel that
-// was silent all along, which says something only while it sends levels at all.
-func (s *TotalMixService) playbackQuiet(left int) (quiet, known bool) {
-	s.mu.RLock()
-	levels, remote := s.levelsLocked(), s.rmsLiveLocked()
-	known = s.online && (remote || s.cfg.MetersEnabled() && s.levelMessages.Load() > 0)
-	s.mu.RUnlock()
-	if !known {
-		return false, false
-	}
-	for side := left; side <= left+1; side++ {
-		key := fmt.Sprintf("pb/%d", side)
-		if v, ok := levels[key]; ok && v > rewQuiet || levelPast.loudest(key, 5) > rewQuiet {
-			return false, true
-		}
-	}
-	return true, true
-}
-
 const rewQuiet = -90
 
 // quietPlaybacks lists the left sides of the pairs nothing plays on.
-func (s *TotalMixService) quietPlaybacks() []int {
+func quietPlaybacks(s *totalmix.Service) []int {
 	free := []int{}
 	for _, ch := range s.Channels() {
 		if ch.Type == "playback" && ch.Index%2 == 0 {
-			if quiet, known := s.playbackQuiet(ch.Index); quiet && known {
+			if quiet, known := s.PlaybackQuiet(ch.Index, rewQuiet); quiet && known {
 				free = append(free, ch.Index)
 			}
 		}
@@ -243,52 +205,19 @@ func (s *TotalMixService) quietPlaybacks() []int {
 	return free
 }
 
-// missingSends counts the outputs that this playback has no report for: those other
-// sources can be sent to, and those that have a volume. An open send nobody knows of would
-// play the sweep too.
-func (s *TotalMixService) missingSends(playback int) int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	all, own := map[string]bool{}, 0
-	mine := fmt.Sprintf("/mix/pb/%d/", playback)
-	for address := range s.controls {
-		at, ok := strings.CutSuffix(address, "/fader")
-		if !ok || !strings.HasPrefix(at, "/mix/") {
-			continue
-		}
-		all[at[strings.LastIndexByte(at, '/')+1:]] = true
-		if strings.HasPrefix(address, mine) {
-			own++
-		}
-	}
-	for address := range s.controls {
-		at, ok := strings.CutSuffix(address, "/volume")
-		if !ok || !strings.HasPrefix(at, "/output/") {
-			continue
-		}
-		at = strings.TrimPrefix(at, "/output/")
-		n, err := strconv.Atoi(at)
-		if err != nil || all[at] || n%2 == 1 && all[strconv.Itoa(n-1)] {
-			continue // the right side of a pair has no send of its own
-		}
-		all[at] = true
-	}
-	return len(all) - own
-}
-
 // checkREWSession refuses a request that cannot be carried out, before anything that is
 // running is touched.
-func checkREWSession(device *TotalMixService, req rewSessionRequest) error {
+func checkREWSession(device *totalmix.Service, req rewSessionRequest) error {
 	if rewRoomEQ.FindStringSubmatch(req.Enable) == nil || req.Playback < -1 || req.Send > 0 || req.Send < -65 || len(req.ID) > 64 {
 		return errors.New("that is not a speaker and a playback pair")
 	}
-	if _, ok := device.controlValue(req.Enable); !ok {
+	if _, ok := device.ControlValue(req.Enable); !ok {
 		return errors.New("TotalMix has not reported a Room EQ for that output")
 	}
 	if req.Playback < 0 {
 		return nil
 	}
-	if n := device.missingSends(req.Playback); n > 0 {
+	if n := device.MissingSends(req.Playback); n > 0 {
 		return fmt.Errorf("TotalMix has not reported all sends of that playback yet (%d are missing), so the sweep could reach other speakers", n)
 	}
 	return nil
@@ -296,7 +225,7 @@ func checkREWSession(device *TotalMixService, req rewSessionRequest) error {
 
 // startREWSession sets REW up, then the desk, opening the speaker last so that
 // nothing plays before the other sends are closed.
-func startREWSession(ctx context.Context, device *TotalMixService, req rewSessionRequest) (*rewSession, error) {
+func startREWSession(ctx context.Context, device *totalmix.Service, req rewSessionRequest) (*rewSession, error) {
 	if err := checkREWSession(device, req); err != nil {
 		return nil, err
 	}
@@ -304,8 +233,8 @@ func startREWSession(ctx context.Context, device *TotalMixService, req rewSessio
 	if err != nil {
 		return nil, err
 	}
-	s := &rewSession{ID: req.ID, Device: device.cfg.ID, Enable: req.Enable, Playback: req.Playback,
-		Before: device.numbers(sessionCovers(req.Playback, req.Enable)), deadline: time.Now().Add(rewLease)}
+	s := &rewSession{ID: req.ID, Device: device.ID(), Enable: req.Enable, Playback: req.Playback,
+		Before: device.Numbers(sessionCovers(req.Playback, req.Enable)), deadline: time.Now().Add(rewLease)}
 	speaker := fmt.Sprintf("/mix/pb/%d/%d/", req.Playback, output)
 	if _, ok := s.Before[speaker+"fader"]; !ok && req.Playback >= 0 {
 		return nil, errors.New("TotalMix has not reported that playback's sends")
@@ -333,7 +262,7 @@ func startREWSession(ctx context.Context, device *TotalMixService, req rewSessio
 	if req.Playback >= 0 {
 		for address, value := range s.Before {
 			if strings.HasSuffix(address, "/fader") && address != speaker+"fader" && !shut(value) {
-				writes = append(writes, write{address, float64(totalMixOffDB)})
+				writes = append(writes, write{address, float64(totalmix.OffDB)})
 			}
 		}
 		writes = append(writes, write{fmt.Sprintf("/playback/%d/mute", req.Playback), 0},
@@ -351,13 +280,13 @@ func startREWSession(ctx context.Context, device *TotalMixService, req rewSessio
 }
 
 // alsoPlaying names the outputs TotalMix opened along with the speaker.
-func (s *rewSession) alsoPlaying(device *TotalMixService) []string {
+func (s *rewSession) alsoPlaying(device *totalmix.Service) []string {
 	names := []string{}
 	if s.Playback < 0 {
 		return names
 	}
 	own := rewRoomEQ.FindStringSubmatch(s.Enable)[1]
-	open := device.numbers(sessionCovers(s.Playback, ""))
+	open := device.Numbers(sessionCovers(s.Playback, ""))
 	for _, ch := range device.Channels() {
 		at := fmt.Sprintf("/mix/pb/%d/%d/fader", s.Playback, ch.Index)
 		if v, ok := open[at]; ok && ch.Type == "output" && strconv.Itoa(ch.Index) != own && !shut(v) {
@@ -409,7 +338,7 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 		return
 	}
 	// A page's own pair is exempt, for the last sweep may have been a moment ago.
-	if quiet, known := device.playbackQuiet(req.Playback); req.Playback >= 0 && !(own && rewSessionNow.Playback == req.Playback) && !(quiet && known) {
+	if quiet, known := device.PlaybackQuiet(req.Playback, rewQuiet); req.Playback >= 0 && !(own && rewSessionNow.Playback == req.Playback) && !(quiet && known) {
 		httpjson.Error(w, http.StatusConflict, "something plays on that playback pair, or its level is not known")
 		return
 	}

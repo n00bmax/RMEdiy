@@ -1,14 +1,10 @@
-package main
+package totalmix
 
 import (
 	"math"
-	"net/http"
 	"regexp"
 	"sync"
 	"time"
-
-	"github.com/julienschmidt/httprouter"
-	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // The last changes to the desk, whoever made them. Kept in memory only: it
@@ -95,13 +91,4 @@ func (h *deskHistory) list() []DeskChange {
 		out = append(out, h.changes[i])
 	}
 	return out
-}
-
-// APIHistory lists the last changes to one desk.
-func APIHistory(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	device := sceneDevice(w, r)
-	if device == nil {
-		return
-	}
-	httpjson.Write(w, http.StatusOK, map[string]interface{}{"changes": device.history.list()})
 }

@@ -14,11 +14,12 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/store"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // rewDesk is a desk where output 15 is linked to output 1, as TotalMix does it:
 // a send written to one is reported back for the other.
-func rewDesk(t *testing.T) *TotalMixService {
+func rewDesk(t *testing.T) *totalmix.Service {
 	t.Helper()
 	sink, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -28,10 +29,11 @@ func rewDesk(t *testing.T) *TotalMixService {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewTotalMixService(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, ID: "desk", MaxChannels: 64})
-	s.conn, s.online = conn, true
+	s := totalmix.New(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, ID: "desk", MaxChannels: 64})
+	s.TestConn(conn)
+	s.TestOnline(true)
 	report := func(address string, value float32) {
-		s.rememberControl(address, []interface{}{value}, s.applyOSC(address, []interface{}{value}))
+		s.TestFeed(address, []interface{}{value})
 	}
 	for address, value := range map[string]float32{
 		"/output/1/roomeq/enable": 1, "/playback/10/mute": 1, "/mix/pb/10/1/balpan": 0.5,
@@ -69,18 +71,13 @@ func rewDesk(t *testing.T) *TotalMixService {
 		_ = json.NewEncoder(w).Encode(map[string]string{"device": device[r.URL.Path], "driver": "Java", "channel": "L+R"})
 	}))
 	rewBase = rew.URL
-	totalMixesMu.Lock()
-	was, all := totalMix, totalMixes
-	totalMix, totalMixes = s, []*TotalMixService{s}
-	totalMixesMu.Unlock()
+	restore := totalmix.TestDesks(s)
 	t.Cleanup(func() {
 		rew.Close()
 		conn.Close()
 		sink.Close()
 		store.StatePath, rewLinkDelay, rewSettle, rewBase, rewSessionNow = oldState, oldDelay, oldSettle, oldBase, nil
-		totalMixesMu.Lock()
-		totalMix, totalMixes = was, all
-		totalMixesMu.Unlock()
+		restore()
 	})
 	return s
 }
@@ -89,14 +86,14 @@ var everySend = func(address string) bool { return true }
 
 func TestRoomMeasurementGoesBackAsItWas(t *testing.T) {
 	desk := rewDesk(t)
-	before := desk.numbers(everySend)
+	before := desk.Numbers(everySend)
 	req := rewSessionRequest{Enable: "/output/1/roomeq/enable", Playback: 10, Send: -8, Audio: rewAudio{Output: "Analog (11+12)", Channel: "R"}}
 	s, err := startREWSession(t.Context(), desk, req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(rewLinkDelay)
-	now := desk.numbers(everySend)
+	now := desk.Numbers(everySend)
 	for address, want := range map[string]float32{"/mix/pb/10/1/fader": -8, "/mix/pb/10/15/fader": -8, "/mix/pb/10/10/fader": -300,
 		"/mix/pb/10/1/balpan": 0, "/playback/10/mute": 0, "/output/1/roomeq/enable": 0, "/mix/pb/8/1/fader": -3} {
 		if now[address] != want {
@@ -120,7 +117,7 @@ func TestRoomMeasurementGoesBackAsItWas(t *testing.T) {
 		t.Fatal(err)
 	}
 	for address, want := range before {
-		if got := desk.numbers(everySend)[address]; got != want {
+		if got := desk.Numbers(everySend)[address]; got != want {
 			t.Errorf("put back: %s = %v, want %v", address, got, want)
 		}
 	}
@@ -141,7 +138,7 @@ func TestWrittenCorrectionStaysOn(t *testing.T) {
 	if err := endREWSession(); err != nil {
 		t.Fatal(err)
 	}
-	if v := desk.numbers(everySend); v["/output/1/roomeq/enable"] != 0 || v["/mix/pb/10/10/fader"] != 0 {
+	if v := desk.Numbers(everySend); v["/output/1/roomeq/enable"] != 0 || v["/mix/pb/10/10/fader"] != 0 {
 		t.Errorf("the switch must be left alone and the routing put back: %v", v)
 	}
 }
@@ -151,9 +148,7 @@ func TestSessionIsKeptUntilTheDeskAnswers(t *testing.T) {
 	if _, err := startREWSession(t.Context(), desk, rewSessionRequest{Enable: "/output/1/roomeq/enable", Playback: 10, Send: -8}); err != nil {
 		t.Fatal(err)
 	}
-	desk.mu.Lock()
-	desk.online = false
-	desk.mu.Unlock()
+	desk.TestOnline(false)
 	if err := endREWSession(); err == nil || rewSessionNow == nil {
 		t.Errorf("err %v: a sleeping host must not lose the routing", err)
 	}

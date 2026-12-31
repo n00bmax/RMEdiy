@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"encoding/base64"
@@ -159,7 +159,7 @@ func (h *levelHistory) span(from int64) (int64, int64, map[string]levelSpan) {
 // peaksSince is the highest level of each channel since the last call, or nil
 // while TotalMix does not answer. A level that did not change is not sent again,
 // so the one now standing counts too.
-func (s *TotalMixService) peaksSince() map[string]float32 {
+func (s *Service) peaksSince() map[string]float32 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	top := s.tops
@@ -181,17 +181,17 @@ func (s *TotalMixService) peaksSince() map[string]float32 {
 func StartLevelHistory() {
 	go func() {
 		for range time.Tick(100 * time.Millisecond) {
-			if totalMix != nil {
-				levelPast.add(time.Now(), nil, totalMix.peaksSince)
+			if Main != nil {
+				levelPast.add(time.Now(), nil, Main.peaksSince)
 			}
 		}
 	}()
 }
 
 // keepRMS takes a frame of the averages as it arrives.
-func (h *levelHistory) keepRMS(s *TotalMixService) {
-	if totalMix != nil && s.totalMixCore == totalMix.totalMixCore {
-		h.add(time.Now(), s.rmsSnapshot(), s.peaksSince)
+func (h *levelHistory) keepRMS(s *Service) {
+	if Main != nil && s.totalMixCore == Main.totalMixCore {
+		h.add(time.Now(), s.RmsSnapshot(), s.peaksSince)
 	}
 }
 

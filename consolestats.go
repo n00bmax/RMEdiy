@@ -189,7 +189,7 @@ func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 		rate, window := svc.LevelRate()
 		keys := len(svc.Meters())
 		source := map[string]interface{}{
-			"level_messages": svc.levelMessages.Load(),
+			"level_messages": svc.LevelMessages(),
 			"meter_keys":     keys,
 			// A rate, not just a counter. Every measurement of the source
 			// in this repo had to poll level_messages twice and subtract,

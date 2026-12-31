@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"context"
@@ -32,18 +32,18 @@ type rmsFeed struct {
 	preAt time.Time
 }
 
-func (s *TotalMixService) rmsLiveLocked() bool {
+func (s *Service) rmsLiveLocked() bool {
 	return s.online && s.device != "" && s.rms.device == s.device && time.Since(s.rms.at) < tmremote.Stale
 }
 
-func (s *TotalMixService) rmsStatus() map[string]any {
+func (s *Service) rmsStatus() map[string]any {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return map[string]any{"port": s.cfg.RMSPort, "live": s.rmsLiveLocked(), "frames": s.rms.frames, "error": s.rms.problem, "post_fx": s.rms.post, "levels": s.remoteLevelsLocked()}
 }
 
 // rmsSnapshot is the RMS and the held peak of every channel, in that order.
-func (s *TotalMixService) rmsSnapshot() map[string][2]float32 {
+func (s *Service) RmsSnapshot() map[string][2]float32 {
 	if s == nil {
 		return nil
 	}
@@ -59,7 +59,7 @@ func (s *TotalMixService) rmsSnapshot() map[string][2]float32 {
 
 // preSnapshot is the same from before low cut, EQ and dynamics. It is empty while no
 // page shows it. With a long Peak Hold Time only its RMS is a level (see levelSource).
-func (s *TotalMixService) preSnapshot() map[string][2]float32 {
+func (s *Service) PreSnapshot() map[string][2]float32 {
 	out := map[string][2]float32{}
 	if s == nil {
 		return out
@@ -74,11 +74,11 @@ func (s *TotalMixService) preSnapshot() map[string][2]float32 {
 }
 
 // eachRemoteLocked goes through the last frame, channel by channel.
-func (s *TotalMixService) eachRemoteLocked(do func(key string, rms, peak float32)) {
+func (s *Service) eachRemoteLocked(do func(key string, rms, peak float32)) {
 	s.eachRowLocked(s.rms.rows, do)
 }
 
-func (s *TotalMixService) eachRowLocked(rows tmremote.Rows, do func(key string, rms, peak float32)) {
+func (s *Service) eachRowLocked(rows tmremote.Rows, do func(key string, rms, peak float32)) {
 	for _, ch := range s.channels {
 		var row []tmremote.Reading
 		switch ch.Bus {
@@ -86,7 +86,7 @@ func (s *TotalMixService) eachRowLocked(rows tmremote.Rows, do func(key string, 
 			row = rows[0]
 		case busPlayback:
 			row = rows[1]
-		case busOutput:
+		case BusOutput:
 			row = rows[2]
 		}
 		if ch.Index >= 0 && ch.Index < len(row) {
@@ -95,7 +95,7 @@ func (s *TotalMixService) eachRowLocked(rows tmremote.Rows, do func(key string, 
 	}
 }
 
-func (s *TotalMixService) startRMSFeed() {
+func (s *Service) startRMSFeed() {
 	if s.cfg.RMSPort == 0 {
 		return
 	}
@@ -114,7 +114,7 @@ func (s *TotalMixService) startRMSFeed() {
 
 // runPre has a second session open while a page shows levels from before the effects.
 // The first one goes on, so nobody else's meters change.
-func (s *TotalMixService) runPre(ctx context.Context) {
+func (s *Service) runPre(ctx context.Context) {
 	const idle = 5 * time.Second
 	var asked, retry time.Time
 	for {
@@ -158,7 +158,7 @@ func (s *TotalMixService) runPre(ctx context.Context) {
 	}
 }
 
-func (s *TotalMixService) runRMS(ctx context.Context) {
+func (s *Service) runRMS(ctx context.Context) {
 	for ctx.Err() == nil {
 		s.mu.RLock()
 		device, online := s.device, s.online

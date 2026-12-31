@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/julienschmidt/httprouter"
@@ -13,7 +12,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/madi"
 	"github.com/n00bmax/RMEdiy/internal/midiport"
-	"k8s.io/klog/v2"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // The device registry.
@@ -44,82 +43,16 @@ type DeviceEntry struct {
 	Extra     map[string]interface{} `json:"extra,omitempty"`
 }
 
-var (
-	totalMixes   []*TotalMixService
-	totalMixesMu sync.RWMutex
-)
-
-// startTotalMixServices brings up one service per enabled host.
-func startTotalMixServices() {
-	totalMixesMu.Lock()
-	defer totalMixesMu.Unlock()
-	for _, cfg := range config.Current().TotalMix {
-		if !cfg.Enabled {
-			continue
-		}
-		service := NewTotalMixService(cfg)
-		if err := service.Start(); err != nil {
-			klog.ErrorS(err, "failed to start TotalMix service", "device", cfg.ID, "name", cfg.Name)
-			continue
-		}
-		totalMixes = append(totalMixes, service)
-	}
-	// The unqualified endpoints act on the first host, which keeps every
-	// existing client and the Home Assistant integration working unchanged.
-	if len(totalMixes) > 0 {
-		totalMix = totalMixes[0]
-		totalMix.startRMSFeed()
-	}
-}
-
-func stopTotalMixServices() {
-	PersistNow() // the save on stopping runs in the background, too late here
-	totalMixesMu.RLock()
-	defer totalMixesMu.RUnlock()
-	for _, service := range totalMixes {
-		service.Stop()
-	}
-}
-
-// TotalMixServices returns every running host.
-func TotalMixServices() []*TotalMixService {
-	totalMixesMu.RLock()
-	defer totalMixesMu.RUnlock()
-	out := make([]*TotalMixService, len(totalMixes))
-	copy(out, totalMixes)
-	return out
-}
-
-// totalMixByID finds a host by its configured id, falling back to the primary
-// so an unqualified request keeps working.
-func totalMixByID(id string) *TotalMixService {
-	if id == "" {
-		return totalMix
-	}
-	for _, service := range TotalMixServices() {
-		if service.cfg.ID == id {
-			return service
-		}
-	}
-	return nil
-}
-
-// totalMixFor resolves the ?device= selector on a request, and notes for undo
-// what a request from the console changes.
-func totalMixFor(r *http.Request) *TotalMixService {
-	return totalMixByID(r.URL.Query().Get("device")).recorded(recorderFor(r))
-}
-
 // Devices assembles the registry.
 func Devices() []DeviceEntry {
 	entries := []DeviceEntry{adiEntry()}
 
-	for i, service := range TotalMixServices() {
+	for i, service := range totalmix.Services() {
 		status := service.Status()
 		online, _ := status["online"].(bool)
 		name, _ := status["device"].(string)
 		if name == "" {
-			name = service.cfg.Name
+			name = service.Config().Name
 		}
 		label := "no reply"
 		if online {
@@ -131,14 +64,14 @@ func Devices() []DeviceEntry {
 			// scale comes from the address, but no control will work.
 			label = "dialect!"
 			detail = fmt.Sprintf("speaking %v, configured %s - controls will not work",
-				status["observed_mode"], service.cfg.Mode)
+				status["observed_mode"], service.Config().Mode)
 		}
 		entries = append(entries, DeviceEntry{
-			ID:        service.cfg.ID,
+			ID:        service.ID(),
 			Kind:      "totalmix",
 			Name:      name,
-			Model:     service.cfg.Name,
-			Transport: fmt.Sprintf("OSC %s:%d <- :%d", service.cfg.Host, service.cfg.Port, service.cfg.ListenPort),
+			Model:     service.Config().Name,
+			Transport: fmt.Sprintf("OSC %s:%d <- :%d", service.Config().Host, service.Config().Port, service.Config().ListenPort),
 			Status:    label,
 			Online:    online,
 			Primary:   i == 0,
@@ -204,7 +137,7 @@ func APIDevices(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"devices": Devices(),
 		"counts": map[string]int{
-			"totalmix": len(TotalMixServices()),
+			"totalmix": len(totalmix.Services()),
 			"madi":     len(madi.LastMADIScan().Devices),
 		},
 	})

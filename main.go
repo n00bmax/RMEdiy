@@ -14,6 +14,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/madi"
 	"github.com/n00bmax/RMEdiy/internal/metercolor"
 	"github.com/n00bmax/RMEdiy/internal/term"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 	"gitlab.com/gomidi/midi/v2"
 	_ "gitlab.com/gomidi/midi/v2/drivers/rtmididrv" // autoregisters driver
 	"k8s.io/klog/v2"
@@ -76,8 +77,8 @@ func main() {
 	klog.Info("in ports: \n" + midi.GetInPorts().String())
 
 	auth.Start()
-	madi.OnFound = MarkStateDirty
-	RestoreMADI()
+	madi.OnFound = totalmix.MarkStateDirty
+	totalmix.RestoreMADI()
 	initRmediy()
 
 	// The hub bridges device state onto websockets; start it before the
@@ -87,7 +88,7 @@ func main() {
 	hub.Default.Start()
 	go watchADI()
 
-	startTotalMixServices()
+	totalmix.Start()
 	adi.OnFound = metercolor.Sync.Resume
 	adi.StartPolling()
 	metercolor.Sync.Resume()
@@ -95,14 +96,14 @@ func main() {
 	StartConnectionLog()
 	StartREWSessions()
 	audioMeter.Start()
-	StartLevelHistory()
+	totalmix.StartLevelHistory()
 	if err := StartLevelWatches(); err != nil {
 		klog.Warningf("level watches: %v", err)
 	}
 	if !config.Running.Rmediator.Disabled {
 		initRmediator()
 	}
-	defer stopTotalMixServices()
+	defer totalmix.Stop()
 
 	if *headless {
 		if config.Running.Rmediator.Disabled {

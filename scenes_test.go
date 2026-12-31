@@ -12,6 +12,7 @@ import (
 
 	"github.com/julienschmidt/httprouter"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 func TestASceneHoldsOnlyWhatIsAllowed(t *testing.T) {
@@ -33,7 +34,7 @@ func TestASceneHoldsOnlyWhatIsAllowed(t *testing.T) {
 }
 
 // withTestDesk makes a desk that sends to nobody the first device, for one test.
-func withTestDesk(t *testing.T) *TotalMixService {
+func withTestDesk(t *testing.T) *totalmix.Service {
 	t.Helper()
 	sink, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -43,10 +44,12 @@ func withTestDesk(t *testing.T) *TotalMixService {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, was := testService(config.TotalMixModeGlobal), totalMix
-	s.conn, s.online, totalMix = conn, true, s
+	s, was := totalmix.NewTest(config.TotalMixModeGlobal), totalmix.Main
+	s.TestConn(conn)
+	s.TestOnline(true)
+	totalmix.Main = s
 	t.Cleanup(func() {
-		totalMix = was
+		totalmix.Main = was
 		conn.Close()
 		sink.Close()
 	})
@@ -58,10 +61,10 @@ func TestRecallWritesTheDifferenceAndCanBeUndone(t *testing.T) {
 	defer testkit.WithStateFile(t)()
 
 	s := withTestDesk(t)
-	set := func(address string, v float32) { s.recordOSC(address, []interface{}{v}) }
+	set := func(address string, v float32) { s.TestFeed(address, []interface{}{v}) }
 	get := func(address string) float32 {
-		v, _ := mirroredNumber(s.controls[address])
-		return v
+		v, _ := s.ValueOf(address)
+		return float32(v)
 	}
 	set("/output/0/volume", -20)
 	set("/output/0/roomeq/band1gain", 3)

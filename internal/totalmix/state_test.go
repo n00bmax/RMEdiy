@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"github.com/n00bmax/RMEdiy/internal/testkit"
@@ -15,7 +15,7 @@ import (
 func TestChannelsSurviveARestart(t *testing.T) {
 	defer testkit.WithStateFile(t)()
 
-	first := testService(config.TotalMixModeGlobal)
+	first := NewTest(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"
 	first.recordOSC("/level/in/4", []interface{}{float32(-20)})
 	first.recordOSC("/input/4/mute", []interface{}{int32(1)})
@@ -24,7 +24,7 @@ func TestChannelsSurviveARestart(t *testing.T) {
 	}
 
 	totalMixesMu.Lock()
-	totalMixes = []*TotalMixService{first}
+	totalMixes = []*Service{first}
 	totalMixesMu.Unlock()
 	defer func() {
 		totalMixesMu.Lock()
@@ -38,11 +38,11 @@ func TestChannelsSurviveARestart(t *testing.T) {
 	}
 
 	// A fresh service with nothing on the wire still knows the layout.
-	second := testService(config.TotalMixModeGlobal)
+	second := NewTest(config.TotalMixModeGlobal)
 	second.cfg.ID = "ufx"
 	second.Restore()
 
-	ch, err := second.channel(4)
+	ch, err := second.Channel(4)
 	if err != nil {
 		t.Fatalf("restored channel missing: %v", err)
 	}
@@ -64,14 +64,14 @@ func TestChannelsSurviveARestart(t *testing.T) {
 func TestClearingACustomNameRestoresTheDefault(t *testing.T) {
 	defer testkit.WithStateFile(t)()
 
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	if err := s.SetChannelName(2, "Guitar"); err != nil {
 		t.Fatalf("set: %v", err)
 	}
 	if err := s.SetChannelName(2, ""); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
-	ch, err := s.channel(2)
+	ch, err := s.Channel(2)
 	if err != nil {
 		t.Fatalf("channel: %v", err)
 	}
@@ -83,56 +83,19 @@ func TestClearingACustomNameRestoresTheDefault(t *testing.T) {
 	}
 }
 
-// A corrupt cache must not stop the server starting.
-func TestUnreadableStateIsIgnored(t *testing.T) {
-	defer testkit.WithStateFile(t)()
-	if err := os.WriteFile(store.StatePath, []byte("{not json"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if state := loadState(); len(state.Devices) != 0 {
-		t.Errorf("expected an empty state, got %#v", state.Devices)
-	}
-}
-
-// A channel the meter stream manufactured must not block its saved name.
-//
-// Restore() skips channels that already exist, and the listener used to be
-// started before Restore ran, so TotalMix's level stream had a few
-// milliseconds to create "Output 1", "Output 2" and so on. Each one then
-// permanently blocked the real name from loading, which is why the names
-// kept disappearing across restarts.
-func TestRestoreReplacesAGeneratedName(t *testing.T) {
-	if isGeneratedName("out", 0, "Output 1") != true {
-		t.Fatal(`"Output 1" at out/0 should read as generated`)
-	}
-	if isGeneratedName("out", 0, "Main Monitors") != false {
-		t.Fatal(`"Main Monitors" should not read as generated`)
-	}
-	if isGeneratedName("in", 2, "Input 3") != true {
-		t.Fatal(`"Input 3" at in/2 should read as generated`)
-	}
-	if isGeneratedName("out", 0, "") != true {
-		t.Fatal("an empty name should read as generated")
-	}
-	// And a name that merely looks similar is left alone.
-	if isGeneratedName("out", 0, "Output 1 Left") != false {
-		t.Fatal(`"Output 1 Left" should not read as generated`)
-	}
-}
-
 // A file written before output volume was mapped carries every output at
 // -65, beside a mirror holding the real level. The mirror wins, or the
 // output strips sit at the bottom until TotalMix happens to resend.
 func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
 	defer testkit.WithStateFile(t)()
-	first := testService(config.TotalMixModeGlobal)
+	first := NewTest(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"
 	first.recordOSC("/output/2/volume", []interface{}{float32(-25.5)})
 	first.recordOSC("/output/2/balpan", []interface{}{float32(0.25)})
 	id, _ := channelIDFor("output", 2)
-	first.updateChannel(id, func(c *TotalMixChannel) { c.Level = -65; c.Pan = 0 })
+	first.updateChannel(id, func(c *Channel) { c.Level = -65; c.Pan = 0 })
 	totalMixesMu.Lock()
-	totalMixes = []*TotalMixService{first}
+	totalMixes = []*Service{first}
 	totalMixesMu.Unlock()
 	defer func() {
 		totalMixesMu.Lock()
@@ -141,10 +104,10 @@ func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
 	}()
 	PersistNow()
 
-	second := testService(config.TotalMixModeGlobal)
+	second := NewTest(config.TotalMixModeGlobal)
 	second.cfg.ID = "ufx"
 	second.Restore()
-	ch, err := second.channel(id)
+	ch, err := second.Channel(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,13 +125,13 @@ func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
 func TestTheControlMirrorSurvivesARestart(t *testing.T) {
 	defer testkit.WithStateFile(t)()
 
-	first := testService(config.TotalMixModeGlobal)
+	first := NewTest(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"
 	first.recordOSC("/controlroom/dim", []interface{}{float32(1)})
 	first.recordOSC("/controlroom/mono", []interface{}{float32(0)})
 
 	totalMixesMu.Lock()
-	totalMixes = []*TotalMixService{first}
+	totalMixes = []*Service{first}
 	totalMixesMu.Unlock()
 	defer func() {
 		totalMixesMu.Lock()
@@ -177,7 +140,7 @@ func TestTheControlMirrorSurvivesARestart(t *testing.T) {
 	}()
 	PersistNow()
 
-	second := testService(config.TotalMixModeGlobal)
+	second := NewTest(config.TotalMixModeGlobal)
 	second.cfg.ID = "ufx"
 	second.Restore()
 
@@ -190,7 +153,7 @@ func TestTheControlMirrorSurvivesARestart(t *testing.T) {
 
 	// Anything the device has said since we started is newer than the file,
 	// so a cached value must not overwrite a live one.
-	third := testService(config.TotalMixModeGlobal)
+	third := NewTest(config.TotalMixModeGlobal)
 	third.cfg.ID = "ufx"
 	third.recordOSC("/controlroom/dim", []interface{}{float32(0)})
 	third.Restore()

@@ -16,6 +16,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/store"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // Groups RMEdiy keeps itself. TotalMix has four of each kind and they have no
@@ -110,36 +111,33 @@ func memberAddress(key, what string, submix int) string {
 // groupLevels is what moving a group by db writes. The members keep their
 // distances: when one would pass the top, all move only as far as it can. One
 // that reaches the bottom stops just above it, and a closed fader stays closed.
-func (s *TotalMixService) groupLevels(g ChannelGroup, db float32, submix int) []sceneWrite {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func groupLevels(s *totalmix.Service, g ChannelGroup, db float32, submix int) []sceneWrite {
 	writes := []sceneWrite{}
 	for _, key := range g.Members {
 		address := memberAddress(key, "level", submix)
-		now, ok := mirroredNumber(s.controls[address])
-		if !ok || now <= totalMixMinDB {
+		value, ok := s.ValueOf(address)
+		now := float32(value)
+		if !ok || now <= totalmix.MinDB {
 			continue
 		}
-		top := float32(totalMixMaxDB)
+		top := float32(totalmix.MaxDB)
 		if strings.HasPrefix(key, "out/") {
-			top = limitOutput(top)
+			top = totalmix.LimitOutput(top)
 		}
 		db = min(db, max(0, top-now))
 		writes = append(writes, sceneWrite{address, now})
 	}
 	for i := range writes {
-		writes[i].Value = max(writes[i].Value+db, totalMixMinDB+0.5)
+		writes[i].Value = max(writes[i].Value+db, totalmix.MinDB+0.5)
 	}
 	return writes
 }
 
-func (s *TotalMixService) groupMutes(g ChannelGroup, on bool) []sceneWrite {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func groupMutes(s *totalmix.Service, g ChannelGroup, on bool) []sceneWrite {
 	writes := []sceneWrite{}
 	for _, key := range g.Members {
 		address := memberAddress(key, "mute", 0)
-		if now, ok := mirroredNumber(s.controls[address]); ok && (now > 0.5) != on {
+		if now, ok := s.ValueOf(address); ok && (now > 0.5) != on {
 			writes = append(writes, sceneWrite{address, float32(osc.BoolInt(on))})
 		}
 	}
@@ -152,7 +150,7 @@ func APIGroups(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if device == nil {
 		return
 	}
-	groups, err := groupsOf(device.cfg.ID)
+	groups, err := groupsOf(device.ID())
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
@@ -174,7 +172,7 @@ func APIGroupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
-	g.Name, g.Device = strings.TrimSpace(g.Name), device.cfg.ID
+	g.Name, g.Device = strings.TrimSpace(g.Name), device.ID()
 	slices.Sort(g.Members)
 	g.Members = slices.Compact(g.Members)
 	if g.Members == nil {
@@ -208,7 +206,7 @@ func APIGroupDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 	groups, err := loadGroups()
 	if err == nil {
 		before := len(groups)
-		groups = slices.DeleteFunc(groups, func(g ChannelGroup) bool { return g.ID == p.ByName("id") && g.Device == device.cfg.ID })
+		groups = slices.DeleteFunc(groups, func(g ChannelGroup) bool { return g.ID == p.ByName("id") && g.Device == device.ID() })
 		if len(groups) == before {
 			httpjson.Error(w, http.StatusNotFound, "no such group")
 			return
@@ -245,7 +243,7 @@ func APIGroupAct(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 		httpjson.Error(w, http.StatusBadRequest, fmt.Sprintf("give mute, or db from -%d to %d", maxGroupStep, maxGroupStep))
 		return
 	}
-	groups, err := groupsOf(device.cfg.ID)
+	groups, err := groupsOf(device.ID())
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
@@ -260,15 +258,15 @@ func APIGroupAct(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 	defer recallMu.Unlock()
 	var writes []sceneWrite
 	if req.Mute != nil {
-		writes = device.groupMutes(groups[at], *req.Mute)
+		writes = groupMutes(device, groups[at], *req.Mute)
 	} else {
 		submix := -1 // without one, only outputs have a level to move
 		if req.Submix != nil {
 			submix = *req.Submix
 		}
-		writes = device.groupLevels(groups[at], req.DB, submix)
+		writes = groupLevels(device, groups[at], req.DB, submix)
 	}
-	if n, err := device.writeAll(writes); err != nil {
+	if n, err := writeAll(device, writes); err != nil {
 		httpjson.Write(w, http.StatusBadGateway, map[string]interface{}{"applied": n, "error": err.Error()})
 		return
 	}

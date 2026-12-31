@@ -21,10 +21,10 @@ func TestAGroupMovesTogetherAndKeepsItsDistances(t *testing.T) {
 		"/mix/pb/3/6/fader": -20, "/mix/pb/3/0/fader": -30,
 	}
 	for address, v := range level {
-		s.recordOSC(address, []interface{}{v})
+		s.TestFeed(address, []interface{}{v})
 	}
 	for _, address := range []string{"/output/0/mute", "/output/1/mute", "/output/2/mute", "/playback/3/mute"} {
-		s.recordOSC(address, []interface{}{int32(0)})
+		s.TestFeed(address, []interface{}{int32(0)})
 	}
 	call := func(h httprouter.Handle, id, body string, want int) map[string]interface{} {
 		t.Helper()
@@ -42,7 +42,7 @@ func TestAGroupMovesTogetherAndKeepsItsDistances(t *testing.T) {
 	expect := func(what string, want map[string]float32) {
 		t.Helper()
 		for address, v := range want {
-			if got, _ := mirroredNumber(s.controls[address]); got != v {
+			if got, _ := s.ValueOf(address); float32(got) != v {
 				t.Errorf("%s: %s is %v, want %v", what, address, got, v)
 			}
 		}
@@ -55,7 +55,7 @@ func TestAGroupMovesTogetherAndKeepsItsDistances(t *testing.T) {
 	call(APIGroupAct, id, `{"db":-1}`, 200)
 	expect("with no submix a source stays", map[string]float32{"/output/0/volume": -13, "/mix/pb/3/6/fader": -22})
 
-	s.recordOSC("/output/1/volume", []interface{}{float32(5)})
+	s.TestFeed("/output/1/volume", []interface{}{float32(5)})
 	call(APIGroupAct, id, `{"db":4}`, 200)
 	expect("the loudest stops the rest at the top", map[string]float32{"/output/0/volume": -12, "/output/1/volume": 6})
 
@@ -70,7 +70,7 @@ func TestAGroupMovesTogetherAndKeepsItsDistances(t *testing.T) {
 	call(APIGroupAct, "nothing", `{"mute":true}`, 404)
 	call(APIGroupSave, "", `{"name":"Bad","members":["/output/0/48v"]}`, 400)
 	call(APIGroupDelete, id, "", 200)
-	if groups, _ := groupsOf(s.cfg.ID); len(groups) != 0 {
+	if groups, _ := groupsOf(s.ID()); len(groups) != 0 {
 		t.Errorf("the group is still there: %v", groups)
 	}
 }

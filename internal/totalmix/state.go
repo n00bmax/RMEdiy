@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"encoding/json"
@@ -56,7 +56,7 @@ type PersistedDevice struct {
 	// "send all data on start" dump, which fires when the remote controller
 	// is enabled - not when RMEdiy starts. Without caching them the submix
 	// selector is empty after every restart until the user toggles In Use.
-	Sends []TotalMixSend `json:"sends,omitempty"`
+	Sends []Send `json:"sends,omitempty"`
 	// Controls is the mirror of every address TotalMix has sent. It is cached
 	// for the same reason as Sends and names: mutes, solos, group flags,
 	// snapshots and the control-room extras arrive only in the enable dump,
@@ -64,8 +64,8 @@ type PersistedDevice struct {
 	// else, and every page built from it was empty until somebody toggled
 	// In Use. Measured on a UFX+: 3 addresses after a restart against the
 	// full set before one.
-	Controls []TotalMixControl `json:"controls,omitempty"`
-	SavedAt  time.Time         `json:"saved_at"`
+	Controls []Control `json:"controls,omitempty"`
+	SavedAt  time.Time `json:"saved_at"`
 }
 
 type persistedState struct {
@@ -173,7 +173,7 @@ func saveState(state persistedState) error {
 }
 
 // Restore loads this device's cached channels into the service.
-func (s *TotalMixService) Restore() {
+func (s *Service) Restore() {
 	stateMu.Lock()
 	cached, ok := loadState().Devices[s.cfg.ID]
 	stateMu.Unlock()
@@ -204,7 +204,7 @@ func (s *TotalMixService) Restore() {
 			}
 			continue
 		}
-		s.channels[id] = &TotalMixChannel{
+		s.channels[id] = &Channel{
 			ID:     id,
 			Key:    channel.Key,
 			Name:   channel.Name,
@@ -222,7 +222,7 @@ func (s *TotalMixService) Restore() {
 	// The mirror map is created lazily when the first address arrives, so on
 	// a cold start it is nil here and writing to it would panic.
 	if s.controls == nil && len(cached.Controls) > 0 {
-		s.controls = make(map[string]*TotalMixControl, len(cached.Controls))
+		s.controls = make(map[string]*Control, len(cached.Controls))
 	}
 	// Only where the live mirror has nothing for that address: anything the
 	// device has said since we started is newer than the file.
@@ -243,19 +243,19 @@ func (s *TotalMixService) Restore() {
 	// device said - and TotalMix only re-sends them on a change or its
 	// enable dump, so the default would otherwise stand until then.
 	for _, ch := range s.channels {
-		if ch.Bus != busOutput {
+		if ch.Bus != BusOutput {
 			continue
 		}
 		prefix := fmt.Sprintf("/output/%d/", s.addressIndex(ch.Index))
 		if v, ok := mirroredNumber(s.controls[prefix+"volume"]); ok {
-			ch.Level = clampDB(v)
+			ch.Level = ClampDB(v)
 		}
 		if v, ok := mirroredNumber(s.controls[prefix+"balpan"]); ok {
 			ch.Pan = clampUnit(v)
 		}
 	}
 	if len(s.sends) == 0 && len(cached.Sends) > 0 {
-		s.sends = make(map[string]*TotalMixSend, len(cached.Sends))
+		s.sends = make(map[string]*Send, len(cached.Sends))
 		for i := range cached.Sends {
 			send := cached.Sends[i]
 			s.sends[fmt.Sprintf("%s/%d/%d", send.Bus, send.Source, send.Destination)] = &send
@@ -300,7 +300,7 @@ func (s *TotalMixService) Restore() {
 
 // mirroredNumber reads a mirrored value as a number. A restored value has
 // been through JSON, so it is a float64, which firstOSCFloat does not take.
-func mirroredNumber(c *TotalMixControl) (float32, bool) {
+func mirroredNumber(c *Control) (float32, bool) {
 	if c == nil {
 		return 0, false
 	}
@@ -318,7 +318,7 @@ func mirroredNumber(c *TotalMixControl) (float32, bool) {
 }
 
 // snapshot builds this device's persistable state.
-func (s *TotalMixService) snapshot() PersistedDevice {
+func (s *Service) snapshot() PersistedDevice {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	device := PersistedDevice{
@@ -371,7 +371,7 @@ func PersistNow() {
 	stateMu.Lock()
 	defer stateMu.Unlock()
 	state := loadState()
-	for _, service := range TotalMixServices() {
+	for _, service := range Services() {
 		state.Devices[service.cfg.ID] = service.snapshot()
 	}
 	if scan := madi.LastMADIScan(); len(scan.Devices) > 0 {
@@ -396,7 +396,7 @@ func RestoreMADI() {
 
 // SetChannelName gives a channel a name that survives restarts. The device
 // never overwrites a name set here.
-func (s *TotalMixService) SetChannelName(id int, name string) error {
+func (s *Service) SetChannelName(id int, name string) error {
 	if s == nil {
 		return fmt.Errorf("totalmix is disabled")
 	}

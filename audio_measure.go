@@ -11,6 +11,7 @@ import (
 	"github.com/n00bmax/RMEdiy/audiocap"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/measure"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 	"k8s.io/klog/v2"
 )
 
@@ -37,28 +38,6 @@ const (
 	// taken instead.
 	audioPinned = 2 * time.Second
 )
-
-// loopedBack says whether an input carries an output instead of its socket, and
-// whether TotalMix has said so.
-func (s *TotalMixService) loopedBack(input int) (looped, known bool) {
-	if s == nil {
-		return false, false
-	}
-	at := func(n int, what string) (bool, bool) {
-		v, ok := s.controlValue(fmt.Sprintf("/output/%d/%s", n, what))
-		return v > 0.5, ok
-	}
-	if v, ok := at(input, "loopback"); ok {
-		return v, true
-	}
-	// The right side of a pair has no switch of its own.
-	if input%2 == 1 {
-		if pair, ok := at(input-1, "stereo"); ok && pair {
-			return at(input-1, "loopback")
-		}
-	}
-	return false, false
-}
 
 // audioStream is an open device and what is measured on it.
 type audioStream struct {
@@ -244,7 +223,7 @@ func (m *AudioMeter) run() {
 			if err != nil {
 				problem = err.Error()
 			}
-			device := totalMix.deviceName()
+			device := totalmix.Main.DeviceName()
 			blocks = audioBlocks(all, device, cfg.Inputs)
 			inputs = slices.DeleteFunc(audioBlocks(all, device, true), func(b audioBlock) bool { return b.side != "in" })
 			switch {
@@ -259,7 +238,7 @@ func (m *AudioMeter) run() {
 		if now.Sub(listed) > time.Second {
 			carried = map[string][]string{}
 			for _, b := range blocks {
-				carried[b.ID] = audioKeys([]audioBlock{b}, totalMix)
+				carried[b.ID] = audioKeys([]audioBlock{b}, totalmix.Main)
 			}
 			shows = nil
 		}
@@ -333,8 +312,8 @@ func (m *AudioMeter) run() {
 			}
 		}
 		if now.Sub(listed) > time.Second || fault != "" {
-			listed, keys, sources = now, assigned.keys(audioKeys(blocks, totalMix)), audioKeys(inputs, totalMix)
-			devices = audioDevices(blocks, totalMix)
+			listed, keys, sources = now, assigned.keys(audioKeys(blocks, totalmix.Main)), audioKeys(inputs, totalmix.Main)
+			devices = audioDevices(blocks, totalmix.Main)
 		}
 		m.report(keys, sources, devices, left, listening && len(open) > 0, fault)
 		if listening {
@@ -355,11 +334,11 @@ func openAudio(b audioBlock, now time.Time) (*audioStream, error) {
 		s.Close()
 		return nil, fmt.Errorf("%s: %d channels at %d Hz, which is not known here", b.Name, s.Channels, s.Rate)
 	}
-	return &audioStream{block: b, stream: s, engine: measure.NewEngine(s.Rate, b.keys(totalMix), now)}, nil
+	return &audioStream{block: b, stream: s, engine: measure.NewEngine(s.Rate, b.keys(totalmix.Main), now)}, nil
 }
 
 // keys says whose audio each channel of a device is; "" is not known.
-func (b audioBlock) keys(desk *TotalMixService) []string {
+func (b audioBlock) keys(desk *totalmix.Service) []string {
 	out := make([]string, b.count)
 	for c := range out {
 		out[c] = b.key(c, desk)
@@ -368,7 +347,7 @@ func (b audioBlock) keys(desk *TotalMixService) []string {
 }
 
 // audioKeys lists what can be measured now.
-func audioKeys(blocks []audioBlock, desk *TotalMixService) []string {
+func audioKeys(blocks []audioBlock, desk *totalmix.Service) []string {
 	var out []string
 	for _, b := range blocks {
 		for _, key := range b.keys(desk) {
@@ -382,7 +361,7 @@ func audioKeys(blocks []audioBlock, desk *TotalMixService) []string {
 
 // audioDevices lists the channels of each Windows device. Two channels can only be
 // compared within one: devices do not start at the same moment.
-func audioDevices(blocks []audioBlock, desk *TotalMixService) [][]string {
+func audioDevices(blocks []audioBlock, desk *totalmix.Service) [][]string {
 	var out [][]string
 	for _, b := range blocks {
 		if keys := audioKeys([]audioBlock{b}, desk); len(keys) > 0 {
@@ -405,7 +384,7 @@ func measured(open []*audioStream, want measure.Cells, pins audioPins, now time.
 	from, all := pins.choose(wanted, open, now), measure.NewReading()
 	for _, a := range open {
 		all.Add(a.engine.Read(now), func(cell string) bool { return from[cell] == a })
-		a.engine.Name(a.block.keys(totalMix))
+		a.engine.Name(a.block.keys(totalmix.Main))
 	}
 	return all
 }
@@ -415,14 +394,4 @@ func (m *AudioMeter) publish(f audioFrame) {
 	m.frame = f
 	m.mu.Unlock()
 	hub.Invalidate(hub.Audio)
-}
-
-// deviceName is the interface TotalMix says it is showing.
-func (s *TotalMixService) deviceName() string {
-	if s == nil {
-		return ""
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.device
 }

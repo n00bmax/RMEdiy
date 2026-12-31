@@ -16,6 +16,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // Watches RMEdiy keeps running with no page open: a channel that has gone
@@ -281,10 +282,10 @@ func StartLevelWatches() error {
 	err := levelWatches.load()
 	go func() {
 		for now := range time.Tick(watchTick) {
-			if levelWatches.empty() || totalMix == nil {
+			if levelWatches.empty() || totalmix.Main == nil {
 				continue
 			}
-			if levelWatches.look(now, totalMix.Online(), totalMix.Meters(), totalMix.rmsSnapshot()) {
+			if levelWatches.look(now, totalmix.Main.Online(), totalmix.Main.Meters(), totalmix.Main.RmsSnapshot()) {
 				hub.Invalidate(hub.Status)
 			}
 		}

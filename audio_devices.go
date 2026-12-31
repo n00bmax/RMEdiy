@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/n00bmax/RMEdiy/audiocap"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // audioFirst is where each kind of connector starts in TotalMix's channel
@@ -36,10 +37,10 @@ type audioBlock struct {
 // key says which TotalMix channel is heard there. An input carries the output of
 // the same number while that has Loopback on. Until TotalMix has said, it is not
 // known whose audio it is, and it has no name.
-func (b audioBlock) key(channel int, desk *TotalMixService) string {
+func (b audioBlock) key(channel int, desk *totalmix.Service) string {
 	side, n := b.side, b.first+channel
 	if side == "in" {
-		looped, known := desk.loopedBack(n)
+		looped, known := desk.LoopedBack(n)
 		if !known {
 			return ""
 		}

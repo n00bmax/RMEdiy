@@ -1,25 +1,14 @@
 package main
 
 import (
-	"errors"
 	"slices"
 	"strings"
+
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // The order in which several settings go out. Every one of them is a moment the
 // desk plays at, and any of them can be the last that arrives.
-
-// errDeskAway is why nothing is written: what the mirror holds may be old, and a
-// datagram to a program that is not there is lost without an error.
-var errDeskAway = errors.New("TotalMix does not answer, so nothing was changed")
-
-// answering is an error unless TotalMix is there now.
-func (s *TotalMixService) answering() error {
-	if !s.Online() {
-		return errDeskAway
-	}
-	return nil
-}
 
 const (
 	stepClose   = iota // mutes that go on
@@ -49,10 +38,10 @@ func writeStep(address string, now float64, known bool, to float64) int {
 }
 
 // quietOrder sorts settings by writeStep, and leaves equal ones as they were.
-func (s *TotalMixService) quietOrder(writes []sceneWrite) []sceneWrite {
+func quietOrder(s *totalmix.Service, writes []sceneWrite) []sceneWrite {
 	var steps [stepRelease + 1][]sceneWrite
 	for _, one := range writes {
-		now, known := s.controlValue(one.Address)
+		now, known := s.ControlValue(one.Address)
 		at := writeStep(one.Address, float64(now), known, float64(one.Value))
 		steps[at] = append(steps[at], one)
 	}

@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"net"
@@ -11,7 +11,7 @@ import (
 
 // wireTo points a service's OSC output at a local socket and returns a
 // function that reads the next packet it sends.
-func wireTo(t *testing.T, s *TotalMixService) func() (string, []interface{}) {
+func wireTo(t *testing.T, s *Service) func() (string, []interface{}) {
 	t.Helper()
 	sink, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
@@ -40,7 +40,7 @@ func wireTo(t *testing.T, s *TotalMixService) func() (string, []interface{}) {
 	}
 }
 
-func mirrored(s *TotalMixService, address string) (interface{}, bool) {
+func mirrored(s *Service, address string) (interface{}, bool) {
 	for _, c := range s.Controls(address) {
 		if c.Address == address {
 			return c.Value, true
@@ -53,7 +53,7 @@ func mirrored(s *TotalMixService, address string) (interface{}, bool) {
 // live UFX+. /output/N/fader does not exist, so writing it moved the
 // console's fader and nothing else.
 func TestOutputStripUsesVolumeAndBalpan(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	next := wireTo(t, s)
 	id, err := channelIDFor("output", 2)
 	if err != nil {
@@ -76,11 +76,11 @@ func TestOutputStripUsesVolumeAndBalpan(t *testing.T) {
 // And the feedback side: an output's level arrives as volume, which used to
 // be ignored, so every output strip sat at its default.
 func TestOutputVolumeFeedbackSetsTheLevel(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	s.recordOSC("/output/2/volume", []interface{}{float32(-25.5)})
 	s.recordOSC("/output/2/balpan", []interface{}{float32(-0.25)})
 	id, _ := channelIDFor("output", 2)
-	ch, err := s.channel(id)
+	ch, err := s.Channel(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestOutputVolumeFeedbackSetsTheLevel(t *testing.T) {
 // the write itself. Without that the next controls frame carried the old
 // value back and a switch only ever toggled one way.
 func TestAWriteLandsInTheMirror(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	next := wireTo(t, s)
 	s.recordOSC("/input/1/phase", []interface{}{int32(0)})
 	for _, want := range []float64{1, 0, 1} {
@@ -123,7 +123,7 @@ func TestAWriteLandsInTheMirror(t *testing.T) {
 // A command is not state. Mirroring /set/level/peak would publish an
 // address TotalMix never reported.
 func TestACommandIsNotMirrored(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	next := wireTo(t, s)
 	if err := s.Send("/set/level/peak", int32(1)); err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestACommandIsNotMirrored(t *testing.T) {
 // source into a submix it never fed must land there, or the fader springs
 // back to the bottom the moment the drag ends.
 func TestANewSendLandsInTheMatrix(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	next := wireTo(t, s)
 	if err := s.SetMixSend(busPlayback, 3, 6, -12); err != nil {
 		t.Fatal(err)

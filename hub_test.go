@@ -7,15 +7,16 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 func hubWithMirror(t *testing.T) *hub.Hub {
 	t.Helper()
-	was := totalMix
-	totalMix = testService(config.TotalMixModeGlobal)
-	t.Cleanup(func() { totalMix = was })
+	was := totalmix.Main
+	totalmix.Main = totalmix.NewTest(config.TotalMixModeGlobal)
+	t.Cleanup(func() { totalmix.Main = was })
 	for _, a := range []string{"/output/0/mute", "/output/1/mute", "/output/2/mute"} {
-		totalMix.rememberControl(a, []interface{}{int32(0)}, "")
+		totalmix.Main.TestFeed(a, []interface{}{int32(0)})
 	}
 	h := hub.New(time.Second)
 	describeState(h)
@@ -24,26 +25,18 @@ func hubWithMirror(t *testing.T) *hub.Hub {
 
 func TestOverviewMonitorsFollowSecondaryMainOnlyForSubscribers(t *testing.T) {
 	h := hubWithMirror(t)
-	second := testService(config.TotalMixModeGlobal)
-	second.cfg.ID = "studio"
-	second.online = true
-	totalMixesMu.Lock()
-	old := totalMixes
-	totalMixes = []*TotalMixService{totalMix, second}
-	totalMixesMu.Unlock()
-	t.Cleanup(func() {
-		totalMixesMu.Lock()
-		totalMixes = old
-		totalMixesMu.Unlock()
-	})
-	if p := second.monitorPair(); p.Output != nil {
+	second := totalmix.NewTest(config.TotalMixModeGlobal)
+	second.TestConfig().ID = "studio"
+	second.TestOnline(true)
+	t.Cleanup(totalmix.TestDesks(totalmix.Main, second))
+	if p := second.MonitorPair(); p.Output != nil {
 		t.Fatal("guessed a main output before assignment")
 	}
-	second.recordOSC("/controlroom/mainout", []interface{}{float32(2)})
-	second.recordOSC("/controlroom/dim", []interface{}{float32(1)})
-	second.recordOSC("/output/2/fader", []interface{}{float32(-17)})
-	second.recordOSC("/level/out/2", []interface{}{float32(-21)})
-	second.recordOSC("/level/out/3", []interface{}{float32(-22)})
+	second.TestFeed("/controlroom/mainout", []interface{}{float32(2)})
+	second.TestFeed("/controlroom/dim", []interface{}{float32(1)})
+	second.TestFeed("/output/2/fader", []interface{}{float32(-17)})
+	second.TestFeed("/level/out/2", []interface{}{float32(-21)})
+	second.TestFeed("/level/out/3", []interface{}{float32(-22)})
 	viewer, ordinary := h.Join(hub.Options{Monitors: true}), h.Join(hub.Options{})
 	h.Flush(time.Now())
 	for _, c := range []*hub.Client{viewer, ordinary} {
@@ -60,7 +53,7 @@ func TestOverviewMonitorsFollowSecondaryMainOnlyForSubscribers(t *testing.T) {
 				continue
 			}
 			seen = true
-			var pairs map[string]monitorPair
+			var pairs map[string]totalmix.MonitorPair
 			if err := json.Unmarshal(frame.Data, &pairs); err != nil {
 				t.Fatal(err)
 			}
@@ -74,8 +67,8 @@ func TestOverviewMonitorsFollowSecondaryMainOnlyForSubscribers(t *testing.T) {
 			t.Fatalf("monitor subscription %t, received %t", c.Monitors, seen)
 		}
 	}
-	second.online = false
-	if p := second.monitorPair(); p != (monitorPair{}) {
+	second.TestOnline(false)
+	if p := second.MonitorPair(); p != (totalmix.MonitorPair{}) {
 		t.Fatal("offline monitor retained controls or readings")
 	}
 }

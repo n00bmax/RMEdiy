@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"time"
@@ -59,13 +59,13 @@ func (h *holdWatch) note(key string, db float32, now time.Time) {
 
 // remoteLevelsLocked says whether the levels are Remote's. They have to be taken after
 // the effects, as OSC's are.
-func (s *TotalMixService) remoteLevelsLocked() bool {
+func (s *Service) remoteLevelsLocked() bool {
 	return s.rms.hold.short && s.rms.post && s.rmsLiveLocked()
 }
 
 // noteRemoteLevelsLocked takes in one frame. A channel counts from the first time
 // something is heard on it, so that unused ones do not fill every list.
-func (s *TotalMixService) noteRemoteLevelsLocked(now time.Time) {
+func (s *Service) noteRemoteLevelsLocked(now time.Time) {
 	r := &s.rms
 	s.eachRemoteLocked(func(key string, _, peak float32) {
 		r.hold.note(key, peak, now)
@@ -84,7 +84,7 @@ func (s *TotalMixService) noteRemoteLevelsLocked(now time.Time) {
 	}
 }
 
-func (s *TotalMixService) noteTopLocked(key string, db float32) {
+func (s *Service) noteTopLocked(key string, db float32) {
 	if top, ok := s.tops[key]; !ok || db > top {
 		if s.tops == nil {
 			s.tops = map[string]float32{}
@@ -94,7 +94,7 @@ func (s *TotalMixService) noteTopLocked(key string, db float32) {
 }
 
 // levelsLocked is the level of every channel now, as a new map.
-func (s *TotalMixService) levelsLocked() map[string]float32 {
+func (s *Service) levelsLocked() map[string]float32 {
 	out := make(map[string]float32, len(s.meters))
 	for key, db := range s.meters {
 		out[key] = db

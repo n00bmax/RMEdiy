@@ -20,6 +20,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // An MCP server, so an assistant can be told "mute group 1".
@@ -119,8 +120,8 @@ func mcpTools() []mcpTool {
 		Description: "What is connected, whether it answers, the main volume, and everything that is currently muted, dimmed or switched on.",
 		Run:         func(mcpArgs) (interface{}, error) { return mcpStatusSummary(), nil },
 	}}
-	var mixers []*TotalMixService
-	for _, s := range TotalMixServices() {
+	var mixers []*totalmix.Service
+	for _, s := range totalmix.Services() {
 		if s.Enabled() {
 			mixers = append(mixers, s)
 		}
@@ -142,38 +143,38 @@ func mcpStatusSummary() map[string]interface{} {
 	}
 	out["devices"] = devices
 	mixers := []map[string]interface{}{}
-	for _, s := range TotalMixServices() {
+	for _, s := range totalmix.Services() {
 		if !s.Enabled() {
 			continue
 		}
-		m := map[string]interface{}{"device": s.cfg.ID, "online": s.Online()}
-		if !s.reported() {
+		m := map[string]interface{}{"device": s.ID(), "online": s.Online()}
+		if !s.Reported() {
 			m["note"] = "TotalMix has not sent all its settings yet, so nothing here says what is muted or on"
 			mixers = append(mixers, m)
 			continue
 		}
-		if id, ok := s.mainOutID(); ok {
-			if ch, err := s.channel(id); err == nil {
+		if id, ok := s.MainOutID(); ok {
+			if ch, err := s.Channel(id); err == nil {
 				m["main_out"] = map[string]interface{}{"channel": ch.Name, "level_db": round1(float64(ch.Level))}
 			}
 		}
 		on := []string{}
 		for _, name := range sortedKeys(controlRoomSwitches) {
-			if v, ok := s.controlValue(controlRoomSwitches[name]); ok && v > 0.5 {
+			if v, ok := s.ControlValue(controlRoomSwitches[name]); ok && v > 0.5 {
 				on = append(on, name)
 			}
 		}
 		for _, kind := range groupKinds {
 			for n := 1; n <= 4; n++ {
-				if v, ok := s.controlValue(groupAddress(kind, n)); ok && v > 0.5 {
+				if v, ok := s.ControlValue(groupAddress(kind, n)); ok && v > 0.5 {
 					on = append(on, fmt.Sprintf("%s group %d", kind, n))
 				}
 			}
 		}
 		m["switched_on"] = on
 		muted := []string{}
-		for _, ch := range s.mcpChannels() {
-			if why := s.mutedBy(ch); why != "" {
+		for _, ch := range s.McpChannels() {
+			if why := mutedBy(s, ch); why != "" {
 				muted = append(muted, fmt.Sprintf("%s (%s, %s)", ch.Name, ch.Type, why))
 			}
 		}
@@ -212,45 +213,21 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// reported is whether TotalMix has sent its settings since RMEdiy started.
-func (s *TotalMixService) reported() bool {
-	_, ok := s.controlValue("/controlroom/mainout")
-	return ok && s.refreshAnswered.Load()
-}
-
-// mcpChannels leaves out the right half of a stereo pair, which has a number
-// but no strip and no fader.
-func (s *TotalMixService) mcpChannels() []*TotalMixChannel {
-	out := []*TotalMixChannel{}
-	for _, ch := range s.Channels() {
-		if ch.Type != "input" && ch.Type != "playback" && ch.Type != "output" {
-			continue
-		}
-		if ch.Index%2 == 1 {
-			if v, ok := s.controlValue(fmt.Sprintf("/%s/%d/stereo", ch.Type, ch.Index-1)); ok && v > 0.5 {
-				continue
-			}
-		}
-		out = append(out, ch)
-	}
-	return out
-}
-
 // mutedBy says what is muting a channel, or "". A group mutes its members
 // without touching their own switch.
-func (s *TotalMixService) mutedBy(ch *TotalMixChannel) string {
+func mutedBy(s *totalmix.Service, ch *totalmix.Channel) string {
 	if ch.Mute {
 		return "its own mute"
 	}
 	if ch.Type != "output" {
 		return ""
 	}
-	flags, _ := s.controlValue(fmt.Sprintf("/output/%d/groupflags", ch.Index))
+	flags, _ := s.ControlValue(fmt.Sprintf("/output/%d/groupflags", ch.Index))
 	for n := 1; n <= 4; n++ {
 		if int(flags)&(1<<n) == 0 {
 			continue
 		}
-		if v, ok := s.controlValue(groupAddress("mute", n)); ok && v > 0.5 {
+		if v, ok := s.ControlValue(groupAddress("mute", n)); ok && v > 0.5 {
 			return fmt.Sprintf("mute group %d", n)
 		}
 	}
@@ -258,13 +235,13 @@ func (s *TotalMixService) mutedBy(ch *TotalMixChannel) string {
 }
 
 // mcpChannel finds the channel a person means.
-func (s *TotalMixService) mcpChannel(name, kind string) (*TotalMixChannel, error) {
+func mcpChannel(s *totalmix.Service, name, kind string) (*totalmix.Channel, error) {
 	want := strings.ToLower(strings.TrimSpace(name))
 	if want == "" {
 		return nil, fmt.Errorf("which channel?")
 	}
-	var exact, partial []*TotalMixChannel
-	for _, ch := range s.mcpChannels() {
+	var exact, partial []*totalmix.Channel
+	for _, ch := range s.McpChannels() {
 		if kind != "" && ch.Type != kind {
 			continue
 		}
@@ -281,8 +258,8 @@ func (s *TotalMixService) mcpChannel(name, kind string) (*TotalMixChannel, error
 		found = partial
 	}
 	if len(found) == 0 && (want == "main" || want == "main out") && (kind == "" || kind == "output") {
-		if id, ok := s.mainOutID(); ok {
-			ch, err := s.channel(id)
+		if id, ok := s.MainOutID(); ok {
+			ch, err := s.Channel(id)
 			return &ch, err
 		}
 	}
@@ -301,18 +278,18 @@ func (s *TotalMixService) mcpChannel(name, kind string) (*TotalMixChannel, error
 
 // sendTarget is the submix a source's level belongs to: the one named, or the
 // main out.
-func (s *TotalMixService) sendTarget(a mcpArgs) (*TotalMixChannel, error) {
+func sendTarget(s *totalmix.Service, a mcpArgs) (*totalmix.Channel, error) {
 	if name := a.text("submix"); name != "" {
-		return s.mcpChannel(name, "output")
+		return mcpChannel(s, name, "output")
 	}
-	if id, ok := s.mainOutID(); ok {
-		ch, err := s.channel(id)
+	if id, ok := s.MainOutID(); ok {
+		ch, err := s.Channel(id)
 		return &ch, err
 	}
 	return nil, fmt.Errorf("say which output this is for, in submix")
 }
 
-func sourceBus(ch *TotalMixChannel) string {
+func sourceBus(ch *totalmix.Channel) string {
 	if ch.Type == "playback" {
 		return "pb"
 	}
@@ -327,13 +304,13 @@ func louder(a mcpArgs, what string, from, to float64) error {
 	return confirmed(a, fmt.Sprintf("This raises %s from %.1f to %.1f dB.", what, from, to))
 }
 
-func mixerTools(mixers []*TotalMixService) []mcpTool {
-	pick := func(a mcpArgs) (*TotalMixService, error) {
+func mixerTools(mixers []*totalmix.Service) []mcpTool {
+	pick := func(a mcpArgs) (*totalmix.Service, error) {
 		s := mixers[0]
 		if id := a.text("device"); id != "" {
 			s = nil
 			for _, m := range mixers {
-				if m.cfg.ID == id {
+				if m.ID() == id {
 					s = m
 				}
 			}
@@ -358,7 +335,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 		if len(mixers) > 1 {
 			ids := []string{}
 			for _, m := range mixers {
-				ids = append(ids, m.cfg.ID)
+				ids = append(ids, m.ID())
 			}
 			t.Properties["device"] = mcpString("Which mixer. Left out, the first.", ids...)
 		}
@@ -370,7 +347,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 	// call itself checks again.
 	has := func(address string) bool {
 		for _, m := range mixers {
-			if _, ok := m.controlValue(address); ok || !m.reported() {
+			if _, ok := m.ControlValue(address); ok || !m.Reported() {
 				return true
 			}
 		}
@@ -390,7 +367,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			}
 			meters := s.Meters()
 			out := []map[string]interface{}{}
-			for _, ch := range s.mcpChannels() {
+			for _, ch := range s.McpChannels() {
 				if k := a.text("type"); k != "" && ch.Type != k {
 					continue
 				}
@@ -401,13 +378,13 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				if ch.Type == "output" {
 					row["level_db"] = round1(float64(ch.Level))
 				}
-				if why := s.mutedBy(ch); why != "" {
+				if why := mutedBy(s, ch); why != "" {
 					row["muted_by"] = why
 				}
 				if v, ok := meters[ch.Key]; ok && v > -90 {
 					row["signal_dbfs"] = round1(float64(v))
 				}
-				if flags, ok := s.controlValue(fmt.Sprintf("/output/%d/groupflags", ch.Index)); ok && ch.Type == "output" {
+				if flags, ok := s.ControlValue(fmt.Sprintf("/output/%d/groupflags", ch.Index)); ok && ch.Type == "output" {
 					groups := []string{}
 					for _, kind := range groupKinds {
 						for n := range 4 {
@@ -434,12 +411,12 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if err != nil {
 				return nil, err
 			}
-			dest, err := s.sendTarget(a)
+			dest, err := sendTarget(s, a)
 			if err != nil {
 				return nil, err
 			}
-			names := map[string]*TotalMixChannel{}
-			for _, ch := range s.mcpChannels() {
+			names := map[string]*totalmix.Channel{}
+			for _, ch := range s.McpChannels() {
 				if ch.Type != "output" {
 					names[fmt.Sprintf("%s/%d", sourceBus(ch), ch.Index)] = ch
 				}
@@ -447,7 +424,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			out := []map[string]interface{}{}
 			for _, send := range s.Sends() {
 				ch := names[fmt.Sprintf("%s/%d", send.Bus, send.Source)]
-				if send.Destination != dest.Index || send.Level <= totalMixMinDB || ch == nil {
+				if send.Destination != dest.Index || send.Level <= totalmix.MinDB || ch == nil {
 					continue
 				}
 				out = append(out, map[string]interface{}{"name": ch.Name, "type": ch.Type, "level_db": round1(float64(send.Level)), "solo": send.Solo})
@@ -469,7 +446,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if err != nil {
 				return nil, err
 			}
-			ch, err := s.mcpChannel(a.text("channel"), a.text("type"))
+			ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
 			if err != nil {
 				return nil, err
 			}
@@ -477,7 +454,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				return nil, err
 			}
 			ch.Mute = on
-			if why := s.mutedBy(ch); !on && why != "" {
+			if why := mutedBy(s, ch); !on && why != "" {
 				return fmt.Sprintf("%s's own mute is off, but %s still mutes it.", ch.Name, why), nil
 			}
 			return fmt.Sprintf("%s (%s) mute %s.", ch.Name, ch.Type, converters.OnOff(on)), nil
@@ -497,21 +474,21 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if err != nil {
 				return nil, err
 			}
-			ch, err := s.mcpChannel(a.text("channel"), a.text("type"))
+			ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
 			if err != nil {
 				return nil, err
 			}
 			from, what := float64(ch.Level), ch.Name
-			var dest *TotalMixChannel
+			var dest *totalmix.Channel
 			if ch.Type != "output" {
-				if dest, err = s.sendTarget(a); err != nil {
+				if dest, err = sendTarget(s, a); err != nil {
 					return nil, err
 				}
 				what = ch.Name + " into " + dest.Name
-				v, ok := s.controlValue(fmt.Sprintf("/mix/%s/%d/%d/fader", sourceBus(ch), ch.Index, dest.Index))
-				from = float64(totalMixMinDB)
+				v, ok := s.ControlValue(fmt.Sprintf("/mix/%s/%d/%d/fader", sourceBus(ch), ch.Index, dest.Index))
+				from = float64(totalmix.MinDB)
 				if ok {
-					from = math.Max(float64(v), float64(totalMixMinDB))
+					from = math.Max(float64(v), float64(totalmix.MinDB))
 				}
 			}
 			to, absolute := a.number("db")
@@ -522,9 +499,9 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if relative {
 				to = from + change
 			}
-			to = float64(clampDB(float32(to)))
+			to = float64(totalmix.ClampDB(float32(to)))
 			if dest == nil {
-				to = float64(limitOutput(float32(to)))
+				to = float64(totalmix.LimitOutput(float32(to)))
 			}
 			if err := louder(a, what, from, to); err != nil {
 				return nil, err
@@ -551,7 +528,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if err != nil {
 				return nil, err
 			}
-			ch, err := s.mcpChannel(a.text("channel"), a.text("type"))
+			ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
 			if err != nil {
 				return nil, err
 			}
@@ -562,11 +539,11 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			pan = math.Max(-100, math.Min(100, pan))
 			address, what := fmt.Sprintf("/output/%d/balpan", ch.Index), ch.Name
 			if ch.Type == "output" {
-				if v, ok := s.controlValue(fmt.Sprintf("/output/%d/stereo", ch.Index)); ok && v < 0.5 {
+				if v, ok := s.ControlValue(fmt.Sprintf("/output/%d/stereo", ch.Index)); ok && v < 0.5 {
 					return nil, fmt.Errorf("%s is a mono output, so it has no pan", ch.Name)
 				}
 			} else {
-				dest, err := s.sendTarget(a)
+				dest, err := sendTarget(s, a)
 				if err != nil {
 					return nil, err
 				}
@@ -593,21 +570,21 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if err != nil {
 				return nil, err
 			}
-			ch, err := s.mcpChannel(a.text("channel"), a.text("type"))
+			ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
 			if err != nil {
 				return nil, err
 			}
 			if ch.Type == "output" {
 				cue := float64(ch.Index)
 				if !on {
-					if now, _ := s.controlValue("/controlroom/cuechan"); int(now) != ch.Index {
+					if now, _ := s.ControlValue("/controlroom/cuechan"); int(now) != ch.Index {
 						return ch.Name + " was not cued.", nil
 					}
 					cue = -1
 				}
 				return fmt.Sprintf("%s cue %s.", ch.Name, converters.OnOff(on)), s.SetControl("/controlroom/cuechan", cue)
 			}
-			dest, err := s.sendTarget(a)
+			dest, err := sendTarget(s, a)
 			if err != nil {
 				return nil, err
 			}
@@ -634,13 +611,13 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				}
 				n, _ := a.number("number")
 				address := groupAddress(a.text("kind"), int(n))
-				if _, ok := s.controlValue(address); !ok {
+				if _, ok := s.ControlValue(address); !ok {
 					return nil, fmt.Errorf("there is no %s group %v", a.text("kind"), n)
 				}
 				if err := s.SetControl(address, on); err != nil {
 					return nil, err
 				}
-				members := s.groupOutputs(a.text("kind"), int(n))
+				members := groupOutputs(s, a.text("kind"), int(n))
 				who := "no outputs are in it"
 				if len(members) > 0 {
 					who = strings.Join(members, ", ")
@@ -664,12 +641,12 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				if err != nil {
 					return nil, err
 				}
-				if !on && len(s.mutedAll()) > 0 {
+				if !on && len(mutedAll(s.ID())) > 0 {
 					if err := confirmed(a, "The outputs that were muted will be heard again."); err != nil {
 						return nil, err
 					}
 				}
-				n, err := s.setMuteAll(on)
+				n, err := setMuteAll(s, on)
 				return fmt.Sprintf("Mute all %s, %d outputs changed.", converters.OnOff(on), n), err
 			},
 		})
@@ -696,7 +673,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 					return nil, err
 				}
 				address, ok := controlRoomSwitches[a.text("switch")]
-				if _, reported := s.controlValue(address); !ok || !reported {
+				if _, reported := s.ControlValue(address); !ok || !reported {
 					return nil, fmt.Errorf("no switch called %q", a.text("switch"))
 				}
 				if a.text("switch") == "global_mute" && !on {
@@ -722,13 +699,13 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				}
 				n, _ := a.number("number")
 				address := fmt.Sprintf("/snapshot/load/%d", int(n))
-				if _, ok := s.controlValue(address); !ok {
+				if _, ok := s.ControlValue(address); !ok {
 					return nil, fmt.Errorf("there is no snapshot %v", n)
 				}
-				if err := confirmed(a, fmt.Sprintf("Snapshot %s replaces every level and routing.", s.slotNamed("snapshot", int(n)))); err != nil {
+				if err := confirmed(a, fmt.Sprintf("Snapshot %s replaces every level and routing.", s.SlotNamed("snapshot", int(n)))); err != nil {
 					return nil, err
 				}
-				return fmt.Sprintf("Loaded snapshot %s.", s.slotNamed("snapshot", int(n))), s.Send(address, float32(1))
+				return fmt.Sprintf("Loaded snapshot %s.", s.SlotNamed("snapshot", int(n))), s.Send(address, float32(1))
 			},
 		})
 	}
@@ -744,18 +721,18 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				return nil, err
 			}
 			if want := a.text("recall"); want != "" {
-				scene, err := s.findSceneNamed(want)
+				scene, err := findSceneNamed(s, want)
 				if err != nil {
 					return nil, err
 				}
-				writes, err := s.sceneWrites(scene)
+				writes, err := sceneWrites(s, scene)
 				if err != nil {
 					return nil, err
 				}
 				if err := confirmed(a, fmt.Sprintf("Recalling %q changes %d values.", scene.Name, len(writes))); err != nil {
 					return nil, err
 				}
-				applied, _, err := s.recallScene(scene.ID, nil, false)
+				applied, _, err := recallScene(s, scene.ID, nil, false)
 				return fmt.Sprintf("Recalled %s, %d values changed.", scene.Name, applied), err
 			}
 			sceneMu.Lock()
@@ -766,7 +743,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			}
 			names := []string{}
 			for _, scene := range scenes {
-				if scene.Device == s.cfg.ID {
+				if scene.Device == s.ID() {
 					names = append(names, scene.Name)
 				}
 			}
@@ -787,7 +764,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			}
 			prefix := "/"
 			if a.text("channel") != "" {
-				ch, err := s.mcpChannel(a.text("channel"), a.text("type"))
+				ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
 				if err != nil {
 					return nil, err
 				}
@@ -817,7 +794,7 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 			if err != nil {
 				return nil, err
 			}
-			w, err := s.planControl(a, a)
+			w, err := planControl(s, a, a)
 			if err != nil {
 				return nil, err
 			}
@@ -840,14 +817,14 @@ func presentGroups(has func(string) bool) []string {
 	return kinds
 }
 
-func (s *TotalMixService) groupOutputs(kind string, n int) []string {
+func groupOutputs(s *totalmix.Service, kind string, n int) []string {
 	base := groupBits[kind]
 	names := []string{}
-	for _, ch := range s.mcpChannels() {
+	for _, ch := range s.McpChannels() {
 		if ch.Type != "output" {
 			continue
 		}
-		if flags, ok := s.controlValue(fmt.Sprintf("/output/%d/groupflags", ch.Index)); ok && int(flags)&(1<<(base+n-1)) != 0 {
+		if flags, ok := s.ControlValue(fmt.Sprintf("/output/%d/groupflags", ch.Index)); ok && int(flags)&(1<<(base+n-1)) != 0 {
 			names = append(names, ch.Name)
 		}
 	}

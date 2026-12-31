@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"context"
@@ -32,7 +32,7 @@ type remoteCheck struct {
 	Pending   bool      `json:"pending"` // it could not be finished, or what TotalMix sent since is not compared yet
 }
 
-func (s *TotalMixService) remoteCheck() *remoteCheck {
+func (s *Service) remoteCheck() *remoteCheck {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.rms.check.At.IsZero() || s.rms.stateOf != s.device {
@@ -44,7 +44,7 @@ func (s *TotalMixService) remoteCheck() *remoteCheck {
 
 // remoteDiffers compares the levels both sides know. A channel that OSC leaves out
 // is not a difference. The value is what Remote says.
-func (s *TotalMixService) remoteDiffers(st tmremote.State) (compared int, differ map[string]float32) {
+func (s *Service) remoteDiffers(st tmremote.State) (compared int, differ map[string]float32) {
 	remote := map[string]float32{}
 	for _, send := range st.Sends {
 		remote[fmt.Sprintf("/mix/%s/%d/%d/fader", [2]string{"in", "pb"}[send.Row], send.Source, send.Destination)] = send.DB
@@ -56,10 +56,10 @@ func (s *TotalMixService) remoteDiffers(st tmremote.State) (compared int, differ
 	compare := func(address string, here float32) {
 		there, open := remote[address]
 		if !open {
-			there = totalMixMinDB
+			there = MinDB
 		}
 		compared++
-		if math.Abs(float64(max(here, totalMixMinDB)-there)) > remoteSameDB {
+		if math.Abs(float64(max(here, MinDB)-there)) > remoteSameDB {
 			differ[address] = there
 		}
 	}
@@ -72,7 +72,7 @@ func (s *TotalMixService) remoteDiffers(st tmremote.State) (compared int, differ
 		}
 	}
 	for _, ch := range s.channels {
-		if ch.Bus != busOutput {
+		if ch.Bus != BusOutput {
 			continue
 		}
 		address := fmt.Sprintf("/output/%d/volume", ch.Index)
@@ -85,7 +85,7 @@ func (s *TotalMixService) remoteDiffers(st tmremote.State) (compared int, differ
 	return compared, differ
 }
 
-func (s *TotalMixService) runRemoteChecks(ctx context.Context) {
+func (s *Service) runRemoteChecks(ctx context.Context) {
 	tick := time.NewTicker(10 * time.Second)
 	defer tick.Stop()
 	for {
@@ -112,7 +112,7 @@ func (s *TotalMixService) runRemoteChecks(ctx context.Context) {
 	}
 }
 
-func (s *TotalMixService) checkRemote(ctx context.Context, read func() (tmremote.State, error), device string, again time.Duration) {
+func (s *Service) checkRemote(ctx context.Context, read func() (tmremote.State, error), device string, again time.Duration) {
 	note := remoteCheck{At: time.Now(), Pending: true}
 	defer func() {
 		s.mu.Lock()

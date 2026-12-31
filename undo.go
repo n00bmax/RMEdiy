@@ -15,6 +15,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // Undo for what was changed in the console.
@@ -103,7 +104,7 @@ type undoRecorder struct {
 }
 
 // recorderFor is nil when the request did not come from a console page.
-func recorderFor(r *http.Request) *undoRecorder {
+func recorderFor(r *http.Request) totalmix.Recorder {
 	page := r.Header.Get(undoPageHeader)
 	if r.Method != http.MethodPost || page == "" || len(page) > 64 {
 		return nil
@@ -121,10 +122,12 @@ func recorderFor(r *http.Request) *undoRecorder {
 
 func isSwitchValue(v float64) bool { return v == 0 || v == 1 }
 
+// Note is what the mixer calls for each value it writes.
+func (rec *undoRecorder) Note(c totalmix.Change, now time.Time) {
+	rec.note(undoEntry{Device: c.Device, Address: c.Address, From: c.From, To: c.To}, now)
+}
+
 func (rec *undoRecorder) note(e undoEntry, now time.Time) {
-	if rec == nil {
-		return
-	}
 	rec.store.mu.Lock()
 	defer rec.store.mu.Unlock()
 	p := rec.store.page(rec.page)
@@ -168,31 +171,6 @@ func (rec *undoRecorder) note(e undoEntry, now time.Time) {
 	}
 }
 
-// recorded is the same mixer, noting what is changed through it.
-func (s *TotalMixService) recorded(rec *undoRecorder) *TotalMixService {
-	if s == nil || rec == nil {
-		return s
-	}
-	return &TotalMixService{totalMixCore: s.totalMixCore, rec: rec}
-}
-
-// valueOf is what the mirror holds. A send TotalMix has not reported is closed.
-func (s *TotalMixService) valueOf(address string) (float64, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if control := s.controls[address]; control != nil {
-		v, ok := mirroredNumber(control)
-		return float64(v), ok
-	}
-	if strings.HasPrefix(address, "/mix/") {
-		if strings.HasSuffix(address, "/fader") {
-			return float64(totalMixOffDB), true
-		}
-		return 0, true
-	}
-	return 0, false
-}
-
 func adiRawValue(address, index int) (int, bool) {
 	return adi.StatusValue(address, index)
 }
@@ -200,13 +178,13 @@ func adiRawValue(address, index int) (int, bool) {
 // sendRecorded writes one ADI-2 setting and notes it for rec. Choosing an EQ
 // preset is left out: it loads the preset over the bands, and choosing the
 // earlier number would not bring the earlier bands back.
-func sendRecorded(rec *undoRecorder, meta adi.ParamMeta, raw int) error {
+func sendRecorded(rec totalmix.Recorder, meta adi.ParamMeta, raw int) error {
 	before, known := adiRawValue(meta.Address, meta.Index)
 	if err := adi.SendCommand(meta.Address, meta.Index, raw); err != nil {
 		return err
 	}
-	if known && meta.Name != "EQ Preset Select" {
-		rec.note(undoEntry{Address: fmt.Sprintf("%d.%d", meta.Address, meta.Index),
+	if own, ok := rec.(*undoRecorder); ok && known && meta.Name != "EQ Preset Select" {
+		own.note(undoEntry{Address: fmt.Sprintf("%d.%d", meta.Address, meta.Index),
 			Param: [2]int{meta.Address, meta.Index}, From: float64(before), To: float64(raw)}, time.Now())
 	}
 	return nil
@@ -217,18 +195,18 @@ func (e undoEntry) current() (float64, bool) {
 		v, ok := adiRawValue(e.Param[0], e.Param[1])
 		return float64(v), ok
 	}
-	s := totalMixByID(e.Device)
+	s := totalmix.ByID(e.Device)
 	if s == nil || !s.Enabled() {
 		return 0, false
 	}
-	return s.valueOf(e.Address)
+	return s.ValueOf(e.Address)
 }
 
 func (e undoEntry) write(v float64) error {
 	if e.Device == "" {
 		return adi.SendCommand(e.Param[0], e.Param[1], int(v))
 	}
-	s := totalMixByID(e.Device)
+	s := totalmix.ByID(e.Device)
 	if s == nil {
 		return fmt.Errorf("that TotalMix is not configured any more")
 	}
@@ -245,7 +223,7 @@ func (e undoEntry) matches(a, b float64) bool {
 	if e.Device == "" {
 		return a == b
 	}
-	if e.isLevel() && a <= float64(totalMixMinDB) && b <= float64(totalMixMinDB) {
+	if e.isLevel() && a <= float64(totalmix.MinDB) && b <= float64(totalmix.MinDB) {
 		return true
 	}
 	return math.Abs(a-b) <= math.Max(0.011, 0.005*math.Abs(b))
@@ -356,14 +334,14 @@ func (s *undoStep) plan(redo bool) ([]undoWrite, []undoReason, error) {
 		}
 		now, known := e.current()
 		if e.Device != "" {
-			if err := totalMixByID(e.Device).answering(); err != nil {
+			if err := totalmix.ByID(e.Device).Answering(); err != nil {
 				return nil, nil, err
 			}
 		}
 		if !known {
 			return nil, nil, fmt.Errorf("the device is not reporting this setting now")
 		}
-		if e.Device != "" && !snapshot && totalMixByID(e.Device).snapshotLoaded.Load() {
+		if e.Device != "" && !snapshot && totalmix.ByID(e.Device).Uncertain() {
 			snapshot = true
 			reasons = append(reasons, undoReason{Why: "snapshot"})
 		}
@@ -394,7 +372,7 @@ func (e undoEntry) rises(now, target float64) bool {
 		meta, _ := adi.LookupParam(e.Param[0], e.Param[1])
 		return meta.Name == "Volume" && meta.Display(int(target))-meta.Display(int(now)) > undoRiseDB
 	}
-	return e.isLevel() && target-math.Max(now, float64(totalMixMinDB)) > undoRiseDB
+	return e.isLevel() && target-math.Max(now, float64(totalmix.MinDB)) > undoRiseDB
 }
 
 // APIUndoList is what a page can take back and do again, the next one first.

@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 // How old a reading may be before the list asks for another.
 const remoteStateAge = 10 * time.Second
 
-func (s *TotalMixService) keepRemoteState(device string, st tmremote.State) {
+func (s *Service) keepRemoteState(device string, st tmremote.State) {
 	s.mu.Lock()
 	s.rms.state, s.rms.stateOf, s.rms.stateAt = st, device, time.Now()
 	s.mu.Unlock()
@@ -36,7 +36,7 @@ var plainSlot = regexp.MustCompile(`^((Mix|Layout|(EQ|Dynamics|Reverb|Echo|Room 
 
 // slotNames is what the user called the snapshots, layouts and presets, "" for one
 // without a name of its own. A kind with no such name is left out.
-func (s *TotalMixService) slotNames() map[string][]string {
+func (s *Service) slotNames() map[string][]string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := map[string][]string{}
@@ -58,7 +58,7 @@ func (s *TotalMixService) slotNames() map[string][]string {
 }
 
 // slotList says the names in one line, for a description: "2 Movie, 5 Night".
-func (s *TotalMixService) slotList(kind string) string {
+func (s *Service) SlotList(kind string) string {
 	var out []string
 	for i, name := range s.slotNames()[kind] {
 		if name != "" {
@@ -69,7 +69,7 @@ func (s *TotalMixService) slotList(kind string) string {
 }
 
 // slotNamed is a slot with its name, "2 (Movie)", or only the number.
-func (s *TotalMixService) slotNamed(kind string, n int) string {
+func (s *Service) SlotNamed(kind string, n int) string {
 	if names := s.slotNames()[kind]; n >= 1 && n <= len(names) && names[n-1] != "" {
 		return fmt.Sprintf("%d (%s)", n, names[n-1])
 	}
@@ -89,7 +89,7 @@ type hiddenSend struct {
 
 // hiddenSends compares the last reading with OSC. A source counts as hidden when
 // OSC has no send of it at all.
-func (s *TotalMixService) hiddenSends() ([]hiddenSend, error) {
+func (s *Service) hiddenSends() ([]hiddenSend, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.device == "" || s.rms.stateOf != s.device {
@@ -138,7 +138,7 @@ func (s *TotalMixService) hiddenSends() ([]hiddenSend, error) {
 }
 
 // channelNamed is a channel's name in the console. The caller holds the lock.
-func (s *TotalMixService) channelNamed(bus string, index int) string {
+func (s *Service) channelNamed(bus string, index int) string {
 	for _, ch := range s.channels {
 		if ch.Key == fmt.Sprintf("%s/%d", bus, index) {
 			return ch.Name
@@ -149,7 +149,7 @@ func (s *TotalMixService) channelNamed(bus string, index int) string {
 
 // APITotalMixHidden lists the open sends that OSC does not show.
 func APITotalMixHidden(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	s := totalMix
+	s := Main
 	if s == nil || s.rmsStatus()["port"] == 0 {
 		httpjson.Error(w, http.StatusConflict, "needs the Network Remote port in Setup")
 		return

@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"strings"
@@ -8,7 +8,7 @@ import (
 )
 
 // limitOutput is the level an output may have when db is asked for.
-func limitOutput(db float32) float32 {
+func LimitOutput(db float32) float32 {
 	limit := config.Current().Limits
 	if !limit.Enabled || float64(db) <= limit.OutputsDB {
 		return db
@@ -33,13 +33,13 @@ func limitOSC(address string, args []interface{}) []interface{} {
 	}
 	switch parts[3] {
 	case "volume":
-		if db := limitOutput(asked); db != asked {
+		if db := LimitOutput(asked); db != asked {
 			klog.Infof("volume limit: %s held at %.1f dB, %.1f dB asked for", address, db, asked)
 			return []interface{}{db}
 		}
 	case "faderlin":
-		if db := faderLinToDB(asked); limitOutput(db) != db {
-			return []interface{}{dbToFaderLin(limitOutput(db))}
+		if db := faderLinToDB(asked); LimitOutput(db) != db {
+			return []interface{}{dbToFaderLin(LimitOutput(db))}
 		}
 	}
 	return args

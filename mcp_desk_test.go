@@ -23,7 +23,7 @@ func TestMCPDeskToolsWrite(t *testing.T) {
 		"/input/0/eq/enable": 0, "/input/0/eq/band1gain": 0, "/input/0/eq/band1freq": 100, "/controlroom/phones1": 1,
 		"/controlroom/linkab": 0, "/reverb/enable": 0, "/globalmute": 1,
 	} {
-		s.recordOSC(address, []interface{}{v})
+		s.TestFeed(address, []interface{}{v})
 	}
 	for _, c := range []struct{ tool, args, address string }{
 		{"rename_channel", `{"channel":"mic","name":"Vocal"}`, "/input/0/name"},
@@ -42,15 +42,15 @@ func TestMCPDeskToolsWrite(t *testing.T) {
 			t.Errorf("%s %s sent %q, want %s (%s)", c.tool, c.args, got, c.address, text)
 		}
 	}
-	s.device = "UFX"
-	s.keepRemoteState("UFX", tmremote.State{Slots: map[string][]string{"eq": {"EQ Preset 1", "Vox"}}})
+	s.TestDevice("UFX")
+	s.TestState("UFX", tmremote.State{Slots: map[string][]string{"eq": {"EQ Preset 1", "Vox"}}})
 	if text, _ := mcpCall(t, "load_preset", `{"what":"eq","channel":"input 1","number":2}`); !strings.Contains(text, "2 (Vox)") {
 		t.Errorf("a named preset is asked about as %q", text)
 	}
 	if got := sent(); got != "" {
 		t.Errorf("asking sent %s", got)
 	}
-	if ch, _ := s.mcpChannel("vocal", ""); ch == nil {
+	if ch, _ := mcpChannel(s, "vocal", ""); ch == nil {
 		t.Error("the new name is not known here")
 	}
 	for _, c := range []struct{ tool, args string }{
@@ -76,8 +76,8 @@ func TestMCPDeskToolsWrite(t *testing.T) {
 // A batch is checked before any of it is written.
 func TestMCPBatchIsAllOrNothing(t *testing.T) {
 	s, sent := mcpRig(t)
-	s.recordOSC("/input/0/eq/band1gain", []interface{}{float32(0)})
-	s.recordOSC("/input/0/eq/band1freq", []interface{}{float32(100)})
+	s.TestFeed("/input/0/eq/band1gain", []interface{}{float32(0)})
+	s.TestFeed("/input/0/eq/band1freq", []interface{}{float32(100)})
 	good := `{"address":"/input/0/eq/band1gain","value":3}`
 	if text, failed := mcpCall(t, "set_controls", `{"changes":[`+good+`,{"address":"/nope","value":1}]}`); !failed || sent() != "" {
 		t.Errorf("wrote half a bad batch: %s", text)
@@ -101,7 +101,7 @@ func TestMCPCopiesASubmixAndKeepsTheOldOne(t *testing.T) {
 	for address, v := range map[string]float32{
 		"/mix/in/0/1/fader": -6, "/mix/in/0/2/fader": -20, "/mix/in/0/1/balpan": 0, "/mix/in/0/2/balpan": 0, "/mix/in/0/1/solo": 1, "/mix/in/0/2/solo": 0,
 	} {
-		s.recordOSC(address, []interface{}{v})
+		s.TestFeed(address, []interface{}{v})
 	}
 	if text, _ := mcpCall(t, "copy_submix", `{"from":"phones 1","to":"phones 2"}`); sent() != "" || !strings.Contains(text, "Needs confirmation") {
 		t.Fatalf("did not ask: %s", text)
@@ -113,7 +113,7 @@ func TestMCPCopiesASubmixAndKeepsTheOldOne(t *testing.T) {
 	if _, failed := mcpCall(t, "scenes", `{"recall":"Before copying to Phones 2","confirm":true}`); failed || sent() != "/mix/in/0/2/fader" {
 		t.Error("the mix it replaced cannot be put back")
 	}
-	if v, _ := s.controlValue("/mix/in/0/2/fader"); v != -20 {
+	if v, _ := s.ControlValue("/mix/in/0/2/fader"); v != -20 {
 		t.Errorf("put back %v", v)
 	}
 }

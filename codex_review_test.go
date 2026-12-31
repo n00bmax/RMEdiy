@@ -1,37 +1,13 @@
 package main
 
 import (
-	"math"
 	"testing"
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/madi"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
-
-// RME's table gives the curve; its ends and the corner at -6 dB are fixed points.
-func TestLinearFadersFollowRMEsCurve(t *testing.T) {
-	for _, db := range []float32{6, 0, -6, -20, -60} {
-		if got := faderLinToDB(dbToFaderLin(db)); math.Abs(float64(got-db)) > 0.1 {
-			t.Errorf("%.1f dB came back as %.2f", db, got)
-		}
-	}
-	if got := faderLinToDB(0); got != totalMixOffDB {
-		t.Errorf("a closed linear fader reads %.1f dB", got)
-	}
-}
-
-func TestLinearFaderFeedbackIsReadAsLevels(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
-	s.recordOSC("/mix/in/3/0/faderlin", []interface{}{dbToFaderLin(-12)})
-	s.recordOSC("/output/2/faderlin", []interface{}{dbToFaderLin(-18)})
-	if send := s.sends["in/3/0"]; send == nil || math.Abs(float64(send.Level+12)) > 0.1 {
-		t.Errorf("the send is %+v, want -12 dB", send)
-	}
-	if v, ok := mirroredNumber(s.controls["/output/2/volume"]); !ok || math.Abs(float64(v)+18) > 0.1 {
-		t.Errorf("the output reads %v, want -18 dB at its volume address", v)
-	}
-}
 
 // Two converters of one model with one id, each on its own MADI line.
 func TestEqualUnitsOnTwoPortsStayApart(t *testing.T) {
@@ -74,19 +50,19 @@ func TestAnEqualConverterKeepsItsKey(t *testing.T) {
 }
 
 func TestAMonoMainHasNoRightMeter(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
-	s.online = true
+	s := totalmix.NewTest(config.TotalMixModeGlobal)
+	s.TestOnline(true)
 	for _, m := range []struct {
 		address string
 		v       float32
 	}{{"/level/out/0", -20}, {"/level/out/1", -30}, {"/controlroom/mainout", 0}, {"/output/0/stereo", 0}} {
-		s.recordOSC(m.address, []interface{}{m.v})
+		s.TestFeed(m.address, []interface{}{m.v})
 	}
-	if p := s.monitorPair(); p.Left == nil || p.Right != nil || p.Stereo == nil || *p.Stereo {
+	if p := s.MonitorPair(); p.Left == nil || p.Right != nil || p.Stereo == nil || *p.Stereo {
 		t.Errorf("left %v, right %v, want only a left", p.Left, p.Right)
 	}
-	s.recordOSC("/output/0/stereo", []interface{}{float32(1)})
-	if p := s.monitorPair(); p.Right == nil || p.Stereo == nil || !*p.Stereo {
+	s.TestFeed("/output/0/stereo", []interface{}{float32(1)})
+	if p := s.MonitorPair(); p.Right == nil || p.Stereo == nil || !*p.Stereo {
 		t.Error("a stereo main has no right meter")
 	}
 }

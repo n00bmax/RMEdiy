@@ -13,6 +13,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/madi"
 	"github.com/n00bmax/RMEdiy/internal/metercolor"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // The tools beyond levels, mutes and groups. Like the rest of the MCP server
@@ -86,13 +87,13 @@ type controlChange struct {
 
 // planControl checks a write to a mirrored address. The change is usable when
 // the error only asks for confirmation.
-func (s *TotalMixService) planControl(a, one mcpArgs) (controlChange, error) {
+func planControl(s *totalmix.Service, a, one mcpArgs) (controlChange, error) {
 	address := one.text("address")
 	value, ok := one.number("value")
 	if !ok {
 		return controlChange{}, fmt.Errorf("value must be a number")
 	}
-	now, known := s.controlValue(address)
+	now, known := s.ControlValue(address)
 	if !known {
 		return controlChange{}, fmt.Errorf("this device has no %s. Use find_controls", address)
 	}
@@ -101,7 +102,7 @@ func (s *TotalMixService) planControl(a, one mcpArgs) (controlChange, error) {
 	last := address[strings.LastIndex(address, "/")+1:]
 	switch {
 	case last == "volume" && strings.HasPrefix(address, "/output/"), last == "volumelin", last == "faderlin",
-		strings.HasPrefix(address, "/mix/"), strings.HasPrefix(address, "/snapshot/"), changesDesk(address):
+		strings.HasPrefix(address, "/mix/"), strings.HasPrefix(address, "/snapshot/"), totalmix.ChangesDesk(address):
 		return controlChange{}, fmt.Errorf("set_control does not write %s: use set_level, set_pan, set_solo or load_snapshot", address)
 	case (address == "/controlroom/mainout" || address == "/controlroom/mainoutb") && value != before:
 		return controlChange{}, fmt.Errorf("use assign_output for %s", address)
@@ -119,10 +120,10 @@ func (s *TotalMixService) planControl(a, one mcpArgs) (controlChange, error) {
 // slotNote adds the names the user gave to stored settings to a description. They
 // are the first mixer's, which is the one Network Remote is read from.
 func slotNote(title, kind string) string {
-	if totalMix == nil {
+	if totalmix.Main == nil {
 		return ""
 	}
-	if list := totalMix.slotList(kind); list != "" {
+	if list := totalmix.Main.SlotList(kind); list != "" {
 		return " " + title + ": " + list + "."
 	}
 	return ""
@@ -139,7 +140,7 @@ func asWrites(changes []controlChange) []sceneWrite {
 
 // submixCopy is what makes one output hear the same mix as another: level and
 // pan of every send. Solo and group membership are not part of a mix.
-func (s *TotalMixService) submixCopy(from, into int) []controlChange {
+func submixCopy(s *totalmix.Service, from, into int) []controlChange {
 	writes := []controlChange{}
 	for _, c := range s.Controls("/mix/") {
 		p := strings.Split(c.Address, "/") // "", mix, bus, source, destination, what
@@ -147,8 +148,8 @@ func (s *TotalMixService) submixCopy(from, into int) []controlChange {
 			continue
 		}
 		target := fmt.Sprintf("/mix/%s/%s/%d/%s", p[2], p[3], into, p[5])
-		value, ok := s.controlValue(c.Address)
-		before, known := s.controlValue(target)
+		value, ok := s.ControlValue(c.Address)
+		before, known := s.ControlValue(target)
 		if ok && known && value != before {
 			writes = append(writes, controlChange{target, float64(before), float64(value)})
 		}
@@ -158,7 +159,7 @@ func (s *TotalMixService) submixCopy(from, into int) []controlChange {
 }
 
 // findSceneNamed is how a person refers to a scene.
-func (s *TotalMixService) findSceneNamed(name string) (Scene, error) {
+func findSceneNamed(s *totalmix.Service, name string) (Scene, error) {
 	sceneMu.Lock()
 	scenes, err := loadScenes()
 	sceneMu.Unlock()
@@ -167,7 +168,7 @@ func (s *TotalMixService) findSceneNamed(name string) (Scene, error) {
 	}
 	names, found := []string{}, []Scene{}
 	for _, scene := range scenes {
-		if scene.Device != s.cfg.ID {
+		if scene.Device != s.ID() {
 			continue
 		}
 		names = append(names, scene.Name)
@@ -185,7 +186,7 @@ func (s *TotalMixService) findSceneNamed(name string) (Scene, error) {
 }
 
 // deskTools are the mixer's tools beyond the everyday ones in mixerTools.
-func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bool, channel, kind map[string]interface{}) []mcpTool {
+func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) bool, channel, kind map[string]interface{}) []mcpTool {
 	tools := []mcpTool{{
 		Name:        "set_controls",
 		Description: "Set several mixer settings at once, such as a whole EQ. Everything is checked first; nothing is written if one is wrong. Same limits as set_control.",
@@ -203,7 +204,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			}
 			writes, asks := []controlChange{}, []string{}
 			for _, one := range list {
-				w, err := s.planControl(a, one)
+				w, err := planControl(s, a, one)
 				ask, err := mustAsk(err)
 				if err != nil {
 					return nil, fmt.Errorf("nothing was changed: %w", err)
@@ -216,7 +217,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if len(asks) > 0 {
 				return nil, needsConfirm(strings.Join(asks, " "))
 			}
-			if _, err := s.writeAll(asWrites(writes)); err != nil {
+			if _, err := writeAll(s, asWrites(writes)); err != nil {
 				return nil, err
 			}
 			out := []string{}
@@ -235,7 +236,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if err != nil {
 				return nil, err
 			}
-			ch, err := s.mcpChannel(a.text("channel"), a.text("type"))
+			ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
 			if err != nil {
 				return nil, err
 			}
@@ -256,15 +257,15 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if err != nil {
 				return nil, err
 			}
-			from, err := s.mcpChannel(a.text("from"), "output")
+			from, err := mcpChannel(s, a.text("from"), "output")
 			if err != nil {
 				return nil, err
 			}
-			to, err := s.mcpChannel(a.text("to"), "output")
+			to, err := mcpChannel(s, a.text("to"), "output")
 			if err != nil {
 				return nil, err
 			}
-			writes := s.submixCopy(from.Index, to.Index)
+			writes := submixCopy(s, from.Index, to.Index)
 			if from.Index == to.Index || len(writes) == 0 {
 				return fmt.Sprintf("%s already has the same mix as %s.", to.Name, from.Name), nil
 			}
@@ -275,7 +276,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			defer recallMu.Unlock()
 			// Only what is about to change, so putting it back leaves every
 			// other mix as it is by then.
-			undo := Scene{ID: undoSceneID, Name: "Before copying to " + to.Name, Device: s.cfg.ID,
+			undo := Scene{ID: undoSceneID, Name: "Before copying to " + to.Name, Device: s.ID(),
 				Parts: []string{sceneMix}, Saved: time.Now(), Values: map[string]float32{}}
 			for _, w := range writes {
 				undo.Values[w.Address] = float32(w.Before)
@@ -283,7 +284,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if err := putScene(undo); err != nil {
 				return nil, fmt.Errorf("nothing was changed, the undo could not be saved: %w", err)
 			}
-			if _, err := s.writeAll(asWrites(writes)); err != nil {
+			if _, err := writeAll(s, asWrites(writes)); err != nil {
 				return nil, err
 			}
 			return fmt.Sprintf("%s now has the mix of %s. The scene %q puts it back.", to.Name, from.Name, undo.Name), nil
@@ -303,7 +304,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if one := a.text("include"); one != "" {
 				parts = []string{one}
 			}
-			scene, _, err := s.saveScene(Scene{Name: a.text("name"), Parts: parts})
+			scene, _, err := saveScene(s, Scene{Name: a.text("name"), Parts: parts})
 			if err != nil {
 				return nil, err
 			}
@@ -319,14 +320,14 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if err != nil {
 				return nil, err
 			}
-			scene, err := s.findSceneNamed(a.text("name"))
+			scene, err := findSceneNamed(s, a.text("name"))
 			if err != nil {
 				return nil, err
 			}
 			if err := confirmed(a, fmt.Sprintf("The scene %q from %s cannot be brought back.", scene.Name, scene.Saved.Format("2 Jan 2006 15:04"))); err != nil {
 				return nil, err
 			}
-			if _, err := deleteScene(s.cfg.ID, scene.ID); err != nil {
+			if _, err := deleteScene(s.ID(), scene.ID); err != nil {
 				return nil, err
 			}
 			return "Deleted " + scene.Name + ".", nil
@@ -350,7 +351,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 				address, ask = "/"+action, "TotalMix does not say what "+action+" will change; it can change levels."
 			case "recall_volume":
 				address, ask = "/controlroom/recall", "This sets the main out to its stored level."
-				if v, ok := s.controlValue("/controlroom/recallvolume"); ok {
+				if v, ok := s.ControlValue("/controlroom/recallvolume"); ok {
 					ask = fmt.Sprintf("This sets the main out to %.1f dB.", v)
 				}
 			case "save_snapshot":
@@ -389,7 +390,7 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			if err := confirmed(a, "Channels the layout hides may no longer be controlled from here."); err != nil {
 				return nil, err
 			}
-			return fmt.Sprintf("Sent layout %s. TotalMix does not confirm it.", s.slotNamed("layout", n)), s.Send(fmt.Sprintf("/layout/load/%d", n), float32(1))
+			return fmt.Sprintf("Sent layout %s. TotalMix does not confirm it.", s.SlotNamed("layout", n)), s.Send(fmt.Sprintf("/layout/load/%d", n), float32(1))
 		},
 	}}
 
@@ -413,12 +414,12 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 					return nil, err
 				}
 				role := roomRoles[a.text("role")]
-				if _, ok := s.controlValue(role[0]); !ok {
+				if _, ok := s.ControlValue(role[0]); !ok {
 					return nil, fmt.Errorf("no control room assignment called %q", a.text("role"))
 				}
 				index, name := -1, "none"
 				if !strings.EqualFold(a.text("channel"), "none") {
-					ch, err := s.mcpChannel(a.text("channel"), role[1])
+					ch, err := mcpChannel(s, a.text("channel"), role[1])
 					if err != nil {
 						return nil, err
 					}
@@ -463,19 +464,19 @@ func deskTools(pick func(mcpArgs) (*TotalMixService, error), has func(string) bo
 			what, on := a.text("what"), ""
 			base, slot := "/"+what, what
 			if block, ok := channelPresets[what]; ok {
-				ch, err := s.mcpChannel(a.text("channel"), a.text("type"))
+				ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
 				if err != nil {
 					return nil, err
 				}
 				base, on, slot = fmt.Sprintf("/%s/%d/%s", ch.Type, ch.Index, block), " of "+ch.Name, block
 			}
-			if _, ok := s.controlValue(base + "/enable"); !ok {
+			if _, ok := s.ControlValue(base + "/enable"); !ok {
 				return nil, fmt.Errorf("there is no %s%s", what, on)
 			}
-			if err := confirmed(a, fmt.Sprintf("Preset %s replaces the %s settings%s.", s.slotNamed(slot, n), what, on)); err != nil {
+			if err := confirmed(a, fmt.Sprintf("Preset %s replaces the %s settings%s.", s.SlotNamed(slot, n), what, on)); err != nil {
 				return nil, err
 			}
-			return fmt.Sprintf("Sent %s preset %s%s. TotalMix does not say whether it exists.", what, s.slotNamed(slot, n), on), s.Send(base+"/loadpreset", float32(n))
+			return fmt.Sprintf("Sent %s preset %s%s. TotalMix does not say whether it exists.", what, s.SlotNamed(slot, n), on), s.Send(base+"/loadpreset", float32(n))
 		},
 	})
 }

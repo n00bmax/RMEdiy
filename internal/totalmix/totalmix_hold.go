@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"github.com/n00bmax/RMEdiy/internal/hub"
@@ -48,7 +48,7 @@ type holdFeed struct {
 	dropped  atomic.Uint64
 }
 
-func (s *TotalMixService) startHoldFeed() {
+func (s *Service) startHoldFeed() {
 	port := s.cfg.HoldListenPort
 	if port <= 0 {
 		return
@@ -77,7 +77,7 @@ func (s *TotalMixService) startHoldFeed() {
 	klog.Infof("TotalMix peak hold feed: listening :%d", port)
 }
 
-func (s *TotalMixService) stopHoldFeed() {
+func (s *Service) stopHoldFeed() {
 	s.hold.mu.Lock()
 	defer s.hold.mu.Unlock()
 	if s.hold.listener != nil {
@@ -85,7 +85,7 @@ func (s *TotalMixService) stopHoldFeed() {
 	}
 }
 
-func (s *TotalMixService) listenHold(listener *net.UDPConn) {
+func (s *Service) listenHold(listener *net.UDPConn) {
 	readUDP(listener, func(packet []byte) {
 		messages, err := osc.ParsePacket(packet)
 		if err != nil {
@@ -128,7 +128,7 @@ func (s *TotalMixService) listenHold(listener *net.UDPConn) {
 }
 
 // HoldsLive says whether the hold slot has spoken recently.
-func (s *TotalMixService) HoldsLive() bool {
+func (s *Service) HoldsLive() bool {
 	if s == nil {
 		return false
 	}
@@ -140,7 +140,7 @@ func (s *TotalMixService) HoldsLive() bool {
 // Holds returns TotalMix's held peaks. It returns nothing when the slot is not
 // live, or when TotalMix's Peak Hold Time is so short that its marks do not stand
 // still, so a client that falls back on an empty map does so when it should.
-func (s *TotalMixService) Holds() map[string]float32 {
+func (s *Service) Holds() map[string]float32 {
 	out := map[string]float32{}
 	if s == nil || !s.HoldsLive() {
 		return out
@@ -156,7 +156,7 @@ func (s *TotalMixService) Holds() map[string]float32 {
 	return out
 }
 
-func (s *TotalMixService) holdStatus() map[string]interface{} {
+func (s *Service) holdStatus() map[string]interface{} {
 	s.hold.mu.RLock()
 	listening := s.hold.listener != nil
 	last := s.hold.lastAt

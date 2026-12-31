@@ -32,8 +32,8 @@ func TestARecallLeavesAloneWhatItIsTold(t *testing.T) {
 	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 	defer testkit.WithStateFile(t)()
 	s := withTestDesk(t)
-	set := func(address string, v float32) { s.recordOSC(address, []interface{}{v}) }
-	get := func(address string) float64 { v, _ := s.valueOf(address); return v }
+	set := func(address string, v float32) { s.TestFeed(address, []interface{}{v}) }
+	get := func(address string) float64 { v, _ := s.ValueOf(address); return v }
 	call := func(h httprouter.Handle, id, body string, want int) map[string]interface{} {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodPost, "/api/scenes", strings.NewReader(body))
@@ -82,7 +82,7 @@ func TestARecallLeavesAloneWhatItIsTold(t *testing.T) {
 		t.Errorf("going back wrote %v and left the level at %v", n, get("/output/8/volume"))
 	}
 	// The choice was kept, and a recall that says nothing follows it.
-	if scene, _, _ := findScene(s.cfg.ID, id); len(scene.Skip.Kinds) != 1 || scene.Submix == nil || *scene.Submix != 8 {
+	if scene, _, _ := findScene(s.ID(), id); len(scene.Skip.Kinds) != 1 || scene.Submix == nil || *scene.Submix != 8 {
 		t.Errorf("kept %+v and submix %v", scene.Skip, scene.Submix)
 	}
 	if n := call(APISceneRecall, id, "", 200)["applied"]; n != float64(2) {
@@ -117,12 +117,12 @@ func TestARecallLeavesAloneWhatItIsTold(t *testing.T) {
 func TestASceneFromAFileHoldsOnlyWhatIsAllowed(t *testing.T) {
 	defer testkit.WithStateFile(t)()
 	s := withTestDesk(t)
-	scene, _, err := s.saveScene(Scene{Name: "File", Parts: []string{sceneOutputs},
+	scene, _, err := saveScene(s, Scene{Name: "File", Parts: []string{sceneOutputs},
 		Values: map[string]float32{"/output/0/volume": -9, "/input/8/48v": 1, "/mix/pb/0/0/fader": 0}})
 	if err != nil || len(scene.Values) != 1 {
 		t.Errorf("kept %v, %v", scene.Values, err)
 	}
-	if _, _, err := s.saveScene(Scene{Name: "File", Values: map[string]float32{"/input/8/48v": 1}}); err == nil {
+	if _, _, err := saveScene(s, Scene{Name: "File", Values: map[string]float32{"/input/8/48v": 1}}); err == nil {
 		t.Error("a file with nothing allowed in it was saved")
 	}
 }

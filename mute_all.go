@@ -13,6 +13,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 	"k8s.io/klog/v2"
 )
 
@@ -63,42 +64,21 @@ func keepMuted(m mutedOutputs) error {
 
 var errMutesIdle = errors.New("TotalMix's Global Mute is off, so no mute has an effect. Turn it on first, with TM mute in the mixer or in TotalMix")
 
-// mutesIdle says whether TotalMix's Global Mute is off. A mute is then only noted.
-func (s *TotalMixService) mutesIdle() bool {
-	v, ok := s.controlValue("/globalmute")
-	return ok && v < 0.5
-}
-
-// mutesWaiting says whether Global Mute is off with mutes set. Turning it on would then
-// silence channels nobody asked about, so that is left to the user.
-func (s *TotalMixService) mutesWaiting() bool {
-	if !s.mutesIdle() {
-		return false
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, ch := range s.channels {
-		if ch.Mute {
-			return true
-		}
-	}
-	return false
-}
-
 // mutedAll lists the outputs that Mute all has muted, for the status.
-func (s *TotalMixService) mutedAll() []string {
+func mutedAll(device string) []string {
 	muteAll.Lock()
 	defer muteAll.Unlock()
-	return append([]string{}, mutedFor(s.cfg.ID).Keys...)
+	return append([]string{}, mutedFor(device).Keys...)
 }
 
 // outputKeys lists the outputs that have a mute.
-func (s *TotalMixService) outputKeys() []string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func outputKeys(s *totalmix.Service) []string {
 	var keys []string
-	for _, ch := range s.channels {
-		if ch.Bus == busOutput && s.controls[memberAddress(ch.Key, "mute", 0)] != nil {
+	for _, ch := range s.Channels() {
+		if ch.Bus != totalmix.BusOutput {
+			continue
+		}
+		if _, known := s.ValueOf(memberAddress(ch.Key, "mute", 0)); known {
 			keys = append(keys, ch.Key)
 		}
 	}
@@ -108,28 +88,28 @@ func (s *TotalMixService) outputKeys() []string {
 
 // setMuteAll mutes every output, or brings back the ones it muted. An output that was
 // muted before stays so.
-func (s *TotalMixService) setMuteAll(on bool) (int, error) {
+func setMuteAll(s *totalmix.Service, on bool) (int, error) {
 	muteAll.Lock()
 	defer muteAll.Unlock()
-	if err := s.answering(); err != nil {
+	if err := s.Answering(); err != nil {
 		return 0, err
 	}
-	kept := mutedFor(s.cfg.ID)
+	kept := mutedFor(s.ID())
 	const master = "/globalmute"
 	if !on {
-		writes := s.groupMutes(ChannelGroup{Members: kept.Keys}, false)
+		writes := groupMutes(s, ChannelGroup{Members: kept.Keys}, false)
 		if kept.Master {
 			writes = append(writes, sceneWrite{master, 0})
 		}
-		n, err := s.writeAll(writes)
+		n, err := writeAll(s, writes)
 		if err != nil {
 			return n, err
 		}
-		return n, keepMuted(mutedOutputs{Device: s.cfg.ID})
+		return n, keepMuted(mutedOutputs{Device: s.ID()})
 	}
 	var fresh []string
-	for _, key := range s.outputKeys() {
-		if len(s.groupMutes(ChannelGroup{Members: []string{key}}, true)) > 0 {
+	for _, key := range outputKeys(s) {
+		if len(groupMutes(s, ChannelGroup{Members: []string{key}}, true)) > 0 {
 			fresh = append(fresh, key)
 		}
 	}
@@ -139,9 +119,9 @@ func (s *TotalMixService) setMuteAll(on bool) (int, error) {
 			kept.Keys = append(kept.Keys, key)
 		}
 	}
-	writes := s.groupMutes(ChannelGroup{Members: fresh}, true)
+	writes := groupMutes(s, ChannelGroup{Members: fresh}, true)
 	// A mute does nothing while the master is off.
-	if s.mutesIdle() {
+	if s.MutesIdle() {
 		writes = append(writes, sceneWrite{master, 1})
 		kept.Master = true
 	}
@@ -149,19 +129,19 @@ func (s *TotalMixService) setMuteAll(on bool) (int, error) {
 	if err := keepMuted(kept); err != nil {
 		return 0, err
 	}
-	return s.writeAll(writes)
+	return writeAll(s, writes)
 }
 
 // forgetMuteAll is for a snapshot, which sets every mute itself. It is called for
 // messages from TotalMix, so it does not wait for the file.
-func (s *TotalMixService) forgetMuteAll() {
+func forgetMuteAll(device string) {
 	go func() {
 		muteAll.Lock()
 		defer muteAll.Unlock()
-		if len(mutedFor(s.cfg.ID).Keys) == 0 {
+		if len(mutedFor(device).Keys) == 0 {
 			return
 		}
-		if err := keepMuted(mutedOutputs{Device: s.cfg.ID}); err != nil {
+		if err := keepMuted(mutedOutputs{Device: device}); err != nil {
 			klog.Warningf("mute all: %v", err)
 		}
 		hub.Invalidate(hub.Status)
@@ -186,7 +166,7 @@ func APIMuteAll(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	recallMu.Lock()
 	defer recallMu.Unlock()
-	n, err := device.setMuteAll(*req.On)
+	n, err := setMuteAll(device, *req.On)
 	hub.Invalidate(hub.Status)
 	if err != nil {
 		httpjson.Write(w, http.StatusBadGateway, map[string]interface{}{"applied": n, "error": err.Error()})
@@ -194,3 +174,5 @@ func APIMuteAll(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": n})
 }
+
+func init() { totalmix.MutedBefore, totalmix.OnSnapshot = mutedAll, forgetMuteAll }

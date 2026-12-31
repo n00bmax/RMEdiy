@@ -35,13 +35,15 @@ func parsedPackage(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 	for _, name := range here {
 		read(name)
 	}
-	if err := filepath.WalkDir("internal", func(name string, entry os.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() {
-			read(name)
+	for _, folder := range []string{"internal", "signalrgb", "audiocap"} {
+		if err := filepath.WalkDir(folder, func(name string, entry os.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() {
+				read(name)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
 		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
 	}
 	if len(files) < 60 {
 		t.Fatalf("only parsed %d files; the test is not looking at the whole server", len(files))

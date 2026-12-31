@@ -214,7 +214,7 @@ func APIREWAudio(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	quiet := []int{}
 	if device := totalMixFor(r); device != nil {
-		quiet = device.quietPlaybacks()
+		quiet = quietPlaybacks(device)
 	}
 	cals := []string{}
 	for name := range micCalFiles() {

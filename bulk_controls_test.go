@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // A batch reaches the wire in order, one packet per write, and a bad one
@@ -28,18 +29,10 @@ func TestBulkControlsWritesInOrderAndReportsWhereItStopped(t *testing.T) {
 	}
 	defer conn.Close()
 
-	s := testService(config.TotalMixModeGlobal)
-	s.conn = conn
-	s.online = true
-	totalMixesMu.Lock()
-	was := totalMix
-	totalMix = s
-	totalMixesMu.Unlock()
-	defer func() {
-		totalMixesMu.Lock()
-		totalMix = was
-		totalMixesMu.Unlock()
-	}()
+	s := totalmix.NewTest(config.TotalMixModeGlobal)
+	s.TestConn(conn)
+	s.TestOnline(true)
+	defer totalmix.TestDesks(s)()
 
 	call := func(body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, "/api/totalmix/controls", strings.NewReader(body))
@@ -69,14 +62,14 @@ func TestBulkControlsWritesInOrderAndReportsWhereItStopped(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "stopped after 1 of 2") {
 		t.Errorf("a batch with a bad address got %d: %s", w.Code, w.Body)
 	}
-	s.online = false
+	s.TestOnline(false)
 	if w = call(`{"writes":[{"address":"/mix/in/0/2/fader","value":-1}]}`); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("a batch for a desk that is away got %d", w.Code)
 	}
-	if v, _ := s.controlValue("/mix/in/0/2/fader"); v != -6.5 {
+	if v, _ := s.ControlValue("/mix/in/0/2/fader"); v != -6.5 {
 		t.Errorf("the mirror was changed to %v without the desk", v)
 	}
-	s.online = true
+	s.TestOnline(true)
 	if w = call(`{"writes":[]}`); w.Code != http.StatusBadRequest {
 		t.Errorf("an empty batch got %d", w.Code)
 	}

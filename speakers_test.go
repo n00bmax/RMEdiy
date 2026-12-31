@@ -17,7 +17,7 @@ func speakerRig(t *testing.T, match bool) undoRig {
 	for address, v := range map[string]float32{
 		"/output/0/volume": -30, "/output/0/mute": 0, "/output/6/volume": -10, "/output/6/mute": 1,
 		"/output/3/volume": -20, "/output/3/mute": 1, "/output/9/volume": -5, "/output/9/mute": 0} {
-		u.s.recordOSC(address, []interface{}{v})
+		u.s.TestFeed(address, []interface{}{v})
 	}
 	carry := "false"
 	if match {
@@ -104,7 +104,7 @@ func TestDimLowersAndGivesBackOnlyWhatItLowered(t *testing.T) {
 	u.want("/output/6/volume", -34)
 	// Moved by somebody since: dim is over, and ending it raises nothing.
 	u.act(`{"dim":true}`, 200)
-	u.s.recordOSC("/output/6/volume", []interface{}{float32(-25)})
+	u.s.TestFeed("/output/6/volume", []interface{}{float32(-25)})
 	u.act(`{"dim":false}`, 200)
 	u.want("/output/6/volume", -25)
 }
@@ -113,29 +113,22 @@ func TestDimLowersAndGivesBackOnlyWhatItLowered(t *testing.T) {
 func TestASwitchNeedsToKnowEveryMute(t *testing.T) {
 	u := speakerRig(t, false)
 	u.act(`{"select":true,"set":"a"}`, 200)
-	u.s.mu.Lock()
-	delete(u.s.controls, "/output/0/mute")
-	u.s.mu.Unlock()
+	u.s.TestForget("/output/0/mute")
 	u.act(`{"select":true,"set":"b"}`, 409)
 	u.want("/output/6/mute", 1)
-	u.s.recordOSC("/output/0/mute", []interface{}{float32(0)})
+	u.s.TestFeed("/output/0/mute", []interface{}{float32(0)})
 
 	// What failed was not chosen: the next level goes to what still plays.
-	conn := u.s.conn
-	u.s.conn = nil
+	conn := u.s.TestConn(nil)
 	u.act(`{"select":true,"set":"b"}`, 502)
-	u.s.conn = conn
-	if view, _ := u.s.speakerView(); view["selected"] != "a" {
+	u.s.TestConn(conn)
+	if view, _ := speakerView(u.s); view["selected"] != "a" {
 		t.Errorf("chosen after a failure: %v", view["selected"])
 	}
-	u.s.mu.Lock()
-	u.s.online = false
-	u.s.mu.Unlock()
+	u.s.TestOnline(false)
 	u.act(`{"select":true,"set":"b"}`, 503)
 	u.want("/output/0/mute", 0)
-	u.s.mu.Lock()
-	u.s.online = true
-	u.s.mu.Unlock()
+	u.s.TestOnline(true)
 	u.act(`{"select":true,"set":"b"}`, 200)
 	u.want("/output/0/mute", 1)
 }
@@ -184,9 +177,9 @@ func TestSpeakerSetsRefuseWhatCouldNotWork(t *testing.T) {
 	}
 	// A fader group that is on would drag A along when B is set.
 	u.act(`{"select":true,"set":"a"}`, 200)
-	u.s.recordOSC("/output/0/groupflags", []interface{}{float32(1 << 12)})
-	u.s.recordOSC("/output/6/groupflags", []interface{}{float32(1 << 12)})
-	u.s.recordOSC("/fadergroup/1", []interface{}{float32(1)})
+	u.s.TestFeed("/output/0/groupflags", []interface{}{float32(1 << 12)})
+	u.s.TestFeed("/output/6/groupflags", []interface{}{float32(1 << 12)})
+	u.s.TestFeed("/fadergroup/1", []interface{}{float32(1)})
 	if out := u.act(`{"select":true,"set":"b"}`, 409); !strings.Contains(out["error"].(string), "fader group") {
 		t.Errorf("answered %v", out)
 	}
@@ -205,19 +198,19 @@ func TestSpeakerSetsRefuseWhatCouldNotWork(t *testing.T) {
 func TestSpeakersAreNotSwitchedWhileMutesDoNothing(t *testing.T) {
 	u := speakerRig(t, true)
 	u.act(`{"select":true,"set":"a"}`, 200)
-	u.s.recordOSC("/globalmute", []interface{}{float32(0)})
+	u.s.TestFeed("/globalmute", []interface{}{float32(0)})
 	u.act(`{"select":true,"set":"b"}`, 409)
 	u.act(`{"mute":true}`, 409)
 	u.want("/output/0/mute", 0)
 	u.act(`{"mute":false}`, 200)
-	u.s.recordOSC("/globalmute", []interface{}{float32(1)})
+	u.s.TestFeed("/globalmute", []interface{}{float32(1)})
 	u.act(`{"select":true,"set":"b"}`, 200)
 	u.want("/output/0/mute", 1)
 	// With no mute set, turning the master on silences nothing else.
 	for _, out := range []string{"0", "3", "6"} {
-		u.s.recordOSC("/output/"+out+"/mute", []interface{}{float32(0)})
+		u.s.TestFeed("/output/"+out+"/mute", []interface{}{float32(0)})
 	}
-	u.s.recordOSC("/globalmute", []interface{}{float32(0)})
+	u.s.TestFeed("/globalmute", []interface{}{float32(0)})
 	u.act(`{"select":true,"set":"a"}`, 200)
 	u.want("/globalmute", 1)
 	u.want("/output/6/mute", 1)

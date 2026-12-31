@@ -21,6 +21,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/metercolor"
 	"github.com/n00bmax/RMEdiy/internal/midiport"
 	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 	"github.com/n00bmax/RMEdiy/signalrgb"
 	"k8s.io/klog/v2"
 )
@@ -260,13 +261,13 @@ func APITotalMixStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	// ?device= selects one host; without it this reports the primary, which
 	// is what every existing client expects.
 	if selected := r.URL.Query().Get("device"); selected != "" {
-		device := totalMixByID(selected)
+		device := totalmix.ByID(selected)
 		if device == nil {
 			httpjson.Error(w, http.StatusNotFound, fmt.Sprintf("no TotalMix device %q", selected))
 			return
 		}
 		status := device.Status()
-		status["id"] = device.cfg.ID
+		status["id"] = device.ID()
 		httpjson.Write(w, http.StatusOK, status)
 		return
 	}
@@ -276,7 +277,7 @@ func APITotalMixStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 func APITotalMixChannels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		httpjson.Write(w, http.StatusOK, []*TotalMixChannel{})
+		httpjson.Write(w, http.StatusOK, []*totalmix.Channel{})
 		return
 	}
 	httpjson.Write(w, http.StatusOK, device.Channels())
@@ -287,7 +288,7 @@ func APITotalMixChannels(w http.ResponseWriter, r *http.Request, _ httprouter.Pa
 func APITotalMixSends(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		httpjson.Write(w, http.StatusOK, map[string]interface{}{"sends": []TotalMixSend{}})
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{"sends": []totalmix.Send{}})
 		return
 	}
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
@@ -419,7 +420,7 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 func APITotalMixControls(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		httpjson.Write(w, http.StatusOK, []TotalMixControl{})
+		httpjson.Write(w, http.StatusOK, []totalmix.Control{})
 		return
 	}
 	httpjson.Write(w, http.StatusOK, device.Controls(r.URL.Query().Get("prefix")))
@@ -519,7 +520,7 @@ func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter
 			fmt.Sprintf("too many writes: %d, the limit is %d", len(req.Writes), maxBulkWrites))
 		return
 	}
-	if err := device.answering(); err != nil {
+	if err := device.Answering(); err != nil {
 		httpjson.Error(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
@@ -608,7 +609,7 @@ func APITotalMixMeters(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 func APITotalMixOSCLog(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		httpjson.Write(w, http.StatusOK, []OSCLogEntry{})
+		httpjson.Write(w, http.StatusOK, []totalmix.OSCLogEntry{})
 		return
 	}
 	log := device.RecentOSC()
@@ -623,8 +624,8 @@ func APITotalMixOSCLog(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 
 // withoutLevels leaves out the meter messages and TotalMix's bare "/" ping,
 // which between them are nearly everything it sends.
-func withoutLevels(log []OSCLogEntry) []OSCLogEntry {
-	out := []OSCLogEntry{}
+func withoutLevels(log []totalmix.OSCLogEntry) []totalmix.OSCLogEntry {
+	out := []totalmix.OSCLogEntry{}
 	for _, m := range log {
 		if m.Address != "/" && !strings.Contains(m.Address, "/level") {
 			out = append(out, m)
@@ -1091,8 +1092,8 @@ func initRmediator() {
 	router.PUT("/api/audio/loopbacks", APIAudioLoopbacksSave)
 	router.GET("/api/cables", auth.ReadGate(cables.APICables))
 	router.PUT("/api/cables", cables.APICablesSave)
-	router.GET("/api/totalmix/hidden", auth.ReadGate(APITotalMixHidden))
-	router.GET("/api/levels/history", auth.ReadGate(APILevelHistory))
+	router.GET("/api/totalmix/hidden", auth.ReadGate(totalmix.APITotalMixHidden))
+	router.GET("/api/levels/history", auth.ReadGate(totalmix.APILevelHistory))
 	router.GET("/api/watches", auth.ReadGate(APIWatches))
 	router.POST("/api/watches", APIWatchSave)
 	router.DELETE("/api/watches/:id", APIWatchDelete)
@@ -1189,15 +1190,15 @@ func sanitizedConfig() config.Config {
 
 func totalMixStatus() map[string]interface{} {
 	cfg := config.Current()
-	if totalMix == nil {
+	if totalmix.Main == nil {
 		return map[string]interface{}{
 			"enabled":    cfg.TotalMix.AnyEnabled(),
 			"configured": cfg.TotalMix.Primary(),
 		}
 	}
-	status := totalMix.Status()
+	status := totalmix.Main.Status()
 	status["configured"] = cfg.TotalMix.Primary()
-	status["devices"] = len(TotalMixServices())
+	status["devices"] = len(totalmix.Services())
 	return status
 }
 

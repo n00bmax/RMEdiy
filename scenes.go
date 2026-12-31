@@ -20,6 +20,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/store"
+	"github.com/n00bmax/RMEdiy/internal/totalmix"
 )
 
 // Scenes are snapshots RMEdiy keeps itself. TotalMix's own eight leave out
@@ -108,19 +109,8 @@ func sceneAllows(parts []string, address string) bool {
 }
 
 // captureScene reads the current values of the parts out of the mirror.
-func (s *TotalMixService) captureScene(parts []string) map[string]float32 {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	values := map[string]float32{}
-	for address, control := range s.controls {
-		if !sceneAllows(parts, address) {
-			continue
-		}
-		if v, ok := mirroredNumber(control); ok {
-			values[address] = v
-		}
-	}
-	return values
+func captureScene(s *totalmix.Service, parts []string) map[string]float32 {
+	return s.Numbers(func(address string) bool { return sceneAllows(parts, address) })
 }
 
 type sceneWrite struct {
@@ -132,27 +122,27 @@ type sceneWrite struct {
 // scene or the protected outputs leave alone. The automatic scene ignores the
 // protection, which it already carries from the recall it takes back: an output
 // protected since then would otherwise stay as the recall left it.
-func (s *TotalMixService) sceneWrites(scene Scene) ([]sceneWrite, error) {
+func sceneWrites(s *totalmix.Service, scene Scene) ([]sceneWrite, error) {
 	skip := scene.Skip
 	if scene.ID != undoSceneID {
-		protected, err := protectedOn(s.cfg.ID)
+		protected, err := protectedOn(s.ID())
 		if err != nil {
 			return nil, err
 		}
 		skip.Outputs = append(slices.Clone(skip.Outputs), protected...)
 	}
-	return slices.DeleteFunc(s.sceneDiff(scene), func(one sceneWrite) bool {
+	return slices.DeleteFunc(sceneDiff(s, scene), func(one sceneWrite) bool {
 		kind, output := sceneKind(one.Address)
-		return skip.skips(kind, s.pairLeader(output))
+		return skip.skips(kind, s.PairLeader(output))
 	}), nil
 }
 
 // sceneDiff is everything in which the desk differs from a scene. It is the
 // whole scene once a TotalMix snapshot has been loaded, because that changes
 // the desk without telling us and the mirror can no longer say what differs.
-func (s *TotalMixService) sceneDiff(scene Scene) []sceneWrite {
-	all := s.snapshotLoaded.Load()
-	now := s.captureScene(scene.Parts)
+func sceneDiff(s *totalmix.Service, scene Scene) []sceneWrite {
+	all := s.Uncertain()
+	now := captureScene(s, scene.Parts)
 	writes := []sceneWrite{}
 	for address, value := range scene.Values {
 		// Checked again here because the file can be edited by hand.
@@ -170,24 +160,15 @@ func (s *TotalMixService) sceneDiff(scene Scene) []sceneWrite {
 }
 
 // sceneSummary is a scene without its values, which run to thousands.
-func sceneSummary(s *TotalMixService, scene Scene) map[string]interface{} {
+func sceneSummary(s *totalmix.Service, scene Scene) map[string]interface{} {
 	out := map[string]interface{}{
 		"id": scene.ID, "name": scene.Name, "parts": scene.Parts, "saved": scene.Saved,
 		"values": len(scene.Values), "skip": scene.Skip, "submix": scene.Submix,
 	}
-	if writes, err := s.sceneWrites(scene); err == nil {
+	if writes, err := sceneWrites(s, scene); err == nil {
 		out["changes"] = len(writes)
 	}
 	return out
-}
-
-func sceneDevice(w http.ResponseWriter, r *http.Request) *TotalMixService {
-	device := totalMixFor(r)
-	if device == nil || !device.Enabled() {
-		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
-		return nil
-	}
-	return device
 }
 
 // APIScenes lists the scenes of one device.
@@ -205,7 +186,7 @@ func APIScenes(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	out := []map[string]interface{}{}
 	for _, scene := range scenes {
-		if scene.Device == device.cfg.ID {
+		if scene.Device == device.ID() {
 			out = append(out, sceneSummary(device, scene))
 		}
 	}
@@ -218,7 +199,7 @@ func APIScene(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 	if device == nil {
 		return
 	}
-	scene, ok, err := findScene(device.cfg.ID, p.ByName("id"))
+	scene, ok, err := findScene(device.ID(), p.ByName("id"))
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
@@ -251,7 +232,7 @@ func APISceneSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
-	scene, status, err := device.saveScene(Scene{Name: req.Name, Parts: req.Parts, Values: req.Values, Skip: req.Skip, Submix: req.Submix})
+	scene, status, err := saveScene(device, Scene{Name: req.Name, Parts: req.Parts, Values: req.Values, Skip: req.Skip, Submix: req.Submix})
 	if err != nil {
 		httpjson.Error(w, status, err.Error())
 		return
@@ -261,7 +242,7 @@ func APISceneSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 // saveScene keeps the desk as it is now under a name. A scene that brings its
 // own values keeps those, as far as a scene may hold them.
-func (device *TotalMixService) saveScene(scene Scene) (Scene, int, error) {
+func saveScene(device *totalmix.Service, scene Scene) (Scene, int, error) {
 	name, parts := strings.TrimSpace(scene.Name), scene.Parts
 	if name == "" || len(name) > 80 {
 		return Scene{}, http.StatusBadRequest, fmt.Errorf("a scene needs a name of up to 80 characters")
@@ -277,7 +258,7 @@ func (device *TotalMixService) saveScene(scene Scene) (Scene, int, error) {
 	if err := scene.Skip.check(); err != nil {
 		return Scene{}, http.StatusBadRequest, err
 	}
-	scene.ID, scene.Name, scene.Device = fmt.Sprintf("s%d", time.Now().UnixNano()), name, device.cfg.ID
+	scene.ID, scene.Name, scene.Device = fmt.Sprintf("s%d", time.Now().UnixNano()), name, device.ID()
 	scene.Parts, scene.Saved = parts, time.Now()
 	if scene.Values != nil {
 		maps.DeleteFunc(scene.Values, func(address string, _ float32) bool { return !sceneAllows(parts, address) })
@@ -285,10 +266,10 @@ func (device *TotalMixService) saveScene(scene Scene) (Scene, int, error) {
 			return Scene{}, http.StatusBadRequest, fmt.Errorf("there is nothing in this file that a scene can hold")
 		}
 	} else {
-		if err := device.answering(); err != nil {
+		if err := device.Answering(); err != nil {
 			return Scene{}, http.StatusServiceUnavailable, fmt.Errorf("TotalMix does not answer, so its settings now are not known")
 		}
-		scene.Values = device.captureScene(parts)
+		scene.Values = captureScene(device, parts)
 	}
 	if len(scene.Values) == 0 {
 		return Scene{}, http.StatusConflict,
@@ -340,7 +321,7 @@ func APISceneRecall(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 			return
 		}
 	}
-	applied, code, err := device.recallScene(p.ByName("id"), req.Skip, req.Keep)
+	applied, code, err := recallScene(device, p.ByName("id"), req.Skip, req.Keep)
 	if err != nil {
 		httpjson.Write(w, code, map[string]interface{}{"applied": applied, "error": err.Error()})
 		return
@@ -351,13 +332,13 @@ func APISceneRecall(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 // recallScene writes a scene to the desk and says how many values it changed.
 // Without skip, the scene's own choice counts; keep makes skip that choice.
 // On an error the code is the HTTP status that fits it.
-func (device *TotalMixService) recallScene(id string, skip *SceneSkip, keep bool) (int, int, error) {
+func recallScene(device *totalmix.Service, id string, skip *SceneSkip, keep bool) (int, int, error) {
 	recallMu.Lock()
 	defer recallMu.Unlock()
-	if err := device.answering(); err != nil {
+	if err := device.Answering(); err != nil {
 		return 0, http.StatusServiceUnavailable, err
 	}
-	scene, ok, err := findScene(device.cfg.ID, id)
+	scene, ok, err := findScene(device.ID(), id)
 	if err != nil {
 		return 0, http.StatusInternalServerError, err
 	}
@@ -372,20 +353,20 @@ func (device *TotalMixService) recallScene(id string, skip *SceneSkip, keep bool
 			}
 		}
 	}
-	writes, err := device.sceneWrites(scene)
+	writes, err := sceneWrites(device, scene)
 	if err != nil {
 		return 0, http.StatusInternalServerError, fmt.Errorf("nothing was changed: %w", err)
 	}
-	if err := device.protectionBroken(scene, writes); err != nil {
+	if err := protectionBroken(device, scene, writes); err != nil {
 		return 0, http.StatusConflict, err
 	}
 	if len(writes) > 0 {
 		undo := Scene{
-			ID: undoSceneID, Name: "Before " + strings.TrimPrefix(scene.Name, "Before "), Device: device.cfg.ID,
+			ID: undoSceneID, Name: "Before " + strings.TrimPrefix(scene.Name, "Before "), Device: device.ID(),
 			Parts: scene.Parts, Saved: time.Now(), Values: map[string]float32{},
 		}
 		// Only what this recall replaces, so going back leaves the rest alone too.
-		now := device.captureScene(scene.Parts)
+		now := captureScene(device, scene.Parts)
 		for _, one := range writes {
 			undo.Values[one.Address] = now[one.Address]
 		}
@@ -394,10 +375,10 @@ func (device *TotalMixService) recallScene(id string, skip *SceneSkip, keep bool
 		}
 	}
 	extra := 0
-	if device.snapshotLoaded.Load() {
+	if device.Uncertain() {
 		writes, extra = closedFirst(writes)
 	}
-	if n, err := device.writeAll(writes); err != nil {
+	if n, err := writeAll(device, writes); err != nil {
 		return max(0, n-extra), http.StatusBadGateway, err
 	}
 	return len(writes) - extra, http.StatusOK, nil
@@ -405,14 +386,14 @@ func (device *TotalMixService) recallScene(id string, skip *SceneSkip, keep bool
 
 // writeAll sends a list of settings in an order that is safe (desk_writes.go), and says
 // how many went out. It sends none while TotalMix does not answer.
-func (device *TotalMixService) writeAll(writes []sceneWrite) (int, error) {
+func writeAll(device *totalmix.Service, writes []sceneWrite) (int, error) {
 	if len(writes) == 0 {
 		return 0, nil
 	}
-	if err := device.answering(); err != nil {
+	if err := device.Answering(); err != nil {
 		return 0, err
 	}
-	for i, one := range device.quietOrder(writes) {
+	for i, one := range quietOrder(device, writes) {
 		if err := device.SetControl(one.Address, one.Value); err != nil {
 			return i, fmt.Errorf("stopped after %d of %d, at %s: %w", i, len(writes), one.Address, err)
 		}
@@ -442,7 +423,7 @@ func APISceneChanges(w http.ResponseWriter, r *http.Request, p httprouter.Params
 	if device == nil {
 		return
 	}
-	scene, ok, err := findScene(device.cfg.ID, p.ByName("id"))
+	scene, ok, err := findScene(device.ID(), p.ByName("id"))
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
@@ -453,23 +434,23 @@ func APISceneChanges(w http.ResponseWriter, r *http.Request, p httprouter.Params
 	}
 	protected := []int{}
 	if scene.ID != undoSceneID {
-		if protected, err = protectedOn(device.cfg.ID); err != nil {
+		if protected, err = protectedOn(device.ID()); err != nil {
 			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 	}
-	on := device.groupsOn()
-	now := device.captureScene(scene.Parts)
+	on := device.GroupsOn()
+	now := captureScene(device, scene.Parts)
 	changes := []SceneChange{}
-	for _, one := range device.sceneDiff(scene) {
+	for _, one := range sceneDiff(device, scene) {
 		kind, output := sceneKind(one.Address)
-		changes = append(changes, SceneChange{one.Address, now[one.Address], one.Value, kind, device.pairLeader(output), device.faderGroupsAt(one.Address, on)})
+		changes = append(changes, SceneChange{one.Address, now[one.Address], one.Value, kind, device.PairLeader(output), faderGroupsAt(device, one.Address, on)})
 	}
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"name": scene.Name, "changes": changes, "skip": scene.Skip, "protected": protected,
-		"output_groups": device.outputGroups(),
+		"output_groups": outputGroups(device),
 		// After a snapshot the mirror no longer says what the desk is set to.
-		"uncertain": device.snapshotLoaded.Load(),
+		"uncertain": device.Uncertain(),
 	})
 }
 
@@ -482,7 +463,7 @@ func APISceneDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 	if device == nil {
 		return
 	}
-	found, err := deleteScene(device.cfg.ID, p.ByName("id"))
+	found, err := deleteScene(device.ID(), p.ByName("id"))
 	if err != nil {
 		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return

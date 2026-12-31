@@ -1,4 +1,4 @@
-package main
+package totalmix
 
 import (
 	"fmt"
@@ -6,37 +6,10 @@ import (
 	"testing"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
-// TotalMix reports some values as display strings, and in locales that use a
-// decimal comma they arrive as "-1,5 dB".
-func TestFirstOSCFloatParsesDisplayStrings(t *testing.T) {
-	cases := map[string]float32{
-		"-12.1 dB": -12.1,
-		"-1,5 dB":  -1.5,
-		"0.0 dB":   0,
-		"-oo dB":   totalMixMinDB,
-	}
-	for input, want := range cases {
-		got, ok := osc.FirstFloat([]interface{}{input})
-		if !ok {
-			t.Errorf("firstOSCFloat(%q) failed", input)
-			continue
-		}
-		if math.Abs(float64(got-want)) > 0.001 {
-			t.Errorf("firstOSCFloat(%q) = %v, want %v", input, got, want)
-		}
-	}
-}
-
-func testService(mode string) *TotalMixService {
-	cfg := config.TotalMixConfig{Enabled: true, Mode: mode, InputCount: 4, PlaybackCount: 4, OutputCount: 4}
-	return NewTotalMixService(cfg)
-}
-
 func TestGlobalMeterKeys(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	cases := map[string]string{
 		"/level/in/0":  "in/0",
 		"/level/pb/3":  "pb/3",
@@ -63,7 +36,7 @@ func TestGlobalMeterKeys(t *testing.T) {
 // Classic meters name a fader slot in the bank the remote has selected, so the
 // key depends on the current bus and bank start.
 func TestClassicMeterKeysFollowTheSelectedBank(t *testing.T) {
-	s := testService(config.TotalMixModeClassic)
+	s := NewTest(config.TotalMixModeClassic)
 	s.selectedBus = busPlayback
 	s.selectedBank = 8
 
@@ -79,7 +52,7 @@ func TestClassicMeterKeysFollowTheSelectedBank(t *testing.T) {
 }
 
 func TestGlobalFeedbackUpdatesChannels(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 
 	s.recordOSC("/input/2/fader", []interface{}{float32(-9.5)})
 	s.recordOSC("/input/2/mute", []interface{}{int32(1)})
@@ -112,7 +85,7 @@ func TestGlobalFeedbackUpdatesChannels(t *testing.T) {
 // them, which is what keeps this working across RME models.
 func TestChannelsAreDiscoveredOnDemand(t *testing.T) {
 	cfg := config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal}
-	s := NewTotalMixService(cfg)
+	s := New(cfg)
 	if len(s.Channels()) != 0 {
 		t.Fatalf("expected no channels before discovery, got %d", len(s.Channels()))
 	}
@@ -133,7 +106,7 @@ func TestChannelsAreDiscoveredOnDemand(t *testing.T) {
 
 func TestChannelBaseShiftsAddresses(t *testing.T) {
 	cfg := config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, ChannelBase: 1}
-	s := NewTotalMixService(cfg)
+	s := New(cfg)
 
 	// With a one based device, /input/1 is internal index 0.
 	s.recordOSC("/input/1/fader", []interface{}{float32(-2)})
@@ -148,30 +121,15 @@ func TestChannelBaseShiftsAddresses(t *testing.T) {
 // A bare address is a write of 1.0 as far as TotalMix is concerned, so it must
 // never leave RMEdiy - polling that way would unmute channels and slam faders.
 func TestSendRefusesAnEmptyArgumentList(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	err := s.Send("/input/0/mute")
 	if err == nil {
 		t.Fatal("Send with no arguments should fail")
 	}
 }
 
-func TestDBScalingRoundTrips(t *testing.T) {
-	for _, db := range []float32{-65, -40, -20, -6, 0, 3, 6} {
-		back := totalMixOSCToDB(totalMixDBToOSC(db))
-		if math.Abs(float64(back-db)) > 0.01 {
-			t.Errorf("dB %v round tripped to %v", db, back)
-		}
-	}
-	if got := totalMixDBToOSC(0); math.Abs(float64(got-0.75)) > 0.001 {
-		t.Errorf("unity maps to %v, want 0.75 of travel", got)
-	}
-	if got := clampDB(12); got != totalMixMaxDB {
-		t.Errorf("clampDB(12) = %v, want %v", got, totalMixMaxDB)
-	}
-}
-
 func TestMeterValuesAreSnapshotted(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	s.recordOSC("/level/in/0", []interface{}{float32(-22.5)})
 	meters := s.Meters()
 	if meters["in/0"] != -22.5 {
@@ -184,9 +142,9 @@ func TestMeterValuesAreSnapshotted(t *testing.T) {
 	}
 }
 
-func mustChannel(t *testing.T, s *TotalMixService, id int) TotalMixChannel {
+func mustChannel(t *testing.T, s *Service, id int) Channel {
 	t.Helper()
-	ch, err := s.channel(id)
+	ch, err := s.Channel(id)
 	if err != nil {
 		t.Fatalf("channel(%d): %v", id, err)
 	}
@@ -197,10 +155,10 @@ func mustChannel(t *testing.T, s *TotalMixService, id int) TotalMixChannel {
 // them unconverted made a silent input read as 0.0 dBFS - full scale - which is
 // how this was caught against a live UFX+.
 func TestClassicMetersAreConvertedToDB(t *testing.T) {
-	s := testService(config.TotalMixModeClassic)
+	s := NewTest(config.TotalMixModeClassic)
 	s.recordOSC("/1/level1Left", []interface{}{float32(0)})
-	if got := s.Meters()["in/0L"]; got != totalMixMinDB {
-		t.Errorf("silence stored as %v dBFS, want %v", got, totalMixMinDB)
+	if got := s.Meters()["in/0L"]; got != MinDB {
+		t.Errorf("silence stored as %v dBFS, want %v", got, MinDB)
 	}
 
 	s.recordOSC("/1/level1Right", []interface{}{float32(0.75)})
@@ -209,7 +167,7 @@ func TestClassicMetersAreConvertedToDB(t *testing.T) {
 	}
 
 	// Global OSC already reports dB and must pass through untouched.
-	g := testService(config.TotalMixModeGlobal)
+	g := NewTest(config.TotalMixModeGlobal)
 	g.recordOSC("/level/in/0", []interface{}{float32(-18.5)})
 	if got := g.Meters()["in/0"]; got != -18.5 {
 		t.Errorf("global meter stored as %v, want -18.5", got)
@@ -219,7 +177,7 @@ func TestClassicMetersAreConvertedToDB(t *testing.T) {
 // "/1/mastervolumeVal" carries a formatted dB string; only the plain address
 // carries a 0..1 control value. Converting both left the main out reading -65.
 func TestClassicMasterValIsNotConvertedTwice(t *testing.T) {
-	s := testService(config.TotalMixModeClassic)
+	s := NewTest(config.TotalMixModeClassic)
 
 	s.recordOSC("/1/mastervolumeVal", []interface{}{"-12.1 dB"})
 	if got := s.Status()["master"].(float32); math.Abs(float64(got+12.1)) > 0.01 {
@@ -235,7 +193,7 @@ func TestClassicMasterValIsNotConvertedTwice(t *testing.T) {
 // The diagnostics ring must not be flooded by meters, or nothing else survives
 // long enough to be read.
 func TestOSCLogKeepsOneEntryPerMeterAddress(t *testing.T) {
-	s := testService(config.TotalMixModeClassic)
+	s := NewTest(config.TotalMixModeClassic)
 	for i := 0; i < 50; i++ {
 		s.recordOSC("/1/level1Left", []interface{}{float32(0.5)})
 	}
@@ -262,7 +220,7 @@ func TestOSCLogKeepsOneEntryPerMeterAddress(t *testing.T) {
 // The routing matrix is what Global OSC actually reports. Verified shapes from
 // a Fireface UFX+: /mix/in/38/52/fader in dB, /mix/pb/0/52/balpan in -1..+1.
 func TestMixSendFeedback(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 
 	s.recordOSC("/mix/in/38/52/fader", []interface{}{float32(-300)})
 	s.recordOSC("/mix/in/38/52/balpan", []interface{}{float32(-1)})
@@ -275,7 +233,7 @@ func TestMixSendFeedback(t *testing.T) {
 		t.Fatalf("got %d sends, want 3: %#v", len(sends), sends)
 	}
 
-	var main TotalMixSend
+	var main Send
 	for _, send := range sends {
 		if send.Bus == busInput && send.Source == 38 && send.Destination == 52 {
 			main = send
@@ -294,8 +252,8 @@ func TestMixSendFeedback(t *testing.T) {
 		t.Fatalf("main destination = %d, want 52", got)
 	}
 	ch := mustChannel(t, s, 38)
-	if ch.Level != totalMixMinDB {
-		t.Errorf("channel 38 level = %v, want the floor %v", ch.Level, totalMixMinDB)
+	if ch.Level != MinDB {
+		t.Errorf("channel 38 level = %v, want the floor %v", ch.Level, MinDB)
 	}
 	if ch.Pan != -1 {
 		t.Errorf("channel 38 pan = %v, want -1", ch.Pan)
@@ -312,7 +270,7 @@ func TestMixSendFeedback(t *testing.T) {
 
 // Control has to go to the matrix address the device actually listens on.
 func TestMixAddressTargetsTheMainDestination(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	s.recordOSC("/mix/in/4/52/fader", []interface{}{float32(0)})
 
 	ch := mustChannel(t, s, 4)
@@ -338,7 +296,7 @@ func TestMixAddressTargetsTheMainDestination(t *testing.T) {
 }
 
 func TestStatusFieldsAreCaptured(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	s.recordOSC("/status/device", []interface{}{"Fireface UFX+ (1)"})
 	s.recordOSC("/status/dsp", []interface{}{int32(4)})
 	s.recordOSC("/status/connection", []interface{}{int32(1)})
@@ -356,78 +314,16 @@ func TestStatusFieldsAreCaptured(t *testing.T) {
 	}
 }
 
-// A meter is evidence that a channel exists. Global OSC streams levels before
-// any routing dump arrives, and the mixer and meter bridge both iterate
-// channels - so a meter that does not create its channel renders as
-// "no channels reporting" while values are plainly arriving.
-func TestMetersCreateTheirChannel(t *testing.T) {
-	cfg := config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal}
-	s := NewTotalMixService(cfg)
-	if len(s.Channels()) != 0 {
-		t.Fatalf("expected no channels to start, got %d", len(s.Channels()))
-	}
-
-	s.recordOSC("/level/in/8", []interface{}{float32(-22.5)})
-	s.recordOSC("/level/out/63", []interface{}{float32(-6)})
-
-	// A bus numbered from 0 has no holes, so in/8 brings in/0..7 with it
-	// and out/63 brings out/0..62 - 9 inputs and 64 outputs. What is being
-	// checked here is that only the two buses mentioned exist, and that
-	// each stops at the index that was mentioned.
-	channels := s.Channels()
-	if len(channels) != 9+64 {
-		t.Fatalf("got %d channels, want %d: %#v", len(channels), 9+64, channels)
-	}
-
-	byKey := map[string]*TotalMixChannel{}
-	for _, ch := range channels {
-		byKey[ch.Key] = ch
-	}
-	if byKey["in/8"] == nil || byKey["in/8"].Type != "input" {
-		t.Errorf("input 8 missing or wrong type: %#v", byKey["in/8"])
-	}
-	if byKey["out/63"] == nil || byKey["out/63"].Type != "output" {
-		t.Errorf("output 63 missing or wrong type: %#v", byKey["out/63"])
-	}
-	if got := s.Meters()["in/8"]; got != -22.5 {
-		t.Errorf("meter value = %v, want -22.5", got)
-	}
-}
-
-// The classic layout meters a stereo pair per slot, so both sides have to
-// resolve to the one channel rather than inventing "10L" and "10R".
-func TestClassicStereoMetersCreateOneChannel(t *testing.T) {
-	cfg := config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeClassic}
-	s := NewTotalMixService(cfg)
-	s.selectedBus = busPlayback
-	s.selectedBank = 8
-
-	s.recordOSC("/1/level3Left", []interface{}{float32(0.5)})
-	s.recordOSC("/1/level3Right", []interface{}{float32(0.5)})
-
-	// Both halves of a stereo pair land on one channel, so the highest
-	// index reached is pb/10 and nothing exists above it. The channels
-	// below come from the gap fill, which is a separate rule.
-	channels := s.Channels()
-	last := channels[len(channels)-1]
-	if last.Key != "pb/10" {
-		t.Errorf("highest channel = %q, want pb/10", last.Key)
-	}
-	if len(channels) != 11 {
-		t.Fatalf("got %d channels, want pb/0..10", len(channels))
-	}
-}
-
 // The meter scale must follow the address form, not the configured mode.
 // A TotalMix switched to classic while RMEdiy is set to global was storing
 // silence as 0.0 dBFS - full scale on every meter - because the conversion
 // was keyed off the config.
 func TestMeterScaleFollowsTheAddressNotTheConfig(t *testing.T) {
 	// Configured global, but the device is sending classic addresses.
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	s.recordOSC("/1/level1Left", []interface{}{float32(0)})
-	if got := s.Meters()["in/0L"]; got != totalMixMinDB {
-		t.Errorf("classic silence stored as %v, want %v", got, totalMixMinDB)
+	if got := s.Meters()["in/0L"]; got != MinDB {
+		t.Errorf("classic silence stored as %v, want %v", got, MinDB)
 	}
 	if s.ObservedMode() != config.TotalMixModeClassic {
 		t.Errorf("observed mode = %q, want classic", s.ObservedMode())
@@ -437,7 +333,7 @@ func TestMeterScaleFollowsTheAddressNotTheConfig(t *testing.T) {
 	}
 
 	// And the reverse: configured classic, device speaking global dB.
-	g := testService(config.TotalMixModeClassic)
+	g := NewTest(config.TotalMixModeClassic)
 	g.recordOSC("/level/in/0", []interface{}{float32(-18.5)})
 	if got := g.Meters()["in/0"]; got != -18.5 {
 		t.Errorf("global dB stored as %v, want -18.5", got)
@@ -449,7 +345,7 @@ func TestMeterScaleFollowsTheAddressNotTheConfig(t *testing.T) {
 
 // When the two agree there is nothing to report.
 func TestNoMismatchWhenDialectsAgree(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	s.recordOSC("/level/in/0", []interface{}{float32(-6)})
 	if status := s.Status(); status["mode_mismatch"] == true {
 		t.Error("matching dialects should not report a mismatch")
@@ -460,7 +356,7 @@ func TestNoMismatchWhenDialectsAgree(t *testing.T) {
 // keyed. The old keys must go, or they sit frozen at their last value and
 // show as meters that never move.
 func TestDialectChangeClearsStaleMeters(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 
 	s.recordOSC("/1/level1Left", []interface{}{float32(0.5)})
 	s.recordOSC("/1/level1Right", []interface{}{float32(0.5)})
@@ -483,7 +379,7 @@ func TestDialectChangeClearsStaleMeters(t *testing.T) {
 // read the argument as a number. firstOSCFloat cannot parse "Front L (AV",
 // and bailing out there discarded every name TotalMix sent.
 func TestChannelNamesAreNotLostToTheNumericGate(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 
 	s.recordOSC("/input/5/name", []interface{}{"Front L (AV"})
 	s.recordOSC("/output/0/name", []interface{}{"Main"})
@@ -506,7 +402,7 @@ func TestChannelNamesAreNotLostToTheNumericGate(t *testing.T) {
 
 // A name set in RMEdiy is the user's and must outlast the next dump.
 func TestDeviceNameDoesNotOverwriteACustomOne(t *testing.T) {
-	s := testService(config.TotalMixModeGlobal)
+	s := NewTest(config.TotalMixModeGlobal)
 	if err := s.SetChannelName(5, "Talkback"); err != nil {
 		t.Fatalf("SetChannelName: %v", err)
 	}
@@ -524,7 +420,7 @@ func TestDeviceNameDoesNotOverwriteACustomOne(t *testing.T) {
 // it. Main landed on 1 and the overview metered out/1 and out/2 instead of
 // out/0 and out/1, so the main meter sat dead.
 func TestMainDestinationCanBeZero(t *testing.T) {
-	s := testService("global")
+	s := NewTest("global")
 	// Exactly the order TotalMix dumps them in: 0 first, then 1, then more.
 	for _, dst := range []int{0, 1, 2, 8, 16} {
 		s.applyOSC(fmt.Sprintf("/mix/in/0/%d/fader", dst), []interface{}{float32(-6)})
@@ -536,121 +432,11 @@ func TestMainDestinationCanBeZero(t *testing.T) {
 
 // And a device whose lowest destination is not zero still picks that one.
 func TestMainDestinationTakesTheLowestSeen(t *testing.T) {
-	s := testService("global")
+	s := NewTest("global")
 	for _, dst := range []int{8, 4, 16, 6} {
 		s.applyOSC(fmt.Sprintf("/mix/in/0/%d/fader", dst), []interface{}{float32(-6)})
 	}
 	if got := s.MainDestination(); got != 4 {
 		t.Fatalf("MainDestination() = %d, want 4", got)
-	}
-}
-
-// The OSC listener binds all interfaces and cannot authenticate, because
-// TotalMix does not. Every distinct inbound address allocates a mirror entry
-// that is never evicted, so without a cap any host that can reach the port
-// grows RMEdiy's memory without limit by sending addresses that mean nothing.
-// Measured against a live instance before the cap existed: 2000 junk
-// addresses sent, 2000 retained.
-func TestTheMirroredAddressSpaceIsBounded(t *testing.T) {
-	cfg := config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, MaxControls: 50}
-	s := NewTotalMixService(cfg)
-
-	for i := 0; i < 500; i++ {
-		s.rememberControl(fmt.Sprintf("/junk/%d/x", i), []interface{}{float32(1)}, "unmatched")
-	}
-
-	got := len(s.Controls(""))
-	if got > cfg.MaxControls {
-		t.Fatalf("the mirror grew to %d entries with max_controls = %d", got, cfg.MaxControls)
-	}
-	if dropped := s.controlsDropped.Load(); dropped == 0 {
-		t.Error("addresses were refused but controls_dropped stayed at 0, so a full mirror is invisible")
-	}
-}
-
-// Refusing new addresses must not stop the mirror tracking the device it was
-// already built from: an update to a known address still has to apply, or a
-// flood would freeze every real control at whatever value it last held.
-func TestAFullMirrorStillUpdatesTheAddressesItKnows(t *testing.T) {
-	cfg := config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, MaxControls: 2}
-	s := NewTotalMixService(cfg)
-
-	s.rememberControl("/real/one", []interface{}{float32(1)}, "matched")
-	s.rememberControl("/real/two", []interface{}{float32(2)}, "matched")
-	for i := 0; i < 20; i++ {
-		s.rememberControl(fmt.Sprintf("/flood/%d", i), []interface{}{float32(9)}, "unmatched")
-	}
-	s.rememberControl("/real/one", []interface{}{float32(42)}, "matched")
-
-	var found bool
-	for _, c := range s.Controls("") {
-		if c.Address == "/real/one" {
-			found = true
-			if c.Value != float32(42) {
-				t.Errorf("/real/one held %v after the flood, want 42", c.Value)
-			}
-		}
-	}
-	if !found {
-		t.Fatal("/real/one was evicted by junk; the cap must refuse new addresses, not drop known ones")
-	}
-}
-
-// The same exposure as the control mirror, on a different map: a meter index
-// arrives from an unauthenticated listener and keys an entry that is never
-// evicted. Measured against a live instance before the bound existed: 1500
-// out-of-range indices sent, 1500 meter keys retained.
-func TestAnOutOfRangeMeterIndexIsRefused(t *testing.T) {
-	cfg := config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal, MaxChannels: 96}
-	s := NewTotalMixService(cfg)
-
-	for _, address := range []string{
-		"/level/in/96",
-		"/level/in/100000",
-		"/level/out/-1",
-		"/level/pb/999999",
-	} {
-		if key, _, ok := s.meterKey(address); ok {
-			t.Errorf("meterKey(%q) was accepted as %q; it is outside max_channels", address, key)
-		}
-	}
-
-	// The channels that do exist must still meter, or the bound has broken
-	// the thing it was protecting.
-	for _, address := range []string{"/level/in/0", "/level/in/95", "/level/out/7"} {
-		if _, _, ok := s.meterKey(address); !ok {
-			t.Errorf("meterKey(%q) was refused, but it is in range", address)
-		}
-	}
-}
-
-// A snapshot counts as loaded only when a slot turns active. A refresh repeats
-// the slots, so treating a repeat as a load would ask for refreshes forever.
-func TestOnlyANewlyActiveSnapshotAsksForARefresh(t *testing.T) {
-	s := NewTotalMixService(config.TotalMixConfig{Enabled: true, Mode: config.TotalMixModeGlobal})
-	report := func(v float32) bool {
-		s.refreshPending.Store(false)
-		s.rememberControl("/snapshot/load/3", []interface{}{v}, "control")
-		return s.refreshPending.Load()
-	}
-	for _, step := range []struct {
-		value float32
-		want  bool
-	}{{0, false}, {2, true}, {2, false}, {3, false}, {2, true}, {0, false}} {
-		if got := report(step.value); got != step.want {
-			t.Errorf("slot reported as %v: refresh requested = %v, want %v", step.value, got, step.want)
-		}
-	}
-}
-
-func TestCommandsThatChangeTheDeskAskForARefresh(t *testing.T) {
-	for address, want := range map[string]bool{
-		"/undo": true, "/redo": true, "/controlroom/recall": true, "/snapshot/load/1": true,
-		"/snapshot/save": true, "/layout/load/2": true, "/output/0/eq/loadpreset": true,
-		"/sendall": false, "/output/0/volume": false, "/controlroom/recallvolume": false,
-	} {
-		if changesDesk(address) != want {
-			t.Errorf("changesDesk(%q) = %v", address, !want)
-		}
 	}
 }
