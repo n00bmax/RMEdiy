@@ -20,7 +20,14 @@ LEDs from a region of your screen or from SignalRGB's lighting.
 Still experimental, but the OSC, meter, discovery and auth paths have all been
 exercised end to end against real hardware: an ADI-2 Pro and a Fireface UFX+.
 
-### Notable features
+[**Download**](https://github.com/n00bmax/RMEdiy/releases) · [Quick start](#quick-start) · [Supported devices](#supported-devices) · [Meters](#meters-and-analysis) · [MCP](#one-mcp-server-for-all-of-it) · [Home Assistant](#home-assistant) · [Setup guide](./SETUP.md)
+
+![The Overview](./docs/img/console-overview.png)
+
+The device rail across the top is every piece of hardware RMEdiy has found: here an ADI-2 Pro
+over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432 over MIDI inside the MADI stream.
+
+## Notable features
 
 - **One place for all RME gear.** The ADI-2, TotalMix FX and the MADI converters each have a
   remote program of their own. Here they share one console, one API and one state.
@@ -44,7 +51,7 @@ exercised end to end against real hardware: an ADI-2 Pro and a Fireface UFX+.
   paragraph in RME's manual.
 - **A terminal view.** `rmediy tui` shows meters and an analyser, also over SSH.
 
-### One MCP server for all of it
+## One MCP server for all of it
 
 RMEdiy is an [MCP](https://modelcontextprotocol.io) server, and so a bridge between an AI
 assistant and three kinds of RME hardware that know nothing of each other:
@@ -64,15 +71,38 @@ Then ask, for example: "Turn the ADI-2 down by 3 dB", "Which converter has lost 
 
 The tools are made from what is connected, so an assistant is only offered what your hardware
 has. Anything risky, such as a large rise in volume or 48 V, is not done until it is confirmed.
-[SETUP.md](./SETUP.md#mcp) has the details, also for clients that start a program.
+[SETUP.md](./SETUP.md#mcp) has the details, also for clients that start a program. Keep your
+client's own approvals on as well, because an assistant can send that confirmation itself.
 
-![The Overview](./docs/img/console-overview.png)
+## What can I do with it?
 
-The device rail across the top is every piece of hardware RMEdiy has found: an
-ADI-2 Pro over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432
-reached over MIDI embedded in the MADI stream.
+| I want to… | Where to start |
+| --- | --- |
+| **Find out why a speaker is silent** | Select its output in the [mixer](#the-mixer) to see what feeds it. [Trace the signal](./SETUP.md#why-is-there-no-sound) through routing, mutes and levels. |
+| **Put meters on a second screen** | Build a [dashboard](#dashboards) with digital, VU or Dorrough meters, a surround scope and the channels you care about. |
+| **Switch between headphones and monitors** | Create [speaker sets](./SETUP.md#speaker-sets), copy a submix or recall a [scene](./SETUP.md#scenes) with selected outputs protected. |
+| **Compare two EQ settings** | Import filters from REW, Equalizer APO or AutoEq. Preview which filters fit and [back up your ADI-2](./SETUP.md#the-adi-2s-eq-and-backups) before making changes. |
+| **Check a converter across the room** | Inspect lock status, front-panel indicators and available socket levels on the [Hardware page](#your-hardware). |
+| **Catch intermittent problems** | Review up to 30 minutes of channel history. Set a watch for silence or sustained high levels, even with the browser closed. |
+| **Automate the studio** | Use [Home Assistant](#home-assistant), ask an [MCP assistant](#one-mcp-server-for-all-of-it) about the mix or write your own [API client](#api). |
 
-### The mixer
+## Quick start
+
+1. [Download a release](https://github.com/n00bmax/RMEdiy/releases) for your platform and run the executable. Choose the standard build unless you want the ADI-2 meter colour to follow a region of your screen.
+2. Open [**127.0.0.1:3333**](http://127.0.0.1:3333/) on the same computer. On first launch RMEdiy creates a local `config.yaml`.
+3. Connect the gear you have.
+
+| Gear | First connection |
+| --- | --- |
+| **Fireface, Babyface, Digiface or another TotalMix interface** | Enable [Global OSC in TotalMix FX](./SETUP.md#4-turn-on-totalmix), including **Send Peak Level Data**. In RMEdiy **Setup**, enable TotalMix and match the controller slot's ports. |
+| **ADI-2** | Connect over USB and let RMEdiy [discover the MIDI ports](./SETUP.md#finding-the-hardware). You can use the ADI-2 page without TotalMix. |
+| **MADI converter or preamp** | Check the [MIDI-over-MADI connection](./SETUP.md#adding-an-adi-8-qs-to-a-madi-rig), or [select the MIDI port](./SETUP.md#converters-on-a-midi-cable) for a cabled unit. Converter monitoring is read-only. |
+
+For a tablet or another computer, configure [network access and permissions](./SETUP.md#access-control) first. The starter configuration listens on the local computer.
+
+[Install at login](./SETUP.md#install-it-the-short-way) · [Build from source](#build) · [Troubleshooting](./SETUP.md#troubleshooting)
+
+## The mixer
 
 It is TotalMix's three rows — hardware in, software playback,
 hardware out — each scrolling sideways rather than wrapping. A channel can be
@@ -80,10 +110,31 @@ narrowed, pinned, coloured or moved, and the Matrix view shows every send at onc
 
 ![The mixer in the Classic theme](./docs/img/classic-mixer.png)
 
+Select an output, such as **Phones**, and the input and playback faders show what goes into that
+mix. The sources that feed it are lit.
+
+![A submix selected](./docs/img/console-submix.png)
+
 **Trim** works as in TotalMix: press T on a channel, and its fader moves every output
 the channel feeds. Those outputs are then marked.
 
-### Help on every control
+<details>
+<summary>The Neon theme, channel processing and the control room</summary>
+
+![The mixer in the Neon theme](./docs/img/console-mixer.png)
+
+EQ over a live curve, low cut, dynamics, auto level and, on an output, the nine-band Room EQ. A
+control that TotalMix has not published for a channel is not drawn.
+
+![A channel's EQ, dynamics and Room EQ](./docs/img/console-channel.png)
+
+The control room, monitoring assignments, groups, reverb and echo, and the snapshots.
+
+![The device page](./docs/img/console-device.png)
+
+</details>
+
+## Help on every control
 
 Press **?** or H and point at anything: a card says in plain words what it does, with a
 link to the paragraph of RME's manual that explains it. It knows the mixer, the effects, the
@@ -95,32 +146,63 @@ control room and every setting of the ADI-2.
 
 ![Help on a setting of the ADI-2](./docs/img/classic-help.png)
 
-### Meters
+## Meters and analysis
 
-Three faces for every channel: digital bars, moving-coil needles and a Dorrough with its
-bar and peak dot. A pair on needles is two dials side by side, with the balance between
-its sides. All of them read in dBFS, so a channel at -12 says -12 on each face.
+**You can see peak and RMS levels on hardware outputs without a DAW or TotalMix Loopback.** The signal source determines what else you can measure.
 
-TotalMix sends only peaks over OSC. With its Network Remote port entered in Setup,
-RMEdiy also reads TotalMix's own RMS, and the bar and the needles show that. Without it
-they show a smoothed peak and no RMS figure is printed.
+| Source | What it gives you | What to enable |
+| --- | --- | --- |
+| TotalMix OSC | Peak levels, peak hold, meter bridge and activity history | [OSC level feedback](./SETUP.md#totalmix-fx) |
+| TotalMix Network Remote | TotalMix's own RMS alongside peaks, plus Pre FX and Post FX options | [Network Remote](./SETUP.md#totalmixs-own-rms) on the same computer as RMEdiy, with Global OSC |
+| Audio samples | 31-band spectrum, fine spectrogram, phase scope, correlation, LUFS and true peak | [Audio measurement](./SETUP.md#audio-measurement) on a supported Windows or macOS build |
 
-An ADI-8 QS reports a band and not a level, so its channels keep the unit's eight steps on
-every face.
+Without Remote RMS, the VU needle and Dorrough average can follow smoothed peaks. Look for the **RMS** label when comparing average levels. In Dorrough settings, choose **Bar and peak dot** to see both readings.
+
+The fine spectrogram displays **48 steps per octave**. It uses longer windows for bass and shorter ones for transients. Hover over a line to read the frequency and musical note.
+
+**Check the measurement point.** Windows playback capture uses WASAPI loopback and misses applications playing directly through ASIO. Measuring the final hardware mix requires an existing TotalMix Loopback route or an explicitly selected substitute channel. A substitute can have different gain and EQ. RMEdiy does not enable TotalMix Loopback for you. Linux supports remote meters. The macOS audio path still needs hardware verification.
+
+Digital bars, moving-coil needles and Dorrough meters are there for every channel, and all of them
+read in dBFS, so a channel at -12 says -12 on each. A pair on needles is two dials side by side with
+its balance and phase. An ADI-8 QS reports a band and not a level, so it keeps its own eight steps.
 
 ![VU meters in the Classic theme](./docs/img/classic-meters.png)
 
 ![Dorrough meters](./docs/img/console-meters-dorrough.png)
 
-### Three themes
+<details>
+<summary>The surround scope and its speakers</summary>
+
+![The surround scope](./docs/img/classic-surround.png)
+
+Which output is which speaker is a setting, not a guess.
+
+![The surround patch sheet](./docs/img/console-surround-patch.png)
+
+</details>
+
+## Three themes
 
 Neon, Light, and Classic, with grey panels and meters from green to amber to red.
 
 ![The Overview in the Classic theme](./docs/img/classic-overview.png)
 
+## Dashboards
+
+Keep one layout for the whole desk and another for a listening position. For example, put eight surround returns beside the scope, add stereo balance and leave the other channels out. Drag cards to arrange them and use **Copy embed link** for a tablet or Home Assistant.
+
+[Build a dashboard](./SETUP.md#dashboards-build-a-page-per-job)
+
 ![A dashboard in the Classic theme](./docs/img/classic-dash.png)
 
-### Your hardware
+<details>
+<summary>A dashboard in the Neon theme</summary>
+
+![A dashboard in the Neon theme](./docs/img/console-dash.png)
+
+</details>
+
+## Your hardware
 
 ![The Hardware page](./docs/img/console-hardware.png)
 
@@ -129,61 +211,11 @@ the front-panel lamps and the display driven by what the device reports rather
 than by whatever RME's press shot had lit. Show sockets in use marks the sockets
 RMEdiy has a reading for; click one to see what comes out of it.
 
-### More of the console
+For room correction, [connect Room EQ Wizard](./SETUP.md#correcting-a-speaker-with-rew), measure a
+speaker, look at the proposed filters and compare the response after writing them to TotalMix.
 
 <details>
-<summary>Submixes, channels, the surround scope, dashboards and the ADI-2</summary>
-
-![The mixer in the Neon theme](./docs/img/console-mixer.png)
-
-**Click an output to see what feeds it.** The chosen output is marked in a
-different colour from the sources lit behind it, so the submix cannot be
-confused with the channels feeding it, and an output the matrix never names as
-a destination is not clickable at all. Here the Subwoofer bus is selected and
-only the sends that are genuinely open are lit — a fader parked at the bottom
-of its travel counts as closed.
-
-![A submix selected](./docs/img/console-submix.png)
-
-**The surround view** plots the speakers on a scope with the outline
-interpolated over angle, so it is star-shaped about the centre by construction
-and cannot knot however lopsided the mix is. The LFE carries a band rather
-than a full-range mix, so it gets its own display trim.
-
-![The surround scope](./docs/img/classic-surround.png)
-
-Which output is which speaker is a setting, not a guess. The defaults suit
-a conventional bed, and the patch sheet reassigns any of them.
-
-![The surround patch sheet](./docs/img/console-surround-patch.png)
-
-**Every channel's processing**, from the buttons beside its fader: three EQ
-bands over a live curve, a low cut, a compressor and expander, auto level,
-and on an output the nine-band room EQ. Nothing is hard-coded - a control
-TotalMix has not published for that channel is not drawn, so a playback
-channel shows the handful it really has instead of a page of disabled boxes.
-
-![A channel's EQ, dynamics and room EQ](./docs/img/console-channel.png)
-
-**Dashboards you lay out yourself.** Keep as many as you want, each built
-from meter walls, the surround scope, EQ curves and the rest. A meter wall is
-told which channels to show and in what order, so a page can watch one AV
-receiver's eight surround returns and nothing else. Copy embed link puts the
-whole dashboard in a URL with the chrome dropped, which is a Home Assistant
-Webpage card showing the real meters at 60 fps rather than entity states
-crawling through the recorder.
-
-![The dash](./docs/img/console-dash.png)
-
-**The mixer's own controls**, per device: the control room with dim, mono,
-speaker B and talkback, the monitoring assignments, the fader, mute and solo
-groups, the reverb and echo, and the eight snapshots.
-
-![The device page](./docs/img/console-device.png)
-
-**Every ADI-2 parameter**, generated from the device's own model rather than
-a bundled copy, with the real display scaling - so a volume reads -14.5 dB
-and not -145.
+<summary>Every setting of the ADI-2</summary>
 
 ![The ADI-2 page](./docs/img/console-adi.png)
 
@@ -209,7 +241,226 @@ so RMEdiy cannot see them.
 A unit connected with an ordinary MIDI cable needs its port named in
 `config.yaml`, see [Setup](SETUP.md#converters-on-a-midi-cable).
 
-## What it does
+## Integrations
+
+### Home Assistant
+
+Use the [local integration](./home_assistant_rmediy/) to adjust volume, mute or solo channels, and trigger an automation when a signal drops out. For live meters, [embed a dashboard](./SETUP.md#meters-in-home-assistant-embed-the-console-do-not-make-them-entities) to keep frequent updates out of the recorder.
+
+### SignalRGB
+
+Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./signalrgb/). Install it from the console or use the [standalone plugin](https://github.com/n00bmax/rmediy-signalrgb).
+
+### Terminal
+
+Run `rmediy tui` alongside the server or `rmediy tui 192.0.2.10:3333` to view a remote instance. The terminal client shows level meters and an analyser without opening a second hardware connection.
+
+## API
+
+Read live state from [WebSocket `/ws`](./SETUP.md#websocket) and send controls through the [REST API](./SETUP.md#rest-api). Start with the read-only status endpoint.
+
+```sh
+curl http://127.0.0.1:3333/api/status
+```
+
+Open **Setup → API** or request `GET /api/docs` for the complete list. Changes need the key when one is set, as
+`X-RMEdiy-Key` or `Authorization: Bearer <key>`; `X-API-Key` is not read. Reading is open unless
+`auth.require_auth_for_reads` is on. See [access control](./SETUP.md#access-control) before you open the
+server to a network. Running with `auth.mode: open` stays supported.
+
+<details>
+<summary>API routes and channel IDs</summary>
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/ws` | live status, channels, ADI parameters and meter frames |
+| GET | `/api/status` | combined ADI-2, TotalMix and server status |
+| GET/PUT | `/api/config` | view or save `config.yaml` |
+| GET | `/api/midi/ports` | MIDI ports with names, plus the last detection result |
+| POST | `/api/adi/discover` | re-run ADI-2 detection |
+| GET | `/api/adi/status` | current ADI-2 parameter values |
+| GET | `/api/adi/parameters` | generated parameter metadata |
+| POST | `/api/adi/set` | `{"channel":9,"param":12,"value":-100}` |
+| GET | `/api/totalmix/status` | mode, ports, online state, device name |
+| GET | `/api/totalmix/channels` | discovered channels with level, pan, mute, solo |
+| GET | `/api/totalmix/meters` | latest level values, keyed `bus/index` |
+| POST | `/api/totalmix/channel/:id/:action` | `level`, `pan`, `mute`, `solo` |
+| POST | `/api/totalmix/control` | any mirrored OSC address, including sends |
+| POST | `/api/totalmix/controls` | several mirrored addresses in one request, `{"writes":[{"address":"...","value":0}]}` |
+| GET | `/api/totalmix/hidden` | open sends of channels that TotalMix does not show over OSC |
+| GET | `/api/levels/history?seconds=300` | the last seconds of every channel, peak and average, one value a second |
+| GET/POST | `/api/watches` | list level watches or save a watch such as `{"name":"TV","channels":["in/0"],"kind":"silent","db":-60,"seconds":60}` |
+| DELETE | `/api/watches/:id` | delete one |
+| GET/POST | `/api/scenes` | list scenes or save a scene such as `{"name":"Evening","parts":["outputs","mix"]}` |
+| GET | `/api/rew` | whether REW's API can be reached, and its measurements |
+| GET | `/api/rew/measurements/:id/:kind` | request a `measured`, `predicted` or `target` curve from REW |
+| POST | `/api/rew/measurements/:id/correct` | preview filters with settings such as `{"from":30,"to":300,"boost":3}`. Optional `target` values include `flat` and `rise`, with `rise` (dB per octave) and `rise_below` (Hz). Leaves the mixer unchanged |
+| GET | `/api/rew/audio` | REW's devices, and the calibration files found |
+| POST/PUT/DELETE | `/api/rew/session` | route REW to one speaker, keep that, put it back |
+| GET | `/api/rew/status` | REW's audio setup, sweep settings and last warning |
+| GET | `/api/rew/room` | the response REW's room simulator calculates |
+| POST | `/api/scenes/:id/recall` | write a scene back to the desk |
+| DELETE | `/api/scenes/:id` | delete a scene |
+| POST | `/api/totalmix/master/level` | main out level in dB |
+| POST | `/api/totalmix/mix/:bus/:source/:destination` | one submix send |
+| POST | `/api/totalmix/osc` | raw OSC |
+| POST | `/mcp` | [MCP server](./SETUP.md#mcp) for assistants such as Claude |
+| GET, POST | `/mcp/status`, `/mcp/command` and others | Older plain JSON endpoints, not MCP |
+
+Channel IDs start at `0` for inputs, `500` for software playback, `1000` for hardware
+outputs and `2000` for classic-mode submixes.
+
+**Never poll TotalMix by sending a bare OSC address.** TotalMix treats it as a write of `1.0`. RMEdiy rejects empty argument lists.
+
+</details>
+
+## Install and build
+
+### Install
+
+An installer is provided for each platform. Run it again to update; it leaves
+your `config.yaml` alone.
+
+```powershell
+# Windows
+powershell -ExecutionPolicy Bypass -File tools/install.ps1
+```
+
+```sh
+# macOS (launchd) and Linux (systemd)
+./tools/install.sh
+```
+
+It installs the binary, seeds a starter config if there isn't one, and
+registers RMEdiy to start when you log in. `-ScreenCapture` / `--screen-capture`
+selects the build that can sample a screen region for meter colour; see
+[SETUP.md](./SETUP.md) for why that is a separate build, and for `-AtStartup` /
+`--system` if you want it running before anyone logs in.
+
+### Run it yourself
+
+[Download](https://github.com/n00bmax/RMEdiy/releases) the latest release for your
+platform — Linux (amd64, arm64), macOS (Apple silicon, Intel) and Windows, each
+in both variants (`rmediy-*` and `rmediy-screencapture-*`) — or from the repo
+directory:
+
+```sh
+go run .
+```
+
+To look at a running RMEdiy from a terminal, also over SSH, use `rmediy tui` or
+`rmediy tui 192.0.2.10:3333`. It shows every channel's meters, and a spectrum, loudness,
+phase and stereo balance for one channel. It changes nothing.
+
+Add `-headless` to skip the terminal UI and run only the web console and API —
+what you want for a service, a Raspberry Pi or a Linux box in a rack:
+
+```sh
+go run . -headless
+```
+
+### Build
+
+```sh
+make build         # native
+make build-capture # native, plus screen-region colour sampling
+make build-win     # windows
+make release       # both variants for this platform, into dist/
+```
+
+There are two builds because the screen-capture library makes Windows Defender
+flag the binary as `Trojan:Win32/Bearfoos.A!ml`. Capturing the screen, opening
+network listeners and driving MIDI devices is an infostealer's shape to a
+behavioural model, so the default build leaves screen capture out and nothing
+links it. You only need the capture build if you want `sync.rgb.source: screen`,
+which samples a region of your desktop for the meter colour. The SignalRGB and
+manual colour sources work in both.
+
+#### _This requires CGO_
+
+The MIDI driver is `rtmidi`, so `CGO_ENABLED=1` and a C toolchain are needed.
+`go.mod` asks for Go 1.26.12; with the default `GOTOOLCHAIN=auto` the Go command
+fetches that toolchain itself, so any reasonably recent Go will build this.
+
+## Config
+
+<details>
+<summary>config.yaml and TotalMix's OSC settings</summary>
+
+RMEdiy reads `config.yaml` from its working directory. There isn't one in the
+repo, because the console rewrites it when you save and nobody wants their
+settings in a diff. Start from [`config-example.yaml`](./config-example.yaml),
+or just run RMEdiy: if no config exists it writes a starter one, bound to
+loopback, and says where it put it.
+
+The defaults are set up for auto detection. Connect the hardware and start.
+
+```yaml
+device:
+  # Leave id at 0 and the ports at -1 to detect the device automatically.
+  # Pin them if you prefer: 0x71 ADI-2 DAC, 0x72 ADI-2 Pro, 0x73 ADI-2/4 Pro SE.
+  id: 0
+  midi_port_out: -1
+  midi_port_in: -1
+  auto: false # true re-detects on every start
+  server:
+    ip: "127.0.0.1"
+    port: 3333
+    disabled: false
+    api_key: "" # required for write/control endpoints
+totalmix:
+  enabled: false
+  name: "Fireface"
+  mode: "global" # global = TotalMix FX 2.1+, classic = 1.96-2.0
+  host: "127.0.0.1"
+  port: 7002        # TotalMix "Port incoming"
+  listen_port: 9002 # TotalMix "Port outgoing"
+  hold_listen_port: 0 # a second remote with Peak Hold on sends here; 0 = off
+  rms_port: 0         # TotalMix's own RMS from its Network Remote, usually 7009; 0 = off
+  channel_base: 0
+  meters: true
+  meter_interval: 50   # ms between meter frames sent to clients
+  offline_after: 15    # seconds of silence before the mixer reads offline
+  faders_per_bank: 8   # classic mode only
+  input_count: 0       # 0 = discover from TotalMix
+  playback_count: 0
+  output_count: 0
+  submix_count: 0
+  max_channels: 96
+sync:
+  interval: 10 # seconds between status messages
+  rgb:
+    enabled: false
+    refreshRate: 500 # milliseconds
+```
+
+**TotalMix FX**
+
+In TotalMix FX, Options › Settings › OSC:
+
+1. Pick a Remote Controller slot and tick **In Use**.
+2. Set **Remote Controller Address** to the machine running RMEdiy.
+3. **Global OSC** (TotalMix FX 2.1+, recommended): set Mode to Global OSC, ports
+   `7002` incoming / `9002` outgoing (Remote Controller 2; 1 has `7001`/`9001`), and untick **Submix linked to OSC Controller**.
+4. Tick **Send changes**, **Send all data on start**, **Send status cyclic** and
+   **Send Peak Level Data** — the last one is what makes the meters move. Leave
+   **Peak Hold** and the bandwidth limit off.
+5. Enable **OSC Control** in the Options menu.
+
+For TotalMix FX 1.96–2.0, set `mode: classic`, use ports `7001`/`9001`, tick
+**Submix linked to OSC Controller**, and make `faders_per_bank` match
+**Number of faders per bank**.
+
+Global OSC is worth the upgrade: it addresses every channel directly
+(`/input/3/mute`) and meters every channel, where the classic layout has to page
+through banks and only meters the visible one.
+
+</details>
+
+## Everything else it does
+
+<details>
+<summary>The full list</summary>
 
 - **Detects your gear.** The ADI-2 model and its MIDI ports are found from the
   port names, with a SysEx probe as a fallback. No port numbers to guess.
@@ -248,12 +499,6 @@ A unit connected with an ordinary MIDI cable needs its port named in
 - **Can be locked down.** A shared key for machine clients, optional gating of
   reads, and OIDC against a provider like Authelia if you want real logins.
   Leaving it open is also a supported choice.
-
-## Additional features
-
-The things that are easy to miss, because each one lives on its own page or
-only shows up when you need it.
-
 - **MADI converters with no extra cabling.** RME embed MIDI in the MADI
   stream, so an ADI-6432 or ADI-8 QS on the far end of a fibre answers on one
   of the interface's MIDI ports. RMEdiy finds them at startup, rescans every
@@ -304,269 +549,26 @@ only shows up when you need it.
   launchd or systemd service elsewhere, or `-headless` on a Linux box or a Pi
   that stays awake. Releases are built on CI for Linux, macOS and Windows.
 
-## Usage
+</details>
 
-### Install
-
-An installer is provided for each platform. Run it again to update; it leaves
-your `config.yaml` alone.
-
-```powershell
-# Windows
-powershell -ExecutionPolicy Bypass -File tools/install.ps1
-```
-
-```sh
-# macOS (launchd) and Linux (systemd)
-./tools/install.sh
-```
-
-It installs the binary, seeds a starter config if there isn't one, and
-registers RMEdiy to start when you log in. `-ScreenCapture` / `--screen-capture`
-selects the build that can sample a screen region for meter colour; see
-[SETUP.md](./SETUP.md) for why that is a separate build, and for `-AtStartup` /
-`--system` if you want it running before anyone logs in.
-
-### Run
-
-[Download](https://github.com/n00bmax/RMEdiy/releases) the latest release for your
-platform — Linux (amd64, arm64), macOS (Apple silicon, Intel) and Windows, each
-in both variants (`rmediy-*` and `rmediy-screencapture-*`) — or from the repo
-directory:
-
-```sh
-go run .
-```
-
-To look at a running RMEdiy from a terminal, also over SSH, use `rmediy tui` or
-`rmediy tui 192.0.2.10:3333`. It shows every channel's meters, and a spectrum, loudness,
-phase and stereo balance for one channel. It changes nothing.
-
-Add `-headless` to skip the terminal UI and run only the web console and API —
-what you want for a service, a Raspberry Pi or a Linux box in a rack:
-
-```sh
-go run . -headless
-```
-
-### Build
-
-```sh
-make build         # native
-make build-capture # native, plus screen-region colour sampling
-make build-win     # windows
-make release       # both variants for this platform, into dist/
-```
-
-There are two builds because the screen-capture library makes Windows Defender
-flag the binary as `Trojan:Win32/Bearfoos.A!ml`. Capturing the screen, opening
-network listeners and driving MIDI devices is an infostealer's shape to a
-behavioural model, so the default build leaves screen capture out and nothing
-links it. You only need the capture build if you want `sync.rgb.source: screen`,
-which samples a region of your desktop for the meter colour. The SignalRGB and
-manual colour sources work in both.
-
-#### _This requires CGO_
-
-The MIDI driver is `rtmidi`, so `CGO_ENABLED=1` and a C toolchain are needed.
-`go.mod` asks for Go 1.26.12; with the default `GOTOOLCHAIN=auto` the Go command
-fetches that toolchain itself, so any reasonably recent Go will build this.
-
-## Config
-
-RMEdiy reads `config.yaml` from its working directory. There isn't one in the
-repo, because the console rewrites it when you save and nobody wants their
-settings in a diff. Start from [`config-example.yaml`](./config-example.yaml),
-or just run RMEdiy: if no config exists it writes a starter one, bound to
-loopback, and says where it put it.
-
-The defaults are set up for auto detection. Connect the hardware and start.
-
-```yaml
-device:
-  # Leave id at 0 and the ports at -1 to detect the device automatically.
-  # Pin them if you prefer: 0x71 ADI-2 DAC, 0x72 ADI-2 Pro, 0x73 ADI-2/4 Pro SE.
-  id: 0
-  midi_port_out: -1
-  midi_port_in: -1
-  auto: false # true re-detects on every start
-  server:
-    ip: "127.0.0.1"
-    port: 3333
-    disabled: false
-    api_key: "" # required for write/control endpoints
-totalmix:
-  enabled: false
-  name: "Fireface"
-  mode: "global" # global = TotalMix FX 2.1+, classic = 1.96-2.0
-  host: "127.0.0.1"
-  port: 7002        # TotalMix "Port incoming"
-  listen_port: 9002 # TotalMix "Port outgoing"
-  hold_listen_port: 0 # a second remote with Peak Hold on sends here; 0 = off
-  rms_port: 0         # TotalMix's own RMS from its Network Remote, usually 7009; 0 = off
-  channel_base: 0
-  meters: true
-  meter_interval: 50   # ms between meter frames sent to clients
-  offline_after: 15    # seconds of silence before the mixer reads offline
-  faders_per_bank: 8   # classic mode only
-  input_count: 0       # 0 = discover from TotalMix
-  playback_count: 0
-  output_count: 0
-  submix_count: 0
-  max_channels: 96
-sync:
-  interval: 10 # seconds between status messages
-  rgb:
-    enabled: false
-    refreshRate: 500 # milliseconds
-```
-
-### TotalMix FX
-
-In TotalMix FX, Options › Settings › OSC:
-
-1. Pick a Remote Controller slot and tick **In Use**.
-2. Set **Remote Controller Address** to the machine running RMEdiy.
-3. **Global OSC** (TotalMix FX 2.1+, recommended): set Mode to Global OSC, ports
-   `7002` incoming / `9002` outgoing (Remote Controller 2; 1 has `7001`/`9001`), and untick **Submix linked to OSC Controller**.
-4. Tick **Send changes**, **Send all data on start**, **Send status cyclic** and
-   **Send Peak Level Data** — the last one is what makes the meters move. Leave
-   **Peak Hold** and the bandwidth limit off.
-5. Enable **OSC Control** in the Options menu.
-
-For TotalMix FX 1.96–2.0, set `mode: classic`, use ports `7001`/`9001`, tick
-**Submix linked to OSC Controller**, and make `faders_per_bank` match
-**Number of faders per bank**.
-
-Global OSC is worth the upgrade: it addresses every channel directly
-(`/input/3/mute`) and meters every channel, where the classic layout has to page
-through banks and only meters the visible one.
-
-## Web console
-
-`http://127.0.0.1:3333/`
-
-- **Overview** — ADI-2, TotalMix, meter and server state, main out fader, meter
-  colours, and a signal panel with digital, VU and Dorrough meter faces.
-- **Mixer** — TotalMix's three rows: hardware in, software playback, hardware
-  out. Click an output to pick its submix and the rows above show what feeds it.
-  The buttons beside a fader open that channel's EQ, low cut, dynamics, auto
-  level and - on an output - its nine-band room EQ.
-- **Meters** — a full meter bridge with peak hold, a selectable floor and
-  configurable ballistics.
-- **Surround** — a polar scope and a per-speaker grid, with layout detection.
-- **ADI-2** — what the unit is doing (clock, digital inputs, each output), then
-  every generated parameter with live values.
-- **Room correction** — a speaker measured with REW, and filters for TotalMix's Room EQ.
-- **EQ** — the ADI-2's bands, with the real frequency and gain scaling, and
-  filter import.
-- **OSC** — send arbitrary OSC or SysEx and watch the feed, with a diagnostics
-  ring that tags what RMEdiy made of each inbound address.
-- **Dashboards** — a layout editor, and as many named dashboards as you want. Add
-  meter walls, the surround scope, the surround faces, an EQ curve, the ADI-2
-  status or a note; set each card's width; and tell a meter wall *which*
-  channels to show and in what order, from a tick list of everything the device
-  reports. So a dashboard can watch one AV receiver's eight surround returns
-  with the scope beside them and nothing else. Copy link carries the whole
-  dashboard; the embed form drops the header and tabs, which is what a Home
-  Assistant Webpage card points at — the real meters at 60 fps instead of
-  entity states.
-- **Device** — the device rail, discovery and per-device state: control room,
-  monitoring assignments, groups, reverb and echo, and snapshots.
-- **Hardware** — every unit front and back, with real lamp and display state, the
-  sockets RMEdiy has readings for, and server throughput.
-- **Setup** — edit `config.yaml`, pick MIDI ports by name, re-run detection.
-
-State arrives over one websocket; control goes back over the REST API.
-
-## API
-
-The Setup page has the full list under **API**, and `GET /api/docs` returns it.
-
-Anything that changes the device needs `device.server.api_key`, sent as an
-`X-RMEdiy-Key: <key>` header or `Authorization: Bearer <key>`. Note that
-`X-API-Key` is *not* read, and sending it fails as though you'd sent nothing.
-
-Reads are open by default, including `/ws`. Set `auth.require_auth_for_reads`
-to close them, and keep `127.0.0.1` and `::1` in `auth.trusted_networks` so the
-machine itself still works without a login. There is also OIDC, for putting a
-real identity provider in front of the console; see [SETUP.md](./SETUP.md).
-Running with `auth.mode: open` stays supported, and will not be taken away.
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/ws` | live status, channels, ADI parameters and meter frames |
-| GET | `/api/status` | combined ADI-2, TotalMix and server status |
-| GET/PUT | `/api/config` | view or save `config.yaml` |
-| GET | `/api/midi/ports` | MIDI ports with names, plus the last detection result |
-| POST | `/api/adi/discover` | re-run ADI-2 detection |
-| GET | `/api/adi/status` | current ADI-2 parameter values |
-| GET | `/api/adi/parameters` | generated parameter metadata |
-| POST | `/api/adi/set` | `{"channel":9,"param":12,"value":-100}` |
-| GET | `/api/totalmix/status` | mode, ports, online state, device name |
-| GET | `/api/totalmix/channels` | discovered channels with level, pan, mute, solo |
-| GET | `/api/totalmix/meters` | latest level values, keyed `bus/index` |
-| POST | `/api/totalmix/channel/:id/:action` | `level`, `pan`, `mute`, `solo` |
-| POST | `/api/totalmix/control` | any mirrored OSC address, including sends |
-| POST | `/api/totalmix/controls` | several mirrored addresses in one request, `{"writes":[{"address":"...","value":0}]}` |
-| GET | `/api/totalmix/hidden` | open sends of channels that TotalMix does not show over OSC |
-| GET | `/api/levels/history?seconds=300` | the last seconds of every channel, peak and average, one value a second |
-| GET/POST | `/api/watches` | list the level watches, or save one: `{"name":"TV","channels":["in/0"],"kind":"silent","db":-60,"seconds":60}` |
-| DELETE | `/api/watches/:id` | delete one |
-| GET/POST | `/api/scenes` | list scenes, or save one: `{"name":"Evening","parts":["outputs","mix"]}` |
-| GET | `/api/rew` | whether REW's API can be reached, and its measurements |
-| GET | `/api/rew/measurements/:id/:kind` | a curve from REW: `measured`, `predicted` or `target` |
-| POST | `/api/rew/measurements/:id/correct` | have REW work out filters: `{"from":30,"to":300,"boost":3}`, and optionally `"target"`: `flat`, or `rise` with `rise` (dB per octave) and `rise_below` (Hz). Writes nothing to the desk |
-| GET | `/api/rew/audio` | REW's devices, and the calibration files found |
-| POST/PUT/DELETE | `/api/rew/session` | route REW to one speaker, keep that, put it back |
-| GET | `/api/rew/status` | REW's audio setup, sweep settings and last warning |
-| GET | `/api/rew/room` | the response REW's room simulator calculates |
-| POST | `/api/scenes/:id/recall` | write a scene back to the desk |
-| DELETE | `/api/scenes/:id` | delete a scene |
-| POST | `/api/totalmix/master/level` | main out level in dB |
-| POST | `/api/totalmix/mix/:bus/:source/:destination` | one submix send |
-| POST | `/api/totalmix/osc` | raw OSC |
-| POST | `/mcp` | [MCP server](./SETUP.md#mcp) for assistants such as Claude |
-| GET, POST | `/mcp/status`, `/mcp/command` and others | Older plain JSON endpoints, not MCP |
-
-Channel ids are stable: inputs from `0`, software playback from `500`, hardware
-outputs from `1000`, classic-mode submixes from `2000`.
-
-Note that an OSC address sent with no arguments is rejected. TotalMix reads a
-bare address as a write of `1.0`, not as a query, so "polling" that way would
-slam faders to maximum and unmute channels.
-
-See [SETUP.md](./SETUP.md) for worked examples.
-
-## Integrations
-
-- [`home_assistant_rmediy/`](./home_assistant_rmediy/) — a local-push Home Assistant
-  integration: ADI-2 parameter entities, TotalMix faders, pans, mutes, solos,
-  meter sensors and connectivity sensors.
-- [`signalrgb/`](./signalrgb/) — a SignalRGB device plugin that makes an ADI-2's
-  meter LEDs follow your lighting. Install it from the console in one click, or
-  from its [standalone repo](https://github.com/n00bmax/rmediy-signalrgb),
-  which `tools/export-signalrgb.sh` generates from this one.
-
-[SETUP.md](./SETUP.md) is the full setup guide: TotalMix's OSC tab, the ADI-2,
-authentication, Home Assistant, and a troubleshooting section organised by
-symptom. [AGENTS.md](./AGENTS.md) records the design decisions, the protocol research
-behind them and the development workflow.
-
-See also [what RME users ask for most](./docs/feature-requests.md), and which of
-it RMEdiy does.
+[SETUP.md](./SETUP.md) is the full setup guide, with a troubleshooting section organised by symptom.
+[AGENTS.md](./AGENTS.md) records the design decisions and the protocol research behind them. See also
+[what RME users ask for most](./docs/feature-requests.md), and which of it RMEdiy does.
 
 ## Credits
 
 RMEdiy is built on other people's work, and on documentation RME and others
 published without being obliged to.
 
+<details>
+<summary>Protocol research, meter references and libraries</summary>
+
 ### Protocol research
 
 RME's
 [Global OSC table](https://www.rme-audio.de/downloads/globalosc_protocol_b2.zip)
-is the main reference for TotalMix. The rest came from these, and was confirmed
-against a Fireface UFX+:
+is the main reference for TotalMix. These additional sources helped interpret
+the feedback from a Fireface UFX+.
 
 - [RME's own forum](https://forum.rme-audio.de/), in particular the
   [TotalMix FX OSC thread](https://www.forum.rme-audio.de/viewtopic.php?id=18177)
@@ -621,10 +623,8 @@ against it. Where this README or [AGENTS.md](./AGENTS.md) marks something
 | [go-yaml/yaml](https://gopkg.in/yaml.v2) (Apache-2.0 / MIT) | `config.yaml` |
 | [klog](https://github.com/kubernetes/klog) (Apache-2.0) | quietening a dependency's logging |
 
-The OSC codec is written here rather than taken from a library, because
-TotalMix uses a small enough subset of OSC 1.0 that a dependency was not worth
-it — see [`internal/osc`](./internal/osc/osc.go).
+RMEdiy implements the subset of OSC 1.0 used by TotalMix in [`internal/osc`](./internal/osc/osc.go).
 
-RME, TotalMix FX, DigiCheck, ADI-2, Fireface and Micstasy are trademarks of
-RME / Audio AG. This project is not affiliated with or endorsed by them, nor by
-SignalRGB or Dorrough Electronics.
+</details>
+
+[MIT licence](./LICENSE) · Independent project. RME, TotalMix FX, DIGICheck, ADI-2, Fireface and Micstasy are trademarks of RME / Audio AG. RMEdiy is unaffiliated with RME / Audio AG, SignalRGB or Dorrough Electronics.
