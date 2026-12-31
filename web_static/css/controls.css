@@ -387,3 +387,10 @@ kbd {
 .help-card a { display: inline-block; margin-top: 8px; color: var(--neon); }
 .is-helped { outline: 2px solid var(--neon); outline-offset: 1px; border-radius: 4px; }
 #help-toggle { font-size: 15px; font-weight: 600; }
+#help-toggle span { display: none; margin-left: 6px; font-size: var(--fs-small); white-space: nowrap; }
+#help-toggle.is-on {
+  display: inline-flex; align-items: center; width: auto; padding: 0 10px; color: var(--neon); border-color: var(--neon);
+  background: color-mix(in srgb, var(--neon) 19%, transparent);
+}
+#help-toggle.is-on span { display: inline; }
+@media (max-width: 700px) { #help-toggle.is-on span { display: none; } }

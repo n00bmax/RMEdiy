@@ -97,6 +97,7 @@ function setHelp(on) {
   const button = $("#help-toggle");
   setPressed(button, on);
   button.classList.toggle("is-on", on);
+  button.title = on ? "Help is on. Press to switch it off (H)" : "Help: explains what you point at (H)";
   document.documentElement.dataset.help = on ? "1" : "0";
   if (!on) { hideHelp(); return; }
   notify("Help is on. Rest on any part of the page to see what it does. Press H to switch it off.");

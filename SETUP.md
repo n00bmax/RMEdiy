@@ -598,7 +598,10 @@ too, for inputs, playback and hardware outputs, without Loopback.
 
 1. RMEdiy has to run on the same computer as TotalMix, with Global OSC and host
    `127.0.0.1`. In TotalMix, Network Remote has to be on.
-2. In Setup, enter `7009` as **Network Remote port**, save and restart.
+2. In Setup, enter `7009` as **Network Remote port**, save and restart. A Mac has only the
+   local address 127.0.0.1, which TotalMix uses itself, so there RMEdiy also needs
+   `sudo ifconfig lo0 alias 127.0.0.2` and the same for `127.0.0.3`, after every start of
+   the Mac. Nobody has tried this on one yet.
    `0` turns it off.
 3. For the Dorrough, choose **Bar and peak dot** in the meter settings. The VU
    needs no setting.
@@ -1654,6 +1657,8 @@ the same number of dB, as in TotalMix. Closed sends stay closed.
 
 - The fader stands at the highest send. Orange triangles beside it show the others, the
   white one is the output on screen.
+- The outputs it moves are marked in the bottom row, and its heading counts them. With
+  several channels on Trim these are the ones of the channel you used last.
 - **Trim on all channels**, in the mixer's right-hand column, does it for every channel.
 - **T** is to the right of the fader. The T key does the same for the channel that has the
   focus.

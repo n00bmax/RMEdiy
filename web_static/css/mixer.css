@@ -826,6 +826,15 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .mix-rows[data-feeds="off"] .strip-send { display: none; }
 .field--sub { padding-left: 22px; }
 
+/* Outputs that the channel on Trim moves, in the colour of its triangles. */
+.strip[data-trimmed="1"] {
+  border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn);
+}
+.trim-bar {
+  padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--warn) 70%, var(--line)); border-radius: 4px;
+  font-size: var(--fs-small); font-weight: 400; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
 /* The chosen output. Marked with the second accent so it cannot be confused
    with the sources lit in --neon that feed it. */
 .strip[data-selected="1"] {

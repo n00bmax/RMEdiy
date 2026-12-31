@@ -21,7 +21,7 @@ const HELP_PARTS = [
   ['[data-control="mute"]', "Mute", "Silences this channel in every mix it feeds. The levels stay as they are.", 59],
   ['[data-control="solo"]', "Solo", "Lets you hear only this channel in the mix on screen, until you switch it off.", 67],
   ['[data-control="cue"]', "Cue", "Sends this output to your main speakers, or to the phones chosen for cue, so you can check what it plays.", 62],
-  ["[data-trim]", "Trim", "One fader for all the outputs this channel feeds. They move together and keep their distances. The fader stands at the highest one, orange triangles show the others, and the white one is the output on screen.", 60],
+  ["[data-trim]", "Trim", "One fader for all the outputs this channel feeds. They move together and keep their distances. The fader stands at the highest one, orange triangles show the others, and the white one is the output on screen. The outputs it moves are marked below.", 60],
   [".strip-peaks", "Peak level", "The highest level lately, in dB. 0 is the most a digital signal can hold.", 59],
   [".strip-meter, .strip-scale", "Level meter", "How loud the signal is. Green or blue is fine, the top is the limit. Inputs and playbacks show the level before the fader, outputs after it.", 56],
   [".fader-rail", "Fader", "How much of this channel goes to the output named below it. Every output has its own setting. On an output it is the volume of the whole output.", 59],

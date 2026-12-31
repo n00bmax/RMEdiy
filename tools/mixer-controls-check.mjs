@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["trimOn", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -739,6 +739,16 @@ for (let db = -60; db <= 6; db += 0.5) {
   app.state.submix = 0;
   const marks = app.trimMarks(ch);
   if (marks.length !== 2 || !marks[0][1] || marks[1][1]) fail(`the marks are ${JSON.stringify(marks)}`);
+
+  // The outputs it moves are marked, and only those.
+  const marked = () => ["out/0", "out/1", "out/2"].filter((key) => strip(key)?.root.dataset.trimmed === "1").join();
+  app.paintTrimmedOutputs();
+  const fed = ["out/0", "out/1", "out/2"].filter((key) => strip(key) && ["out/0", "out/2"].includes(key)).join();
+  if (app.trimShown() !== ch || !fed || marked() !== fed) fail(`Trim marks ${marked() || "no output"}, not ${fed}`);
+  app.meterOpts.trimmed = ["pb/0", "pb/1"];
+  app.paintTrimmedOutputs();
+  if (marked()) fail("with two channels on Trim, outputs are marked before either is chosen");
+  app.meterOpts.trimmed = ["pb/0"];
 
   const answers = sandbox.fetch;
   let refuse = false;

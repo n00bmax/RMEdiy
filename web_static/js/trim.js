@@ -26,6 +26,28 @@ function openSendsOf(key) {
 /* The fader stands at the highest send, as in TotalMix. */
 const trimTop = (key) => openSendsOf(key).reduce((top, send) => Math.max(top, send.level), MIN_DB);
 
+/* Whose outputs are marked in the row of outputs: the channel T was pressed on or
+ * trimmed last, or the only one on Trim. */
+let trimLast = null;
+function trimShown() {
+  const own = meterOpts.trimmed || [];
+  const key = trimLast ?? (own.length === 1 && !meterOpts.trimAll ? own[0] : null);
+  const ch = key && state.channelsByKey.get(key);
+  return trimOn(ch) ? ch : null;
+}
+function paintTrimmedOutputs() {
+  const ch = trimShown(), fed = new Set(ch ? openSendsOf(ch.key).map((send) => send.destination) : []);
+  for (const [key, nodes] of stripNodes) {
+    const out = state.channelsByKey.get(key);
+    if (out?.type !== "output") continue;
+    const mark = fed.has(out.index) ? "1" : "0";
+    if (nodes.root.dataset.trimmed !== mark) nodes.root.dataset.trimmed = mark;
+  }
+  const bar = $("#trim-bar");
+  if (bar.hidden !== !fed.size) bar.hidden = !fed.size;
+  if (fed.size) setText(bar, `Trim: ${ch.name} moves ${fed.size} output${fed.size === 1 ? "" : "s"}`);
+}
+
 let trimDrag = { key: null, base: 0, done: 0, step: null, at: -Infinity };
 function queueTrim(ch, db, now = performance.now()) {
   if (trimDrag.key !== ch.key || now - trimDrag.at > 1000) {
@@ -33,6 +55,7 @@ function queueTrim(ch, db, now = performance.now()) {
     trimDrag = { key: ch.key, base, done: base, step: newStep(`Trim ${ch.name}`), at: now };
   }
   trimDrag.at = now;
+  if (trimLast !== ch.key) { trimLast = ch.key; paintTrimmedOutputs(); }
   const drag = trimDrag, { base, step } = drag;
   const took = (answer) => {
     const levels = answer?.sends || {};
@@ -95,6 +118,7 @@ function toggleTrim(ch) {
     own.delete(ch.key);
   } else if (!own.delete(ch.key)) own.add(ch.key);
   meterOpts.trimmed = [...own];
+  trimLast = trimOn(ch) ? ch.key : null;
   saveTrim();
 }
 function saveTrim() {
@@ -115,6 +139,7 @@ function wireTrim() {
   $("#mix-trim").addEventListener("change", (event) => {
     meterOpts.trimAll = event.target.checked;
     meterOpts.trimmed = [];
+    trimLast = null;
     saveTrim();
   });
 }

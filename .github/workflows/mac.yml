@@ -24,7 +24,14 @@ jobs:
       - run: go vet -tags audiocapture ./audiocap .
       # Lists the runner's devices. It opens none, so macOS asks nothing.
       - run: go test -count=1 -v -tags audiocapture ./audiocap
-      - run: go test -count=1 -tags audiocapture .
+      # The log can only be read when signed in, an annotation by anybody.
+      - name: Tests
+        run: |
+          go test -count=1 -tags audiocapture . > test.log 2>&1 || {
+            cat test.log
+            grep -E -A4 -- '--- FAIL|^panic|_test.go:' test.log | head -20 | sed 's/^/::error::/'
+            exit 1
+          }
       - name: Build for both processors
         run: |
           for arch in arm64 amd64; do

@@ -657,4 +657,5 @@ function updateStripValues(rejectedKey) {
     // a turn fraction, and the pointer angle is the same number.
     setPanAngle(nodes.panKnob, pan);
   }
+  paintTrimmedOutputs();
 }
