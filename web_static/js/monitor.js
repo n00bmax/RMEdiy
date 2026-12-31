@@ -201,11 +201,11 @@ const overviewMonitor = (() => {
     $("h3", root).textContent = target.name;
     const spec = target.volume || { min: MIN_DB, max: MAX_DB, step: 0.1 };
     const dial = $(".monitor-dial", root);
-    dial.innerHTML = knobMarkup({ ...spec, addr: target.id, cap: target.name + " volume" }, spec.min);
+    dial.innerHTML = knobMarkup({ ...spec, addr: target.id, cap: target.name + " volume" }, spec.min) + dialNumbers(spec);
     const card = { target, dial: $(".knob", dial), input: $("input", dial),
       readout: $(".monitor-value", root), ref: $(".monitor-ref", root), presets: $$("[data-level]", root), steps: $$("[data-step]", root),
       mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
-      canvas: $("canvas", root), label: $(".meter-scale-label", root), select: $(".monitor-signal select", root), signal: $(".monitor-signal", root) };
+      canvas: $("canvas", root), label: $(".meter-scale-label", root), figures: $(".monitor-figures", root), select: $(".monitor-signal select", root), signal: $(".monitor-signal", root) };
     const presets = $(".monitor-presets", root);
     card.dim.hidden = target.device ? !target.main : !target.dim;
     const into = $(".monitor-into", root);
@@ -379,11 +379,41 @@ const overviewMonitor = (() => {
     });
   }
 
+  /* The numbers round a dial, every 20 dB, at the angle the pointer has there. */
+  function dialNumbers({ min, max }) {
+    let html = "";
+    for (let db = 0; db >= min; db -= 20) {
+      const turn = (knobFrac(db, min, max) * 270 - 135) * Math.PI / 180;
+      html += `<i class="dial-number" style="--dx:${Math.sin(turn).toFixed(3)};--dy:${(-Math.cos(turn)).toFixed(3)}">${db}</i>`;
+    }
+    return html;
+  }
+  /* The same signal in figures. What is not measured has no figure. */
+  function paintFigures(now, card) {
+    const keys = card.cells.map((c) => c.keys[0]);
+    const levels = keys.flatMap((key) => meterValues(key, "digital")).filter((v) => v > NO_LEVEL);
+    const rows = [];
+    if (levels.length) {
+      const peak = Math.max(...levels), rms = rmsReading(keys, now, "digital")?.avg;
+      const held = Math.max(...keys.map((key, i) => heldMark(keys[0], key, i, keys.length, Math.max(NO_LEVEL, ...meterValues(key, "digital")), now) ?? NO_LEVEL));
+      rows.push(["Peak", peak, "dBFS"]);
+      if (rms > NO_LEVEL) rows.push(["RMS", rms, "dBFS"], ["Peak over RMS", peak - rms, "dB"]);
+      if (state.peakHold && held > NO_LEVEL) rows.push(["Hold", held, "dBFS"]);
+    }
+    setHidden(card.figures, !rows.length);
+    const shape = rows.map(([name]) => name).join();
+    if (card.figures.dataset.shape !== shape) {
+      card.figures.dataset.shape = shape;
+      card.figures.innerHTML = rows.map(([name, , unit]) => `<div><dt>${name}</dt><dd></dd><small>${unit}</small></div>`).join("");
+    }
+    $$("dd", card.figures).forEach((node, i) => setText(node, rows[i][1].toFixed(1)));
+  }
   function paintMainVU(now, card) {
     const { cells, canvas, label } = card;
     const style = state.meterStyle;
     setHidden(canvas, !cells.length);
     if (card.unfed) {
+      setHidden(card.figures, true);
       setHidden(label, false);
       setText(label, "This output reports its volume only, no level.");
       return;
@@ -393,6 +423,7 @@ const overviewMonitor = (() => {
       forceCols: style === "digital" && !isVertical() ? 1 : 2,
     });
     if (textFrame) {
+      paintFigures(now, card);
       // Nothing there, nothing sent and silence are three different things. A
       // face that prints the level itself is not repeated below.
       setHidden(label, loudest !== null && (style === "analogue" || (style === "dorrough" && !isVertical())));

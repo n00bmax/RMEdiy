@@ -223,11 +223,16 @@
 .big-readout :where(span, .monitor-value) { font-size: clamp(40px, 4vw, 64px); font-weight: 600; line-height: 1; }
 .big-readout small { font-size: 19px; font-weight: 500; }
 .monitor-buttons button { min-width: 92px; min-height: 38px; font-size: var(--fs-title); }
+/* A small picture for each key, lit with it. */
 .monitor-buttons button::before { content: ""; width: 6px; height: 6px; display: inline-block; margin-right: 9px; border-radius: 50%; background: currentColor; }
+.monitor-buttons :is(.monitor-mute, .monitor-dim)::before { border-radius: 0; width: 15px; height: 15px; display: inline-block; margin-right: 8px; vertical-align: -2px; background: currentColor; mask: var(--picture) center / contain no-repeat; }
+.monitor-mute { --picture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6v4h2.5L8 13V3L4.5 6zM11 6l4 4M15 6l-4 4'/%3E%3C/svg%3E"); }
+.monitor-dim { --picture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%23000' stroke-width='1.5'/%3E%3Cpath d='M8 2a6 6 0 0 1 0 12z'/%3E%3C/svg%3E"); }
 .monitor-mute { --lit: var(--bad); }
 .monitor-dim { --lit: var(--meter-peak); }
 /* The dot is a lamp: dark until the button is on. */
 .monitor-buttons button:not([aria-pressed="true"])::before { color: var(--line-hot); }
+.monitor-buttons :is(.monitor-mute, .monitor-dim):not([aria-pressed="true"])::before { color: inherit; opacity: 0.6; }
 .main-out-meter { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; overflow: hidden; }
 
 .meter { display: flex; gap: 2px; }
@@ -276,3 +281,33 @@
 .device-card:hover { border-color: var(--line-hot); background: var(--panel-2); }
 .device-card .name { text-decoration-color: color-mix(in srgb, var(--neon) 50%, transparent); }
 .device-card:hover .name { color: var(--neon); }
+
+.dial-number { display: none; }
+.monitor-figures { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; margin: 6px 4px 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.monitor-figures div { display: flex; align-items: baseline; gap: 7px; }
+.monitor-figures dt { color: var(--text-dim); font-size: var(--fs-base); }
+.monitor-figures dd { margin: 0; min-width: 3.4em; text-align: right; font-size: var(--fs-title); font-weight: 600; font-variant-numeric: tabular-nums; }
+.monitor-figures small { color: var(--text-faint); font-size: var(--fs-small); }
+@media (min-width: 941px) {
+  /* One dB down and up beside the figure. */
+  .monitor-bank:not(:has(> :nth-child(5))) .monitor-controls { display: grid; grid-template-columns: 30px minmax(0, auto) 30px; gap: 0 10px; justify-content: center; align-items: center; }
+  .monitor-bank:not(:has(> :nth-child(5))) .monitor-steps { display: contents; }
+  .monitor-bank:not(:has(> :nth-child(5))) .monitor-steps button {
+    grid-row: 1; width: 30px; height: 30px; min-height: 0; padding: 0; margin-bottom: 14px; border-radius: 50%; font-size: 0; justify-content: center;
+  }
+  .monitor-steps button::before { content: "−"; font-size: 17px; line-height: 1; }
+  .monitor-steps button + button::before { content: "+"; }
+  .monitor-bank .monitor-steps button:first-child { grid-column: 1; }
+  .monitor-bank .monitor-steps button + button { grid-column: 3; }
+  .monitor-bank:not(:has(> :nth-child(5))) .big-readout { grid-row: 1; grid-column: 2; }
+  .monitor-bank:not(:has(> :nth-child(5))) :is(.monitor-ref, .monitor-buttons) { grid-column: 1 / -1; }
+}
+@media (min-width: 1200px) {
+  /* The numbers need the room beside a dial that three in a row do not leave. */
+  .over-grid:not([data-face="faders"]) .monitor-bank:not(:has(> :nth-child(3))) .monitor-dial { position: relative; padding: 24px 30px 10px; }
+  .over-grid:not([data-face="faders"]) .monitor-bank:not(:has(> :nth-child(3))) .dial-number {
+    --out: calc(clamp(116px, 9.5vw, 158px) / 2 + 22px);
+    display: block; position: absolute; left: calc(50% + var(--dx) * var(--out)); top: calc(24px + clamp(116px, 9.5vw, 158px) / 2 + var(--dy) * var(--out));
+    transform: translate(-50%, -50%); font-style: normal; font-size: var(--fs-small); color: var(--text-dim); font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+}
