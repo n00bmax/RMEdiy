@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"github.com/n00bmax/RMEdiy/internal/hub"
 	"github.com/n00bmax/RMEdiy/internal/rmenet"
+	"net"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
@@ -30,8 +32,8 @@ import (
 var headless = flag.Bool("headless", false,
 	"run without the terminal UI - for a service or a headless Linux box, where only the web console and API are wanted")
 
-// initKlog silences stderr because the terminal UI renders klog into its own
-// pane; anything written to stderr would corrupt the display.
+// initKlog silences stderr: anything written there would corrupt the terminal view,
+// which has the messages on a page of its own.
 func initKlog() {
 	flags := &flag.FlagSet{}
 	klog.InitFlags(flags)
@@ -69,7 +71,7 @@ func main() {
 		if len(os.Args) > 2 {
 			at = os.Args[2]
 		}
-		if err := term.Run(at); err != nil {
+		if err := term.Run(term.Options{Address: at, Key: os.Getenv("RMEDIY_KEY")}); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -113,16 +115,30 @@ func main() {
 	}
 	defer totalmix.Stop()
 
+	if config.Running.Rmediator.Disabled {
+		fmt.Fprintln(os.Stderr, "nothing to do: device.server.disabled leaves no interface running")
+		return
+	}
 	if *headless {
-		if config.Running.Rmediator.Disabled {
-			klog.Error("nothing to do: -headless with device.server.disabled leaves no interface running")
-			return
-		}
 		fmt.Printf("RMEdiy running headless on %s:%s - Ctrl-C to stop\n", config.Running.Rmediator.IP, config.Running.Rmediator.Port)
 		waitForSignal()
 		return
 	}
-	StartTUI()
+	server := config.Running.Rmediator
+	logs.start()
+	if err := term.Run(term.Options{Address: localAddress(server.IP, server.Port), Key: server.APIKey, Log: logs.lines}); err != nil {
+		initHeadlessLogging()
+		klog.Errorf("the terminal view could not start, so RMEdiy goes on without it: %v", err)
+		waitForSignal()
+	}
+}
+
+// localAddress is where this computer reaches its own server.
+func localAddress(ip, port string) string {
+	if at := net.ParseIP(strings.Trim(ip, "[]")); ip == "" || (at != nil && at.IsUnspecified()) {
+		ip = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(strings.Trim(ip, "[]"), port)
 }
 
 func waitForSignal() {

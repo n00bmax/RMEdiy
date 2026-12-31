@@ -3,11 +3,19 @@ package term
 import (
 	"fmt"
 	"math"
-	"os"
 	"slices"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+)
+
+const (
+	pageMeters = iota
+	pageAnalyser
+	pageMixer
+	pageADI
+	pageBoards
+	pageLog
 )
 
 const (
@@ -39,23 +47,52 @@ type view struct {
 	mixed    map[string]sides
 	active   map[string]time.Time
 	quitting bool
+	tag      string            // which card is being drawn: each has its own ballistics
+	first    map[string]string // the channel a card without one took
+	log      func() []string   // what the server under this terminal says, or nil
+
+	client *client
+	out    *writer
+	asking *sheet
+	sent   map[string]sent
+
+	mix, mixRow int // the output whose mix is shown, or -1, and the row
+	mixAt       [3]int
+
+	adi      *adiModel
+	adiAsked bool
+	adiPart  int
+	adiAt    int
+
+	boards          *boards
+	boardAt, cardAt int
 }
 
 var (
-	pages  = []string{"Meters", "Analyser"}
-	buses  = []string{"", "in", "pb", "out"}
-	rows   = []string{"With signal", "Inputs", "Playback", "Outputs"}
+	pages  = []string{"Meters", "Analyser", "Mixer", "ADI-2", "Dashboards", "Log"}
+	buses  = []string{"", "in", "pb", "out", "madi"}
+	rows   = []string{"With signal", "Inputs", "Playback", "Outputs", "Converters"}
+	places = map[string]string{"in": "input", "pb": "playback", "out": "output", "madi": "converter"}
 	floors = []float64{-60, -90, -40}
 )
 
 func newView(f *feed) *view {
+	b := &boards{}
+	b.tidy()
 	return &view{feed: f, bars: map[string]float64{}, peaks: map[string]held{}, bands: map[string][]float64{},
-		mixed: map[string]sides{}, active: map[string]time.Time{}}
+		mixed: map[string]sides{}, active: map[string]time.Time{}, first: map[string]string{}, sent: map[string]sent{},
+		out: newWriter(), mix: -1, boards: b}
 }
 
-// Run shows the RMEdiy at address until somebody presses q.
-func Run(address string) error {
-	at, err := socketURL(address)
+// Options say what to show. Log is there when the server runs under this terminal.
+type Options struct {
+	Address, Key string
+	Log          func() []string
+}
+
+// Run shows the RMEdiy at an address until somebody presses q.
+func Run(o Options) error {
+	at, err := socketURL(o.Address)
 	if err != nil {
 		return err
 	}
@@ -69,7 +106,9 @@ func Run(address string) error {
 	defer screen.Fini()
 	v, stop := newView(newFeed()), make(chan struct{})
 	defer close(stop)
-	go v.feed.run(at, os.Getenv("RMEDIY_KEY"), stop)
+	v.client, v.log, v.boards = newClient(at, o.Key), o.Log, loadBoards()
+	go v.out.run(stop)
+	go v.feed.run(at, o.Key, stop)
 	events, tick := make(chan tcell.Event, 16), time.NewTicker(time.Second/30)
 	defer tick.Stop()
 	go screen.ChannelEvents(events, stop)
@@ -93,44 +132,75 @@ func Run(address string) error {
 	return nil
 }
 
-func (v *view) key(e *tcell.EventKey) {
-	step := 0
-	switch e.Key() {
-	case tcell.KeyCtrlC, tcell.KeyEscape:
-		v.quitting = true
-	case tcell.KeyTab:
-		v.page = (v.page + 1) % len(pages)
-	case tcell.KeyUp:
-		step = -1
-	case tcell.KeyDown:
-		step = 1
-	case tcell.KeyPgUp:
-		step = -10
-	case tcell.KeyPgDn:
-		step = 10
-	case tcell.KeyLeft:
-		v.busOf, v.scroll = (v.busOf+len(rows)-1)%len(rows), 0
-	case tcell.KeyRight:
-		v.busOf, v.scroll = (v.busOf+1)%len(rows), 0
-	case tcell.KeyRune:
-		switch r := e.Rune(); r {
-		case 'q':
-			v.quitting = true
-		case '1', '2':
-			v.page = int(r - '1')
-		case 'f':
-			v.floorAt = (v.floorAt + 1) % len(floors)
-		case 'r':
-			v.peaks = map[string]held{}
-			v.feed.mu.Lock()
-			v.feed.loudness = map[string]*loudness{}
-			v.feed.mu.Unlock()
-		}
+func (v *view) pageCount() int {
+	if v.log == nil {
+		return len(pages) - 1
 	}
-	if step != 0 && v.page == 0 {
+	return len(pages)
+}
+
+func (v *view) key(e *tcell.EventKey) {
+	if v.asking != nil {
+		// What an answer does may look at the feed, or ask the next question.
+		v.feed.mu.Lock()
+		asked := v.asking
+		if asked.key(e) && v.asking == asked {
+			v.asking = nil
+		}
+		v.feed.mu.Unlock()
+		return
+	}
+	switch e.Key() {
+	case tcell.KeyCtrlC:
+		v.quitting = true
+		return
+	case tcell.KeyTab:
+		v.page = (v.page + 1) % v.pageCount()
+		return
+	case tcell.KeyBacktab:
+		v.page = (v.page + v.pageCount() - 1) % v.pageCount()
+		return
+	}
+	switch r := e.Rune(); {
+	case r == 'q':
+		v.quitting = true
+		return
+	case r >= '1' && int(r-'1') < v.pageCount():
+		v.page = int(r - '1')
+		return
+	case r == 'f':
+		v.floorAt = (v.floorAt + 1) % len(floors)
+		return
+	case r == 'r':
+		v.peaks = map[string]held{}
+		v.feed.mu.Lock()
+		v.feed.loudness = map[string]*loudness{}
+		v.feed.mu.Unlock()
+		return
+	}
+	switch v.page {
+	case pageMixer:
+		v.mixerKey(e, time.Now())
+		return
+	case pageADI:
+		v.adiKey(e, time.Now())
+		return
+	case pageBoards:
+		v.boardKey(e)
+		return
+	}
+	step := map[tcell.Key]int{tcell.KeyUp: -1, tcell.KeyDown: 1, tcell.KeyPgUp: -10, tcell.KeyPgDn: 10}[e.Key()]
+	switch {
+	case v.page == pageAnalyser:
+		if step != 0 {
+			v.choose(step)
+		}
+	case e.Key() == tcell.KeyLeft:
+		v.busOf, v.scroll = (v.busOf+len(rows)-1)%len(rows), 0
+	case e.Key() == tcell.KeyRight:
+		v.busOf, v.scroll = (v.busOf+1)%len(rows), 0
+	default:
 		v.scroll += step
-	} else if step != 0 {
-		v.choose(step)
 	}
 }
 
@@ -157,6 +227,7 @@ func (v *view) measurable() (out []cell) {
 
 // bar falls at a set speed and rises at once.
 func (v *view) bar(key string, db, dt float64) float64 {
+	key = v.tag + key
 	if had, ok := v.bars[key]; ok {
 		db = math.Max(db, had-release*dt)
 	}
@@ -165,6 +236,7 @@ func (v *view) bar(key string, db, dt float64) float64 {
 }
 
 func (v *view) hold(key string, db float64, now time.Time) float64 {
+	key = v.tag + key
 	h, ok := v.peaks[key]
 	if ok {
 		if over := now.Sub(h.at) - holdFor; over > 0 {
@@ -186,7 +258,7 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	w, h := s.Size()
 	f.mu.Lock()
 	x := 1 + text(s, 1, 0, w, accent.Bold(true), "RMEdiy") + 2
-	for i, name := range pages {
+	for i, name := range pages[:v.pageCount()] {
 		style := dim
 		if i == v.page {
 			style = bright.Reverse(true)
@@ -201,14 +273,43 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	}
 	textRight(s, x, 0, w-x-1, style, state)
 	room, want := area{0, 1, w, h - 2}, shown{RMS: true}
-	keys := "Tab page   ←→ row   ↑↓ scroll   f scale   r reset peaks   q quit"
-	if v.page == 0 {
+	keys := ""
+	switch v.page {
+	case pageMeters:
+		keys = "←→ row   ↑↓ scroll   f scale   r reset peaks"
 		v.meters(s, room, now, dt)
-	} else {
-		keys = "Tab page   ↑↓ channel   f scale   r start again   q quit"
+	case pageAnalyser:
+		keys = "↑↓ channel   f scale   r start again"
 		want = v.analyser(s, room, now, dt)
+	case pageMixer:
+		keys = "←→ row   ↑↓ channel   +- 1 dB   Enter type   m mute   s solo or cue   o output"
+		v.mixer(s, room, now, dt)
+	case pageADI:
+		keys = "←→ part   ↑↓ setting   Enter change   +- step"
+		want = shown{}
+		v.adiPage(s, room, now)
+	case pageBoards:
+		keys = "↑↓ element   a add   c channel   w t size   <> move   x remove   n b X dashboard"
+		want = v.boardPage(s, room, now, dt)
+	case pageLog:
+		keys = "The server's own messages"
+		want = shown{}
+		var lines []string
+		if v.log != nil {
+			lines = v.log()
+		}
+		for i, line := range lines[max(0, len(lines)-max(0, room.h)):] {
+			text(s, 1, room.y+i, w-2, plain, line)
+		}
 	}
-	text(s, 1, h-1, w-2, dim, keys)
+	if said := v.out.notice(now); said != "" {
+		text(s, 1, h-1, w-2, alarm, said)
+	} else {
+		text(s, 1, h-1, w-2, dim, keys+"   Tab page   q quit")
+	}
+	if v.asking != nil {
+		v.asking.draw(s, w, h)
+	}
 	f.mu.Unlock()
 	f.ask(want)
 }
@@ -222,92 +323,99 @@ func (v *view) meters(s tcell.Screen, room area, now time.Time, dt float64) {
 		}
 		x += text(s, x, room.y, room.w-x, style, name) + 3
 	}
-	f := v.feed
-	hasRMS := now.Sub(f.rmsAt) < stale && len(f.rms) > 0
 	head := "peak"
-	if hasRMS {
+	if v.hasRMS(now) {
 		head = "RMS   peak"
 	}
-	textRight(s, room.x, room.y, room.w-1, dim, head+" dBFS")
-	var list []cell
-	for _, c := range f.cells() {
-		if v.busOf > 0 && c.bus != buses[v.busOf] {
-			continue
-		}
-		top := noLevel
-		for _, k := range c.keys {
-			top = math.Max(top, f.level(k))
-		}
-		if top > quiet {
-			v.active[c.id()] = now
-		}
-		if v.busOf == 0 && now.Sub(v.active[c.id()]) > keepShown {
-			continue
-		}
-		list = append(list, c)
-	}
-	visible := max(0, room.h-1)
+	textRight(s, x, room.y, room.w-x-1, dim, head+" dBFS")
+	list, visible := v.withSignal(buses[v.busOf], now), max(0, room.h-1)
 	v.scroll = max(0, min(v.scroll, len(list)-visible))
-	if len(list) == 0 {
-		text(s, 2, room.y+2, room.w, dim, "No signal.")
-	}
-	const label, side = 20, 13
-	run := max(0, room.w-label-side-4)
-	for i, c := range list[v.scroll:min(len(list), v.scroll+visible)] {
-		y := room.y + 1 + i
-		mark, colour := map[string]string{"in": "in ", "pb": "pb ", "out": "out"}[c.bus], dim
-		text(s, 1, y, 3, colour, mark)
-		text(s, 5, y, label-4, plain, c.name)
-		lane := run / len(c.keys)
-		peak, rms := noLevel, noLevel
-		for n, key := range c.keys {
-			db := v.bar(key, f.level(key), dt)
-			top := v.hold(key, f.level(key), now)
-			if pair, ok := f.rms[key]; hasRMS && ok {
-				db = pair[0]
-				rms = math.Max(rms, db)
+	v.meterRows(s, area{room.x + 1, room.y + 1, room.w - 2, visible}, list[v.scroll:], now, dt)
+}
+
+func (v *view) hasRMS(now time.Time) bool {
+	return now.Sub(v.feed.rmsAt) < stale && len(v.feed.rms) > 0
+}
+
+// withSignal lists a row, or with no row named every channel that had a level lately.
+func (v *view) withSignal(bus string, now time.Time) (list []cell) {
+	for _, c := range v.feed.cells() {
+		for _, k := range c.keys {
+			if db := v.feed.level(k); db > quiet {
+				v.active[c.id()] = now
 			}
-			peak = math.Max(peak, top)
-			barAcross(s, label+2+n*lane, y, lane-min(1, len(c.keys)-1), db, top, floors[v.floorAt])
 		}
+		if c.bus == bus || (bus == "" && now.Sub(v.active[c.id()]) <= keepShown) {
+			list = append(list, c)
+		}
+	}
+	return list
+}
+
+// meterRows draws one channel a line, as many as there is room for.
+func (v *view) meterRows(s tcell.Screen, a area, list []cell, now time.Time, dt float64) {
+	if len(list) == 0 && a.h > 0 {
+		text(s, a.x+1, a.y+min(1, a.h-1), a.w, dim, "No signal.")
+	}
+	const label, side = 23, 13
+	run := max(0, a.w-label-side)
+	for i, c := range list[:min(len(list), max(0, a.h))] {
+		y := a.y + i
+		text(s, a.x, y, 3, dim, map[string]string{"madi": "cnv"}[c.bus]+map[bool]string{true: c.bus}[c.bus != "madi"])
+		text(s, a.x+4, y, label-5, plain, c.name)
+		if isRange(c.keys[0]) {
+			v.meter(s, area{a.x + label, y, run, 1}, c.keys[0], now, dt)
+			textRight(s, a.x+a.w-side, y, side, plain, ranges8QS[steps8QS(v.feed.level(c.keys[0]))])
+			continue
+		}
+		lane := run / len(c.keys)
+		rms := noLevel
+		for n, key := range c.keys {
+			v.meter(s, area{a.x + label + n*lane, y, lane - min(1, len(c.keys)-1), 1}, key, now, dt)
+			if pair, ok := v.feed.rms[key]; ok {
+				rms = math.Max(rms, pair[0])
+			}
+		}
+		peak := v.top(c, now)
 		line := figure(peak)
-		if hasRMS {
+		if v.hasRMS(now) && c.bus != "madi" {
 			line = fmt.Sprintf("%s  %5s", figure(rms), line)
 		}
 		style := plain
 		if peak >= -0.05 {
 			style = alarm
 		}
-		textRight(s, room.w-side-1, y, side, style, line)
+		textRight(s, a.x+a.w-side, y, side, style, line)
 	}
+}
+
+// meter draws one bar: the RMS where there is one, else the peak, and the held peak.
+func (v *view) meter(s tcell.Screen, a area, key string, now time.Time, dt float64) {
+	if a.w < 1 {
+		return
+	}
+	db := v.feed.level(key)
+	if isRange(key) {
+		stepsAcross(s, a, steps8QS(db))
+		return
+	}
+	bar, top := v.bar(key, db, dt), v.hold(key, db, now)
+	if pair, ok := v.feed.rms[key]; ok && v.hasRMS(now) {
+		bar = pair[0]
+	}
+	barAcross(s, a.x, a.y, a.w, bar, top, floors[v.floorAt])
 }
 
 func (v *view) analyser(s tcell.Screen, room area, now time.Time, dt float64) shown {
 	f, want := v.feed, shown{RMS: true}
 	list := v.measurable()
-	why := ""
-	switch {
-	case !f.audio.Built && len(f.audio.Bands) == 0:
-		why = "This RMEdiy was built without the audio measurement."
-	case !f.audio.Enabled:
-		why = "The audio measurement is off. Turn it on in Setup, in the web console."
-	case len(list) == 0:
-		why = "No channel can be measured. " + f.audio.Problem
-	}
-	if why != "" {
+	if why := v.whyNot(list); why != "" {
 		text(s, 2, room.y+1, room.w-4, dim, why)
 		return want
 	}
 	at := slices.IndexFunc(list, func(c cell) bool { return c.id() == v.chosen })
 	if at < 0 { // the loudest one to begin with
-		top := math.Inf(-1)
-		for i, c := range list {
-			for _, key := range c.keys {
-				if db := f.level(key); db > top {
-					at, top = i, db
-				}
-			}
-		}
+		at = v.loudest(list)
 		v.chosen = list[at].id()
 	}
 	c := list[at]
@@ -322,12 +430,38 @@ func (v *view) analyser(s tcell.Screen, room area, now time.Time, dt float64) sh
 	if room.h < 20 {
 		lower = 6
 	}
-	place := map[string]string{"in": "input", "pb": "playback", "out": "output"}[c.bus]
-	v.spectrum(s, frame(s, area{room.x, room.y, room.w, room.h - lower}, fmt.Sprintf("Spectrum · %s (%s)", c.name, place)), c, f.fresh(now, "bands", c.keys...), now, dt)
+	v.spectrum(s, frame(s, area{room.x, room.y, room.w, room.h - lower}, fmt.Sprintf("Spectrum · %s (%s)", c.name, places[c.bus])), c, f.fresh(now, "bands", c.keys...), now, dt)
 	half := room.w / 2
 	v.loudCard(s, frame(s, area{room.x, room.y + room.h - lower, half, lower}, "Loudness"), c, f.fresh(now, "loud", c.id()))
 	v.sidesCard(s, frame(s, area{room.x + half, room.y + room.h - lower, room.w - half, lower}, "Stereo"), c, f.fresh(now, "sides", c.id()), dt)
 	return want
+}
+
+// whyNot says why there is nothing to measure, or "".
+func (v *view) whyNot(list []cell) string {
+	a := v.feed.audio
+	switch {
+	case len(list) > 0:
+		return ""
+	case !a.Built && len(a.Bands) == 0:
+		return "This RMEdiy was built without the audio measurement."
+	case !a.Enabled:
+		return "The audio measurement is off. Turn it on in Setup, in the web console."
+	}
+	return "No channel can be measured. " + a.Problem
+}
+
+// loudest is where the loudest channel stands in a list, or -1 in an empty one.
+func (v *view) loudest(list []cell) int {
+	at, top := -1, math.Inf(-1)
+	for i, c := range list {
+		for _, key := range c.keys {
+			if db := v.feed.level(key); db > top {
+				at, top = i, db
+			}
+		}
+	}
+	return at
 }
 
 func (v *view) spectrum(s tcell.Screen, a area, c cell, fresh bool, now time.Time, dt float64) {
@@ -341,7 +475,7 @@ func (v *view) spectrum(s tcell.Screen, a area, c cell, fresh bool, now time.Tim
 		y := a.y + height - 1 - min(height-1, int(share(db, floor)*float64(height)))
 		textRight(s, a.x, y, scale-1, dim, fmt.Sprintf("%.0f", db))
 	}
-	had := v.bands[c.id()]
+	had := v.bands[v.tag+c.id()]
 	if len(had) != len(centres) {
 		had = make([]float64, len(centres))
 	}
@@ -368,7 +502,7 @@ func (v *view) spectrum(s tcell.Screen, a area, c cell, fresh bool, now time.Tim
 			named = x + text(s, x, a.y+height, len(name), dim, name) + 1
 		}
 	}
-	v.bands[c.id()] = had
+	v.bands[v.tag+c.id()] = had
 }
 
 func (v *view) loudCard(s tcell.Screen, a area, c cell, fresh bool) {
@@ -410,18 +544,18 @@ func (v *view) sidesCard(s tcell.Screen, a area, c cell, fresh bool, dt float64)
 		return
 	}
 	if !fresh {
-		delete(v.mixed, c.id()) // what comes after the pause is another sound
+		delete(v.mixed, v.tag+c.id()) // what comes after the pause is another sound
 		text(s, a.x, a.y, a.w, dim, "Not measured now.")
 		return
 	}
 	d := v.feed.frame.Sides[c.id()]
-	m, going := v.mixed[c.id()]
+	m, going := v.mixed[v.tag+c.id()]
 	k := 1 - math.Exp(-dt/sidesTau)
 	if !going {
 		k = 1
 	}
 	m = sides{m.LL + (d.LL-m.LL)*k, m.RR + (d.RR-m.RR)*k, m.LR + (d.LR-m.LR)*k}
-	v.mixed[c.id()] = m
+	v.mixed[v.tag+c.id()] = m
 	if m.LL < power(-80) && m.RR < power(-80) {
 		text(s, a.x, a.y, a.w, dim, "Silent.")
 		return

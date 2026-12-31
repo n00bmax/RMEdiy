@@ -3,6 +3,7 @@ package term
 import (
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/gdamore/tcell/v2"
 )
@@ -111,6 +112,31 @@ func barUpward(s tcell.Screen, x, bottom, width, height int, db, held, floor flo
 			s.SetContent(x+c, bottom-i, r, nil, style)
 		}
 	}
+}
+
+// isRange says whether a channel reports a range and no level.
+func isRange(key string) bool { return strings.HasPrefix(key, "madi/"+model8QS+"/") }
+
+// stepsAcross draws the seven lights and the OVR light of an ADI-8 QS, all equally wide.
+func stepsAcross(s tcell.Screen, a area, lit int) {
+	each := max(2, a.w/len(edges8QS))
+	for i, edge := range edges8QS {
+		style := plain.Background(well)
+		if i < lit {
+			style = plain.Background(levelColour(edge))
+		}
+		for x := i * each; x < min(a.w, (i+1)*each-1); x++ {
+			s.SetContent(a.x+x, a.y, ' ', nil, style)
+		}
+	}
+}
+
+// slider shows where a value stands between its ends.
+func slider(s tcell.Screen, x, y, width int, share float64) {
+	for i := range width {
+		s.SetContent(x+i, y, '─', nil, dim)
+	}
+	s.SetContent(x+int(math.Round(max(0, min(1, share))*float64(width-1))), y, '●', nil, accent)
 }
 
 // pointer draws a value from -1 to +1 on a line with its middle marked.

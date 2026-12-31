@@ -3,12 +3,14 @@
 package term
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,10 +24,25 @@ const (
 )
 
 type channel struct {
-	Key   string `json:"key"`
-	Name  string `json:"name"`
-	Bus   string `json:"bus"`
-	Index int    `json:"index"`
+	ID    int     `json:"id"`
+	Key   string  `json:"key"`
+	Name  string  `json:"name"`
+	Bus   string  `json:"bus"`
+	Index int     `json:"index"`
+	Level float64 `json:"level"`
+	Mute  bool    `json:"mute"`
+}
+
+type send struct {
+	Bus         string  `json:"bus"`
+	Source      int     `json:"source"`
+	Destination int     `json:"destination"`
+	Level       float64 `json:"level"`
+}
+
+type route struct {
+	key  string
+	dest int
 }
 
 type sides struct{ LL, RR, LR float64 }
@@ -69,6 +86,12 @@ type feed struct {
 	online   bool
 	channels []channel
 	stereo   map[string]bool
+	controls map[string]float64
+	sends    map[route]float64
+	main     int // TotalMix's main output, or -1
+	adi      map[string]map[string]float64
+	adiOn    bool
+	units    map[string]string // the converters' names, by "65/4"
 	levels   map[string]float64
 	rms      map[string][2]float64
 	rmsAt    time.Time
@@ -81,7 +104,7 @@ type feed struct {
 }
 
 func newFeed() *feed {
-	return &feed{trouble: "connecting", stereo: map[string]bool{}, levels: map[string]float64{},
+	return &feed{trouble: "connecting", main: -1, stereo: map[string]bool{}, controls: map[string]float64{}, sends: map[route]float64{}, levels: map[string]float64{},
 		loudness: map[string]*loudness{}, heard: map[string]time.Time{}}
 }
 
@@ -192,6 +215,36 @@ func (f *feed) take(data []byte, now time.Time) {
 		if json.Unmarshal(m.Data, &list) == nil {
 			f.channels = list
 		}
+	case "sends", "sends_patch":
+		var list []send
+		if json.Unmarshal(m.Data, &list) != nil {
+			return
+		}
+		if m.Type == "sends" {
+			f.sends = map[route]float64{}
+		}
+		for _, s := range list {
+			f.sends[route{fmt.Sprintf("%s/%d", s.Bus, s.Source), s.Destination}] = s.Level
+		}
+	case "adi":
+		got := map[string]map[string]float64{}
+		if json.Unmarshal(m.Data, &got) == nil {
+			f.adi = got
+		}
+	case "madi":
+		var got struct {
+			Devices []struct {
+				Model    string `json:"model"`
+				ModelID  int    `json:"model_id"`
+				DeviceID int    `json:"device_id"`
+			} `json:"devices"`
+		}
+		if json.Unmarshal(m.Data, &got) == nil {
+			f.units = map[string]string{}
+			for _, d := range got.Devices {
+				f.units[fmt.Sprintf("%d/%d", d.ModelID, d.DeviceID)] = d.Model
+			}
+		}
 	case "controls", "controls_patch":
 		var list []struct {
 			Address string  `json:"address"`
@@ -199,6 +252,7 @@ func (f *feed) take(data []byte, now time.Time) {
 		}
 		_ = json.Unmarshal(m.Data, &list) // a text value among them leaves the others whole
 		for _, c := range list {
+			f.controls[c.Address] = c.Value
 			parts := strings.Split(c.Address, "/")
 			if len(parts) == 4 && parts[3] == "stereo" {
 				if bus := map[string]string{"input": "in", "playback": "pb", "output": "out"}[parts[1]]; bus != "" {
@@ -211,11 +265,21 @@ func (f *feed) take(data []byte, now time.Time) {
 			TotalMix struct {
 				Online bool   `json:"online"`
 				Device string `json:"device"`
+				Main   *int   `json:"main_destination"`
 			} `json:"totalmix"`
+			ADI struct {
+				Online *bool `json:"online"`
+				Loaded bool  `json:"status_loaded"`
+			} `json:"adi"`
 			Audio audioStatus `json:"audio"`
 		}
 		if json.Unmarshal(m.Data, &s) == nil {
 			f.online, f.device, f.audio = s.TotalMix.Online, s.TotalMix.Device, s.Audio
+			f.main = -1
+			if s.TotalMix.Main != nil {
+				f.main = *s.TotalMix.Main
+			}
+			f.adiOn = s.ADI.Loaded && (s.ADI.Online == nil || *s.ADI.Online)
 		}
 	case "audio":
 		var a audioFrame
@@ -268,7 +332,10 @@ type cell struct {
 	name string
 	bus  string
 	keys []string
+	ch   channel // the left side, or empty for a converter's own channel
 }
+
+const model8QS = "65" // which tells a range and no level
 
 func (c cell) id() string { return strings.Join(c.keys, ",") }
 
@@ -280,7 +347,7 @@ func (f *feed) cells() []cell {
 		if right[c.Key] {
 			continue
 		}
-		one := cell{name: c.Name, bus: c.Bus, keys: []string{c.Key}}
+		one := cell{name: c.Name, bus: c.Bus, keys: []string{c.Key}, ch: c}
 		if f.stereo[c.Key] {
 			other := fmt.Sprintf("%s/%d", c.Bus, c.Index+1)
 			right[other] = true
@@ -288,8 +355,44 @@ func (f *feed) cells() []cell {
 		}
 		out = append(out, one)
 	}
+	var own []string
+	for key := range f.levels {
+		if p := strings.Split(key, "/"); len(p) == 5 && p[0] == "madi" && (p[3] == "ad" || p[3] == "da") {
+			own = append(own, key)
+		}
+	}
+	slices.SortFunc(own, func(a, b string) int { return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b)) })
+	for _, key := range own {
+		p := strings.Split(key, "/")
+		unit, way := f.units[p[1]+"/"+p[2]], "In"
+		if unit == "" {
+			unit = "Converter"
+		}
+		if p[3] == "da" {
+			way = "Out"
+		}
+		n, _ := strconv.Atoi(p[4])
+		out = append(out, cell{name: fmt.Sprintf("%s %s %d", unit, way, n+1), bus: "madi", keys: []string{key}})
+	}
 	return out
 }
+
+// steps8QS is how many of an ADI-8 QS' eight lights are lit. It reports the range a level
+// is in, and the lower end of that range arrives here.
+func steps8QS(db float64) int {
+	n := 0
+	for _, edge := range edges8QS {
+		if db >= edge {
+			n++
+		}
+	}
+	return n
+}
+
+var (
+	edges8QS  = []float64{-60, -30, -12, -6, -3, -1, 0}
+	ranges8QS = []string{"< -60", "-60 to -30", "-30 to -12", "-12 to -6", "-6 to -3", "-3 to -1", "-1 to 0", "OVR"}
+)
 
 func (f *feed) level(key string) float64 {
 	if v, ok := f.levels[key]; ok {

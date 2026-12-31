@@ -24,7 +24,7 @@ on one network interface.
                  │  hub.go                    │  coalesces + fans out state
                  │  routes.go, internal/*     │  REST + routing
                  │  internal/console, web_static │  embedded console
-                 │  tui.go ...                │  terminal UI
+                 │  internal/term             │  terminal UI
                  └────────────────────────────┘
                    │          │            │
               terminal     REST API    websocket /ws
@@ -327,12 +327,12 @@ positional fallback pairs the ADI-2 with the wavetable synth, and dropping the
 zero-time guard calls a fresh start deaf.
 
 **Device polling belongs to a service, not to a view.** `GetRMEStatus()` used
-to be called from a ticker created inside `StartTUI`, so a `-headless` run asked
+to be called from a ticker in the first terminal view, so a `-headless` run asked
 the ADI-2 for its state once at startup and never again. Every value the
 console, the API and Home Assistant served was a shadow captured at boot: a
 colour written from the console reached the hardware and then read back as the
 old one, indistinguishable from a write that had failed. `StartADIStatusPolling`
-now runs in both modes and the TUI only animates its gauge. The ADI-2 also does
+now runs in both modes. The ADI-2 also does
 not echo a parameter it was told to change, so `SendCommand` updates the shadow
 optimistically - the same trap as a TotalMix mute.
 
@@ -578,7 +578,7 @@ use a higher one, not the other way round.
 | `adibackup`, `cables` | named ADI-2 backups; cables the user noted |
 | `console` | serves `web_static`, and keeps what open pages report about themselves |
 | `mcp` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
-| `term` | `rmediy tui`: a websocket client that opens no device. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages |
+| `term` | the terminal version: a client of the websocket and the REST API that opens no device. `StartTUI` is gone: without `-headless` it runs in the same process, with the log on a page because stderr would spoil the screen (`logs.go`). `tag` keeps two cards with one channel from stepping its ballistics twice. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages |
 | `testkit`, `testkit/rig` | settings for tests; pretended mixers |
 
 | Elsewhere | Role |
@@ -586,7 +586,6 @@ use a higher one, not the other way round.
 | `main.go`, `startup.go`, `live.go`, `routes.go`, `api_docs.go`, `assets.go` | start-up; what the websocket tells a page; the routes, and their list, which a test compares; the embedded page |
 | `audiocap/` | the computer's audio, WASAPI or Core Audio, only with `-tags audiocapture` |
 | `web_static/` | the console |
-| `tui*.go`, `eq.go` | the first terminal view, for an ADI-2 alone |
 | `home_assistant_rmediy/`, `signalrgb/` | the two integrations |
 | `tools/` | checks, deployment, `movepkg` |
 

@@ -49,7 +49,7 @@ over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432 over MIDI insi
 - **Meter colour from your lighting.** The ADI-2's meters follow SignalRGB or your screen.
 - **Help on everything.** Point at a control and read what it does, with a link to the
   paragraph in RME's manual.
-- **A terminal view.** `rmediy tui` shows meters and an analyser, also over SSH.
+- **A terminal view.** `rmediy tui` has meters, the mixer, an analyser, dashboards and the ADI-2, also over SSH.
 
 ## One MCP server for all of it
 
@@ -257,7 +257,7 @@ Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./sig
 
 ### Terminal
 
-Run `rmediy tui` alongside the server or `rmediy tui 192.0.2.10:3333` to view a remote instance. The terminal client shows level meters and an analyser without opening a second hardware connection.
+Run `rmediy tui` alongside the server or `rmediy tui 192.0.2.10:3333` to view a remote instance. It has pages for the meters, the mixer, an analyser, your own dashboards and the ADI-2, and opens no second connection to the hardware.
 
 ## API
 
@@ -352,9 +352,9 @@ directory:
 go run .
 ```
 
-To look at a running RMEdiy from a terminal, also over SSH, use `rmediy tui` or
-`rmediy tui 192.0.2.10:3333`. It shows every channel's meters, and a spectrum, loudness,
-phase and stereo balance for one channel. It changes nothing.
+To use a running RMEdiy from a terminal, also over SSH, start `rmediy tui` or
+`rmediy tui 192.0.2.10:3333`. Its pages are listed in
+[SETUP.md](SETUP.md#the-terminal-version).
 
 Add `-headless` to skip the terminal UI and run only the web console and API —
 what you want for a service, a Raspberry Pi or a Linux box in a rack:
@@ -617,7 +617,7 @@ against it. Where this README or [AGENTS.md](./AGENTS.md) marks something
 | --- | --- |
 | [gomidi/midi](https://gitlab.com/gomidi/midi) (MIT) | MIDI, and with it the ADI-2 and the MADI converters |
 | [RtMidi](https://github.com/thestk/rtmidi) by Gary P. Scavone (MIT) | the C++ layer under that, via `gomidi/rtmididrv` — the reason CGO is required |
-| [rivo/tview](https://github.com/rivo/tview) (MIT) and [gdamore/tcell](https://github.com/gdamore/tcell) (Apache-2.0) | the terminal UI |
+| [gdamore/tcell](https://github.com/gdamore/tcell) (Apache-2.0) | the terminal UI |
 | [navidys/tvxwidgets](https://github.com/navidys/tvxwidgets) (MIT) | its gauges |
 | [gorilla/websocket](https://github.com/gorilla/websocket) (BSD-3-Clause) | the state stream |
 | [julienschmidt/httprouter](https://github.com/julienschmidt/httprouter) (BSD-3-Clause) | routing |

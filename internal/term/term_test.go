@@ -177,9 +177,11 @@ func TestLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, v := newScreen(t, 130, 36), newView(newFeed())
+	v.client = newClient(address, "")
+	v.mixRow = 1
 	go v.feed.run(address, "", make(chan struct{}))
-	for v.page = range pages {
-		for range 200 {
+	for v.page = range v.pageCount() {
+		for range 90 {
 			v.draw(s, time.Now())
 			time.Sleep(33 * time.Millisecond)
 		}

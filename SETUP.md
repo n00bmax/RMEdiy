@@ -226,7 +226,7 @@ go run .
 
 ```sh
 go run . -headless   # no terminal UI; web console and API only
-go run . tui         # meters and analyser of a running RMEdiy; add its address if it is on another computer
+go run . tui         # the terminal version of a running RMEdiy; add its address if it is on another computer
 ```
 
 `config.yaml` must be in the working directory. The console is at:
@@ -238,6 +238,25 @@ http://127.0.0.1:3333/
 The MIDI driver is rtmidi, so a C toolchain and `CGO_ENABLED=1` are required.
 `go.mod` requires Go 1.26.12; with `GOTOOLCHAIN=auto` (the default) the Go command
 downloads that toolchain on first build.
+
+### The terminal version
+
+`rmediy` without `-headless` shows it for its own server. `rmediy tui` connects to one that is
+already running, and `rmediy tui 192.0.2.10:3333` to one on another computer. If that server
+asks for a key, put it in the environment variable `RMEDIY_KEY`.
+
+| Page | What it does | Keys |
+| --- | --- | --- |
+| Meters | every channel with its RMS and peak, converters too | left and right for the row |
+| Analyser | spectrum, loudness, phase and balance of one channel | up and down for the channel |
+| Mixer | levels, mutes, solo and cue, for the output you choose | `+` `-` 1 dB, Enter to type a level, `m`, `s`, `o` for the output |
+| ADI-2 | every setting the unit has reported | Enter to change, `+` `-` one step |
+| Dashboards | your own pages of meters and analysers | `a` add, `c` channel, `w` `t` size, `n` new dashboard |
+| Log | the server's messages, only without `tui` | |
+
+The number keys or Tab change the page, `f` changes the scale, `r` resets the peaks, `q` quits.
+A typed level that raises a channel by more than 12 dB needs a second Enter. Dashboards are kept
+in `rmediy/terminal.json` in your user's settings folder and are separate from those of the web console.
 
 ## Finding the hardware
 
