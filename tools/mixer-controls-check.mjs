@@ -518,6 +518,9 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (shown() !== "in/1 out/1") fail(`a channel silent for 11 s is still shown: "${shown()}"`);
   // Include loopbacks: a quiet input stays while the output looped into it plays.
   app.handleFrame({ type: "controls", data: [{ address: "/output/1/loopback", value: 1 }] });
+  // A narrow channel has no buttons, so both ends of a loopback carry a sign of their own.
+  const signed = (type, index) => /strip-loop/.test(app.stripMarkup({ key: `${type}/${index}`, type, index, name: "x", level: 0 }));
+  if (!signed("output", 1) || !signed("input", 1) || signed("output", 0) || signed("playback", 1)) fail("the loopback sign is on the wrong channels");
   for (const [on, want] of [[false, "out/1"], [true, "in/1 out/1"]]) {
     app.meterOpts.mixerSilentLoops = on;
     t += 11000;

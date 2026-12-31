@@ -648,7 +648,7 @@ node tools/scene-check.mjs        # the recall window leaves out what it is told
 node tools/speaker-check.mjs      # a speaker set says what its outputs really do
 node tools/signal-path-check.mjs  # the no-sound view names the first thing in the way
 node tools/analysis-check.mjs     # the kept levels, their gaps and averages, and the scope's scale
-node tools/help-check.mjs         # the hover help knows every setting and its page
+node tools/help-check.mjs         # the hover help knows every setting and its paragraph
 node tools/eq-compare-check.mjs   # A/B writes only what differs
 node tools/diagnostics-check.mjs  # the connection check names the link that failed
 node tools/rig-check.mjs          # every socket mark is backed by a reading
@@ -3241,7 +3241,10 @@ frames per device first.
 
 **The hover help is a list** (`help-texts.js`): a part is found by selector, a TotalMix
 control by its address, an ADI-2 setting by its name, the innermost first. The texts are
-ours and short, with the page of RME's PDF. `help.js` moves the card into an open window,
+ours and short. The link leads to the paragraph in RME's PDF: `help-places.js` holds its page,
+section and first words, and `tools/help-places.mjs` writes that file from the PDFs. Chrome
+goes to the first match in the whole document, finds words inside other words and joins words
+split over two lines, so the words must not occur anywhere earlier. Other browsers open the page. `help.js` moves the card into an open window,
 because outside one it could not be clicked, and puts the browser's own tooltip away
 meanwhile. A new control on the page needs an entry; `help-check` finds missing settings.
 

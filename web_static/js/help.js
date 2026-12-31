@@ -15,18 +15,18 @@ function helpForSetting(name) {
   const [text, pro, dac, se] = HELP_ADI[adiHelpName(name)] || [];
   if (!text) return null;
   const model = adiHelpModel();
-  return { title: name, text, manual: model, page: { pro, dac, se }[model] };
+  return { title: name, text, manual: model, place: { pro, dac, se }[model] ? HELP_PLACES[model][adiHelpName(name)] : null };
 }
 function helpForAddress(address) {
   const found = HELP_ADDRESSES.find(([is]) => is.test(address));
-  return found ? { title: found[1], text: found[2], manual: "ufx", page: found[3] } : null;
+  return found ? { title: found[1], text: found[2], manual: "ufx", place: HELP_PLACES.ufx[found[3]] } : null;
 }
 function helpForPart(el) {
   const { ctl, knob, setting } = el.dataset || {};
   const known = setting ? helpForSetting(setting) : ctl || knob ? helpForAddress(ctl || knob) : null;
   if (known) return known;
   const part = HELP_PARTS.find(([is]) => el.matches(is));
-  return part ? { title: part[1], text: part[2], manual: "ufx", page: part[3] } : null;
+  return part ? { title: part[1], text: part[2], manual: "ufx", place: HELP_PLACES.ufx[part[3]] } : null;
 }
 /* The innermost part around an element that there is a text for. The name beside a
  * control counts as the control. */
@@ -43,10 +43,16 @@ function helpAt(target) {
   return null;
 }
 
-function helpCardHTML({ title, text, manual, page }) {
+/* The words after :~:text= make Chrome and Edge go to the paragraph and mark it. Other
+ * browsers open the page. */
+function helpLink(file, [page, , words]) {
+  const exact = encodeURIComponent(words).replace(/-/g, "%2D");
+  return `https://rme-audio.de/downloads/${file}.pdf#page=${page}:~:text=${exact}`;
+}
+function helpCardHTML({ title, text, manual, place }) {
   const [name, file] = HELP_MANUALS[manual];
   return `<h3>${esc(title)}</h3><p>${esc(text)}</p>`
-    + (page ? `<a href="https://rme-audio.de/downloads/${file}.pdf#page=${page}" target="_blank" rel="noopener noreferrer">${esc(name)}, page ${page}</a>` : "");
+    + (place ? `<a href="${esc(helpLink(file, place))}" target="_blank" rel="noopener noreferrer">${esc(name)}, page ${place[0]}<small>${esc(place[1])}</small></a>` : "");
 }
 /* Beside the part, on the side with room, so that the part stays in view. */
 function placeHelp(card, el) {

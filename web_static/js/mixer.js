@@ -406,6 +406,24 @@ function stripLeaders(channels) {
   }
   return out;
 }
+/* Loopback stands left of the level, and under the + of a narrow channel. It has two ends.
+ * On an output it is a switch: the hardware input of the same number then carries this
+ * output and not its own socket. On that input it only tells, because a button there would
+ * write to another channel. A narrow channel only shows it: a switch that small would be
+ * hit by accident. Only the output has the address; the ends share their index. */
+function loopMarkup(ch, loopIn) {
+  const at = `/${ch.type}/${ch.index}/loopback`;
+  const own = ch.type === "output" && ctlHas(at), lit = own && ctlOn(at);
+  const sign = (title, kind) => `<span class="strip-loop" data-kind="${kind}" role="img" aria-label="${esc(title)}" title="${esc(title)}">${stripIcon("loop")}</span>`;
+  if (loopIn) {
+    return sign(`Fed by loopback from ${outputNameAt(ch.index) || "the matching output"} - this channel is not carrying its own input socket`, "in");
+  }
+  if (!own) return "";
+  const title = "Loopback to the matching hardware input";
+  return `<button data-ctl="${esc(at)}" data-ctl-kind="toggle" class="chip-loop" aria-pressed="${lit}"`
+    + ` aria-label="${title}" title="${title}"${lit ? ' data-on="1"' : ""}>${stripIcon("loop")}</button>`
+    + (lit ? sign("Loopback is on: the computer can record this output", "out") : "");
+}
 function stripMarkup(ch) {
   /* Is this input fed by its matching output's loopback? The address
      is published on the output, so an input looks across at its own
@@ -444,6 +462,7 @@ function stripMarkup(ch) {
         ${stripChipsMarkup(ch)}
       </div>
       <div class="strip-foot">
+        ${loopMarkup(ch, loopIn)}
         <button class="strip-readout" title="Type a level" aria-label="${esc(ch.name)} level, dB">${formatDB(ch.level)}</button>
         <button class="strip-width" data-strip-width="1" title="${esc(stripWidthLabel(ch, stripIsNarrow(ch)))}"
                 aria-label="${esc(stripWidthLabel(ch, stripIsNarrow(ch)))}">${stripIsNarrow(ch) ? "+" : "\u2212"}</button>
@@ -494,25 +513,7 @@ const stripIcon = (name) =>
   `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${STRIP_ICONS[name]}</svg>`;
 function stripChipsMarkup(ch) {
   const has = (addr) => ctlValue(`/${ch.type}/${ch.index}${addr}`) !== null;
-  const on = (addr) => Number(ctlValue(`/${ch.type}/${ch.index}${addr}`)) > 0.5;
-  /* Loopback has two ends and both are worth marking.
-   *
-   * On an output it is a switch: the output is fed back into the
-   * hardware input of the same number instead of that input's socket.
-   * On that input it is a *reading* - the strip is not carrying its own
-   * socket any more - so the input's mark is not clickable and says
-   * where the signal is coming from instead. Only the output carries
-   * the address; the two ends share an index, which holds along both
-   * lists (output ADAT 1 is 14 and so is input ADAT 1). */
-  const loopFromOutput = ch.type === "input"
-    ? ctlValue(`/output/${ch.index}/loopback`) : null;
   const chips = [
-    ["loopback", stripIcon("loop"), "Loopback to the matching hardware input",
-      has("/loopback"), on("/loopback")],
-    ["loopin", stripIcon("loop"),
-      `Fed by loopback from ${outputNameAt(ch.index) || "the matching output"}`
-      + " - this channel is not carrying its own input socket",
-      loopFromOutput !== null && Number(loopFromOutput) > 0.5, true],
     ["phase", stripIcon("phase"), "Phase invert", ctlHas(`${chanPrefix(ch)}/phase`),
       ctlOn(`${chanPrefix(ch)}/phase`)],
     ["settings", stripIcon("gear"), "Settings", true, false],
@@ -522,17 +523,6 @@ function stripChipsMarkup(ch) {
   return `<div class="strip-chips">` + stripInputSwitches(ch) + trimButtonMarkup(ch) + chips
     .filter(([, , , present]) => present)
     .map(([page, label, title, , lit]) => {
-      if (page === "loopback") {
-        return `<button data-ctl="/${ch.type}/${ch.index}/loopback" data-ctl-kind="toggle"`
-          + ` class="chip-loop" aria-pressed="${!!lit}" aria-label="${esc(title)}" title="${esc(title)}"${lit ? ' data-on="1"' : ""}>${label}</button>`;
-      }
-      if (page === "loopin") {
-        /* A reading, not a switch. The input has no loopback address of
-         * its own, and a button on this strip writing to another
-         * channel's address is a control nobody could predict. */
-        return `<span class="chip-loop chip-loop--in" data-on="1"`
-          + ` title="${esc(title)}">${label}</span>`;
-      }
       if (page === "phase") {
         // A device switch, not a panel: it writes rather than opening.
         return `<button data-ctl="${esc(`${chanPrefix(ch)}/phase`)}"`

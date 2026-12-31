@@ -1642,8 +1642,9 @@ nothing. It cannot see past the last output, so cables and amplifiers are yours 
 ## Help while you point
 
 Press **?** at the top right, or the H key, and rest the pointer on any part of the page.
-A card says in plain words what it does, with a link to the page of RME's manual that
-explains it in full. The controls keep working meanwhile. On a touch screen a tap explains
+A card says in plain words what it does, with a link to the paragraph of RME's manual that
+explains it in full. Chrome and Edge go to that paragraph and mark it. Other browsers may only
+open the page. The controls keep working meanwhile. On a touch screen a tap explains
 instead of pressing. Press H again to switch it off.
 
 The pages are those of the Fireface UFX+ manual, and for an ADI-2 those of the connected
@@ -1674,7 +1675,7 @@ Ctrl+click switches a cell between 0 dB and off.
 - The wheel and the double click can be turned off under **This browser** in Setup.
 
 A narrow channel shows its name, mute, solo and the meter at full size. The fader comes
-back with **+**.
+back with **+**. A small loop under the + means that loopback is on.
 
 ## Trim
 

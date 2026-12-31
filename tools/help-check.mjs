@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 
 const fail = (what) => sandboxFailures.push(what);
-const { app } = makeSandbox(["state", "HELP_PARTS", "HELP_ADDRESSES", "HELP_ADI", "HELP_MANUALS",
+const { app } = makeSandbox(["state", "HELP_PARTS", "HELP_ADDRESSES", "HELP_ADI", "HELP_MANUALS", "HELP_PLACES",
   "helpForSetting", "helpForAddress", "helpCardHTML", "adiHelpName"]);
 
 // Every setting any ADI-2 can have, from the server's own list.
@@ -40,18 +40,23 @@ for (const [address, want] of Object.entries(about)) {
   if (!got.includes(want)) fail(`${address} is explained as "${got}"`);
 }
 
-// Pages lie in the chapters that explain such things, and texts stay short.
-const pageFine = (page) => page === undefined || (page >= 44 && page <= 95);
-for (const [is, title, text, page] of [...app.HELP_PARTS, ...app.HELP_ADDRESSES]) {
-  if (!title || !text || text.length > 260 || !pageFine(page)) fail(`the entry for ${is} is not right`);
+// Every entry leads to a paragraph: a page in the chapters that explain such things, the
+// section's name, and the words a browser looks for. tools/help-places.mjs finds them.
+const placeFine = (place, from, to) => place && place[0] >= from && place[0] <= to && /^\d+(\.\d+)* /.test(place[1]) && place[2].length >= 9;
+for (const [is, title, text, start] of [...app.HELP_PARTS, ...app.HELP_ADDRESSES]) {
+  if (!title || !text || text.length > 260) fail(`the entry for ${is} is not right`);
+  if (start && !placeFine(app.HELP_PLACES.ufx[start], 44, 95)) fail(`no paragraph for "${start}": run tools/help-places.mjs`);
 }
 for (const [name, [text, ...pages]] of Object.entries(app.HELP_ADI)) {
   if (!text || text.length > 260 || pages.length !== 3 || pages.some((p) => p !== 0 && (p < 20 || p > 33))) fail(`the entry for ${name} is not right`);
+  ["pro", "dac", "se"].forEach((model, i) => {
+    if (pages[i] && !placeFine(app.HELP_PLACES[model][name], 20, 33)) fail(`no paragraph for ${name} (${model}): run tools/help-places.mjs`);
+  });
 }
 
 // A selector for something no longer on the page explains nothing, in silence.
 const page = readFileSync("web_static/index.html", "utf8")
-  + readdirSync("web_static/js").filter((f) => f !== "help-texts.js").map((f) => readFileSync(`web_static/js/${f}`, "utf8")).join("\n");
+  + readdirSync("web_static/js").filter((f) => !["help-texts.js", "help-places.js"].includes(f)).map((f) => readFileSync(`web_static/js/${f}`, "utf8")).join("\n");
 for (const [selector] of app.HELP_PARTS) {
   for (const [, mark, name] of selector.matchAll(/([#.])([\w-]+)/g)) {
     if (!(mark === "#" ? page.includes(`id="${name}"`) : page.includes(name))) fail(`${selector}: ${mark}${name} is not on the page`);

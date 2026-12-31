@@ -387,6 +387,7 @@ kbd {
 .help-card h3 { margin: 0 0 4px; font-size: var(--fs-body); font-weight: 600; color: var(--text); }
 .help-card p { margin: 0; color: var(--text-dim); }
 .help-card a { display: inline-block; margin-top: 8px; color: var(--neon); }
+.help-card a small { display: block; font-size: var(--fs-small); color: var(--text-dim); }
 .is-helped { outline: 2px solid var(--neon); outline-offset: 1px; border-radius: 4px; }
 #help-toggle { font-size: 15px; font-weight: 600; }
 #help-toggle span { display: none; margin-left: 6px; font-size: var(--fs-small); white-space: nowrap; }

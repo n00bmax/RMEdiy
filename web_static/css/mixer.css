@@ -615,14 +615,18 @@ button.strip-send:hover { color: var(--neon); }
 .strip[data-narrow="1"] .strip-switches button[data-control="cue"] { font-size: 8px; }
 .strip[data-narrow="1"] .strip-body { grid-template-columns: 22px; justify-content: center; padding: 2px 0; }
 .strip[data-narrow="1"] .strip-foot { grid-template: 1fr / 1fr; padding: 1px 2px; }
+.strip[data-narrow="1"] .strip-foot > :is(.strip-width, .strip-loop) { grid-area: auto; }
+.strip[data-narrow="1"] .strip-foot:has(.strip-loop) { grid-template: minmax(0, 1fr) 12px / 1fr; row-gap: 0; }
+.strip[data-narrow="1"] .strip-loop { order: 1; }
+.strip[data-narrow="1"] .chip-loop { display: none; }
 /* Beside the level, as in TotalMix, clear of the routing menu under it. */
 .strip-width {
   appearance: none; border: 0; border-radius: 9px; cursor: pointer; padding: 0;
   background: none; color: var(--text-faint); font: inherit; font-size: var(--fs-base); line-height: 1;
-  width: 24px; height: 17px;
+  width: 18px; height: 17px;
 }
 .strip-width:hover { color: var(--text); background: var(--key-hot); }
-.strip[data-narrow="1"] .strip-width { width: 100%; }
+.strip[data-narrow="1"] .strip-width { width: 100%; height: 100%; }
 /* Moving a strip: the one in hand, and the edge it will land on. */
 @media (hover: hover) { .strip-head { cursor: grab; } }
 .strip[data-moving="1"] { opacity: 0.45; cursor: grabbing; }
@@ -754,7 +758,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   align-items: stretch; justify-content: flex-end;
   min-width: 0; overflow: visible;
 }
-.strip-chips button, .strip-chips .chip-loop--in {
+.strip-chips button {
   position: relative; box-sizing: border-box; overflow: hidden;
   display: grid; place-items: center; padding: 0; flex: 0 1 18px; min-height: 11px;
   font: inherit; font-size: var(--fs-strip); font-weight: 600; line-height: 1; cursor: pointer;
@@ -764,7 +768,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .strip-chips button:hover { color: var(--text); background: var(--key-soft); }
 /* Its page is open beside the strip: the only time a sign here has a tile. */
 .strip-chips button[aria-expanded="true"] { background: var(--key-soft); border-color: var(--key-edge); }
-.strip-chips :is(button, .chip-loop--in)[data-on="1"] {
+.strip-chips button[data-on="1"] {
   /* The sign lights and a lamp beside it, not the whole key. */
   color: var(--lit);
 }
@@ -772,17 +776,29 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 /* On, it changes what the fader does, so it has the outline TotalMix gives it. */
 .strip-chips [data-trim][data-on="1"] { border-color: var(--lit); }
 .strip-chips [data-trim][data-on="1"]::after { display: none; }
-.strip-chips :is(button, .chip-loop--in)[data-on="1"]::after {
+.strip-chips button[data-on="1"]::after {
   content: ""; position: absolute; right: 0; top: calc(50% - 2px); width: 3px; height: 4px;
   border-radius: 2px 0 0 2px; background: var(--lit);
 }
 
 .strip-foot {
   position: relative;
-  display: grid; grid-template: minmax(0, 1fr) var(--strip-dest-h) / minmax(0, 1fr) 24px; column-gap: 2px;
+  display: grid; grid-template: minmax(0, 1fr) var(--strip-dest-h) / 18px minmax(0, 1fr) 18px; column-gap: 1px;
   align-items: center; padding: 0 5px; height: calc(var(--strip-foot-h) + var(--strip-dest-h)); box-sizing: border-box;
   border-top: 1px solid var(--line);
 }
+/* Loopback, level, width: the sides are equally wide, so the level is in the middle. */
+.strip-foot > .strip-readout, .strip-foot > .typed-value { grid-area: 1 / 2; }
+.strip-foot > .strip-width { grid-area: 1 / 3; }
+.strip-loop, .chip-loop { grid-area: 1 / 1; display: grid; place-items: center; height: 17px; }
+.chip-loop {
+  appearance: none; border: 0; border-radius: 5px; padding: 0; background: none;
+  color: var(--text-faint); cursor: pointer;
+}
+.chip-loop:hover { color: var(--text); background: var(--key-hot); }
+.strip-loop, .chip-loop[data-on="1"] { color: var(--warn); }
+.strip:not([data-narrow="1"]) .strip-loop[data-kind="out"] { display: none; }
+.strip[data-narrow="1"] .strip-loop { height: 12px; }
 .strip-foot .strip-send[data-self="1"] { display: none; }
 .mix-rows[data-short="1"] :is(.strip-scale span, .fader-ticks i)[data-minor="1"] { display: none; }
 .strip-readout {
