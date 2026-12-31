@@ -1,4 +1,4 @@
-package main
+package cables
 
 import (
 	"encoding/json"

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,8 +29,8 @@ func TestSceneKindNamesTheOutputASettingBelongsTo(t *testing.T) {
 }
 
 func TestARecallLeavesAloneWhatItIsTold(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
-	defer withStateFile(t)()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithStateFile(t)()
 	s := withTestDesk(t)
 	set := func(address string, v float32) { s.recordOSC(address, []interface{}{v}) }
 	get := func(address string) float64 { v, _ := s.valueOf(address); return v }
@@ -114,7 +115,7 @@ func TestARecallLeavesAloneWhatItIsTold(t *testing.T) {
 }
 
 func TestASceneFromAFileHoldsOnlyWhatIsAllowed(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 	s := withTestDesk(t)
 	scene, _, err := s.saveScene(Scene{Name: "File", Parts: []string{sceneOutputs},
 		Values: map[string]float32{"/output/0/volume": -9, "/input/8/48v": 1, "/mix/pb/0/0/fader": 0}})

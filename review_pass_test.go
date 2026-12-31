@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +16,7 @@ import (
 // A login server that is late does not end logins for good, and does not change the mode
 // that Setup would save.
 func TestALateLoginServerIsTriedAgain(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
 	defer auth.OidcClient.Store(auth.OidcClient.Swap(nil))
 
 	w := httptest.NewRecorder()

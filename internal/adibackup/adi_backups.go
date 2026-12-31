@@ -1,4 +1,4 @@
-package main
+package adibackup
 
 import (
 	"encoding/json"

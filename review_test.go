@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -63,7 +64,7 @@ func TestSendsAreBounded(t *testing.T) {
 }
 
 func TestTrustedAddressNeedsOurOwnName(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{
+	defer testkit.WithAuth(t, config.AuthConfig{
 		Mode:            config.AuthModeAPIKey,
 		TrustedNetworks: []string{"127.0.0.1"},
 		TrustedHosts:    []string{"desk.example.org"},

@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/metercolor"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
 	"k8s.io/klog/v2"
@@ -42,13 +43,13 @@ func PrepareDeviceLayout() *tview.Flex {
 
 func prepSyncRGBButton() *tview.Checkbox {
 	checkbox := tview.NewCheckbox().SetLabel("Meter Colour Sync ")
-	checkbox.SetChecked(rgbSync.Enabled())
+	checkbox.SetChecked(metercolor.Sync.Enabled())
 	checkbox.SetChangedFunc(func(checked bool) {
 		// The service owns the loop, so the terminal UI and the web console
 		// drive the same thing and agree on its state.
-		if err := rgbSync.Switch(checked); err != nil {
+		if err := metercolor.Sync.Switch(checked); err != nil {
 			klog.ErrorS(err, "could not change meter colour sync")
-			checkbox.SetChecked(rgbSync.Enabled())
+			checkbox.SetChecked(metercolor.Sync.Enabled())
 		}
 	})
 	return checkbox

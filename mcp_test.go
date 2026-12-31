@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -47,7 +48,7 @@ func mcpRig(t *testing.T) (*TotalMixService, func() string) {
 	was, wasAll := totalMix, totalMixes
 	totalMix, totalMixes = s, []*TotalMixService{s}
 	totalMixesMu.Unlock()
-	undo := withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")
+	undo := testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")
 	wasADI := adi.Available.Load()
 	adi.Available.Store(false)
 	t.Cleanup(func() {

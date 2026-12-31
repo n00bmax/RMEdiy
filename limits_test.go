@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"testing"
 	"time"
 
@@ -9,16 +10,8 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/madi"
 )
 
-func withLimits(t *testing.T, l config.LimitConfig) {
-	before := config.Current()
-	next := before
-	next.Limits = l
-	config.Set(next)
-	t.Cleanup(func() { config.Set(before) })
-}
-
 func TestVolumeLimitHoldsOutputsOnly(t *testing.T) {
-	withLimits(t, config.LimitConfig{Enabled: true, OutputsDB: -10, ADIDB: -20})
+	testkit.WithLimits(t, config.LimitConfig{Enabled: true, OutputsDB: -10, ADIDB: -20})
 	for _, c := range []struct {
 		address string
 		in      interface{}
@@ -51,7 +44,7 @@ func TestVolumeLimitHoldsOutputsOnly(t *testing.T) {
 }
 
 func TestVolumeLimitIsOffByDefault(t *testing.T) {
-	withLimits(t, config.LimitConfig{})
+	testkit.WithLimits(t, config.LimitConfig{})
 	if got := limitOSC("/output/0/volume", []interface{}{float32(6)})[0]; got != float32(6) {
 		t.Errorf("no limit is set and 6 dB went out as %v", got)
 	}

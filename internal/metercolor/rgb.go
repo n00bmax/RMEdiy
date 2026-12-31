@@ -1,4 +1,4 @@
-package main
+package metercolor
 
 import (
 	"image"
@@ -44,7 +44,7 @@ var predefinedColors = map[string]ColorInfo{
 // meterColorChangeRequest sets the ADI-2's front panel meter colour. It goes
 // through SendCommand so there is one SysEx write path, with one place that
 // reports a failure rather than two that swallowed it.
-func meterColorChangeRequest(color int) error {
+func ChangeRequest(color int) error {
 	return adi.SendCommand(12, 33, color)
 }
 func calculateDominantColor(img *image.RGBA) (int, int, int) {

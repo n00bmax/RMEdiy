@@ -10,7 +10,7 @@ const { app } = makeSandbox(["state", "HELP_PARTS", "HELP_ADDRESSES", "HELP_ADI"
   "helpForSetting", "helpForAddress", "helpCardHTML", "adiHelpName"]);
 
 // Every setting any ADI-2 can have, from the server's own list.
-const names = [...readFileSync("adi_params.go", "utf8")
+const names = [...readFileSync("internal/adi/adi_params.go", "utf8")
   .matchAll(/^\s*(?:\w+ = append\(\w+, )?(?:enum|toggle|num|number|half|scaled|step)\(\s*\d+,\s*"([^"]+)",\s*"[^"]+"/gm)].map((m) => m[1]);
 if (names.length < 60) fail(`only ${names.length} ADI-2 settings found in adi_params.go`);
 const unexplained = [...new Set(names)].filter((n) => n !== "Bal. Impedance" && !app.helpForSetting(n));

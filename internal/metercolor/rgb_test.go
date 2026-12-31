@@ -1,4 +1,4 @@
-package main
+package metercolor
 
 import (
 	"image"
@@ -67,7 +67,7 @@ func TestDarkPixelsDoNotWin(t *testing.T) {
 	if r < 200 || g < 100 || b > 60 {
 		t.Fatalf("dominant = %d,%d,%d; want the lit area, not the dark background", r, g, b)
 	}
-	if got := meterColorName(rgbToClosestColorIndex(r, g, b)); got != "Orange" {
+	if got := Name(rgbToClosestColorIndex(r, g, b)); got != "Orange" {
 		t.Errorf("mapped to %s, want Orange", got)
 	}
 }
@@ -79,7 +79,7 @@ func TestAnEntirelyDarkRegionReadsMonochrome(t *testing.T) {
 	fill(img, img.Bounds(), color.RGBA{3, 4, 6, 255})
 	r, g, b := calculateDominantColor(img)
 	if got := rgbToClosestColorIndex(r, g, b); got != meterColorMonochrome {
-		t.Errorf("rgb(%d,%d,%d) = %s, want Monochrome", r, g, b, meterColorName(got))
+		t.Errorf("rgb(%d,%d,%d) = %s, want Monochrome", r, g, b, Name(got))
 	}
 }
 

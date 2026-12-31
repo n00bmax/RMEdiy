@@ -12,6 +12,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/madi"
+	"github.com/n00bmax/RMEdiy/internal/metercolor"
 	"github.com/n00bmax/RMEdiy/internal/term"
 	"gitlab.com/gomidi/midi/v2"
 	_ "gitlab.com/gomidi/midi/v2/drivers/rtmididrv" // autoregisters driver
@@ -87,9 +88,9 @@ func main() {
 	go watchADI()
 
 	startTotalMixServices()
-	adi.OnFound = rgbSync.Resume
+	adi.OnFound = metercolor.Sync.Resume
 	adi.StartPolling()
-	rgbSync.Resume()
+	metercolor.Sync.Resume()
 	madi.StartMADIDiscovery()
 	StartConnectionLog()
 	StartREWSessions()

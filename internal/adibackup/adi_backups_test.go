@@ -1,7 +1,8 @@
-package main
+package adibackup
 
 import (
 	"encoding/json"
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,8 +14,8 @@ import (
 )
 
 func TestADIBackupsAreKeptAndGivenBackUnchanged(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
-	defer withStateFile(t)()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithStateFile(t)()
 	call := func(h httprouter.Handle, method, id, body, key string, want int) string {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/adi/backups", strings.NewReader(body))

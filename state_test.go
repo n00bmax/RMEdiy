@@ -1,26 +1,19 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
-func withStateFile(t *testing.T) func() {
-	t.Helper()
-	old := store.StatePath
-	store.StatePath = filepath.Join(t.TempDir(), "state.json")
-	return func() { store.StatePath = old }
-}
-
 // The console has to be usable while the mixer's host is asleep, so the
 // channel list and names survive a restart and are marked stale until the
 // device confirms them.
 func TestChannelsSurviveARestart(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 
 	first := testService(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"
@@ -69,7 +62,7 @@ func TestChannelsSurviveARestart(t *testing.T) {
 
 // Clearing a custom name falls back to the generated one.
 func TestClearingACustomNameRestoresTheDefault(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 
 	s := testService(config.TotalMixModeGlobal)
 	if err := s.SetChannelName(2, "Guitar"); err != nil {
@@ -92,7 +85,7 @@ func TestClearingACustomNameRestoresTheDefault(t *testing.T) {
 
 // A corrupt cache must not stop the server starting.
 func TestUnreadableStateIsIgnored(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 	if err := os.WriteFile(store.StatePath, []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +124,7 @@ func TestRestoreReplacesAGeneratedName(t *testing.T) {
 // -65, beside a mirror holding the real level. The mirror wins, or the
 // output strips sit at the bottom until TotalMix happens to resend.
 func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 	first := testService(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"
 	first.recordOSC("/output/2/volume", []interface{}{float32(-25.5)})
@@ -167,7 +160,7 @@ func TestRestoreTakesOutputLevelsFromTheMirror(t *testing.T) {
 // and nothing else - measured on a live UFX+ - and every page built from the
 // mirror was empty until somebody toggled In Use.
 func TestTheControlMirrorSurvivesARestart(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 
 	first := testService(config.TotalMixModeGlobal)
 	first.cfg.ID = "ufx"

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http"
 	"net/http/httptest"
 
@@ -13,21 +14,10 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
-func withAuth(t *testing.T, cfg config.AuthConfig, apiKey string) func() {
-	t.Helper()
-	oldAuth, oldKey := config.Running.Auth, config.Running.Rmediator.APIKey
-	cfg.ApplyDefaults()
-	config.Running.Auth = cfg
-	config.Running.Rmediator.APIKey = apiKey
-	sum := [32]byte{}
-	auth.CookieKey = sum[:]
-	return func() { config.Running.Auth, config.Running.Rmediator.APIKey = oldAuth, oldKey }
-}
-
 // An Authelia user who is not in an admin group must still be able to read,
 // and must not be able to write. That read-only fallback is the whole point.
 func TestForwardAuthRolesSplitReadFromWrite(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{
+	defer testkit.WithAuth(t, config.AuthConfig{
 		Mode:        config.AuthModeForward,
 		AdminGroups: []string{"rmediy-admins"},
 		Forward:     config.ForwardAuthConfig{TrustedProxies: []string{"10.0.0.1"}},
@@ -58,7 +48,7 @@ func TestForwardAuthRolesSplitReadFromWrite(t *testing.T) {
 // Identity headers are only believable from the proxy. Otherwise anyone on the
 // network could claim to be an admin by setting a header.
 func TestForwardAuthIgnoresUntrustedSources(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{
+	defer testkit.WithAuth(t, config.AuthConfig{
 		Mode:        config.AuthModeForward,
 		AdminGroups: []string{"rmediy-admins"},
 		Forward:     config.ForwardAuthConfig{TrustedProxies: []string{"10.0.0.1"}},
@@ -77,7 +67,7 @@ func TestForwardAuthIgnoresUntrustedSources(t *testing.T) {
 // Machines cannot do an interactive login, so the API key stays an admin
 // credential whatever the mode.
 func TestAPIKeyRemainsAdminUnderOIDC(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "secret-key")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "secret-key")()
 
 	r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 	r.Header.Set("X-RMEdiy-Key", "secret-key")
@@ -95,7 +85,7 @@ func TestAPIKeyRemainsAdminUnderOIDC(t *testing.T) {
 // With no admin list configured, enabling OIDC must not lock the owner out of
 // their own mixer.
 func TestNoAdminListMeansAuthenticatedIsAdmin(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeForward,
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeForward,
 		Forward: config.ForwardAuthConfig{TrustedProxies: []string{"127.0.0.1"}}}, "")()
 
 	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
@@ -107,7 +97,7 @@ func TestNoAdminListMeansAuthenticatedIsAdmin(t *testing.T) {
 }
 
 func TestSessionCookieRoundTripAndTamper(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
 
 	s := auth.Session{User: "alice", Groups: []string{"admins"}, Expires: time.Now().Add(time.Hour).Unix()}
 	value, err := auth.SignSession(s)
@@ -130,7 +120,7 @@ func TestSessionCookieRoundTripAndTamper(t *testing.T) {
 }
 
 func TestReadsAreOpenUnlessConfigured(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
 	r := httptest.NewRequest(http.MethodGet, "/api/status", nil)
 
 	if !auth.RequireRead(httptest.NewRecorder(), r) {
@@ -146,7 +136,7 @@ func TestReadsAreOpenUnlessConfigured(t *testing.T) {
 // The local-network escape hatch: full write access by source address, no
 // credentials. Must apply only to the listed addresses.
 func TestTrustedNetworksGrantWriteWithoutCredentials(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{
+	defer testkit.WithAuth(t, config.AuthConfig{
 		Mode:            config.AuthModeOIDC,
 		AdminGroups:     []string{"rmediy-admins"},
 		TrustedNetworks: []string{"127.0.0.1", "192.168.10.0/24"},
@@ -169,7 +159,7 @@ func TestTrustedNetworksGrantWriteWithoutCredentials(t *testing.T) {
 }
 
 func TestTrustedNetworksAreOffByDefault(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "key")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "key")()
 	r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 	r.RemoteAddr = "127.0.0.1:5000"
 	if auth.Identify(r).CanWrite() {
@@ -182,7 +172,7 @@ func TestTrustedNetworksAreOffByDefault(t *testing.T) {
 // existed were all in older endpoints that nobody thought to revisit when the
 // role system arrived.
 func TestMutatingHandlersRefuseAnonymousRequests(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 
 	cases := []struct {
 		name    string
@@ -226,7 +216,7 @@ func TestMutatingHandlersRefuseAnonymousRequests(t *testing.T) {
 // access with no credentials and no trusted-network entry, because the point
 // is that nothing has been configured.
 func TestOpenModeGrantsWriteToEveryone(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOpen}, "")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeOpen}, "")()
 
 	for _, addr := range []string{"127.0.0.1:1", "192.168.5.20:2", "203.0.113.7:3"} {
 		r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
@@ -247,7 +237,7 @@ func TestOpenModeGrantsWriteToEveryone(t *testing.T) {
 // An unconfigured apikey server refuses writes rather than allowing them, and
 // the message has to point at the way out.
 func TestUnconfiguredAPIKeyRefusesWithGuidance(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "")()
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
@@ -263,7 +253,7 @@ func TestUnconfiguredAPIKeyRefusesWithGuidance(t *testing.T) {
 // This is the behaviour TestEveryReadRouteIsGated cannot prove: that one
 // shows every route is wrapped, this one shows the wrapper does something.
 func TestGatedReadsRefuseAnonymousButAllowLoopback(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{
+	defer testkit.WithAuth(t, config.AuthConfig{
 		Mode:                config.AuthModeOIDC,
 		RequireAuthForReads: true,
 		TrustedNetworks:     []string{"127.0.0.1", "::1"},
@@ -293,7 +283,7 @@ func TestGatedReadsRefuseAnonymousButAllowLoopback(t *testing.T) {
 // every route must not change the default posture - a wall-display install
 // that never logs in has to keep working.
 func TestGatedReadsAreOffByDefault(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC}, "")()
 
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/totalmix/channels", nil)
@@ -310,7 +300,7 @@ func TestGatedReadsAreOffByDefault(t *testing.T) {
 // what fixed it, so this checks the route stays wrapped by exercising the
 // registered handler rather than ServeWS directly.
 func TestWebsocketObeysTheReadGate(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{
+	defer testkit.WithAuth(t, config.AuthConfig{
 		Mode:                config.AuthModeOIDC,
 		RequireAuthForReads: true,
 		TrustedNetworks:     []string{"127.0.0.1"},
@@ -333,7 +323,7 @@ func TestWebsocketObeysTheReadGate(t *testing.T) {
 // This is the exact failure above, asserted so the next person reading
 // "VIEWER" on screen can tell it is a claims problem rather than a policy one.
 func TestNoGroupsClaimMeansViewerWhenAdminGroupsAreSet(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeOIDC, AdminGroups: []string{"admins"}}, "")()
 
 	if got := auth.RoleFor("udit", nil); got != auth.RoleViewer {
 		t.Errorf("roleFor with no groups = %q, want %q", got, auth.RoleViewer)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http"
 	"strings"
 	"testing"
@@ -10,7 +11,7 @@ import (
 // a trim, C is output 0 again with a subwoofer on output 3.
 func speakerRig(t *testing.T, match bool) undoRig {
 	u := newUndoRig(t)
-	t.Cleanup(withStateFile(t))
+	t.Cleanup(testkit.WithStateFile(t))
 	clear(speakerDims)
 	t.Cleanup(func() { clear(speakerDims) })
 	for address, v := range map[string]float32{

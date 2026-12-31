@@ -1,4 +1,4 @@
-package main
+package signalrgb
 
 import (
 	"path/filepath"
@@ -32,7 +32,7 @@ func TestTheEmbeddedPluginIsComplete(t *testing.T) {
 // as SignalRGB runs on loopback, because loopback is trusted and the key is
 // never examined. Point it at another host and every push 401s.
 func TestTheEmbeddedPluginSendsAHeaderRMEdiyReads(t *testing.T) {
-	data, err := signalRGBPlugin.ReadFile("signalrgb/RMEdiy ADI-2.js")
+	data, err := signalRGBPlugin.ReadFile("RMEdiy ADI-2.js")
 	if err != nil {
 		t.Fatal(err)
 	}

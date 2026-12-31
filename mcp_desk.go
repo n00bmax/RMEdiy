@@ -12,6 +12,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/madi"
+	"github.com/n00bmax/RMEdiy/internal/metercolor"
 )
 
 // The tools beyond levels, mutes and groups. Like the rest of the MCP server
@@ -522,7 +523,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 		Name: "meter_colour",
 		Description: "The ADI-2's meter colour and what controls it. Without arguments, reports both. " +
 			"Source: manual keeps the chosen colour, screen follows the display, signalrgb follows SignalRGB, pulse cycles.",
-		Properties: map[string]interface{}{"colour": mcpString("Also switches the source to manual.", meterColorNames...),
+		Properties: map[string]interface{}{"colour": mcpString("Also switches the source to manual.", metercolor.Names...),
 			"source": mcpString("", config.RGBSourceManual, config.RGBSourceScreen, config.RGBSourceSignalRGB, config.RGBSourcePulse)},
 		Run: func(a mcpArgs) (interface{}, error) {
 			raw, ok := adi.StatusValue(12, 33)
@@ -531,17 +532,17 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 			}
 			colour, source := a.text("colour"), a.text("source")
 			if colour == "" && source == "" {
-				return map[string]interface{}{"colour": meterColorName(raw), "source": config.Current().Sync.RGB.ColourSource()}, nil
+				return map[string]interface{}{"colour": metercolor.Name(raw), "source": config.Current().Sync.RGB.ColourSource()}, nil
 			}
 			index := -1
-			for i, name := range meterColorNames {
+			for i, name := range metercolor.Names {
 				if strings.EqualFold(name, colour) {
 					index = i
 				}
 			}
 			if colour != "" {
 				if index < 0 {
-					return nil, fmt.Errorf("the colours are %s", strings.Join(meterColorNames, ", "))
+					return nil, fmt.Errorf("the colours are %s", strings.Join(metercolor.Names, ", "))
 				}
 				if source != "" && source != config.RGBSourceManual {
 					return nil, fmt.Errorf("a fixed colour needs the source manual")
@@ -549,11 +550,11 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 				source = config.RGBSourceManual
 			}
 			if source != config.Current().Sync.RGB.ColourSource() {
-				if err := rgbSync.SetSource(source); err != nil {
+				if err := metercolor.Sync.SetSource(source); err != nil {
 					return nil, err
 				}
 				if source == config.RGBSourceScreen {
-					if err := rgbSync.Switch(true); err != nil {
+					if err := metercolor.Sync.Switch(true); err != nil {
 						return nil, err
 					}
 				}
@@ -561,7 +562,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 			if index < 0 {
 				return "Meter colour source: " + source + ".", nil
 			}
-			return "Meter colour: " + meterColorNames[index] + ".", adi.SendCommand(12, 33, index)
+			return "Meter colour: " + metercolor.Names[index] + ".", adi.SendCommand(12, 33, index)
 		},
 	}}
 }

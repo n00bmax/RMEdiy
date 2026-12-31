@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +15,7 @@ import (
 // A batch reaches the wire in order, one packet per write, and a bad one
 // stops the run and says how far it got.
 func TestBulkControlsWritesInOrderAndReportsWhereItStopped(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 
 	sink, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {

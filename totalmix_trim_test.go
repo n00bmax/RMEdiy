@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -50,7 +51,7 @@ func TestTrimIsRefusedWithoutADesk(t *testing.T) {
 	if _, err := s.Trim(context.Background(), "pb/62", -2, ""); err != tmremote.ErrNoSession {
 		t.Errorf("without the Network Remote: %v", err)
 	}
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
 	w := httptest.NewRecorder()
 	APITotalMixTrim(w, httptest.NewRequest(http.MethodPost, "/api/totalmix/trim", strings.NewReader(`{"channel":"pb/0","by":-1}`)), nil)
 	if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {

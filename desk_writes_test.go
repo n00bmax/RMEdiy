@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -73,7 +74,7 @@ func TestARecallIntoTheUnknownIsMutedMeanwhile(t *testing.T) {
 }
 
 func TestNothingIsWrittenToADeskThatDoesNotAnswer(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 	s := withTestDesk(t)
 	s.recordOSC("/output/1/volume", []interface{}{float32(-10)})
 	if err := putScene(Scene{ID: "x", Name: "X", Device: s.cfg.ID, Parts: []string{sceneOutputs}, Values: map[string]float32{"/output/1/volume": -40}}); err != nil {
@@ -95,7 +96,7 @@ func TestNothingIsWrittenToADeskThatDoesNotAnswer(t *testing.T) {
 }
 
 func TestMuteAllBringsBackOnlyWhatItMuted(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 	muteAll.list, muteAll.loaded = nil, false
 	defer func() { muteAll.list, muteAll.loaded = nil, false }()
 	s := withTestDesk(t)
@@ -147,7 +148,7 @@ func TestMuteAllBringsBackOnlyWhatItMuted(t *testing.T) {
 }
 
 func TestARoomMeasurementBelongsToItsPage(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeOpen}, "")()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeOpen}, "")()
 	desk := rewDesk(t)
 	desk.levelMessages.Add(1) // it sends levels, and none for this pair
 	// What other sources can be sent to, this one has to be known for too.

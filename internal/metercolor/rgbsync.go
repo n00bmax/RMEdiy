@@ -1,8 +1,10 @@
-package main
+package metercolor
 
 import (
 	"fmt"
 	"github.com/n00bmax/RMEdiy/internal/hub"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -81,19 +83,19 @@ type RGBSyncService struct {
 	pulse   chan struct{}
 }
 
-var rgbSync = &RGBSyncService{}
+var Sync = &RGBSyncService{}
 
 // meterColorNames indexes the ADI-2's meter colour list, matching parameter
 // 12.33. Index 3 is monochrome, which the matcher picks for very dark or very
 // bright screens rather than by hue.
-var meterColorNames = []string{"Green", "Cyan", "Amber", "Monochrome", "Red", "Orange"}
+var Names = []string{"Green", "Cyan", "Amber", "Monochrome", "Red", "Orange"}
 
 // meterColorMonochrome indexes "Monochrome" in that list.
 const meterColorMonochrome = 3
 
-func meterColorName(index int) string {
-	if index >= 0 && index < len(meterColorNames) {
-		return meterColorNames[index]
+func Name(index int) string {
+	if index >= 0 && index < len(Names) {
+		return Names[index]
 	}
 	return fmt.Sprintf("Colour %d", index)
 }
@@ -183,7 +185,7 @@ func pulseColors() []int {
 	chosen := config.Current().Sync.RGB.PulseColors
 	valid := make([]int, 0, len(chosen))
 	for _, index := range chosen {
-		if index >= 0 && index < len(meterColorNames) {
+		if index >= 0 && index < len(Names) {
 			valid = append(valid, index)
 		}
 	}
@@ -233,7 +235,7 @@ func (s *RGBSyncService) startPulse() error {
 				now := time.Now()
 				s.mu.Lock()
 				s.state.MappedIndex = index
-				s.state.MappedName = meterColorName(index)
+				s.state.MappedName = Name(index)
 				s.state.LastSync = &now
 				s.state.SetBy = config.RGBSourcePulse
 				s.mu.Unlock()
@@ -269,7 +271,7 @@ func (s *RGBSyncService) Push(r, g, b int, by string) (int, error) {
 	s.state.Detected = RGBDetected{R: r, G: g, B: b,
 		Hex: fmt.Sprintf("#%02x%02x%02x", uint8(r), uint8(g), uint8(b))}
 	s.state.MappedIndex = index
-	s.state.MappedName = meterColorName(index)
+	s.state.MappedName = Name(index)
 	s.state.LastSync = &now
 	s.state.SetBy = by
 	s.state.Error = ""
@@ -291,7 +293,7 @@ func (s *RGBSyncService) Push(r, g, b int, by string) (int, error) {
 // write sends the colour and keeps the reason when that fails, so the console
 // does not go on showing a colour the unit never got.
 func (s *RGBSyncService) write(index int) error {
-	err := meterColorChangeRequest(index)
+	err := ChangeRequest(index)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.Error = ""
@@ -408,7 +410,7 @@ func (s *RGBSyncService) loop(cancel chan struct{}, interval time.Duration) {
 			s.mu.Lock()
 			s.state.Detected = detected
 			s.state.MappedIndex = index
-			s.state.MappedName = meterColorName(index)
+			s.state.MappedName = Name(index)
 			s.state.LastSync = &now
 			s.state.Error = ""
 			s.mu.Unlock()
@@ -453,8 +455,21 @@ func (s *RGBSyncService) Sample() (RGBSyncState, error) {
 	s.mu.Lock()
 	s.state.Detected = detected
 	s.state.MappedIndex = index
-	s.state.MappedName = meterColorName(index)
+	s.state.MappedName = Name(index)
 	s.state.Error = ""
 	s.mu.Unlock()
 	return s.State(), nil
+}
+
+// parseHexColour accepts "#rrggbb" or "rrggbb".
+func ParseHex(hex string) (int, int, int, error) {
+	hex = strings.TrimPrefix(strings.TrimSpace(hex), "#")
+	if len(hex) != 6 {
+		return 0, 0, 0, fmt.Errorf("colour %q is not six hex digits", hex)
+	}
+	value, err := strconv.ParseUint(hex, 16, 32)
+	if err != nil {
+		return 0, 0, 0, fmt.Errorf("colour %q is not hexadecimal", hex)
+	}
+	return int(value >> 16 & 0xFF), int(value >> 8 & 0xFF), int(value & 0xFF), nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/n00bmax/RMEdiy/internal/hub"
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -33,8 +34,8 @@ func TestAnOutputIsMeasuredWhereItIsAssigned(t *testing.T) {
 }
 
 func TestAssignedLoopbacksAreKeptAndChecked(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
-	defer withStateFile(t)()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithStateFile(t)()
 	defer func() { loopbacks = nil }()
 	put := func(body, key string, want int) {
 		t.Helper()

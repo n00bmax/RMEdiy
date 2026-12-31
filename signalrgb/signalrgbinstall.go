@@ -1,4 +1,4 @@
-package main
+package signalrgb
 
 import (
 	"embed"
@@ -22,13 +22,13 @@ import (
 // finding a file. It is the same source that lives in signalrgb/ and is
 // exported to the standalone plugin repo, so there is one copy to maintain.
 //
-//go:embed signalrgb/RMEdiy*.js signalrgb/RMEdiy*.html
+//go:embed RMEdiy*.js RMEdiy*.html
 var signalRGBPlugin embed.FS
 
 // pluginFiles maps the embedded name to the name SignalRGB expects on disk.
 var pluginFiles = map[string]string{
-	"signalrgb/RMEdiy ADI-2.js":    "RMEdiy ADI-2.js",
-	"signalrgb/RMEdiy Meters.html": "RMEdiy Meters.html",
+	"RMEdiy ADI-2.js":    "RMEdiy ADI-2.js",
+	"RMEdiy Meters.html": "RMEdiy Meters.html",
 }
 
 // isPluginsFolder reports whether dir's last element is SignalRGB's Plugins
@@ -183,7 +183,7 @@ func APISignalRGBPlugin(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 		return
 	}
 
-	want, _ := signalRGBPlugin.ReadFile("signalrgb/RMEdiy ADI-2.js")
+	want, _ := signalRGBPlugin.ReadFile("RMEdiy ADI-2.js")
 	for _, dir := range dirs {
 		target := filepath.Join(dir, "RMEdiy ADI-2.js")
 		got, err := os.ReadFile(target)

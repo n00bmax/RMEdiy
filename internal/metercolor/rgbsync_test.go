@@ -1,4 +1,4 @@
-package main
+package metercolor
 
 import (
 	"testing"
@@ -9,7 +9,7 @@ import (
 func TestSetSourceRejectsAnUnknownName(t *testing.T) {
 	old := config.Running.Sync.RGB.Source
 	defer func() { config.Running.Sync.RGB.Source = old }()
-	if err := rgbSync.SetSource("rainbow"); err == nil {
+	if err := Sync.SetSource("rainbow"); err == nil {
 		t.Fatal("an unknown colour source should be refused")
 	}
 	if config.Running.Sync.RGB.Source != old {
@@ -18,14 +18,14 @@ func TestSetSourceRejectsAnUnknownName(t *testing.T) {
 }
 
 func TestParseHexColour(t *testing.T) {
-	r, g, b, err := parseHexColour("#ff7686")
+	r, g, b, err := ParseHex("#ff7686")
 	if err != nil || r != 255 || g != 118 || b != 134 {
 		t.Fatalf("parseHexColour = %d,%d,%d err=%v; want 255,118,134", r, g, b, err)
 	}
-	if _, _, _, err := parseHexColour("#fff"); err == nil {
+	if _, _, _, err := ParseHex("#fff"); err == nil {
 		t.Error("a three-digit colour should be refused rather than guessed at")
 	}
-	if _, _, _, err := parseHexColour("zzzzzz"); err == nil {
+	if _, _, _, err := ParseHex("zzzzzz"); err == nil {
 		t.Error("a non-hexadecimal colour should be refused")
 	}
 }
@@ -42,7 +42,7 @@ func TestNearBlackAndNearWhiteAreMonochrome(t *testing.T) {
 	} {
 		if got := rgbToClosestColorIndex(c.r, c.g, c.b); got != meterColorMonochrome {
 			t.Errorf("rgb(%d,%d,%d) = %d %s, want Monochrome",
-				c.r, c.g, c.b, got, meterColorName(got))
+				c.r, c.g, c.b, got, Name(got))
 		}
 	}
 }
@@ -56,7 +56,7 @@ func TestSaturatedColoursStillMapByHue(t *testing.T) {
 		"Orange": {255, 165, 0},
 	}
 	for want, c := range cases {
-		if got := meterColorName(rgbToClosestColorIndex(c[0], c[1], c[2])); got != want {
+		if got := Name(rgbToClosestColorIndex(c[0], c[1], c[2])); got != want {
 			t.Errorf("rgb%v = %s, want %s", c, got, want)
 		}
 	}

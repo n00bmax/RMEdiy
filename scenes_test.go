@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -53,8 +54,8 @@ func withTestDesk(t *testing.T) *TotalMixService {
 }
 
 func TestRecallWritesTheDifferenceAndCanBeUndone(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
-	defer withStateFile(t)()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithStateFile(t)()
 
 	s := withTestDesk(t)
 	set := func(address string, v float32) { s.recordOSC(address, []interface{}{v}) }
@@ -117,7 +118,7 @@ func TestRecallWritesTheDifferenceAndCanBeUndone(t *testing.T) {
 }
 
 func TestAnUnreadableSceneFileIsNotOverwritten(t *testing.T) {
-	defer withStateFile(t)()
+	defer testkit.WithStateFile(t)()
 	if err := os.WriteFile(scenePath(), []byte("{broken"), 0o644); err != nil {
 		t.Fatal(err)
 	}

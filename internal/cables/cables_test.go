@@ -1,6 +1,7 @@
-package main
+package cables
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -9,8 +10,8 @@ import (
 )
 
 func TestCablesAreKeptAndChecked(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
-	defer withStateFile(t)()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithStateFile(t)()
 	put := func(body, key string, want int) {
 		t.Helper()
 		r := httptest.NewRequest("PUT", "/api/cables", strings.NewReader(body))

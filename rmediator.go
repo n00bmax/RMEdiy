@@ -12,12 +12,16 @@ import (
 
 	"github.com/julienschmidt/httprouter"
 	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/adibackup"
 	"github.com/n00bmax/RMEdiy/internal/auth"
+	"github.com/n00bmax/RMEdiy/internal/cables"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/madi"
+	"github.com/n00bmax/RMEdiy/internal/metercolor"
 	"github.com/n00bmax/RMEdiy/internal/midiport"
 	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/signalrgb"
 	"k8s.io/klog/v2"
 )
 
@@ -34,11 +38,11 @@ func RmediyColor(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 		http.Error(w, "invalid color", http.StatusBadRequest)
 		return
 	}
-	if col < 0 || col >= len(meterColorNames) {
+	if col < 0 || col >= len(metercolor.Names) {
 		http.Error(w, "invalid color", http.StatusBadRequest)
 		return
 	}
-	if err := meterColorChangeRequest(col); err != nil {
+	if err := metercolor.ChangeRequest(col); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	}
 }
@@ -84,7 +88,7 @@ func apiStatusPayload() map[string]interface{} {
 		"limits":     cfg.Limits,
 		"audio":      audioMeter.Status(),
 		"watches":    levelWatches.Status(),
-		"meter_sync": rgbSync.State(),
+		"meter_sync": metercolor.Sync.State(),
 		"auth": map[string]interface{}{
 			"mode":               cfg.Auth.Mode,
 			"admin_groups":       cfg.Auth.AdminGroups,
@@ -313,7 +317,7 @@ func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		return
 	}
 	if req.Hex != "" {
-		red, green, blue, err := parseHexColour(req.Hex)
+		red, green, blue, err := metercolor.ParseHex(req.Hex)
 		if err != nil {
 			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
@@ -328,31 +332,18 @@ func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	// sampler and SignalRGB would fight over the device.
 	if source := config.Current().Sync.RGB.ColourSource(); source != config.RGBSourceSignalRGB {
 		reason := fmt.Sprintf("the colour source is %q; set it to signalrgb to accept pushes", source)
-		rgbSync.NoteRefusal(reason)
+		metercolor.Sync.NoteRefusal(reason)
 		httpjson.Error(w, http.StatusConflict, reason)
 		return
 	}
-	index, err := rgbSync.Push(req.R, req.G, req.B, by)
+	index, err := metercolor.Sync.Push(req.R, req.G, req.B, by)
 	if err != nil {
 		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
-		"index": index, "name": meterColorName(index), "sync": rgbSync.State(),
+		"index": index, "name": metercolor.Name(index), "sync": metercolor.Sync.State(),
 	})
-}
-
-// parseHexColour accepts "#rrggbb" or "rrggbb".
-func parseHexColour(hex string) (int, int, int, error) {
-	hex = strings.TrimPrefix(strings.TrimSpace(hex), "#")
-	if len(hex) != 6 {
-		return 0, 0, 0, fmt.Errorf("colour %q is not six hex digits", hex)
-	}
-	value, err := strconv.ParseUint(hex, 16, 32)
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("colour %q is not hexadecimal", hex)
-	}
-	return int(value >> 16 & 0xFF), int(value >> 8 & 0xFF), int(value & 0xFF), nil
 }
 
 // APIMeterColor reports the ADI-2 meter colour, the live screen colour the
@@ -366,9 +357,9 @@ func APIMeterColor(w http.ResponseWriter, r *http.Request, _ httprouter.Params) 
 	}
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"current":      current,
-		"current_name": meterColorName(current),
-		"options":      meterColorNames,
-		"sync":         rgbSync.State(),
+		"current_name": metercolor.Name(current),
+		"options":      metercolor.Names,
+		"sync":         metercolor.Sync.State(),
 	})
 }
 
@@ -388,7 +379,7 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		return
 	}
 	if req.Source != "" {
-		if err := rgbSync.SetSource(req.Source); err != nil {
+		if err := metercolor.Sync.SetSource(req.Source); err != nil {
 			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -400,7 +391,7 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		}
 	}
 	if req.Sample {
-		state, err := rgbSync.Sample()
+		state, err := metercolor.Sync.Sample()
 		if err != nil {
 			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
@@ -410,17 +401,17 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	}
 	if req.Enabled == nil {
 		if req.Source != "" {
-			httpjson.Write(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
+			httpjson.Write(w, http.StatusOK, map[string]interface{}{"sync": metercolor.Sync.State()})
 			return
 		}
 		httpjson.Error(w, http.StatusBadRequest, "enabled, source or sample is required")
 		return
 	}
-	if err := rgbSync.Switch(*req.Enabled); err != nil {
+	if err := metercolor.Sync.Switch(*req.Enabled); err != nil {
 		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	httpjson.Write(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"sync": metercolor.Sync.State()})
 }
 
 // APITotalMixControls exposes every OSC address the device has reported.
@@ -1098,8 +1089,8 @@ func initRmediator() {
 	router.POST("/api/undo", APIUndo)
 	router.GET("/api/audio/loopbacks", auth.ReadGate(APIAudioLoopbacks))
 	router.PUT("/api/audio/loopbacks", APIAudioLoopbacksSave)
-	router.GET("/api/cables", auth.ReadGate(APICables))
-	router.PUT("/api/cables", APICablesSave)
+	router.GET("/api/cables", auth.ReadGate(cables.APICables))
+	router.PUT("/api/cables", cables.APICablesSave)
 	router.GET("/api/totalmix/hidden", auth.ReadGate(APITotalMixHidden))
 	router.GET("/api/levels/history", auth.ReadGate(APILevelHistory))
 	router.GET("/api/watches", auth.ReadGate(APIWatches))
@@ -1125,15 +1116,15 @@ func initRmediator() {
 	router.POST("/api/totalmix/metersource", APITotalMixSetMeterSource)
 	router.GET("/api/adi/model", auth.ReadGate(APIADIModel))
 	router.GET("/api/adi/metercolor", auth.ReadGate(APIMeterColor))
-	router.GET("/api/signalrgb/plugin", auth.ReadGate(APISignalRGBPlugin))
-	router.POST("/api/signalrgb/plugin/install", APISignalRGBPluginInstall)
+	router.GET("/api/signalrgb/plugin", auth.ReadGate(signalrgb.APISignalRGBPlugin))
+	router.POST("/api/signalrgb/plugin/install", signalrgb.APISignalRGBPluginInstall)
 	router.POST("/api/adi/metercolor/sync", APIMeterColorSync)
 	router.POST("/api/adi/metercolor/push", APIMeterColorPush)
 	router.POST("/api/adi/value", APIADISetValue)
-	router.GET("/api/adi/backups", auth.ReadGate(APIADIBackups))
-	router.GET("/api/adi/backups/:id", auth.ReadGate(APIADIBackup))
-	router.POST("/api/adi/backups", APIADIBackupSave)
-	router.DELETE("/api/adi/backups/:id", APIADIBackupDelete)
+	router.GET("/api/adi/backups", auth.ReadGate(adibackup.APIADIBackups))
+	router.GET("/api/adi/backups/:id", auth.ReadGate(adibackup.APIADIBackup))
+	router.POST("/api/adi/backups", adibackup.APIADIBackupSave)
+	router.DELETE("/api/adi/backups/:id", adibackup.APIADIBackupDelete)
 	router.POST("/api/totalmix/channel/:id/:action", APITotalMixChannelAction)
 	router.POST("/api/totalmix/hardware/:kind/:id/level", APITotalMixHardwareLevel)
 	router.POST("/api/totalmix/master/level", APITotalMixMasterLevel)

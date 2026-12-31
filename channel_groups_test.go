@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/n00bmax/RMEdiy/internal/testkit"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,8 +13,8 @@ import (
 )
 
 func TestAGroupMovesTogetherAndKeepsItsDistances(t *testing.T) {
-	defer withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
-	defer withStateFile(t)()
+	defer testkit.WithAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")()
+	defer testkit.WithStateFile(t)()
 	s := withTestDesk(t)
 	level := map[string]float32{
 		"/output/0/volume": -10, "/output/1/volume": -4, "/output/2/volume": -300,
