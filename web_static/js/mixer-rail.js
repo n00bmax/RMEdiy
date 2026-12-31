@@ -198,6 +198,8 @@ function updateRackAndRail() {
   const facts = railDeskFacts();
   if (desk && desk.innerHTML !== facts) desk.innerHTML = facts;
   updateOwnGroups();
+  // The group switches show which groups have members.
+  if (!draggingControl && groupMembers() !== groupMembersDrawn) renderMixRail();
   // Another reverb type, chosen in TotalMix, has other controls.
   if (!draggingControl && $("#mix-rail .fx-card") && FX_RACK.map(fxType).join() !== fxTypesDrawn) renderMixRail();
   const panel = $(".chan-panel");
@@ -403,7 +405,10 @@ function railSnapshots() {
  * TotalMix sends it when the button is pressed on the desk and takes it back
  * the same way, so the slot is a plain toggle on that address. Membership is
  * separate, in groupflags, and can only be edited in TotalMix. */
+let groupMembersDrawn = "";
+const groupMembers = () => ["mute", "solo", "fader"].flatMap((kind) => [1, 2, 3, 4].map((n) => groupMemberCount(kind, n))).join();
 function railGroups() {
+  groupMembersDrawn = groupMembers();
   const kinds = [["mutegroup", "mute", "mute"], ["sologroup", "solo", "solo"],
     ["fadergroup", "fader", "fader"]];
   if (!kinds.some(([k]) => ctlHas(`/${k}/1`))) return "";

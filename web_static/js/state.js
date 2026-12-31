@@ -50,6 +50,8 @@ const meterOpts = {
   trimAll: false,            // every input and playback fader moves all its open sends
   trimmed: [],               // or only these channels'
   mixerBalance: false,       // which side of a pair is louder, under its two figures
+  mouseWheel: true,          // the wheel moves the fader or pan under the pointer
+  doubleClick: true,         // a double click sets a fader to 0 dB
   mixerPoint: "post",        // post | pre: after or before low cut, EQ and dynamics
   meterPoint: "post",        // the same for every other meter
   /* Which rail blocks are folded shut, by id. */

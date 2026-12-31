@@ -148,6 +148,18 @@ func (c *SpeakerConfig) check() error {
 	return nil
 }
 
+// onTotalMix says whether a set has an output of TotalMix. The ADI-2 mutes by itself.
+func (c SpeakerConfig) onTotalMix() bool {
+	for _, set := range c.Sets {
+		for _, sp := range set.Speakers {
+			if m := speakerTarget.FindStringSubmatch(sp.Target); m != nil && m[3] == "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (c SpeakerConfig) set(id string) (SpeakerSet, bool) {
 	at := slices.IndexFunc(c.Sets, func(s SpeakerSet) bool { return s.ID == id })
 	if at < 0 {
@@ -212,6 +224,14 @@ type speakerWrite struct {
 }
 
 func (s *TotalMixService) writeSpeakers(writes []speakerWrite) error {
+	// With no mute set yet the master of all mutes can be off. It has to be on for these.
+	if s.mutesIdle() && slices.ContainsFunc(writes, func(w speakerWrite) bool {
+		return w.What == "mute" && w.Value > 0.5 && !strings.HasPrefix(w.Target, "adi:")
+	}) {
+		if err := s.SetControl("/globalmute", 1); err != nil {
+			return err
+		}
+	}
 	for i, one := range writes {
 		m := speakerTarget.FindStringSubmatch(one.Target)
 		var err error
@@ -470,6 +490,10 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 	}
 	defer hub.Invalidate(topicSpeakers)
 
+	// Sets are switched with mutes, so without them every set would play at once.
+	if (act.Select || act.Sub != nil || act.Mute != nil && *act.Mute) && s.mutesWaiting() && c.onTotalMix() {
+		return http.StatusConflict, errMutesIdle
+	}
 	if act.Select {
 		writes, dim, rise, err := s.planSelect(c, set)
 		if err != nil {

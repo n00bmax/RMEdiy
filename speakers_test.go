@@ -198,3 +198,26 @@ func TestSpeakerSetsRefuseWhatCouldNotWork(t *testing.T) {
 	u.act(`{"select":true,"set":"d"}`, 409)
 	u.want("/output/0/mute", 0)
 }
+
+// Seen on a live desk: with Global Mute off a muted channel plays on, so a switch would
+// have left both sets playing.
+func TestSpeakersAreNotSwitchedWhileMutesDoNothing(t *testing.T) {
+	u := speakerRig(t, true)
+	u.act(`{"select":true,"set":"a"}`, 200)
+	u.s.recordOSC("/globalmute", []interface{}{float32(0)})
+	u.act(`{"select":true,"set":"b"}`, 409)
+	u.act(`{"mute":true}`, 409)
+	u.want("/output/0/mute", 0)
+	u.act(`{"mute":false}`, 200)
+	u.s.recordOSC("/globalmute", []interface{}{float32(1)})
+	u.act(`{"select":true,"set":"b"}`, 200)
+	u.want("/output/0/mute", 1)
+	// With no mute set, turning the master on silences nothing else.
+	for _, out := range []string{"0", "3", "6"} {
+		u.s.recordOSC("/output/"+out+"/mute", []interface{}{float32(0)})
+	}
+	u.s.recordOSC("/globalmute", []interface{}{float32(0)})
+	u.act(`{"select":true,"set":"a"}`, 200)
+	u.want("/globalmute", 1)
+	u.want("/output/6/mute", 1)
+}

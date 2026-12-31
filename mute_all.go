@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -54,6 +55,30 @@ func keepMuted(m mutedOutputs) error {
 		muteAll.list = append(muteAll.list, m)
 	}
 	return writeJSONList(muteAllPath(), muteAll.list)
+}
+
+var errMutesIdle = errors.New("TotalMix's Global Mute is off, so no mute has an effect. Turn it on first, with TM mute in the mixer or in TotalMix")
+
+// mutesIdle says whether TotalMix's Global Mute is off. A mute is then only noted.
+func (s *TotalMixService) mutesIdle() bool {
+	v, ok := s.controlValue("/globalmute")
+	return ok && v < 0.5
+}
+
+// mutesWaiting says whether Global Mute is off with mutes set. Turning it on would then
+// silence channels nobody asked about, so that is left to the user.
+func (s *TotalMixService) mutesWaiting() bool {
+	if !s.mutesIdle() {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, ch := range s.channels {
+		if ch.Mute {
+			return true
+		}
+	}
+	return false
 }
 
 // mutedAll lists the outputs that Mute all has muted, for the status.
@@ -112,7 +137,7 @@ func (s *TotalMixService) setMuteAll(on bool) (int, error) {
 	}
 	writes := s.groupMutes(ChannelGroup{Members: fresh}, true)
 	// A mute does nothing while the master is off.
-	if v, ok := s.controlValue(master); ok && v < 0.5 {
+	if s.mutesIdle() {
 		writes = append(writes, sceneWrite{master, 1})
 		kept.Master = true
 	}

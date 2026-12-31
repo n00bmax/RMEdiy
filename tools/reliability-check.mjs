@@ -135,6 +135,7 @@ const fail = (m) => failures.push(m);
   if (names !== "MA 33/34") fail(`a pair is named ${names}`);
   // Finish the sandbox's boot requests before replacing its transport.
   await new Promise(setImmediate);
+  state.controls = [];
   const send = { bus: "pb", source: 0, destination: 0, level: -36 };
   const sendKey = "mx:pb/0/0";
   const reply = (ok) => ({ ok, status: ok ? 200 : 503, text: async () => ok ? "{}" : '{"error":"offline"}' });

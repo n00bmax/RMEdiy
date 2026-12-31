@@ -104,3 +104,45 @@ func TestTrimIsRefusedRatherThanGuessed(t *testing.T) {
 		t.Errorf("after the session: %v", err)
 	}
 }
+
+// On the live desk a report came after the wait was over. Every step after it was then
+// refused, although TotalMix followed them all, until it repeated the summary.
+func TestALateReportDoesNotStopTheDrag(t *testing.T) {
+	var l Link
+	var sent []float32
+	fakeHost(&l, 0, &sent)
+	host, first := l.write, true
+	l.write = func(b []byte) error {
+		if !first {
+			return host(b)
+		}
+		first = false
+		time.AfterFunc(trimTries*trimWait+50*time.Millisecond, func() { _ = host(b) })
+		l.mu.Lock()
+		l.write = func([]byte) error { return nil }
+		l.mu.Unlock()
+		return nil
+	}
+	ctx := context.Background()
+	if _, err := l.Trim(ctx, 1, 62, -2, "a"); err != ErrNoAnswer {
+		t.Fatalf("the late step: %v", err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	l.mu.Lock()
+	l.write = host
+	l.mu.Unlock()
+	for _, by := range []float32{-3, -4.5, -1} {
+		began := time.Now()
+		got, err := l.Trim(ctx, 1, 62, by, "a")
+		if err != nil || !near(got[0], -0.12+by) || time.Since(began) > trimWait {
+			t.Fatalf("%v dB after a late report: %v, %v after %v", by, got, err, time.Since(began))
+		}
+	}
+	if got, err := l.Trim(ctx, 1, 62, -1, "b"); err != nil || !near(got[0], -2.12) {
+		t.Errorf("the next drag: %v, %v", got, err)
+	}
+	// Back to where the drag began is a move too.
+	if got, err := l.Trim(ctx, 1, 62, 0, "b"); err != nil || !near(got[0], -1.12) {
+		t.Errorf("back to the start: %v, %v", got, err)
+	}
+}

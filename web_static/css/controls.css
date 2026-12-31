@@ -84,6 +84,8 @@ button:disabled, input:disabled, select:disabled { opacity: 0.45; cursor: defaul
   font-weight: 600; background: var(--sunken); border-color: var(--neon);
 }
 .typed-value[aria-invalid="true"] { border-color: var(--bad); color: var(--bad); }
+/* Wider than the dial it is typed on. */
+.knob-dial .typed-value { position: absolute; z-index: 3; width: 58px; max-width: none; height: 22px; font-size: var(--fs-base); }
 .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
 
 button.primary {

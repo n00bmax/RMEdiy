@@ -540,7 +540,7 @@ if (fire("opt-reset", "click")) {
     [press("m", "INPUT"), null, "M typed into a field"], [press("m", "SELECT"), null, "M in a list"],
     [press("m", "INPUT", { target: { tagName: "INPUT", type: "range" } }), "m", "M on a fader"],
     [press("m", "BUTTON", { repeat: true }), null, "M held down"], [press("m", "BUTTON", { ctrlKey: true }), null, "Ctrl+M"],
-    [press("3", "BODY"), "page", "3"], [press("x", "BODY"), null, "X"]]) {
+    [press("3", "BODY"), "page", "3"], [press("x", "BODY"), "x", "X"], [press("q", "BODY"), null, "Q"]]) {
     if (got !== want) fail(`shortcuts: ${what} gave ${got}, not ${want}`);
   }
   const letters = app.SHORTCUTS.map((s) => s.key).filter(Boolean);

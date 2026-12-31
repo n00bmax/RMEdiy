@@ -1649,6 +1649,33 @@ instead of pressing. Press H again to switch it off.
 The pages are those of the Fireface UFX+ manual, and for an ADI-2 those of the connected
 model. Other interfaces with TotalMix work the same way, but their manuals have other pages.
 
+## Mouse and keys in the mixer
+
+They work as in TotalMix. **?** shows them on the page.
+
+| | |
+| --- | --- |
+| Double click or Ctrl+click on a fader | 0 dB, and from 0 dB off. On Trim only 0 dB |
+| Double click or Ctrl+click on a pan or gain knob | the middle |
+| Double click on another knob, such as a frequency | type the value |
+| Shift+click on a pan, with Ctrl as well | hard left, hard right |
+| Mouse wheel on a fader or pan | moves it, by 0.5 dB on a fader |
+| Shift while dragging or turning the wheel | fine steps |
+| Shift+click on faders | a temporary group. Moving one moves all by the same number of dB, until **Clear** |
+| Right click on a channel | its menu, with copy, paste and clear for its mix |
+| Ctrl+click on − or + | narrows or widens this channel and all to its right |
+| X | channels or matrix |
+
+In the matrix a click types a level, dragging up or down changes it, and a double click or
+Ctrl+click switches a cell between 0 dB and off.
+
+- A step up of more than 12 dB, such as from off to 0 dB, asks for the same click again.
+- The wheel moves a fader only when it starts there. Passing over one while scrolling does not.
+- The wheel and the double click can be turned off under **This browser** in Setup.
+
+A narrow channel shows its name, mute, solo and the meter at full size. The fader comes
+back with **+**.
+
 ## Trim
 
 A channel has its own level into every output, so making it quieter everywhere takes many
@@ -1681,7 +1708,10 @@ survives a restart of RMEdiy. Loading a snapshot ends it, because a snapshot set
 mutes itself.
 
 TotalMix's own **Global Mute** is something else: a master switch for mutes that are
-set already. With no mute set it does nothing. It is shown as **TM mute**.
+set already. With no mute set it does nothing. It is shown as **TM mute**. While it is off
+no mute has an effect, in TotalMix either. The mixer then says so, with a button that
+turns it on, and speaker sets are not switched, because they work with mutes. With no mute
+set, choosing a speaker set turns it on by itself.
 
 ```bash
 curl -X POST http://localhost:3333/api/totalmix/mute-all -H "X-RMEdiy-Key: change-me" -d '{"on":true}'

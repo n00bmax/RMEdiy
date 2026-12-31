@@ -30,6 +30,7 @@ function stripMenuMarkup(ch) {
   const mine = ownColour(ch);
   const swatch = (c) => `<button data-colour="${c}" style="--sw:${c}" aria-label="Colour ${c}" aria-pressed="${c === mine}"></button>`;
   return `<b>${esc(ch.name)}</b>
+    ${mixMenuMarkup(ch)}
     <button class="chip" data-act="favourite" aria-pressed="${isFavourite(ch)}">${isFavourite(ch) ? "★ Favourite" : "☆ Add to favourites"}</button>
     <button class="chip" data-act="pin" aria-pressed="${isPinned(ch)}" title="Stays at the start of its row while the others scroll">${isPinned(ch) ? "Unpin" : "Pin to the start of the row"}</button>
     <button class="chip" data-act="all-settings">All settings</button>
@@ -57,16 +58,20 @@ function wireStripMenu(rows) {
     event.stopImmediatePropagation();
     open(button.closest(".strip"), button);
   });
-  rows.addEventListener("contextmenu", (event) => {
-    const head = event.target.closest(".strip-head");
-    if (!head) return;
+  const byRight = (event) => {
+    // Anywhere on a channel, as in TotalMix. A field keeps the browser's own menu.
+    const strip = event.target.closest(".strip, .matrix th[data-key]");
+    if (!strip || event.target.closest('input[type="text"]')) return;
     event.preventDefault();
-    open(head.closest(".strip"), { x: event.clientX, y: event.clientY });
-  });
+    open(strip, { x: event.clientX, y: event.clientY });
+  };
+  rows.addEventListener("contextmenu", byRight);
+  $("#matrix-body").addEventListener("contextmenu", byRight);
   menu.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button || !ch) return;
     if (button.dataset.inGroup !== undefined) { toggleGroupMember(ch, button.dataset.inGroup).then(draw); return; }
+    if (button.dataset.mix) { menu.hidePopover(); mixMenuAction(ch, button.dataset.mix); return; }
     if (button.dataset.colour) setOwnColour(ch, button.dataset.colour);
     else if (button.dataset.act === "favourite") setFavourite(ch, !isFavourite(ch));
     else if (button.dataset.act === "pin") setPinned(ch, !isPinned(ch));

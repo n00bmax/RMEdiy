@@ -29,6 +29,7 @@ function pathSignal(ch, name) {
 function pathMute(ch, name, groups) {
   const held = groups?.mute.find((n) => ctlOn(`/mutegroup/${n}`));
   const go = () => goToStrip(ch);
+  if (ch.mute && mutesIdle()) return { name, state: "ok", says: "set, but TotalMix's Global Mute is off" };
   if (ch.mute) return { name, state: "bad", says: "muted", cause: `${ch.name} is muted`, go };
   if (held) return { name, state: "bad", says: `muted by mute group ${held}`, cause: `Mute group ${held} mutes ${ch.name}`, go };
   return { name, state: "ok", says: "not muted" };

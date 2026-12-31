@@ -4,9 +4,12 @@ let typing = null;
 const typingOpen = () => typing !== null;
 /* What was typed, as dB. A comma is a decimal point, and "off" is the bottom
  * where the bottom is silence. An ADI-2's lowest volume is not. */
-function readLevel(text, min, max, off = true) {
+function readLevel(text, min, max, off = true, plain = false) {
   const t = String(text).trim().toLowerCase().replace(/[−–]/g, "-").replace(",", ".").replace(/\s*db$/, "");
   if (/^(off|-?inf|-?∞)$/.test(t)) return off ? min : null;
+  // A frequency may be typed as 1.2k.
+  const kilo = plain && t.match(/^([+-]?[\d.]+)\s*k$/);
+  if (kilo) return clamp(Number(kilo[1]) * 1000, min, max);
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
   return clamp(Number(t), min, max);
 }
@@ -22,8 +25,8 @@ function typeLevel(node, spec) {
   input.className = "typed-value";
   input.type = "text";
   input.inputMode = "text";
-  input.value = value > spec.min || spec.off === false ? value.toFixed(1) : "off";
-  input.setAttribute("aria-label", `${spec.label}, dB`);
+  input.value = spec.plain ? String(value) : value > spec.min || spec.off === false ? value.toFixed(1) : "off";
+  input.setAttribute("aria-label", spec.plain ? spec.label : `${spec.label}, dB`);
   typing = input;
   const close = () => {
     if (typing !== input) return;
@@ -38,7 +41,7 @@ function typeLevel(node, spec) {
     if (event.key === "Escape") { close(); return; }
     if (event.key !== "Enter") return;
     event.preventDefault();
-    const level = readLevel(input.value, spec.min, spec.max, spec.off);
+    const level = readLevel(input.value, spec.min, spec.max, spec.off, spec.plain);
     input.setAttribute("aria-invalid", level === null ? "true" : "false");
     if (level === null) return;
     const from = spec.now();
@@ -47,11 +50,11 @@ function typeLevel(node, spec) {
       notify("Not set: this control has changed. Open it again.", "error");
       return;
     }
-    if (!riseAllowed(spec.key, from, level, spec.min)) return;
+    if (!spec.plain && !riseAllowed(spec.key, from, level, spec.min)) return;
     close();
     spec.apply(level);
   });
-  input.addEventListener("click", (event) => event.stopPropagation());
+  for (const kind of ["click", "dblclick", "pointerdown"]) input.addEventListener(kind, (event) => event.stopPropagation());
   input.addEventListener("blur", close);
   node.replaceWith(input);
   input.focus();

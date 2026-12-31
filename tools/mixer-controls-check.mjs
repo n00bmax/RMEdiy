@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["moveFader", "clearGang", "wheelOver", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -369,7 +369,93 @@ for (const [pan, side] of [[-0.4, "L"], [0.4, "R"], [0, "C"]]) {
   const was = fader.value;
   calls.length = 0;
   rows.dispatchEvent({ type: "dblclick", target: fader, preventDefault() {}, stopPropagation() {} });
-  if (fader.value !== was || calls.length) fail("double-clicking a fader moved it");
+  await settle();
+  if (Number(fader.value) !== app.faderPos(0) || !calls.length) fail("double-clicking a fader did not set it to 0 dB");
+  rows.dispatchEvent({ type: "dblclick", target: fader, preventDefault() {}, stopPropagation() {} });
+  await settle();
+  if (Number(fader.value) !== 0) fail("a second double click did not close the fader");
+  // From off to 0 dB is a large rise, so it is asked for twice.
+  rows.dispatchEvent({ type: "dblclick", target: fader, preventDefault() {}, stopPropagation() {} });
+  if (Number(fader.value) !== 0) fail("a fader jumped from off to 0 dB without asking");
+  rows.dispatchEvent({ type: "dblclick", target: fader, preventDefault() {}, stopPropagation() {} });
+  if (Number(fader.value) !== app.faderPos(0)) fail("the repeated double click was not taken");
+  app.meterOpts.doubleClick = false;
+  rows.dispatchEvent({ type: "dblclick", target: fader, preventDefault() {}, stopPropagation() {} });
+  if (Number(fader.value) !== app.faderPos(0)) fail("a double click moved a fader although it is turned off");
+  app.meterOpts.doubleClick = true;
+  await settle();
+
+  // A click with a key held: Ctrl puts back, Shift is left on a pan and a group on a fader.
+  const click = (input, keys = {}) => {
+    rows.dispatchEvent({ type: "pointerdown", target: input, button: 0, clientX: 5, clientY: 50, preventDefault() {}, ...keys });
+    sandbox.window.dispatchEvent({ type: "pointerup" });
+  };
+  pan.value = "0.5";
+  click(pan);
+  if (Number(pan.value) !== 0.5) fail("a plain click moved a pan");
+  for (const [keys, want] of [[{ shiftKey: true }, -1], [{ shiftKey: true, ctrlKey: true }, 1], [{ ctrlKey: true }, 0]]) {
+    click(pan, keys);
+    if (Number(pan.value) !== want) fail(`a click with ${Object.keys(keys)} set the pan to ${pan.value}, not ${want}`);
+  }
+  await settle();
+
+  // The temporary group keeps the distance between its faders, in one step to undo.
+  const seen = {};
+  for (const key of ["in/0", "pb/0"]) {
+    seen[key] = { ch: app.state.channelsByKey.get(key), was: app.state.channelsByKey.get(key).level };
+    click(strip(key).fader, { shiftKey: true });
+  }
+  seen["in/0"].ch.level = -10; seen["pb/0"].ch.level = -20;
+  if (strip("pb/0").root.dataset.gang !== "1" || strip("out/0").root.dataset.gang === "1") fail("the group is not marked on its faders");
+  app.moveFader(strip("in/0").root, -13, 50000);
+  if (Math.abs(app.faderDb(Number(strip("pb/0").fader.value)) + 23) > 0.1) fail(`the other fader of the group is at ${app.faderDb(Number(strip("pb/0").fader.value))}, not -23`);
+  await settle();
+  app.clearGang();
+  app.moveFader(strip("in/0").root, -16, 60000);
+  if (Math.abs(app.faderDb(Number(strip("pb/0").fader.value)) + 23) > 0.1) fail("a fader taken out of the group still moves");
+  await settle();
+
+  // The wheel: only one that began on the fader.
+  const wheel = (target, deltaY, more = {}) => {
+    let taken = false;
+    app.wheelOver({ target, deltaY, deltaX: 0, preventDefault() { taken = true; }, ...more }, more.at);
+    return taken;
+  };
+  const under = strip("in/0").fader, page = makeElement();
+  under.closest = ((base) => (q) => (q.startsWith("#mix-rows") ? under : base(q)))(under.closest);
+  page.closest = () => null;
+  under.value = String(app.faderPos(-10));
+  app.state.canWrite = true;
+  wheel(page, 100, { at: 70000 });
+  if (wheel(under, 100, { at: 70100 })) fail("scrolling the page moved the fader that came under the pointer");
+  if (!wheel(under, -100, { at: 71000 }) || Math.abs(app.faderDb(Number(under.value)) + 9.5) > 0.06) fail(`one notch up from -10 is ${app.faderDb(Number(under.value))}`);
+  app.meterOpts.mouseWheel = false;
+  if (wheel(under, 100, { at: 72000 })) fail("the wheel moved a fader although it is turned off");
+  app.meterOpts.mouseWheel = true;
+  await settle();
+  for (const { ch, was: level } of Object.values(seen)) ch.level = level;
+}
+
+// --- a mute must not rebuild the channels: that is seen as a flash --------
+{
+  const keep = app.state.controls;
+  app.state.controls = [...keep, { address: "/output/0/groupflags", value: 0 }, { address: "/mutegroup/1", value: 0 }, { address: "/globalmute", value: 0 }];
+  app.controlsChanged();
+  const had = rebuilds;
+  app.state.controls = app.state.controls.map((c) => ({ ...c, value: c.address === "/globalmute" ? 0 : 1 }));
+  app.controlsChanged();
+  if (rebuilds !== had) fail("muting rebuilt every channel");
+  // With Global Mute off a mute does nothing, and the page says so.
+  const ch = app.state.channelsByKey.get("in/0");
+  ch.mute = true;
+  app.updateStripValues();
+  if (byId.get("mutes-idle").hidden || !strip("in/0").mute.classList.contains("is-idle")) fail("a mute without effect looks like one that works");
+  app.state.controls = app.state.controls.map((c) => (c.address === "/globalmute" ? { ...c, value: 1 } : c));
+  app.updateStripValues();
+  if (!byId.get("mutes-idle").hidden || strip("in/0").mute.classList.contains("is-idle")) fail("a working mute is shown as idle");
+  ch.mute = false;
+  app.state.controls = keep;
+  app.controlsChanged();
 }
 
 // --- the fader follows RME's published curve ------------------------------
@@ -767,6 +853,15 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (sent.map((c) => c.body.by).join() !== "-2,-5") fail(`a drag sent ${sent.map((c) => c.body.by).join()}, not how far it is from its start`);
   if (!sent[0].step || sent[0].step !== sent[1].step || sent[0].body.drag !== sent[0].step) fail("one drag is not one step to undo");
   if (app.state.sends[0].level !== -15 || app.state.sends[1].level !== -4) fail("the sends do not show what TotalMix answered");
+  // Reported by TotalMix before our own answer: the marks must not count that twice.
+  app.endTrimDrag();
+  app.queueTrim(ch, -12, 5000);
+  const early = app.trimMarks(ch, -12);
+  app.state.sends[0].level -= 8;
+  if (JSON.stringify(app.trimMarks(ch, -12)) !== JSON.stringify(early)) fail("the marks jump when TotalMix's report comes before the answer");
+  await settle();
+  Object.assign(app.state.sends[0], { level: -15 });
+  app.state.pending.delete("pb/0");
   if (app.state.sends[2].level !== -300) fail("a closed send was opened");
   refuse = true;
   app.endTrimDrag();

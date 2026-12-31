@@ -156,13 +156,16 @@ function setRowNarrow(bus, narrow) {
 function toggleStripWidth(key) {
   const ch = state.channelsByKey.get(key);
   if (!ch) return;
-  const narrow = !stripIsNarrow(ch);
+  setStripNarrow(ch, !stripIsNarrow(ch));
+  saveMeterOpts();
+  applyRowWidths();
+}
+function setStripNarrow(ch, narrow) {
+  const key = ch.key;
   const widths = { ...meterOpts.stripWidths };
   if (narrow === (meterOpts.narrowRows || []).includes(ch.type)) delete widths[key];
   else widths[key] = narrow ? "narrow" : "wide";
   meterOpts.stripWidths = widths;
-  saveMeterOpts();
-  applyRowWidths();
 }
 function stripWidthLabel(ch, narrow) {
   return `${narrow ? "Widen" : "Narrow"} ${ch.name}`;

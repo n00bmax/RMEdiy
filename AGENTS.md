@@ -1377,9 +1377,7 @@ desk from a gesture nobody meant as one, found out about by ear. TotalMix
 moves neither on a click. `wireDragOnly` swallows the pointerdown, which
 is what performs the jump, and drives the value from the movement instead,
 dispatching the same input event so everything downstream is unchanged.
-The wheel is deliberately not an alternative: the rows scroll, and a
-control that eats the wheel inside a scroller stops the page scrolling
-wherever the pointer rests. The keyboard still works because the control
+The keyboard still works because the control
 is still an input, which is why it was not replaced with a bare div.
 
 **With a submix chosen, nothing dims.** Fading the two source rows to 0.3
@@ -2563,11 +2561,11 @@ come off a live UFX+, and listing them took one command.
 
 **Narrow is a width class on the row, not a second strip renderer.** The
 collapsed strip in TotalMix drops the pan knob, the peak numbers, the
-printed scale, the chips and the fader value, turns the name on its side
+fader, the chips and the fader value, turns the name on its side
 and stacks mute over solo - which is tempting to build as its own
 markup, and that is exactly how two strip implementations come to
 disagree about what a mute button does. There is one `stripMarkup`;
-`.mix-row[data-narrow="1"]` hides what cannot be read at 30px and
+`.strip[data-narrow="1"]` hides the rest, the fader too, keeps the meter at its size and
 rotates the name, so every handler, meter key and cached node carries
 over. It is per row rather than per strip because that is the choice
 being made - narrow the 41 playback strips to fit them on one screen,
@@ -3350,6 +3348,20 @@ both dials share; the numbers are outside the arc, where the needle cannot cover
 **A slider or knob moves on a drag only, on every page** (`wireDragOnly`, called by
 `wireControlHost`). A value the server refused is put back at once, also in the control
 that has the focus.
+
+**The other mouse actions are TotalMix's** (`mixer-gestures.js`, `clickControl`; manual 25.3,
+25.9 and 26.3). The wheel counts only when it began on the control, or scrolling past a
+fader would move it. Double click obeys `riseAllowed`.
+
+**Global Mute is the master of every mute** (`mutesIdle`). With it off a set mute does
+nothing, in TotalMix either, so M is drawn as an outline and speaker sets refuse to switch
+(`mutesWaiting`). With no mute set it may be off as well, and a switch then turns it on.
+
+**Group marks are painted, never rebuilt.** `groupflags` holds the mute in bit 0, so with it
+in the markup signature each press of M rebuilt every channel, which was seen as a flash.
+
+**A trim is judged from where the drag began** (`Link.stood`). Judged from the step before,
+one late report made every later step look refused, although TotalMix had followed.
 
 **A picture of the desktop needs the key** (`/api/displays/preview`), as a write does.
 

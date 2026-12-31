@@ -227,10 +227,6 @@ function wireControlHost(host, redraw) {
     sendControl(address, v, () => paintChannelCurves(host));
   });
 }
-/* The unit a knob prints with, recovered from its caption. Kept out of a
- * data attribute because the caption already carries it and two copies
- * of the same string is how they come to disagree. */
-function knobUnitOf(knob) {
-  const cap = knob.querySelector(".knob-cap")?.textContent || "";
-  return /(Hz|dB)$/.exec(cap)?.[0] || "";
-}
+/* The unit a knob prints with. Not taken from the caption: a knob in a labelled row has
+ * none, and its -300 was then printed instead of the sign for off. */
+const knobUnitOf = (knob) => knob.dataset.unit || "";

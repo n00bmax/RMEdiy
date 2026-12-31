@@ -48,11 +48,13 @@ function paintTrimmedOutputs() {
   if (fed.size) setText(bar, `Trim: ${ch.name} moves ${fed.size} output${fed.size === 1 ? "" : "s"}`);
 }
 
-let trimDrag = { key: null, base: 0, done: 0, step: null, at: -Infinity };
+let trimDrag = { key: null, base: 0, was: new Map(), step: null, at: -Infinity };
 function queueTrim(ch, db, now = performance.now()) {
   if (trimDrag.key !== ch.key || now - trimDrag.at > 1000) {
     const base = trimTop(ch.key);
-    trimDrag = { key: ch.key, base, done: base, step: newStep(`Trim ${ch.name}`), at: now };
+    // Where each send stood, for the marks: the desk's own report may come before our answer.
+    const was = new Map(openSendsOf(ch.key).map((send) => [send.destination, send.level]));
+    trimDrag = { key: ch.key, was, base, step: newStep(`Trim ${ch.name}`), at: now };
   }
   trimDrag.at = now;
   if (trimLast !== ch.key) { trimLast = ch.key; paintTrimmedOutputs(); }
@@ -60,9 +62,12 @@ function queueTrim(ch, db, now = performance.now()) {
   const took = (answer) => {
     const levels = answer?.sends || {};
     for (const send of openSendsOf(ch.key)) {
-      if (levels[send.destination] !== undefined) send.level = levels[send.destination];
+      if (levels[send.destination] === undefined) continue;
+      send.level = levels[send.destination];
+      // Into an output set to No Trim, so it stays.
+      if (Math.abs(db - base) > 0.1 && Math.abs(send.level - drag.was.get(send.destination)) < 0.02) drag.was.delete(send.destination);
     }
-    Object.assign(drag, { done: db, at: performance.now() });
+    drag.at = performance.now();
   };
   return queueSend(ch.key, took, null, db, "/api/totalmix/trim", { channel: ch.key, by: db - base, drag: step.id }, "Trim", step);
 }
@@ -72,11 +77,15 @@ const endTrimDrag = () => { trimDrag.key = null; };
 /* A triangle beside the fader for each level the channel is sent at, and a white
  * one for the output on screen. Sends at one height share a triangle. */
 function trimMarks(ch, shown) {
-  // On its way: as far as the fader is ahead of what TotalMix has confirmed.
-  const by = shown === undefined || trimDrag.key !== ch.key ? 0 : shown - trimDrag.done;
+  // On its way: from where the drag began. What is reported meanwhile is part of it.
+  const by = shown === undefined || trimDrag.key !== ch.key ? null : shown - trimDrag.base;
+  const levelOf = (send) => {
+    const was = by === null ? undefined : trimDrag.was.get(send.destination);
+    return was === undefined ? send.level : was + by;
+  };
   const here = stripDestination(), places = new Map();
   for (const send of openSendsOf(ch.key)) {
-    const at = Math.round(faderPos(clamp(send.level + by, MIN_DB, MAX_DB)) / 6) * 6;
+    const at = Math.round(faderPos(clamp(levelOf(send), MIN_DB, MAX_DB)) / 6) * 6;
     if (!places.get(at)) places.set(at, send.destination === here);
   }
   return [...places].sort((a, b) => a[0] - b[0]);

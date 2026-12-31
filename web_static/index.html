@@ -299,13 +299,13 @@
           <section class="mix-row mix-row--out" data-bus="output">
             <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button>Hardware Outputs
               <span class="hint" id="mix-count-output"></span><button class="mix-reset" data-order-reset="output" title="Put this row back in TotalMix's order" hidden>Reset order</button>
-              <span class="trim-bar" id="trim-bar" title="The marked outputs. One set to No Trim in TotalMix is marked too but does not move, because TotalMix does not report that setting" hidden></span><span class="submix-bar" id="submix-bar"><span id="submix-hint">Click an output to show and set what feeds it</span><button id="submix-clear" hidden>Done</button></span><span class="row-info" id="mix-info-output"></span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow channels"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
+              <span class="trim-bar" id="trim-bar" title="The marked outputs. One set to No Trim in TotalMix is marked too but does not move, because TotalMix does not report that setting" hidden></span><button class="trim-bar" id="gang-clear" title="Shift+click on a fader puts it into this group or takes it out. Moving one moves all of them" hidden></button><span class="submix-bar" id="submix-bar"><span id="submix-hint">Click an output to show and set what feeds it</span><button id="submix-clear" hidden>Done</button></span><span class="row-info" id="mix-info-output"></span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow channels"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips-line"><div class="strips strips--pinned" id="pinned-output" hidden></div><div class="strips" id="strips-output"></div></div>
           </section>
         </div>
         <section class="mix-row mix-matrix" id="mix-matrix" hidden>
           <h3 class="mix-row-head">Routing matrix <span class="hint" id="matrix-count"></span>
-            <span class="row-info">Click a cell and type a level, or "off"</span>
+            <span class="row-info">Click a cell to type a level, drag to change it, double click for 0 dB or off</span>
             <label class="field field--check"><input id="matrix-unused" type="checkbox"><span>Show unused channels</span></label></h3>
           <div class="matrix-body" id="matrix-body"></div>
         </section>
@@ -361,6 +361,7 @@
           </div>
           <label class="field field--check" title="On pairs, under their two figures: a bar from the centre to the louder side, full at 6 dB. It shows the levels, the knob shows the setting"><input id="mix-balance" type="checkbox"><span>Balance of pairs</span></label>
           <label class="field field--check" id="mix-trim-label"><input id="mix-trim" type="checkbox"><span>Trim on all channels</span></label>
+          <button class="mutes-idle" id="mutes-idle" hidden></button>
           <span class="hint" id="mix-meters-note" hidden></span>
           <span class="spacer"></span>
           <span class="hint" id="mixer-hint"></span>
@@ -970,6 +971,8 @@
               <select id="text-size"><option value="">Normal</option><option value="large">Larger</option></select>
             </label>
             <label class="field--check"><input type="checkbox" id="keep-awake"> Keep the screen on</label>
+            <label class="field--check"><input type="checkbox" id="mouse-wheel"> Mouse wheel moves mixer faders and pans</label>
+            <label class="field--check"><input type="checkbox" id="double-click"> Double click sets a fader to 0 dB and a knob to its centre</label>
             <div class="overview-parts" id="overview-parts" role="group" aria-label="Shown on the Overview">
               <span>On the Overview</span>
               <label><input type="checkbox" value="devices"> Devices</label>
@@ -1586,6 +1589,7 @@
   <script src="/js/channel-marks.js" defer></script>
   <script src="/js/mixer-matrix.js" defer></script>
   <script src="/js/strip-routes.js" defer></script>
+  <script src="/js/mixer-gestures.js" defer></script>
   <script src="/js/mixer-wire.js" defer></script>
   <script src="/js/channel.js" defer></script>
   <script src="/js/level-guard.js" defer></script>

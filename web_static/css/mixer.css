@@ -563,7 +563,7 @@ button.strip-send:hover { color: var(--neon); }
    0 and a column of minus signs at 8px is noise, not information. */
 .strip-scale { position: relative; pointer-events: none; }
 /* The well is behind the digits, so it does not dim them. */
-.strip-scale, .strip[data-narrow="1"] .strip-meter {
+.strip-scale {
   background: var(--meter-well); border-radius: 3px;
   box-shadow: 0 1px 2px var(--meter-well) inset;
 }
@@ -586,17 +586,14 @@ button.strip-send:hover { color: var(--neon); }
 .fader-ticks i[data-major="1"] { background: var(--text-dim); }
 
 /* ---- narrow strips -------------------------------------------------
-   TotalMix's collapsed strip: the name turned on its side, mute over
-   solo, the meter, and the fader. Everything that needs horizontal room
-   to mean anything - the pan knob, the peak numbers, the printed scale,
-   the processing chips, the fader's value - is dropped rather than
-   squeezed, because a 10px-wide scale is not a scale. One renderer: this
-   is a width class on the row, not a second strip. */
-.strip[data-narrow="1"] { --strip-w: 30px; --cap-w: 12px; }
+   TotalMix's collapsed strip: the name turned on its side, mute over solo,
+   and the meter with its scale, as large as on a wide strip. Everything
+   else is dropped, the fader too. One renderer: this is a width class on
+   the strip, not a second strip. */
+.strip[data-narrow="1"] { --strip-w: 30px; }
+.strip[data-narrow="1"] .fader-rail,
 .strip[data-narrow="1"] .strip-top,
 .strip[data-narrow="1"] .strip-peaks,
-.strip[data-narrow="1"] .strip-scale,
-.strip[data-narrow="1"] .fader-ticks,
 .strip[data-narrow="1"] .strip-chips,
 .strip[data-narrow="1"] .strip-readout,
 .strip[data-narrow="1"] .strip-send { display: none; }
@@ -616,7 +613,7 @@ button.strip-send:hover { color: var(--neon); }
 .strip[data-narrow="1"] .strip-switches { grid-template-columns: 1fr; gap: 1px; padding: 0 3px 3px; }
 .strip[data-narrow="1"] .strip-switches button { border: 1px solid var(--key-edge); border-radius: 4px; }
 .strip[data-narrow="1"] .strip-switches button[data-control="cue"] { font-size: 8px; }
-.strip[data-narrow="1"] .strip-body { grid-template-columns: 10px minmax(0, 1fr); padding: 2px; }
+.strip[data-narrow="1"] .strip-body { grid-template-columns: 22px; justify-content: center; padding: 2px 0; }
 .strip[data-narrow="1"] .strip-foot { grid-template: 1fr / 1fr; padding: 1px 2px; }
 /* Beside the level, as in TotalMix, clear of the routing menu under it. */
 .strip-width {
@@ -830,6 +827,15 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .strip[data-trimmed="1"] {
   border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn);
 }
+/* The temporary fader group. */
+.strip[data-gang="1"] input[type="range"].fader { --cap-line: var(--group-def-4); --slot: var(--group-def-4); }
+.strip[data-gang="1"] .strip-readout { color: var(--group-def-4); }
+#gang-clear { --warn: var(--group-def-4); font-family: inherit; background: none; cursor: pointer; }
+/* Set, but without effect while TotalMix's Global Mute is off. */
+.strip-switches button.is-idle { background: none; color: var(--text-faint); box-shadow: inset 0 0 0 1px var(--bad); }
+.mutes-idle { width: 100%; white-space: normal; text-align: left; font: inherit; font-size: var(--fs-base); padding: 6px 8px;
+  border: 1px solid var(--bad); border-radius: 4px; background: none; color: var(--text); cursor: pointer; }
+.strip-mix { display: contents; }
 .trim-bar {
   padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--warn) 70%, var(--line)); border-radius: 4px;
   font-size: var(--fs-small); font-weight: 400; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -947,7 +953,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   background: color-mix(in srgb, var(--hue) calc(8% + var(--fill, 0) * 30%), var(--panel));
 }
 .matrix td button:hover { border-color: var(--text-dim); }
-.matrix tbody tr:hover th { color: var(--text); }
+.matrix thead th.is-at, .matrix tbody tr:hover th { color: var(--text); }
 
 /* What a scene would change. */
 .scene-changes { max-height: 52vh; overflow: auto; margin: 10px 0 12px; border: 1px solid var(--line); border-radius: 4px; }

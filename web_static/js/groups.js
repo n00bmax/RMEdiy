@@ -170,6 +170,15 @@ function soloAddress(ch) {
 }
 /* The one place an M or S button is drawn, from the channel's own switch
  * and its groups. Held by a group it is lit in that group's colour. */
+/* TotalMix's Global Mute is the master of every channel's own mute: while it is off,
+ * a mute that is set does nothing, there and here. */
+const mutesIdle = () => ctlHas("/globalmute") && !ctlOn("/globalmute");
+function showIdleMutes() {
+  const set = mutesIdle() ? state.channels.filter((ch) => ch.mute).length : 0;
+  const bar = $("#mutes-idle");
+  if (bar.hidden !== !set) bar.hidden = !set;
+  if (set) setText(bar, `Global Mute is off, so ${set === 1 ? "1 mute has" : `${set} mutes have`} no effect. Turn it on`);
+}
 function setStripSwitch(button, ch, kind) {
   const held = groupHolding(ch, kind);
   const send = kind === "solo" ? soloAddress(ch) : null;
@@ -183,11 +192,14 @@ function setStripSwitch(button, ch, kind) {
   // The ring in the group's colour, on the button the group works on.
   if (n) button.dataset.g = String(n);
   else delete button.dataset.g;
-  const title = !n ? `${verb} ${ch.name}`
+  const idle = kind === "mute" && own && !held && mutesIdle();
+  button.classList.toggle("is-idle", idle);
+  const title = idle ? `${ch.name} is set to mute, but TotalMix's Global Mute is off, so it plays on` : !n ? `${verb} ${ch.name}`
     : held ? `${ch.name}: ${kind} group ${n} is on. Press ${kind[0].toUpperCase()}${n} under Groups to turn it off.`
       : `${verb} ${ch.name}. In ${kind} group ${n} with ${mates} other${mates === 1 ? "" : "s"}.`;
   if (button.title !== title) button.title = title;
-  return own || held > 0;
+  // Whether it silences the channel.
+  return own && !idle || held > 0;
 }
 /* Is this fader group armed?
  *
@@ -196,6 +208,15 @@ function setStripSwitch(button, ch, kind) {
  */
 function faderGroupArmed(n) {
   return !!n && ctlOn(`/fadergroup/${n}`);
+}
+function paintFaderGroup(ch, rail) {
+  const group = faderGroupOf(ch);
+  const says = group === null ? "" : `${group}|${faderGroupArmed(group)}|${faderGroupLabel(ch)}`;
+  if (!rail || (rail.dataset.says || "") === says) return;
+  rail.dataset.says = says;
+  if (group === null) { delete rail.dataset.group; rail.removeAttribute("title"); }
+  else { rail.dataset.group = String(group); rail.title = faderGroupLabel(ch); }
+  rail.dataset.glive = group !== null && faderGroupArmed(group) ? "1" : "0";
 }
 function faderGroupLabel(ch) {
   const m = channelGroups_mask(ch);

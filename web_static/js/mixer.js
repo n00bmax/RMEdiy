@@ -8,18 +8,6 @@
  * and every strip on the page blinked each time anything changed. A value
  * is written into the strip that already exists; only a change to what the
  * markup prints rebuilds it. */
-/* The twelve group enables, folded into the strip signature below. A
- * strip's group marks are drawn from them, so flipping one has to
- * rebuild the strips - without this the rail's own slot lit and every
- * strip the group governs stayed exactly as it was, which reads as the
- * switch having done nothing. */
-function groupEnableSignature() {
-  let out = "";
-  for (const kind of ["mute", "solo", "fader"]) {
-    for (let n = 1; n <= 4; n += 1) out += ctlOn(`/${kind}group/${n}`) ? "1" : "0";
-  }
-  return out;
-}
 /* The mirrored addresses that decide *markup* rather than a value.
  *
  * A controls frame arrives whenever anything on the desk moves, and
@@ -27,10 +15,8 @@ function groupEnableSignature() {
  * the meters are canvases inside them, so they read as flashing. The
  * guard was therefore the address *count*, which only catches the
  * opening snapshot. Everything that is markup rather than a number was
- * frozen from then on: group rings, loopback chips and lanes, the
- * stereo pairing, the rack and rail switches. Change a group in
- * TotalMix and the console showed the old one until the page was
- * reloaded.
+ * frozen from then on: loopback chips and lanes, the
+ * stereo pairing, the rack and rail switches, until the page was reloaded.
  *
  * These addresses are switches and masks. They do not stream - nobody
  * toggles loopback twenty times a second - so hashing them is cheap and
@@ -50,13 +36,10 @@ function stripMarkupMoved() {
 }
 function controlMarkupSignature(channels) {
   let out = "";
-  for (const kind of ["mute", "solo", "fader"]) {
-    for (let n = 1; n <= 4; n += 1) out += ctlOn(`/${kind}group/${n}`) ? "1" : "0";
-  }
+  /* Groups are not in it: their marks are painted in place. A group's flags hold the
+   * mute as well, so with them every press of M rebuilt all channels, which flashed. */
   for (const c of channels) {
-    const flags = groupFlagsAddress(c);
-    out += `|${(flags && ctlValue(flags)) ?? ""}`
-      + `,${ctlValue(`/${c.type}/${c.index}/stereo`) ?? ""}`;
+    out += `|${ctlValue(`/${c.type}/${c.index}/stereo`) ?? ""}`;
     if (c.type === "input" || c.type === "output") {
       out += `,${ctlValue(`/output/${c.index}/loopback`) ?? ""}`;
     }
@@ -64,7 +47,6 @@ function controlMarkupSignature(channels) {
   for (const c of channels) {
     out += `${ctlOn(`/${c.type}/${c.index}/phase`) ? "1" : "0"}`;
   }
-  out += `|cue${ctlValue("/controlroom/cuechan") ?? ""}`;
   return `${out}|${trimPossible()}` + JSON.stringify(tmStatus().slot_names?.snapshot || "");
 }
 let builtChannelSig = null;
@@ -81,7 +63,7 @@ function channelSignature(channels) {
   // Which panel is open is part of the signature: it is markup inside the
   // row, so opening, switching page or closing one is a change to what the
   // row contains and nothing else would redraw it.
-  sig += `\n${editorChannel ?? ""}|${editorPage}|${groupEnableSignature()}`;
+  sig += `\n${editorChannel ?? ""}|${editorPage}`;
   /* Which inputs are fed by loopback. The lane is markup, so switching
      loopback on has to rebuild the strip or the mirror never appears. */
   sig += `\n${channels.filter((c) => c.type === "input"
@@ -223,6 +205,7 @@ function buildStrips() {
 
   renderChannelEditor();
   dropLanes();
+  const before = new Map(stripNodes);
   stripNodes.clear();
   for (const ch of channels) {
     const root = $(`.strip[data-key="${CSS.escape(ch.key)}"]`);
@@ -252,6 +235,7 @@ function buildStrips() {
       chips: $$(".strip-chips button", root),
       send: $(".strip-send", root),
       width: $(".strip-width", root),
+      rail: $(".fader-rail", root),
       keys: stripKeys(ch),
     });
   }
@@ -262,6 +246,13 @@ function buildStrips() {
      with the rows running 841px off the bottom of the screen. */
   fitMixerHeight();
   updateStripValues();
+  // The new channels go on with the bars the old ones had, not with an empty frame.
+  for (const [key, nodes] of stripNodes) {
+    const old = before.get(key);
+    if (old?.lanes !== nodes.lanes || old.loops !== nodes.loops) continue;
+    for (const what of ["levels", "soft", "texts", "overs", "lean"]) nodes[what] = old[what];
+  }
+  drawLanes(laneScroll());
 }
 const STRIP_SCALE = [6, 0, -6, -10, -20, -40, -60];
 /* TotalMix's fader curve, from the "Fader curve" sheet of RME's Global OSC
@@ -423,7 +414,6 @@ function stripMarkup(ch) {
     && Number(ctlValue(`/output/${ch.index}/loopback`) ?? 0) > 0.5;
   const colour = stripColour(ch);
   const stereo = stripIsStereo(ch);
-  const group = faderGroupOf(ch);
   return `
     <article class="strip" data-key="${esc(ch.key)}" data-id="${ch.id}" data-bus="${esc(ch.type)}"
              data-narrow="${stripIsNarrow(ch) ? "1" : "0"}"
@@ -445,10 +435,7 @@ function stripMarkup(ch) {
         <div class="strip-meter"${loopIn ? ` data-loopin="1"` : ""} aria-hidden="true">
         </div>
         <div class="strip-scale" aria-hidden="true">${stripScaleMarkup()}</div>
-        <div class="fader-rail"${group === null ? ""
-          : ` data-group="${group}"`
-            + `${faderGroupArmed(group) ? ` data-glive="1"` : ""}`
-            + ` title="${esc(faderGroupLabel(ch))}"`}>
+        <div class="fader-rail">
           <div class="fader-ticks" aria-hidden="true">${stripTicksMarkup()}</div>
           ${ch.type === "output" ? "" : '<div class="trim-marks" aria-hidden="true"></div>'}
           <input class="fader" type="range" min="0" max="${FADER_TOP}" step="1"
@@ -615,6 +602,7 @@ function updateStripValues(rejectedKey) {
     const send = submixSendFor(ch);
     const level = trimOn(ch) ? trimTop(ch.key) : send ? send.level : ch.level;
     paintTrim(ch, nodes);
+    paintFaderGroup(ch, nodes.rail);
     const panKey = `${key}:pan`;
     const pan = state.pending.get(panKey) ?? (send ? send.pan : ch.pan);
     if (!busy && (document.activeElement !== nodes.fader || key === rejectedKey)) setFader(nodes.fader, level);
@@ -658,4 +646,6 @@ function updateStripValues(rejectedKey) {
     setPanAngle(nodes.panKnob, pan);
   }
   paintTrimmedOutputs();
+  paintGang();
+  showIdleMutes();
 }

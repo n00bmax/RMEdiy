@@ -2,18 +2,20 @@
 
 /* A strip's fader writes the send into the chosen submix, or the channel's own
  * level when there is none. On Trim it moves all of the channel's sends. */
-function setStripLevel(root, db) {
-  const key = root.dataset.key;
-  const ch = state.channelsByKey.get(key);
+function setStripLevel(ch, db, step) {
+  const key = ch.key, nodes = stripNodes.get(key);
   const send = submixSendFor(ch);
-  $(".fader", root).setAttribute("aria-valuetext", `${formatDB(db)} dB`);
-  setText($(".strip-readout", root), formatDB(db));
+  // A channel of the group may be filtered out of the page.
+  if (nodes) {
+    nodes.fader.setAttribute("aria-valuetext", `${formatDB(db)} dB`);
+    setText(nodes.readout, formatDB(db));
+  }
   if (trimOn(ch)) {
     queueTrim(ch, db);
   } else if (send) {
-    queueSendLevel(key, send, db);
+    queueSendLevel(key, send, db, "", step);
   } else {
-    queueSend(key, ch, "level", db, `/api/totalmix/channel/${root.dataset.id}/level`, { value: db }, "Level");
+    queueSend(key, ch, "level", db, `/api/totalmix/channel/${ch.id}/level`, { value: db }, "Level", step);
   }
 }
 function typeStripLevel(readout) {
@@ -31,7 +33,7 @@ function typeStripLevel(readout) {
     },
     min: MIN_DB, max: MAX_DB, label: `${ch.name} level`,
     key: `${ch.key}>${trim ? "trim" : send ? send.destination : ""}`,
-    apply: (db) => { endTrimDrag(); setFader($(".fader", root), db); setStripLevel(root, db); },
+    apply: (db) => { endTrimDrag(); setFader($(".fader", root), db); moveFader(root, db); },
   });
 }
 function wireMixer() {
@@ -89,6 +91,7 @@ function wireMixer() {
   });
   wireStripMeters();
   wireTrim();
+  $("#mutes-idle").addEventListener("click", () => sendControl("/globalmute", 1, updateStripValues, newStep("Global Mute on")));
   $("#mixer-feeds").addEventListener("change", (e) => {
     meterOpts.mixerFeeds = e.target.value;
     refilterStrips();
@@ -102,6 +105,7 @@ function wireMixer() {
   wireRouteMenu(strips);
   wireMatrix();
   wireDragOnly(strips);
+  wireGestures();
   /* One position is 0.03 dB, so the arrow keys step half a dB instead. */
   strips.addEventListener("keydown", (event) => {
     const up = { ArrowUp: 0.5, ArrowRight: 0.5, ArrowDown: -0.5, ArrowLeft: -0.5 }[event.key];
@@ -155,7 +159,7 @@ function wireMixer() {
     const ch = state.channelsByKey.get(key);
     const send = submixSendFor(ch);
     if (event.target.classList.contains("fader")) {
-      setStripLevel(root, faderDb(Number(event.target.value)));
+      moveFader(root, faderDb(Number(event.target.value)));
     } else if (event.target.closest(".strip-pan")) {
       const pan = Number(event.target.value);
       $(".strip-pan span", root).textContent = panLabel(pan);
@@ -218,7 +222,11 @@ function wireMixer() {
       return;
     }
     const width = event.target.closest("button[data-strip-width]");
-    if (width) { toggleStripWidth(width.closest(".strip").dataset.key); return; }
+    if (width) {
+      if (event.ctrlKey || event.metaKey) widthToTheRight(width.closest(".strip"));
+      else toggleStripWidth(width.closest(".strip").dataset.key);
+      return;
+    }
     const readout = event.target.closest(".strip-readout");
     if (readout) { typeStripLevel(readout); return; }
     const button = event.target.closest("button[data-control]");
@@ -279,6 +287,9 @@ function wireMixer() {
     if (ch) {
       const lit = setStripSwitch(button, ch, control);
       if (control === "mute") root.classList.toggle("is-muted", lit);
+    }
+    if (control === "mute" && next && mutesIdle()) {
+      notify("Set, but TotalMix's Global Mute is off, so no mute has an effect. The button above the meters turns it on.");
     }
     const mark = `${root.dataset.key}:${control}`;
     state.pending.set(mark, undefined);

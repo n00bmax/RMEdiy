@@ -34,16 +34,16 @@ function matrixMarkup({ sources, outputs }) {
     const cells = outputs.map((o) =>
       `<td><button data-send="${ch.key}/${o.index}" aria-label="${esc(ch.name)} into ${esc(o.name)}"></button></td>`);
     return `<tr data-bus="${ch.type}"${first ? ' data-first="1"' : ""}>`
-      + `<th scope="row" title="${esc(ch.name)} - ${esc(ch.type)}">${name(ch)}</th>${cells.join("")}</tr>`;
+      + `<th scope="row" data-key="${ch.key}" title="${esc(ch.name)} - ${esc(ch.type)}">${name(ch)}</th>${cells.join("")}</tr>`;
   });
-  const heads = outputs.map((o) => `<th scope="col" title="${esc(o.name)}">${name(o)}</th>`);
+  const heads = outputs.map((o) => `<th scope="col" data-key="${o.key}" title="${esc(o.name)}">${name(o)}</th>`);
   return `<table class="matrix"><thead><tr><th></th>${heads.join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
 /* Opening a send can bring in a channel that was not listed. */
 let matrixShown = "";
 const shownKeys = ({ sources, outputs }) => [...sources, ...outputs].map((c) => c.key).join();
 function refreshMatrix() {
-  if (typingOpen()) return;
+  if (typingOpen() || draggingControl) return;
   if (shownKeys(matrixChannels()) === matrixShown) updateMatrix();
   else drawMatrix();
 }
@@ -71,17 +71,51 @@ function paintMatrixCell(cell, level) {
   cell.dataset.on = on ? "1" : "0";
   cell.style.setProperty("--fill", on ? (faderPos(level) / FADER_TOP).toFixed(2) : "0");
 }
+const matrixSend = (key) => (state.sends || []).find((s) => matrixKey(s.bus, s.source, s.destination) === key);
+const matrixLevel = (key) => state.pending.get(`mx:${key}`) ?? matrixSend(key)?.level ?? MIN_DB;
+function setMatrixLevel(cell, db) {
+  const key = cell.dataset.send, [bus, source, destination] = key.split("/");
+  paintMatrixCell(cell, db);
+  return queueSendLevel(`mx:${key}`, matrixSend(key) || { bus, source, destination, missing: true }, db);
+}
+/* TotalMix's patchbay: from silence to 0 dB, and from any level to off. */
+function toggleMatrix(cell) {
+  const now = matrixLevel(cell.dataset.send), to = now > MIN_DB ? MIN_DB : 0;
+  if (riseAllowed(`mx:${cell.dataset.send}`, now, to)) setMatrixLevel(cell, to);
+}
+/* Dragging up or down from a cell changes its level, on the fader's own curve. */
+function dragMatrix(cell, event) {
+  let at = faderPos(matrixLevel(cell.dataset.send)), last = event.clientY, moved = false;
+  const move = (e) => {
+    if (!moved && Math.abs(e.clientY - event.clientY) < 4) return;
+    if (!moved) { moved = true; holdStrips(true); clearTimeout(matrixClick); }
+    at += (last - e.clientY) / 200 * FADER_TOP * (e.shiftKey ? 0.15 : 1);
+    last = e.clientY;
+    setMatrixLevel(cell, faderDb(clamp(at, 0, FADER_TOP)));
+  };
+  const up = () => {
+    for (const kind of ["pointermove", "pointerup", "pointercancel"]) window.removeEventListener(kind, kind === "pointermove" ? move : up);
+    if (!moved) return;
+    holdStrips(false);
+    matrixDragged = performance.now();
+    releaseStrips();
+    refreshMatrix();
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+}
+let matrixClick = 0, matrixDragged = -Infinity;
+function pointMatrix(cell) {
+  const column = cell ? cell.closest("td").cellIndex : -1;
+  $$("#matrix-body thead th").forEach((th, i) => th.classList.toggle("is-at", i === column));
+}
 function typeMatrixLevel(cell) {
   const key = cell.dataset.send;
-  const [bus, source, destination] = key.split("/");
-  const sendNow = () => (state.sends || []).find((s) => matrixKey(s.bus, s.source, s.destination) === key);
   typeLevel(cell, {
-    now: () => (tmStatus().online === false ? null : state.pending.get(`mx:${key}`) ?? sendNow()?.level ?? MIN_DB), min: MIN_DB, max: MAX_DB, key: `mx:${key}`,
+    now: () => (tmStatus().online === false ? null : matrixLevel(key)), min: MIN_DB, max: MAX_DB, key: `mx:${key}`,
     label: cell.getAttribute("aria-label"),
-    apply: (db) => {
-      paintMatrixCell(cell, db);
-      queueSendLevel(`mx:${key}`, sendNow() || { bus, source, destination, missing: true }, db);
-    },
+    apply: (db) => setMatrixLevel(cell, db),
   });
 }
 function wireMatrix() {
@@ -111,9 +145,23 @@ function wireMatrix() {
     saveMeterOpts();
     drawMatrix();
   });
-  $("#matrix-body").addEventListener("click", (event) => {
-    const cell = event.target.closest("button[data-send]");
-    if (cell) typeMatrixLevel(cell);
+  const body = $("#matrix-body");
+  const cellAt = (event) => event.target.closest("button[data-send]");
+  body.addEventListener("click", (event) => {
+    const cell = cellAt(event);
+    if (!cell || !state.canWrite || performance.now() - matrixDragged < 50) return;
+    clearTimeout(matrixClick);
+    if (event.ctrlKey || event.metaKey) toggleMatrix(cell);
+    // From the keyboard at once. A mouse click waits, as a second one may follow.
+    else if (!event.detail) typeMatrixLevel(cell);
+    else if (event.detail === 1) matrixClick = setTimeout(() => typeMatrixLevel(cell), meterOpts.doubleClick ? 260 : 0);
+    else if (meterOpts.doubleClick && event.detail === 2) toggleMatrix(cell);
   });
+  body.addEventListener("pointerdown", (event) => {
+    const cell = cellAt(event);
+    if (cell && event.button === 0 && state.canWrite) dragMatrix(cell, event);
+  });
+  body.addEventListener("pointerover", (event) => pointMatrix(cellAt(event)));
+  body.addEventListener("pointerleave", () => pointMatrix(null));
   show();
 }

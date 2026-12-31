@@ -30,15 +30,19 @@ type Link struct {
 	id     uint16
 	number uint16
 	moved  chan struct{} // closed and replaced when the host reports a change
-	// Where the channel stood when the drag began.
-	drag string
-	base float32
+	// Where the channel stood when the drag began. Every step is judged from there, so
+	// one confirmation that comes late does not make the next steps look refused.
+	drag  string
+	base  float32
+	stood map[int]float32
+	// The source whose last trim was not confirmed. Its summary may be out of date.
+	unsure uint32
 }
 
 func (l *Link) open(id uint16, mixer map[uint32][4]byte, write func([]byte) error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.id, l.mixer, l.write, l.number, l.drag = id, mixer, write, 1, ""
+	l.id, l.mixer, l.write, l.number, l.drag, l.unsure = id, mixer, write, 1, "", 0
 	l.moved = make(chan struct{})
 }
 
@@ -105,15 +109,22 @@ func (l *Link) Trim(ctx context.Context, row, source int, by float32, drag strin
 		l.mu.Unlock()
 		return nil, ErrClosed
 	}
+	now := level(top)
+	if l.unsure == key {
+		now = off
+		for _, v := range before {
+			now = max(now, v)
+		}
+	}
 	if drag == "" || l.drag != drag {
-		l.drag, l.base = drag, level(top)
+		l.drag, l.base, l.stood = drag, now, before
 	}
 	want := min(max(l.base+by, off), faderTop)
-	change := want - level(top)
-	if math.Abs(float64(change)) < 0.001 {
+	if l.unsure != key && math.Abs(float64(want-now)) < 0.001 {
 		l.mu.Unlock()
 		return before, nil
 	}
+	stood, change := l.stood, want-l.base
 	if l.number++; l.number < 2 { // 1 is the Post FX setting
 		l.number = 2
 	}
@@ -150,27 +161,33 @@ func (l *Link) Trim(ctx context.Context, row, source int, by float32, drag strin
 				l.mu.Unlock()
 				return nil, ErrNoSession
 			}
-			if l.follows(key, before, change) {
+			if l.follows(key, stood, before, change) {
+				l.unsure = 0
 				mixer[key] = [4]byte(le.AppendUint32(nil, math.Float32bits(want))) // the host repeats it a second later
-				now := map[int]float32{}
+				levels := map[int]float32{}
 				for d := range before {
-					now[d] = max(level(l.mixer[key|uint32(d+2)<<8]), off)
+					levels[d] = max(level(l.mixer[key|uint32(d+2)<<8]), off)
 				}
 				l.mu.Unlock()
-				return now, nil
+				return levels, nil
 			}
 			l.mu.Unlock()
 		}
 	}
+	l.mu.Lock()
+	l.unsure = key
+	l.mu.Unlock()
 	return nil, ErrNoAnswer
 }
 
-// follows says whether a send has moved by change. One is enough: the host reports them
-// together, and those into a No Trim output stay.
-func (l *Link) follows(key uint32, before map[int]float32, change float32) bool {
-	for d, was := range before {
+// follows says whether a send stands where the drag wants it. One is enough: the host
+// reports them together, and those into a No Trim output stay. It has to have moved
+// since the step began or since the drag did, or an output that stays would count.
+func (l *Link) follows(key uint32, stood, before map[int]float32, change float32) bool {
+	for d, was := range stood {
 		want := max(was+change, off)
-		if now := max(level(l.mixer[key|uint32(d+2)<<8]), off); now != was && math.Abs(float64(now-want)) < closeTo {
+		now := max(level(l.mixer[key|uint32(d+2)<<8]), off)
+		if math.Abs(float64(now-want)) < closeTo && (math.Abs(float64(now-was)) > 0.0005 || now != before[d]) {
 			return true
 		}
 	}

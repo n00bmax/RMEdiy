@@ -7,20 +7,56 @@ function stripsMustWait() {
   stripsStale = Boolean(draggingControl) || typingOpen();
   return stripsStale;
 }
+/* For a control that is dragged some other way, such as a cell of the matrix. */
+function holdStrips(on) { draggingControl = on; }
 function releaseStrips() {
   if (stripsStale) buildStrips();
 }
+function setControl(input, value) {
+  if (Number(input.value) === value) return;
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+/* As in TotalMix: Ctrl+click or a double click puts a control back. A fader goes to 0 dB,
+ * anything with a centre to the centre. A pan goes hard left with Shift and hard right
+ * with Shift and Ctrl, and Shift on a fader puts it into the temporary group. */
+function clickControl(input, event) {
+  const strip = input.classList.contains("fader") ? input.closest(".strip") : null;
+  const centred = Number(input.min) === -Number(input.max);
+  const ctrl = event.ctrlKey || event.metaKey;
+  if (event.shiftKey) {
+    if (strip) { if (!ctrl) toggleGang(strip.dataset.key); }
+    else if (input.closest(".strip-pan") || isPanAddress(input.closest(".knob")?.dataset.knob)) {
+      setControl(input, Number(ctrl ? input.max : input.min));
+    }
+  } else if (ctrl) {
+    if (strip) resetFader(strip);
+    else if (centred) setControl(input, 0);
+  }
+}
+/* A double click on a knob without a centre, such as a frequency, types its value. */
+function typeKnob(input) {
+  const label = input.closest(".knob"), text = label && $(".knob-val", label);
+  if (!text) return;
+  const cap = $(".knob-cap", label)?.textContent || "", step = Number(input.step) || 1;
+  typeLevel(text, {
+    now: () => (input.isConnected && !input.disabled ? Number(input.value) : null),
+    min: Number(input.min), max: Number(input.max), off: false, plain: label.dataset.unit !== "dB",
+    label: cap, key: `knob:${label.dataset.knob}`,
+    apply: (value) => setControl(input, Number((Math.round(value / step) * step).toFixed(4))),
+  });
+}
 const DRAGGED = ".fader, .strip-pan input, .knob input, .ctl-input input[type=range]";
 function wireDragOnly(host) {
-  /* Double-click centres anything with a centre: pan, balance, width, a band's
-   * gain. A level has none, so a fader stays where it is. */
   host.addEventListener("dblclick", (event) => {
     const input = event.target.closest(DRAGGED);
-    if (event.defaultPrevented || !input || input.disabled || Number(input.min) !== -Number(input.max)) return;
+    if (event.defaultPrevented || !input || input.disabled || !meterOpts.doubleClick) return;
+    // The second click of two with a key held has done its own work.
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
-    if (Number(input.value) === 0) return;
-    input.value = 0;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    if (Number(input.min) === -Number(input.max)) setControl(input, 0);
+    else if (!input.classList.contains("fader")) typeKnob(input);
+    else if (input.closest(".strip")) resetFader(input.closest(".strip"));
   });
   host.addEventListener("pointerdown", (event) => {
     const input = event.target.closest(DRAGGED);
@@ -45,7 +81,12 @@ function wireDragOnly(host) {
     const throwPx = flat ? Math.max(box.width, 60) : Math.max(box.height, input.classList.contains("fader") ? 60 : 110);
 
     draggingControl = true;
+    let moved = false;
+    const from = [event.clientX, event.clientY];
     const move = (e) => {
+      // A hand that shakes during a click with a key held is not a drag.
+      if (!moved && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < (event.shiftKey || event.ctrlKey || event.metaKey ? 4 : 0.5)) return;
+      moved = true;
       // Shift is for the last bit of an adjustment. Not clamped, so a pointer
       // that ran past the end has to come back to where it left.
       at += (along(e) - last) / throwPx * (e.shiftKey ? 0.15 : 1);
@@ -56,8 +97,9 @@ function wireDragOnly(host) {
       input.value = next;
       input.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    const up = () => {
+    const up = (e) => {
       draggingControl = false;
+      if (!moved && e.type === "pointerup") clickControl(input, event);
       // What changed on the desk meanwhile waited, so as not to replace the
       // control under the pointer.
       releaseStrips();
@@ -89,7 +131,7 @@ function knobMarkup(spec, value) {
     + (hue ? `;--knob-hue:var(${hue})` : "");
   return `<label class="knob"${size ? ` data-size="${size}"` : ""} style="${style}"`
     + (isPanAddress(addr) ? ` data-side="${panSide(v)}"` : "")
-    + ` data-knob="${esc(addr)}" data-zero="${zero}" title="${esc(cap)}">`
+    + ` data-knob="${esc(addr)}" data-unit="${esc(unit)}" data-zero="${zero}" title="${esc(cap)}">`
     + `<span class="knob-dial"><span class="knob-val">${esc(knobText(v, spec))}</span></span>`
     + `<input type="range" min="${min}" max="${max}" step="${step}" value="${v}"`
     + ` aria-label="${esc(cap || addr)}">`
@@ -148,7 +190,7 @@ function knobSet(node, value, spec) {
      knobText needs it to know a dB control is at the bottom of its
      travel and should print -inf. Without this a knob rendered as -inf
      printed -300.0 the first time anything updated it. */
-  const text = knobText(v, { step: 0.1, ...(spec || {}), min });
+  const text = knobText(v, { step: 0.1, unit: node.dataset.unit, ...(spec || {}), min });
   const label = node.querySelector(".knob-val");
   if (label && label.textContent !== text) label.textContent = text;
   if (document.activeElement !== input && Number(input.value) !== v) input.value = v;

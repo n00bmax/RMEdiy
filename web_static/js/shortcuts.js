@@ -10,6 +10,7 @@ const SHORTCUTS = [
   { key: "/", text: "Find a channel in the mixer" },
   { key: "h", text: "Help on hover, on or off", once: true },
   { key: "?", text: "This list" },
+  { key: "x", text: "Mixer: channels or matrix", once: true },
   { key: ".", text: "Next channel", strip: true },
   { key: ",", text: "Previous channel", strip: true },
   { key: "m", text: "Mute", strip: true, once: true },
@@ -19,6 +20,18 @@ const SHORTCUTS = [
   { key: "f", text: "Favourite", strip: true, once: true },
   { keys: ["Enter"], text: "Type a level, on the channel just gone to", strip: true },
   { keys: ["\u2191", "\u2193"], text: "Move the fader by 0.5 dB, when the fader has the focus", strip: true },
+];
+/* The mouse, as in TotalMix. Only for the sheet. */
+const MOUSE_WAYS = [
+  [["Double click"], "Fader to 0 dB, and from 0 dB off. Pan and gain to the middle, other knobs: type a value"],
+  [["Ctrl", "click"], "The same as a double click"],
+  [["Wheel"], "Moves the fader or pan under the pointer"],
+  [["Shift"], "Held while dragging or on the wheel: fine steps"],
+  [["Shift", "click"], "Fader: into a temporary group that moves together. Pan: hard left"],
+  [["Shift", "Ctrl", "click"], "Pan: hard right"],
+  [["Right click"], "A channel's menu, with copy, paste and clear for its mix"],
+  [["Ctrl", "click"], "On \u2212 or +: this channel and all to the right"],
+  [["Matrix"], "Click types a level, double or Ctrl+click switches between 0 dB and off, dragging changes it"],
 ];
 /* The key a press stands for, or null. A field that takes text keeps its keys. */
 function shortcutFor(event) {
@@ -53,6 +66,7 @@ function runShortcut(key, event) {
   if (key === "h") { setHelp(!helpOn); return true; }
   if (key === "/") { switchView("mixer"); $("#channel-search").focus(); return true; }
   if (state.view !== "mixer") return false;
+  if (key === "x") { $(`#mix-face [data-face="${meterOpts.mixerMatrix ? "strips" : "matrix"}"]`)?.click(); return true; }
   if (key === "." || key === ",") { stepStrip(key === "." ? 1 : -1); return true; }
   const strip = document.activeElement?.closest("#mix-rows .strip");
   if (!strip) return false;
@@ -76,7 +90,8 @@ function shortcutRows(strip) {
 function openShortcuts() {
   $("#shortcut-list").innerHTML = `<h3>Anywhere</h3><dl>${shortcutRows(false)}</dl>`
     + `<h3>On a mixer channel</h3><p class="hint">These act on the channel that has the focus: the one last clicked, searched for or stepped to.</p>`
-    + `<dl>${shortcutRows(true)}</dl>`;
+    + `<dl>${shortcutRows(true)}</dl><h3>Mouse in the mixer</h3><dl>`
+    + MOUSE_WAYS.map(([keys, text]) => `<dt>${keys.map((k) => `<kbd>${k}</kbd>`).join(" ")}</dt><dd>${esc(text)}</dd>`).join("") + "</dl>";
   $("#shortcuts-sheet").showModal();
 }
 function wireShortcuts() {

@@ -11,7 +11,7 @@ const same = (got, want, what) => {
     fail(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app, sandbox } = makeSandbox(["roomPrepare", "state", "parseEQFilters", "fitEQFilters", "eqImportWrites", "eqNumber",
+const { app, sandbox, $ } = makeSandbox(["roomPrepare", "state", "parseEQFilters", "fitEQFilters", "eqImportWrites", "eqNumber",
   "roomEQTarget", "adiEQTarget", "handleFrame",
   "roomCorrPlan", "curveMiss", "roomEQNow",
   "roomPlayback", "isMeasureMic", "roomSpeakers", "chooseRoomSpeaker", "switchView", "roomCorrNow"]);
@@ -35,6 +35,9 @@ same(rew.skipped.length, 1, "a notch filter is reported as unsupported");
 const apo = app.parseEQFilters("Preamp: -6.2 dB\nFilter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\nFilter 2: ON HSC Fc 10000 Hz Gain -4 dB Q 0.70");
 same([apo.preamp, apo.filters.map((f) => f.shape)], [-6.2, ["lowshelf", "highshelf"]], "Equalizer APO text");
 same([app.eqNumber("1.234,5"), app.eqNumber("1,234.5"), app.eqNumber("-5,25")], [1234.5, 1234.5, -5.25], "number formats");
+
+// The mixer is not on screen here, so its meters have no size to measure.
+for (const id of ["strips-input", "strips-playback", "strips-output"]) $(id).clientWidth = 0;
 
 // --- a Room EQ: nine bands, types on 1, 8 and 9 -------------------------------
 const controls = [{ address: "/output/6/roomeq/enable", value: 0 }, { address: "/output/6/gain", value: 0 }];

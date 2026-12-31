@@ -40,9 +40,9 @@ function queueSend(key, held, field, value, path, payload, label, step) {
     if (rejected && !stripsMustWait()) updateStripValues(key);
   });
 }
-function queueSendLevel(key, send, db, query = "") {
+function queueSendLevel(key, send, db, query = "", step) {
   return queueSend(key, send, "level", db,
-    `/api/totalmix/mix/${send.bus}/${send.source}/${send.destination}${query}`, { value: db }, "Send");
+    `/api/totalmix/mix/${send.bus}/${send.source}/${send.destination}${query}`, { value: db }, "Send", step);
 }
 /* The send a strip's fader stands for while a submix is chosen, or null
  * when the fader is the channel's own. Cached per sends frame and choice,
@@ -119,6 +119,64 @@ function fillSubmixCopy(into) {
   select.value = keep !== "" && want.includes(Number(keep)) ? keep : "";
   if (button) button.disabled = select.value === "";
 }
+/* Copy, paste and clear for a whole mix, from a channel's menu as in TotalMix: an
+ * output's submix, or what an input or playback sends to every output. */
+let copiedMix = null;
+const mixKind = (ch) => (ch.type === "output" ? "submix" : "sends");
+const mixAddress = (ch, other, what) => (ch.type === "output"
+  ? `/mix/${other}/${ch.index}/${what}` : `/mix/${ch.key}/${other}/${what}`);
+/* The other end of every send of a channel: "in/3" for an output, 12 for a source. */
+const mixEnds = (ch) => (state.sends || []).filter((s) => (ch.type === "output"
+  ? s.destination === ch.index : `${s.bus}/${s.source}` === ch.key))
+  .map((s) => (ch.type === "output" ? `${s.bus}/${s.source}` : s.destination));
+function mixPasteWrites(from, into) {
+  const writes = [];
+  for (const end of mixEnds(into)) {
+    for (const what of ["fader", "balpan"]) {
+      const source = mixAddress(from, end, what), target = mixAddress(into, end, what);
+      if (ctlHas(source) && ctlHas(target)) writes.push({ address: target, value: ctlValue(source) });
+    }
+  }
+  return writes;
+}
+const mixClearWrites = (ch) => mixEnds(ch).map((end) => mixAddress(ch, end, "fader"))
+  .filter((address) => ctlValue(address) > MIN_DB).map((address) => ({ address, value: MIN_DB }));
+function mixMenuMarkup(ch) {
+  if (!state.canWrite || !mixEnds(ch).length) return "";
+  const kind = mixKind(ch), from = copiedMix && state.channelsByKey.get(copiedMix);
+  const can = from && from.key !== ch.key && mixKind(from) === kind;
+  const what = kind === "submix" ? "submix" : "sends";
+  return `<div class="strip-mix"><button class="chip" data-mix="copy">Copy ${what}</button>`
+    + `<button class="chip" data-mix="paste"${can ? "" : " disabled"}>${can ? `Paste ${esc(shortName(from))}` : "Paste"}</button>`
+    + `<button class="chip" data-mix="clear">Clear ${what}</button></div>`;
+}
+async function mixMenuAction(ch, act) {
+  if (act === "copy") {
+    copiedMix = ch.key;
+    notify(`Copied. Right-click another ${ch.type === "output" ? "output" : "channel"} to paste it there.`);
+    return;
+  }
+  const from = act === "paste" ? state.channelsByKey.get(copiedMix) : null;
+  if (act === "paste" && !from) return;
+  const what = mixKind(ch) === "submix" ? "submix" : "sends";
+  await changeMix(from ? mixPasteWrites(from, ch) : mixClearWrites(ch), from ? "Paste" : "Clear",
+    from ? `Paste ${what} of ${from.name} into ${ch.name}` : `Clear ${what} of ${ch.name}`);
+}
+const sameMixValue = (a, b) => a === b || Math.abs(a - b) < 0.005 || (a <= MIN_DB && b <= MIN_DB);
+/* Shows what would change, asks, writes it in one step, and tells how to undo it. */
+async function changeMix(writes, action, title) {
+  const changes = writes.map((w) => ({ address: w.address, now: ctlValue(w.address), scene: w.value }))
+    .filter((c) => !sameMixValue(c.now, c.scene));
+  if (!changes.length) { notify("Nothing would change"); return; }
+  if (!await askChanges({ title, changes, column: "After", action,
+    note: `${changes.length} ${changes.length === 1 ? "value changes" : "values change"}. Undo puts them back.` })) return;
+  try {
+    await request("/api/totalmix/controls", { method: "POST", body: JSON.stringify({ writes }), step: newStep(title) });
+    notify(`${title}: done. Ctrl+Z takes it back.`);
+  } catch (err) {
+    notify(`${title} failed: ${err.message}`, "error");
+  }
+}
 async function runSubmixCopy() {
   const into = state.submix;
   const select = $("#submix-copy-src");
@@ -132,8 +190,7 @@ async function runSubmixCopy() {
     return;
   }
   // Below the fader's end every level is off, whatever number it has.
-  const same = (a, b) => a === b || Math.abs(a - b) < 0.005 || (a <= MIN_DB && b <= MIN_DB);
-  const changes = writes.map((w) => ({ address: w.address, now: ctlValue(w.address), scene: w.value })).filter((c) => !same(c.now, c.scene));
+  const changes = writes.map((w) => ({ address: w.address, now: ctlValue(w.address), scene: w.value })).filter((c) => !sameMixValue(c.now, c.scene));
   if (!changes.length) { notify(`${nameOf(into)} already has the same mix as ${nameOf(from)}`); return; }
   if (!await askChanges({
     title: `Copy ${nameOf(from)} into ${nameOf(into)}`, changes, column: "After", action: "Copy",

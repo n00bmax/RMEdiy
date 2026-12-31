@@ -92,6 +92,9 @@ if (key("z", { target: { tagName: "INPUT", type: "text" } })) fail("Ctrl+Z is ta
 if (key("z", { target: { tagName: "INPUT", type: "range" } }) !== "undo") fail("Ctrl+Z does nothing on a fader");
 if (key("z", { repeat: true }) || key("z", { ctrlKey: false })) fail("a held key or a plain z undoes");
 
+// The mixer is not on screen here, so its meters have no size to measure.
+for (const id of ["strips-input", "strips-playback", "strips-output"]) $(id).clientWidth = 0;
+
 // --- one line of the history -----------------------------------------------
 app.handleFrame({ type: "controls", data: [{ address: "/output/0/volume", value: -12 }] });
 const line = { address: "/output/0/volume", from: -20, to: -12, by: "TotalMix" };

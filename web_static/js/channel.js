@@ -319,12 +319,15 @@ function chanBlocks(ch) {
  * also means the panel cannot drift out of step with the strip heights. */
 function chanPanelMarkup(ch) {
   const pages = chanPages(ch);
-  const blocks = pages[editorPage] || [];
-  const title = CHAN_PAGE_TITLES[editorPage] || editorPage;
-  const tabs = ["settings", "eq", "dyn"].map((page) =>
-    `<button data-chanpage="${page}"${page === editorPage ? ' data-on="1"' : ""}
+  // Only what the channel has: a playback has neither EQ nor dynamics.
+  const has = ["settings", "eq", "dyn"].filter((page) => pages[page]?.length);
+  const open = has.includes(editorPage) ? editorPage : "settings";
+  const blocks = pages[open] || [];
+  const title = CHAN_PAGE_TITLES[open];
+  const tabs = has.map((page) =>
+    `<button data-chanpage="${page}"${page === open ? ' data-on="1"' : ""}
      >${esc(CHAN_PAGE_TITLES[page])}</button>`).join("");
-  return `<aside class="chan-panel" data-page="${editorPage}" data-key="${esc(ch.key)}">
+  return `<aside class="chan-panel" data-page="${open}" data-key="${esc(ch.key)}">
     <header>
       <span class="chan-panel-title">${esc(ch.name)} &middot; ${esc(title)}</span>
       <button class="chan-panel-close" data-chansheet="1" title="All settings on one sheet" aria-label="All settings on one sheet">&#10530;</button>
@@ -332,7 +335,7 @@ function chanPanelMarkup(ch) {
       <button class="chan-panel-close" data-chanmove="1" title="Move right" aria-label="Move this channel right">&#9656;</button>
       <button class="chan-panel-close" data-chanclose="1" aria-label="Close">&times;</button>
     </header>
-    <nav class="chan-panel-tabs">${tabs}</nav>
+    ${has.length > 1 ? `<nav class="chan-panel-tabs">${tabs}</nav>` : ""}
     <div class="chan-panel-body">${blocks.length ? blocks.join("")
       : `<p class="muted">TotalMix publishes no ${esc(title)} for this channel.
          It appears as soon as the desk mentions it.</p>`}</div>
