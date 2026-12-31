@@ -38,6 +38,26 @@ const clickFace = (face) => `(() => {
   return ${JSON.stringify(face)} + " selected";
 })()`;
 
+/* Help on, and its card open for one part of the page. */
+const helpOver = (find) => `(() => {
+  const part = (${find})();
+  if (!part) throw new Error("nothing to explain on this view");
+  setHelp(true);
+  document.querySelector("#toast").classList.remove("show");
+  part.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+  return "help on " + (part.getAttribute("aria-label") || part.textContent.trim().slice(0, 40));
+})()`;
+/* Trim on the channel that feeds the most outputs. A choice of this browser: the desk
+ * is not touched. */
+const trimBusiest = `() => {
+  const ch = state.channels.filter((c) => c.type !== "output")
+    .sort((a, b) => openSendsOf(b.key).length - openSendsOf(a.key).length)[0];
+  if (!trimOn(ch)) toggleTrim(ch);
+  const strip = document.querySelector('.strip[data-key="' + ch.key + '"]');
+  strip?.scrollIntoView({ inline: "center", block: "nearest" });
+  return strip?.querySelector("[data-trim]");
+}`;
+
 /* Each shot: the view's hash, and the meter options to put in localStorage
  * first. The options are the point of several of them - the same view with a
  * different face is a different picture. */
@@ -112,6 +132,16 @@ const SHOTS = [
   { file: "classic-overview.png", view: "overview", opts: {}, w: 1600, h: 1000, theme: "classic",
     face: "dorrough", action: clickFace("dorrough") },
   { file: "classic-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300, theme: "classic" },
+  { file: "console-help.png", view: "mixer", opts: {}, w: 1600, h: 1300, action: helpOver(trimBusiest) },
+  { file: "classic-help.png", view: "adi", opts: {}, w: 1600, h: 1000, theme: "classic",
+    action: helpOver(`() => [...document.querySelectorAll("#adi [data-setting]")]
+      .find((row) => /crossfeed/i.test(row.dataset.setting) && row.offsetParent && row.getBoundingClientRect().bottom < 900)
+      || [...document.querySelectorAll("#adi [data-setting]")].find((row) => row.offsetParent)`) },
+  { file: "classic-meters.png", view: "overview", opts: {}, w: 1600, h: 1100, theme: "classic",
+    face: "analogue", action: clickFace("analogue") },
+  { file: "classic-surround.png", view: "surround", opts: {}, w: 1600, h: 900, theme: "classic" },
+  { file: "classic-hardware.png", view: "hardware", opts: {}, w: 1600, h: 1220, theme: "classic",
+    action: `(() => { const t = document.querySelector("#rig-conns"); if (!t.classList.contains("is-on")) t.click(); })()` },
   { file: "classic-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, theme: "classic", face: "dorrough" },
 ];
 

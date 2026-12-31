@@ -59,6 +59,15 @@ for (const [selector] of app.HELP_PARTS) {
   for (const [, data] of selector.matchAll(/\[data-([\w-]+)/g)) if (!page.includes(`data-${data}`)) fail(`${selector}: data-${data} is not on the page`);
 }
 
+// A mark that the channel itself carries too would explain the whole channel.
+const onChannel = new Set([...page.matchAll(/root\.dataset\.(\w+)/g)].map((m) => m[1]));
+for (const [selector] of app.HELP_PARTS) {
+  for (const one of selector.split(",")) {
+    const bare = one.trim().match(/^\[data-([\w]+)[^\]]*\]$/);
+    if (bare && onChannel.has(bare[1])) fail(`${one.trim()} also matches a whole channel`);
+  }
+}
+
 if (sandboxFailures.length) {
   console.error(`help check FAILED\n  ${sandboxFailures.join("\n  ")}`);
   process.exit(1);
