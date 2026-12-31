@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/madi"
 	"github.com/n00bmax/RMEdiy/internal/store"
 	"k8s.io/klog/v2"
 )
@@ -73,7 +74,7 @@ type persistedState struct {
 	// MADI holds the last scan. Those devices are found by querying the MIDI
 	// bus, which is a deliberate act - losing them on every restart meant the
 	// rail forgot hardware that is plainly still plugged in.
-	MADI *MADIScan `json:"madi,omitempty"`
+	MADI *madi.MADIScan `json:"madi,omitempty"`
 }
 
 var (
@@ -373,7 +374,7 @@ func PersistNow() {
 	for _, service := range TotalMixServices() {
 		state.Devices[service.cfg.ID] = service.snapshot()
 	}
-	if scan := LastMADIScan(); len(scan.Devices) > 0 {
+	if scan := madi.LastMADIScan(); len(scan.Devices) > 0 {
 		state.MADI = &scan
 	}
 	if err := saveState(state); err != nil {
@@ -389,12 +390,7 @@ func RestoreMADI() {
 	if cached == nil || len(cached.Devices) == 0 {
 		return
 	}
-	lastMADIScanMu.Lock()
-	if len(lastMADIScan.Devices) == 0 {
-		lastMADIScan = *cached
-		lastMADIScan.Detail = fmt.Sprintf("%s (from the last scan, not re-queried)", cached.Detail)
-	}
-	lastMADIScanMu.Unlock()
+	madi.RestoreScan(*cached)
 	klog.Infof("restored %d MADI device(s) from %s", len(cached.Devices), store.StatePath)
 }
 

@@ -204,9 +204,9 @@ func TestUndoRefusesAStepThatIsNotNext(t *testing.T) {
 
 // A step of the ADI-2 is planned in wire units and shown in display units.
 func TestUndoOfTheADI2(t *testing.T) {
-	oldID, oldStatus := config.Running.ADI.ID, CurrentDeviceStatusMap
-	defer func() { config.Running.ADI.ID, CurrentDeviceStatusMap = oldID, oldStatus }()
-	config.Running.ADI.ID, CurrentDeviceStatusMap = adi.Pro, map[int]map[int]int{3: {12: -400}}
+	oldID, oldStatus := config.Running.ADI.ID, adi.CurrentDeviceStatusMap
+	defer func() { config.Running.ADI.ID, adi.CurrentDeviceStatusMap = oldID, oldStatus }()
+	config.Running.ADI.ID, adi.CurrentDeviceStatusMap = adi.Pro, map[int]map[int]int{3: {12: -400}}
 	e := undoEntry{Address: "3.12", Param: [2]int{3, 12}, From: -200, To: -400}
 	writes, reasons, err := (&undoStep{Entries: []undoEntry{e}}).plan(false)
 	if err != nil || len(writes) != 1 || writes[0].value != -200 {

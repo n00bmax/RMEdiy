@@ -8,8 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
+	"github.com/n00bmax/RMEdiy/internal/madi"
 )
 
 // The tools beyond levels, mutes and groups. Like the rest of the MCP server
@@ -508,7 +510,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 			}
 			out := []string{}
 			for i, c := range changes {
-				if err := SendCommand(c.Param.Address, c.Param.Index, c.Raw); err != nil {
+				if err := adi.SendCommand(c.Param.Address, c.Param.Index, c.Raw); err != nil {
 					return nil, fmt.Errorf("stopped after %d of %d, at %s: %w", i, len(changes), c.What, err)
 				}
 				out = append(out, c.String())
@@ -523,7 +525,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 		Properties: map[string]interface{}{"colour": mcpString("Also switches the source to manual.", meterColorNames...),
 			"source": mcpString("", config.RGBSourceManual, config.RGBSourceScreen, config.RGBSourceSignalRGB, config.RGBSourcePulse)},
 		Run: func(a mcpArgs) (interface{}, error) {
-			raw, ok := statusValue(12, 33)
+			raw, ok := adi.StatusValue(12, 33)
 			if !ok {
 				return nil, fmt.Errorf("this ADI-2 does not report a meter colour")
 			}
@@ -559,7 +561,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 			if index < 0 {
 				return "Meter colour source: " + source + ".", nil
 			}
-			return "Meter colour: " + meterColorNames[index] + ".", SendCommand(12, 33, index)
+			return "Meter colour: " + meterColorNames[index] + ".", adi.SendCommand(12, 33, index)
 		},
 	}}
 }
@@ -571,12 +573,12 @@ func deviceTools() []mcpTool {
 		Name:        "detect_devices",
 		Description: "Look again for an ADI-2 and for converters on MADI. Takes a few seconds. Changes no settings.",
 		Run: func(mcpArgs) (interface{}, error) {
-			adi := DiscoverADI(true)
-			rescanMADI()
-			return map[string]interface{}{"adi_2": adi.Detail, "madi": LastMADIScan().Detail, "devices": Devices()}, nil
+			adi := adi.Discover(true)
+			madi.Rescan()
+			return map[string]interface{}{"adi_2": adi.Detail, "madi": madi.LastMADIScan().Detail, "devices": Devices()}, nil
 		},
 	}}
-	if len(LastMADIScan().Devices) == 0 {
+	if len(madi.LastMADIScan().Devices) == 0 {
 		return tools
 	}
 	return append(tools, mcpTool{
@@ -584,7 +586,7 @@ func deviceTools() []mcpTool {
 		Description: "The RME converters reached over MADI: their settings, clock and lock state, and levels where the model sends them. Read only.",
 		Run: func(mcpArgs) (interface{}, error) {
 			out := []map[string]interface{}{}
-			for _, d := range LastMADIScan().Devices {
+			for _, d := range madi.LastMADIScan().Devices {
 				row := map[string]interface{}{"model": d.Model, "port": d.PortName}
 				switch {
 				case d.State != nil:
@@ -596,10 +598,10 @@ func deviceTools() []mcpTool {
 				default:
 					row["state"] = "RMEdiy cannot read this model's settings"
 				}
-				if first, last, ok := MADIChannelBlock(d.ModelID, d.DeviceID); ok {
+				if first, last, ok := madi.MADIChannelBlock(d.ModelID, d.DeviceID); ok {
 					row["madi_channels"] = fmt.Sprintf("%d-%d", first, last)
 				}
-				if l, ok := MADILevelsFor(d); ok {
+				if l, ok := madi.MADILevelsFor(d); ok {
 					row["levels_dbfs"] = map[string]interface{}{"analog_in": l.AD, "analog_out": l.DA}
 					if d.ModelID != converters.ModelOctaMic {
 						row["levels_note"] = "steps, not exact: the unit only says which range a level is in"

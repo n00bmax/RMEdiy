@@ -1,4 +1,6 @@
-package adi
+// Package model names the ADI-2 models. The configuration needs them, and so does the
+// code that talks to the unit.
+package model
 
 // DeviceID is the ADI-2 model, as it stands in every message.
 type DeviceID uint8

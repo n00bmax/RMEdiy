@@ -2,11 +2,9 @@ package main
 
 import (
 	"go/ast"
-	"go/parser"
+
 	"go/token"
-	"os"
-	"path/filepath"
-	"strings"
+
 	"testing"
 )
 
@@ -18,43 +16,6 @@ import (
 //
 // A parse of the package is not subject to that. It proves the indirection
 // holds everywhere, including in code no test touches.
-
-// parsedPackage returns every Go file of the server that is not a test, by its path. The
-// packages under internal/ are included, so that code does not leave these checks by moving.
-func parsedPackage(t *testing.T) (*token.FileSet, map[string]*ast.File) {
-	t.Helper()
-	fset := token.NewFileSet()
-	files := map[string]*ast.File{}
-	read := func(name string) {
-		if filepath.Ext(name) != ".go" || strings.HasSuffix(name, "_test.go") {
-			return
-		}
-		parsed, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		files[filepath.ToSlash(name)] = parsed
-	}
-	here, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range here {
-		read(name)
-	}
-	if err := filepath.WalkDir("internal", func(name string, entry os.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() {
-			read(name)
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if len(files) < 60 {
-		t.Fatalf("only parsed %d files; the test is not looking at the whole server", len(files))
-	}
-	return fset, files
-}
 
 // identReferences counts bare references to name - an identifier used on its
 // own or as the left of a selector, but never the field being selected, so
@@ -100,7 +61,7 @@ func identReferences(file *ast.File, name string) []token.Pos {
 func TestEveryStatusMapAccessGoesThroughTheAccessors(t *testing.T) {
 	// rme.go owns the state and the accessors, so it is the one file allowed
 	// to touch it directly.
-	const owner = "rme.go"
+	const owner = "internal/adi/rme.go"
 	guarded := []string{"CurrentDeviceStatusMap", "lastUpdate", "lastChange"}
 
 	fset, files := parsedPackage(t)
@@ -122,9 +83,9 @@ func TestEveryStatusMapAccessGoesThroughTheAccessors(t *testing.T) {
 // Saving from the console replaces the whole configuration while handler
 // goroutines and the RGB sampler are reading it.
 func TestEveryConfigAccessOutsideStartupUsesTheAccessor(t *testing.T) {
-	// Both run before the HTTP server accepts a connection, so there is no second
+	// These run before the HTTP server accepts a connection, so there is no second
 	// goroutine to race with. The package itself holds the accessors.
-	exempt := map[string]bool{"main.go": true, "startup.go": true}
+	exempt := map[string]bool{"main.go": true, "startup.go": true, "internal/adi/adi_start.go": true}
 
 	fset, files := parsedPackage(t)
 	for name, file := range files {

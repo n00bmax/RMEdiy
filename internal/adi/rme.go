@@ -1,4 +1,4 @@
-package main
+package adi
 
 import (
 	"fmt"
@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/broker"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/midiport"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -16,8 +16,6 @@ import (
 
 // StatusBroker carries each new set of the ADI-2's settings.
 var StatusBroker = broker.New[map[int]map[int]int]()
-
-var SysExHeader = []byte{0x00, 0x20, 0x0d}
 
 // lastUpdate is when the ADI-2 last said anything, lastChange when it last
 // said something new. Both are written from SysExListener's goroutines and
@@ -44,7 +42,7 @@ func adiLastUpdate() time.Time {
  * startup is normal rather than deaf - restarting the listener before the
  * first reply has had time to land would restart it forever.
  */
-func adiListenerLooksDeaf(now time.Time, after time.Duration) bool {
+func ListenerLooksDeaf(now time.Time, after time.Duration) bool {
 	last := adiLastUpdate()
 	if last.IsZero() {
 		return false
@@ -59,9 +57,9 @@ func adiPollInterval() time.Duration {
 	return 10 * time.Second
 }
 
-func adiDeafAfter() time.Duration { return 3 * adiPollInterval() }
+func DeafAfter() time.Duration { return 3 * adiPollInterval() }
 
-func statusTimes() (update, change time.Time) {
+func StatusTimes() (update, change time.Time) {
 	statusMu.RLock()
 	defer statusMu.RUnlock()
 	return lastUpdate, lastChange
@@ -113,7 +111,7 @@ const (
 
 type RMESysExMessage struct {
 	Header [3]byte
-	adi.DeviceID
+	DeviceID
 	CommandID
 }
 
@@ -141,7 +139,7 @@ var statusMu sync.RWMutex
 // json.Marshal or to a broker subscriber, both of which read it later and on
 // another goroutine - so returning the live map under a lock that has already
 // been released would be no safer than returning it with no lock at all.
-func statusSnapshot() map[int]map[int]int {
+func StatusSnapshot() map[int]map[int]int {
 	statusMu.RLock()
 	defer statusMu.RUnlock()
 	out := make(map[int]map[int]int, len(CurrentDeviceStatusMap))
@@ -156,7 +154,7 @@ func statusSnapshot() map[int]map[int]int {
 }
 
 // statusAddress returns a copy of one address's parameters.
-func statusAddress(address int) (map[int]int, bool) {
+func StatusAddress(address int) (map[int]int, bool) {
 	statusMu.RLock()
 	defer statusMu.RUnlock()
 	values, ok := CurrentDeviceStatusMap[address]
@@ -171,7 +169,7 @@ func statusAddress(address int) (map[int]int, bool) {
 }
 
 // statusValue reads one parameter.
-func statusValue(address, index int) (int, bool) {
+func StatusValue(address, index int) (int, bool) {
 	statusMu.RLock()
 	defer statusMu.RUnlock()
 	values, ok := CurrentDeviceStatusMap[address]
@@ -184,7 +182,7 @@ func statusValue(address, index int) (int, bool) {
 
 // statusLoaded reports whether the device has told us anything yet. Values alone
 // do not show that: a write puts its value here before the unit has answered.
-func statusLoaded() bool {
+func StatusLoaded() bool {
 	statusMu.RLock()
 	defer statusMu.RUnlock()
 	return len(CurrentDeviceStatusMap) > 0 && !lastUpdate.IsZero()
@@ -212,10 +210,10 @@ func replaceStatusMap(values map[int]map[int]int) {
  * discovery pairing does it.
  */
 // adiNow is time.Now, named so a test can drive the backoff without sleeping.
-var adiNow = time.Now
+var Now = time.Now
 
 var (
-	adiOutMu     sync.Mutex
+	AdiOutMu     sync.Mutex
 	adiReopenAt  time.Time
 	adiReopenGap = 5 * time.Second
 )
@@ -224,13 +222,13 @@ var (
 // stale. The returned error is the second attempt's, so a caller that logs it
 // reports the reason the retry failed rather than the reason the retry ran.
 func adiSend(message []byte) error {
-	adiOutMu.Lock()
-	defer adiOutMu.Unlock()
+	AdiOutMu.Lock()
+	defer AdiOutMu.Unlock()
 
-	if out == nil {
+	if Out == nil {
 		return fmt.Errorf("no ADI-2 MIDI output port is open")
 	}
-	if err := sendOnce(out, message); err == nil {
+	if err := sendOnce(Out, message); err == nil {
 		return nil
 	} else {
 		klog.V(2).InfoS("ADI-2 MIDI send failed, reopening the port", "err", err)
@@ -240,7 +238,7 @@ func adiSend(message []byte) error {
 	 * the reopen, and would do both again on the next poll - two rtmidi
 	 * errors on stderr every five seconds for the life of the process,
 	 * which buries the one line that says what actually happened. */
-	if now := adiNow(); now.Sub(adiReopenAt) < adiReopenGap {
+	if now := Now(); now.Sub(adiReopenAt) < adiReopenGap {
 		return fmt.Errorf("ADI-2 MIDI out is not usable; last reopen was %s ago",
 			now.Sub(adiReopenAt).Truncate(time.Millisecond))
 	} else {
@@ -251,11 +249,11 @@ func adiSend(message []byte) error {
 	if err != nil {
 		return fmt.Errorf("reopening the ADI-2 MIDI out: %w", err)
 	}
-	out = next
+	Out = next
 	// A successful reopen clears the backoff, so a device that comes and goes
 	// is retried promptly rather than being punished for the last failure.
 	adiReopenAt = time.Time{}
-	return sendOnce(out, message)
+	return sendOnce(Out, message)
 }
 
 func sendOnce(port drivers.Out, message []byte) error {
@@ -275,20 +273,20 @@ func sendOnce(port drivers.Out, message []byte) error {
 // every SysEx message and does nothing with it. The name is read off the
 // live port before it is closed.
 func reopenADIOut() (drivers.Out, error) {
-	if out == nil {
+	if Out == nil {
 		return nil, fmt.Errorf("no ADI-2 MIDI output port to reopen")
 	}
-	want := out.String()
+	want := Out.String()
 	// A close that fails is not worth reporting: the handle being unusable is
 	// the reason we are here.
-	_ = out.Close()
+	_ = Out.Close()
 
 	ports := midi.GetOutPorts()
 	names := make([]string, len(ports))
 	for i, port := range ports {
 		names[i] = port.String()
 	}
-	at := matchOutPortName(want, names)
+	at := midiport.FindByName(want, names)
 	if at < 0 {
 		return nil, fmt.Errorf("no MIDI out port matches %q any more", want)
 	}
@@ -298,26 +296,6 @@ func reopenADIOut() (drivers.Out, error) {
 	}
 	klog.InfoS("reopened the ADI-2 MIDI out port", "was", want, "now", port.String())
 	return port, nil
-}
-
-// matchOutPortName finds the port that is the same device as want, ignoring
-// the index gomidi appends to every name. It returns -1 rather than a guess:
-// there is deliberately no positional fallback, because the index is the one
-// thing known to have moved, and an earlier version of the discovery code
-// happily paired the ADI-2 with "Microsoft GS Wavetable Synth" by position.
-// A synth accepts SysEx and silently discards it, so the wrong answer here
-// looks exactly like a working port.
-func matchOutPortName(want string, names []string) int {
-	target := normalizePortName(want)
-	if target == "" {
-		return -1
-	}
-	for i, name := range names {
-		if normalizePortName(name) == target {
-			return i
-		}
-	}
-	return -1
 }
 
 func GetRMEStatus() error {
@@ -333,8 +311,8 @@ const adiLookEvery = 30 * time.Second
 // lateADI says which ADI-2 to use when the one from the start never answered:
 // it was switched on later, or Windows started RMEdiy before the USB devices.
 // It goes by port name only and sends nothing.
-func lateADI(cfg config.Config, ins, outs []MIDIPort, available bool) (id adi.DeviceID, in, out int, ok bool) {
-	if _, known := adi.Devices[cfg.ADI.ID]; known && !cfg.ADI.Auto {
+func lateADI(cfg config.Config, ins, outs []midiport.Port, available bool) (id DeviceID, in, out int, ok bool) {
+	if _, known := Devices[cfg.ADI.ID]; known && !cfg.ADI.Auto {
 		in, out, moved := movedADIPorts(cfg.ADI.ID, cfg.ADI.InPort, cfg.ADI.OutPort, ins, outs)
 		return cfg.ADI.ID, in, out, moved || !available
 	}
@@ -343,7 +321,7 @@ func lateADI(cfg config.Config, ins, outs []MIDIPort, available bool) (id adi.De
 		if !named {
 			continue
 		}
-		if pair, paired := matchingOutPort(port.Name, outs); paired {
+		if pair, paired := midiport.MatchingOut(port.Name, outs); paired {
 			same := available && found == cfg.ADI.ID && port.Number == cfg.ADI.InPort && pair.Number == cfg.ADI.OutPort
 			return found, port.Number, pair.Number, !same
 		}
@@ -351,9 +329,12 @@ func lateADI(cfg config.Config, ins, outs []MIDIPort, available bool) (id adi.De
 	return 0, 0, 0, false
 }
 
+// OnFound is called when an ADI-2 turns up after the start.
+var OnFound func()
+
 func lookForADI() {
-	ins, outs := ListMIDIPorts()
-	was := adiAvailable.Load()
+	ins, outs := midiport.List()
+	was := Available.Load()
 	id, in, outNumber, ok := lateADI(config.Current(), ins, outs, was)
 	if !ok || in < 0 || outNumber < 0 {
 		return
@@ -364,13 +345,13 @@ func lookForADI() {
 		return
 	}
 	config.SetADIDevice(id, in, outNumber)
-	adiOutMu.Lock()
-	if out != nil {
-		_ = out.Close()
+	AdiOutMu.Lock()
+	if Out != nil {
+		_ = Out.Close()
 	}
-	out = port
-	setSysexBase()
-	adiOutMu.Unlock()
+	Out = port
+	SetSysexBase()
+	AdiOutMu.Unlock()
 	listenMu.Lock()
 	listenName = "" // the name belongs to the port that never answered
 	listenMu.Unlock()
@@ -378,10 +359,10 @@ func lookForADI() {
 		klog.V(2).InfoS("cannot listen for the ADI-2 yet", "err", err)
 		return
 	}
-	adiAvailable.Store(true)
-	klog.Infof("ADI-2: %s on MIDI in %d, out %d, found after the start", adi.Devices[id], in, outNumber)
-	if !was {
-		rgbSync.Resume()
+	Available.Store(true)
+	klog.Infof("ADI-2: %s on MIDI in %d, out %d, found after the start", Devices[id], in, outNumber)
+	if !was && OnFound != nil {
+		OnFound()
 	}
 	hub.Invalidate(hub.Status)
 }
@@ -394,7 +375,7 @@ func lookForADI() {
 // API and Home Assistant served was a shadow captured at boot. A colour
 // written from the console reached the hardware and then read back as the old
 // one, which looked exactly like a write that had failed.
-func StartADIStatusPolling() {
+func StartPolling() {
 	interval := adiPollInterval()
 	/* The poll is also the listener's watchdog. The ADI-2 answers every
 	 * request, so a request that went out and produced no reply for several
@@ -402,7 +383,7 @@ func StartADIStatusPolling() {
 	 * send, is completely silent: the console keeps serving whatever it held
 	 * before the machine slept and nothing anywhere says the device stopped
 	 * talking. Three intervals, so an ordinary dropped reply is not enough. */
-	deaf := adiDeafAfter()
+	deaf := DeafAfter()
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -412,18 +393,18 @@ func StartADIStatusPolling() {
 				looked = time.Now()
 				lookForADI()
 			}
-			if !adiAvailable.Load() {
+			if !Available.Load() {
 				continue
 			}
 			if err := GetRMEStatus(); err != nil {
 				klog.V(2).ErrorS(err, "ADI-2 status poll failed")
 				continue
 			}
-			if !adiListenerLooksDeaf(adiNow(), deaf) {
+			if !ListenerLooksDeaf(Now(), deaf) {
 				continue
 			}
 			klog.InfoS("no ADI-2 reply for several polls, restarting the listener",
-				"quiet_for", adiNow().Sub(adiLastUpdate()).Truncate(time.Second))
+				"quiet_for", Now().Sub(adiLastUpdate()).Truncate(time.Second))
 			if err := RestartSysExListener(); err != nil {
 				klog.ErrorS(err, "could not restart the ADI-2 SysEx listener")
 			}
@@ -467,26 +448,26 @@ func SetCurrentStatusMap(vals map[int]map[int]int) {
 	// locked at their own end. And Publish can block on a slow subscriber,
 	// which under the lock would stall every inbound SysEx message behind it.
 	if change {
-		StatusBroker.Publish(statusSnapshot())
+		StatusBroker.Publish(StatusSnapshot())
 	}
 }
 func SendCommand(channel, parameterIndex, parameterValue int) error {
-	parameterValue = limitADI(channel, parameterIndex, parameterValue)
+	parameterValue = Limit(channel, parameterIndex, parameterValue)
 	var mess = []byte{}
 	if channel == 12 {
 		klog.V(3).Infoln(channel, parameterIndex)
 
 		mess = append([]byte{}, rmeSysExCommandBase...)
-		mess = append(mess, adi.GenerateDeviceCommand(parameterIndex, parameterValue)...)
+		mess = append(mess, GenerateDeviceCommand(parameterIndex, parameterValue)...)
 
 	} else if channel >= 0 && channel <= 15 {
 		klog.V(3).Infoln(channel, parameterIndex)
 		mess = append([]byte{}, rmeSysExCommandBase...)
-		if adi.IsEQAddress(channel) {
+		if IsEQAddress(channel) {
 			// EQ frequencies need the factor-of-ten flag to reach past 2047 Hz.
-			mess = append(mess, adi.GenerateEQCommand(channel, parameterIndex, parameterValue)...)
+			mess = append(mess, GenerateEQCommand(channel, parameterIndex, parameterValue)...)
 		} else {
-			mess = append(mess, adi.GenerateChannelCommand(channel, parameterIndex, parameterValue)...)
+			mess = append(mess, GenerateChannelCommand(channel, parameterIndex, parameterValue)...)
 		}
 	} else {
 		return fmt.Errorf("the ADI-2 has no address %d", channel)

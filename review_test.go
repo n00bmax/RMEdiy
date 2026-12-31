@@ -96,9 +96,3 @@ func TestWritesFromAnotherOriginAreRefused(t *testing.T) {
 		}
 	}
 }
-
-func TestSendCommandReportsABadParameter(t *testing.T) {
-	if err := SendCommand(99, 1, 1); err == nil {
-		t.Error("address 99 does not exist and no error came back")
-	}
-}

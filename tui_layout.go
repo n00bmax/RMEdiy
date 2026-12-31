@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/gdamore/tcell/v2"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
 	"k8s.io/klog/v2"
@@ -143,7 +144,7 @@ func PrepareEQLayoutVolume(app *tview.Application) *tview.Flex {
 
 	update := func() {
 
-		msgCh := StatusBroker.Subscribe()
+		msgCh := adi.StatusBroker.Subscribe()
 		for status := range msgCh {
 			for i := 3; i <= 9; i += 3 {
 				val, ok := status[i][12]

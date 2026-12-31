@@ -2,8 +2,52 @@ package main
 
 import (
 	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/midiport"
 )
+
+// parsedPackage returns every Go file of the server that is not a test, by its path. The
+// packages under internal/ are included, so that code does not leave these checks by moving.
+func parsedPackage(t *testing.T) (*token.FileSet, map[string]*ast.File) {
+	t.Helper()
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	read := func(name string) {
+		if filepath.Ext(name) != ".go" || strings.HasSuffix(name, "_test.go") {
+			return
+		}
+		parsed, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		files[filepath.ToSlash(name)] = parsed
+	}
+	here, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range here {
+		read(name)
+	}
+	if err := filepath.WalkDir("internal", func(name string, entry os.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			read(name)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(files) < 60 {
+		t.Fatalf("only parsed %d files; the test is not looking at the whole server", len(files))
+	}
+	return fset, files
+}
 
 // TestMIDIListenersHaveRoomForADump guards the crash a 512-byte
 // SysExBufferSize caused: gomidi writes SysEx into that buffer without a
@@ -12,13 +56,12 @@ import (
 // a literal, or leaving the size out and getting gomidi's 1024 default, is
 // how a listener quietly ends up too small.
 func TestMIDIListenersHaveRoomForADump(t *testing.T) {
-	if sysExBuffer < 4096 {
-		t.Fatalf("sysExBuffer is %d; a Premium Line parameter dump needs several KiB", sysExBuffer)
+	if midiport.SysExBuffer < 4096 {
+		t.Fatalf("sysExBuffer is %d; a Premium Line parameter dump needs several KiB", midiport.SysExBuffer)
 	}
 	fset, files := parsedPackage(t)
 	isBuffer := func(e ast.Expr) bool {
-		id, ok := e.(*ast.Ident)
-		return ok && id.Name == "sysExBuffer"
+		return calledName(e) == "midiport.SysExBuffer"
 	}
 	listeners := 0
 	for _, f := range files {

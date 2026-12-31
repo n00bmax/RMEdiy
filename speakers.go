@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
@@ -205,12 +206,12 @@ func (s *TotalMixService) speakerValue(target, what string) (float64, bool) {
 	return s.valueOf("/output/" + m[2] + "/" + what)
 }
 
-func adiSpeakerParam(address, what string) (ParamMeta, bool) {
+func adiSpeakerParam(address, what string) (adi.ParamMeta, bool) {
 	index := 12 // Volume
 	if what == "mute" {
 		index = 15
 	}
-	return LookupParam(atoiOr(address, -1), index)
+	return adi.LookupParam(atoiOr(address, -1), index)
 }
 
 // speakerFit is the level an output ends at when db is asked for.
@@ -219,7 +220,7 @@ func speakerFit(target string, db float64) float64 {
 	if m[3] != "" {
 		meta, _ := adiSpeakerParam(m[3], "volume")
 		db = min(max(db, meta.Min), meta.Max)
-		return meta.Display(limitADI(meta.Address, meta.Index, meta.Raw(db)))
+		return meta.Display(adi.Limit(meta.Address, meta.Index, meta.Raw(db)))
 	}
 	return float64(limitOutput(float32(min(max(db, float64(totalMixMinDB)), float64(totalMixMaxDB)))))
 }

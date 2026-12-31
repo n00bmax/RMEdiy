@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"github.com/n00bmax/RMEdiy/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -87,6 +88,11 @@ func TestALoginEndsInTheBrowserItBeganIn(t *testing.T) {
 // A callback from before a restart, or one opened again, begins a new login once.
 func TestAnUnknownLoginBeginsAgain(t *testing.T) {
 	defer OidcClient.Store(OidcClient.Swap(&oidcProvider{}))
+	defer config.Set(config.Current())
+	next := config.Current()
+	next.Auth.Mode = config.AuthModeOIDC
+	next.Auth.ApplyDefaults()
+	config.Set(next)
 
 	finish := func(target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, target, nil)

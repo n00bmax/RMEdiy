@@ -1,4 +1,4 @@
-package main
+package adi
 
 import (
 	"fmt"
@@ -7,8 +7,8 @@ import (
 
 	"bytes"
 
-	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/midiport"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -22,7 +22,7 @@ var rmeSysExCommandBase = []byte{}
 
 var SysExClose = []byte{0xF7}
 
-func setSysexBase() {
+func SetSysexBase() {
 	klog.Info(byte(config.Current().ADI.ID))
 	sysexDeviceBase = slices.Concat(sysexBase, []byte{byte(config.Current().ADI.ID)})
 	rmeSysExCommandBase = slices.Concat(sysexDeviceBase, []byte{0x02})
@@ -70,7 +70,7 @@ func RestartSysExListener() error {
 	for i, port := range ports {
 		names[i] = port.String()
 	}
-	at := matchOutPortName(want, names)
+	at := midiport.FindByName(want, names)
 	if at < 0 {
 		return fmt.Errorf("no MIDI in port matches %q any more", want)
 	}
@@ -79,7 +79,7 @@ func RestartSysExListener() error {
 }
 
 func listenOn(in drivers.In) error {
-	stop, err := midi.ListenTo(in, sysExHandler, midi.UseSysEx(), midi.SysExBufferSize(sysExBuffer))
+	stop, err := midi.ListenTo(in, sysExHandler, midi.UseSysEx(), midi.SysExBufferSize(midiport.SysExBuffer))
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", in.String(), err)
 	}
@@ -99,7 +99,7 @@ func sysExHandlerBody(msg midi.Message, timestampms int32) {
 	switch {
 
 	case msg.GetSysEx(&bt):
-		if len(bt) < 5 || !bytes.Equal(bt[:3], SysExHeader) {
+		if len(bt) < 5 || !bytes.Equal(bt[:3], midiport.SysExHeader) {
 			return // not from an RME device, and a panic here ends the process
 		}
 		switch msgByte := bytes.Clone(bt); int(msgByte[4]) {
@@ -108,7 +108,7 @@ func sysExHandlerBody(msg midi.Message, timestampms int32) {
 
 			klog.V(3).Infof("\ngot sysex setting device: % X\n", msgByte)
 
-			parsedStatus := adi.ParseStatus(msgByte[5:])
+			parsedStatus := ParseStatus(msgByte[5:])
 			klog.V(3).Infof("\ngot sysex setting device: %#v\n", parsedStatus)
 
 			if len(parsedStatus) != 0 {

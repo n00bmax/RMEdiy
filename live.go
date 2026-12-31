@@ -3,8 +3,10 @@ package main
 import (
 	"net/http"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/hub"
+	"github.com/n00bmax/RMEdiy/internal/madi"
 )
 
 // describeState tells the hub what a page can be told, and where to read it. The levels
@@ -58,7 +60,7 @@ func describeState(h *hub.Hub) {
 		return totalMix.Holds(), true
 	}, nil)
 	h.Topic(hub.Status, func() (interface{}, bool) { return apiStatusPayload(), true }, nil)
-	h.Topic(hub.MADI, func() (interface{}, bool) { return LastMADIScan(), true }, nil)
+	h.Topic(hub.MADI, func() (interface{}, bool) { return madi.LastMADIScan(), true }, nil)
 	h.Topic(hub.Channels, desk(func() interface{} { return totalMix.Channels() }), nil)
 	h.Topic(hub.Sends, desk(func() interface{} { return totalMix.Sends() }),
 		func(keys map[string]struct{}) (interface{}, bool) {
@@ -74,7 +76,7 @@ func describeState(h *hub.Hub) {
 			}
 			return totalMix.controlsFor(keys), true
 		})
-	h.Topic(hub.ADI, func() (interface{}, bool) { return statusSnapshot(), true }, nil)
+	h.Topic(hub.ADI, func() (interface{}, bool) { return adi.StatusSnapshot(), true }, nil)
 	h.Topic(hub.Speakers, func() (interface{}, bool) {
 		if totalMix == nil || !totalMix.Enabled() {
 			return nil, false
@@ -86,7 +88,24 @@ func describeState(h *hub.Hub) {
 
 // watchADI passes on every change of the ADI-2's settings.
 func watchADI() {
-	for range StatusBroker.Subscribe() {
+	for range adi.StatusBroker.Subscribe() {
 		hub.Invalidate(hub.ADI)
 	}
+}
+
+// meterSnapshot is the one place a meter map is assembled: TotalMix's
+// channels plus every polled converter's. The hub and the REST endpoint both
+// read it, because they each built their own and only the hub's learned
+// about the converters - so the websocket carried an ADI-8 QS input and
+// GET /api/totalmix/meters did not, for the same device at the same moment.
+func meterSnapshot(device *TotalMixService) map[string]float32 {
+	var meters map[string]float32
+	if device != nil {
+		meters = device.Meters()
+	}
+	if meters == nil {
+		meters = map[string]float32{}
+	}
+	madi.AddMeters(meters)
+	return meters
 }

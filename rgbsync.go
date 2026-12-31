@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"k8s.io/klog/v2"
 )
@@ -103,7 +104,7 @@ func (s *RGBSyncService) State() RGBSyncState {
 	defer s.mu.RUnlock()
 	state := s.state
 	state.Enabled = s.enabled
-	state.Available = adiAvailable.Load()
+	state.Available = adi.Available.Load()
 	state.RefreshRate = s.refreshRate()
 	state.Source = config.Current().Sync.RGB.ColourSource()
 	if state.LastPush != nil {
@@ -204,7 +205,7 @@ func pulseInterval() time.Duration {
 
 // startPulse walks the configured colours on a timer.
 func (s *RGBSyncService) startPulse() error {
-	if !adiAvailable.Load() {
+	if !adi.Available.Load() {
 		return fmt.Errorf("no ADI-2 is connected, so there is nothing to pulse")
 	}
 	s.mu.Lock()
@@ -258,7 +259,7 @@ func (s *RGBSyncService) stopPulse() {
 // Push records a colour set by something other than the sampler - today, the
 // SignalRGB device plugin - and applies it to the ADI-2.
 func (s *RGBSyncService) Push(r, g, b int, by string) (int, error) {
-	if !adiAvailable.Load() {
+	if !adi.Available.Load() {
 		return 0, fmt.Errorf("no ADI-2 is connected, so there is nothing to colour")
 	}
 	index := rgbToClosestColorIndex(r, g, b)
@@ -304,7 +305,7 @@ func (s *RGBSyncService) write(index int) error {
 // need nothing: a push arrives by itself, and manual has nothing to do.
 func (s *RGBSyncService) Resume() {
 	rgb := config.Current().Sync.RGB
-	if !adiAvailable.Load() {
+	if !adi.Available.Load() {
 		return
 	}
 	var err error
@@ -342,7 +343,7 @@ func (s *RGBSyncService) NoteRefusal(reason string) {
 
 // rawMeterColor reads the meter colour the device last reported, or -1.
 func rawMeterColor() int {
-	if values, ok := statusAddress(12); ok {
+	if values, ok := adi.StatusAddress(12); ok {
 		if v, ok := values[33]; ok {
 			return v
 		}
@@ -352,7 +353,7 @@ func rawMeterColor() int {
 
 // Set starts or stops the sync loop.
 func (s *RGBSyncService) Set(enabled bool) error {
-	if enabled && !adiAvailable.Load() {
+	if enabled && !adi.Available.Load() {
 		return fmt.Errorf("no ADI-2 is connected, so there is nothing to sync")
 	}
 	// One read, so the message cannot name a different source from the one

@@ -1,4 +1,4 @@
-package main
+package madi
 
 import (
 	"cmp"
@@ -14,6 +14,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
+	"github.com/n00bmax/RMEdiy/internal/midiport"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -42,20 +43,6 @@ const (
 	rmeStatusRequest  = 0x10
 	rmeValueResponse  = 0x30
 	rmeMinReplyLength = 8
-
-	// sysExBuffer sizes every MIDI listener, MADI and ADI-2 alike. gomidi writes
-	// SysEx into a fixed buffer with no bounds check, so a message one byte
-	// longer than it panics inside the MIDI callback thread - where nothing
-	// of ours runs yet and nothing can recover - and takes the whole server
-	// down. The level poller had 512, enough while one unit answered; the
-	// rescan that found the second converter brought a status dump past it
-	// and the process died with "index out of range [512] with length 512".
-	// A Premium Line parameter dump is two bytes per parameter, so 8 KiB is
-	// an order of magnitude past any of them, for 8 KiB of memory. The ADI-2
-	// listener used gomidi's unstated 1024 default and the discovery probe
-	// 1024 by hand; neither has overflowed, but a port can carry another
-	// unit's traffic, so every listener gets the same room.
-	sysExBuffer = 8192
 )
 
 // madiModels maps model ids to names. Each id comes from that unit's own
@@ -242,7 +229,7 @@ func LastMADIScan() MADIScan {
 
 // madiSearches says whether a MIDI port may have converters behind it.
 func madiSearches(name string) bool {
-	if looksLikeRME(name) {
+	if midiport.LooksLikeRME(name) {
 		return true
 	}
 	for _, part := range config.Current().MADI.Ports {
@@ -281,7 +268,7 @@ func ListenMADI(seconds int) MADIScan {
 		if !madiSearches(name) {
 			continue
 		}
-		if adiAvailable.Load() && in.Number() == config.Current().ADI.InPort {
+		if adi.Available.Load() && in.Number() == config.Current().ADI.InPort {
 			continue
 		}
 		port, err := midi.InPort(in.Number())
@@ -301,7 +288,7 @@ func ListenMADI(seconds int) MADIScan {
 			mu.Lock()
 			seen = append(seen, device)
 			mu.Unlock()
-		}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
+		}, drivers.ListenConfig{SysEx: true, SysExBufferSize: midiport.SysExBuffer})
 		if err != nil {
 			_ = port.Close()
 			continue
@@ -325,6 +312,20 @@ func ListenMADI(seconds int) MADIScan {
 	}
 	klog.Infof("MADI listen: %s", scan.Detail)
 	return scan
+}
+
+// OnFound is called when a scan found converters, or lost the last one. What was found is
+// worth remembering over a restart.
+var OnFound func()
+
+// restoreMADIScan puts the last scan back after a restart.
+func RestoreScan(cached MADIScan) {
+	lastMADIScanMu.Lock()
+	defer lastMADIScanMu.Unlock()
+	if len(lastMADIScan.Devices) == 0 {
+		lastMADIScan = cached
+		lastMADIScan.Detail = fmt.Sprintf("%s (from the last scan, not re-queried)", cached.Detail)
+	}
 }
 
 // ScanMADI sweeps every model and every device id on every RME-looking MIDI
@@ -360,9 +361,9 @@ func scanMADI(full bool) MADIScan {
 
 	ins := midi.GetInPorts()
 	outs := midi.GetOutPorts()
-	outList := make([]MIDIPort, 0, len(outs))
+	outList := make([]midiport.Port, 0, len(outs))
 	for _, port := range outs {
-		outList = append(outList, MIDIPort{Number: port.Number(), Name: port.String()})
+		outList = append(outList, midiport.Port{Number: port.Number(), Name: port.String()})
 	}
 
 	for _, in := range ins {
@@ -372,10 +373,10 @@ func scanMADI(full bool) MADIScan {
 		}
 		// Skip the port the ADI-2 is already using; it is held open by the
 		// SysEx listener and is not a MADI transport anyway.
-		if adiAvailable.Load() && in.Number() == config.Current().ADI.InPort {
+		if adi.Available.Load() && in.Number() == config.Current().ADI.InPort {
 			continue
 		}
-		out, ok := matchingOutPort(name, outList)
+		out, ok := midiport.MatchingOut(name, outList)
 		if !ok {
 			continue
 		}
@@ -404,7 +405,7 @@ func scanMADI(full bool) MADIScan {
 		scan.Detail = fmt.Sprintf("found %d device(s)%s", len(scan.Devices), busy)
 	}
 
-	scan = mergeMADIScan(before, scan)
+	scan = MergeScan(before, scan)
 	lastMADIScanMu.Lock()
 	lastMADIScan = scan
 	lastMADIScanMu.Unlock()
@@ -412,7 +413,9 @@ func scanMADI(full bool) MADIScan {
 	// Finding hardware is worth remembering: a scan is a deliberate act and
 	// the result should outlive a restart.
 	if len(scan.Devices) > 0 || len(before.Devices) > 0 {
-		MarkStateDirty()
+		if OnFound != nil {
+			OnFound()
+		}
 	}
 	klog.Infof("MADI scan: %s", scan.Detail)
 	return scan
@@ -449,7 +452,7 @@ func probeMADIPort(inPort, outPort int, portName string, known []MADIDevice, ful
 		mu.Lock()
 		found[fmt.Sprintf("%d/%d", device.ModelID, device.DeviceID)] = device
 		mu.Unlock()
-	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
+	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: midiport.SysExBuffer})
 	if err != nil {
 		return nil, fmt.Errorf("cannot listen: %w", err)
 	}
@@ -513,7 +516,7 @@ func parseMADIReply(msg []byte) (MADIDevice, bool) {
 	if len(msg) < start+5 {
 		return MADIDevice{}, false
 	}
-	if msg[start] != SysExHeader[0] || msg[start+1] != SysExHeader[1] || msg[start+2] != SysExHeader[2] {
+	if msg[start] != midiport.SysExHeader[0] || msg[start+1] != midiport.SysExHeader[1] || msg[start+2] != midiport.SysExHeader[2] {
 		return MADIDevice{}, false
 	}
 	model := msg[start+3]
@@ -583,7 +586,7 @@ func parseMADIParameters(model int, payload []byte) map[int]int {
 func StartMADIDiscovery() {
 	go func() {
 		time.Sleep(3 * time.Second)
-		rescanMADI() // merges, so a port another program holds keeps its device
+		Rescan() // merges, so a port another program holds keeps its device
 		klog.Infof("MADI discovery: %s", LastMADIScan().Detail)
 	}()
 
@@ -599,7 +602,7 @@ func StartMADIDiscovery() {
 		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for range ticker.C {
-			rescanMADI()
+			Rescan()
 		}
 	}()
 }
@@ -612,7 +615,7 @@ func StartMADIDiscovery() {
 // a scan that could not look is not evidence that nothing is there. So a
 // device previously seen on a port that came back busy is carried forward,
 // and only a port that was actually scanned is allowed to retire one.
-func rescanMADI() {
+func Rescan() {
 	before := LastMADIScan()
 	if scan := ScanMADIQuick(); len(scan.Devices) != len(before.Devices) {
 		klog.Infof("MADI rescan: %s (was %d device(s))", scan.Detail, len(before.Devices))
@@ -621,22 +624,22 @@ func rescanMADI() {
 
 // mergeMADIScan carries a previously known device forward when the port it
 // was found on could not be probed this time.
-func mergeMADIScan(before, scan MADIScan) MADIScan {
+func MergeScan(before, scan MADIScan) MADIScan {
 	// Without the number at the end of a port's name. Windows can change that,
 	// and then the same unit stood in the list twice.
 	scanned := map[string]bool{}
 	for _, name := range scan.Scanned {
-		scanned[normalizePortName(name)] = true
+		scanned[midiport.Normalize(name)] = true
 	}
 	seen := map[string]bool{}
 	for _, device := range scan.Devices {
-		seen[normalizePortName(device.PortName)+madiKey(device)] = true
+		seen[midiport.Normalize(device.PortName)+madiKey(device)] = true
 	}
 	carried := 0
 	for _, device := range before.Devices {
 		// Present again, or its port really was looked at and stayed quiet:
 		// either way this scan is authoritative for it.
-		if seen[normalizePortName(device.PortName)+madiKey(device)] || scanned[normalizePortName(device.PortName)] {
+		if seen[midiport.Normalize(device.PortName)+madiKey(device)] || scanned[midiport.Normalize(device.PortName)] {
 			continue
 		}
 		scan.Devices = append(scan.Devices, device)
@@ -665,7 +668,7 @@ func nameMADIUnits(devices []MADIDevice) {
 	for i := range devices {
 		d := &devices[i]
 		d.Key = madiKey(*d)
-		unit := normalizePortName(d.PortName) + " " + d.Key
+		unit := midiport.Normalize(d.PortName) + " " + d.Key
 		if taken[d.Key] || madiSecond[unit] {
 			madiSecond[unit] = true
 			d.Key += "@" + strings.Map(func(r rune) rune {
@@ -673,7 +676,7 @@ func nameMADIUnits(devices []MADIDevice) {
 					return r
 				}
 				return -1
-			}, normalizePortName(d.PortName))
+			}, midiport.Normalize(d.PortName))
 		}
 		taken[d.Key] = true
 	}
@@ -686,6 +689,6 @@ var (
 
 // unitKey is the unit's own key, which madiKey is not when two units share a
 // model and a device id.
-func (d MADIDevice) unitKey() string { return cmp.Or(d.Key, madiKey(d)) }
+func (d MADIDevice) UnitKey() string { return cmp.Or(d.Key, madiKey(d)) }
 
 func madiKey(d MADIDevice) string { return fmt.Sprintf("%d/%d", d.ModelID, d.DeviceID) }

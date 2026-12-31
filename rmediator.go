@@ -11,9 +11,12 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/madi"
+	"github.com/n00bmax/RMEdiy/internal/midiport"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"k8s.io/klog/v2"
 )
@@ -59,7 +62,7 @@ func RmediyStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // however it got there.
 func apiStatusPayload() map[string]interface{} {
 	cfg := config.Current()
-	lastStatusUpdate, lastStatusChange := statusTimes()
+	lastStatusUpdate, lastStatusChange := adi.StatusTimes()
 	return map[string]interface{}{
 		"adi": map[string]interface{}{
 			"id":             cfg.ADI.ID,
@@ -68,14 +71,14 @@ func apiStatusPayload() map[string]interface{} {
 			"midi_port_out":  cfg.ADI.OutPort,
 			"last_update":    timeOrNil(lastStatusUpdate),
 			"last_change":    timeOrNil(lastStatusChange),
-			"status_loaded":  statusLoaded(),
-			"online":         statusLoaded() && !adiListenerLooksDeaf(adiNow(), adiDeafAfter()),
-			"parameter_sets": len(adiParameters()),
+			"status_loaded":  adi.StatusLoaded(),
+			"online":         adi.StatusLoaded() && !adi.ListenerLooksDeaf(adi.Now(), adi.DeafAfter()),
+			"parameter_sets": len(adi.Parameters()),
 			// The once-per-second status message. parseADIStatus has
 			// decoded it since it was written and nothing ever read the
 			// result, so the console had no way to know which output the
 			// unit is actually driving - only which one it is set to.
-			"device_status": GetADIStatus(),
+			"device_status": adi.UnitStatus(),
 		},
 		"totalmix":   totalMixStatus(),
 		"limits":     cfg.Limits,
@@ -165,13 +168,13 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func APIADIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	httpjson.Write(w, http.StatusOK, statusSnapshot())
+	httpjson.Write(w, http.StatusOK, adi.StatusSnapshot())
 }
 
 func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	setting := ps.ByName("setting")
 	if setting == "" || setting == "all" {
-		httpjson.Write(w, http.StatusOK, adiParameters())
+		httpjson.Write(w, http.StatusOK, adi.Parameters())
 		return
 	}
 	address, err := strconv.Atoi(setting)
@@ -179,18 +182,18 @@ func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Para
 		httpjson.Error(w, http.StatusBadRequest, "invalid parameter address")
 		return
 	}
-	httpjson.Write(w, http.StatusOK, adiParameters()[address])
+	httpjson.Write(w, http.StatusOK, adi.Parameters()[address])
 }
 
 // APIMIDIPorts lists the MIDI ports so the setup UI can offer real names
 // instead of bare numbers, and reports the last discovery pass.
 func APIMIDIPorts(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	cfg := config.Current()
-	inputs, outputs := ListMIDIPorts()
+	inputs, outputs := midiport.List()
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"inputs":    inputs,
 		"outputs":   outputs,
-		"discovery": LastDiscovery(),
+		"discovery": adi.LastDiscovery(),
 		"active": map[string]interface{}{
 			"id":            cfg.ADI.ID,
 			"name":          cfg.ADI.Name,
@@ -207,7 +210,7 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	if !auth.RequireAPIKey(w, r) {
 		return
 	}
-	result := DiscoverADI(true)
+	result := adi.Discover(true)
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"discovery": result,
 		// Detection does not re-open MIDI ports under the running TUI; apply
@@ -221,7 +224,7 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 // checked against what the unit actually sent rather than argued about.
 func APIMADILevels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
-		"levels": AllMADILevels(), "status_replies": MADIStatusReplies(),
+		"levels": madi.AllMADILevels(), "status_replies": madi.MADIStatusReplies(),
 	})
 }
 
@@ -240,13 +243,13 @@ func APIMADIScan(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 				httpjson.Error(w, http.StatusBadRequest, "listen must be a number of seconds")
 				return
 			}
-			httpjson.Write(w, http.StatusOK, ListenMADI(value))
+			httpjson.Write(w, http.StatusOK, madi.ListenMADI(value))
 			return
 		}
-		httpjson.Write(w, http.StatusOK, ScanMADI())
+		httpjson.Write(w, http.StatusOK, madi.ScanMADI())
 		return
 	}
-	httpjson.Write(w, http.StatusOK, LastMADIScan())
+	httpjson.Write(w, http.StatusOK, madi.LastMADIScan())
 }
 
 func APITotalMixStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
@@ -356,7 +359,7 @@ func parseHexColour(hex string) (int, int, int, error) {
 // sync detected and which meter colour that maps to.
 func APIMeterColor(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	current := -1
-	if values, ok := statusAddress(12); ok {
+	if values, ok := adi.StatusAddress(12); ok {
 		if value, ok := values[33]; ok {
 			current = value
 		}
@@ -548,10 +551,10 @@ func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter
 // controls: display scale, units, steps, option lists and EQ band grouping.
 func APIADIModel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
-		"sections":  adiModel.Sections,
-		"params":    ModelForDevice(),
+		"sections":  adi.CurrentModel.Sections,
+		"params":    adi.ModelForDevice(),
 		"device":    config.Current().ADI.Name,
-		"available": adiAvailable.Load(),
+		"available": adi.Available.Load(),
 	})
 }
 
@@ -575,7 +578,7 @@ func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		httpjson.Error(w, http.StatusBadRequest, "value is required")
 		return
 	}
-	meta, ok := LookupParam(req.Address, req.Index)
+	meta, ok := adi.LookupParam(req.Address, req.Index)
 	if !ok {
 		httpjson.Error(w, http.StatusNotFound, fmt.Sprintf("no parameter %d.%d in the model", req.Address, req.Index))
 		return
@@ -587,7 +590,7 @@ func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	if value > meta.Max {
 		value = meta.Max
 	}
-	raw := limitADI(req.Address, req.Index, meta.Raw(value))
+	raw := adi.Limit(req.Address, req.Index, meta.Raw(value))
 	value = meta.Display(raw)
 	if err := sendRecorded(recorderFor(r), meta, raw); err != nil {
 		httpjson.Error(w, http.StatusBadGateway, err.Error())
@@ -652,7 +655,7 @@ func APIADISet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		httpjson.Error(w, http.StatusBadRequest, "invalid channel or parameter")
 		return
 	}
-	if err := SendCommand(req.Channel, req.Param, req.Value); err != nil {
+	if err := adi.SendCommand(req.Channel, req.Param, req.Value); err != nil {
 		httpjson.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -868,12 +871,12 @@ func RmediySet(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 		http.Error(w, "invalid value", http.StatusBadRequest)
 		return
 	}
-	opt, known := adiParameters()[c][p]
+	opt, known := adi.Parameters()[c][p]
 	if !known {
 		http.Error(w, "the ADI-2 has no such parameter", http.StatusBadRequest)
 		return
 	}
-	if err := SendCommand(c, p, v); err != nil {
+	if err := adi.SendCommand(c, p, v); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -889,14 +892,14 @@ func RmediySettings(w http.ResponseWriter, r *http.Request, ps httprouter.Params
 	var jData []byte
 	var err error
 	if setting == "all" {
-		jData, err = json.Marshal(adiParameters())
+		jData, err = json.Marshal(adi.Parameters())
 		if err != nil {
 			klog.Error(err)
 			http.Error(w, "failed to encode settings", http.StatusInternalServerError)
 			return
 		}
 	} else if setting, err := strconv.Atoi(setting); err == nil {
-		values, _ := statusAddress(setting)
+		values, _ := adi.StatusAddress(setting)
 		jData, err = json.Marshal(values)
 		if err != nil {
 			klog.Error(err)
@@ -920,7 +923,7 @@ type MCPCommandRequest struct {
 }
 
 func MCPStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	jData, err := json.Marshal(statusSnapshot())
+	jData, err := json.Marshal(adi.StatusSnapshot())
 	if err != nil {
 		klog.Error(err)
 		http.Error(w, "failed to encode status", http.StatusInternalServerError)
@@ -951,7 +954,7 @@ func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		return
 	}
 
-	if err := SendCommand(req.Channel, req.Param, req.Value); err != nil {
+	if err := adi.SendCommand(req.Channel, req.Param, req.Value); err != nil {
 		httpjson.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -962,7 +965,7 @@ func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 
 func MCPUnifiedStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	httpjson.Write(w, http.StatusOK, map[string]interface{}{
-		"adi":      statusSnapshot(),
+		"adi":      adi.StatusSnapshot(),
 		"totalmix": totalMixStatus(),
 	})
 }
@@ -1174,7 +1177,7 @@ func initRmediator() {
 }
 
 type RmediatorSettings struct {
-	Parameter
+	adi.Parameter
 	Current     int
 	CurrentText string
 }

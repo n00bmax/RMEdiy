@@ -6,7 +6,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/adi/model"
 	"gopkg.in/yaml.v2"
 	"k8s.io/klog/v2"
 )
@@ -82,7 +82,7 @@ type rmediator struct {
 type ADI struct {
 	// ID is the SysEx device id (0x71 DAC, 0x72 Pro, 0x73 2/4 Pro SE). Leave
 	// it at 0 to detect the model from the MIDI ports.
-	ID adi.DeviceID `yaml:"id" json:"id"`
+	ID model.DeviceID `yaml:"id" json:"id"`
 	// InPort and OutPort are MIDI port numbers; -1 means detect.
 	InPort  int `yaml:"midi_port_in" json:"midi_port_in"`
 	OutPort int `yaml:"midi_port_out" json:"midi_port_out"`
@@ -394,10 +394,10 @@ func (c *TotalMixConfig) ApplyDefaults() {
 }
 
 // setADIDevice records which ADI-2 is in use and on which ports.
-func SetADIDevice(id adi.DeviceID, in, out int) {
+func SetADIDevice(id model.DeviceID, in, out int) {
 	Mu.Lock()
 	defer Mu.Unlock()
-	Running.ID, Running.Name, Running.InPort, Running.OutPort = id, adi.Devices[id], in, out
+	Running.ID, Running.Name, Running.InPort, Running.OutPort = id, model.Devices[id], in, out
 }
 
 // firstRunConfig is written when there is no config.yaml at all.

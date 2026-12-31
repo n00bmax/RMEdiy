@@ -1,4 +1,4 @@
-package main
+package madi
 
 // Level meter polling for Premium Line converters.
 //
@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/converters"
+	"github.com/n00bmax/RMEdiy/internal/midiport"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -64,7 +65,7 @@ var (
 func MADILevelsFor(d MADIDevice) (MADILevels, bool) {
 	madiLevelMu.RLock()
 	defer madiLevelMu.RUnlock()
-	l, ok := madiLevels[d.unitKey()]
+	l, ok := madiLevels[d.UnitKey()]
 	return l, ok
 }
 
@@ -328,7 +329,7 @@ func MADIStatusReplies() map[string]MADIStatusSeen {
 	return out
 }
 
-func noteMADIReply(key string, now time.Time) {
+func NoteReply(key string, now time.Time) {
 	madiHeardMu.Lock()
 	madiHeard[key] = now
 	madiReplies[key]++
@@ -338,26 +339,26 @@ func noteMADIReply(key string, now time.Time) {
 // madiAnswering is false once a converter that answered its status request has
 // stopped. A full scan holds the port for half a minute, so silence has to be
 // longer than that. One the poll has not heard yet was found by the scan.
-func madiAnswering(d MADIDevice, now time.Time) bool {
+func Answering(d MADIDevice, now time.Time) bool {
 	madiHeardMu.Lock()
 	defer madiHeardMu.Unlock()
-	last, ok := madiHeard[d.unitKey()]
+	last, ok := madiHeard[d.UnitKey()]
 	if !ok {
 		// Remembered from an earlier run and silent in this one is not an answer.
-		return !d.FirstSeen.Before(startedAt)
+		return !d.FirstSeen.Before(StartedAt)
 	}
 	return now.Sub(last) < 45*time.Second
 }
 
-var startedAt = time.Now()
+var StartedAt = time.Now()
 
 // madiPortsNow finds the two sides of a MIDI port by the name it had in a scan.
-func madiPortsNow(name string, ins, outs []MIDIPort) (in, out int, ok bool) {
+func PortsNow(name string, ins, outs []midiport.Port) (in, out int, ok bool) {
 	for _, port := range ins {
-		if normalizePortName(port.Name) != normalizePortName(name) {
+		if midiport.Normalize(port.Name) != midiport.Normalize(name) {
 			continue
 		}
-		pair, found := matchingOutPort(port.Name, outs)
+		pair, found := midiport.MatchingOut(port.Name, outs)
 		return port.Number, pair.Number, found
 	}
 	return 0, 0, false
@@ -370,8 +371,8 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 	port := devs[0]
 	// By name: the saved number is from the last scan, perhaps before a restart
 	// of the PC, and Windows may have given it to another device since.
-	ins, outs := ListMIDIPorts()
-	inPort, outPort, found := madiPortsNow(port.PortName, ins, outs)
+	ins, outs := midiport.List()
+	inPort, outPort, found := PortsNow(port.PortName, ins, outs)
 	if !found {
 		klog.V(2).Infof("MADI poll: %s is not there", port.PortName)
 		return true
@@ -391,7 +392,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 
 	units := map[string]string{} // the key of each unit polled, by the ids in its replies
 	for _, d := range devs {
-		units[madiKey(d)] = d.unitKey()
+		units[madiKey(d)] = d.UnitKey()
 	}
 
 	answered := make(chan string, 1)
@@ -408,7 +409,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 			default:
 			}
 			if key, ours := units[ids]; ours {
-				noteMADIReply(key, time.Now())
+				NoteReply(key, time.Now())
 				if updateMADIDeviceState(port.PortName, model, device, params) {
 					hub.Invalidate(hub.MADI)
 				}
@@ -423,7 +424,7 @@ func pollMADIPortHolding(devs []MADIDevice, every time.Duration, stop <-chan str
 		madiLevels[key] = reading
 		madiLevelMu.Unlock()
 		hub.Invalidate(hub.Meters)
-	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: sysExBuffer})
+	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: midiport.SysExBuffer})
 	if err != nil {
 		klog.Warningf("MADI poll: cannot listen on %s: %v", port.PortName, err)
 		return true
@@ -520,7 +521,7 @@ func waitForMADIStatus(answered <-chan string, key string, stop <-chan struct{})
 	}
 }
 
-func addMADIMeters(into map[string]float32) {
+func AddMeters(into map[string]float32) {
 	madiLevelMu.RLock()
 	defer madiLevelMu.RUnlock()
 	for key, reading := range madiLevels {
@@ -594,10 +595,10 @@ func StartMADILevelPolling(every time.Duration) {
 			// that turns up later gets a poller that knows about it.
 			want := map[string][]MADIDevice{}
 			for port, devs := range byPort {
-				sort.Slice(devs, func(i, j int) bool { return devs[i].unitKey() < devs[j].unitKey() })
+				sort.Slice(devs, func(i, j int) bool { return devs[i].UnitKey() < devs[j].UnitKey() })
 				key := port
 				for _, d := range devs {
-					key += " " + d.unitKey()
+					key += " " + d.UnitKey()
 				}
 				want[key] = devs
 			}
@@ -622,7 +623,7 @@ func StartMADILevelPolling(every time.Duration) {
 					// so the next pass starts a fresh poller.
 					madiLevelMu.Lock()
 					for _, d := range devs {
-						delete(madiLevels, d.unitKey())
+						delete(madiLevels, d.UnitKey())
 					}
 					madiLevelMu.Unlock()
 					mu.Lock()
@@ -636,23 +637,6 @@ func StartMADILevelPolling(every time.Duration) {
 			time.Sleep(5 * time.Second)
 		}
 	}()
-}
-
-// meterSnapshot is the one place a meter map is assembled: TotalMix's
-// channels plus every polled converter's. The hub and the REST endpoint both
-// read it, because they each built their own and only the hub's learned
-// about the converters - so the websocket carried an ADI-8 QS input and
-// GET /api/totalmix/meters did not, for the same device at the same moment.
-func meterSnapshot(device *TotalMixService) map[string]float32 {
-	var meters map[string]float32
-	if device != nil {
-		meters = device.Meters()
-	}
-	if meters == nil {
-		meters = map[string]float32{}
-	}
-	addMADIMeters(meters)
-	return meters
 }
 
 // MADIChannelBlock is which eight MADI channels a unit occupies.

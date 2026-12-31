@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
@@ -49,7 +50,7 @@ func StartTUI() {
 	footer.SetDynamicColors(true)
 
 	footer.SetDrawFunc(func(screen tcell.Screen, x, y, width, height int) (int, int, int, int) {
-		updated, changed := statusTimes()
+		updated, changed := adi.StatusTimes()
 		footer.SetText(fmt.Sprintf("[green]%v  %s  [darkcyan]Last Update:[blue] %v  [darkcyan]Last Change: [purple]%v", cfg.Name, healthLine(Devices()), updated.Format("Mon 02-Jan 15:04:05"), changed.Format("15:04:05")))
 		return x, y, width, height
 	})

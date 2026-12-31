@@ -1,4 +1,4 @@
-package main
+package adi
 
 type ParameterKey struct {
 	Index int

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/converters"
@@ -127,7 +128,7 @@ func mcpTools() []mcpTool {
 	if len(mixers) > 0 {
 		tools = append(tools, mixerTools(mixers)...)
 	}
-	if adiAvailable.Load() {
+	if adi.Available.Load() {
 		tools = append(tools, adiTools()...)
 	}
 	return append(tools, deviceTools()...)
@@ -180,7 +181,7 @@ func mcpStatusSummary() map[string]interface{} {
 		mixers = append(mixers, m)
 	}
 	out["mixers"] = mixers
-	if status := GetADIStatus(); adiAvailable.Load() && status.IOStatus1 != 0 {
+	if status := adi.UnitStatus(); adi.Available.Load() && status.IOStatus1 != 0 {
 		out["adi_2_inputs"] = status.IO
 	}
 	return out
@@ -857,7 +858,7 @@ func (s *TotalMixService) groupOutputs(kind string, n int) []string {
 
 // adiChange is one checked write.
 type adiChange struct {
-	Param       ParamMeta
+	Param       adi.ParamMeta
 	What        string
 	Before, Raw int
 }
@@ -872,18 +873,18 @@ var adiValueSchema = map[string]interface{}{"type": []string{"string", "number",
 func adiTools() []mcpTool {
 	name := config.Current().ADI.Name
 	sections := []string{}
-	for _, s := range adiModel.Sections {
+	for _, s := range adi.CurrentModel.Sections {
 		sections = append(sections, s.Name)
 	}
 	section := mcpString("", sections...)
-	find := func(a mcpArgs) ([]ParamMeta, map[int]string) {
+	find := func(a mcpArgs) ([]adi.ParamMeta, map[int]string) {
 		names := map[int]string{}
-		for _, s := range adiModel.Sections {
+		for _, s := range adi.CurrentModel.Sections {
 			names[s.Address] = s.Name
 		}
-		out := []ParamMeta{}
-		model := ModelForDevice()
-		for _, s := range adiModel.Sections {
+		out := []adi.ParamMeta{}
+		model := adi.ModelForDevice()
+		for _, s := range adi.CurrentModel.Sections {
 			if want := a.text("section"); want != "" && !strings.EqualFold(want, s.Name) {
 				continue
 			}
@@ -906,7 +907,7 @@ func adiTools() []mcpTool {
 			if err != nil {
 				return adiChange{}, err
 			}
-			raw, ok := statusValue(p.Address, p.Index)
+			raw, ok := adi.StatusValue(p.Address, p.Index)
 			if !ok {
 				return adiChange{}, fmt.Errorf("the %s does not report %s now, so it was left alone", name, p.Name)
 			}
@@ -938,7 +939,7 @@ func adiTools() []mcpTool {
 				if !strings.Contains(strings.ToLower(p.Name), strings.ToLower(a.text("search"))) {
 					continue
 				}
-				raw, ok := statusValue(p.Address, p.Index)
+				raw, ok := adi.StatusValue(p.Address, p.Index)
 				if !ok {
 					continue // the unit does not report it in this mode
 				}
@@ -946,7 +947,7 @@ func adiTools() []mcpTool {
 				switch {
 				case len(p.Options) > 0:
 					row["options"] = p.Options
-				case p.Kind == KindToggle:
+				case p.Kind == adi.KindToggle:
 					row["options"] = []string{"off", "on"}
 				default:
 					row["min"], row["max"], row["step"] = p.Min, p.Max, p.Step
@@ -966,26 +967,26 @@ func adiTools() []mcpTool {
 			if err != nil {
 				return nil, err
 			}
-			return c.String() + ".", SendCommand(c.Param.Address, c.Param.Index, c.Raw)
+			return c.String() + ".", adi.SendCommand(c.Param.Address, c.Param.Index, c.Raw)
 		},
 	}}, adiMoreTools(plan)...)
 }
 
-func adiReads(p ParamMeta, raw int) string {
+func adiReads(p adi.ParamMeta, raw int) string {
 	value := p.Display(raw)
 	if i := int(value); len(p.Options) > 0 && i >= 0 && i < len(p.Options) {
 		return p.Options[i]
 	}
-	if p.Kind == KindToggle {
+	if p.Kind == adi.KindToggle {
 		return converters.OnOff(value > 0.5)
 	}
 	return strings.TrimSpace(strconv.FormatFloat(value, 'f', -1, 64) + " " + p.Unit)
 }
 
-func adiParse(p ParamMeta, given interface{}) (float64, error) {
+func adiParse(p adi.ParamMeta, given interface{}) (float64, error) {
 	switch v := given.(type) {
 	case bool:
-		if p.Kind == KindToggle {
+		if p.Kind == adi.KindToggle {
 			return map[bool]float64{true: 1}[v], nil
 		}
 	case string:
@@ -994,7 +995,7 @@ func adiParse(p ParamMeta, given interface{}) (float64, error) {
 				return float64(i), nil
 			}
 		}
-		if p.Kind == KindToggle && (strings.EqualFold(v, "on") || strings.EqualFold(v, "off")) {
+		if p.Kind == adi.KindToggle && (strings.EqualFold(v, "on") || strings.EqualFold(v, "off")) {
 			return map[bool]float64{true: 1}[strings.EqualFold(v, "on")], nil
 		}
 		if number, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && len(p.Options) == 0 {
@@ -1010,7 +1011,7 @@ func adiParse(p ParamMeta, given interface{}) (float64, error) {
 	if len(p.Options) > 0 {
 		return 0, fmt.Errorf("%s takes one of: %s", p.Name, strings.Join(p.Options, ", "))
 	}
-	if p.Kind == KindToggle {
+	if p.Kind == adi.KindToggle {
 		return 0, fmt.Errorf("%s takes on or off", p.Name)
 	}
 	return 0, fmt.Errorf("%s takes a number from %v to %v", p.Name, p.Min, p.Max)

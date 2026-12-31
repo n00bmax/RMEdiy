@@ -8,8 +8,11 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/madi"
+	"github.com/n00bmax/RMEdiy/internal/midiport"
 	"k8s.io/klog/v2"
 )
 
@@ -144,17 +147,17 @@ func Devices() []DeviceEntry {
 		})
 	}
 
-	for _, device := range LastMADIScan().Devices {
-		online, label := madiAnswering(device, time.Now()), "answering"
+	for _, device := range madi.LastMADIScan().Devices {
+		online, label := madi.Answering(device, time.Now()), "answering"
 		if !online {
 			label = "no reply"
 		}
 		entries = append(entries, DeviceEntry{
-			ID:        "madi-" + strings.ReplaceAll(device.unitKey(), "/", "-"),
+			ID:        "madi-" + strings.ReplaceAll(device.UnitKey(), "/", "-"),
 			Kind:      "madi",
 			Name:      device.Model,
 			Model:     device.Model,
-			Transport: "MIDI on " + shownPortName(device.PortName),
+			Transport: "MIDI on " + midiport.Shown(device.PortName),
 			Status:    label,
 			Online:    online,
 			Detail:    fmt.Sprintf("device id %d, model %#02x", device.DeviceID, device.ModelID),
@@ -173,7 +176,7 @@ func adiEntry() DeviceEntry {
 		Primary:   true,
 		Transport: "MIDI SysEx",
 	}
-	if !adiAvailable.Load() {
+	if !adi.Available.Load() {
 		entry.Name = "not detected"
 		entry.Status = "absent"
 		entry.Detail = "connect one, or set device.id"
@@ -182,13 +185,13 @@ func adiEntry() DeviceEntry {
 	entry.Name = cfg.ADI.Name
 	entry.Model = cfg.ADI.Name
 	entry.Transport = fmt.Sprintf("MIDI in %d / out %d", cfg.ADI.InPort, cfg.ADI.OutPort)
-	entry.Online = statusLoaded() && !adiListenerLooksDeaf(adiNow(), adiDeafAfter())
-	if statusLoaded() && !entry.Online {
+	entry.Online = adi.StatusLoaded() && !adi.ListenerLooksDeaf(adi.Now(), adi.DeafAfter())
+	if adi.StatusLoaded() && !entry.Online {
 		entry.Status = "no reply"
 		entry.Detail = "it answered before and has stopped"
 	} else if entry.Online {
 		entry.Status = "answering"
-		entry.Detail = fmt.Sprintf("%d parameter sets", len(adiParameters()))
+		entry.Detail = fmt.Sprintf("%d parameter sets", len(adi.Parameters()))
 	} else {
 		entry.Status = "wait"
 		entry.Detail = "no status received yet"
@@ -202,7 +205,7 @@ func APIDevices(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		"devices": Devices(),
 		"counts": map[string]int{
 			"totalmix": len(TotalMixServices()),
-			"madi":     len(LastMADIScan().Devices),
+			"madi":     len(madi.LastMADIScan().Devices),
 		},
 	})
 }

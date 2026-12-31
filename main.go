@@ -8,8 +8,10 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/madi"
 	"github.com/n00bmax/RMEdiy/internal/term"
 	"gitlab.com/gomidi/midi/v2"
 	_ "gitlab.com/gomidi/midi/v2/drivers/rtmididrv" // autoregisters driver
@@ -73,6 +75,7 @@ func main() {
 	klog.Info("in ports: \n" + midi.GetInPorts().String())
 
 	auth.Start()
+	madi.OnFound = MarkStateDirty
 	RestoreMADI()
 	initRmediy()
 
@@ -84,9 +87,10 @@ func main() {
 	go watchADI()
 
 	startTotalMixServices()
-	StartADIStatusPolling()
+	adi.OnFound = rgbSync.Resume
+	adi.StartPolling()
 	rgbSync.Resume()
-	StartMADIDiscovery()
+	madi.StartMADIDiscovery()
 	StartConnectionLog()
 	StartREWSessions()
 	audioMeter.Start()
@@ -118,29 +122,16 @@ func waitForSignal() {
 }
 
 func initRmediy() {
-	go StatusBroker.Start()
+	go adi.StatusBroker.Start()
 
-	if !adiAvailable.Load() {
+	if !adi.Available.Load() {
 		// No ADI-2: skip the SysEx plumbing rather than talking to a port that
 		// is not there. TotalMix, the API and the console still run.
 		restoreLogging()
 		return
 	}
 
-	// set base sysex address
-	setSysexBase()
-	klog.Info(sysexDeviceBase)
-	klog.Info(rmeSysExCommandBase)
-
-	go SysExListener()
-
-	if err := GetRMEStatus(); err != nil {
-		// The model was identified but the port would not open - another
-		// application may be holding it. Carry on so the console can report
-		// what happened and still drive TotalMix.
-		klog.ErrorS(err, "could not reach the ADI-2; continuing without it")
-		adiAvailable.Store(false)
-	}
+	adi.Start()
 	restoreLogging()
 }
 
@@ -163,11 +154,5 @@ func init() {
 	}
 	// initialize klog early so any init-time logs are configured
 	initKlog()
-	if adiAvailable.Load() {
-		var err error
-		if out, err = midi.OutPort(config.Running.ADI.OutPort); err != nil {
-			klog.ErrorS(err, "cannot open the ADI-2 MIDI out port", "port", config.Running.ADI.OutPort)
-			adiAvailable.Store(false)
-		}
-	}
+	adi.Open()
 }

@@ -4,7 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/madi"
 )
 
 func withLimits(t *testing.T, l config.LimitConfig) {
@@ -37,13 +39,13 @@ func TestVolumeLimitHoldsOutputsOnly(t *testing.T) {
 	if db := faderLinToDB(lin); db > -9.9 || db < -10.1 {
 		t.Errorf("a linear fader went out at %.1f dB with a limit of -10", db)
 	}
-	if got := limitADI(3, 12, 0); got != -200 {
+	if got := adi.Limit(3, 12, 0); got != -200 {
 		t.Errorf("ADI-2 volume went out as %d, want -200", got)
 	}
-	if got := limitADI(3, 12, -400); got != -400 {
+	if got := adi.Limit(3, 12, -400); got != -400 {
 		t.Errorf("a quieter ADI-2 volume was changed to %d", got)
 	}
-	if got := limitADI(3, 15, 1); got != 1 {
+	if got := adi.Limit(3, 15, 1); got != 1 {
 		t.Errorf("ADI-2 mute was changed to %d", got)
 	}
 }
@@ -53,22 +55,22 @@ func TestVolumeLimitIsOffByDefault(t *testing.T) {
 	if got := limitOSC("/output/0/volume", []interface{}{float32(6)})[0]; got != float32(6) {
 		t.Errorf("no limit is set and 6 dB went out as %v", got)
 	}
-	if got := limitADI(3, 12, 60); got != 60 {
+	if got := adi.Limit(3, 12, 60); got != 60 {
 		t.Errorf("no limit is set and the ADI-2 volume went out as %d", got)
 	}
 }
 
 func TestAConverterThatStopsAnsweringIsNotOnline(t *testing.T) {
-	d := MADIDevice{ModelID: 0x41, DeviceID: 126, FirstSeen: time.Now()}
+	d := madi.MADIDevice{ModelID: 0x41, DeviceID: 126, FirstSeen: time.Now()}
 	now := time.Now()
-	if !madiAnswering(d, now) {
+	if !madi.Answering(d, now) {
 		t.Error("a converter the scan has just found counts as silent")
 	}
-	noteMADIReply(d.unitKey(), now)
-	if !madiAnswering(d, now.Add(35*time.Second)) {
+	madi.NoteReply(d.UnitKey(), now)
+	if !madi.Answering(d, now.Add(35*time.Second)) {
 		t.Error("a scan that holds the port makes the converter look silent")
 	}
-	if madiAnswering(d, now.Add(time.Minute)) {
+	if madi.Answering(d, now.Add(time.Minute)) {
 		t.Error("a converter silent for a minute still counts as online")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
 )
@@ -25,7 +26,7 @@ func PrepareEQLayout(app *tview.Application, channel int) *tview.Flex {
 
 	update := func() {
 
-		msgCh := StatusBroker.Subscribe()
+		msgCh := adi.StatusBroker.Subscribe()
 		for status := range msgCh {
 
 			val, ok := status[channel][4]

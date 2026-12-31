@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/adi"
+)
 
 func TestHealthLineNamesTheDeviceThatIsQuiet(t *testing.T) {
 	got := healthLine([]DeviceEntry{{Name: "UFX+", Online: true, Status: "global"}, {Name: "ADI-6432", Status: "no reply"}})
@@ -11,7 +15,7 @@ func TestHealthLineNamesTheDeviceThatIsQuiet(t *testing.T) {
 
 // A half typed volume must never reach the unit: "-" used to go out as 0 dB.
 func TestATypedValueIsSentOnlyWhenItIsOne(t *testing.T) {
-	volume := Parameter{ParameterKey: ParameterKey{Index: 12, Name: "Volume"}, Min: -1145, Max: 60}
+	volume := adi.Parameter{ParameterKey: adi.ParameterKey{Index: 12, Name: "Volume"}, Min: -1145, Max: 60}
 	for _, text := range []string{"-", "", "abc", "61", "-1146"} {
 		if v, err := typedValue(text, volume); err == nil {
 			t.Errorf("%q was taken as %d", text, v)

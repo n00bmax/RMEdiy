@@ -1,7 +1,8 @@
-package main
+package madi
 
 import (
 	"encoding/xml"
+	"os"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func panelIDs(t *testing.T, slug string) (ports, lamps map[string]bool) {
 	}
 	ports, lamps = map[string]bool{}, map[string]bool{}
 	for _, face := range []string{"front", "back"} {
-		data, err := webAssets.ReadFile("web_static/img/" + slug + "-" + face + ".svg")
+		data, err := os.ReadFile("../../web_static/img/" + slug + "-" + face + ".svg")
 		if err != nil {
 			t.Fatal(err)
 		}

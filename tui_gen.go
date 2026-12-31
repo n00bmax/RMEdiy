@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
 	"k8s.io/klog/v2"
@@ -19,7 +20,7 @@ func addFormItemsToMap(app *tview.Application) {
 	gauge.SetRect(10, 4, 50, 3)
 	gauge.SetBorder(true)
 
-	for channel, ChannelParameters := range adiParameters() {
+	for channel, ChannelParameters := range adi.Parameters() {
 		for _, parameter := range ChannelParameters {
 
 			parameter := parameter
@@ -29,7 +30,7 @@ func addFormItemsToMap(app *tview.Application) {
 					cb := tview.NewInputField().SetLabel(parameter.Name)
 					update := func() {
 						parameter := parameter
-						msgCh := StatusBroker.Subscribe()
+						msgCh := adi.StatusBroker.Subscribe()
 						for status := range msgCh {
 							val, ok := status[channel][parameter.Index]
 							if ok {
@@ -49,13 +50,13 @@ func addFormItemsToMap(app *tview.Application) {
 							if err != nil {
 								klog.Warning(err)
 							}
-							if now, ok := statusValue(channel, parameter.Index); ok {
+							if now, ok := adi.StatusValue(channel, parameter.Index); ok {
 								cb.SetText(strconv.Itoa(now))
 							}
 							return
 						}
-						if now, ok := statusValue(channel, parameter.Index); !ok || now != val {
-							_ = SendCommand(channel, parameter.Index, val) // it logs a failure itself
+						if now, ok := adi.StatusValue(channel, parameter.Index); !ok || now != val {
+							_ = adi.SendCommand(channel, parameter.Index, val) // it logs a failure itself
 						}
 					})
 					go update()
@@ -72,11 +73,11 @@ func addFormItemsToMap(app *tview.Application) {
 						if checked {
 							itemIndex = 1
 						}
-						_ = SendCommand(channel, parameter.Index, itemIndex)
+						_ = adi.SendCommand(channel, parameter.Index, itemIndex)
 					})
 					update := func() {
 						parameter := parameter
-						msgCh := StatusBroker.Subscribe()
+						msgCh := adi.StatusBroker.Subscribe()
 
 						for status := range msgCh {
 							val, ok := status[channel][parameter.Index]
@@ -106,11 +107,11 @@ func addFormItemsToMap(app *tview.Application) {
 						return
 					}
 					// A list may start below 0; Min is where.
-					_ = SendCommand(channel, parameter.Index, index+parameter.Min)
+					_ = adi.SendCommand(channel, parameter.Index, index+parameter.Min)
 				})
 				update := func() {
 					parameter := parameter
-					msgCh := StatusBroker.Subscribe()
+					msgCh := adi.StatusBroker.Subscribe()
 					for status := range msgCh {
 						val, ok := status[channel][parameter.Index]
 						if ok {
@@ -133,7 +134,7 @@ func addFormItemsToMap(app *tview.Application) {
 }
 
 // typedValue reads a wire value a person typed.
-func typedValue(text string, p Parameter) (int, error) {
+func typedValue(text string, p adi.Parameter) (int, error) {
 	val, err := strconv.Atoi(strings.TrimSpace(text))
 	if err != nil {
 		return 0, fmt.Errorf("%s: %q is not a whole number", p.Name, text)

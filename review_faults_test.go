@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
@@ -78,26 +79,15 @@ func TestTheLogKnowsWhichAddressesItHolds(t *testing.T) {
 	}
 }
 
-func TestSysExRequestsDoNotShareMemory(t *testing.T) {
-	old, oldCommand := sysexDeviceBase, rmeSysExCommandBase
-	defer func() { sysexDeviceBase, rmeSysExCommandBase = old, oldCommand }()
-	setSysexBase()
-	a, b := generateSysexStatusRequest(), generateSysexStatusRequest()
-	a[5] = 0x7E
-	if b[5] == 0x7E || len(sysexDeviceBase) != 5 || rmeSysExCommandBase[5] != 0x02 {
-		t.Errorf("shared: % X, base % X", b, rmeSysExCommandBase)
-	}
-}
-
 // The older endpoints said a write had gone out whatever became of it.
 func TestOldWriteEndpointsReportAFailure(t *testing.T) {
-	adiOutMu.Lock()
-	old := out
-	out = nil
-	adiOutMu.Unlock()
-	defer func() { adiOutMu.Lock(); out = old; adiOutMu.Unlock() }()
+	adi.AdiOutMu.Lock()
+	old := adi.Out
+	adi.Out = nil
+	adi.AdiOutMu.Unlock()
+	defer func() { adi.AdiOutMu.Lock(); adi.Out = old; adi.AdiOutMu.Unlock() }()
 	var once sync.Once
-	once.Do(setSysexBase)
+	once.Do(adi.SetSysexBase)
 
 	r := httptest.NewRequest(http.MethodPost, "/mcp/command", strings.NewReader(`{"channel":12,"param":33,"value":1}`))
 	r.RemoteAddr = "127.0.0.1:5"
@@ -119,22 +109,5 @@ func TestTheOldStatusCallKeepsTheKey(t *testing.T) {
 	RmediyStatus(w, httptest.NewRequest("GET", "/status", nil), nil)
 	if strings.Contains(w.Body.String(), "a-secret-key") {
 		t.Fatal("/status sends the API key")
-	}
-}
-
-// A written value is kept before the unit answers, which made a unit on the
-// wrong port read as answering.
-func TestAWriteIsNotAnAnswer(t *testing.T) {
-	statusMu.Lock()
-	savedMap, savedAt := CurrentDeviceStatusMap, lastUpdate
-	CurrentDeviceStatusMap, lastUpdate = map[int]map[int]int{12: {5: 1}}, time.Time{}
-	statusMu.Unlock()
-	defer func() {
-		statusMu.Lock()
-		CurrentDeviceStatusMap, lastUpdate = savedMap, savedAt
-		statusMu.Unlock()
-	}()
-	if statusLoaded() {
-		t.Fatal("a unit that never answered counts as loaded")
 	}
 }

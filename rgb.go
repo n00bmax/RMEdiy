@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/screen"
 	"k8s.io/klog/v2"
@@ -44,7 +45,7 @@ var predefinedColors = map[string]ColorInfo{
 // through SendCommand so there is one SysEx write path, with one place that
 // reports a failure rather than two that swallowed it.
 func meterColorChangeRequest(color int) error {
-	return SendCommand(12, 33, color)
+	return adi.SendCommand(12, 33, color)
 }
 func calculateDominantColor(img *image.RGBA) (int, int, int) {
 	colorProminence := calculateColorProminence(img)

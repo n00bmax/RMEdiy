@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/audiocap"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/measure"
 )
@@ -61,7 +62,7 @@ func testStream(id string, channels int, now time.Time) *audioStream {
 }
 
 func TestAnInputFedByAnOutputIsThatOutput(t *testing.T) {
-	now := adiNow()
+	now := adi.Now()
 	s := NewTotalMixService(config.TotalMixConfig{Enabled: true})
 	block := []audioBlock{{side: "in", first: 14, count: 4}}
 	if got := audioKeys(block, s); len(got) != 0 {
@@ -133,7 +134,7 @@ func BenchmarkTheBands(b *testing.B) {
 
 // A device that played something else for a while does not bring its past along.
 func TestAnotherDeviceStartsItsOwnMeasurement(t *testing.T) {
-	now, cell := adiNow(), "pb/0"
+	now, cell := adi.Now(), "pb/0"
 	one, two := testStream("one", 1, now), testStream("two", 1, now)
 	want, pins := measure.Cells{Loud: []string{cell}}, audioPins{}
 	take := func(a *audioStream, v float32) {
@@ -166,7 +167,7 @@ func TestAnotherDeviceStartsItsOwnMeasurement(t *testing.T) {
 }
 
 func TestACellStaysOnItsDevice(t *testing.T) {
-	now := adiNow()
+	now := adi.Now()
 	all, two := testStream("all", 2, now), testStream("two", 2, now)
 	sound := func(a *audioStream) { a.engine.Push([]float32{0.5, 0}, 1, false, now) }
 	open, pins := []*audioStream{all, two}, audioPins{}

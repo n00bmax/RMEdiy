@@ -1,9 +1,8 @@
-package main
+package adi
 
 import (
 	"fmt"
 
-	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
@@ -262,14 +261,14 @@ var deviceParams = []ParamMeta{
 	enum(15, "Clock Source", "Clock", 0, "Auto", "INT", "AES", "SPDIF"),
 	enum(16, "Sample Rate", "Clock", 1, "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz",
 		"176.4 kHz", "192 kHz", "352.8 kHz", "384 kHz", "705.6 kHz", "768 kHz"),
-	enum(22, "IR Key 5", "Keys", 48, adi.KeyActionsPro...),
-	enum(23, "IR Key 6", "Keys", 49, adi.KeyActionsPro...),
-	enum(24, "IR Key 7", "Keys", 51, adi.KeyActionsPro...),
+	enum(22, "IR Key 5", "Keys", 48, KeyActionsPro...),
+	enum(23, "IR Key 6", "Keys", 49, KeyActionsPro...),
+	enum(24, "IR Key 7", "Keys", 51, KeyActionsPro...),
 	enum(25, "Remap Keys", "Keys", 2, "OFF", "ON", "IR-Remote"),
-	enum(26, "VOL Key (1)", "Keys", 50, adi.KeyActionsPro...),
-	enum(27, "I/O Key (2)", "Keys", 47, adi.KeyActionsPro...),
-	enum(28, "EQ Key (3)", "Keys", 52, adi.KeyActionsPro...),
-	enum(29, "SETUP Key (4)", "Keys", 41, adi.KeyActionsPro...),
+	enum(26, "VOL Key (1)", "Keys", 50, KeyActionsPro...),
+	enum(27, "I/O Key (2)", "Keys", 47, KeyActionsPro...),
+	enum(28, "EQ Key (3)", "Keys", 52, KeyActionsPro...),
+	enum(29, "SETUP Key (4)", "Keys", 41, KeyActionsPro...),
 	enum(32, "Display Mode", "Display", 0, "Default", "Dark"),
 	enum(33, "Meter Color", "Display", 0, "Green", "Cyan", "Amber", "Monochrome", "Red", "Orange"),
 	enum(34, "Hor. Meter", "Display", 0, "Post-FX", "Pre-FX", "Dual", "Post-FX dBu"),
@@ -301,10 +300,10 @@ const basicModeDAC = 5
 // sourceOptionsFor picks the list that matches the device and its current
 // Basic Mode, which is read from live device state rather than assumed.
 func sourceOptionsFor() []string {
-	if config.Current().ADI.ID == adi.DAC {
+	if config.Current().ADI.ID == DAC {
 		return sourceOptionsADIDAC
 	}
-	if values, ok := statusAddress(12); ok {
+	if values, ok := StatusAddress(12); ok {
 		if mode, ok := values[6]; ok && mode == basicModeDAC {
 			return sourceOptionsDAC
 		}
@@ -318,14 +317,14 @@ func sourceOptionsFor() []string {
 // resolveParam fits one parameter to the connected model. The three units
 // share a parameter map but not its contents: the same index can carry a
 // different list, or not exist at all. False means the unit does not have it.
-func resolveParam(p ParamMeta, id adi.DeviceID) (ParamMeta, bool) {
+func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 	list := func(def int, options ...string) {
 		p.Options = options
 		p.Max = float64(len(options) - 1)
 		p.Default = float64(def)
 	}
 	// se is any ADI-2/4; ex is the EX alone, whose input side differs again.
-	dac, se, ex := id == adi.DAC, id == adi.Pro24, adiIsEX(id)
+	dac, se, ex := id == DAC, id == Pro24, adiIsEX(id)
 
 	switch p.Address {
 	case 0:
@@ -399,7 +398,7 @@ func resolveParam(p ParamMeta, id adi.DeviceID) (ParamMeta, bool) {
 		case 5: // DSD Direct
 			return p, !se
 		case 62: // Load Volume, on newer firmware only
-			_, reported := statusValue(12, 62)
+			_, reported := StatusValue(12, 62)
 			return p, reported
 		case 6, 7, 8, 9, 10, 11, 12, 40, 41, 42, 43:
 			return p, !dac
@@ -415,10 +414,10 @@ func resolveParam(p ParamMeta, id adi.DeviceID) (ParamMeta, bool) {
 					return p, false
 				}
 				defaults = map[int]int{26: 10, 27: 13, 28: 19, 29: 20}
-				list(defaults[p.Index], adi.KeyActionsDAC...)
+				list(defaults[p.Index], KeyActionsDAC...)
 			case se:
 				defaults = map[int]int{26: 51, 27: 48, 28: 53, 29: 42, 22: 49, 23: 50, 24: 52}
-				list(defaults[p.Index], adi.KeyActionsSE...)
+				list(defaults[p.Index], KeyActionsSE...)
 			}
 		}
 	default:
@@ -429,7 +428,7 @@ func resolveParam(p ParamMeta, id adi.DeviceID) (ParamMeta, bool) {
 			return p, false
 		}
 		if p.Address == 1 && p.Index >= 20 && p.Index <= 26 && !se {
-			_, reported := statusValue(1, p.Index)
+			_, reported := StatusValue(1, p.Index)
 			return p, reported
 		}
 		if p.Index == 28 && se {
@@ -442,8 +441,8 @@ func resolveParam(p ParamMeta, id adi.DeviceID) (ParamMeta, bool) {
 // ModelForDevice returns the parameter model of the connected unit.
 func ModelForDevice() map[int][]ParamMeta {
 	id := config.Current().ADI.ID
-	resolved := make(map[int][]ParamMeta, len(adiModel.Params))
-	for address, params := range adiModel.Params {
+	resolved := make(map[int][]ParamMeta, len(CurrentModel.Params))
+	for address, params := range CurrentModel.Params {
 		kept := make([]ParamMeta, 0, len(params))
 		for _, p := range params {
 			if p, ok := resolveParam(p, id); ok {
@@ -457,7 +456,7 @@ func ModelForDevice() map[int][]ParamMeta {
 
 // adiParameters is the same table in wire units, for the terminal UI and the
 // raw endpoints. It is derived so that the two can never disagree.
-func adiParameters() map[int]map[int]Parameter {
+func Parameters() map[int]map[int]Parameter {
 	out := map[int]map[int]Parameter{}
 	for address, params := range ModelForDevice() {
 		out[address] = make(map[int]Parameter, len(params))
@@ -474,7 +473,7 @@ func adiParameters() map[int]map[int]Parameter {
 }
 
 // adiModel is the metadata served to clients, built once.
-var adiModel = buildADIModel()
+var CurrentModel = buildADIModel()
 
 type ADIModel struct {
 	Sections []ADISection          `json:"sections"`
@@ -517,7 +516,7 @@ func buildADIModel() ADIModel {
 // LookupParam returns the metadata for one address and index on the connected
 // unit, or false when that unit does not have the parameter.
 func LookupParam(address, index int) (ParamMeta, bool) {
-	meta, ok := adiModel.Lookup[fmt.Sprintf("%d.%d", address, index)]
+	meta, ok := CurrentModel.Lookup[fmt.Sprintf("%d.%d", address, index)]
 	if !ok {
 		return ParamMeta{}, false
 	}

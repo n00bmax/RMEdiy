@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 )
 
@@ -47,11 +48,11 @@ func mcpRig(t *testing.T) (*TotalMixService, func() string) {
 	totalMix, totalMixes = s, []*TotalMixService{s}
 	totalMixesMu.Unlock()
 	undo := withAuth(t, config.AuthConfig{Mode: config.AuthModeAPIKey}, "a-key")
-	wasADI := adiAvailable.Load()
-	adiAvailable.Store(false)
+	wasADI := adi.Available.Load()
+	adi.Available.Store(false)
 	t.Cleanup(func() {
 		undo()
-		adiAvailable.Store(wasADI)
+		adi.Available.Store(wasADI)
 		totalMixesMu.Lock()
 		totalMix, totalMixes = was, wasAll
 		totalMixesMu.Unlock()
@@ -144,7 +145,7 @@ func TestMCPToolsFollowTheDevices(t *testing.T) {
 		t.Errorf("offered something this rig does not have:%s", names)
 	}
 	s.recordOSC("/snapshot/load/1", []interface{}{float32(0)})
-	adiAvailable.Store(true)
+	adi.Available.Store(true)
 	names = toolNames()
 	if !strings.Contains(names, " load_snapshot ") || !strings.Contains(names, " set_adi ") {
 		t.Errorf("did not pick up what appeared:%s", names)
@@ -158,7 +159,7 @@ func TestMCPToolsFollowTheDevices(t *testing.T) {
 		t.Errorf("get_status claims to know what is muted: %s", text)
 	}
 	s.cfg.Enabled = false
-	adiAvailable.Store(false)
+	adi.Available.Store(false)
 	if names := toolNames(); names != " get_status detect_devices " {
 		t.Errorf("with nothing connected the tools are%s", names)
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
@@ -193,15 +194,15 @@ func (s *TotalMixService) valueOf(address string) (float64, bool) {
 }
 
 func adiRawValue(address, index int) (int, bool) {
-	return statusValue(address, index)
+	return adi.StatusValue(address, index)
 }
 
 // sendRecorded writes one ADI-2 setting and notes it for rec. Choosing an EQ
 // preset is left out: it loads the preset over the bands, and choosing the
 // earlier number would not bring the earlier bands back.
-func sendRecorded(rec *undoRecorder, meta ParamMeta, raw int) error {
+func sendRecorded(rec *undoRecorder, meta adi.ParamMeta, raw int) error {
 	before, known := adiRawValue(meta.Address, meta.Index)
-	if err := SendCommand(meta.Address, meta.Index, raw); err != nil {
+	if err := adi.SendCommand(meta.Address, meta.Index, raw); err != nil {
 		return err
 	}
 	if known && meta.Name != "EQ Preset Select" {
@@ -225,7 +226,7 @@ func (e undoEntry) current() (float64, bool) {
 
 func (e undoEntry) write(v float64) error {
 	if e.Device == "" {
-		return SendCommand(e.Param[0], e.Param[1], int(v))
+		return adi.SendCommand(e.Param[0], e.Param[1], int(v))
 	}
 	s := totalMixByID(e.Device)
 	if s == nil {
@@ -257,7 +258,7 @@ func (e undoEntry) rank(to float64) int {
 	if e.Device != "" {
 		return 2 * writeStep(e.Address, now, known, to)
 	}
-	meta, _ := LookupParam(e.Param[0], e.Param[1])
+	meta, _ := adi.LookupParam(e.Param[0], e.Param[1])
 	switch {
 	case e.Param[0] == 12:
 		return 2*stepShape - 1
@@ -279,7 +280,7 @@ type undoValue struct {
 
 func (e undoEntry) shown(v float64) float64 {
 	if e.Device == "" {
-		if meta, ok := LookupParam(e.Param[0], e.Param[1]); ok {
+		if meta, ok := adi.LookupParam(e.Param[0], e.Param[1]); ok {
 			return meta.Display(int(v))
 		}
 	}
@@ -390,7 +391,7 @@ func (s *undoStep) plan(redo bool) ([]undoWrite, []undoReason, error) {
 
 func (e undoEntry) rises(now, target float64) bool {
 	if e.Device == "" {
-		meta, _ := LookupParam(e.Param[0], e.Param[1])
+		meta, _ := adi.LookupParam(e.Param[0], e.Param[1])
 		return meta.Name == "Volume" && meta.Display(int(target))-meta.Display(int(now)) > undoRiseDB
 	}
 	return e.isLevel() && target-math.Max(now, float64(totalMixMinDB)) > undoRiseDB
