@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
@@ -13,6 +14,7 @@ const (
 	pageMeters = iota
 	pageAnalyser
 	pageMixer
+	pageSpeakers
 	pageADI
 	pageBoards
 	pageLog
@@ -59,6 +61,20 @@ type view struct {
 
 	mix, mixRow int // the output whose mix is shown, or -1, and the row
 	mixAt       [3]int
+	mixID       [3]string // the selected channel of each row
+	showing     int       // which channels the mixer lists
+
+	query   string
+	finding bool // the search is being typed
+	helping bool
+
+	cursor int  // the marked band, or -1
+	frozen bool // the spectrum stands still
+	stay   bool // held peaks of the spectrum stay until they are reset
+	most   map[string][]float64
+	setAt  int
+	listed time.Time // until when the list of channels is open
+	calm   bool      // fewer pictures a second
 
 	adi       *adiModel
 	adiAsked  bool
@@ -71,7 +87,7 @@ type view struct {
 }
 
 var (
-	pages  = []string{"Meters", "Analyser", "Mixer", "ADI-2", "Dashboards", "Log"}
+	pages  = []string{"Meters", "Analyser", "Mixer", "Speakers", "ADI-2", "Dashboards", "Log"}
 	buses  = []string{"", "in", "pb", "out", "madi"}
 	rows   = []string{"With signal", "Inputs", "Playback", "Outputs", "Converters"}
 	places = map[string]string{"in": "input", "pb": "playback", "out": "output", "madi": "converter"}
@@ -83,13 +99,15 @@ func newView(f *feed) *view {
 	b.tidy()
 	return &view{feed: f, bars: map[string]float64{}, peaks: map[string]held{}, bands: map[string][]float64{},
 		mixed: map[string]sides{}, active: map[string]time.Time{}, first: map[string]string{}, sent: map[string]sent{},
-		out: newWriter(), mix: -1, boards: b}
+		out: newWriter(), mix: -1, cursor: -1, most: map[string][]float64{}, boards: b}
 }
 
 // Options say what to show. Log is there when the server runs under this terminal.
 type Options struct {
 	Address, Key string
-	Log          func() []string
+	// Calm draws fewer pictures a second, for a slow line.
+	Calm bool
+	Log  func() []string
 }
 
 // Run shows the RMEdiy at an address until somebody presses q.
@@ -109,11 +127,13 @@ func Run(o Options) error {
 	v, stop := newView(newFeed()), make(chan struct{})
 	defer close(stop)
 	v.client, v.log, v.boards = newClient(at, o.Key), o.Log, loadBoards()
+	v.calm = o.Calm
 	go v.out.run(stop)
 	go v.feed.run(at, o.Key, stop)
 	events, tick := make(chan tcell.Event, 16), time.NewTicker(time.Second/30)
 	defer tick.Stop()
 	go screen.ChannelEvents(events, stop)
+	pressed := false // a key is answered at once, however few pictures are drawn
 	for !v.quitting {
 		select {
 		case e, ok := <-events:
@@ -123,10 +143,15 @@ func Run(o Options) error {
 			switch e := e.(type) {
 			case *tcell.EventKey:
 				v.key(e)
+				pressed = true
 			case *tcell.EventResize:
 				screen.Sync()
 			}
 		case now := <-tick.C:
+			if v.calm && now.Sub(v.last) < time.Second/8 && !pressed {
+				continue
+			}
+			pressed = false
 			v.draw(screen, now)
 			screen.Show()
 		}
@@ -152,10 +177,24 @@ func (v *view) key(e *tcell.EventKey) {
 		v.feed.mu.Unlock()
 		return
 	}
-	switch e.Key() {
-	case tcell.KeyCtrlC:
+	if e.Key() == tcell.KeyCtrlC {
 		v.quitting = true
 		return
+	}
+	if v.helping {
+		v.helping = false
+		return
+	}
+	if v.canFind() && v.findKey(e) {
+		return
+	}
+	was := v.page
+	defer func() {
+		if v.page != was {
+			v.query, v.finding = "", false
+		}
+	}()
+	switch e.Key() {
 	case tcell.KeyTab:
 		v.page = (v.page + 1) % v.pageCount()
 		return
@@ -176,8 +215,20 @@ func (v *view) key(e *tcell.EventKey) {
 	case r == 'v' && (v.page == pageMeters || v.page == pageMixer):
 		v.detail = !v.detail
 		return
+	case r == '?':
+		v.helping = true
+		return
+	case r == '/' && v.canFind():
+		v.finding = true
+		return
+	case r == 'z':
+		v.calm = !v.calm
+		v.out.say(map[bool]string{true: "8 pictures a second", false: "30 pictures a second"}[v.calm])
+		return
 	case r == 'r':
-		v.peaks = map[string]held{}
+		v.peaks, v.most = map[string]held{}, map[string][]float64{}
+		return
+	case r == 'R':
 		v.feed.mu.Lock()
 		v.feed.loudness = map[string]*loudness{}
 		v.feed.mu.Unlock()
@@ -186,6 +237,9 @@ func (v *view) key(e *tcell.EventKey) {
 	switch v.page {
 	case pageMixer:
 		v.mixerKey(e, time.Now())
+		return
+	case pageSpeakers:
+		v.speakerKey(e, time.Now())
 		return
 	case pageADI:
 		v.adiKey(e, time.Now())
@@ -199,6 +253,18 @@ func (v *view) key(e *tcell.EventKey) {
 	case v.page == pageAnalyser:
 		if step != 0 {
 			v.choose(step)
+		}
+		switch {
+		case e.Key() == tcell.KeyLeft:
+			v.moveCursor(-1)
+		case e.Key() == tcell.KeyRight:
+			v.moveCursor(1)
+		case e.Key() == tcell.KeyEscape:
+			v.cursor = -1
+		case e.Rune() == ' ':
+			v.frozen = !v.frozen
+		case e.Rune() == 'p':
+			v.stay, v.most = !v.stay, map[string][]float64{}
 		}
 	case e.Key() == tcell.KeyLeft:
 		v.busOf, v.scroll = (v.busOf+len(rows)-1)%len(rows), 0
@@ -218,7 +284,7 @@ func (v *view) choose(step int) {
 		return
 	}
 	at := slices.IndexFunc(list, func(c cell) bool { return c.id() == v.chosen })
-	v.chosen = list[max(0, min(len(list)-1, at+step))].id()
+	v.chosen, v.listed = list[max(0, min(len(list)-1, at+step))].id(), time.Now().Add(listFor)
 }
 
 func (v *view) measurable() (out []cell) {
@@ -262,7 +328,7 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	s.Clear()
 	w, h := s.Size()
 	f.mu.Lock()
-	compactKeys := (v.page == pageMixer || v.page == pageMeters) && w < 96
+	compactKeys := w < 110
 	x := 1 + text(s, 1, 0, w, accent.Bold(true), "RMEdiy") + 2
 	for i, name := range pages[:v.pageCount()] {
 		style := dim
@@ -281,6 +347,17 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 		state, style = "TotalMix is not answering", alarm
 	}
 	textRight(s, x, 0, w-x-1, style, state)
+	if line, loud := v.mainOut(); f.trouble == "" && line != "" {
+		ink := bright
+		if loud {
+			ink = alarm.Bold(true)
+		}
+		if left := w - 1 - len([]rune(state)) - 3; left-x > len(line) {
+			textRight(s, x, 0, left-x, ink, line)
+		} else if w-x-1 > len(line) { // the unit's name gives way
+			textRight(s, x, 0, w-x-1, ink, "   "+line)
+		}
+	}
 	room, want := area{0, 1, w, h - 2}, shown{RMS: true}
 	detailed := v.detail && w >= 60 && h >= 8
 	viewKey := "v detail"
@@ -292,9 +369,9 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	keys := ""
 	switch v.page {
 	case pageMeters:
-		keys = viewKey + "  ←→ row  ↑↓ scroll  f scale  r reset peaks + LUFS"
+		keys = viewKey + "  / search  ←→ row  ↑↓ scroll  f scale  r reset peaks"
 		if compactKeys {
-			keys = viewKey + "  ←→ bus  ↑↓ scroll  f scale  r peaks+LUFS"
+			keys = viewKey + "  / search  ←→ bus  ↑↓ scroll"
 		}
 		if detailed {
 			v.detailRows(s, room, now, dt)
@@ -302,18 +379,24 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 			v.meters(s, room, now, dt)
 		}
 	case pageAnalyser:
-		keys = "↑↓ channel   f scale   r start again"
+		keys = "↑↓ channel  ←→ cursor  Space freeze  p peaks stay  r reset peaks  R restart loudness"
+		if compactKeys {
+			keys = "↑↓ channel  ←→ cursor  Space freeze  R loudness"
+		}
 		want = v.analyser(s, room, now, dt)
 	case pageMixer:
-		keys = viewKey + "  o output  ↑↓ channel  ←→ row  ±1 dB  m mute  s solo/cue  Enter type"
+		keys = viewKey + "  / search  a " + showNames[v.showing] + "  o output  ↑↓←→  ± dB  m mute  s solo/cue  Enter type"
 		if compactKeys {
-			keys = viewKey + "  o mix  ↑↓ ch  ←→ bus  ± dB  m/s  Enter"
+			keys = viewKey + "  /  a " + showNames[v.showing] + "  o mix  ± dB  m/s  Enter"
 		}
 		if detailed {
 			v.detailRows(s, room, now, dt)
 		} else {
 			v.mixer(s, room, now, dt)
 		}
+	case pageSpeakers:
+		keys = "↑↓ set   Enter play it   ± level   l type   m mute   d dim   s sub"
+		v.speakerPage(s, room, now, dt)
 	case pageADI:
 		keys = "←→ part   ↑↓ setting   Enter change   +- step"
 		want = shown{}
@@ -334,15 +417,22 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	}
 	if said := v.out.notice(now); said != "" {
 		text(s, 1, h-1, w-2, alarm, said)
+	} else if v.finding {
+		text(s, 1, h-1, w-2, bright, "/"+v.query+"▏  Enter keep   Esc end")
 	} else {
-		suffix := "   Tab page   q quit"
+		if v.query != "" {
+			keys = fmt.Sprintf("Searching %q, Esc ends it   ", v.query) + keys
+		}
+		suffix := "   ? keys   q quit"
 		if compactKeys {
-			suffix = "  q quit"
+			suffix = "  ? keys"
 		}
 		text(s, 1, h-1, w-2, dim, keys+suffix)
 	}
 	if v.asking != nil {
 		v.asking.draw(s, w, h)
+	} else if v.helping {
+		v.drawHelp(s, w, h)
 	}
 	f.mu.Unlock()
 	f.ask(want)
@@ -362,7 +452,7 @@ func (v *view) meters(s tcell.Screen, room area, now time.Time, dt float64) {
 		head = "RMS   hold"
 	}
 	textRight(s, x, room.y, room.w-x-1, dim, head+" dBFS")
-	list, visible := v.withSignal(buses[v.busOf], now), max(0, room.h-1)
+	list, visible := v.matching(v.withSignal(buses[v.busOf], now)), max(0, room.h-1)
 	v.scroll = max(0, min(v.scroll, len(list)-visible))
 	v.meterRows(s, area{room.x + 1, room.y + 1, room.w - 2, visible}, list[v.scroll:], now, dt)
 }
@@ -389,7 +479,7 @@ func (v *view) withSignal(bus string, now time.Time) (list []cell) {
 // meterRows draws one channel a line, as many as there is room for.
 func (v *view) meterRows(s tcell.Screen, a area, list []cell, now time.Time, dt float64) {
 	if len(list) == 0 && a.h > 0 {
-		text(s, a.x+1, a.y+min(1, a.h-1), a.w, dim, "No signal.")
+		text(s, a.x+1, a.y+min(1, a.h-1), a.w, dim, v.nothing())
 	}
 	const label, side = 23, 13
 	run := max(0, a.w-label-side)
@@ -469,9 +559,10 @@ func (v *view) analyser(s tcell.Screen, room area, now time.Time, dt float64) sh
 	if room.h < 20 {
 		lower = 6
 	}
-	v.spectrum(s, frame(s, area{room.x, room.y, room.w, room.h - lower}, fmt.Sprintf("Spectrum · %s (%s)", c.name, places[c.bus])), c, f.fresh(now, "bands", c.keys...), now, dt)
+	v.spectrum(s, frame(s, area{room.x, room.y, room.w, room.h - lower}, fmt.Sprintf("Spectrum · %s (%s)%s", c.name, places[c.bus], v.atCursor(c))), c, f.fresh(now, "bands", c.keys...), now, dt)
 	half := room.w / 2
 	v.loudCard(s, frame(s, area{room.x, room.y + room.h - lower, half, lower}, "Loudness"), c, f.fresh(now, "loud", c.id()))
+	defer v.channelList(s, room, list, at, now)
 	v.sidesCard(s, frame(s, area{room.x + half, room.y + room.h - lower, room.w - half, lower}, "Stereo"), c, f.fresh(now, "sides", c.id()), dt)
 	return want
 }
@@ -509,7 +600,7 @@ func (v *view) spectrum(s tcell.Screen, a area, c cell, fresh bool, now time.Tim
 		return
 	}
 	const scale = 4
-	height, pitch := a.h-1, max(1, (a.w-scale)/len(centres))
+	height, wide := a.h-1, max(len(centres), a.w-scale) // what is left over is spread among the bands
 	for db := 0.0; db >= floor; db -= 20 {
 		y := a.y + height - 1 - min(height-1, int(share(db, floor)*float64(height)))
 		textRight(s, a.x, y, scale-1, dim, fmt.Sprintf("%.0f", db))
@@ -526,22 +617,59 @@ func (v *view) spectrum(s tcell.Screen, a area, c cell, fresh bool, now time.Tim
 				now1 = math.Max(now1, b[i]) // the louder side, as the console does
 			}
 		}
-		had[i] += (power(now1) - had[i]) * (1 - math.Exp(-dt/bandTau))
+		still := v.frozen && v.page == pageAnalyser
+		if !still {
+			had[i] += (power(now1) - had[i]) * (1 - math.Exp(-dt/bandTau))
+		}
 		db := decibels(had[i])
-		x := a.x + scale + i*pitch
-		if x+pitch > a.x+a.w {
+		x, next := a.x+scale+i*wide/len(centres), a.x+scale+(i+1)*wide/len(centres)
+		if next > a.x+a.w {
 			break
 		}
-		barUpward(s, x, a.y+height-1, max(1, pitch-1), height, db, v.hold(fmt.Sprintf("%s band %d", c.id(), i), db, now), floor)
-		name := fmt.Sprintf("%g", centres[i])
-		if centres[i] >= 1000 {
-			name = fmt.Sprintf("%gk", centres[i]/1000)
+		top := v.bandTop(c, i, len(centres), db, still, now)
+		barUpward(s, x, a.y+height-1, max(1, next-x-1), height, db, top, floor)
+		name, ink := hertz(centres[i]), dim
+		if v.page == pageAnalyser && i == v.cursor {
+			ink = accent.Reverse(true)
+			text(s, x, a.y+height, next-x, ink, strings.Repeat(" ", next-x))
+			named = x // the marked band always has its name
 		}
 		if x >= named && x+len(name) <= a.x+a.w {
-			named = x + text(s, x, a.y+height, len(name), dim, name) + 1
+			named = x + text(s, x, a.y+height, len(name), ink, name) + 1
 		}
 	}
 	v.bands[v.tag+c.id()] = had
+}
+
+// bandTop is a band's held peak: it falls again, or stays until it is reset.
+func (v *view) bandTop(c cell, i, n int, db float64, still bool, now time.Time) float64 {
+	id := v.tag + c.id()
+	most := v.most[id]
+	if len(most) != n {
+		most = slices.Repeat([]float64{noLevel}, n)
+		v.most[id] = most
+	}
+	if still {
+		return most[i]
+	}
+	held := v.hold(fmt.Sprintf("%s band %d", c.id(), i), db, now)
+	if !v.stay {
+		most[i] = held
+	}
+	most[i] = max(most[i], held)
+	return most[i]
+}
+
+// atCursor is what the marked band reads, for the title.
+func (v *view) atCursor(c cell) string {
+	line := ""
+	if at := v.cursor; at >= 0 && at < len(v.feed.audio.Bands) && at < len(v.bands[c.id()]) && at < len(v.most[c.id()]) {
+		line = fmt.Sprintf(" · %s Hz %s dB, peak %s", hertz(v.feed.audio.Bands[at]), figure(decibels(v.bands[c.id()][at])), figure(v.most[c.id()][at]))
+	}
+	if v.frozen {
+		line += " · frozen"
+	}
+	return line
 }
 
 func (v *view) loudCard(s tcell.Screen, a area, c cell, fresh bool) {

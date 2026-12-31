@@ -63,13 +63,13 @@ func (v *view) detailRows(s tcell.Screen, room area, now time.Time, dt float64) 
 	var title string
 	if mixer {
 		list = v.mixerList()
-		at = max(0, min(v.mixAt[v.mixRow], len(list)-1))
+		at = v.chosenAt(list)
 		title = mixerRows[v.mixRow].name
 		if v.mixRow < 2 {
 			title += " into " + v.outputName(v.into())
 		}
 	} else {
-		list = v.withSignal(buses[v.busOf], now)
+		list = v.matching(v.withSignal(buses[v.busOf], now))
 		title = rows[v.busOf]
 	}
 	if mixer {
@@ -120,11 +120,7 @@ func (v *view) detailRows(s tcell.Screen, room area, now time.Time, dt float64) 
 	textRight(s, d.numbers, y, 21, dim, "RMS   Peak   Hold")
 	y++
 	if len(list) == 0 {
-		msg := "No signal."
-		if mixer {
-			msg = "TotalMix has not sent its channels yet."
-		}
-		text(s, 2, y, w-3, dim, msg)
+		text(s, 2, y, w-3, dim, v.nothing())
 	}
 	for i := first; i < end; i++ {
 		c := list[i]
@@ -182,13 +178,7 @@ func (v *view) detailRows(s tcell.Screen, room area, now time.Time, dt float64) 
 				textRight(s, d.numbers+14, y, 7, levelStyle(held), figure(held))
 			}
 			if selected {
-				for x := 0; x < w; x++ {
-					r, marks, ink, _ := s.GetContent(x, y)
-					_, bg, _ := ink.Decompose()
-					if bg == tcell.ColorDefault || bg == well {
-						s.SetContent(x, y, r, marks, ink.Background(tcell.NewRGBColor(22, 54, 69)))
-					}
-				}
+				tint(s, y, w)
 			}
 			y++
 		}

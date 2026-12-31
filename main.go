@@ -71,7 +71,7 @@ func main() {
 		if len(os.Args) > 2 {
 			at = os.Args[2]
 		}
-		if err := term.Run(term.Options{Address: at, Key: os.Getenv("RMEDIY_KEY")}); err != nil {
+		if err := term.Run(term.Options{Address: at, Key: os.Getenv("RMEDIY_KEY"), Calm: os.Getenv("SSH_CONNECTION") != ""}); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

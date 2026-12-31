@@ -248,8 +248,9 @@ asks for a key, put it in the environment variable `RMEDIY_KEY`.
 | Page | What it does | Keys |
 | --- | --- | --- |
 | Meters | every channel with its RMS and peak, converters too | left and right for the row |
-| Analyser | spectrum, loudness, phase and balance of one channel | up and down for the channel |
-| Mixer | levels, mutes, solo and cue, for the output you choose | `+` `-` 1 dB, Enter to type a level, `m`, `s`, `o` for the output |
+| Analyser | spectrum, loudness, phase and balance of one channel | up and down for the channel, with a list that closes by itself; left and right for a cursor, Space to freeze, `p` to keep the peaks |
+| Mixer | levels, mutes, solo and cue, for the output you choose | `+` `-` 1 dB, Enter to type a level, `m`, `s`, `o` for the output, `a` for all, active or routed channels |
+| Speakers | your speaker sets, and each speaker of one with its level and meter | Enter to play a set, `+` `-` for its level, `l` to type it, `m`, `d` dim, `s` sub |
 | ADI-2 | every setting the unit has reported | Enter to change, `+` `-` one step |
 | Dashboards | your own pages of meters and analysers | `a` add, `c` channel, `w` `t` size, `n` new dashboard |
 | Log | the server's messages, only without `tui` | |
@@ -261,7 +262,11 @@ shows RMS when available and otherwise follows the peak. The white mark shows
 the held peak. On Mixer, the send in dB goes to the output named at the top.
 The meters show the channel signal, which can still be active with a send turned off.
 
-The number keys or Tab change the page, `f` changes the scale, `r` resets peak holds and loudness history, and `q` quits.
+`?` lists the keys of the page. The number keys or Tab change the page, `/` searches a channel on
+Meters and Mixer, `f` changes the scale, `r` resets the held peaks, `R` starts the loudness again and `q` quits.
+The main output's level, with DIM and MUTE, stays at the top. Over SSH it draws 8 pictures a second in
+place of 30, and `z` switches between the two.
+
 A typed level that raises a channel by more than 12 dB needs a second Enter. Dashboards are kept
 in `rmediy/terminal.json` in your user's settings folder and are separate from those of the web console.
 

@@ -49,7 +49,7 @@ over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432 over MIDI insi
 - **Meter colour from your lighting.** The ADI-2's meters follow SignalRGB or your screen.
 - **Help on everything.** Point at a control and read what it does, with a link to the
   paragraph in RME's manual.
-- **A terminal view.** `rmediy tui` has meters, the mixer, an analyser, dashboards and the ADI-2, also over SSH.
+- **A terminal view.** `rmediy tui` has meters, the mixer, speaker sets, an analyser, dashboards and the ADI-2, also over SSH.
 
 ## One MCP server for all of it
 
@@ -262,7 +262,7 @@ Run `rmediy tui` alongside the server or `rmediy tui 192.0.2.10:3333` to view a 
 | | |
 | --- | --- |
 | ![The terminal version: meters](docs/img/terminal-meters.png) | ![The terminal version: mixer](docs/img/terminal-mixer.png) |
-| ![The terminal version: analyser](docs/img/terminal-analyser.png) | ![The terminal version: ADI-2 settings](docs/img/terminal-adi-2.png) |
+| ![The terminal version: analyser](docs/img/terminal-analyser.png) | ![The terminal version: speaker sets](docs/img/terminal-speakers.png) |
 
 ## API
 

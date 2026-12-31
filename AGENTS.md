@@ -580,7 +580,7 @@ use a higher one, not the other way round.
 | `adibackup`, `cables` | named ADI-2 backups; cables the user noted |
 | `console` | serves `web_static`, and keeps what open pages report about themselves |
 | `mcp` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
-| `term` | the terminal version: a client of the websocket and the REST API that opens no device. `StartTUI` is gone: without `-headless` it runs in the same process, with the log on a page because stderr would spoil the screen (`logs.go`). `tag` keeps two cards with one channel from stepping its ballistics twice. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages |
+| `term` | the terminal version: a client of the websocket and the REST API that opens no device. `StartTUI` is gone: without `-headless` it runs in the same process, with the log on a page because stderr would spoil the screen (`logs.go`). `tag` keeps two cards with one channel from stepping its ballistics twice. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages The mixer remembers its channel by id (`chosenAt`), since a search or a filter shortens the list under the keys. |
 | `testkit`, `testkit/rig` | settings for tests; pretended mixers |
 
 | Elsewhere | Role |

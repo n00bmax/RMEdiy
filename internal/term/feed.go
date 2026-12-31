@@ -91,6 +91,7 @@ type feed struct {
 	main     int // TotalMix's main output, or -1
 	adi      map[string]map[string]float64
 	adiOn    bool
+	speakers speakerSets
 	units    map[string]string // the converters' names, by "65/4"
 	levels   map[string]float64
 	rms      map[string][2]float64
@@ -230,6 +231,11 @@ func (f *feed) take(data []byte, now time.Time) {
 		got := map[string]map[string]float64{}
 		if json.Unmarshal(m.Data, &got) == nil {
 			f.adi = got
+		}
+	case "speakers":
+		var got speakerSets
+		if json.Unmarshal(m.Data, &got) == nil {
+			f.speakers = got
 		}
 	case "madi":
 		var got struct {

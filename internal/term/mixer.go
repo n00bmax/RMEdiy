@@ -20,10 +20,14 @@ type sent struct {
 	at    time.Time
 }
 
-// into is the output whose mix is shown: the chosen one, else TotalMix's main output.
+// into is the output whose mix is shown: the chosen one, else the main output of TotalMix's
+// control room, else the first one with a routing.
 func (v *view) into() int {
 	if v.mix >= 0 {
 		return v.mix
+	}
+	if at, ok := v.feed.controls["/controlroom/mainout"]; ok && at >= 0 {
+		return int(at)
 	}
 	return v.feed.main
 }
@@ -97,11 +101,26 @@ func (v *view) setFader(c cell, db float64) {
 
 func (v *view) mixerList() (list []cell) {
 	for _, c := range v.feed.cells() {
-		if c.bus == mixerRows[v.mixRow].bus {
+		if c.bus != mixerRows[v.mixRow].bus {
+			continue
+		}
+		for _, key := range c.keys {
+			if v.feed.level(key) > quiet {
+				v.active[c.id()] = time.Now()
+			}
+		}
+		// The selected channel stays, so that it does not go from under a key.
+		shown := v.showing == showAll || c.id() == v.mixID[v.mixRow]
+		if v.showing == showActive {
+			shown = shown || time.Since(v.active[c.id()]) <= keepShown
+		} else if db, known := v.fader(c, time.Now()); v.showing == showRouted {
+			shown = shown || known && db > faderLow
+		}
+		if shown {
 			list = append(list, c)
 		}
 	}
-	return list
+	return v.matching(list)
 }
 
 var mixerRows = []struct{ name, bus string }{{"Inputs", "in"}, {"Playback", "pb"}, {"Outputs", "out"}}
@@ -123,8 +142,8 @@ func (v *view) mixerKey(e *tcell.EventKey, now time.Time) {
 	v.feed.mu.Lock()
 	defer v.feed.mu.Unlock()
 	list := v.mixerList()
+	v.chosenAt(list)
 	at := &v.mixAt[v.mixRow]
-	*at = max(0, min(*at, len(list)-1))
 	switch e.Key() {
 	case tcell.KeyLeft:
 		v.mixRow = (v.mixRow + len(mixerRows) - 1) % len(mixerRows)
@@ -141,12 +160,17 @@ func (v *view) mixerKey(e *tcell.EventKey, now time.Time) {
 	case tcell.KeyPgDn:
 		*at += 10
 	}
+	if e.Rune() == 'a' {
+		v.showing = (v.showing + 1) % len(showNames)
+		return
+	}
 	if len(list) == 0 {
 		*at = 0
 		return
 	}
 	*at = max(0, min(*at, len(list)-1))
 	c := list[*at]
+	v.mixID[v.mixRow] = c.id()
 	from, known := v.fader(c, now)
 	if e.Key() == tcell.KeyEnter {
 		v.asking = typeLevel(c.name+", dB", v.levelOf(c), faderLow, faderHigh, func(db float64) { v.setFader(c, db) })
@@ -218,7 +242,7 @@ func (v *view) mixer(s tcell.Screen, room area, now time.Time, dt float64) {
 		textRight(s, x, room.y, room.w-x-1, alarm, "Global Mute is off: mutes have no effect")
 	}
 	list, visible := v.mixerList(), max(0, room.h-1)
-	at := max(0, min(v.mixAt[v.mixRow], len(list)-1))
+	at := v.chosenAt(list)
 	first := max(0, min(at-visible/2, len(list)-visible))
 	for i, c := range list[first:min(len(list), first+visible)] {
 		y := room.y + 1 + i
@@ -248,9 +272,12 @@ func (v *view) mixer(s tcell.Screen, room area, now time.Time, dt float64) {
 		text(s, 35, y, 1, solo, letter)
 		v.lanes(s, area{38, y, room.w - 38 - 8, 1}, c, now, dt)
 		textRight(s, room.w-8, y, 7, plain, figure(v.top(c, now)))
+		if first+i == at {
+			tint(s, y, room.w)
+		}
 	}
 	if len(list) == 0 {
-		text(s, 2, room.y+2, room.w, dim, "TotalMix has not sent its channels yet.")
+		text(s, 2, room.y+2, room.w-3, dim, v.nothing())
 	}
 }
 

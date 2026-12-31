@@ -182,17 +182,28 @@ func TestLook(t *testing.T) {
 	}
 	s, v := newScreen(t, 130, 36), newView(newFeed())
 	v.client = newClient(address, "")
-	v.mixRow, v.mix, v.adiPart = 1, 3, 3
+	v.mixRow, v.adiPart = 1, 3
 	go v.feed.run(address, "", make(chan struct{}))
-	for v.page = range v.pageCount() {
-		for range 90 {
+	for _, look := range []struct {
+		name string
+		page int
+		set  func()
+	}{
+		{"meters", pageMeters, func() {}}, {"meters-detail", pageMeters, func() { v.detail = true }},
+		{"analyser", pageAnalyser, func() { v.stay, v.cursor = true, 9 }}, {"analyser-list", pageAnalyser, func() { v.listed = time.Now().Add(time.Minute) }},
+		{"mixer", pageMixer, func() { v.listed = time.Time{} }}, {"mixer-keys", pageMixer, func() { v.detail, v.helping = false, true }},
+		{"speakers", pageSpeakers, func() { v.helping = false }}, {"adi-2", pageADI, func() {}}, {"dashboards", pageBoards, func() {}},
+	} {
+		v.page = look.page
+		look.set()
+		for range 75 {
 			v.draw(s, time.Now())
 			time.Sleep(33 * time.Millisecond)
 		}
 		s.Show()
 		t.Log("\n" + picture(s))
 		if dir := os.Getenv("RMEDIY_LOOK_HTML"); dir != "" {
-			name := strings.ToLower(pages[v.page]) + ".html"
+			name := look.name + ".html"
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(inColour(s)), 0o644); err != nil {
 				t.Fatal(err)
 			}
