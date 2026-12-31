@@ -41,7 +41,10 @@ function vuArc(ctx, { cx, cy, r }, from, to, colour, alpha) {
   ctx.stroke();
   ctx.globalAlpha = 1;
 }
-function vuPanel(ctx, t, x, y, w, h) {
+/* The left dial of a pair draws the panel of both, so there is no line between them. */
+function vuPanel(ctx, t, x, y, w, h, half) {
+  if (half === 1) return;
+  if (half === 0) w *= 2;
   ctx.fillStyle = t["--meter-track"];
   ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
   ctx.strokeStyle = t["--line"];
@@ -83,12 +86,13 @@ function vuNeedle(ctx, t, dial, a) {
 }
 /* The foot covers where the needle turns, and carries the figure and the lamp for full
  * scale. Gives the height of its middle. */
-function vuFoot(ctx, t, x, y, w, h, { cx, foot, big }, over, figure) {
+function vuFoot(ctx, t, x, y, w, h, { cx, foot, big }, over, figure, half) {
   const middle = (foot + y + h - 3) / 2 + 0.5;
+  const from = half === 1 ? x : x + 3, wide = x + w - (half === 0 ? 0 : 3) - from;
   ctx.fillStyle = t["--panel"];
-  ctx.fillRect(x + 3, foot, w - 6, y + h - 3 - foot);
+  ctx.fillRect(from, foot, wide, y + h - 3 - foot);
   ctx.fillStyle = t["--line"];
-  ctx.fillRect(x + 3, foot, w - 6, 1);
+  ctx.fillRect(from, foot, wide, 1);
   ctx.fillStyle = t["--meter-clip"];
   ctx.globalAlpha = over ? 1 : 0.25;
   ctx.beginPath();
@@ -121,7 +125,7 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   const angle = (db) => a0 + ((clamp(db, LO, 0) - LO) / -LO) * (a1 - a0), shown = angle(level);
 
   ctx.save();
-  vuPanel(ctx, t, x, y, w, h);
+  vuPanel(ctx, t, x, y, w, h, speaker.half);
   // The scale, in the colours of the other faces, lit up to the needle.
   ctx.lineWidth = big ? 5 : 3;
   for (const [from, to, token] of [[LO, -20, "--meter-low"], [-20, -9, "--meter-mid"], [-9, -3, "--meter-high"], [-3, 0, "--meter-clip"]]) {
@@ -147,7 +151,7 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   }
   vuNeedle(ctx, t, dial, shown);
   const figure = level <= LO && !speaker.rms ? "--" : `${printedText(speaker.db, speaker)}${big ? " dBFS" : ""}`;
-  const middle = vuFoot(ctx, t, x, y, w, h, dial, held >= FULL_SCALE_DB, figure);
+  const middle = vuFoot(ctx, t, x, y, w, h, dial, held >= FULL_SCALE_DB, figure, speaker.half);
 
   /* The balance and the phase have the corners under the arc, which the needle does not
    * reach. A flat dial has no corners and one of them stands in its foot. */

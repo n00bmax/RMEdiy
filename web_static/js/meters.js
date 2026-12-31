@@ -332,7 +332,8 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   }
   // Two dials for one output: the balance is on the left one, the phase on the right one.
   if (style === "analogue" && canvas.className === "main-vu" && levels.length === 2) {
-    levels[0].lean = pairLean(levels);
+    Object.assign(levels[0], { half: 0, lean: pairLean(levels) });
+    levels[1].half = 1;
     levels[1].phase = pairCorrelation(levels.map((level) => level.keys[0]));
   }
   const height = rows * cellH + (rows - 1) * gap;
@@ -353,7 +354,7 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   clearPhaseSpots(canvas);
   const draw = (level, i) => {
     if (!level) return;
-    const { x, y } = place(i), near = level.half === undefined ? 0 : gap / 2 + 1.5;   // the two of a pair touch
+    const { x, y } = place(i), near = level.half === undefined ? 0 : gap / 2;   // the two of a pair touch
     drawFace(ctx, level.half === 1 ? x - near : x, y, cellW + near, cellH, level, now, own[i] ? ladder : style);
   };
   if (links) for (const level of inView) level.clasped = false;
