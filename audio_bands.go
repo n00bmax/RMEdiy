@@ -6,9 +6,10 @@ import (
 )
 
 // The spectrum is 31 bandpass filters a third of an octave apart, the usual row from
-// 20 Hz to 20 kHz, and not a Fourier transform. RME's analysers work this way too. The
-// bins of a transform are equally wide in Hz, so it has very few for the bass and far
-// too many for the treble, and would need most of a second to tell the lowest bands apart.
+// 20 Hz to 20 kHz, and not a Fourier transform. The analyser in the ADI-2 works this way
+// too. The bins of a transform are equally wide in Hz, so it has very few for the bass and
+// far too many for the treble, and would need most of a second to tell the lowest bands
+// apart.
 var audioBandCentres = []float64{
 	20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800,
 	1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000,
@@ -49,9 +50,9 @@ func newBandBank(rate int) *bandBank {
 // newBandFilter makes a Butterworth bandpass of the sixth order: flat inside, 3 dB down a
 // sixth of an octave to either side, and 46 dB down an octave away. IEC 61260-1 asks for
 // 42 dB there in its strictest class. The bands at 16 and 20 kHz have 39 dB on their lower
-// side, because half the sample rate is close. A digital filter is squeezed towards half the sample
-// rate, so both edges are set. The band at 20 kHz has no room above it. It is set from its
-// centre and lower edge, and ends early.
+// side, because half the sample rate is close. A digital filter is squeezed towards it, so
+// both edges are set. The band at 20 kHz has no room above it. It is set from its centre
+// and lower edge, and ends early.
 func newBandFilter(hz, rate float64) bandFilter {
 	at := func(hz float64) float64 { return math.Tan(math.Pi * hz / rate) }
 	low, mid := at(hz*math.Pow(2, -1.0/6)), at(hz)
