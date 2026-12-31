@@ -628,7 +628,7 @@ before them, and the distance between the two can be off by a few dB. **RMS leve
 the connection check says which one it is.
 
 **Before or after the effects.** The meters can also show the levels from before low
-cut, EQ and dynamics. **Balance of pairs** on the Mixer page puts a small bar under the two
+cut, EQ and dynamics. **Stereo balance** on the Mixer page puts a small bar under the two
 figures of each pair: from the centre to the louder side, full at 6 dB. It shows the levels,
 while the knob above shows the setting. The mixer has its own **Pre FX / Post FX** beside its **Meters**
 choice, and all other meters share **Measured** in the meter settings. RMEdiy opens a
@@ -913,7 +913,7 @@ them.
 | --- | --- |
 | Face | Digital ladder, true VU, or Dorrough |
 | Dorrough peak gap | With Bar and peak dot, or Fine: how many LEDs stay dark under the peak dot, 0 to 12. The preview shows a steady signal. With the bar alone there is no dot, and one LED under the held peak stays dark |
-| Balance of a pair | On the VU and the Dorrough: a bar from the centre to the louder side, full at 6 dB. It compares the levels of left and right and needs no audio measurement |
+| Stereo balance | On the VU and the Dorrough: a bar from the centre to the louder side, full at 6 dB. It compares the levels of left and right and needs no audio measurement |
 | Phase dots | Off at first. The correlation of each pair whose audio is [measured](#audio-measurement), on the VU, on the Dorrough and beside the level balance |
 | Orientation | Upright or horizontal, for the digital and Dorrough faces |
 | Columns | 0 fits them to the width |

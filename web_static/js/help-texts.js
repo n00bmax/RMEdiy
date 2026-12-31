@@ -42,7 +42,7 @@ const HELP_PARTS = [
   ["#bus-filter", "Rows", "Which of the three rows to show."],
   ["#mix-meters", "Peak or RMS", "Peak is the highest moment and shows whether something is too loud. RMS is the average and is closer to how loud it sounds.", "RMS. The numerical"],
   ["#mix-point", "Pre FX or Post FX", "Measures before or after low cut, EQ and dynamics. Comparing the two shows what the effects do to the level.", "Post FX. Switches"],
-  ["#mix-balance", "Balance of pairs", "A small bar towards the louder side of each pair."],
+  ["#mix-balance", "Stereo balance", "A small bar towards the louder side of each pair."],
   ["#mix-trim", "Trim on all channels", "Every fader then moves all outputs its channel feeds, as on a simple mixing desk.", "Trim. Activates all"],
   [".strip-fxsend", "FX send", "How much of this channel goes to reverb and echo. Drag it, or double-click to type.", "FX Send. Setting"],
   ["#mixer-feeds", "Submix feeds", "What to do with the channels that feed the chosen output: mark them, or show only them.", "The button Sub activates"],

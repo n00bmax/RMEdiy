@@ -65,7 +65,7 @@ const trimBusiest = `() => {
  * first. The options are the point of several of them - the same view with a
  * different face is a different picture. */
 // Every picture shows peak and RMS together, measured after the effects.
-const METERS = { mixerMeters: "both", mixerPoint: "post", meterPoint: "post", dorroughMode: "loudness" };
+const METERS = { mixerMeters: "both", mixerBalance: true, mixerPoint: "post", meterPoint: "post", dorroughMode: "loudness" };
 const SHOTS = [
   { file: "console-overview.png", view: "overview", opts: {}, w: 1600, h: 1000 },
   { file: "console-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300 },
