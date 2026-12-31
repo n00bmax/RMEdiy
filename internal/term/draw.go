@@ -85,11 +85,23 @@ func share(db, floor float64) float64 {
 }
 
 // barAcross draws a level from left to right, and the held peak as a line.
-func barAcross(s tcell.Screen, x, y, width int, db, held, floor float64) {
+func barAcross(s tcell.Screen, x, y, width int, db, held, floor float64, spaced bool) {
 	length := share(db, floor) * float64(width)
 	for i := range width {
 		at := floor - floor*(float64(i)+0.5)/float64(width)
-		s.SetContent(x+i, y, acrossParts[part(length, i)], nil, plain.Foreground(levelColour(at)).Background(well))
+		fill := part(length, i)
+		ink, glyph := levelColour(at), acrossParts[fill]
+		if spaced && fill > 0 {
+			// Leave a quarter cell between lanes. Fractional cells use
+			// brightness so the end of the bar stays the same height.
+			glyph = '▆'
+			if fill < 8 {
+				r, g, b := ink.RGB()
+				k := int32(fill)
+				ink = tcell.NewRGBColor(r*k/8, g*k/8, b*k/8)
+			}
+		}
+		s.SetContent(x+i, y, glyph, nil, plain.Foreground(ink).Background(well))
 	}
 	if held > floor && width > 0 {
 		s.SetContent(x+min(width-1, int(share(held, floor)*float64(width))), y, '▎', nil, bright.Background(well))

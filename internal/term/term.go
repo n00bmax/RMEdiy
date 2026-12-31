@@ -262,13 +262,17 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	s.Clear()
 	w, h := s.Size()
 	f.mu.Lock()
+	compactKeys := (v.page == pageMixer || v.page == pageMeters) && w < 96
 	x := 1 + text(s, 1, 0, w, accent.Bold(true), "RMEdiy") + 2
 	for i, name := range pages[:v.pageCount()] {
 		style := dim
+		tab := fmt.Sprintf(" %d %s ", i+1, name)
 		if i == v.page {
 			style = bright.Reverse(true)
+		} else if compactKeys {
+			tab = fmt.Sprintf(" %d ", i+1)
 		}
-		x += text(s, x, 0, w-x, style, fmt.Sprintf(" %d %s ", i+1, name)) + 1
+		x += text(s, x, 0, w-x, style, tab) + 1
 	}
 	state, style := f.device, accent
 	if f.trouble != "" {
@@ -288,7 +292,10 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	keys := ""
 	switch v.page {
 	case pageMeters:
-		keys = viewKey+"  ←→ row  ↑↓ scroll  f scale  r reset peaks + LUFS"
+		keys = viewKey + "  ←→ row  ↑↓ scroll  f scale  r reset peaks + LUFS"
+		if compactKeys {
+			keys = viewKey + "  ←→ bus  ↑↓ scroll  f scale  r peaks+LUFS"
+		}
 		if detailed {
 			v.detailRows(s, room, now, dt)
 		} else {
@@ -298,7 +305,10 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 		keys = "↑↓ channel   f scale   r start again"
 		want = v.analyser(s, room, now, dt)
 	case pageMixer:
-		keys = viewKey+"  o output  ↑↓ channel  ←→ row  ±1 dB  m mute  s solo/cue  Enter type"
+		keys = viewKey + "  o output  ↑↓ channel  ←→ row  ±1 dB  m mute  s solo/cue  Enter type"
+		if compactKeys {
+			keys = viewKey + "  o mix  ↑↓ ch  ←→ bus  ± dB  m/s  Enter"
+		}
 		if detailed {
 			v.detailRows(s, room, now, dt)
 		} else {
@@ -325,7 +335,11 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	if said := v.out.notice(now); said != "" {
 		text(s, 1, h-1, w-2, alarm, said)
 	} else {
-		text(s, 1, h-1, w-2, dim, keys+"   Tab page   q quit")
+		suffix := "   Tab page   q quit"
+		if compactKeys {
+			suffix = "  q quit"
+		}
+		text(s, 1, h-1, w-2, dim, keys+suffix)
 	}
 	if v.asking != nil {
 		v.asking.draw(s, w, h)
@@ -414,16 +428,21 @@ func (v *view) meter(s tcell.Screen, a area, key string, now time.Time, dt float
 	if a.w < 1 {
 		return
 	}
-	db := v.feed.level(key)
 	if isRange(key) {
-		stepsAcross(s, a, steps8QS(db))
+		stepsAcross(s, a, steps8QS(v.feed.level(key)))
 		return
 	}
+	bar, top := v.meterValues(key, now, dt)
+	barAcross(s, a.x, a.y, a.w, bar, top, floors[v.floorAt], false)
+}
+
+func (v *view) meterValues(key string, now time.Time, dt float64) (float64, float64) {
+	db := v.feed.level(key)
 	bar, top := v.bar(key, db, dt), v.hold(key, db, now)
 	if pair, ok := v.feed.rms[key]; ok && v.hasRMS(now) {
 		bar = pair[0]
 	}
-	barAcross(s, a.x, a.y, a.w, bar, top, floors[v.floorAt])
+	return bar, top
 }
 
 func (v *view) analyser(s tcell.Screen, room area, now time.Time, dt float64) shown {
