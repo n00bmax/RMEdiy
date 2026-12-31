@@ -716,6 +716,11 @@ What to know about it:
   window says that they differ. The list is kept in `rmediy-loopbacks.json` beside the state file.
 - Playback is measured before TotalMix's faders and EQ. Programs that play
   through ASIO do not pass through Windows and are not seen.
+- **The inputs can be read through ASIO** on a UFX+: in Setup, set Read inputs with to ASIO.
+  It has every input, also those without a recording device in Windows, so an output with
+  Loopback on needs none either. RMEdiy uses the rate and buffer size that are set. While it
+  measures inputs this way, other programs cannot change the sample rate. If the driver does
+  not open, Windows' devices are used. What the computer plays always comes from Windows.
 - Windows can offer the same channels twice, as eight together and as pairs. RMEdiy measures
   the device that plays. When programs play to both at once, it measures one of them.
 - Up to 8 channels can have a spectrum, 16 a loudness and 4 pairs a phase picture at the same

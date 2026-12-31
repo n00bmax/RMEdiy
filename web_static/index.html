@@ -1010,6 +1010,9 @@
             <label title="An output with Loopback on in TotalMix arrives on the input of the same number, so it can be measured. RMEdiy does not switch Loopback.">Inputs, and outputs with Loopback on
               <select name="audio.inputs"><option value="false">No</option><option value="true">Yes</option></select>
             </label>
+            <label title="All inputs of the interface, also those without a Windows device. The sample rate and buffer size stay as they are, but the rate cannot be changed while the inputs are measured. What the computer plays always comes from Windows.">Read inputs with
+              <select name="audio.asio"><option value="false">Windows</option><option value="true">ASIO (UFX+)</option></select>
+            </label>
             <div><button type="button" class="chip" id="loopbacks-open">Outputs measured on another channel&hellip;</button></div>
             <p class="hint" id="audio-state"></p>
             <p class="hint">For the Spectrum, Spectrogram, Phase and Loudness cards on dashboards. Not for programs that play through ASIO, nor outputs without Loopback. RMEdiy listens only while a page shows one and keeps no audio. The computer may show its microphone sign for inputs.</p>

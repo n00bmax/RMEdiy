@@ -3399,9 +3399,16 @@ hold both. Each range is drawn at the middle of its window, so the bass at the r
 0.7 s behind. The 31 bands stay for the Spectrum, where the balance is what counts. A higher
 sample rate would not tell bass notes apart any better; only a longer window does.
 
-**ASIO is not used.** An ordinary ASIO client does not hear what other programs play, which
-WASAPI gives us, and the final outputs are in neither. It would add the inputs whose Windows
-devices are switched off in RME's driver settings.
+**ASIO can read the inputs, and only them** (`audiocap/asio_windows.c`, `audio.asio`, off by
+default). It has all 94 inputs of a UFX+ in one clock, also those without a Windows device.
+An ordinary ASIO client does not hear what other programs play, so playback stays with
+WASAPI, and the final outputs are in neither. Rules it keeps: the sample rate and buffer
+size are read and never set, no outputs are opened, and inputs are found by the driver's own
+names with the unit number TotalMix shows. The driver lives on a thread of its own with a
+message loop. Its calls do not say whose they are, so there is one stream at a time. A reset
+request ends the stream, and it is opened again two seconds later. While it is open Windows'
+recording devices are left out (`insteadOf`), and they come back if it does not open. While
+the inputs are measured other programs cannot change the sample rate.
 
 **What smooths or holds a level is named by the place it is from** (`pointTag`), or Pre FX
 began from what Post FX had left. The history is always Post, so a card that draws a live

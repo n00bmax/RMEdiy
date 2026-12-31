@@ -158,6 +158,7 @@ func (m *AudioMeter) Status() map[string]interface{} {
 	defer m.mu.Unlock()
 	return map[string]interface{}{
 		"built": audiocap.Built, "system": audiocap.System, "enabled": cfg.Enabled, "inputs": cfg.Inputs,
+		"asio":    audiocap.HasASIO,
 		"running": m.running, "problem": m.problem, "channels": append([]string{}, m.channels...),
 		"bands": measure.BandCentres, "assigned": currentLoopbacks(), "sources": append([]string{}, m.sources...),
 		"devices": append([][]string{}, m.devices...), "left": append([]string{}, m.left...),
@@ -227,6 +228,11 @@ func (m *AudioMeter) run() {
 			device := totalmix.Main.DeviceName()
 			blocks = audioBlocks(all, device, cfg.Inputs)
 			inputs = slices.DeleteFunc(audioBlocks(all, device, true), func(b audioBlock) bool { return b.side != "in" })
+			if cfg.Inputs && cfg.ASIO && audiocap.HasASIO {
+				if b, ok := asioBlock(device); ok {
+					blocks, inputs = append(blocks, b), append(inputs, b)
+				}
+			}
 			switch {
 			case problem != "":
 			case device == "":
@@ -261,7 +267,7 @@ func (m *AudioMeter) run() {
 			closeAll()
 		} else {
 			here := map[string]bool{}
-			for _, b := range blocks {
+			for _, b := range insteadOf(blocks, retry, now) {
 				id := b.ID
 				here[id] = true
 				if a := open[id]; a != nil {
@@ -291,7 +297,12 @@ func (m *AudioMeter) run() {
 				if here[id] {
 					a.engine.Configure(want.Cells)
 					err = a.stream.Read(func(samples []float32, frames int, gap bool) { a.engine.Push(samples, frames, gap, now) })
-					a.engine.Polled(now)
+					if a.block.ASIO == nil { // which always sends, but in long blocks
+						a.engine.Polled(now)
+					}
+				}
+				if err != nil && fault == "" {
+					fault = err.Error()
 				}
 				if err != nil || !here[id] {
 					a.stream.Close()
@@ -323,6 +334,16 @@ func (m *AudioMeter) run() {
 			time.Sleep(200 * time.Millisecond)
 		}
 	}
+}
+
+// insteadOf leaves out Windows' own recording devices while the ASIO driver has the
+// inputs, or every one would be measured twice. When the driver does not open they stay.
+func insteadOf(blocks []audioBlock, retry map[string]time.Time, now time.Time) []audioBlock {
+	asio := slices.ContainsFunc(blocks, func(b audioBlock) bool { return b.ASIO != nil && !now.Before(retry[b.ID]) })
+	if !asio {
+		return slices.DeleteFunc(slices.Clone(blocks), func(b audioBlock) bool { return b.ASIO != nil })
+	}
+	return slices.DeleteFunc(slices.Clone(blocks), func(b audioBlock) bool { return b.ASIO == nil && b.side == "in" })
 }
 
 func openAudio(b audioBlock, now time.Time) (*audioStream, error) {

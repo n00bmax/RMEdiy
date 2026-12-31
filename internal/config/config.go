@@ -530,6 +530,9 @@ type AudioConfig struct {
 	// Inputs adds the hardware inputs, and the outputs that arrive on them.
 	// The computer shows its microphone sign then.
 	Inputs bool `yaml:"inputs" json:"inputs"`
+	// ASIO reads the inputs from the interface's ASIO driver, which has all of them, also
+	// those without a Windows device. What the computer plays always comes from Windows.
+	ASIO bool `yaml:"asio" json:"asio"`
 }
 
 // LimitConfig is the highest volume RMEdiy will send, to TotalMix's outputs and

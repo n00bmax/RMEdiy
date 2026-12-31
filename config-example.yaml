@@ -126,6 +126,9 @@ limits:
 audio:
   enabled: false
   inputs: false
+  # Reads the inputs from the UFX+'s ASIO driver, which has all of them. What the
+  # computer plays always comes from Windows.
+  asio: false
 
 sync:
   interval: 10

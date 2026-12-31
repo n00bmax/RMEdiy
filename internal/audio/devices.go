@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"sort"
@@ -22,7 +23,7 @@ var (
 	audioName = regexp.MustCompile(`^(Analog|AES|ADAT|MADI)(?: \((\d+)[-+](\d+)\))?$`)
 )
 
-// audioWhole is how many channels the interface has on macOS, where it is one device
+// audioWhole is how many channels the interface has on macOS and in ASIO, where it is one device
 // with all of them in TotalMix's order. They stay that many at every sample rate
 // (UFX+ manual, chapter 15.4). A device with another number is not guessed at.
 var audioWhole = map[string]int{"UFX+": 94}
@@ -32,6 +33,37 @@ type audioBlock struct {
 	audiocap.Endpoint
 	side         string // pb or in
 	first, count int
+}
+
+// audioASIO is the ASIO driver of an interface.
+var audioASIO = map[string]string{"UFX+": "ASIO MADIface USB"}
+
+var audioUnit = regexp.MustCompile(`\((\d+)\)$`)
+
+// asioBlock is all inputs of the interface TotalMix is showing, as one device. The driver
+// serves every unit that is connected, and its channel names end with the unit's number,
+// which TotalMix shows too: "Fireface UFX+ (1)". Without that number it is not known
+// which unit is meant, and none is taken.
+func asioBlock(device string) (audioBlock, bool) {
+	unit := audioUnit.FindStringSubmatch(device)
+	for model, driver := range audioASIO {
+		if unit == nil || !strings.Contains(device, model) {
+			continue
+		}
+		kinds := []string{"Analog", "AES", "ADAT", "MADI"}
+		b := audioBlock{Endpoint: audiocap.Endpoint{ID: "asio/" + driver, Name: driver, Device: device, Active: true}, side: "in", count: audioWhole[model]}
+		for i, kind := range kinds {
+			end := b.count
+			if i+1 < len(kinds) {
+				end = audioFirst[model][kinds[i+1]]
+			}
+			for n := audioFirst[model][kind]; n < end; n++ {
+				b.ASIO = append(b.ASIO, fmt.Sprintf("%s %d (%s)", kind, n-audioFirst[model][kind]+1, unit[1]))
+			}
+		}
+		return b, true
+	}
+	return audioBlock{}, false
 }
 
 // key says which TotalMix channel is heard there. An input carries the output of

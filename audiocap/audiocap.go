@@ -19,4 +19,8 @@ type Endpoint struct {
 	// it has in this direction, and First and Count say which of them are here.
 	// Windows leaves them 0.
 	Stream, First, Count, Total int
+
+	// ASIO names the inputs to open of the ASIO driver Name, in the order wanted. Only on
+	// Windows, and nil for one of its own devices.
+	ASIO []string
 }

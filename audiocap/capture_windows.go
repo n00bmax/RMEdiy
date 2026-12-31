@@ -186,10 +186,18 @@ func Endpoints() ([]Endpoint, error) {
 type Stream struct {
 	Channels, Rate int
 	c              C.rm_stream
+	asio           *asioStream
 }
 
 // Open listens to what a device plays, or to what it records.
 func Open(e Endpoint) (*Stream, error) {
+	if len(e.ASIO) > 0 {
+		a, rate, err := openASIO(e)
+		if err != nil {
+			return nil, err
+		}
+		return &Stream{Channels: len(e.ASIO), Rate: rate, asio: a}, nil
+	}
 	id, err := syscall.UTF16PtrFromString(e.ID)
 	if err != nil {
 		return nil, err
@@ -211,6 +219,9 @@ func Open(e Endpoint) (*Stream, error) {
 // that plays nothing gives no packets at all. gap says that audio is missing
 // between the packet before and this one.
 func (s *Stream) Read(use func(samples []float32, frames int, gap bool)) error {
+	if s.asio != nil {
+		return s.asio.read(use)
+	}
 	for {
 		var data *C.float
 		var n C.UINT32
@@ -230,4 +241,10 @@ func (s *Stream) Read(use func(samples []float32, frames int, gap bool)) error {
 }
 
 // Close stops listening.
-func (s *Stream) Close() { C.rm_close(&s.c) }
+func (s *Stream) Close() {
+	if s.asio != nil {
+		s.asio.close()
+		return
+	}
+	C.rm_close(&s.c)
+}
