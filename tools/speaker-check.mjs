@@ -5,7 +5,7 @@ import { makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const fail = (m) => failures.push(m);
 const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "sendSpeakerLevel",
-  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "surroundState", "meterOpts"]);
+  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakersApart", "speakersApartText", "surroundState", "meterOpts"]);
 const sent = [];
 let reply = { ok: true };
 sandbox.fetch = async (path, o = {}) => {
@@ -44,6 +44,20 @@ if (!now().dimmed) fail("a dimmed set is not shown as dimmed");
 desk(out(0, -25, false), out(3, -46, false), out(6, -30, true));
 if (now().dimmed) fail("still dimmed after the level was moved");
 
+{ // Levels that were moved apart from the trims, and the group that ties them.
+  desk(out(0, -20, false), out(3, -35, false), out(6, -30, true));
+  app.setSpeakers(view);
+  const apart = () => app.speakersApart(app.speakerSet("a"));
+  if (apart()?.moves.length !== 1 || Math.abs(apart().moves[0].by - 17) > 0.01 || apart().tied.length) fail(`levels apart: ${JSON.stringify(apart()?.moves.map((m) => m.by))}`);
+  const flags = [{ address: "/output/0/groupflags", value: 4096 }, { address: "/output/3/groupflags", value: 4096 }];
+  app.state.controls = [...flags, { address: "/fadergroup/1", value: 0 }];
+  if (apart().tied.length) fail("a group that is off is said to tie the outputs");
+  app.state.controls = [...flags, { address: "/fadergroup/1", value: 1 }];
+  if (apart().tied.join() !== "1" || !app.speakersApartText(apart()).includes("group 1")) fail(`tied by ${JSON.stringify(apart().tied)}`);
+  desk(out(0, -20, false), out(3, -18, false), out(6, -30, true));
+  if (apart()) fail("levels that match the trims get a warning");
+  app.state.controls = [];
+}
 // The first press asks when it would be much louder, the second one confirms.
 sent.length = 0;
 reply = { ok: false, rise: 18 };
@@ -89,6 +103,15 @@ for (const bad of [{ name: "", speakers: [{ target: "adi:3" }] }, { name: "A", s
   if (set.speakers[1].target) fail("the right speaker kept an output although the left one's is stereo");
   const html = app.speakerEditorMarkup({ sets: [set], at: 0 });
   if (!html.includes("right side") || (html.match(/data-spk-target/g) || []).length !== 1) fail("the covered speaker still asks for an output");
+  set.speakers[0].swap = true;
+  if (!app.speakerEditorMarkup({ sets: [set], at: 0 }).includes("left side")) fail("a swapped pair does not say so");
+  if (!app.speakerDraftResult({ sets: [set], match: false, dim_db: 20 }).sets[0].speakers[0].swap) fail("the swap is not saved");
+  desk({ key: "out/4", type: "output", index: 4, name: "Rear" }, { key: "out/5", type: "output", index: 5, name: "Output 6" });
+  app.state.controls = [{ address: "/output/4/stereo", value: 1 }];
+  for (const [role, swap, L, R] of [["SL", false, 4, 5], ["SL", true, 5, 4], ["SR", false, 4, 5], ["SR", true, 5, 4]]) {
+    const got = app.speakerPatch({ speakers: [{ role, target: "ch:out/4", swap }] });
+    if (got.SL !== `out/${L}` || got.SR !== `out/${R}`) fail(`${role} swapped ${swap} goes to ${JSON.stringify(got)}`);
+  }
   app.chooseSpeakerTarget(set, 0, "");
   if ((app.speakerEditorMarkup({ sets: [set], at: 0 }).match(/data-spk-target/g) || []).length !== 2) fail("the right speaker cannot be chosen again");
 }

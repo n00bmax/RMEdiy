@@ -284,6 +284,11 @@ function setSurroundPatch(speakerID, key) {
   else delete meterOpts.surroundPatch[layout];
   saveMeterOpts();
 }
+/* All speakers of a layout at once, from a speaker set. */
+function useSurroundPatch(layout, patch) {
+  meterOpts.surroundPatch = { ...meterOpts.surroundPatch, [layout]: patch };
+  saveMeterOpts();
+}
 function clearSurroundPatch() {
   if (meterOpts.surroundPatch) delete meterOpts.surroundPatch[surroundState.layout];
   saveMeterOpts();

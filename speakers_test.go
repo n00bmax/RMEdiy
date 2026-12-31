@@ -193,6 +193,24 @@ func TestSpeakerSetsRefuseWhatCouldNotWork(t *testing.T) {
 	u.want("/output/0/mute", 0)
 }
 
+// Seen on a live desk: a set without trims whose subwoofer stood 15 dB lower. A small turn
+// of the level would have raised it by all of that.
+func TestASpeakerLevelRaisesNoOutputAlone(t *testing.T) {
+	u := speakerRig(t, true)
+	u.act(`{"select":true,"set":"c"}`, 200)
+	u.s.TestFeed("/output/0/volume", []interface{}{float32(-30)})
+	u.s.TestFeed("/output/3/volume", []interface{}{float32(-50)})
+	if out := u.act(`{"set":"c","level":-29.5}`, 409); !strings.Contains(out["error"].(string), "louder") {
+		t.Errorf("answered %v", out)
+	}
+	u.want("/output/3/volume", -50)
+	u.want("/output/0/volume", -30)
+	u.act(`{"set":"c","level":-30,"confirm":true}`, 200)
+	u.want("/output/3/volume", -28)
+	u.act(`{"set":"c","level":-29}`, 200)
+	u.want("/output/3/volume", -27)
+}
+
 // Seen on a live desk: with Global Mute off a muted channel plays on, so a switch would
 // have left both sets playing.
 func TestSpeakersAreNotSwitchedWhileMutesDoNothing(t *testing.T) {

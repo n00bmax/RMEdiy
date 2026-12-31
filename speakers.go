@@ -42,6 +42,8 @@ type Speaker struct {
 	Target string  `json:"target"` // "ch:out/6", or "adi:3" for Line Out
 	Role   string  `json:"role,omitempty"`
 	Trim   float64 `json:"trim"`
+	// Swap says that the speaker is wired to the other side of its stereo output.
+	Swap bool `json:"swap,omitempty"`
 }
 
 type SpeakerSet struct {
@@ -426,6 +428,32 @@ func groupedApart(s *totalmix.Service, writes []speakerWrite, speakers []Speaker
 	return nil
 }
 
+// risesAlone is the output that a change of the listening level would raise most beyond
+// the set's first speaker, and by how much. It happens where the levels were moved
+// apart from the trims.
+func risesAlone(s *totalmix.Service, set SpeakerSet, writes []speakerWrite) (string, float64) {
+	moves := map[string]float64{}
+	for _, one := range writes {
+		if now, ok := speakerValue(s, one.Target, "volume"); ok && one.What == "volume" {
+			moves[one.Target] = one.Value - now
+		}
+	}
+	lead := set.Speakers[0].Target
+	for _, sp := range set.Speakers {
+		if sp.Role != speakerRoleLFE {
+			lead = sp.Target
+			break
+		}
+	}
+	name, most := "", 0.0
+	for _, sp := range set.Speakers {
+		if by := moves[sp.Target] - max(moves[lead], 0); by > most {
+			name, most = speakerName(s, sp.Target), by
+		}
+	}
+	return name, most
+}
+
 // setLevels puts a set at a listening level. When one output would pass its top
 // all stay below it by as much, so the balance between them is kept.
 func setLevels(s *totalmix.Service, set SpeakerSet, level float64) map[string]float64 {
@@ -543,6 +571,9 @@ func actSpeakers(s *totalmix.Service, act speakerAct) (int, error) {
 			return http.StatusBadRequest, fmt.Errorf("the level is out of range")
 		}
 		writes, dimEnds = levelWrites(s, set.Speakers, setLevels(s, set, *act.Level)), true
+		if name, by := risesAlone(s, set, writes); by > undoRiseDB && !act.Confirm {
+			return http.StatusConflict, fmt.Errorf("nothing was changed: %s would get %.0f dB louder than the rest of the set. Keep the balance or apply the trims first", name, by)
+		}
 	case act.Dim != nil:
 		dim := dimOf(s, c)
 		switch {

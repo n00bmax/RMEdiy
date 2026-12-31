@@ -1748,7 +1748,17 @@ left out, and the page says so.
 - **Its outputs below** shows the volume and meter of each output of the chosen set.
 
 A fader group that is on in TotalMix moves its members together, including ones in no
-set. If a switch, a level or a dim would need them to move by different amounts it is refused. The sets
+set. If a switch, a level or a dim would need them to move by different amounts it is refused.
+A line beside the level says so beforehand, whenever the outputs do not stand where the trims
+put them. **Keep this balance** makes the present differences the trims and changes no level.
+**Apply the trims** moves the outputs, after it has said by how much. **Turn group off** turns
+the fader group off. A change that would raise one output 12 dB more than the rest is refused
+until the trims are settled.
+
+A stereo output is chosen once and drives the left and the right speaker. **Swap L/R** is for
+speakers wired the other way round. It changes what is shown and metered, not the sound:
+TotalMix can swap the sides of an input or a playback only, with a Width of -1.00. **Use on
+the Surround page** makes that page meter each speaker on the output chosen here. The sets
 are also a dashboard card, and `rmediy-speakers.json` holds them.
 
 ```bash

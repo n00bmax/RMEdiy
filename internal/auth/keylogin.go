@@ -57,7 +57,7 @@ func identifyKeyCookie(r *http.Request) (Identity, bool) {
 	if subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(want)) != 1 {
 		return Identity{}, false
 	}
-	return Identity{Authenticated: true, User: "api-key", Role: RoleAdmin, Via: "apikey"}, true
+	return Identity{Authenticated: true, User: "api-key", Role: RoleAdmin, Via: "key-cookie"}, true
 }
 
 func setKeyCookie(w http.ResponseWriter, r *http.Request, value string, life time.Duration) {

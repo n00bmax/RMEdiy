@@ -17,6 +17,9 @@
 .spk-set[aria-pressed="true"] span { color: var(--warn); }
 .spk-set[data-playing="1"] span { color: var(--ok); }
 .spk-level { display: flex; align-items: center; gap: 12px; }
+.spk-apart { display: flex; flex: 0 1 430px; flex-wrap: wrap; gap: 6px 8px; padding-left: 12px; border-left: 2px solid var(--warn); }
+.spk-sets:has(~ .spk-apart:not([hidden])) { flex-basis: 170px; }
+.spk-apart p { flex: 1 0 100%; margin: 0; font-size: var(--fs-base); color: var(--warn); }
 .speaker-panel .monitor-dial .knob { --knob-d: 72px; }
 .speaker-panel .big-readout { margin: 0; min-width: 6.2ch; justify-content: flex-start; }
 .speaker-panel .big-readout span { font-size: 34px; font-variant-numeric: tabular-nums; }
@@ -53,6 +56,7 @@
 .spk-rows thead th { color: var(--text-dim); font-size: var(--fs-base); }
 .spk-rows tr > :first-child { width: 3em; color: var(--text-dim); }
 .spk-rows select { width: 100%; }
+.spk-rows [data-spk-swap][aria-pressed="true"] { color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, var(--key)); }
 .spk-covered td { height: 34px; color: var(--text-dim); }
 .spk-covered td:nth-child(2) { padding-left: 11px; }
 .spk-rows input[type="number"] { width: 6em; }

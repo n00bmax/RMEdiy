@@ -653,7 +653,7 @@ async function loadIdentity() {
     }
     box.dataset.nogroups = noGroups ? "1" : "0";
     setLoginLink(me, me.login_url && !me.identity?.authenticated);
-    $("#logout-button").hidden = !(me.identity?.authenticated && me.identity?.via === "oidc");
+    $("#logout-button").hidden = !(me.identity?.authenticated && ["oidc", "key-cookie"].includes(me.identity?.via));
 
     document.body.dataset.readonly = me.can_write ? "0" : "1";
   } catch {

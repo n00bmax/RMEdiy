@@ -33,6 +33,21 @@ function speakerCoveredBy(set, sp) {
   const other = set.speakers.find((o) => o.target && o.role === speakerPartner(sp.role));
   return other && speakerTargetIsPair(other.target) ? other : null;
 }
+/* Which side of its stereo output a speaker is on. Swapped is for boxes that are wired
+ * the other way round: it changes what is shown and metered, not the sound. */
+const speakerIsRight = (sp) => /R$/.test(sp.role) !== Boolean(sp.swap);
+/* The channel each speaker of a set is on, for the Surround page. */
+function speakerPatch(set) {
+  const patch = {};
+  for (const sp of set.speakers) {
+    const ch = sp.target.startsWith("ch:") && state.channelsByKey.get(sp.target.slice(3));
+    if (!ch) continue;
+    const keys = stripKeys(ch), partner = speakerPartner(sp.role), right = speakerIsRight(sp);
+    patch[sp.role] = keys.length > 1 && partner ? keys[right ? 1 : 0] : keys[0];
+    if (keys.length > 1 && partner) patch[partner] = keys[right ? 0 : 1];
+  }
+  return patch;
+}
 function chooseSpeakerTarget(set, i, target) {
   const sp = set.speakers[i];
   sp.target = target;
@@ -53,7 +68,7 @@ function speakersForLayout(set, layout) {
     if (key.startsWith("out/") && speakerChoices().some(([, list]) => list.some(([id]) => id === `ch:${key}`))) target = `ch:${key}`;
     if (used.has(target)) target = "";
     if (target) used.add(target);
-    return { role: sp.id, target, trim: had?.trim || 0 };
+    return { role: sp.id, target, trim: had?.trim || 0, swap: had?.swap };
   });
 }
 function speakerEditorMarkup(draft) {
@@ -63,7 +78,8 @@ function speakerEditorMarkup(draft) {
   if (!set) return `<div class="spk-tabs">${tabs}</div><p class="hint">A set is the outputs that play together, such as your main speakers or a surround system. Choosing one mutes the outputs of the others.</p>`;
   const choices = speakerChoices();
   const label = (target) => choices.flatMap(([, list]) => list).find(([id]) => id === target)?.[1].replace(/ \(stereo\)$/, "") || "that output";
-  const covered = (sp, by) => `<tr class="spk-covered"><th>${esc(sp.role)}</th><td>${esc(label(by.target))}, ${/L$/.test(sp.role) ? "left" : "right"} side</td><td>as ${esc(by.role)}</td></tr>`;
+  const covered = (sp, by) => `<tr class="spk-covered"><th>${esc(sp.role)}</th><td>${esc(label(by.target))}, ${speakerIsRight(by) ? "left" : "right"} side</td>`
+    + `<td><button type="button" class="chip" data-spk-swap="${set.speakers.indexOf(by)}" aria-pressed="${Boolean(by.swap)}" title="For speakers wired the other way round. It changes what is shown, not the sound.">Swap L/R</button></td></tr>`;
   const rows = set.speakers.map((sp, i) => (speakerCoveredBy(set, sp) ? covered(sp, speakerCoveredBy(set, sp)) : `<tr><th>${set.layout ? esc(sp.role) : i + 1}</th><td>${speakerTargetSelect(i, sp.target, choices)}</td>`
     + `<td><input type="number" data-spk-trim="${i}" min="-40" max="12" step="0.1" value="${sp.trim}" aria-label="Trim in dB"></td>`
     + (set.layout ? "" : `<td><label class="spk-lfe"><input type="checkbox" data-spk-lfe="${i}"${speakerIsSub(sp) ? " checked" : ""}> Subwoofer</label></td>`
@@ -76,6 +92,7 @@ function speakerEditorMarkup(draft) {
     </div>
     <table class="spk-rows"><thead><tr><th></th><th>Output</th><th>Trim, dB</th>${set.layout ? "" : "<th></th><th></th>"}</tr></thead><tbody>${rows}</tbody></table>
     <div class="spk-acts">${set.layout ? "" : '<button type="button" class="chip" data-spk-do="row">Add an output</button>'}
+      ${set.layout ? '<button type="button" class="chip" data-spk-do="surround" title="The Surround page then meters each speaker on the output chosen here">Use on the Surround page</button>' : ""}
       <button type="button" class="chip" data-spk-do="delete">Delete this set</button></div>
     <p class="hint">A trim evens out how loud the outputs are. Play the same sound on each and adjust until they match.${
   set.layout ? " A stereo output drives the left and the right speaker together, so it is chosen once." : ""}</p>`;
@@ -104,7 +121,7 @@ function addSpeakerSet() {
 /* What is saved: only the rows that have an output. Throws what is missing. */
 function speakerDraftResult(draft) {
   const sets = draft.sets.map((set) => {
-    const speakers = set.speakers.filter((sp) => sp.target).map(({ target, role, trim }) => ({ target, role, trim }));
+    const speakers = set.speakers.filter((sp) => sp.target).map(({ target, role, trim, swap }) => ({ target, role, trim, ...(swap && { swap }) }));
     const name = set.name.trim();
     if (!name) throw new Error("Every set needs a name");
     if (!speakers.length) throw new Error(`${name} has no output yet`);
@@ -150,9 +167,14 @@ function wireSpeakerEditor() {
   host.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
-    const { spkTab, spkDrop, spkDo } = button.dataset;
+    const { spkTab, spkDrop, spkDo, spkSwap } = button.dataset;
     if (spkTab !== undefined) speakerDraft.at = Number(spkTab);
     else if (spkDrop !== undefined) set().speakers.splice(Number(spkDrop), 1);
+    else if (spkSwap !== undefined) set().speakers[spkSwap].swap = !set().speakers[spkSwap].swap;
+    else if (spkDo === "surround") {
+      useSurroundPatch(set().layout, speakerPatch(set()));
+      notify(`The Surround page now uses these outputs for ${set().layout}.`);
+    }
     else if (spkDo === "add") addSpeakerSet();
     else if (spkDo === "row") set().speakers.push({ target: "", role: "", trim: 0 });
     else if (spkDo === "delete") {
@@ -160,6 +182,7 @@ function wireSpeakerEditor() {
       speakerDraft.at = Math.max(0, speakerDraft.at - 1);
     }
     drawSpeakerEditor();
+    if (spkSwap !== undefined) $(`[data-spk-swap="${spkSwap}"]`, host)?.focus();
     if (spkDo === "add") $("[data-spk-name]", host)?.focus();
   });
   $("#speaker-match").addEventListener("change", (event) => { speakerDraft.match = event.target.checked; });
