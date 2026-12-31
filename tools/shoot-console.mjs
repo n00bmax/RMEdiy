@@ -135,6 +135,9 @@ const SHOTS = [
     face: "dorrough", action: clickFace("dorrough") },
   { file: "classic-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300, theme: "classic" },
   { file: "console-help.png", view: "mixer", opts: {}, w: 1600, h: 1300, action: helpOver(trimBusiest) },
+  { file: "classic-mixer-help.png", view: "mixer", opts: {}, w: 1600, h: 1300, theme: "classic",
+    action: helpOver(`() => [...document.querySelectorAll("#mixer .strip")].filter((s) => /^Main/.test(s.textContent.trim()))
+      .map((s) => [...s.querySelectorAll("button")].find((b) => b.textContent.trim() === "EQ")).find(Boolean)`) },
   { file: "classic-help.png", view: "adi", opts: {}, w: 1600, h: 1000, theme: "classic",
     action: helpOver(`() => [...document.querySelectorAll("#adi [data-setting]")]
       .find((row) => /crossfeed/i.test(row.dataset.setting) && row.offsetParent && row.getBoundingClientRect().bottom < 900)

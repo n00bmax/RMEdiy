@@ -43,11 +43,12 @@ function helpAt(target) {
   return null;
 }
 
-/* The words after :~:text= make Chrome and Edge go to the paragraph and mark it. Other
- * browsers open the page. */
+/* Chrome and Edge go to the words after :~:text= and mark them, and Firefox does it with a
+ * search. Others open the page. */
 function helpLink(file, [page, , words]) {
   const exact = encodeURIComponent(words).replace(/-/g, "%2D");
-  return `https://rme-audio.de/downloads/${file}.pdf#page=${page}:~:text=${exact}`;
+  const mark = /Firefox\//.test(navigator.userAgent || "") ? `&search=${exact}&phrase=true` : `:~:text=${exact}`;
+  return `https://rme-audio.de/downloads/${file}.pdf#page=${page}${mark}`;
 }
 function helpCardHTML({ title, text, manual, place }) {
   const [name, file] = HELP_MANUALS[manual];

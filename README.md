@@ -40,10 +40,12 @@ the channel feeds. Those outputs are then marked.
 ### Help on every control
 
 Press **?** or H and point at anything: a card says in plain words what it does, with a
-link to the page of RME's manual that explains it. It knows the mixer, the effects, the
+link to the paragraph of RME's manual that explains it. It knows the mixer, the effects, the
 control room and every setting of the ADI-2.
 
 ![Help on the Trim button, with the outputs it moves marked](./docs/img/console-help.png)
+
+![Help in the mixer, Classic theme](./docs/img/classic-mixer-help.png)
 
 ![Help on a setting of the ADI-2](./docs/img/classic-help.png)
 

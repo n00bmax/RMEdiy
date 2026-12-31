@@ -616,7 +616,8 @@ button.strip-send:hover { color: var(--neon); }
 .strip[data-narrow="1"] .strip-body { grid-template-columns: 22px; justify-content: center; padding: 2px 0; }
 .strip[data-narrow="1"] .strip-foot { grid-template: 1fr / 1fr; padding: 1px 2px; }
 .strip[data-narrow="1"] .strip-foot > :is(.strip-width, .strip-loop) { grid-area: auto; }
-.strip[data-narrow="1"] .strip-foot:has(.strip-loop) { grid-template: minmax(0, 1fr) 12px / 1fr; row-gap: 0; }
+/* Side by side: a low window has no height for two rows here. */
+.strip[data-narrow="1"] .strip-foot:has(.strip-loop) { grid-template: 1fr / 1fr 1fr; column-gap: 0; }
 .strip[data-narrow="1"] .strip-loop { order: 1; }
 .strip[data-narrow="1"] .chip-loop { display: none; }
 /* Beside the level, as in TotalMix, clear of the routing menu under it. */
@@ -798,7 +799,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .chip-loop:hover { color: var(--text); background: var(--key-hot); }
 .strip-loop, .chip-loop[data-on="1"] { color: var(--warn); }
 .strip:not([data-narrow="1"]) .strip-loop[data-kind="out"] { display: none; }
-.strip[data-narrow="1"] .strip-loop { height: 12px; }
+.strip[data-narrow="1"] .strip-loop { height: 100%; }
 .strip-foot .strip-send[data-self="1"] { display: none; }
 .mix-rows[data-short="1"] :is(.strip-scale span, .fader-ticks i)[data-minor="1"] { display: none; }
 .strip-readout {

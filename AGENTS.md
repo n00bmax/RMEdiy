@@ -3244,7 +3244,7 @@ control by its address, an ADI-2 setting by its name, the innermost first. The t
 ours and short. The link leads to the paragraph in RME's PDF: `help-places.js` holds its page,
 section and first words, and `tools/help-places.mjs` writes that file from the PDFs. Chrome
 goes to the first match in the whole document, finds words inside other words and joins words
-split over two lines, so the words must not occur anywhere earlier. Other browsers open the page. `help.js` moves the card into an open window,
+split over two lines, so the words must not occur anywhere earlier. Firefox marks them with its own `search`. `help.js` moves the card into an open window,
 because outside one it could not be clicked, and puts the browser's own tooltip away
 meanwhile. A new control on the page needs an entry; `help-check` finds missing settings.
 
