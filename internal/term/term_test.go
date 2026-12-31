@@ -182,7 +182,7 @@ func TestLook(t *testing.T) {
 	}
 	s, v := newScreen(t, 130, 36), newView(newFeed())
 	v.client = newClient(address, "")
-	v.mixRow, v.adiPart = 1, 3
+	v.mixRow, v.adiPart = 2, 3
 	go v.feed.run(address, "", make(chan struct{}))
 	for _, look := range []struct {
 		name string

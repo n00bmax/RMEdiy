@@ -461,15 +461,43 @@ func probeMADIPort(inPort, outPort int, portName string, known []MADIDevice, ful
 	}
 	defer stop()
 
-	for _, q := range madiQueries(known, full) {
+	ask := func(q [2]byte, quiet time.Duration) {
 		if err := out.Send([]byte{0xF0, 0x00, 0x20, 0x0D, q[0], q[1], rmeStatusRequest, 0xF7}); err == nil {
-			time.Sleep(8 * time.Millisecond)
+			time.Sleep(quiet)
 		}
 	}
-
+	answered := func() map[string]bool {
+		mu.Lock()
+		defer mu.Unlock()
+		list := map[string]bool{}
+		for key := range found {
+			list[key] = true
+		}
+		return list
+	}
+	for _, q := range madiQueries(known, full) {
+		ask(q, 8*time.Millisecond)
+	}
 	// Replies arrive asynchronously, so collect after the whole sweep rather
 	// than waiting between queries.
 	time.Sleep(600 * time.Millisecond)
+
+	// Units on one line talk over each other: one that is answering loses what arrives
+	// meanwhile, and a lost answer made a working converter disappear. So who did not
+	// answer is asked again, now that the others are quiet.
+	if len(answered()) > 0 || len(known) > 0 {
+		for _, q := range madiAskAgain(answered()) {
+			ask(q, 8*time.Millisecond)
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	for range 2 {
+		for _, d := range known {
+			if midiport.Normalize(d.PortName) == midiport.Normalize(portName) && !answered()[madiKey(d)] {
+				ask([2]byte{byte(d.ModelID), byte(d.DeviceID)}, 250*time.Millisecond)
+			}
+		}
+	}
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -478,6 +506,18 @@ func probeMADIPort(inPort, outPort int, portName string, known []MADIDevice, ful
 		devices = append(devices, device)
 	}
 	return devices, nil
+}
+
+// madiAskAgain lists the broadcasts to models of which nobody has answered.
+func madiAskAgain(answered map[string]bool) [][2]byte {
+	models := map[byte]bool{}
+	for key := range answered {
+		var model, device int
+		if n, _ := fmt.Sscanf(key, "%d/%d", &model, &device); n == 2 {
+			models[byte(model)] = true
+		}
+	}
+	return slices.DeleteFunc(madiQueries(nil, false), func(q [2]byte) bool { return models[q[0]] })
 }
 
 // madiQueries lists who a scan asks, as model and device id.

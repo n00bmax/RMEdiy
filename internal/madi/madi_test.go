@@ -1,6 +1,7 @@
 package madi
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -89,5 +90,19 @@ func TestTheQuickScanAsksKnownUnitsByTheirOwnID(t *testing.T) {
 		if !asked[[2]byte{model, rmeBroadcastDevice}] {
 			t.Errorf("no broadcast to model %#02x", model)
 		}
+	}
+}
+
+// A unit that answered must be quiet in the second round, or it covers the others again.
+func TestTheSecondRoundLeavesOutWhoAnswered(t *testing.T) {
+	first, again := madiQueries(nil, false), madiAskAgain(map[string]bool{"65/4": true})
+	asks := func(list [][2]byte, model byte) bool {
+		return slices.ContainsFunc(list, func(q [2]byte) bool { return q[0] == model })
+	}
+	if !asks(first, 0x41) || asks(again, 0x41) {
+		t.Error("the ADI-8 QS answered and is asked again")
+	}
+	if !asks(again, 0x63) {
+		t.Error("the ADI-6432 did not answer and is not asked again")
 	}
 }

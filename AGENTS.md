@@ -3127,6 +3127,10 @@ typed values that raise a volume by more than 12 dB ask for a second press
 count as online only while they keep answering. `main_destination` comes with every
 status frame and is absent until TotalMix has sent a routing.
 
+**A scan asks twice.** Two units on one line talk over each other, and one lost answer
+removed a working ADI-6432 from the page for five minutes. After the sweep, whoever did not
+answer is asked again, and a known unit once more by itself, before it counts as gone.
+
 **A converter's settings request needs quiet around it.** The ADI-8 QS sends
 nothing when a key is pressed; its manual (19.2) says it only answers requests. It
 also drops a status request that has a level request right behind it. Sent that way
