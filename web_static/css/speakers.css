@@ -16,6 +16,8 @@
 .spk-set[aria-pressed="true"] { border-color: var(--dial); background: color-mix(in srgb, var(--dial) 12%, var(--key)); }
 .spk-set[aria-pressed="true"] span { color: var(--warn); }
 .spk-set[data-playing="1"] span { color: var(--ok); }
+.spk-set:is([data-step="busy"], [data-step="ask"]) span { color: var(--warn); }
+.spk-set[data-step="failed"] span { color: var(--bad); }
 .spk-level { display: flex; align-items: center; gap: 12px; }
 .spk-apart { display: flex; flex: 0 1 430px; flex-wrap: wrap; gap: 6px 8px; padding-left: 12px; border-left: 2px solid var(--warn); }
 .spk-sets:has(~ .spk-apart:not([hidden])) { flex-basis: 170px; }

@@ -100,19 +100,30 @@ async function settleSpeakers(what) {
 
 const SPEAKER_ACT = "/api/speakers/act";
 let speakerAsked = null;
+/* The set that was pressed last, until it plays: "busy", "ask" or "failed". */
+let speakerSwitch = null;
+const SWITCH_SAYS = { busy: "switching…", ask: "press again to confirm", failed: "not switched, try again" };
+function speakerSwitching(id, now = performance.now()) {
+  if (speakerSwitch?.step === "ask" && now - speakerSwitch.at >= 4000) speakerSwitch = null;
+  return speakerSwitch?.id === id ? speakerSwitch.step : "";
+}
 async function chooseSpeakers(id, now = performance.now()) {
   const set = speakerSet(id);
-  if (!set || !state.canWrite) return;
+  if (!set || !state.canWrite || speakerSwitch?.step === "busy") return;
   const confirm = speakerAsked?.id === id && now - speakerAsked.at < 4000;
   speakerAsked = null;
+  speakerSwitch = { id, step: "busy", at: now };
+  let step = null;
   try {
     const done = await request(SPEAKER_ACT, { method: "POST", step: newStep(`Speakers ${set.name}`),
       body: JSON.stringify({ select: true, set: id, confirm }) });
     if (done?.ok === false) {
       speakerAsked = { id, at: performance.now() };
+      step = "ask";
       notify(`${set.name} would be ${Math.round(done.rise)} dB louder than it was. Press again to confirm.`);
     } else if (done?.note) notify(done.note);
-  } catch (err) { notify(`${set.name}: ${err.message}`, "error"); }
+  } catch (err) { step = "failed"; notify(`${set.name}: ${err.message}`, "error"); }
+  speakerSwitch = step && { id, step, at: performance.now() };
 }
 /* A drag is many writes to several outputs, so it carries its own undo step. */
 let speakerDrag = { step: null, at: -Infinity };
@@ -181,9 +192,11 @@ function mountSpeakers(host, empty = "") {
     for (const button of $$("[data-spk]", host)) {
       const set = speakerSet(button.dataset.spk);
       const now = speakerState(set);
-      const chosen = set.id === speakerView.selected;
+      const chosen = set.id === speakerView.selected, step = speakerSwitching(set.id);
+      button.dataset.step = step;
+      button.setAttribute("aria-busy", String(step === "busy"));
       button.dataset.playing = now.playing && chosen ? "1" : "0";
-      setText($("span", button), chosen ? now.says : speakerNames(set));
+      setText($("span", button), SWITCH_SAYS[step] || (chosen ? now.says : speakerNames(set)));
       button.title = speakerNames(set);
     }
     const set = speakerSet();

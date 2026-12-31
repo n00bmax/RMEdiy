@@ -4,7 +4,7 @@ import { makeSandbox } from "./lib/sandbox.mjs";
 
 const failures = [];
 const fail = (m) => failures.push(m);
-const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "sendSpeakerLevel",
+const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "speakerSwitching", "sendSpeakerLevel",
   "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakersApart", "speakersApartText", "surroundState", "meterOpts"]);
 const sent = [];
 let reply = { ok: true };
@@ -63,11 +63,25 @@ sent.length = 0;
 reply = { ok: false, rise: 18 };
 await app.chooseSpeakers("b", performance.now());
 await app.chooseSpeakers("b", performance.now());
+if (app.speakerSwitching("b") !== "ask") fail("the button does not say that a second press is wanted");
 if (sent.length !== 2 || sent[0].body.confirm || !sent[1].body.confirm) fail(`confirming sent ${JSON.stringify(sent.map((s) => s.body))}`);
 if (!sent[0].headers["X-RMEdiy-Step"]) fail("a switch is not one step of undo");
 reply = { ok: true };
 await app.chooseSpeakers("a", performance.now());
 if (sent[2].body.confirm) fail("a press on another set counts as the second one");
+if (app.speakerSwitching("a")) fail(`after the switch the button still says ${app.speakerSwitching("a")}`);
+{ // While it runs a second press does nothing, and a refusal stays on the button.
+  const answer = sandbox.fetch, before = sent.length;
+  const running = app.chooseSpeakers("a");
+  if (app.speakerSwitching("a") !== "busy") fail("a running switch is not shown");
+  await app.chooseSpeakers("b");
+  await running;
+  if (sent.length !== before + 1) fail("a press during a switch was sent");
+  sandbox.fetch = async () => ({ ok: false, status: 409, text: async () => '{"error":"not answering"}' });
+  await app.chooseSpeakers("a");
+  if (app.speakerSwitching("a") !== "failed") fail("a refused switch is not shown as failed");
+  sandbox.fetch = answer;
+}
 
 // A drag is one step of undo, and a later one is another.
 sent.length = 0;

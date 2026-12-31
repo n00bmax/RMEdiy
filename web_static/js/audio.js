@@ -73,6 +73,8 @@ function measuredField(o, cells) {
     + `</select></label><p class="hint">What the computer plays, before TotalMix's faders and EQ`
     + `${state.status.audio.inputs ? ", the hardware inputs, and the outputs that have Loopback on in TotalMix" : ""}.</p>`;
 }
+/* An empty picture has two reasons, and they need different things done. */
+const measuredSays = (bands) => (!bands ? "No measurement arrives. " : Math.max(...bands) < -100 ? "Silent now. " : "");
 const SPECTRUM_TAU = 0.15;
 const spectrumLabel = (hz) => (hz >= 1000 ? `${+(hz / 1000).toFixed(2)}k` : String(hz));
 /* The bands of a cell as they arrived last, or null while there are none. Asking is
@@ -139,7 +141,7 @@ function bandMean(mean) {
  * shape is compared: a louder one always seems better. */
 const bandsLoudness = (levels) => dbOf(levels.reduce((sum, db) => sum + powerOf(db), 0));
 function mountSpectrum(host, o) {
-  host.innerHTML = `<div class="card-plot"><canvas data-fill="1" role="img" aria-label="Spectrum"></canvas></div>`
+  host.innerHTML = `<div class="card-plot"><canvas data-fill="1" role="img" aria-label="Spectrum" title="31 bands, each a third of an octave wide. At 44.1 and 48 kHz the last one, 20 kHz, ends early, because the audio ends there."></canvas></div>`
     + `<div class="card-foot"><button type="button" class="chip" data-act="again">Start again</button><button type="button" class="chip" data-act="ref"></button><span class="hint"></span></div>`;
   const canvas = $("canvas", host), note = $(".hint", host), foot = $(".card-foot", host), refButton = $('[data-act="ref"]', host);
   watchSize(canvas.parentElement);
@@ -170,7 +172,7 @@ function mountSpectrum(host, o) {
     if (!textFrame) return;
     setText(refButton, ref ? "Remove the reference" : "Keep as reference");
     refButton.disabled = !ref && !average;
-    setText(note, `${average ? `Line: average since ${clockTime(mean.since)}.` : ""}${ref ? ` Reference: ${ref.name}, ${new Date(ref.at).toLocaleDateString()}${shift ? `, moved ${signedText(shift)} dB to the same loudness` : ""}.` : ""}`);
+    setText(note, `${measuredSays(raw)}${average ? `Line: average since ${clockTime(mean.since)}.` : ""}${ref ? ` Reference: ${ref.name}, ${new Date(ref.at).toLocaleDateString()}${shift ? `, moved ${signedText(shift)} dB to the same loudness` : ""}.` : ""}`);
   };
   update.everyFrame = true;
   return update;
