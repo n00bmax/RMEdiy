@@ -302,27 +302,31 @@ func (v *view) analyser(s tcell.Screen, room area, now time.Time, dt float64) sh
 	if at < 0 { // the loudest one to begin with
 		top := math.Inf(-1)
 		for i, c := range list {
-			if db := f.level(c.keys[0]); db > top {
-				at, top = i, db
+			for _, key := range c.keys {
+				if db := f.level(key); db > top {
+					at, top = i, db
+				}
 			}
 		}
 		v.chosen = list[at].id()
 	}
 	c := list[at]
-	want.Bands, want.Loud = c.keys, []string{c.id()}
-	if len(c.keys) == 2 {
-		want.Sides = []string{c.id()}
+	want.Bands = c.keys
+	if f.together(c) {
+		want.Loud = []string{c.id()}
+		if len(c.keys) == 2 {
+			want.Sides = want.Loud
+		}
 	}
-	fresh := now.Sub(f.frameAt) < stale
 	lower := 8
 	if room.h < 20 {
 		lower = 6
 	}
 	place := map[string]string{"in": "input", "pb": "playback", "out": "output"}[c.bus]
-	v.spectrum(s, frame(s, area{room.x, room.y, room.w, room.h - lower}, fmt.Sprintf("Spectrum · %s (%s)", c.name, place)), c, fresh, now, dt)
+	v.spectrum(s, frame(s, area{room.x, room.y, room.w, room.h - lower}, fmt.Sprintf("Spectrum · %s (%s)", c.name, place)), c, f.fresh(now, "bands", c.keys...), now, dt)
 	half := room.w / 2
-	v.loudCard(s, frame(s, area{room.x, room.y + room.h - lower, half, lower}, "Loudness"), c, fresh)
-	v.sidesCard(s, frame(s, area{room.x + half, room.y + room.h - lower, room.w - half, lower}, "Stereo"), c, fresh, dt)
+	v.loudCard(s, frame(s, area{room.x, room.y + room.h - lower, half, lower}, "Loudness"), c, f.fresh(now, "loud", c.id()))
+	v.sidesCard(s, frame(s, area{room.x + half, room.y + room.h - lower, room.w - half, lower}, "Stereo"), c, f.fresh(now, "sides", c.id()), dt)
 	return want
 }
 
@@ -355,7 +359,7 @@ func (v *view) spectrum(s tcell.Screen, a area, c cell, fresh bool, now time.Tim
 		if x+pitch > a.x+a.w {
 			break
 		}
-		barUpward(s, x, a.y+height-1, max(1, pitch-1), height, db, v.hold(fmt.Sprint(c.id(), i), db, now), floor)
+		barUpward(s, x, a.y+height-1, max(1, pitch-1), height, db, v.hold(fmt.Sprintf("%s band %d", c.id(), i), db, now), floor)
 		name := fmt.Sprintf("%g", centres[i])
 		if centres[i] >= 1000 {
 			name = fmt.Sprintf("%gk", centres[i]/1000)
@@ -401,11 +405,21 @@ func (v *view) sidesCard(s tcell.Screen, a area, c cell, fresh bool, dt float64)
 		text(s, a.x, a.y, a.w, dim, "A mono channel has no second side.")
 		return
 	}
-	d, ok := v.feed.frame.Sides[c.id()]
-	if !ok || !fresh {
-		d = sides{}
+	if !v.feed.together(c) {
+		text(s, a.x, a.y, a.w, dim, "Its sides are on different devices.")
+		return
 	}
-	m, k := v.mixed[c.id()], 1-math.Exp(-dt/sidesTau)
+	if !fresh {
+		delete(v.mixed, c.id()) // what comes after the pause is another sound
+		text(s, a.x, a.y, a.w, dim, "Not measured now.")
+		return
+	}
+	d := v.feed.frame.Sides[c.id()]
+	m, going := v.mixed[c.id()]
+	k := 1 - math.Exp(-dt/sidesTau)
+	if !going {
+		k = 1
+	}
 	m = sides{m.LL + (d.LL-m.LL)*k, m.RR + (d.RR-m.RR)*k, m.LR + (d.LR-m.LR)*k}
 	v.mixed[c.id()] = m
 	if m.LL < power(-80) && m.RR < power(-80) {

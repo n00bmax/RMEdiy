@@ -90,6 +90,7 @@ const meterOpts = {
    * a theme token, so both themes stay in step and nothing here hard
    * codes a colour. "band" turns the distinct mark off and draws the
    * held peak in whatever colour that part of the scale already uses. */
+  vuDial: "studio",          // the needle meter: "studio" (dBFS), "vu" (-20 to +3) or "theme"
   holdColour: "peak",
   reference: -18,            // 0 VU alignment in dBFS: -14, -18 (EBU), -20 (SMPTE)
   holdMs: PEAK_HOLD_MS_DEFAULT,

@@ -3348,11 +3348,30 @@ whatever the bars show, and is drawn on the lanes canvas. Its 9 px come off the 
 **Any output can be measured elsewhere** (`loopbackRows`), also one with Loopback on that
 Windows has no recording device for, which was missing from the window at first.
 
+**The needle meter is a studio dial** (`face-vu-studio.js`), drawn on a plate of 480 by 281
+and scaled as one piece. A cell gets the plate's proportions (`PLATE_RATIO`) and is never
+stretched to fill a box: stretched, the Overview's looked far too tall. The face does not
+change between frames, so it is drawn once for each size (`studioCached`). `vuDial` has the
+hardware's scale from -20 to +3 and the older dial in the theme's colours (`face-vu.js`).
+The figure is always in dBFS. Cells snap to whole screen pixels, or a pair shows a seam.
+
 **A pair on needles is two dials side by side** (`vuHalves`), each a full cell, which touch and
-share one name. Two needles in one dial were tried and rejected. The left one carries the
+share one frame. Two needles in one dial were tried and rejected. The left one carries the
 balance (`drawBalanceMark`, a bar from the centre, from the levels alone) and the right one the
-phase dot. The bar is a bar so that it is not taken for the phase. `face-vu.js` has the parts
-both dials share; the numbers are outside the arc, where the needle cannot cover them.
+phase dot. The bar is a bar so that it is not taken for the phase.
+
+**What smooths or holds a level is named by the place it is from** (`pointTag`), or Pre FX
+began from what Post FX had left. The history is always Post, so a card that draws a live
+level beside it runs inside `afterEffects`. The full scale lamp (`overLately`) goes by the
+level the device sent and not by the hold or the sub's trim. After a pause in the audio the
+phase and the spectrum's average begin anew.
+
+**`noteArrivals` cannot tell a quiet OSC channel from a missed beat.** It takes the way to the
+next reading as 100 ms at most, or a sudden rise would be drawn before it came.
+
+**The displays on the device pictures** (`hardware-lcd.js`, `hardware-adi2-screen.js`) copy the
+real ones and show only what is known. An ADI-2 has its analyser only when a meter source is
+chosen for it, else its volumes.
 
 **A slider or knob moves on a drag only, on every page** (`wireDragOnly`, called by
 `wireControlHost`). A value the server refused is put back at once, also in the control

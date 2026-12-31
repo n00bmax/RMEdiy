@@ -37,7 +37,7 @@ func newScreen(t *testing.T, w, h int) tcell.SimulationScreen {
 func example(now time.Time) *view {
 	f := newFeed()
 	for _, m := range []string{
-		`{"type":"status","data":{"totalmix":{"online":true,"device":"Fireface UFX+"},"audio":{"built":true,"enabled":true,"channels":["pb/0","pb/1"],"bands":[100,1000,10000]}}}`,
+		`{"type":"status","data":{"totalmix":{"online":true,"device":"Fireface UFX+"},"audio":{"built":true,"enabled":true,"channels":["pb/0","pb/1"],"devices":[["pb/0","pb/1"]],"bands":[100,1000,10000]}}}`,
 		`{"type":"channels","data":[{"key":"pb/0","name":"Music","bus":"pb","index":0},{"key":"pb/1","name":"Playback 2","bus":"pb","index":1},{"key":"out/0","name":"Main","bus":"out","index":0}]}`,
 		`{"type":"controls","data":[{"address":"/playback/0/stereo","value":1},{"address":"/status/device","value":0}]}`,
 		`{"type":"meters","data":{"pb/0":-12.3,"pb/1":-15,"out/0":-120}}`,
@@ -94,6 +94,37 @@ func TestTheAnalyserAsksOnlyForWhatItShows(t *testing.T) {
 	}
 }
 
+// Each measurement has its own clock, and no two bands share a held peak.
+func TestAnalyserForgetsWhatStopped(t *testing.T) {
+	now, s := time.Now(), newScreen(t, 100, 30)
+	v := example(now)
+	v.page = 1
+	v.draw(s, now)
+	now = now.Add(2 * time.Second)
+	v.feed.take([]byte(`{"type":"audio","data":{"bands":{"pb/0":[-30,-20,-60],"pb/1":[-10,-40,-60]}}}`), now)
+	v.draw(s, now)
+	s.Show()
+	if got := picture(s); strings.Contains(got, "+0.5") || !strings.Contains(got, "Not measured now.") {
+		t.Errorf("a correlation from two seconds ago:\n%s", got)
+	}
+	v.feed.audio.Devices = [][]string{{"pb/0"}, {"pb/1"}}
+	v.draw(s, now)
+	if w := v.feed.want; len(w.Sides) != 0 || len(w.Loud) != 0 {
+		t.Errorf("two devices are compared: %+v", w)
+	}
+	v.feed.audio.Bands = make([]float64, 31)
+	v.feed.frame.Bands = map[string][]float64{"pb/12": append([]float64{0}, make([]float64, 30)...), "pb/1": make([]float64, 31)}
+	for i := range 31 {
+		v.feed.frame.Bands["pb/1"][i] = -60
+	}
+	for _, key := range []string{"pb/12", "pb/1"} {
+		v.spectrum(s, area{0, 0, 100, 12}, cell{keys: []string{key}}, true, now, 1)
+	}
+	if top := v.peaks["pb/1 band 20"].db; top > -50 {
+		t.Errorf("a quiet band holds another one's peak of %.1f", top)
+	}
+}
+
 func TestItDrawsInAnySize(t *testing.T) {
 	now := time.Now()
 	for _, size := range [][2]int{{1, 1}, {10, 3}, {30, 6}, {60, 12}, {300, 90}} {
@@ -115,8 +146,8 @@ func TestLoudnessCountsEachTenthOnce(t *testing.T) {
 		l.add(r)
 		l.add(r)
 	}
-	if got := l.integrated(); math.Abs(got+23) > 0.01 || l.peak != -9 || len(l.blocks) != 51 {
-		t.Errorf("%.2f LUFS, peak %.1f, %d blocks", got, l.peak, len(l.blocks))
+	if got := l.integrated(); math.Abs(got+23) > 0.01 || l.peak != -9 || l.blocks.count() != 51 {
+		t.Errorf("%.2f LUFS, peak %.1f, %d blocks", got, l.peak, l.blocks.count())
 	}
 }
 

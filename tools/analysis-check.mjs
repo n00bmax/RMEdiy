@@ -5,8 +5,8 @@ import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
 const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
-  "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "bandLevels", "noteBandMean", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
-  "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble"]);
+  "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "bandLevels", "noteBands", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
+  "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble", "afterEffects", "ballistic", "peakFor", "overLately", "forgetPeaks", "noteArrivals", "passes", "FULL_SCALE_DB"]);
 await new Promise((r) => setTimeout(r, 80));
 
 const pack = (values) => {
@@ -122,12 +122,16 @@ if (app.scopeRim(canvas, -35, 60, 12000) !== -30) failures.push("the rim stays o
 app.meterOpts.scopeFit = false;
 if (app.scopeRim(canvas, -35, 60, 13000) !== 0) failures.push("switched off, the rim is not 0 dBFS");
 
-const mean = app.newBandMean("x", 2);
-app.state.audioAt = 1; app.noteBandMean(mean, [-20, -40]); app.noteBandMean(mean, [-20, -40]);
-app.state.audioAt = 2; app.noteBandMean(mean, [-90, -95]);
-app.state.audioAt = 3; app.noteBandMean(mean, [-30, -40]);
-near("the seconds in the average, without the repeat and the pause", mean.n, 0.1);
+const at = sandbox.performance.now(), heard = (l, r) => app.noteBands({ bands: { x: l, y: r } }, at);
+const early = app.newBandMean({ key: "x", keys: ["x"] });
+heard([-20, -40]);
+const mean = app.newBandMean({ key: "x", keys: ["x"] });
+heard([-20, -40]);
+heard([-90, -95]);
+heard([-30, -40]);
+near("the seconds in the average, without the pause", mean.total.n - mean.n, 0.1);
 near("the average band", app.bandMean(mean)[0], -22.6);
+near("a card that began earlier", app.bandMean(early)[0], -21.55);
 app.state.status = { audio: { bands: [100, 1000] } };
 app.state.audio = { bands: { l: [-20, -60], r: [-20, -30] } };
 app.state.audioAt = Infinity; // just arrived
@@ -214,6 +218,37 @@ for (const type of ["stereo", "spectrum"]) {
   if (app.preTrouble()) failures.push("it complains without a reason");
   sandbox.performance.now = clock;
   Object.assign(state, was, { pre: {} });
+}
+
+// What one place in the channel left behind is nothing to the other, and a card with
+// history in it is always after the effects.
+{
+  const { state } = app, clock = sandbox.performance.now, was = { pre: state.pre, preAt: state.preAt, status: state.status, peakHold: state.peakHold };
+  let now = 900000;
+  sandbox.performance.now = () => now;
+  state.peakHold = true;
+  state.preAt = now;
+  state.pre = { "out/0": [-50, -45] };
+  state.status = { totalmix: { rms_feed: { port: 7009, live: true, levels: true } } };
+  app.peakFor("t:hold", -5, now);
+  now += 20;
+  state.preAt = now;
+  const pre = app.levelsAt("pre", () => app.peakFor("t:hold", -45, now));
+  near("a mark before the effects begins from its own level", pre, -45, 0.5);
+  if (!(app.peakFor("t:hold", -45, now) > -10)) failures.push("the mark after the effects was lost");
+  if (app.levelsAt("pre", () => app.overLately("t:over", 0, now)) !== true) failures.push("full scale before the effects lights no lamp");
+  if (app.overLately("t:over", -20, now)) failures.push("the lamp after the effects was lit by the level before them");
+  const place = () => (app.meterLevel("out/none", "digital"), app.levelsAt("pre", () => app.afterEffects(() => app.overLately("t:over", -20, now))));
+  if (place()) failures.push("a card with history shows the place before the effects");
+  // The lamp goes by the level and not by the hold, and goes out by itself.
+  state.peakHold = false;
+  if (!app.overLately("t:lamp", 0, now) || !app.overLately("t:lamp", -30, now + 1000)) failures.push("the lamp needs peak hold");
+  if (app.overLately("t:lamp", -30, now + 1700)) failures.push("the lamp stays on");
+  app.overLately("t:lamp", 0, now);
+  app.forgetPeaks();
+  if (app.overLately("t:lamp", -30, now + 10)) failures.push("Reset leaves the lamp on");
+  sandbox.performance.now = clock;
+  Object.assign(state, was);
 }
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

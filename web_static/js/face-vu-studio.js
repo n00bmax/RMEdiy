@@ -1,0 +1,251 @@
+/* The studio dial of the needle meter: a lit, printed face in a dark frame. It is drawn on
+ * a plate of 480 by 281 and scaled as one piece, so its proportions are the same at every
+ * size. A cell of another shape gets more face around the dial and never a stretched one.
+ * The colours are the instrument's own and no theme changes them. The yellow light, the
+ * black frame, the thick red end and the PEAK lamp are those of TEAC's MB-20. */
+const STUDIO = { ink: "#24211a", red: "#c92c1a", blue: "#147385", soft: "#5a4d2c80", dim: "#66582f", foot: "#101113" };
+const PLATE = { w: 480, face: 225, foot: 56, pivot: 305, r: 224, half: 0.96 };
+const PLATE_RATIO = 0.585;      // height to width of a cell, frame included
+const PLATE_MOST = 560;         // wider than that a dial is only bigger, not easier to read
+/* On the hardware's own scale, as on TEAC's MB-20, the needle moves with the voltage from
+ * -20 to +3 around the reference level. Otherwise the scale is printed in dBFS. */
+const vuHardware = () => meterOpts.vuDial === "vu";
+const VU_TOP = 10 ** (3 / 20);
+
+function studioDial(x, y, w, h, half) {
+  const edge = clamp(Math.min(w * 0.022, h * 0.04), 3, 9);
+  const left = half === 1 ? 0 : edge, right = half === 0 ? 0 : edge;   // no frame inside a pair
+  const fx = x + left, fy = y + edge, fw = w - left - right, fh = h - edge * 2;
+  const foot = Math.max(16, fh * 0.2), faceH = fh - foot;
+  const s = Math.min((w - edge * 2) / PLATE.w, faceH / PLATE.face);
+  const cx = fx + fw / 2, top = fy + (faceH - PLATE.face * s) / 2;
+  const number = Math.max(8.5, 14 * s), tick = Math.max(4, 15 * s), full = s >= 0.6;
+  return { x, y, w, h, half, edge, fx, fy, fw, fh, faceH, s, cx, top, full, number, tick, footTop: fy + faceH, foot,
+    cy: top + PLATE.pivot * s, r: PLATE.r * s, out: tick + number / 2 + 2.5, font: `bold ${number}px Arial, sans-serif`,
+    a0: 1.5 * Math.PI - PLATE.half, a1: 1.5 * Math.PI + PLATE.half,
+    px: (v) => cx + (v - PLATE.w / 2) * s, py: (v) => top + v * s };
+}
+/* On whole pixels of the screen: a seam between two would show as a line in a pair. */
+function studioSnap(x, y, w, h) {
+  const dpr = window.devicePixelRatio || 1, on = (v) => Math.round(v * dpr) / dpr;
+  return [on(x), on(y), on(x + w) - on(x), on(y + h) - on(y)];
+}
+function studioText(ctx, text, x, y, font, colour, align = "center") {
+  ctx.font = font;
+  ctx.fillStyle = colour;
+  ctx.textAlign = align;
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y);
+}
+function studioPlate(ctx, d) {
+  const corner = Math.min(12, d.edge * 1.4), [l, r] = [d.half === 1 ? 0 : 1, d.half === 0 ? 0 : 1];
+  const fill = (style, x, y, w, h, radius) => {
+    ctx.fillStyle = style;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, [l * radius, r * radius, r * radius, l * radius]);
+    ctx.fill();
+  };
+  const metal = ctx.createLinearGradient(0, d.y, 0, d.y + d.h);
+  metal.addColorStop(0, "#3c3e40");
+  metal.addColorStop(0.03, "#292b2d");
+  metal.addColorStop(0.15, "#1b1c1e");
+  metal.addColorStop(1, "#111213");
+  fill(metal, d.x, d.y, d.w, d.h, corner);
+  const lip = Math.min(2, d.edge / 2);
+  fill("#0c0f12", d.fx - l * lip, d.fy - lip, d.fw + (l + r) * lip, d.fh + lip * 2, corner * 0.6);
+  const mid = d.py(80), reach = Math.max(278 * d.s, d.fw * 0.56);
+  const light = ctx.createRadialGradient(d.cx, d.py(74), 10 * d.s, d.cx, mid, reach);
+  light.addColorStop(0, "#fff7cf");
+  light.addColorStop(0.62, "#f7e5a0");
+  light.addColorStop(1, "#bf9f52");
+  const shade = ctx.createLinearGradient(0, d.fy, 0, d.footTop);
+  for (const [at, colour] of [[0, "#23170772"], [0.06, "#24180412"], [0.22, "#23170700"], [0.85, "#23170700"], [1, "#25190144"]]) shade.addColorStop(at, colour);
+  for (const style of [light, shade]) {
+    ctx.fillStyle = style;
+    ctx.fillRect(d.fx, d.fy, d.fw, d.faceH);
+  }
+}
+/* The marks of a scale: where each stands, and which get a number first. */
+function studioScale(LO) {
+  const span = 2 * PLATE.half, from = 1.5 * Math.PI - PLATE.half, ref = vuReference();
+  if (vuHardware()) {
+    const at = (vu) => from + clamp(10 ** (vu / 20) / VU_TOP, 0, 1) * span;
+    return { at, needle: (db) => at(db - ref), red: 0, names: [0, 3, -20, -10, -5, -3, -7, -1, 1, 2], fine: () => [-15, -9, -8, -6, -4, -2, -0.5, 0.5, 1.5, 2.5],
+      label: (n) => String(Math.abs(n)), under: `0 VU = ${ref} dBFS` };
+  }
+  const at = (db) => from + ((clamp(db, LO, 0) - LO) / -LO) * span;
+  const names = [0, LO, ref, -30, -40, -6, -12, -50, -9, -3, -24, -60, -70, -80].filter((n, i, all) => n >= LO && all.indexOf(n) === i);
+  return { at, needle: at, red: -3, ref, names, label: (n) => (n < 0 ? `\u2212${-n}` : "0"), under: "dBFS",
+    fine: (r) => { const step = [1, 2, 5].find((n) => (n * span * r) / -LO >= 3.4) || 10; return Array.from({ length: Math.floor(-LO / step) + 1 }, (_, i) => -i * step); } };
+}
+function studioFace(ctx, d, scale) {
+  studioPlate(ctx, d);
+  const { s, r } = d, colour = (n) => (n >= scale.red && (n > 0 || scale.red < 0) ? STUDIO.red : n === scale.ref ? STUDIO.blue : STUDIO.ink);
+  const arc = (from, to, radius, width, ink) => { ctx.lineWidth = width; vuArc(ctx, { ...d, r: radius }, from, to, ink, 1); };
+  arc(d.a0, scale.at(scale.red), r, Math.max(1.2, 2.5 * s), STUDIO.ink);
+  const band = Math.max(3, 7 * s);
+  arc(scale.at(scale.red), d.a1, r + band / 2 - 0.6, band, STUDIO.red);
+  if (d.full) arc(d.a0, d.a1, r - 6 * s, 0.8, STUDIO.soft);
+  ctx.lineWidth = Math.max(0.7, s);
+  for (const n of scale.fine(r)) {
+    ctx.strokeStyle = colour(n);
+    vuLine(ctx, d, scale.at(n), r + s, r + (n % 5 === 0 ? 0.68 : 0.42) * d.tick);
+  }
+  const named = vuNumbers(ctx, d, scale.names.map((n) => ({ n, label: scale.label(n), a: scale.at(n), colour: colour(n) })));
+  ctx.lineWidth = Math.max(1.2, 2 * s);
+  for (const { n } of named) { ctx.strokeStyle = colour(n); vuLine(ctx, d, scale.at(n), r + s, r + d.tick); }
+  if (scale.ref > -Infinity) {
+    ctx.strokeStyle = STUDIO.blue;
+    ctx.lineWidth = Math.max(1.4, 2.4 * s);
+    vuLine(ctx, d, scale.at(scale.ref), r - 17 * s, r);
+  }
+  studioText(ctx, "VU", d.cx, d.py(143), `600 ${Math.max(11, 28 * s)}px Arial, Helvetica, sans-serif`, STUDIO.ink);
+  if (d.full) studioText(ctx, scale.under, d.cx, d.py(167), `bold ${Math.max(8.5, 12 * s)}px Arial, sans-serif`, STUDIO.dim);
+}
+/* The face does not change from frame to frame, so it is drawn once for each size. */
+const studioFaces = new Map();
+function studioCached(ctx, d, name, draw) {
+  if (typeof OffscreenCanvas === "undefined") return draw(ctx, d);
+  const dpr = window.devicePixelRatio || 1, key = [name, d.w, d.h, d.x % 1, d.y % 1, d.half, dpr].join("|");
+  let face = studioFaces.get(key);
+  const x = Math.floor(d.x), y = Math.floor(d.y);
+  if (!face) {
+    if (studioFaces.size > 48) studioFaces.clear();
+    face = new OffscreenCanvas(Math.ceil((d.w + 2) * dpr), Math.ceil((d.h + 2) * dpr));
+    const own = face.getContext("2d");
+    own.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw(own, studioDial(d.x - x, d.y - y, d.w, d.h, d.half));
+    studioFaces.set(key, face);
+  }
+  ctx.drawImage(face, x, y, face.width / dpr, face.height / dpr);
+}
+function studioNeedle(ctx, d, a) {
+  // From its axis, which lies under the foot, cut off where the foot begins.
+  const [tx, ty] = vuAt(d, a, d.r - 4 * d.s), end = Math.min(d.footTop, d.cy), k = (d.cy - end) / (d.cy - ty);
+  const bx = d.cx + (tx - d.cx) * k, base = Math.max(1, 4 * d.s * (1 - k)), tip = Math.max(0.4, 0.65 * d.s);
+  const pointer = (off, colour) => {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.moveTo(bx - base + off, end);
+    ctx.lineTo(tx - tip + off, ty + off);
+    ctx.lineTo(tx + tip + off, ty + off);
+    ctx.lineTo(bx + base + off, end);
+    ctx.fill();
+  };
+  pointer(Math.max(1.5, 3 * d.s), "#43291135");
+  pointer(0, STUDIO.ink);
+}
+/* The held peak: a red triangle under the arc. */
+function studioHeld(ctx, d, a) {
+  ctx.fillStyle = STUDIO.red;
+  ctx.beginPath();
+  ctx.moveTo(...vuAt(d, a, d.r - 2 * d.s));
+  ctx.lineTo(...vuAt(d, a - 0.034, d.r - 20 * d.s));
+  ctx.lineTo(...vuAt(d, a + 0.034, d.r - 20 * d.s));
+  ctx.closePath();
+  ctx.fill();
+}
+/* The foot with the cover over the coil. `held` is left out where nothing is held. */
+function studioFoot(ctx, d, { name, tag, figure, held, over, faint }) {
+  const { s, footTop: top, full } = d, bottom = d.fy + d.fh, middle = top + d.foot / 2 + 0.5;
+  const metal = ctx.createLinearGradient(0, d.py(200), 0, top + 4 * s);
+  metal.addColorStop(0, "#3a3c3e");
+  metal.addColorStop(0.15, "#1d1f21");
+  metal.addColorStop(1, STUDIO.foot);
+  ctx.fillStyle = metal;
+  ctx.fillRect(d.fx, top, d.fw, bottom - top);
+  ctx.beginPath();
+  ctx.moveTo(d.px(162), top + 0.5);
+  ctx.quadraticCurveTo(d.cx, top - 51 * s, d.px(318), top + 0.5);
+  ctx.fill();
+  if (full) for (const side of [-37, 37]) {
+    const sx = d.cx + side * s, sy = top - 6 * s;
+    for (const [radius, colour] of [[5, "#090c10"], [4, "#66696a"], [3.4, "#303338"]]) {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius * s, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "#0c0f10";
+    ctx.lineWidth = 1.3 * s;
+    ctx.beginPath();
+    ctx.moveTo(sx - 2.5 * s, sy + 0.5 * s);
+    ctx.lineTo(sx + 2.5 * s, sy - 0.5 * s);
+    ctx.stroke();
+  }
+  const lamp = Math.max(2.5, 6 * s), lampX = d.fx + d.fw - Math.max(8, 26 * s), lampY = d.fy + Math.max(8, 24 * s);
+  if (full) studioText(ctx, "PEAK", lampX, lampY + 14 * s, `bold ${Math.max(7, 8.5 * s)}px Arial, sans-serif`, STUDIO.ink);
+  ctx.fillStyle = over ? "#ff2f1c" : "#7d3324";
+  if (over) { ctx.shadowColor = "#ff2f1c"; ctx.shadowBlur = lamp * 2; }
+  ctx.beginPath();
+  ctx.arc(lampX, lampY, lamp, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  const ink = faint ? "#7d858d" : "#ecf0f3", nameX = d.fx + Math.max(5, 17 * s), readout = meterOpts.readout && figure;
+  const mono = (size) => `bold ${size}px Consolas, ui-monospace, monospace`, small = `bold ${Math.max(9, 12 * s)}px Arial, sans-serif`;
+  let edge = d.fx + d.fw - Math.max(5, 14 * s);
+  if (full && readout) {
+    if (held !== undefined) {
+      studioText(ctx, held, edge - 4 * s, middle, mono(22 * s), parseFloat(held) >= -3 ? "#ff9479" : "#e6e9eb", "right");
+      edge -= 4 * s + textWidth(ctx, "-88.8") + 9 * s;
+      studioText(ctx, "HOLD", edge, middle, small, "#b9c0c8", "right");
+      edge -= textWidth(ctx, "HOLD") + 20 * s;
+    }
+    studioText(ctx, figure, edge, middle, mono(24 * s), "#ffda99", "right");
+    edge -= textWidth(ctx, figure.length > 5 ? figure : "-88.8") + 9 * s;
+    if (tag) {
+      studioText(ctx, tag, edge, middle, small, "#b9c0c8", "right");
+      edge -= textWidth(ctx, tag);
+    }
+    edge -= 10 * s;
+  } else if (readout) {
+    studioText(ctx, figure, edge, middle, mono(Math.max(10.5, 24 * s)), "#ffda99", "right");
+    edge -= textWidth(ctx, figure) + 6;
+  }
+  ctx.font = `600 ${clamp(17 * s, 10, 17)}px ${CANVAS_FONT}`;
+  studioText(ctx, fitText(ctx, name, edge - nameX), nameX, middle, ctx.font, ink, "left");
+}
+/* A little window in a corner of the face, where the needle does not come. */
+function studioWindow(ctx, d, corner, draw) {
+  const wide = 88 * d.s, high = Math.max(11, 16 * d.s), x = corner ? d.px(PLATE.w - 6) - wide : d.px(6), y = d.footTop - high - Math.max(2, 6 * d.s);
+  if (wide - 6 < PHASE_DOT_MIN) return;
+  ctx.fillStyle = "#1b1f24";
+  ctx.beginPath();
+  ctx.roundRect(x, y, wide, high, 3);
+  ctx.fill();
+  draw(x + 3, y + high / 2, wide - 6);
+}
+function drawStudioVU(ctx, x, y, w, h, speaker, now) {
+  const LO = -meterFloor(now, "analogue"), d = studioDial(...studioSnap(x, y, w, h), speaker.half), scale = studioScale(LO);
+  const level = Number.isFinite(speaker.db) ? speaker.db : LO;
+  const held = Math.max(...laneSides(speaker).map((side) => heldPeak(side, speaker, now)));
+  ctx.save();
+  studioCached(ctx, d, `${meterOpts.vuDial}|${LO}|${vuReference()}`, (on, at) => studioFace(on, at, scale));
+  if (held > LO && !vuHardware()) studioHeld(ctx, d, scale.at(held));
+  studioNeedle(ctx, d, scale.needle(level));
+  studioFoot(ctx, d, { name: speaker.label, tag: speaker.rms ? (prePoint() ? "PRE" : "RMS") : "", over: speaker.over, faint: speaker.present === false,
+    figure: level <= LO && !speaker.rms ? "--" : printedText(speaker.db, speaker), held: state.peakHold ? (held > LO ? held.toFixed(1) : "--") : undefined });
+  const phase = speaker.half === undefined ? speaker.phase ?? pairCorrelation(phasePair(speaker)) : speaker.phase;
+  if (speaker.lean !== undefined) studioWindow(ctx, d, 0, (from, middle, wide) => drawBalanceMark(ctx, from, middle, wide, speaker.lean, LEAN_RANGE));
+  if (phase !== undefined) studioWindow(ctx, d, 1, (from, middle, wide) => drawPhaseDot(ctx, from, middle, wide, phase, shownLink(speaker)));
+  ctx.restore();
+}
+/* A converter that reports steps: they are equally wide, and the needle stands in the
+ * middle of the one reported. */
+function drawStudioSteps(ctx, x, y, w, h, speaker) {
+  const step = adi8qsStep(speaker.raw !== undefined ? speaker.raw : speaker.db), d = studioDial(...studioSnap(x, y, w, h));
+  const count = ADI8QS_LABELS.length, each = (d.a1 - d.a0) / count, middleOf = (i) => d.a0 + (i + 0.5) * each, gap = 1.2 / d.r;
+  const colour = (i) => (i >= 6 ? STUDIO.red : i >= 4 ? "#c9820c" : "#4f7f35");
+  ctx.save();
+  studioCached(ctx, d, "steps", (on, at) => {
+    studioPlate(on, at);
+    vuNumbers(on, at, [7, 0, 2, 4, 1, 6, 3, 5].map((i) => ({ label: ADI8QS_LABELS[i], a: middleOf(i), colour: i >= 6 ? STUDIO.red : STUDIO.ink })));
+  });
+  ctx.lineWidth = Math.max(4, 9 * d.s);
+  for (let i = 0; i < count; i += 1) vuArc(ctx, d, d.a0 + i * each + gap, d.a0 + (i + 1) * each - gap, colour(i), step >= i + 1 ? 1 : 0.2);
+  studioNeedle(ctx, { ...d, r: d.r - 5 * d.s }, step <= 0 ? d.a0 : middleOf(Math.min(step, count) - 1));
+  const limit = adi8qsLimiter(speaker);
+  studioFoot(ctx, d, { name: d.full ? speaker.label : adi8qsShortName(speaker.label), over: step >= 7, faint: speaker.present === false,
+    figure: limit > 0 && d.full ? `lim -${limit.toFixed(0)}` : d.full ? adi8qsBand(step) : adi8qsBandShort(step) });
+  ctx.restore();
+}

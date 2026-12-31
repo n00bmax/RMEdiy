@@ -3,7 +3,7 @@
  * passed. Taken from every meter frame, whichever page is on screen. */
 const FULL_SCALE_DB = -0.05;
 const SESSION_EVENTS = 200;
-const session = { since: Date.now(), byKey: new Map(), events: [], above: new Set(), clipped: new Set() };
+const session = { since: Date.now(), byKey: new Map(), events: [], above: new Set(), clipped: new Set(), full: new Set() };
 /* A passing counts once: the level must fall 3 dB before the next one does. */
 const REARM_DB = 3;
 function passes(armed, key, db, limit) {
@@ -19,11 +19,9 @@ function noteSession(meters, at = Date.now()) {
     const db = meters[key];
     if (typeof db !== "number" || key.startsWith("madi/")) continue;
     let s = session.byKey.get(key);
-    if (!s) session.byKey.set(key, s = { max: -Infinity, at: 0, full: 0, high: false });
+    if (!s) session.byKey.set(key, s = { max: -Infinity, at: 0, full: 0 });
     if (db > s.max) { s.max = db; s.at = at; }
-    const high = db >= FULL_SCALE_DB;
-    if (high && !s.high) s.full += 1;
-    s.high = high;
+    if (passes(session.full, key, db, FULL_SCALE_DB)) s.full += 1;
     const strip = groups.get(key)?.members[0].key ?? key;
     if (db > (loudest.get(strip) ?? -Infinity)) loudest.set(strip, db);
   }
@@ -47,6 +45,7 @@ function resetSession() {
   session.events = [];
   session.above.clear();
   session.clipped.clear();
+  session.full.clear();
   peakHistory.clear();
   paintSession();
 }

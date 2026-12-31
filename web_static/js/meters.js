@@ -148,7 +148,7 @@ function meterGrid(width, count, style, pairs = false) {
   const perCell = style === "adi8qs" ? 260
     : style === "dorrough"
     ? (vertical ? (pairs ? 100 : 62) : 260)
-    : style === "analogue" ? 150
+    : style === "analogue" ? 176
     : (vertical ? 46 : 240);
   const fit = Math.max(1, Math.floor((width + gap) / (perCell + gap)));
   const cols = Math.max(1, Math.min(count || 1, meterOpts.columns || fit));
@@ -159,7 +159,7 @@ function meterGrid(width, count, style, pairs = false) {
    * bar several times thicker than the same meter lying down. The space
    * is left beside the meters instead. A horizontal strip has no such
    * limit; it is meant to run the width. */
-  const maxW = uprightFace(style, vertical) ? perCell : Infinity;
+  const maxW = uprightFace(style, vertical) ? perCell : style === "analogue" ? PLATE_MOST : Infinity;
   const cellW = Math.min(maxW, (width - gap * (cols - 1)) / cols);
   return { cols, cellW, cellH: cellHeightFor(style, cellW, vertical, pairs), gap, maxW };
 }
@@ -176,7 +176,7 @@ function uprightFace(style, vertical = isVertical()) {
  * second copy of these numbers there is how the two would drift. */
 function cellHeightFor(style, cellW, vertical = isVertical(), pairs = false) {
   if (style === "adi8qs") return 48;
-  if (style === "analogue") return Math.max(104, cellW * 0.72);
+  if (style === "analogue") return Math.max(DIAL_MIN_H, cellW * PLATE_RATIO);
   // Upright: the horizontal cell's width, as the cell is that one
   // transposed - not a multiple of its own width, which grew with it.
   // A pair needs room for the fine scale between its bars.
@@ -280,13 +280,14 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   if (box > 0 && style === "analogue" && !meterOpts.columns && !opts.forceCols) {
     while (cols < levels.length && Math.ceil(levels.length / cols) * (least + gap) - gap > box
       && (width - cols * gap) / (cols + 1) >= 100) cols += 1;
-    cellW = (width - (cols - 1) * gap) / cols;
+    cellW = Math.min(grid.maxW, (width - (cols - 1) * gap) / cols);
     cellH = cellHeightFor(style, cellW, isVertical(), pairs);
   }
   // The two dials of a pair stay in one row; what that leaves free at its end stays free.
   if (levels.some((l) => l.half === 0)) {
     cols = Math.max(2, cols);
     if (cols !== grid.cols) cellW = Math.min(cellW, (width - (cols - 1) * gap) / cols);
+    cellH = Math.min(cellH, cellHeightFor(style, cellW, isVertical(), pairs));
     levels = levels.reduce((all, l) => (all.push(...(l.half === 0 && all.length % cols === cols - 1 ? [null, l] : [l])), all), []);
     own = levels.map((l) => !!l && isADI8QSKey(l.key));
   }
@@ -306,7 +307,8 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
    * height buttons were removed for. */
   /* Nor does a bar lying down: its thickness is fixed, so the extra height
    * was a black box under every meter in a socket's panel. */
-  if (opts.fillHeight > 0 && (uprightFace(style) || style === "analogue")) {
+  // A dial has its proportions and is not stretched either.
+  if (opts.fillHeight > 0 && uprightFace(style)) {
     const want = (opts.fillHeight - (rows - 1) * gap) / rows;
     cellH = Math.max(cellH, Math.min(want, cellH * (opts.fillMax || 2.6)));
   }

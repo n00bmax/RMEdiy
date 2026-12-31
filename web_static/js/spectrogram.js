@@ -24,8 +24,8 @@ function paintSpectrogram(now, canvas, o = {}) {
   }
   const column = Math.floor((now / 1000 / seconds) * SPECTRO_COLUMNS);
   // A column is the mean of everything that came while it was the newest one.
-  if (s.last !== column) s.mean = newBandMean("", centres.length);
-  noteBandMean(s.mean, levels);
+  bandTotal(cell);
+  if (s.last !== column) s.mean = newBandMean(cell);
   // Time in which nothing was drawn, as behind another tab, stays empty.
   const missed = s.last !== null && (column - s.last) * seconds > 0.5 * SPECTRO_COLUMNS;
   for (let c = Math.max(s.last === null ? column : Math.min(s.last + 1, column), column - SPECTRO_COLUMNS + 1); c <= column; c++) {

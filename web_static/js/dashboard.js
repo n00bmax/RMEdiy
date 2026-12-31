@@ -182,7 +182,7 @@ const ELEMENTS = {
   },
   analyser: {
     name: "Analyser", w: 8, h: 8, opts: ["cell", "minutes"],
-    paint: (now, canvas, o) => paintAnalyser(now, canvas, o),
+    paint: (now, canvas, o) => afterEffects(() => paintAnalyser(now, canvas, o)),
   },
   activity: {
     name: "Activity", w: 12, h: 9, opts: ["bus", "what", "minutes", "chans"],

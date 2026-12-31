@@ -61,10 +61,10 @@ function showFloor(value) {
   }
 }
 /* The floor every face reads. One place, so auto scale reaches all of them. */
-function meterFloor(now = performance.now()) {
+function meterFloor(now = performance.now(), face = state.meterStyle) {
   if (meterOpts.autoScale) return autoFloor(now);
   if (meterOpts.floorPerFace) {
-    const own = meterOpts.floorBy?.[state.meterStyle];
+    const own = meterOpts.floorBy?.[face];
     if (own) return Math.abs(own);
   }
   return Math.abs(state.meterFloor || 60);
@@ -158,6 +158,7 @@ function steppedThisFrame(tag, key, now, kept) {
 }
 function ballistic(key, target, now) {
   if (target === undefined || target === null) return null;
+  key = pointTag() + key;
   if (steppedThisFrame("p|", key, now, displayedLevels) && displayedLevels.has(key)) return displayedLevels.get(key);
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const previous = displayedLevels.get(key);
@@ -216,7 +217,9 @@ function notePreArrivals(data, t) {
 }
 const noteRMSArrivals = (data, t) => noteArrivals(rmsHist, data, t, (pair) => pair[0], true);
 /* A steady feed reports every channel twenty times a second, so a level that did not
- * change was measured to be the same. OSC says nothing then, or misses a beat. */
+ * change was measured to be the same until 50 ms ago. OSC says nothing then, or misses
+ * a beat, and which of the two cannot be told: the way to the next reading is taken to
+ * be 100 ms long at most, or a sudden rise would be drawn long before it came. */
 function noteArrivals(hist, data, t, of, steady) {
   for (const key in data) {
     const v = of(data[key]);
@@ -227,7 +230,8 @@ function noteArrivals(hist, data, t, of, steady) {
     // The snapshot repeats a channel nothing new arrived for.
     if (n && h.v[n - 1] === v) continue;
     // A long pause was a level holding, not a slow ramp towards the next one.
-    if (n && t - h.t[n - 1] > (steady ? 80 : 250)) { h.t.push(t - 50); h.v.push(h.v[n - 1]); }
+    const way = steady ? 50 : 100;
+    if (n && t - h.t[n - 1] > way + 30) { h.t.push(t - way); h.v.push(h.v[n - 1]); }
     h.t.push(t);
     h.v.push(v);
     if (h.t.length > METER_HIST_LEN) {
@@ -240,8 +244,10 @@ function noteArrivals(hist, data, t, of, steady) {
 function meterLevel(key, face = "digital") {
   if (key.startsWith("monitor/")) return overviewMonitor.level(key);
   // One that was never heard stays without a level, before the effects too.
-  const pre = prePoint() && prePeaks && state.meters[key] !== undefined && state.pre[key];
-  if (pre) return levelAt(preHist.get(key), pre[1], delayFor(face));
+  if (prePoint() && prePeaks && !key.startsWith("madi/")) {
+    const pre = state.meters[key] !== undefined && state.pre[key];
+    return pre ? levelAt(preHist.get(key), pre[1], delayFor(face)) : undefined;
+  }
   return levelAt(meterHist.get(key), state.meters[key], delayFor(face));
 }
 /* A reading as it was `delay` ms ago, on the line between two that arrived. */
@@ -326,9 +332,11 @@ function forgetPeaks() {
   displayedLevels.clear();
   state.peaks.clear();
   passed.clear();
+  oversSeen.clear();
   dorroughPeaks.clear();
 }
 function peakFor(key, db, now) {
+  key = pointTag() + key;
   let entry = state.peaks.get(key);
   if (!entry || db >= entry.db) {
     entry = { db, since: now };
@@ -422,7 +430,7 @@ function resolveLevel(speaker, now, asked) {
   // The dot reaches every reading, however short and however rarely it is drawn.
   const dot = (name, level, top) => {
     const shown = Math.max(ballistic(name, level, now) ?? NO_LEVEL, top);
-    displayedLevels.set(name, shown);
+    displayedLevels.set(pointTag() + name, shown);
     return shown;
   };
   const top = topOf(speaker.keys?.length ? speaker.keys : [speaker.key]);
@@ -472,7 +480,7 @@ function resolveLevel(speaker, now, asked) {
       } else {
         sdb = ballistic(`pk:${key}`, input, now) ?? NO_LEVEL;
       }
-      return { key, lfe: isLfe, rms: !!own, raw: input, db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
+      return { key, lfe: isLfe, rms: !!own, raw: input, over: overLately(key, Math.max(input, stop), now), db: lfeTrimmed(sdb, isLfe), dbTrue: sdb,
         peak: speak === undefined ? undefined : lfeTrimmed(speak, isLfe), top: lfeTrimmed(stop, isLfe),
         present: sraw !== undefined, side: i ? "R" : "L" };
     });
@@ -489,9 +497,18 @@ function resolveLevel(speaker, now, asked) {
    * at 21 Hz with no stalls, but two marks on one channel being drawn
    * against different scales. */
   return {
-    ...speaker, raw, db: lfeTrimmed(db, isLfe), dbTrue: db, lfe: isLfe, sides, rms: !!real,
+    ...speaker, raw, over: overLately(id, Math.max(raw ?? NO_LEVEL, top), now), db: lfeTrimmed(db, isLfe), dbTrue: db, lfe: isLfe, sides, rms: !!real,
     peak: peak === undefined ? undefined : lfeTrimmed(peak, isLfe), top: lfeTrimmed(top, isLfe),
   };
+}
+/* Full scale lately, for the lamp on a face. By the level the device sent: neither the
+ * sub's display trim nor a peak hold that is switched off may change it. */
+const OVER_LAMP_MS = 1500;
+const oversSeen = new Map();
+function overLately(key, db, now) {
+  key = pointTag() + key;
+  if (db >= FULL_SCALE_DB) oversSeen.set(key, now);
+  return now - (oversSeen.get(key) ?? -1e9) < OVER_LAMP_MS;
 }
 /* A flat offset, the same at every level, so the sub moves exactly as its
  * data does - one dB of signal is one dB of bar.
@@ -539,6 +556,7 @@ function barLanes(start, extent, count, gap = 2) {
 const averageTau = () => meterOpts.avgTauMs / 1000;
 const averageLevels = new Map();
 function averageBallistic(key, db, now) {
+  key = pointTag() + key;
   if (steppedThisFrame("a|", key, now, averageLevels) && averageLevels.has(key)) return averageLevels.get(key);
   const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
   const target = db === undefined || db === null ? NO_LEVEL : db;
@@ -565,6 +583,7 @@ const vuTau = () => meterOpts.vuTauMs / 1000;
 const vuReference = () => meterOpts.reference;
 const vuLevels = new Map();
 function vuBallistic(key, db, now) {
+  key = pointTag() + key;
   if (steppedThisFrame("v|", key, now, vuLevels) && vuLevels.has(key)) {
     const held = vuLevels.get(key);
     return held <= 0 ? -Infinity : 20 * Math.log10(held);

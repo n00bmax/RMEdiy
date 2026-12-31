@@ -141,7 +141,7 @@ const ctx2d = new Proxy({}, {
   get: (_t, k) => {
     if (k === "measureText") return () => ({ width: 12 });
     if (k === "canvas") return { width: 900, height: 400 };
-    if (k === "createLinearGradient") return () => ({ addColorStop() {} });
+    if (k === "createLinearGradient" || k === "createRadialGradient") return () => ({ addColorStop() {} });
     return () => {};
   },
   set: () => true,

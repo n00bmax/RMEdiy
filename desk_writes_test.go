@@ -188,6 +188,12 @@ func TestARoomMeasurementBelongsToItsPage(t *testing.T) {
 	if n := desk.missingSends(8); n != 0 {
 		t.Fatalf("%d sends of the busy pair are missing, so this tests something else", n)
 	}
+	desk.recordOSC("/output/40/volume", []interface{}{float32(-10)})
+	if n := desk.missingSends(8); n != 1 {
+		t.Errorf("an output no source reports a send to: %d missing, want 1", n)
+	}
+	desk.recordOSC("/mix/pb/8/40/fader", []interface{}{float32(-300)})
+	desk.recordOSC("/mix/pb/10/40/fader", []interface{}{float32(-300)})
 	if code := call("POST", "", `{"id":"next","replaces":"mine","enable":"/output/1/roomeq/enable","playback":8,"send":-8}`); code != 409 || rewSessionNow.ID != "mine" {
 		t.Errorf("a page that measures already may take a pair that plays: %d", code)
 	}

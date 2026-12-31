@@ -1158,6 +1158,17 @@
           silence. Every face reads in dBFS, as the device reports it.</small>
       </label>
 
+      <label class="field"><span>VU dial</span>
+        <select id="opt-vu-dial">
+          <option value="studio">Studio, in dBFS</option>
+          <option value="vu">Studio, hardware VU scale</option>
+          <option value="theme">Theme colours, in dBFS</option>
+        </select>
+        <small>The hardware scale runs from &minus;20 to +3 around the reference level
+          below. Music mastered loud sits at its right stop. The figure under the dial
+          is always in dBFS.</small>
+      </label>
+
       <label class="field field--check"><input id="opt-floor-per-face" type="checkbox">
         <span>Floor per face</span>
         <small>Off: all three faces share one floor. On: each face keeps its
@@ -1393,17 +1404,18 @@
         <small>How fast it falls.</small>
       </label>
 
-      <label class="field"><span>Dorrough smoothing</span>
+      <label class="field"><span>Dorrough smoothing without RMS</span>
         <select id="opt-avg-tau">
           <option value="40">40 ms</option>
           <option value="120">120 ms</option>
           <option value="300">300 ms</option>
           <option value="600">600 ms</option>
         </select>
-        <small>How fast the Dorrough&rsquo;s main bar follows the level.</small>
+        <small>How fast the Dorrough&rsquo;s main bar follows the level. TotalMix&rsquo;s own RMS is
+          drawn as it comes.</small>
       </label>
 
-      <label class="field"><span>VU integration</span>
+      <label class="field"><span>VU needle without RMS</span>
         <select id="opt-vu-tau">
           <option value="40">40 ms</option>
           <option value="65">65 ms (as a hardware VU)</option>
@@ -1412,7 +1424,8 @@
           <option value="600">600 ms</option>
         </select>
         <small>The time the VU needle takes for two thirds of a step. A hardware
-          VU gets to 99% in 300 ms, which is 65 ms here.</small>
+          VU gets to 99% in 300 ms, which is 65 ms here. TotalMix&rsquo;s own RMS is drawn
+          as it comes.</small>
       </label>
 
       <label class="field"><span>Peak fall</span>
@@ -1543,6 +1556,7 @@
   <script src="/js/face-dorrough.js" defer></script>
   <script src="/js/face-adi8qs.js" defer></script>
   <script src="/js/face-vu.js" defer></script>
+  <script src="/js/face-vu-studio.js" defer></script>
   <script src="/js/surround.js" defer></script>
   <script src="/js/signal-devices.js" defer></script>
   <script src="/js/meters.js" defer></script>

@@ -90,7 +90,7 @@ function digitalRow(x, y, w, h, figureW = 44) {
 }
 function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   const t = theme();
-  const floor = meterFloor(now);
+  const floor = meterFloor(now, "digital");
   const { padX, nameW, barX, barW, scaled, barH, barY, midY } = digitalRow(x, y, w, h);
 
   ctx.save();
@@ -145,7 +145,7 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
 }
 function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   const pad = 8;
-  const floor = meterFloor(now);
+  const floor = meterFloor(now, "digital");
   const barW = Math.min(26, w - pad * 4);
   const bx = x + (w - barW) / 2;
   const by = y + 22;

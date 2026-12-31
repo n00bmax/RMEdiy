@@ -35,7 +35,7 @@
  */
 const DORROUGH_HI = 0;
 function dorroughLo() {
-  return Math.round(-meterFloor());
+  return Math.round(-meterFloor(undefined, "dorrough"));
 }
 /* The fine scale printed between the two bars: plus and minus 2 dB around R,
  * the reference. One LED is 0.1 dB from it, the next 0.2, then 0.2 each, so
@@ -92,6 +92,7 @@ const dorroughPeaks = new Map();
 // floating segment. Separate from the shared peakFor() because it has its
 // own hold and fall independent of the ladders'.
 function dorroughPeak(key, value, now) {
+  key = pointTag() + key;
   const held = dorroughPeaks.get(key);
   if (!held || value >= held.value) {
     dorroughPeaks.set(key, { value, at: now });

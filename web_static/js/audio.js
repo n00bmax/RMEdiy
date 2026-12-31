@@ -81,11 +81,13 @@ const spectrumLabel = (hz) => (hz >= 1000 ? `${+(hz / 1000).toFixed(2)}k` : Stri
 function bandLevels(cell) {
   const at = performance.now();
   for (const key of cell.keys) audioBandsAt.set(key, at);
-  const sides = audioIsFresh() ? cell.keys.map((key) => state.audio.bands?.[key]) : [];
-  if (!sides.length || !sides.every(Boolean)) return null;
-  return state.status.audio.bands.map((_, i) => Math.max(...sides.map((s) => s[i])));
+  return audioIsFresh() ? louderBands(cell.keys, state.audio.bands) : null;
 }
-const smoothBands = (cell, levels, now) => levels.map((db, i) => powerAverage(`band:${cell.key}:${i}`, db, SPECTRUM_TAU, now));
+function louderBands(keys, bands) {
+  const sides = keys.map((key) => bands?.[key]);
+  return sides.length && sides.every(Boolean) ? sides[0].map((_, i) => Math.max(...sides.map((s) => s[i]))) : null;
+}
+const smoothBands = (cell, levels, now) => levels.map((db, i) => powerAverage(`band:${measuredKey(cell)}:${i}`, db, SPECTRUM_TAU, now));
 
 /* The long average of a card, and the one reference that all cards share. The
  * reference stays in this browser, so a sound can be compared with yesterday's. */
@@ -104,17 +106,34 @@ function keepSpectrumReference(ref) {
 }
 /* A channel, and where it is measured: from another place it is another sound. */
 const measuredKey = (cell) => `${cell.key}|${measuredElsewhere(cell.keys)}`;
-const newBandMean = (key, bands) => ({ key, power: new Float64Array(bands), n: 0, at: 0, since: Date.now() });
-/* Pauses are left out, so a break between two songs does not pull it down. A frame
+/* The bands are added up as they arrive. A card that is drawn ten times a second would
+ * otherwise see every other reading, and its average would be of those only.
+ * Pauses are left out, so a break between two songs does not pull it down. A frame
  * counts for as long as it lasted. */
-function noteBandMean(mean, levels) {
-  if (!levels || mean.at === state.audioAt || Math.max(...levels) < LOUD_GATE) return;
-  mean.at = state.audioAt;
-  const seconds = state.audio?.s || 0.05;
-  mean.n += seconds;
-  levels.forEach((db, i) => { mean.power[i] += powerOf(db) * seconds; });
+const bandTotals = new Map();
+function bandTotal(cell) {
+  const id = measuredKey(cell), at = performance.now();
+  if (!bandTotals.has(id)) bandTotals.set(id, { keys: cell.keys, power: [], n: 0 });
+  return Object.assign(bandTotals.get(id), { at });
 }
-const bandMean = (mean) => (mean.n ? Array.from(mean.power, (p) => dbOf(p / mean.n)) : null);
+function noteBands(audio, now) {
+  for (const total of bandTotals.values()) {
+    const levels = now - total.at < SHOWN_MS && louderBands(total.keys, audio.bands);
+    if (!levels || Math.max(...levels) < LOUD_GATE) continue;
+    const seconds = audio.s || 0.05;
+    total.n += seconds;
+    levels.forEach((db, i) => { total.power[i] = (total.power[i] || 0) + powerOf(db) * seconds; });
+  }
+}
+/* An average begins where the total stands now, and is what was added since. */
+function newBandMean(cell) {
+  const total = bandTotal(cell);
+  return { key: measuredKey(cell), total, n: total.n, power: [...total.power], since: Date.now() };
+}
+function bandMean(mean) {
+  const seconds = mean.total.n - mean.n;
+  return seconds > 1e-6 ? mean.total.power.map((p, i) => dbOf(Math.max(0, p - (mean.power[i] || 0)) / seconds)) : null;
+}
 /* How far the reference has to move to be as loud as the average, so that only the
  * shape is compared: a louder one always seems better. */
 const bandsLoudness = (levels) => dbOf(levels.reduce((sum, db) => sum + powerOf(db), 0));
@@ -141,8 +160,8 @@ function mountSpectrum(host, o) {
     const centres = state.status.audio.bands, raw = bandLevels(cell);
     dashPlaceholder(canvas, !raw && audioLeftOut(cell.keys) ? AUDIO_FULL : null);
     name = cell.label;
-    if (mean?.key !== measuredKey(cell)) mean = newBandMean(measuredKey(cell), centres.length);
-    noteBandMean(mean, raw);
+    bandTotal(cell);
+    if (mean?.key !== measuredKey(cell)) mean = newBandMean(cell);
     const average = bandMean(mean), ref = spectrumReference()?.levels.length === centres.length ? spectrumReference() : null;
     const shift = ref && average && o.ref !== "as" ? bandsLoudness(average) - bandsLoudness(ref.levels) : 0;
     drawSpectrum(canvas, raw ? smoothBands(cell, raw, now) : centres.map(() => -Infinity), centres, cell.key, now,
@@ -155,7 +174,7 @@ function mountSpectrum(host, o) {
   update.everyFrame = true;
   return update;
 }
-const referenceField = (o) => `<label class="field"><span>Reference</span><select data-dopt="ref"><option value="">At the same loudness</option><option value="as"${o.ref === "as" ? " selected" : ""}>As it was measured</option></select></label>`;
+const referenceField = (o) => `<label class="field"><span>Reference</span><select data-dopt="ref"><option value="">At the same overall level</option><option value="as"${o.ref === "as" ? " selected" : ""}>As it was measured</option></select></label>`;
 /* The spectrum of a TotalMix channel, to stand behind its EQ curve. Null where it
  * cannot be measured. */
 function spectrumBehind(ch, now) {

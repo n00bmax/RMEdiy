@@ -55,7 +55,7 @@ function vuPanel(ctx, t, x, y, w, h, half) {
  * printed while they clear those already there. Gives the ones printed. */
 function vuNumbers(ctx, dial, marks) {
   const kept = [], far = dial.r + dial.out;
-  ctx.font = `${dial.number}px ${CANVAS_FONT}`;
+  ctx.font = dial.font || `${dial.number}px ${CANVAS_FONT}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const mark of marks) {
@@ -116,11 +116,12 @@ function vuName(ctx, t, x, y, w, { big }, name, speaker) {
   if (speaker.rms) drawRMSMark(ctx, x + w - 8, middle, x + 8 + textWidth(ctx, label));
 }
 function drawVU(ctx, x, y, w, h, speaker, now) {
+  if (meterOpts.vuDial !== "theme") return drawStudioVU(ctx, x, y, w, h, speaker, now);
   /* The needle points at the level in dBFS, on a scale printed in dBFS: the floor at the
    * left stop and full scale at the right, as on the digital ladders. A 0 VU alignment
    * made ordinary music read +6. The 300 ms integration is how the needle moves and is
    * done by the caller (resolveLevel), not here. */
-  const t = theme(), LO = -meterFloor(now), dial = vuDial(x, y, w, h), { r, foot, number, tick, big, a0, a1 } = dial;
+  const t = theme(), LO = -meterFloor(now, "analogue"), dial = vuDial(x, y, w, h), { r, foot, number, tick, big, a0, a1 } = dial;
   const level = Number.isFinite(speaker.db) ? speaker.db : LO;
   const angle = (db) => a0 + ((clamp(db, LO, 0) - LO) / -LO) * (a1 - a0), shown = angle(level);
 
@@ -151,7 +152,7 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
   }
   vuNeedle(ctx, t, dial, shown);
   const figure = level <= LO && !speaker.rms ? "--" : `${printedText(speaker.db, speaker)}${big ? " dBFS" : ""}`;
-  const middle = vuFoot(ctx, t, x, y, w, h, dial, held >= FULL_SCALE_DB, figure, speaker.half);
+  const middle = vuFoot(ctx, t, x, y, w, h, dial, speaker.over, figure, speaker.half);
 
   /* The balance and the phase have the corners under the arc, which the needle does not
    * reach. A flat dial has no corners and one of them stands in its foot. */
@@ -178,6 +179,7 @@ function vuHalves(level) {
 /* A converter that reports steps, on a dial. Its scale is the eight steps, equally wide,
  * and the needle stands in the middle of the reported one: it never points between two. */
 function drawADI8QSDial(ctx, x, y, w, h, speaker) {
+  if (meterOpts.vuDial !== "theme") return drawStudioSteps(ctx, x, y, w, h, speaker);
   const t = theme(), step = adi8qsStep(speaker.raw !== undefined ? speaker.raw : speaker.db);
   const dial = vuDial(x, y, w, h), count = ADI8QS_LABELS.length, each = (dial.a1 - dial.a0) / count;
   const middleOf = (i) => dial.a0 + (i + 0.5) * each, gap = 1.2 / dial.r;

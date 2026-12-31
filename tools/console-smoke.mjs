@@ -79,6 +79,7 @@ function makeElement(id = "") {
 const canvasContext = new Proxy({
   canvas: { width: 900, height: 400 },
   createLinearGradient: () => ({ addColorStop() {} }),
+  createRadialGradient: () => ({ addColorStop() {} }),
   measureText: () => ({ width: 10 }),
   getImageData: () => ({ data: [] }),
 }, {

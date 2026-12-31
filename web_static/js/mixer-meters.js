@@ -253,7 +253,8 @@ function paintStripMeters(now) {
       const raw = values[i], average = averages[i];
       if (raw === undefined) { setLevel(nodes, i, 0, null); setSoft(nodes, i, null); continue; }
       const db = ballistic(`strip:${key}:${i}`, raw, now);
-      if (Math.max(raw, db) >= FULL_SCALE_DB) clipped = true;
+      // The lamp is about the same place in the channel as the bar and its mark.
+      if ((preHeld((nodes.keys || [key])[i] ?? key) ?? Math.max(raw, db)) >= FULL_SCALE_DB) clipped = true;
       let peak = null;
       if (state.peakHold) {
         const held = preHeld((nodes.keys || [key])[i] ?? key) ?? deviceHold(values.length > 1 ? `${key}${i ? "R" : "L"}` : key, db)

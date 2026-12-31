@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +50,8 @@ type audioStatus struct {
 	Problem  string    `json:"problem"`
 	Channels []string  `json:"channels"`
 	Bands    []float64 `json:"bands"`
+	// Devices lists the channels of each audio device.
+	Devices [][]string `json:"devices"`
 }
 
 // shown is what this terminal asks the server to measure.
@@ -70,15 +73,16 @@ type feed struct {
 	rms      map[string][2]float64
 	rmsAt    time.Time
 	audio    audioStatus
-	frame    audioFrame
-	frameAt  time.Time
+	frame    audioFrame           // the last reading of each channel
+	heard    map[string]time.Time // when: bands by channel, loudness and sides by cell
 	loudness map[string]*loudness
 	want     shown
 	conn     *websocket.Conn
 }
 
 func newFeed() *feed {
-	return &feed{trouble: "connecting", stereo: map[string]bool{}, levels: map[string]float64{}, loudness: map[string]*loudness{}}
+	return &feed{trouble: "connecting", stereo: map[string]bool{}, levels: map[string]float64{},
+		loudness: map[string]*loudness{}, heard: map[string]time.Time{}}
 }
 
 // socketURL turns what somebody typed into the address of the websocket.
@@ -218,14 +222,45 @@ func (f *feed) take(data []byte, now time.Time) {
 		if json.Unmarshal(m.Data, &a) != nil {
 			return
 		}
-		f.frame, f.frameAt = a, now
+		if f.frame.Bands == nil {
+			f.frame.Bands = map[string][]float64{}
+		}
+		if f.frame.Sides == nil {
+			f.frame.Sides = map[string]sides{}
+		}
+		for key, b := range a.Bands {
+			f.frame.Bands[key], f.heard["bands "+key] = b, now
+		}
+		for id, d := range a.Sides {
+			f.frame.Sides[id], f.heard["sides "+id] = d, now
+		}
 		for id, r := range a.Loud {
+			f.heard["loud "+id] = now
 			if f.loudness[id] == nil {
 				f.loudness[id] = &loudness{}
 			}
 			f.loudness[id].add(r)
 		}
 	}
+}
+
+// fresh says whether every one of these arrived lately. Each has its own clock: a
+// spectrum that goes on must not keep an old loudness on the screen.
+func (f *feed) fresh(now time.Time, what string, ids ...string) bool {
+	for _, id := range ids {
+		if now.Sub(f.heard[what+" "+id]) >= stale {
+			return false
+		}
+	}
+	return true
+}
+
+// together says whether one device carries both sides. Two devices do not start at the
+// same moment, so their sides cannot be compared.
+func (f *feed) together(c cell) bool {
+	return slices.ContainsFunc(f.audio.Devices, func(carried []string) bool {
+		return !slices.ContainsFunc(c.keys, func(k string) bool { return !slices.Contains(carried, k) })
+	})
 }
 
 // cell is one meter: a channel, or a stereo pair.
@@ -269,7 +304,7 @@ type loudness struct {
 	run    int64
 	seen   int
 	recent []float64 // power of the last three seconds
-	blocks []float64 // power of every 400 ms, one each tenth
+	blocks blockBins // every 400 ms, one each tenth
 	peak   float64
 }
 
@@ -304,7 +339,7 @@ func (l *loudness) add(r loud) {
 			l.recent = l.recent[1:]
 		}
 		if m := l.mean(4); m > power(-70) {
-			l.blocks = append(l.blocks, m)
+			l.blocks.add(m)
 		}
 		if i < len(r.Peaks) {
 			l.peak = math.Max(l.peak, r.Peaks[i])
@@ -322,7 +357,41 @@ func (l *loudness) mean(n int) float64 {
 
 // integrated leaves out what is 10 LU below the average, as the standard says.
 func (l *loudness) integrated() float64 {
-	return decibels(average(l.blocks, average(l.blocks, 0)/10))
+	return decibels(l.blocks.average(l.blocks.average(0) / 10))
+}
+
+// blockBins holds the blocks by their level in tenths of a dB, with the exact power of
+// each tenth, so that a day takes no more room than a minute.
+type blockBins map[int]struct {
+	power float64
+	n     int
+}
+
+func (b *blockBins) add(p float64) {
+	if *b == nil {
+		*b = blockBins{}
+	}
+	at := int(math.Floor(decibels(p) * 10))
+	bin := (*b)[at]
+	bin.power, bin.n = bin.power+p, bin.n+1
+	(*b)[at] = bin
+}
+
+func (b blockBins) count() (n int) {
+	for _, bin := range b {
+		n += bin.n
+	}
+	return n
+}
+
+func (b blockBins) average(above float64) float64 {
+	sum, n := 0.0, 0
+	for _, bin := range b {
+		if bin.power/float64(bin.n) > above {
+			sum, n = sum+bin.power, n+bin.n
+		}
+	}
+	return sum / float64(max(n, 1))
 }
 
 func average(list []float64, above float64) float64 {

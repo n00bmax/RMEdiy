@@ -240,8 +240,9 @@ func (s *TotalMixService) quietPlaybacks() []int {
 	return free
 }
 
-// missingSends counts the outputs that other sources can be sent to and this playback
-// has no report for. An open send nobody knows of would play the sweep too.
+// missingSends counts the outputs that this playback has no report for: those other
+// sources can be sent to, and those that have a volume. An open send nobody knows of would
+// play the sweep too.
 func (s *TotalMixService) missingSends(playback int) int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -256,6 +257,18 @@ func (s *TotalMixService) missingSends(playback int) int {
 		if strings.HasPrefix(address, mine) {
 			own++
 		}
+	}
+	for address := range s.controls {
+		at, ok := strings.CutSuffix(address, "/volume")
+		if !ok || !strings.HasPrefix(at, "/output/") {
+			continue
+		}
+		at = strings.TrimPrefix(at, "/output/")
+		n, err := strconv.Atoi(at)
+		if err != nil || all[at] || n%2 == 1 && all[strconv.Itoa(n-1)] {
+			continue // the right side of a pair has no send of its own
+		}
+		all[at] = true
 	}
 	return len(all) - own
 }

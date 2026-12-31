@@ -24,7 +24,7 @@ import vm from "node:vm";
  */
 function recorder() {
   const marks = [];
-  let path = null;
+  let path = null, last = [0, 0];
   const state = { font: "10px monospace", textAlign: "start", textBaseline: "alphabetic", lineWidth: 1 };
   const stack = [];
   /* The px size, not the first number in the string. A font of
@@ -44,6 +44,7 @@ function recorder() {
   };
   const grow = (x, y) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    last = [x, y];
     if (!path) path = { x0: x, y0: y, x1: x, y1: y };
     else {
       path.x0 = Math.min(path.x0, x); path.y0 = Math.min(path.y0, y);
@@ -62,6 +63,7 @@ function recorder() {
     restore() { Object.assign(state, stack.pop() || state); },
     translate() {}, rotate() {}, scale() {}, setTransform() {}, clip() {},
     createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
     measureText: (t) => ({ width: String(t).length * fontPx() * 0.6 }),
     clearRect() {},
     fillRect(x, y, w, h) { note("fillRect", x, y, x + w, y + h); },
@@ -83,6 +85,19 @@ function recorder() {
       for (let i = 0; i <= steps; i += 1) {
         const a = a0 + ((a1 - a0) * i) / steps;
         grow(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+    },
+    quadraticCurveTo(ax, ay, x, y) {
+      const from = last;
+      for (let i = 1; i <= 12; i += 1) {
+        const k = i / 12, m = 1 - k;
+        grow(m * m * from[0] + 2 * m * k * ax + k * k * x, m * m * from[1] + 2 * m * k * ay + k * k * y);
+      }
+    },
+    ellipse(cx, cy, rx, ry, turn, a0, a1) {
+      for (let i = 0; i <= 24; i += 1) {
+        const a = a0 + ((a1 - a0) * i) / 24;
+        grow(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry);
       }
     },
     stroke() { if (path) note("stroke", path.x0 - state.lineWidth, path.y0 - state.lineWidth, path.x1 + state.lineWidth, path.y1 + state.lineWidth); },
@@ -252,6 +267,8 @@ for (const style of ["digital", "dorrough"]) {
 for (const orientation of ORIENTATIONS) {
   api.meterOpts.orientation = orientation;
   for (const style of STYLES) {
+  for (const dial of style === "analogue" ? ["theme", "studio", "vu"] : ["studio"]) {
+  api.meterOpts.vuDial = dial;
   if (style === "adi8qs-bar" && orientation === "vertical") continue;   // upright it is the ladder
   // A pair has its own cell size and, on a Dorrough, a scale between its bars;
   // a mixed wall draws a single channel in a pair's cell.
@@ -297,6 +314,8 @@ for (const orientation of ORIENTATIONS) {
       for (const a of art) {
         // The panel backing and its border legitimately sit under everything.
         if (a.kind === "fillRect" || a.kind === "strokeRect") continue;
+        // So does the frame of a dial, which has round corners.
+        if (a.kind === "fill" && a.x1 - a.x0 > cell.w * 0.85 && a.y1 - a.y0 > cell.h * 0.85) continue;
         const hit = label.x0 < a.x1 - TOLERANCE && label.x1 > a.x0 + TOLERANCE
                  && label.y0 < a.y1 - TOLERANCE && label.y1 > a.y0 + TOLERANCE;
         if (hit) {
@@ -327,7 +346,9 @@ for (const orientation of ORIENTATIONS) {
   }
   }
   }
+  }
 }
+api.meterOpts.vuDial = "studio";
 api.meterOpts.phaseDots = false;
 api.meterOpts.dorroughMode = "loudness";
 api.meterOpts.orientation = "horizontal";

@@ -897,6 +897,7 @@ them.
 | Peak release | How fast it falls, in dB per second |
 | Dorrough smoothing | Smoothing of the Dorrough's bar, in the dB domain. Channels marked RMS have TotalMix's own 200 ms instead |
 | VU integration | The needle's time constant, for two thirds of a step. A hardware VU shows 99% of a tone after 300 ms, which is 65 ms here. Channels marked RMS have TotalMix's own 200 ms instead |
+| VU dial | Studio, in dBFS: a lit yellow face with the scale from your floor to 0. Studio, hardware VU scale: -20 to +3, where 0 VU is the reference level. Music mastered loud sits at its right stop. Theme colours: the plain dial. The figure under each is in dBFS |
 | Peak fall rate | How fast a held peak slides once its hold expires |
 
 **Scale and readout**

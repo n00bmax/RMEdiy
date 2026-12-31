@@ -34,10 +34,21 @@ function levelsAt(point, run, needsPeak = true) {
   prePeaks = peaks;
   try { return run(); } finally { levelPoint = "post"; }
 }
+/* For a picture that shows a live level beside the server's history: that is kept from
+ * after the effects only, so the live one has to be from there too. */
+function afterEffects(run) {
+  const point = levelPoint;
+  levelPoint = "post";
+  try { return run(); } finally { levelPoint = point; }
+}
 /* The peak TotalMix holds before the effects, while it holds for long. It is a mark and
  * not a level. With a short hold the marks are made here, as for every other meter. */
 const preHeld = (key) => (levelPoint === "pre" && !prePeaks ? state.pre[key]?.[1] : undefined);
 const prePoint = () => levelPoint === "pre";
+/* The place a reading is from, before the name of whatever smooths or holds it. While
+ * the feed from before the effects is on its way the meters show the other place, and
+ * neither may begin from what the other left. */
+const pointTag = () => (levelPoint === "pre" ? (prePeaks ? "pre|" : "preRMS|") : "");
 /* Why the choice cannot be followed, or "". */
 function preTrouble(needsPeak = true) {
   const feed = state.status?.totalmix?.rms_feed;

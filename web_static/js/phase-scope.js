@@ -18,11 +18,13 @@ function mixSides(had, f, now) {
   const mix = (name) => (had ? had[name] + (f[name] - had[name]) * k : f[name]);
   return { at: now, ll: mix("ll"), rr: mix("rr"), lr: mix("lr") };
 }
+/* What came before a pause, or was measured on another channel, is no part of this. */
+const stillRunning = (had, id, now) => (had && now - had.at < AUDIO_STALE_MS && had.from === measuredElsewhere(id.split(",")) ? had : undefined);
 function notePhase(frame, now) {
   for (const id in frame || {}) {
     if (!phaseAt.has(id)) continue;
-    const f = frame[id], had = phaseData.get(id);
-    phaseData.set(id, { at: now, f, mix: had?.mix, trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0, drawn: had?.drawn });
+    const f = frame[id], had = stillRunning(phaseData.get(id), id, now);
+    phaseData.set(id, { at: now, from: measuredElsewhere(id.split(",")), f, mix: had?.mix, trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0, drawn: had?.drawn });
   }
 }
 /* From +1, both sides the same, through 0, nothing in common, to -1, one side
@@ -47,7 +49,7 @@ function sidesWanted(now) {
   return [...sidesAt.keys()].sort();
 }
 function noteSides(frame, now) {
-  for (const id in frame || {}) if (sidesAt.has(id)) sidesData.set(id, { at: now, f: frame[id], mix: sidesData.get(id)?.mix });
+  for (const id in frame || {}) if (sidesAt.has(id)) sidesData.set(id, { at: now, from: measuredElsewhere(id.split(",")), f: frame[id], mix: stillRunning(sidesData.get(id), id, now)?.mix });
 }
 /* Undefined where the pair cannot be measured, null while it is silent. */
 function pairCorrelation(keys) {
@@ -55,7 +57,9 @@ function pairCorrelation(keys) {
   const now = performance.now(), id = cellID({ keys });
   sidesAt.set(id, now);
   const d = sidesData.get(id);
-  return d && now - d.at < AUDIO_STALE_MS ? correlationOf(glideSides(d, now)) : null;
+  // One side alone has no phase to show. In the middle, its dot would say "unrelated".
+  if (!d || now - d.at >= AUDIO_STALE_MS || oneSided(glideSides(d, now))) return null;
+  return correlationOf(d.mix);
 }
 /* From -1 to +1 with the dot on it; no dot while the pair is silent. Nothing
  * where nothing is measured, or in a place too narrow to read it. */
