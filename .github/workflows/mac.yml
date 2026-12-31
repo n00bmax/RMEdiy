@@ -1,4 +1,4 @@
-# Builds the Mac's audio code, which nobody here can compile otherwise.
+# Tests RMEdiy on a Mac and builds its audio code, which nobody here can compile otherwise.
 #
 # Apart from CI, because a Mac runner is not always to be had (see ci.yml) and
 # waiting for one must not turn main red.
@@ -6,7 +6,7 @@ name: Mac
 
 on:
   push:
-    paths: ['audiocap/**', '.github/workflows/mac.yml']
+    paths: ['**.go', 'audiocap/**', '.github/workflows/mac.yml']
   workflow_dispatch:
 
 permissions:

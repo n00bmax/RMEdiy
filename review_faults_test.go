@@ -32,6 +32,10 @@ func TestTheOSCListenerSurvivesABadRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer out.Close()
+	// A Mac sends no packet larger than this buffer, which is 9 KB unless set.
+	if err := out.(*net.UDPConn).SetWriteBuffer(65535); err != nil {
+		t.Fatal(err)
+	}
 	for _, size := range []int{20000, 12} {
 		if _, err := out.Write(make([]byte, size)); err != nil {
 			t.Fatal(err)
