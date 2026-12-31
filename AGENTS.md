@@ -1988,6 +1988,13 @@ id, a file with its decoder, a line in `Decoders`, and a level request if it has
 - The ADI-648 manual does not say which matrix numbers are MADI and which are
   ADAT, so the numbers are shown as they are.
 
+- The M-32 Pro answers on the M-32's id (32h) with a shorter table. `mSeriesPro` tells them
+  apart by the preset at index 48.
+- The 12Mic (5Ah), AVB Tool (5Bh) and 12Mic-D (5Ch) share `netmic.go`. Their charts are only
+  in RME's online manuals (docs.rme-audio.com, chapter 511), list ids 0 to 15 and mention no
+  broadcast, so a scan also asks id 0. They, the M-32 Pro and the M-1610 and M-1620 Pro also
+  take JSON over HTTP (chapter 150, `/api/v2/self`), which nothing here speaks yet.
+
 None of these has been tried on hardware. The pictures are RME's own, from
 their press archive, and light up lamps that are not readings, so they carry a
 note saying so.

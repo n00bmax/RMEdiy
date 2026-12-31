@@ -140,7 +140,11 @@ func step(bands []float64, i int) float64 {
 	return bands[i]
 }
 
-// octaMicLevelDB is the formula from the OctaMic XTC's level meter table.
+// netMicLevels is how many levels a unit of the 12Mic family sends.
+var netMicLevels = map[int]int{converters.Model12Mic: 16, converters.Model12MicD: 16, converters.ModelAVBTool: 12}
+
+// octaMicLevelDB is the formula from the OctaMic XTC's level meter table. The 12Mic
+// family's is the same.
 func octaMicLevelDB(v int) float64 {
 	switch {
 	case v >= 126:
@@ -189,6 +193,20 @@ func parseMADILevels(msg []byte) (model, device int, l MADILevels, ok bool) {
 		for _, b := range payload[:8] {
 			v := int(b & 0x0F)
 			ad(int(b), step(micLevelBands, v), v >= 13)
+		}
+	case msg[5] == rmeLevelResponse && netMicLevels[model] > 0 && len(payload) >= netMicLevels[model]:
+		// The microphones, then every output before its volume, then the same after it.
+		// What leaves the socket is the last part.
+		n := netMicLevels[model]
+		mics, outs := 12, 2
+		if model == converters.ModelAVBTool {
+			mics, outs = 4, 4
+		}
+		for _, b := range payload[:mics] {
+			ad(int(b), octaMicLevelDB(int(b)), b >= 126)
+		}
+		for _, b := range payload[n-outs : n] {
+			da(int(b), octaMicLevelDB(int(b)), b >= 126)
 		}
 	case msg[5] == rmeValueResponse && model == converters.ModelMSeries:
 		p := parseMADIParameters(model, payload)
@@ -566,6 +584,9 @@ var madiLevelRequest = map[int]byte{
 	converters.ModelMicstasy: rmeLevelRequest,  // manual 20.2
 	converters.ModelDMC842:   rmeLevelRequest,  // manual 21.2
 	converters.ModelOctaMic:  rmeLevelRequest,  // manual 29.2
+	converters.Model12Mic:    rmeLevelRequest,  // chart 511
+	converters.Model12MicD:   rmeLevelRequest,  // chart 511
+	converters.ModelAVBTool:  rmeLevelRequest,  // chart 511
 	converters.ModelMSeries:  rmeStatusRequest, // the levels are in the status dump
 }
 

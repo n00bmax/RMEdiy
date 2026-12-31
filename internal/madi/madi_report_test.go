@@ -8,7 +8,7 @@ import (
 )
 
 // madiDump builds a status reply: index and value pairs, or index and two
-// values for the OctaMic XTC.
+// values for the OctaMic XTC. The 12Mic family has netMicDump.
 func madiDump(model, device int, set map[int]int, last int) []byte {
 	msg := []byte{0x00, 0x20, 0x0D, byte(model), byte(device), rmeValueResponse}
 	for i := 0; i <= last; i++ {
@@ -218,5 +218,81 @@ func TestMicstasyLevels(t *testing.T) {
 	}
 	if !l.OverAD[4] || l.OverAD[3] {
 		t.Error("over is step 13 only")
+	}
+}
+
+func TestM32ProReport(t *testing.T) {
+	p := map[int]int{0: 0b1010000, 1: 0b0110001, 2: 0b1000100, 3: 0b0110010, 4: 0b1000000, 40: 41, 48: 0b1000010}
+	msg := madiDump(converters.ModelMSeries, 0, p, 41)
+	msg = append(msg[:len(msg)-1], 48, byte(p[48]), 0xF7)
+	d, f := reportOf(t, msg)
+	if d.Model != "M-32 AD Pro" || len(d.Report.Panel) != 0 {
+		t.Errorf("model %q with %d lamps", d.Model, len(d.Report.Panel))
+	}
+	expectFacts(t, f, map[string]string{"MADI input": "Optical", "MADI format": "64ch, 48k frame", "clock": "MADI, Double Speed",
+		"analog level": "+24 dBu", "peak hold": "auto reset", "preset": "3, changed since", "temperature": "41 °C"})
+	for _, name := range []string{"limiter", "MIDI remote", "MADI channels from"} {
+		if _, shown := f[name]; shown {
+			t.Errorf("%q is shown, and the Pro does not report it", name)
+		}
+	}
+}
+
+// netMicDump is a settings dump of the 12Mic family: low and high byte for each index.
+func netMicDump(model int, p map[int][2]int) []byte {
+	msg := []byte{0xF0, 0x00, 0x20, 0x0D, byte(model), 0, 0x30}
+	for _, i := range []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 23, 24, 25, 26, 48} {
+		msg = append(msg, byte(i), byte(p[i][0]), byte(p[i][1]))
+	}
+	return append(msg, 0xF7)
+}
+
+func TestThe12MicFamilyReports(t *testing.T) {
+	settings := map[int][2]int{
+		1:  {0x41, 0b0101110},  // the manual's 65 dB, with AutoSet, 48 V, phase and group 2
+		12: {1, 0}, 13: {2, 0}, // channel 1 on TRS, channel 2 high Z
+		14: {127, 1}, 15: {0, 0b0010011}, // 0 dB, and -63.5 dB, muted, linked, +19 dBu
+		17: {127, 0b0010001},   // 0 dB at +19 dBu
+		21: {3, 1}, 26: {2, 3}, // set to optical at 48 kHz, running on coaxial at 96
+		23: {0b0001010, 0b0000010}, // coaxial locked and synced, AVB 1 only locked
+		25: {0b0100000, 0b0100000}, 48: {0b1000100, 0},
+	}
+	d, f := reportOf(t, netMicDump(converters.Model12Mic, settings))
+	expectFacts(t, f, map[string]string{"clock": "MADI coaxial, 96 kHz", "clock setting": "MADI optical, 48 kHz",
+		"phones": "0.0 dB / -63.5 dB, muted", "phones mode": "linked", "preset": "5, changed since"})
+	if got := strings.Join(d.Report.Table.Rows[1], "|"); got != "2|65 dB|on|XLR|on|inverted|on|2" {
+		t.Errorf("mic 2 reads %q", got)
+	}
+	if len(d.Report.Table.Rows) != 12 || d.Report.Table.Rows[0][3] != "TRS" || d.Report.Table.Rows[4][4] != "" {
+		t.Errorf("%d mics, %v", len(d.Report.Table.Rows), d.Report.Table.Rows[0])
+	}
+	for _, l := range d.Report.Lamps {
+		if l.On[0] != (l.Name == "AVB lock") || l.On[1] {
+			t.Errorf("%s: %v", l.Name, l.On)
+		}
+	}
+	if f["AVB CRF"] == "" || f["AVB CRF, secondary"] == f["AVB CRF"] {
+		t.Errorf("clock streams: %q and %q", f["AVB CRF"], f["AVB CRF, secondary"])
+	}
+	if tool, f := reportOf(t, netMicDump(converters.ModelAVBTool, settings)); len(tool.Report.Table.Rows) != 4 || f["analog out level"] != "+19 dBu" {
+		t.Errorf("AVB Tool: %d mics, %v", len(tool.Report.Table.Rows), f["analog out level"])
+	}
+	if _, f := reportOf(t, netMicDump(converters.Model12MicD, settings)); f["network clock"] == "" || f["AVB CRF"] != "" {
+		t.Error("the 12Mic-D has a Dante clock and no AVB")
+	}
+}
+
+func TestThe12MicFamilyLevels(t *testing.T) {
+	msg := []byte{0xF0, 0x00, 0x20, 0x0D, converters.Model12Mic, 0, 0x31}
+	for i := 0; i < 16; i++ {
+		msg = append(msg, 0)
+	}
+	msg[7], msg[8], msg[9], msg[7+12], msg[7+14] = 126, 125, 22, 125, 95
+	_, _, l, ok := parseMADILevels(append(msg, 0xF7))
+	if !ok || len(l.AD) != 12 || len(l.DA) != 2 {
+		t.Fatalf("%v, %d in, %d out", ok, len(l.AD), len(l.DA))
+	}
+	if !l.OverAD[0] || l.AD[1] != 0 || l.AD[2] != -43 || l.AD[3] != madiLevelSilent || l.DA[0] != -6 {
+		t.Errorf("in %v, out %v", l.AD[:4], l.DA)
 	}
 }

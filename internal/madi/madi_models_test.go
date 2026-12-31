@@ -18,6 +18,9 @@ func TestTheModelIDsAreTheOnesRMEDocument(t *testing.T) {
 		0x64: "ADI-648",     // ADI-648 manual 15.1
 		0x68: "Micstasy",    // Micstasy manual 20.1
 		0x69: "OctaMic XTC", // OctaMic XTC manual 29.1
+		0x5A: "12Mic",       // online manual, 12mic/511
+		0x5B: "AVB Tool",    // online manual, avbtool/511
+		0x5C: "12Mic-D",     // online manual, 12micd/511
 	}
 	for id, name := range documented {
 		if got := madiModels[id]; got != name {

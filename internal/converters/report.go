@@ -15,6 +15,9 @@ import (
 const (
 	ModelMSeries  = 0x32 // M-32 AD manual, 19.1; the DA units share it
 	ModelDMC842   = 0x42 // DMC-842 manual, 21.1
+	Model12Mic    = 0x5A // 12Mic manual online, 511
+	ModelAVBTool  = 0x5B // AVB Tool manual online, 511
+	Model12MicD   = 0x5C // 12Mic-D manual online, 511
 	ModelADI642   = 0x62 // ADI-642 manual, 16.1
 	ModelADI648   = 0x64 // ADI-648 manual, 15.1
 	ModelMicstasy = 0x68 // Micstasy manual, 20.1
@@ -125,6 +128,9 @@ var Decoders = map[int]madiDecoder{
 	ModelADI648:   adi648Unit,
 	ModelMicstasy: micstasyUnit,
 	ModelOctaMic:  octamicUnit,
+	Model12Mic:    mic12Unit,
+	Model12MicD:   mic12DUnit,
+	ModelAVBTool:  avbToolUnit,
 }
 
 func Decode(model int, params map[int]int) (*MADIReport, bool) {

@@ -21,7 +21,7 @@ import (
 )
 
 // RME converters and preamps (ADI-6432, ADI-648, ADI-642, ADI-8 QS, M-32 and
-// M-16, Micstasy, DMC-842, OctaMic XTC) are remote controlled over MIDI with a documented
+// M-16, Micstasy, DMC-842, OctaMic XTC, 12Mic, AVB Tool) are remote controlled over MIDI with a documented
 // SysEx protocol:
 //
 //	F0 00 20 0D <model> <device> <command> ... F7
@@ -59,6 +59,9 @@ var madiModels = map[byte]string{
 	converters.ModelADI648:   "ADI-648",
 	converters.ModelMicstasy: "Micstasy",
 	converters.ModelOctaMic:  "OctaMic XTC",
+	converters.Model12Mic:    "12Mic",
+	converters.Model12MicD:   "12Mic-D",
+	converters.ModelAVBTool:  "AVB Tool",
 }
 
 func madiModelName(id byte) string {
@@ -488,6 +491,10 @@ func madiQueries(known []MADIDevice, full bool) [][2]byte {
 	for model := range madiModels {
 		if model < 0x60 || model > 0x6F {
 			ask = append(ask, [2]byte{model, rmeBroadcastDevice})
+			// The 12Mic family's table has ids 0 to 15 and does not mention a broadcast.
+			if deviceIDs(model) == 16 {
+				ask = append(ask, [2]byte{model, 0})
+			}
 		}
 	}
 	// A unit with its "MIDI Remote offset" changed may answer only its own id.
@@ -498,12 +505,21 @@ func madiQueries(known []MADIDevice, full bool) [][2]byte {
 	}
 	if full {
 		for model := range madiModels {
-			for device := byte(0); device < rmeBroadcastDevice; device++ {
+			for device := byte(0); device < deviceIDs(model); device++ {
 				ask = append(ask, [2]byte{model, device})
 			}
 		}
 	}
 	return ask
+}
+
+// deviceIDs is how many ids a model can be set to.
+func deviceIDs(model byte) byte {
+	switch int(model) {
+	case converters.Model12Mic, converters.Model12MicD, converters.ModelAVBTool:
+		return 16
+	}
+	return rmeBroadcastDevice
 }
 
 // parseMADIReply recognises a Premium Line answer and pulls out the model and
@@ -551,10 +567,10 @@ func parseMADIReply(msg []byte) (MADIDevice, bool) {
 
 // parseMADIParameters reads the parameters that follow the command byte of a
 // value response: an index and a value each, or an index and two values on the
-// OctaMic XTC, which are joined low byte first.
+// OctaMic XTC and the 12Mic family, which are joined low byte first.
 func parseMADIParameters(model int, payload []byte) map[int]int {
 	size := 2
-	if model == converters.ModelOctaMic {
+	if converters.TwoBytes(model) {
 		size = 3
 	}
 	params := map[int]int{}

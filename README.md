@@ -231,12 +231,14 @@ speaker, look at the proposed filters and compare the response after writing the
 | TotalMix FX 1.96 to 2.0 | classic OSC | the bank in view | no |
 | ADI-6432, ADI-8 QS | MIDI over MADI | settings, lock state, levels on the QS | yes |
 | ADI-642, ADI-648, DMC-842, Micstasy, OctaMic XTC, M-32 and M-16 AD/DA | MIDI or MIDI over MADI | settings and lock state; levels except on the ADI-642 and 648 | no |
+| 12Mic, 12Mic-D, AVB Tool, M-32 AD/DA Pro and Pro II | MIDI or MIDI over MADI | settings, lock state and levels | no |
 
 The converters are read only. Those marked "no" follow the MIDI chapter of each
 unit's manual and have not been tried on the unit itself, so please open an
 issue if something reads wrong. The ADI-8 DS Mk III, ADI-192 DD, ADI-4 DD,
 OctaMic II, MADI Converter and MADI Router manuals describe no remote protocol,
-so RMEdiy cannot see them.
+so RMEdiy cannot see them. The M-1610 Pro and M-1620 Pro are controlled over the
+network only, which RMEdiy does not do yet.
 
 A unit connected with an ordinary MIDI cable needs its port named in
 `config.yaml`, see [Setup](SETUP.md#converters-on-a-midi-cable).
