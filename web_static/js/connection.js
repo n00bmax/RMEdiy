@@ -247,6 +247,7 @@ function handleFrame(frame) {
       state.audio = frame.data || {};
       state.audioAt = performance.now();
       noteBands(state.audio, state.audioAt);
+      noteFine(state.audio, state.audioAt);
       noteLoudness(state.audio.loud, state.audioAt);
       notePhase(state.audio.phase, state.audioAt);
       noteSides(state.audio.sides, state.audioAt);

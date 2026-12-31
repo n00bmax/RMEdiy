@@ -205,15 +205,55 @@ function studioFoot(ctx, d, { name, tag, figure, held, over, faint }) {
   ctx.font = `600 ${clamp(17 * s, 10, 17)}px ${CANVAS_FONT}`;
   studioText(ctx, fitText(ctx, name, edge - nameX), nameX, middle, ctx.font, ink, "left");
 }
-/* A little window in a corner of the face, where the needle does not come. */
-function studioWindow(ctx, d, corner, draw) {
-  const wide = 88 * d.s, high = Math.max(11, 16 * d.s), x = corner ? d.px(PLATE.w - 6) - wide : d.px(6), y = d.footTop - high - Math.max(2, 6 * d.s);
-  if (wide - 6 < PHASE_DOT_MIN) return;
-  ctx.fillStyle = "#1b1f24";
+/* A flat edgewise meter in a lower corner of the face, after Hoyt's 685: a straight
+ * scale under a slot, with an upright red pointer. One shows the balance of a pair, L to R,
+ * the other its phase, from opposite to alike. `share` is -1 to 1, and null while there is
+ * no reading: the scale is then there without a pointer. */
+function studioEdgewise(ctx, d, corner, share, { marks, name, bad }) {
+  const w = d.full ? 84 * d.s : Math.max(30, 78 * d.s), h = d.full ? 34 * d.s : Math.max(12, 30 * d.s);
+  const x = corner ? d.px(PLATE.w - 5) - w : d.px(5), y = d.footTop - h - Math.max(2, 5 * d.s);
+  // Printed on the face itself: only the slot the pointer hangs from is cut into it.
+  const slot = Math.max(1.5, 3 * d.s), bed = ctx.createLinearGradient(0, y, 0, y + h * 0.75);
+  bed.addColorStop(0, "#28201030");
+  bed.addColorStop(1, "#28201000");
+  ctx.fillStyle = bed;
+  ctx.fillRect(x, y, w, h * 0.75);
+  ctx.fillStyle = "#2a2417b0";
   ctx.beginPath();
-  ctx.roundRect(x, y, wide, high, 3);
+  ctx.roundRect(x, y - slot / 2, w, slot, slot / 2);
   ctx.fill();
-  draw(x + 3, y + high / 2, wide - 6);
+  const pad = w * 0.11, at = (v) => x + w / 2 + v * (w / 2 - pad), line = y + h * (d.full ? 0.66 : 0.72), thick = Math.max(1, 1.3 * d.s);
+  if (bad) {
+    ctx.fillStyle = STUDIO.red;
+    ctx.fillRect(at(-1), line - h * 0.12, at(0) - at(-1), h * 0.12);
+  }
+  for (const v of d.full ? [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] : [-1, -0.5, 0, 0.5, 1]) {
+    const tall = h * (v % 1 === 0 ? 0.26 : 0.15);
+    ctx.fillStyle = bad && v < 0 ? STUDIO.red : STUDIO.ink;
+    ctx.fillRect(at(v) - thick / 2, line - tall, thick, tall);
+  }
+  ctx.fillStyle = STUDIO.ink;
+  ctx.fillRect(at(bad ? 0 : -1), line - thick, at(1) - at(bad ? 0 : -1), thick);
+  if (d.full) {
+    const font = `bold ${Math.max(7, 8.5 * d.s)}px Arial, sans-serif`;
+    marks.forEach((text, i) => studioText(ctx, text, at(i - 1), y + h * 0.3, font, bad && !i ? STUDIO.red : STUDIO.ink));
+    studioText(ctx, name, x + w / 2, y + h * 0.85, `${Math.max(6, 6.5 * d.s)}px Arial, sans-serif`, STUDIO.dim);
+  }
+  if (!Number.isFinite(share)) return;
+  const wide = Math.max(1.5, 2 * d.s), to = at(clamp(share, -1, 1)) - wide / 2;
+  ctx.fillStyle = "#43291140";
+  ctx.fillRect(to + wide, y + 1, wide * 0.6, line - y);
+  ctx.fillStyle = "#e8371f";
+  ctx.fillRect(to, y, wide, line - y + 1);
+}
+function studioBalance(ctx, d, lean) {
+  // Positive is louder on the left, and the pointer goes there.
+  studioEdgewise(ctx, d, 0, lean === null ? null : -lean / LEAN_RANGE, { marks: ["L", "0", "R"], name: "BALANCE" });
+}
+function studioPhase(ctx, d, phase, pair) {
+  const w = Math.max(30, 84 * d.s), h = Math.max(12, 34 * d.s);
+  notePhaseSpot(ctx, { x: d.px(PLATE.w - 5) - w, y: d.footTop - h, w, h }, pair);
+  studioEdgewise(ctx, d, 1, phase, { marks: ["\u22121", "0", "+1"], name: "PHASE", bad: true });
 }
 function drawStudioVU(ctx, x, y, w, h, speaker, now) {
   const LO = -meterFloor(now, "analogue"), d = studioDial(...studioSnap(x, y, w, h), speaker.half), scale = studioScale(LO);
@@ -221,13 +261,13 @@ function drawStudioVU(ctx, x, y, w, h, speaker, now) {
   const held = Math.max(...laneSides(speaker).map((side) => heldPeak(side, speaker, now)));
   ctx.save();
   studioCached(ctx, d, `${meterOpts.vuDial}|${LO}|${vuReference()}`, (on, at) => studioFace(on, at, scale));
+  const phase = speaker.half === undefined ? speaker.phase ?? pairCorrelation(phasePair(speaker)) : speaker.phase;
+  if (speaker.lean !== undefined) studioBalance(ctx, d, speaker.lean);
+  if (phase !== undefined) studioPhase(ctx, d, phase, shownLink(speaker));
   if (held > LO && !vuHardware()) studioHeld(ctx, d, scale.at(held));
   studioNeedle(ctx, d, scale.needle(level));
   studioFoot(ctx, d, { name: speaker.label, tag: speaker.rms ? (prePoint() ? "PRE" : "RMS") : "", over: speaker.over, faint: speaker.present === false,
     figure: level <= LO && !speaker.rms ? "--" : printedText(speaker.db, speaker), held: state.peakHold ? (held > LO ? held.toFixed(1) : "--") : undefined });
-  const phase = speaker.half === undefined ? speaker.phase ?? pairCorrelation(phasePair(speaker)) : speaker.phase;
-  if (speaker.lean !== undefined) studioWindow(ctx, d, 0, (from, middle, wide) => drawBalanceMark(ctx, from, middle, wide, speaker.lean, LEAN_RANGE));
-  if (phase !== undefined) studioWindow(ctx, d, 1, (from, middle, wide) => drawPhaseDot(ctx, from, middle, wide, phase, shownLink(speaker)));
   ctx.restore();
 }
 /* A converter that reports steps: they are equally wide, and the needle stands in the

@@ -6,7 +6,7 @@ const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
 const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
   "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "bandLevels", "noteBands", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
-  "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble", "afterEffects", "ballistic", "peakFor", "overLately", "forgetPeaks", "noteArrivals", "passes", "FULL_SCALE_DB"]);
+  "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble", "afterEffects", "fineColumn", "fineClear", "fineAt", "noteFine", "fineCards", "ballistic", "peakFor", "overLately", "forgetPeaks", "noteArrivals", "passes", "FULL_SCALE_DB"]);
 await new Promise((r) => setTimeout(r, 80));
 
 const pack = (values) => {
@@ -218,6 +218,32 @@ for (const type of ["stereo", "spectrum"]) {
   if (app.preTrouble()) failures.push("it complains without a reason");
   sandbox.performance.now = clock;
   Object.assign(state, was, { pre: {} });
+}
+
+// The fine spectrogram: each range at the moment its window is centred on, a column is the
+// mean power of its slices, and what is ahead of the newest one is cleared.
+{
+  const drawn = [], cleared = [];
+  const pen = { createImageData: (w, h) => ({ data: new Uint8ClampedArray(4 * w * h) }), putImageData: (image, x, y) => drawn.push({ x, y, h: image.data.length / 4, image }), clearRect: (x) => cleared.push(x) };
+  const s = { at: 100000, keys: ["pb/0", "pb/1"], seconds: 60, pen, zones: [], cleared: null, colours: Array.from({ length: 256 }, (_, v) => [v, 0, 0]) };
+  const side = (v) => ({ v: Buffer.from(new Uint8Array(480).fill(v)).toString("base64"), ends: [100, 480], late: [0.7, 0.05] });
+  app.fineCards.clear();
+  app.fineCards.set({ isConnected: true }, s);
+  app.noteFine({ fine: { "pb/0": side(100), "pb/1": side(140) } }, 100000);
+  const [bass, treble] = drawn;
+  if (drawn.length !== 2 || bass.x !== app.fineAt(s, 99300) % 600 || treble.x !== app.fineAt(s, 99950) % 600) failures.push(`the ranges are drawn at ${drawn.map((d) => d.x)}`);
+  if (bass.y !== 380 || bass.h !== 100 || treble.y !== 0 || treble.h !== 380) failures.push("the ranges are not on top of each other");
+  if (bass.image.data[0] !== 140) failures.push("a pair does not show its louder side");
+  app.noteFine({ fine: { "pb/0": side(0), "pb/1": side(0) } }, 100020);
+  // Half the time at 140 and half the time silent is 3 dB, six steps, less.
+  if (drawn.at(-1).x === treble.x && drawn.at(-1).image.data[0] !== 134) failures.push(`a column is no mean of the power: ${drawn.at(-1).image.data[0]}`);
+  app.noteFine({ fine: { "pb/0": side(9) } }, 100050);
+  if (drawn.length !== 4) failures.push("half a pair is drawn as if it were the pair");
+  app.fineClear(s, 1000);
+  if (cleared.length !== 600) failures.push(`${cleared.length} columns are cleared at first`);
+  app.fineClear(s, 1002);
+  if (cleared.length !== 602) failures.push("the newest columns keep what was there one width ago");
+  app.fineCards.clear();
 }
 
 // What one place in the channel left behind is nothing to the other, and a card with

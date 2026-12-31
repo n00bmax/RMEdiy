@@ -670,7 +670,7 @@ that can be measured shows its spectrum behind the curve:
   and the ADI-2, and not an FFT, so the bass is resolved as well as the treble. A pair shows
   the louder side of each band. **Keep as reference** saves that average, and a second line then
   compares whatever plays with it, moved to the same loudness.
-- **Spectrogram**: the same bands over the last minutes. It starts empty.
+- **Spectrogram**: the sound over the last minutes, in 48 steps an octave, so two bass notes beside each other stay two lines. Bass is listened to for longer and comes 0.7 s after the treble at the right edge. The mouse shows the frequency and the note. Options has the 31 bands instead. It starts empty, and four channels can have one at a time.
 - **Phase**: a picture of both sides of a pair, mono upright, and their correlation.
   Below 0, one side is turned round and mono loses sound.
 - **Loudness**: LUFS and true peak after ITU-R BS.1770, beside the average and the

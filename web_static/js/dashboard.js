@@ -177,8 +177,8 @@ const ELEMENTS = {
     mount: (host, o) => mountSpectrum(host, o),
   },
   spectrogram: {
-    name: "Spectrogram", w: 6, h: 6, o: { minutes: "1" }, opts: ["measured", "minutes"],
-    paint: (now, canvas, o) => paintSpectrogram(now, canvas, o),
+    name: "Spectrogram", w: 6, h: 6, o: { minutes: "1" }, opts: ["measured", "minutes", "resolution"],
+    paint: (now, canvas, o) => (o?.res === "bands" ? paintSpectrogram : paintFineSpectrogram)(now, canvas, o),
   },
   analyser: {
     name: "Analyser", w: 8, h: 8, opts: ["cell", "minutes"],
@@ -709,6 +709,11 @@ function dashOptField(kind, item) {
   if (kind === "measuredpair") return measuredField(o, phaseCells());
   if (kind === "reference") return referenceField(o);
   if (kind === "minutes") return minutesField(o);
+  if (kind === "resolution") {
+    return `<label class="field"><span>Resolution</span><select data-dopt="res"><option value="">Fine, 48 steps an octave</option>`
+      + `<option value="bands"${o.res === "bands" ? " selected" : ""}>31 bands, as in the Spectrum</option></select></label>`
+      + `<p class="hint">Fine tells close bass notes apart. It listens to them for longer, so the bass at the right edge comes 0.7 s after the treble.</p>`;
+  }
   if (kind === "cell") return cellField(o, false);
   if (kind === "pair") return cellField(o, true);
   if (kind === "range") return rangeField(o);

@@ -3357,8 +3357,21 @@ The figure is always in dBFS. Cells snap to whole screen pixels, or a pair shows
 
 **A pair on needles is two dials side by side** (`vuHalves`), each a full cell, which touch and
 share one frame. Two needles in one dial were tried and rejected. The left one carries the
-balance (`drawBalanceMark`, a bar from the centre, from the levels alone) and the right one the
-phase dot. The bar is a bar so that it is not taken for the phase.
+balance, from the levels alone, and the right one the phase, each as a flat edgewise meter
+printed on the face (`studioEdgewise`). Without a reading there is a scale and no pointer.
+The other faces have a bar and a dot, so that one is not taken for the other.
+
+**The spectrogram has its own spectrum** (`audio_fine.go`, `spectrogram-fine.js`): four
+windows from 1.4 s for the bass to 85 ms for the treble, 48 steps an octave, with the power
+of each bin moved to the frequency its phase tells (reassignment). Power is moved and never
+scaled, so a tone reads its level and noise has no step where two windows meet; the tests
+hold both. Each range is drawn at the middle of its window, so the bass at the right edge is
+0.7 s behind. The 31 bands stay for the Spectrum, where the balance is what counts. A higher
+sample rate would not tell bass notes apart any better; only a longer window does.
+
+**ASIO is not used.** An ordinary ASIO client does not hear what other programs play, which
+WASAPI gives us, and the final outputs are in neither. It would add the inputs whose Windows
+devices are switched off in RME's driver settings.
 
 **What smooths or holds a level is named by the place it is from** (`pointTag`), or Pre FX
 began from what Post FX had left. The history is always Post, so a card that draws a live

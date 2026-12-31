@@ -31,6 +31,7 @@ type AudioConfig struct {
 type audioFrame struct {
 	Seconds float64                 `json:"s"` // how long it was measured for
 	Bands   map[string][]float64    `json:"bands"`
+	Fine    map[string]fineReading  `json:"fine"`
 	Loud    map[string]loudReading  `json:"loud"`
 	Phase   map[string]phaseReading `json:"phase"`
 	Sides   map[string]sidesReading `json:"sides"`
@@ -39,7 +40,7 @@ type audioFrame struct {
 // only is the part of a frame that one page shows. All pages are measured together,
 // and what another one shows is none of its business.
 func (f audioFrame) only(r shownRequest) audioFrame {
-	return audioFrame{Seconds: f.Seconds, Bands: onlyKeys(f.Bands, r.Bands), Loud: onlyKeys(f.Loud, r.Loud), Phase: onlyKeys(f.Phase, r.Phase), Sides: onlyKeys(f.Sides, r.Sides)}
+	return audioFrame{Seconds: f.Seconds, Bands: onlyKeys(f.Bands, r.Bands), Fine: onlyKeys(f.Fine, r.Fine), Loud: onlyKeys(f.Loud, r.Loud), Phase: onlyKeys(f.Phase, r.Phase), Sides: onlyKeys(f.Sides, r.Sides)}
 }
 
 func onlyKeys[T any](from map[string]T, keys []string) map[string]T {
@@ -57,12 +58,15 @@ type shownRequest struct {
 	RMS   bool     `json:"rms"`
 	Pre   bool     `json:"pre"` // levels from before the effects
 	Bands []string `json:"bands"`
+	Fine  []string `json:"fine"` // channels with a spectrogram
 	Loud  []string `json:"loud"`
 	Phase []string `json:"phase"`
 	Sides []string `json:"sides"` // pairs of which only the correlation is shown
 }
 
-func (r shownRequest) audio() bool { return len(r.Bands)+len(r.Loud)+len(r.Phase)+len(r.Sides) > 0 }
+func (r shownRequest) audio() bool {
+	return len(r.Bands)+len(r.Fine)+len(r.Loud)+len(r.Phase)+len(r.Sides) > 0
+}
 
 const (
 	audioSilence  = -120.0
@@ -107,6 +111,7 @@ type audioStream struct {
 	block  audioBlock
 	stream *audiocap.Stream
 	bands  []*bandBank // per channel, nil while nobody shows it
+	fine   map[string]*fineBank
 	loud   map[string]*loudBank
 	phase  map[string]*phaseBank
 	sides  map[string]*phaseBank
@@ -125,7 +130,7 @@ func (a *audioStream) name(desk *TotalMixService) {
 	for c := range a.keys {
 		if key := a.block.key(c, desk); key != a.keys[c] {
 			a.keys[c], a.bands[c] = key, nil
-			a.loud, a.phase, a.sides = nil, nil, nil
+			a.fine, a.loud, a.phase, a.sides = nil, nil, nil, nil
 		}
 	}
 }
@@ -153,6 +158,16 @@ func (a *audioStream) take(samples []float32, frames int, gap bool, now time.Tim
 			for i := c; i < len(samples); i += len(a.bands) {
 				bank.add(soundSample(samples[i]))
 			}
+		}
+	}
+	for cell, bank := range a.fine {
+		c := slices.Index(a.keys, cell)
+		if samples == nil {
+			bank.silence(frames)
+			continue
+		}
+		for i := c; c >= 0 && i < len(samples); i += len(a.keys) {
+			bank.add(soundSample(samples[i]))
 		}
 	}
 	if len(a.loud)+len(a.phase)+len(a.sides) == 0 {
@@ -185,6 +200,9 @@ func (a *audioStream) broken(lost bool) {
 		if bank != nil {
 			bank.reset()
 		}
+	}
+	for _, bank := range a.fine {
+		bank.reset()
 	}
 	for _, bank := range a.loud {
 		bank.broken(lost)
@@ -255,7 +273,9 @@ func (p audioPins) choose(wanted []string, open []*audioStream, now time.Time) m
 }
 
 // cells is everything that is asked for.
-func (r shownRequest) cells() []string { return slices.Concat(r.Bands, r.Loud, r.Phase, r.Sides) }
+func (r shownRequest) cells() []string {
+	return slices.Concat(r.Bands, r.Fine, r.Loud, r.Phase, r.Sides)
+}
 
 // admit keeps the work within limits. What was measured before goes on, so a new
 // page cannot take a figure away from another one. The second result is what had to
@@ -272,7 +292,7 @@ func admit(had, asked shownRequest) (shownRequest, []string) {
 		}
 		return kept
 	}
-	return shownRequest{RMS: asked.RMS, Pre: asked.Pre, Bands: some(audioMaxBands, had.Bands, asked.Bands), Loud: some(audioMaxLoud, had.Loud, asked.Loud),
+	return shownRequest{RMS: asked.RMS, Pre: asked.Pre, Bands: some(audioMaxBands, had.Bands, asked.Bands), Fine: some(audioMaxFine, had.Fine, asked.Fine), Loud: some(audioMaxLoud, had.Loud, asked.Loud),
 		Phase: some(audioMaxPhase, had.Phase, asked.Phase), Sides: some(audioMaxSides, had.Sides, asked.Sides)}, left
 }
 
@@ -504,6 +524,7 @@ func openAudio(b audioBlock) (*audioStream, error) {
 }
 
 func (a *audioStream) want(r shownRequest) {
+	a.fine = cellsHere(a.fine, r.Fine, a.keys, 1, func([]int) *fineBank { return newFineBank(a.stream.Rate) })
 	a.loud = cellsHere(a.loud, r.Loud, a.keys, 1, func(at []int) *loudBank { return newLoudBank(at, a.stream.Rate) })
 	a.phase = cellsHere(a.phase, r.Phase, a.keys, 2, func(at []int) *phaseBank { return newPhaseBank(at, a.stream.Rate) })
 	a.sides = cellsHere(a.sides, r.Sides, a.keys, 2, func(at []int) *phaseBank { return &phaseBank{left: at[0], right: at[1]} })
@@ -544,7 +565,7 @@ func audioDevices(blocks []audioBlock, desk *TotalMixService) [][]string {
 
 // measured reads every stream and takes each cell from the device it is pinned to.
 func measured(open []*audioStream, want shownRequest, pins audioPins, now time.Time) audioFrame {
-	f := audioFrame{Bands: map[string][]float64{}, Loud: map[string]loudReading{}, Phase: map[string]phaseReading{}, Sides: map[string]sidesReading{}}
+	f := audioFrame{Bands: map[string][]float64{}, Fine: map[string]fineReading{}, Loud: map[string]loudReading{}, Phase: map[string]phaseReading{}, Sides: map[string]sidesReading{}}
 	wanted := want.cells()
 	for cell := range pins {
 		if !slices.Contains(wanted, cell) {
@@ -570,6 +591,7 @@ func measured(open []*audioStream, want shownRequest, pins audioPins, now time.T
 				f.Bands[a.keys[c]] = got
 			}
 		}
+		readCells(a, from, a.fine, f.Fine, func(b *fineBank) fineReading { return b.read(late) })
 		// A device that sent nothing has nothing to add to these.
 		if a.frames > 0 || stopped {
 			readCells(a, from, a.loud, f.Loud, (*loudBank).read)
@@ -603,7 +625,7 @@ func (m *AudioMeter) publish(f audioFrame) {
 // otherwise or its connection ends.
 func (h *Hub) noteShown(c *hubClient, r shownRequest) {
 	notCell := func(cell string) bool { return !audioCell(cell) }
-	for _, list := range []*[]string{&r.Bands, &r.Loud, &r.Phase, &r.Sides} {
+	for _, list := range []*[]string{&r.Bands, &r.Fine, &r.Loud, &r.Phase, &r.Sides} {
 		*list = slices.DeleteFunc(*list, notCell)
 		*list = (*list)[:min(len(*list), audioMaxAsked)]
 	}
@@ -622,6 +644,7 @@ func (h *Hub) shown() shownRequest {
 		all.RMS = all.RMS || c.shown.RMS
 		all.Pre = all.Pre || c.shown.Pre
 		all.Bands = addUpTo(math.MaxInt, all.Bands, c.shown.Bands)
+		all.Fine = addUpTo(math.MaxInt, all.Fine, c.shown.Fine)
 		all.Loud = addUpTo(math.MaxInt, all.Loud, c.shown.Loud)
 		all.Phase = addUpTo(math.MaxInt, all.Phase, c.shown.Phase)
 		all.Sides = addUpTo(math.MaxInt, all.Sides, c.shown.Sides)

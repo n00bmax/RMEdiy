@@ -58,7 +58,7 @@ function preTrouble(needsPeak = true) {
 }
 function sayWhatIsShown() {
   const now = performance.now();
-  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, pre: now - preShownAt < SHOWN_MS, bands: spectrumShown(now), loud: loudnessWanted(now), phase: phaseWanted(now), sides: sidesWanted(now) } });
+  const shown = JSON.stringify({ shown: { rms: now - rmsShownAt < SHOWN_MS, pre: now - preShownAt < SHOWN_MS, bands: spectrumShown(now), fine: fineShown(now), loud: loudnessWanted(now), phase: phaseWanted(now), sides: sidesWanted(now) } });
   if (shown === shownSaid || liveSocket?.readyState !== 1) return;
   shownSaid = shown;
   liveSocket.send(shown);
