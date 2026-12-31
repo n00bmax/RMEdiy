@@ -18,9 +18,9 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/devices"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
-	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/store"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
 )
 
 // Speaker sets: several pairs, or a whole surround system, of which one plays.

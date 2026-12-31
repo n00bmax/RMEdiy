@@ -13,7 +13,7 @@ import (
 	"github.com/julienschmidt/httprouter"
 
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
-	"github.com/n00bmax/RMEdiy/internal/tmremote"
+	"github.com/n00bmax/RMEdiy/pkg/tmremote"
 )
 
 // TotalMix leaves channels out of OSC, such as those hidden in its Channel

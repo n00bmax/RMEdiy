@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/n00bmax/RMEdiy/internal/converters"
+	"github.com/n00bmax/RMEdiy/pkg/converters"
 )
 
 // reportOf puts a unit's values into the report every converter has, so the page and MCP

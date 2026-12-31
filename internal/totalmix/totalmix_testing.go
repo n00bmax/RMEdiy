@@ -4,7 +4,7 @@ import (
 	"net"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/tmremote"
+	"github.com/n00bmax/RMEdiy/pkg/tmremote"
 )
 
 // What the tests of other packages need to play a TotalMix. Nothing else calls these.

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/tmremote"
+	"github.com/n00bmax/RMEdiy/pkg/tmremote"
 )
 
 // Guarded by totalMixCore.mu. A Remote feed never discovers channels,

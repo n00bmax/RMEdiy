@@ -12,9 +12,9 @@ import (
 // belong together. Both are measured for a cell: one channel, or a pair written
 // as "pb/62,pb/63".
 
-type biquad struct{ B0, B1, B2, A1, A2, z1, z2 float64 }
+type Biquad struct{ B0, B1, B2, A1, A2, z1, z2 float64 }
 
-func (f *biquad) next(x float64) float64 {
+func (f *Biquad) next(x float64) float64 {
 	y := f.B0*x + f.z1
 	f.z1 = f.B1*x - f.A1*y + f.z2
 	f.z2 = f.B2*x - f.A2*y
@@ -24,16 +24,16 @@ func (f *biquad) next(x float64) float64 {
 // KWeighting is the standard's two filters: a shelf for what the head does to
 // the treble, and a low cut. The standard lists them for 48 kHz only; these are
 // the analogue filters behind that list, set for any rate.
-func KWeighting(rate int) [2]biquad {
+func KWeighting(rate int) [2]Biquad {
 	k, q := math.Tan(math.Pi*1681.974450955533/float64(rate)), 0.7071752369554196
 	vh := math.Pow(10, 3.999843853973347/20)
 	vb := math.Pow(vh, 0.4996667741545416)
 	a := 1 + k/q + k*k
-	shelf := biquad{B0: (vh + vb*k/q + k*k) / a, B1: 2 * (k*k - vh) / a, B2: (vh - vb*k/q + k*k) / a,
+	shelf := Biquad{B0: (vh + vb*k/q + k*k) / a, B1: 2 * (k*k - vh) / a, B2: (vh - vb*k/q + k*k) / a,
 		A1: 2 * (k*k - 1) / a, A2: (1 - k/q + k*k) / a}
 	k, q = math.Tan(math.Pi*38.13547087602444/float64(rate)), 0.5003270373238773
 	a = 1 + k/q + k*k
-	return [2]biquad{shelf, {B0: 1, B1: -2, B2: 1, A1: 2 * (k*k - 1) / a, A2: (1 - k/q + k*k) / a}}
+	return [2]Biquad{shelf, {B0: 1, B1: -2, B2: 1, A1: 2 * (k*k - 1) / a, A2: (1 - k/q + k*k) / a}}
 }
 
 // truePeakTaps estimates the signal at three points between two samples. The
@@ -101,7 +101,7 @@ func (t *TruePeak) end() {
 
 type LoudBank struct {
 	channels []int
-	filters  [][2]biquad
+	filters  [][2]Biquad
 	Peaks    []TruePeak
 	sum      float64
 	frames   int
@@ -111,7 +111,7 @@ type LoudBank struct {
 }
 
 func NewLoudBank(channels []int, rate int) *LoudBank {
-	b := &LoudBank{channels: channels, filters: make([][2]biquad, len(channels)), Peaks: make([]TruePeak, len(channels)), block: rate / 10}
+	b := &LoudBank{channels: channels, filters: make([][2]Biquad, len(channels)), Peaks: make([]TruePeak, len(channels)), block: rate / 10}
 	for i := range b.filters {
 		b.filters[i] = KWeighting(rate)
 	}

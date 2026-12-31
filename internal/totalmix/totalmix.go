@@ -17,8 +17,8 @@ import (
 	"k8s.io/klog/v2"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/osc"
-	"github.com/n00bmax/RMEdiy/internal/tmremote"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
+	"github.com/n00bmax/RMEdiy/pkg/tmremote"
 )
 
 // TotalMix fader range in dB. Global OSC sends and accepts absolute dB values

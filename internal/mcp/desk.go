@@ -10,13 +10,13 @@ import (
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/desk"
 	"github.com/n00bmax/RMEdiy/internal/devices"
 	"github.com/n00bmax/RMEdiy/internal/madi"
 	"github.com/n00bmax/RMEdiy/internal/metercolor"
 	"github.com/n00bmax/RMEdiy/internal/rmenet"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
+	"github.com/n00bmax/RMEdiy/pkg/converters"
 )
 
 // The tools beyond levels, mutes and groups. Like the rest of the MCP server

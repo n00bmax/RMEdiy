@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-var micstasyUnit = madiDecoder{[]int{0, 23, 24, 25, 26}, decodeMicstasy, (*MADIReport).panelMic}
+var micstasyUnit = Decoder{[]int{0, 23, 24, 25, 26}, decodeMicstasy, (*MADIReport).panelMic}
 
 // decodeMicstasy: table 20.3.
 func decodeMicstasy(p map[int]int) MADIReport {

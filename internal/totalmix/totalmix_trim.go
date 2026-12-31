@@ -10,7 +10,7 @@ import (
 )
 
 // Trim moves all open sends of one input or playback channel together. TotalMix does
-// it, over its Network Remote (internal/tmremote/trim.go). What it reports back goes
+// it, over its Network Remote (pkg/tmremote/trim.go). What it reports back goes
 // into the mirror like any other write, so undo and the history know about it.
 
 var TrimKey = regexp.MustCompile(`^(in|pb)/(\d{1,3})$`)

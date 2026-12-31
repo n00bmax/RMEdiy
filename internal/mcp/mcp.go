@@ -19,11 +19,11 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/desk"
 	"github.com/n00bmax/RMEdiy/internal/devices"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
+	"github.com/n00bmax/RMEdiy/pkg/converters"
 )
 
 // An MCP server, so an assistant can be told "mute group 1".

@@ -43,7 +43,7 @@ var octaMicPhones = func() []string {
 	return out
 }()
 
-var octamicUnit = madiDecoder{[]int{0, 7, 13, 20, 21, 22, 24, 25}, decodeOctaMic, (*MADIReport).panelOctaMic}
+var octamicUnit = Decoder{[]int{0, 7, 13, 20, 21, 22, 24, 25}, decodeOctaMic, (*MADIReport).panelOctaMic}
 
 // decodeOctaMic: table 29.3.
 func decodeOctaMic(p map[int]int) MADIReport {

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
 	"k8s.io/klog/v2"
 )
 

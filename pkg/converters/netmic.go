@@ -22,12 +22,12 @@ func TwoBytes(model int) bool {
 	return model == ModelOctaMic || model == Model12Mic || model == Model12MicD || model == ModelAVBTool
 }
 
-func netMicUnit(mics int, dante bool) madiDecoder {
+func netMicUnit(mics int, dante bool) Decoder {
 	needs := []int{12, 13, 14, 15, 21, 23, 26}
 	for ch := 0; ch < mics; ch++ {
 		needs = append(needs, ch)
 	}
-	return madiDecoder{needs, func(p map[int]int) MADIReport { return decodeNetMic(p, mics, dante) },
+	return Decoder{needs, func(p map[int]int) MADIReport { return decodeNetMic(p, mics, dante) },
 		func(*MADIReport, map[int]int) {}} // there is no picture of these to light
 }
 

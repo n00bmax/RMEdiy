@@ -114,14 +114,14 @@ func activeMADI(optical, redundancy bool) string {
 	return name
 }
 
-type madiDecoder struct {
+type Decoder struct {
 	needs  []int // a dump without these is a partial reply
 	decode func(map[int]int) MADIReport
 	panel  func(*MADIReport, map[int]int)
 }
 
 // Decoders lists the units. Each has a file of its own, with its decoder and its front panel.
-var Decoders = map[int]madiDecoder{
+var Decoders = map[int]Decoder{
 	ModelMSeries:  mseriesUnit,
 	ModelDMC842:   dmc842Unit,
 	ModelADI642:   adi642Unit,

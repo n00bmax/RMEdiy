@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/hub"
+	"github.com/n00bmax/RMEdiy/pkg/converters"
 )
 
 const (

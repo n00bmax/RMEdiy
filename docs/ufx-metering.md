@@ -4,7 +4,7 @@ TotalMix FX runs a server for RME's TotalMix Remote app. It sends an RMS and a h
 
 ## Network Remote
 
-The [client](../internal/tmremote/meters.go) implements the read side of an unofficial protocol. Tested with the Windows UFX+ and TotalMix FX 2.1. This is separate from Global OSC and its controller slots. No separate TotalMix Remote application needs to run.
+The [client](../pkg/tmremote/meters.go) implements the read side of an unofficial protocol. Tested with the Windows UFX+ and TotalMix FX 2.1. This is separate from Global OSC and its controller slots. No separate TotalMix Remote application needs to run.
 
 - The host listens on TCP and UDP at the same port, normally 7009. It sends UDP replies back to that port on the client's IP, from an ephemeral source port. RMEdiy uses 127.0.0.2 for its local TCP and UDP sockets and talks to 127.0.0.1. These addresses carry level data inside the PC. No audio returns to a recording input.
 - The client asks for the device list, requires an exact match to the online OSC device, then requests the initial snapshot. The first record supplies a session number. From the rest it takes snapshot names, channel names, open sends and output volumes, only to show them. While the session lasts the host reports what changes, see [live changes](totalmix-remote.md#live-changes). See the [inventory](totalmix-remote.md). No mixer state from it is applied, except the sends it reports after a Trim.
@@ -27,7 +27,7 @@ The offline tests include a fake host and malformed packet checks. To repeat the
 
 ```powershell
 $env:RMEDIY_TEST_REMOTE_DEVICE = 'Fireface UFX+ (1)'
-go test -count=1 -v -run '^TestLocalRemote$' ./internal/tmremote
+go test -count=1 -v -run '^TestLocalRemote$' ./pkg/tmremote
 Remove-Item Env:RMEDIY_TEST_REMOTE_DEVICE
 ```
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/n00bmax/RMEdiy/internal/store"
-	"github.com/n00bmax/RMEdiy/internal/tmremote"
+	"github.com/n00bmax/RMEdiy/pkg/tmremote"
 )
 
 // mcpScenes keeps a test's scenes out of the real file.

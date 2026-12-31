@@ -22,13 +22,13 @@ type bandStage struct {
 	z1, z2     float64
 }
 
-type bandFilter struct {
+type BandFilter struct {
 	Stage [bandStages]bandStage
 	sum   float64
 }
 
 type BandBank struct {
-	Filters []bandFilter
+	Filters []BandFilter
 	frames  int
 	quiet   int // frames of silence in a row
 	ring    int // frames after which nothing rings any more
@@ -36,7 +36,7 @@ type BandBank struct {
 }
 
 func NewBandBank(rate int) *BandBank {
-	b := &BandBank{Filters: make([]bandFilter, len(BandCentres)), Last: make([]float64, len(BandCentres)), ring: 4 * rate}
+	b := &BandBank{Filters: make([]BandFilter, len(BandCentres)), Last: make([]float64, len(BandCentres)), ring: 4 * rate}
 	for i, hz := range BandCentres {
 		b.Last[i] = Silence
 		if hz >= float64(rate)/2 {
@@ -53,14 +53,14 @@ func NewBandBank(rate int) *BandBank {
 // side, because half the sample rate is close. A digital filter is squeezed towards it, so
 // both edges are set. The band at 20 kHz has no room above it. It is set from its centre
 // and lower edge, and ends early.
-func NewBandFilter(hz, rate float64) bandFilter {
+func NewBandFilter(hz, rate float64) BandFilter {
 	at := func(hz float64) float64 { return math.Tan(math.Pi * hz / rate) }
 	low, mid := at(hz*math.Pow(2, -1.0/6)), at(hz)
 	high := mid * mid / low
 	if up := hz * math.Pow(2, 1.0/6); up < 0.42*rate {
 		high = at(up)
 	}
-	var f bandFilter
+	var f BandFilter
 	width := high - low
 	// The three poles of the lowpass it is made from become three pairs. Each pair is a
 	// stage, and the one with the positive imaginary part stands for it.

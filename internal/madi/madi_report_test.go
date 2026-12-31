@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n00bmax/RMEdiy/internal/converters"
+	"github.com/n00bmax/RMEdiy/pkg/converters"
 )
 
 // madiDump builds a status reply: index and value pairs, or index and two

@@ -13,8 +13,8 @@ import (
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/converters"
 	"github.com/n00bmax/RMEdiy/internal/midiport"
+	"github.com/n00bmax/RMEdiy/pkg/converters"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -88,11 +88,11 @@ type MADIDevice struct {
 	// exposed raw rather than guessed at.
 	Parameters map[int]int `json:"parameters,omitempty"`
 	// State is the same dump decoded, for the models whose table RME do
-	// publish. Today that is the ADI-6432; see internal/converters. Absent for
+	// publish. Today that is the ADI-6432; see pkg/converters. Absent for
 	// anything else, so a client can tell "not decoded" from "all clear".
 	State    *converters.MADI6432State `json:"state,omitempty"`
 	State8QS *converters.MADI8QSState  `json:"state_8qs,omitempty"`
-	// Report is the decoded dump of every other model; see internal/converters.
+	// Report is the decoded dump of every other model; see pkg/converters.
 	Report *converters.MADIReport `json:"report,omitempty"`
 	// PanelID is the ID the unit's own front panel shows, which is one more
 	// than the nibble on the wire, and Bank is the address byte's high

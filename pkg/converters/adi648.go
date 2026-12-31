@@ -2,7 +2,7 @@ package converters
 
 import "slices"
 
-var adi648Unit = madiDecoder{[]int{0, 1, 2, 3, 4, 5, 6, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x20, 0x30}, decodeADI648, (*MADIReport).panelADI648}
+var adi648Unit = Decoder{[]int{0, 1, 2, 3, 4, 5, 6, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x20, 0x30}, decodeADI648, (*MADIReport).panelADI648}
 
 // decodeADI648: table 1 to 3 of chapter 15.
 func decodeADI648(p map[int]int) MADIReport {

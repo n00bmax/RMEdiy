@@ -624,7 +624,7 @@ function madiFacts(madi) {
         : "global level off, fixed at 0 dB"],
       ["trim", s8.trim_enabled ? "on" : "off"],
       ["digital to digital", s8.digital_to_digital],
-      // Reported only while something is patched; see internal/converters/adi8qs.go.
+      // Reported only while something is patched; see pkg/converters/adi8qs.go.
       ...(s8.patch || []).map((p) => [`${p.output} out`, `from ${p.source}`]),
       ["delay comp", s8.delay_compensation ? "on" : "off"],
       ["auto device", s8.auto_device ? "on" : "off"],
@@ -654,7 +654,7 @@ function madiFacts(madi) {
       ...(s6.lock_keys ? [["keys", "locked"]] : []),
     ];
   }
-  // Every other model describes itself; see internal/converters/report.go.
+  // Every other model describes itself; see pkg/converters/report.go.
   const block = madi?.madi_first
     ? [["MADI block", `ch ${madi.madi_first}-${madi.madi_last} (panel ID ${madi.panel_id})`]]
     : [];

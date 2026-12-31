@@ -4,7 +4,7 @@ import (
 	"fmt"
 )
 
-var mseriesUnit = madiDecoder{[]int{0, 1, 2, 3, 4}, decodeMSeries, (*MADIReport).panelMSeries}
+var mseriesUnit = Decoder{[]int{0, 1, 2, 3, 4}, decodeMSeries, (*MADIReport).panelMSeries}
 
 // mSeriesPro tells the M-32 Pro and Pro II from the older units, which share the model id.
 // Only the Pro has presets, at index 48. The older manuals print "30h, 42" for a reserved

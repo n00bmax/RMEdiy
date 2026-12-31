@@ -16,10 +16,10 @@ import (
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/osc"
 	"github.com/n00bmax/RMEdiy/internal/store"
 	"github.com/n00bmax/RMEdiy/internal/testkit"
-	"github.com/n00bmax/RMEdiy/internal/tmremote"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
+	"github.com/n00bmax/RMEdiy/pkg/tmremote"
 )
 
 // RME's table gives the curve; its ends and the corner at -6 dB are fixed points.

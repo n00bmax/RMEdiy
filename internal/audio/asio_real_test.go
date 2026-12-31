@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n00bmax/RMEdiy/internal/measure"
+	"github.com/n00bmax/RMEdiy/pkg/measure"
 )
 
 // Measures MADI 1 and 2 of a real UFX+ through ASIO:

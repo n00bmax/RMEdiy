@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-var dmc842Unit = madiDecoder{[]int{0, 15, 16, 17, 18, 19, 20, 21, 22, 23}, decodeDMC842, (*MADIReport).panelDMC}
+var dmc842Unit = Decoder{[]int{0, 15, 16, 17, 18, 19, 20, 21, 22, 23}, decodeDMC842, (*MADIReport).panelDMC}
 
 // decodeDMC842: table 21.3.
 func decodeDMC842(p map[int]int) MADIReport {

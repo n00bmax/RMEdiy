@@ -11,7 +11,7 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/httpjson"
-	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
 )
 
 func TestOSCRefusesWhatIsNotANumber(t *testing.T) {

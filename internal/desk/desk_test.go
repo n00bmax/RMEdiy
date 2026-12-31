@@ -17,8 +17,8 @@ import (
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/testkit"
-	"github.com/n00bmax/RMEdiy/internal/tmremote"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
+	"github.com/n00bmax/RMEdiy/pkg/tmremote"
 )
 
 func TestAGroupMovesTogetherAndKeepsItsDistances(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/julienschmidt/httprouter"
-	"github.com/n00bmax/RMEdiy/internal/measure"
+	"github.com/n00bmax/RMEdiy/pkg/measure"
 	"k8s.io/klog/v2"
 )
 

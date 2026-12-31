@@ -35,7 +35,7 @@ func parsedPackage(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 	for _, name := range here {
 		read(name)
 	}
-	for _, folder := range []string{"internal", "signalrgb", "audiocap"} {
+	for _, folder := range []string{"internal", "pkg", "signalrgb", "audiocap"} {
 		if err := filepath.WalkDir(folder, func(name string, entry os.DirEntry, err error) error {
 			if err == nil && !entry.IsDir() {
 				read(name)

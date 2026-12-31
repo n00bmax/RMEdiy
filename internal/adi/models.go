@@ -1,6 +1,6 @@
 package adi
 
-import "github.com/n00bmax/RMEdiy/internal/adi/model"
+import "github.com/n00bmax/RMEdiy/pkg/adi/model"
 
 // DeviceID is the ADI-2 model, as it stands in every message.
 type DeviceID = model.DeviceID

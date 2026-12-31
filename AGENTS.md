@@ -19,7 +19,7 @@ on one network interface.
                  ┌────────────────────────────┐
                  │          RMEdiy            │
                  │  internal/adi              │  ADI-2 backend
-                 │  internal/totalmix, osc    │  TotalMix backend
+                 │  internal/totalmix         │  TotalMix backend
                  │  internal/devices          │  the list of hardware
                  │  internal/hub              │  coalesces + fans out state
                  │  routes.go, internal/api   │  REST + routing
@@ -554,20 +554,22 @@ accepts any origin; it is meant for a trusted LAN.
 ## 5. File map
 
 The main package has the start-up, the list of routes and the embedded page. All else
-is a package under `internal/`, and a package never imports the main one. A lower row may
+is a package under `internal/` or `pkg/`, and a package never imports the main one. What is in
+`pkg/` (`osc`, `measure`, `converters`, `tmremote`, `adi/model`) can be used by other projects. It
+imports nothing else of RMEdiy, and no type without a capital may stand in its exported names. A lower row may
 use a higher one, not the other way round.
 
 | Package | Role |
 | --- | --- |
-| `osc`, `store`, `httpjson`, `broker`, `midiport` | the OSC codec; the state file's place; JSON in and out; a small pub/sub; MIDI ports by name |
+| `pkg/osc`, `store`, `httpjson`, `broker`, `midiport` | the OSC codec; the state file's place; JSON in and out; a small pub/sub; MIDI ports by name |
 | `config`, `auth`, `hub` | `config.yaml` and its checks; who may read and write, and from which origin; the websocket: coalescing, fan-out, patches |
-| `adi`, `adi/model` | the ADI-2: finding it, SysEx, the parameter table (`adi_params.go`), limits |
-| `converters` | what a MADI converter's settings mean, a file for each unit: decoder, lamps, sockets |
+| `adi`, `pkg/adi/model` | the ADI-2: finding it, SysEx, the parameter table (`adi_params.go`), limits |
+| `pkg/converters` | what a MADI converter's settings mean, a file for each unit: decoder, lamps, sockets |
 | `madi` | finding converters, asking them for settings and levels, and their order on a shared line |
 | `rmenet` | the newer converters over HTTP: 12Mic, AVB Tool, M-32 Pro, M-1610 and M-1620 Pro |
-| `tmremote` | TotalMix's Network Remote: RMS, held peaks, hidden sends, Trim |
+| `pkg/tmremote` | TotalMix's Network Remote: RMS, held peaks, hidden sends, Trim |
 | `totalmix` | the mixer's mirror: both OSC dialects, feedback, which feed the levels come from, their 30 minute history, the last 300 changes, Trim |
-| `measure` | what is calculated from samples: bands, fine spectrum, loudness, true peak, phase. Knows no device or page |
+| `pkg/measure` | what is calculated from samples: bands, fine spectrum, loudness, true peak, phase. Knows no device or page |
 | `audio` | the audio streams, who measures what, which channels a device carries, outputs measured elsewhere (`rmediy-loopbacks.json`) |
 | `devices` | the list of hardware, and when each unit started and stopped answering |
 | `desk` | everything done to a desk: the order of writes, undo, scenes and what a recall leaves alone, named groups, mute all, speaker sets, and the REST calls for them |
@@ -1960,7 +1962,7 @@ reported once something in it is not 0. The position of Setup 5's flag
 did not survive the PDF's text extraction; the byte holds nothing else,
 so any set bit counts.
 
-**Every other converter goes through one report** (`internal/converters/report.go`), and each unit
+**Every other converter goes through one report** (`pkg/converters/report.go`), and each unit
 has a file of its own there (`micstasy.go`, `mseries.go` and so on) with its decoder and front panel: facts,
 lamps, a channel table and routing, which the console and MCP draw without
 knowing the model. To add a unit, read its manual's MIDI chapter, then add the
@@ -3392,7 +3394,7 @@ up out of the foot. Two linked channels with a dial each show both on both (`lea
 lights a pair, so there is no seam. Without a reading there is a scale and no pointer.
 The other faces have a bar and a dot, so that one is not taken for the other.
 
-**The spectrogram has its own spectrum** (`internal/measure/fine.go`, `spectrogram-fine.js`): four
+**The spectrogram has its own spectrum** (`pkg/measure/fine.go`, `spectrogram-fine.js`): four
 windows from 1.4 s for the bass to 85 ms for the treble, 48 steps an octave, with the power
 of each bin moved to the frequency its phase tells (reassignment). Power is moved and never
 scaled, so a tone reads its level and noise has no step where two windows meet; the tests
@@ -3466,7 +3468,7 @@ level have their own key each, or moving one drops the other.
 building entities, `adi_online` for whether they are available.
 
 **The RMS comes from TotalMix's Network Remote, the dot beside it from the levels**
-(`internal/tmremote`, `rms.js`, `docs/ufx-metering.md`). OSC has peaks only. The
+(`pkg/tmremote`, `rms.js`, `docs/ufx-metering.md`). OSC has peaks only. The
 server for RME's Remote app sends an RMS and a peak for all three rows, about 20
 times a second, on an undocumented protocol. Compared with captured audio: peaks
 equal, RMS with a full scale sine at 0 dBFS, a 200 ms average of power. The page
@@ -3491,7 +3493,7 @@ second OSC slot, which is why `Holds()` is empty then and the page holds peaks i
 `FlushNow` sends these frames as they come; on the hub's own tick three of twenty were
 lost. OSC's levels are kept beside them for the moment the feed stops.
 
-**Trim is one command, and TotalMix does the moving** (`internal/tmremote/trim.go`,
+**Trim is one command, and TotalMix does the moving** (`pkg/tmremote/trim.go`,
 `totalmix_trim.go`, `trim.js`). It writes the summary of a source's sends (destination
 byte 0, field 0), as RME's Remote app was recorded doing, and TotalMix moves every open
 send by the difference. Doing it over OSC would be up to 50 writes a step and would move

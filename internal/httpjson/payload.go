@@ -3,7 +3,7 @@ package httpjson
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
 	"net/http"
 	"strconv"
 	"strings"

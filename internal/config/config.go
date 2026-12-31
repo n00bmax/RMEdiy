@@ -6,7 +6,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/n00bmax/RMEdiy/internal/adi/model"
+	"github.com/n00bmax/RMEdiy/pkg/adi/model"
 	"gopkg.in/yaml.v2"
 	"k8s.io/klog/v2"
 )

@@ -323,6 +323,11 @@ outputs and `2000` for classic-mode submixes.
 
 </details>
 
+### Go packages
+
+The OSC codec, the converter decoders, the audio measurements and the TotalMix Remote reader can be
+used in other Go programs: see [pkg/](pkg).
+
 ## Install and build
 
 ### Install
@@ -632,7 +637,7 @@ against it. Where this README or [AGENTS.md](./AGENTS.md) marks something
 | [go-yaml/yaml](https://gopkg.in/yaml.v2) (Apache-2.0 / MIT) | `config.yaml` |
 | [klog](https://github.com/kubernetes/klog) (Apache-2.0) | quietening a dependency's logging |
 
-RMEdiy implements the subset of OSC 1.0 used by TotalMix in [`internal/osc`](./internal/osc/osc.go).
+RMEdiy implements the subset of OSC 1.0 used by TotalMix in [`pkg/osc`](./pkg/osc/osc.go).
 
 </details>
 

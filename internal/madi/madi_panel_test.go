@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n00bmax/RMEdiy/internal/converters"
+	"github.com/n00bmax/RMEdiy/pkg/converters"
 )
 
 // panelIDs reads the ids off a unit's vector maps.

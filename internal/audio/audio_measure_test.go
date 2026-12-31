@@ -10,8 +10,8 @@ import (
 	"github.com/n00bmax/RMEdiy/audiocap"
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/measure"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
+	"github.com/n00bmax/RMEdiy/pkg/measure"
 )
 
 // testStream is an open device with software playback from the first channel on.

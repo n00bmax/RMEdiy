@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n00bmax/RMEdiy/internal/measure"
+	"github.com/n00bmax/RMEdiy/pkg/measure"
 )
 
 // heardFine plays seconds of a sound and gives the last slice in dB.

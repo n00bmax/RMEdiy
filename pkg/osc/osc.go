@@ -20,7 +20,7 @@ var ParseFailures atomic.Int64
 // arguments, and sends bundles for grouped updates, so that is all this
 // handles.
 
-type oscMessage struct {
+type Message struct {
 	Address string
 	Args    []interface{}
 }
@@ -183,12 +183,12 @@ func Parse(data []byte) (string, []interface{}, error) {
 	return address, args, nil
 }
 
-func ParsePacket(data []byte) ([]oscMessage, error) {
+func ParsePacket(data []byte) ([]Message, error) {
 	if bytes.HasPrefix(data, []byte("#bundle\x00")) {
 		if len(data) < 16 {
 			return nil, fmt.Errorf("truncated OSC bundle")
 		}
-		var messages []oscMessage
+		var messages []Message
 		offset := 16
 		for offset < len(data) {
 			if offset+4 > len(data) {
@@ -215,7 +215,7 @@ func ParsePacket(data []byte) ([]oscMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []oscMessage{{Address: address, Args: args}}, nil
+	return []Message{{Address: address, Args: args}}, nil
 }
 
 func readOSCString(data []byte, offset int) (string, int, error) {

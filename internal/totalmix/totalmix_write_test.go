@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
 )
 
 // wireTo points a service's OSC output at a local socket and returns a

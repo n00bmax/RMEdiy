@@ -11,8 +11,8 @@ import (
 
 	"github.com/n00bmax/RMEdiy/audiocap"
 	"github.com/n00bmax/RMEdiy/internal/config"
-	"github.com/n00bmax/RMEdiy/internal/measure"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
+	"github.com/n00bmax/RMEdiy/pkg/measure"
 	"k8s.io/klog/v2"
 )
 

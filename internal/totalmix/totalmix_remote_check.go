@@ -7,8 +7,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/n00bmax/RMEdiy/internal/osc"
-	"github.com/n00bmax/RMEdiy/internal/tmremote"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
+	"github.com/n00bmax/RMEdiy/pkg/tmremote"
 )
 
 // OSC says nothing about a message that got lost, so a level here can be wrong

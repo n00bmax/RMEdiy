@@ -40,6 +40,7 @@ type view struct {
 	chosen   string
 	floorAt  int
 	scroll   int
+	detail   bool // stacked stereo lanes on Meters and Mixer
 	last     time.Time
 	bars     map[string]float64
 	peaks    map[string]held
@@ -172,6 +173,9 @@ func (v *view) key(e *tcell.EventKey) {
 	case r == 'f':
 		v.floorAt = (v.floorAt + 1) % len(floors)
 		return
+	case r == 'v' && (v.page == pageMeters || v.page == pageMixer):
+		v.detail = !v.detail
+		return
 	case r == 'r':
 		v.peaks = map[string]held{}
 		v.feed.mu.Lock()
@@ -274,17 +278,32 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 	}
 	textRight(s, x, 0, w-x-1, style, state)
 	room, want := area{0, 1, w, h - 2}, shown{RMS: true}
+	detailed := v.detail && w >= 60 && h >= 8
+	viewKey := "v detail"
+	if detailed {
+		viewKey = "v compact"
+	} else if w < 60 || h < 8 {
+		viewKey = "detail needs 60×8"
+	}
 	keys := ""
 	switch v.page {
 	case pageMeters:
-		keys = "←→ row   ↑↓ scroll   f scale   r reset peaks"
-		v.meters(s, room, now, dt)
+		keys = viewKey+"  ←→ row  ↑↓ scroll  f scale  r reset peaks + LUFS"
+		if detailed {
+			v.detailRows(s, room, now, dt)
+		} else {
+			v.meters(s, room, now, dt)
+		}
 	case pageAnalyser:
 		keys = "↑↓ channel   f scale   r start again"
 		want = v.analyser(s, room, now, dt)
 	case pageMixer:
-		keys = "←→ row   ↑↓ channel   +- 1 dB   Enter type   m mute   s solo or cue   o output"
-		v.mixer(s, room, now, dt)
+		keys = viewKey+"  o output  ↑↓ channel  ←→ row  ±1 dB  m mute  s solo/cue  Enter type"
+		if detailed {
+			v.detailRows(s, room, now, dt)
+		} else {
+			v.mixer(s, room, now, dt)
+		}
 	case pageADI:
 		keys = "←→ part   ↑↓ setting   Enter change   +- step"
 		want = shown{}
@@ -324,9 +343,9 @@ func (v *view) meters(s tcell.Screen, room area, now time.Time, dt float64) {
 		}
 		x += text(s, x, room.y, room.w-x, style, name) + 3
 	}
-	head := "peak"
+	head := "hold"
 	if v.hasRMS(now) {
-		head = "RMS   peak"
+		head = "RMS   hold"
 	}
 	textRight(s, x, room.y, room.w-x-1, dim, head+" dBFS")
 	list, visible := v.withSignal(buses[v.busOf], now), max(0, room.h-1)
