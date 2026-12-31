@@ -54,7 +54,6 @@ function wireMixer() {
       else meterOpts.foldedRows.splice(at, 1);
       saveMeterOpts();
       buildStrips();
-      applySubmixHighlight();
     });
   }
 
@@ -68,7 +67,6 @@ function wireMixer() {
     saveMeterOpts();
     resetSilent();
     buildStrips();
-    applySubmixHighlight();
   };
   $("#hide-silent").addEventListener("change", (e) => {
     state.hideSilent = meterOpts.mixerHideSilent = e.target.checked;

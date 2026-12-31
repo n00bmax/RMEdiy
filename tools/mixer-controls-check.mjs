@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["moveFader", "clearGang", "wheelOver", "turnKnob", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -910,6 +910,21 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (!calls.some((c) => /\/mute$/.test(c.url))) fail("Ctrl+click on a matrix label did not mute the line");
   await click("click", { shiftKey: true });
   if (!calls.some((c) => c.body?.address === "/input/0/phase" && c.body.value === 1)) fail("Shift+click on a matrix label did not turn the phase");
+}
+
+// --- opening a channel's page redraws the channels and keeps the marks ---
+{
+  // The browser makes new nodes here; the stub hands back the old ones, so they are cleared.
+  const marks = app.stripNodes.get("out/0").root.dataset;
+  const clear = () => { delete marks.selected; delete marks.submixable; };
+  app.state.sends = [{ source: 0, input: true, destination: 0, level: 0 }];
+  app.selectSubmix(0);
+  clear();
+  app.openChannelEditor("in/0", "eq");
+  if (marks.selected !== "1" || marks.submixable !== "1") fail("opening a channel's page took the mark off the selected output");
+  clear();
+  app.closeChannelEditor();
+  if (marks.selected !== "1") fail("closing a channel's page took the mark off the selected output");
 }
 
 if (failures.length) {

@@ -154,7 +154,6 @@ function wireMatrix() {
       saveMeterOpts();
       show();
       buildStrips();
-      applySubmixHighlight();
     });
   }
   const unused = $("#matrix-unused");

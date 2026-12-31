@@ -139,7 +139,6 @@ function refreshSilent() {
   if (sig === audibleSig) return;
   audibleSig = sig;
   buildStrips();
-  applySubmixHighlight();
 }
 /* The mixer is TotalMix's three rows: hardware in on top, software playback
  * under it, hardware out along the bottom. The bus filter hides rows rather
@@ -168,7 +167,7 @@ function buildStrips() {
   // A rename in progress owns the markup; rebuilding would delete the input
   // the user is typing into, which reads as the field refusing keystrokes.
   if (renamingKey !== null || movingStrip) return;
-  if (meterOpts.mixerMatrix) { drawMatrix(); return; }
+  if (meterOpts.mixerMatrix) { drawMatrix(); applySubmixHighlight(); return; }
   const channels = [];
   for (const row of MIX_ROWS) {
     const host = $(row.host);
@@ -246,7 +245,8 @@ function buildStrips() {
      again, which is how the first version came out pinned at 420px
      with the rows running 841px off the bottom of the screen. */
   fitMixerHeight();
-  updateStripValues();
+  // New channels carry no marks yet: which output is selected and what feeds it.
+  applySubmixHighlight();
   // The new channels go on with the bars the old ones had, not with an empty frame.
   for (const [key, nodes] of stripNodes) {
     const old = before.get(key);

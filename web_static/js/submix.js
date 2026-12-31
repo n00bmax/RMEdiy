@@ -243,11 +243,6 @@ function submixToShow(destinations) {
 }
 function buildSubmixOptions() {
   const destinations = new Set((state.sends || []).map((s) => s.destination));
-  for (const [key, nodes] of stripNodes) {
-    if (nodes.root.dataset.bus !== "output") continue;
-    const index = state.channelsByKey.get(key)?.index;
-    nodes.root.dataset.submixable = destinations.has(index) ? "1" : "0";
-  }
   if (destinations.size) {
     const now = submixToShow(destinations);
     if (now !== state.submix && meterOpts.mixerFeeds === "only") state.dirty.strips = true;
@@ -303,6 +298,7 @@ function applySubmixHighlight() {
     hint.title = hint.textContent;
   }
 
+  const destinations = new Set((state.sends || []).map((s) => s.destination));
   for (const [key, nodes] of stripNodes) {
     const isOutput = nodes.root.dataset.bus === "output";
     if (isOutput) {
@@ -310,6 +306,7 @@ function applySubmixHighlight() {
       // it is one of the others.
       nodes.root.dataset.routed = "0";
       nodes.root.dataset.selected = key === chosenKey ? "1" : "0";
+      nodes.root.dataset.submixable = destinations.has(state.channelsByKey.get(key)?.index) ? "1" : "0";
       nodes.root.dataset.dest = Number(key.split("/")[1]) === stripDestination() ? "1" : "0";
       /* An output is the destination, so it says so rather than
          printing a dash that reads as "nothing here". */

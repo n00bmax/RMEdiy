@@ -24,7 +24,6 @@ function setOwnColour(ch, colour) {
 function marksChanged() {
   saveMeterOpts();
   buildStrips();
-  applySubmixHighlight();
 }
 function stripMenuMarkup(ch) {
   const mine = ownColour(ch);
