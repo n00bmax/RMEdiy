@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["rulerPercent", "METER_FOOT", "setDocked", "placeStrips", "stripIsNarrow", "setRowNarrow", "dockKeys", "dockedChannels", "moveStrip", "picked", "togglePicked", "clearPicked", "channelsMeant", "pickedMenuAction", "pickedChannels", "moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["bandUnder", "hzToX", "xToHz", "dbToY", "yToDB", "rulerPercent", "METER_FOOT", "setDocked", "placeStrips", "stripIsNarrow", "setRowNarrow", "dockKeys", "dockedChannels", "moveStrip", "picked", "togglePicked", "clearPicked", "channelsMeant", "pickedMenuAction", "pickedChannels", "moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -460,6 +460,19 @@ for (const [pan, side] of [[-0.4, "L"], [0.4, "R"], [0, "C"]]) {
   ch.mute = false;
   app.state.controls = keep;
   app.controlsChanged();
+}
+
+// --- a band's handle is picked up where it is drawn, and nowhere else -------
+{
+  const size = { w: 400, h: 130, range: 20 };
+  const canvas = { _size: size, _bands: [{ freq: 100, gain: 6 }, { freq: 5000, gain: -12 }], getBoundingClientRect: () => ({ left: 50, top: 20 }) };
+  for (const band of canvas._bands) {
+    const at = { clientX: 50 + app.hzToX(band.freq, size.w), clientY: 20 + app.dbToY(band.gain, size.h, size.range) };
+    if (app.bandUnder(canvas, at)?.band !== band) fail(`the handle at ${band.freq} Hz cannot be picked up`);
+    const hz = app.xToHz(at.clientX - 50, size.w), db = app.yToDB(at.clientY - 20, size.h, size.range);
+    if (Math.abs(hz / band.freq - 1) > 0.01 || Math.abs(db - band.gain) > 0.05) fail(`a drag that goes nowhere moves ${band.freq} Hz to ${hz} Hz, ${db} dB`);
+  }
+  if (app.bandUnder(canvas, { clientX: 250, clientY: 140 })) fail("a click beside the handles picks one up");
 }
 
 // --- the fader follows RME's published curve ------------------------------

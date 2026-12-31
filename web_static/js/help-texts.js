@@ -74,6 +74,7 @@ const HELP_PARTS = [
   ["#surround-balance", "Level balance", "How much louder or quieter each speaker is than the average of all."],
   // ADI-2, EQ and room correction.
   ["#eq-curve", "EQ curve", "Low tones on the left, high tones on the right. Above the middle line is louder, below is quieter."],
+  [".chan-curve", "EQ curve of this channel", "Low tones on the left, high tones on the right. Drag a point sideways for its frequency, up or down for its gain. The knobs follow. With low cut on, its slope is drawn too."],
   ["#eq-ab", "A/B", "Keeps two versions of the EQ, so you can switch between them while listening."],
   ["#eq-bypass", "Bypass", "Switches the EQ off for a moment to hear the difference, and back on as it was."],
   ["#room-corr-target", "Target", "The line the corrected sound should follow."],
@@ -81,6 +82,9 @@ const HELP_PARTS = [
   // Dashboard cards.
   ['.dash-card[data-t="scope"]', "Surround scope", "Your speakers around you. The further the shape reaches towards one, the louder it plays."],
   // Setup.
+  ["#over-edit", "Customise", "Adds any dashboard card to this page, such as Quick mix, a spectrum or a picture of a device, and hides what you do not need."],
+  ['.dash-card[data-t="quickmix"]', "Quick mix", "The channels you choose, with their level in one output's mix. It does not change which mix the mixer page shows."],
+  ["[data-net]", "Setting over the network", "Read from the unit itself. A change goes to it at once. Presets, streams and routing are left to RME's own web page, because a mistake there can interrupt the sound."],
   ["#check-list", "Connection check", "Each link between your devices and this page. The first one that fails is the one to look at."],
   ["#hidden-routes", "Hidden routes", "Channels that feed an output but are not sent to RMEdiy, because they are hidden in TotalMix's Channel Layout.", "Hide Channel in OSC Remote"],
 ];

@@ -46,25 +46,15 @@ function setLoginLink(me, needed) {
   link.hidden = !needed;
   if (me.login_url) link.href = `${me.login_url}?return=${encodeURIComponent(location.pathname)}`;
 }
-/* Reload a page whose code the server has moved on from.
- *
- * Rebuilding the binary drops every websocket; the page reconnects to the new
- * server and keeps running the JavaScript it already has. Nothing about that
- * looks wrong - the meters keep moving - so a shipped fix reads as no fix, and
- * a feature added to app.js is simply absent with no error anywhere. Every
- * frame now carries the server's asset version, so the page can notice.
- *
- * Guarded with sessionStorage: if reloading does not change the mismatch
- * (a proxy serving a cached index.html, say) the page says so once and stops,
- * rather than reloading in a loop forever. */
 /* Tell the server what the browser threw.
  *
  * An exception here is otherwise invisible from the server side: every
  * endpoint keeps answering and the only symptom is "that button does
  * nothing", which reads the same as a handler that was never bound, a page on
  * stale code, or a CSS fault. Reported, it is a stack trace with a line
- * number - readable at GET /api/console/errors. */
-/* Reports are deduplicated and rate limited, because the frame loop can
+ * number - readable at GET /api/console/errors.
+ *
+ * Reports are deduplicated and rate limited, because the frame loop can
  * report. A widget that throws in paintDash throws again 16 ms later and
  * forever after, so an unguarded reporter would POST sixty times a second
  * for as long as the page is open - turning a rendering fault into a second,
@@ -115,6 +105,17 @@ function guard(label, fn) {
     }
   };
 }
+/* Reload a page whose code the server has moved on from.
+ *
+ * Rebuilding the binary drops every websocket; the page reconnects to the new
+ * server and keeps running the JavaScript it already has. Nothing about that
+ * looks wrong - the meters keep moving - so a shipped fix reads as no fix, and
+ * a feature added to app.js is simply absent with no error anywhere. Every
+ * frame now carries the server's asset version, so the page can notice.
+ *
+ * Guarded with sessionStorage: if reloading does not change the mismatch
+ * (a proxy serving a cached index.html, say) the page says so once and stops,
+ * rather than reloading in a loop forever. */
 const BUILD_KEY = "rmediy.reloadedFor";
 function checkBuild(serverVersion) {
   if (!serverVersion || serverVersion === assetVersion) return;

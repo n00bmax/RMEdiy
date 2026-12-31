@@ -3214,7 +3214,9 @@ meter canvas keeps its old width and holds a scrolled row past its last strip.
 
 **The mixer has two faces, strips and a routing matrix** (`mixer-matrix.js`). Both take
 the same filters and set a level through `typeLevel`. Favourites, own channel colours
-and strip order are display choices in this browser (`channel-marks.js`).
+and strip order are display choices in this browser (`channel-marks.js`). Selecting several
+channels is `mixer-select.js`. The control room block and the channels fixed at the left of a
+row are `mixer-dock.js`; both hold real strips, built by the same `stripMarkup`.
 
 **The strip's foot is TotalMix's**: the level with a faint "-" beside it, which narrows the
 strip, and the routing on a row of its own. `--strip-dest-h` is that row; it is 0 on outputs.

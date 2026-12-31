@@ -1327,7 +1327,7 @@ are in AGENTS.md if you want the numbers.
   and the chosen output is marked distinctly from the sources. An output the
   matrix never names as a destination is marked unselectable rather than
   offering a click that does nothing. The EQ button beside a fader opens that
-  channel's processing: three EQ bands over a live curve, a low cut, a
+  channel's processing: three EQ bands over a live curve whose points can be dragged, a low cut, a
   compressor and expander, auto level, and on an output a nine-band room EQ.
   A control TotalMix has not published for that channel is not drawn, so a
   playback channel shows the handful it really has rather than a page of
