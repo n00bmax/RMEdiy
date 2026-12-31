@@ -42,9 +42,12 @@ const clickFace = (face) => `(() => {
 const helpOver = (find) => `(() => {
   const part = (${find})();
   if (!part) throw new Error("nothing to explain on this view");
+  // Taking the picture scrolls the page, which would close the card.
+  window.scrollTo(0, 0);
+  window.addEventListener("scroll", (event) => event.stopImmediatePropagation(), true);
   setHelp(true);
   document.querySelector("#toast").classList.remove("show");
-  part.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+  setTimeout(() => part.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })), 300);
   return "help on " + (part.getAttribute("aria-label") || part.textContent.trim().slice(0, 40));
 })()`;
 /* Trim on the channel that feeds the most outputs. A choice of this browser: the desk
@@ -83,7 +86,6 @@ const SHOTS = [
       return best ? best.querySelector(".strip-name")?.textContent + " / " + bestLit + " sources" : "none";
     })()`,
   },
-  { file: "console-surround.png", view: "surround", opts: {}, w: 1600, h: 900 },
   /* With Show connections off the Hardware page is four product photographs,
      which is the one state of it that shows nothing RMEdiy knows - the
      panels then display whatever RME's press shot had lit. The toggle is
@@ -104,8 +106,6 @@ const SHOTS = [
     })()` },
   /* The meter face is state.meterStyle, held in memory rather than in
    * localStorage, so it cannot be seeded - the button has to be clicked. */
-  { file: "console-meters-vu.png", view: "overview", opts: {}, w: 1600, h: 1100,
-    face: "analogue", action: clickFace("analogue") },
   { file: "console-meters-dorrough.png", view: "overview", opts: {}, w: 1600, h: 1100,
     face: "dorrough", action: clickFace("dorrough") },
   { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000 },
@@ -140,8 +140,6 @@ const SHOTS = [
   { file: "classic-meters.png", view: "overview", opts: {}, w: 1600, h: 1100, theme: "classic",
     face: "analogue", action: clickFace("analogue") },
   { file: "classic-surround.png", view: "surround", opts: {}, w: 1600, h: 900, theme: "classic" },
-  { file: "classic-hardware.png", view: "hardware", opts: {}, w: 1600, h: 1220, theme: "classic",
-    action: `(() => { const t = document.querySelector("#rig-conns"); if (!t.classList.contains("is-on")) t.click(); })()` },
   { file: "classic-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, theme: "classic", face: "dorrough" },
 ];
 
@@ -238,6 +236,10 @@ async function main() {
     // ballistics to settle: a meter caught mid-attack reads as a bug.
     await sleep(6000);
 
+    // Taking a picture resizes the page, and for one frame the browser leaves
+    // out the contents of channels it counted as outside it.
+    await cdp.send("Runtime.evaluate", { expression: `document.head.append(Object.assign(
+      document.createElement("style"), { textContent: ".strip { content-visibility: visible !important; }" }))` });
     if (shot.action) {
       const r = await cdp.send("Runtime.evaluate", { expression: shot.action, returnByValue: true });
       if (r.exceptionDetails) throw new Error(`${shot.file}: ${r.exceptionDetails.text}`);
@@ -245,10 +247,6 @@ async function main() {
       await sleep(1200);
     }
 
-    // Taking a picture resizes the page, and for one frame the browser leaves
-    // out the contents of channels it counted as outside it.
-    await cdp.send("Runtime.evaluate", { expression: `document.head.append(Object.assign(
-      document.createElement("style"), { textContent: ".strip { content-visibility: visible !important; }" }))` });
     // Navigating to #view scrolls that element into position, which cuts the
     // header off the top of the picture.
     await cdp.send("Runtime.evaluate", { expression: "window.scrollTo(0, 0)" });

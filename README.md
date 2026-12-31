@@ -26,6 +26,54 @@ The device rail across the top is every piece of hardware RMEdiy has found: an
 ADI-2 Pro over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432
 reached over MIDI embedded in the MADI stream.
 
+### The mixer
+
+It is TotalMix's three rows — hardware in, software playback,
+hardware out — each scrolling sideways rather than wrapping. A channel can be
+narrowed, pinned, coloured or moved, and the Matrix view shows every send at once.
+
+![The mixer in the Classic theme](./docs/img/classic-mixer.png)
+
+**Trim** works as in TotalMix: press T on a channel, and its fader moves every output
+the channel feeds. Those outputs are then marked.
+
+### Help on every control
+
+Press **?** or H and point at anything: a card says in plain words what it does, with a
+link to the page of RME's manual that explains it. It knows the mixer, the effects, the
+control room and every setting of the ADI-2.
+
+![Help on the Trim button, with the outputs it moves marked](./docs/img/console-help.png)
+
+![Help on a setting of the ADI-2](./docs/img/classic-help.png)
+
+### Meters
+
+Three faces for every channel: digital bars, moving-coil needles and a Dorrough with its
+bar and peak dot. A pair on needles is two dials side by side, with the balance between
+its sides. All of them read in dBFS, so a channel at -12 says -12 on each face.
+
+TotalMix sends only peaks over OSC. With its Network Remote port entered in Setup,
+RMEdiy also reads TotalMix's own RMS, and the bar and the needles show that. Without it
+they show a smoothed peak and no RMS figure is printed.
+
+An ADI-8 QS reports a band and not a level, so its channels keep the unit's eight steps on
+every face.
+
+![VU meters in the Classic theme](./docs/img/classic-meters.png)
+
+![Dorrough meters](./docs/img/console-meters-dorrough.png)
+
+### Three themes
+
+Neon, Light, and Classic, with grey panels and meters from green to amber to red.
+
+![The Overview in the Classic theme](./docs/img/classic-overview.png)
+
+![A dashboard in the Classic theme](./docs/img/classic-dash.png)
+
+### Your hardware
+
 ![The Hardware page](./docs/img/console-hardware.png)
 
 **The Hardware page** draws every unit front and back from its own photograph, with
@@ -36,13 +84,9 @@ RMEdiy has a reading for; click one to see what comes out of it.
 ### More of the console
 
 <details>
-<summary>Mixer, channels, submixes, meter faces, the surround scope and the dash</summary>
+<summary>Submixes, channels, the surround scope, dashboards and the ADI-2</summary>
 
-**The mixer is TotalMix's three rows** — hardware in, software playback,
-hardware out — each scrolling sideways rather than wrapping. A channel can be
-narrowed, pinned, coloured or moved, and the Matrix view shows every send at once.
-
-![The mixer](./docs/img/console-mixer.png)
+![The mixer in the Neon theme](./docs/img/console-mixer.png)
 
 **Click an output to see what feeds it.** The chosen output is marked in a
 different colour from the sources lit behind it, so the submix cannot be
@@ -53,36 +97,12 @@ of its travel counts as closed.
 
 ![A submix selected](./docs/img/console-submix.png)
 
-**Three meter faces**, each with its own ballistics and all of them driven by
-the same settings for floor and peak hold. Digital ladders, a moving-coil
-needle with the authentic 300 ms integration, and a Dorrough showing smoothed level
-and peak together, laid out as on the hardware. TotalMix sends no true average, so the bar is not one.
-Every face reads in dBFS, so a channel at -12 says -12 on all three;
-nothing is converted to VU behind your back. An ADI-8 QS channel is always
-drawn as the converter's own eight-segment ladder, because the unit reports a
-band rather than a level and any other face would invent a number it never
-sent. Among digital meters the ladder is a slim row like the others, still in
-eight steps.
-
-![VU meters](./docs/img/console-meters-vu.png)
-
-![Dorrough meters](./docs/img/console-meters-dorrough.png)
-
-**Three themes**: Neon, as in the pictures above, Light, and Classic, with grey
-panels and meters from green to amber to red.
-
-![The Overview in the Classic theme](./docs/img/classic-overview.png)
-
-![The mixer in the Classic theme](./docs/img/classic-mixer.png)
-
-![A dashboard in the Classic theme](./docs/img/classic-dash.png)
-
 **The surround view** plots the speakers on a scope with the outline
 interpolated over angle, so it is star-shaped about the centre by construction
 and cannot knot however lopsided the mix is. The LFE carries a band rather
 than a full-range mix, so it gets its own display trim.
 
-![The surround scope](./docs/img/console-surround.png)
+![The surround scope](./docs/img/classic-surround.png)
 
 Which output is which speaker is a setting, not a guess. The defaults suit
 a conventional bed, and the patch sheet reassigns any of them.
