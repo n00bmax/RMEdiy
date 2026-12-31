@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/adi"
 )
 
 // RME lists two different Source enums for the ADI-2 Pro and they are not a
@@ -83,7 +85,7 @@ func TestRMEsExampleDumpReadsInRange(t *testing.T) {
 			t.Fatal(err)
 		}
 		data = data[6 : len(data)-1]
-		for address, values := range parseStatus(data) {
+		for address, values := range adi.ParseStatus(data) {
 			for index, value := range values {
 				got[fmt.Sprintf("%d.%d", address, index)] = value
 			}

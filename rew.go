@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // Room EQ Wizard has a web API of its own, on by request and only on the
@@ -332,7 +333,7 @@ func writeREWError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errREWOffline) {
 		status = http.StatusServiceUnavailable
 	}
-	writeAPIError(w, status, err.Error())
+	httpjson.Error(w, status, err.Error())
 }
 
 // APIREW says whether REW can be reached and what it has measured.
@@ -343,7 +344,7 @@ func APIREW(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		Message string `json:"message"`
 	}
 	if err := rewCall(ctx, http.MethodGet, "/version", nil, &version); err != nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"available": false, "reason": err.Error()})
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{"available": false, "reason": err.Error()})
 		return
 	}
 	measurements, err := rewMeasurements(ctx)
@@ -365,7 +366,7 @@ func APIREW(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		speaker = rewSessionNow.Enable
 	}
 	rewSessionMu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"available": true, "prepared": prepared, "prepared_for": speaker, "version": version.Message, "measurements": measurements,
 		"input": input, "calibration": cal, "room_sources": sim.Sources,
 	})
@@ -375,7 +376,7 @@ func APIREW(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 func APIREWCurve(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 	path, err := rewCurvePath(p.ByName("kind"), r.URL.Query().Get("smoothing"))
 	if err != nil || !rewID.MatchString(p.ByName("id")) {
-		writeAPIError(w, http.StatusNotFound, "no such curve")
+		httpjson.Error(w, http.StatusNotFound, "no such curve")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -385,7 +386,7 @@ func APIREWCurve(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 		writeREWError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, curve)
+	httpjson.Write(w, http.StatusOK, curve)
 }
 
 // APIREWRoom returns what REW's room simulator calculates at the listening
@@ -402,7 +403,7 @@ func APIREWRoom(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		writeREWError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, curve)
+	httpjson.Write(w, http.StatusOK, curve)
 }
 
 // APIREWCorrect has REW calculate filters. Nothing is written to a device.
@@ -411,16 +412,16 @@ func APIREWCorrect(w http.ResponseWriter, r *http.Request, p httprouter.Params) 
 		return
 	}
 	if !rewID.MatchString(p.ByName("id")) {
-		writeAPIError(w, http.StatusNotFound, "no such measurement")
+		httpjson.Error(w, http.StatusNotFound, "no such measurement")
 		return
 	}
 	var c rewCorrection
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&c); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if err := c.check(); err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
@@ -430,5 +431,5 @@ func APIREWCorrect(w http.ResponseWriter, r *http.Request, p httprouter.Params) 
 		writeREWError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	httpjson.Write(w, http.StatusOK, out)
 }

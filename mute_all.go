@@ -9,6 +9,8 @@ import (
 	"sync"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/store"
 	"k8s.io/klog/v2"
 )
 
@@ -29,13 +31,13 @@ var muteAll struct {
 	loaded bool
 }
 
-func muteAllPath() string { return filepath.Join(filepath.Dir(statePath), "rmediy-muted.json") }
+func muteAllPath() string { return filepath.Join(filepath.Dir(store.StatePath), "rmediy-muted.json") }
 
 // mutedFor gives what is kept for a device. The lock is held.
 func mutedFor(device string) mutedOutputs {
 	if !muteAll.loaded {
 		muteAll.loaded = true
-		list, err := readJSONList[mutedOutputs](muteAllPath())
+		list, err := store.ReadList[mutedOutputs](muteAllPath())
 		if err != nil {
 			klog.Warningf("mute all: %v", err)
 		}
@@ -54,7 +56,7 @@ func keepMuted(m mutedOutputs) error {
 	if len(m.Keys) > 0 {
 		muteAll.list = append(muteAll.list, m)
 	}
-	return writeJSONList(muteAllPath(), muteAll.list)
+	return store.WriteList(muteAllPath(), muteAll.list)
 }
 
 var errMutesIdle = errors.New("TotalMix's Global Mute is off, so no mute has an effect. Turn it on first, with TM mute in the mixer or in TotalMix")
@@ -177,7 +179,7 @@ func APIMuteAll(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		On *bool `json:"on"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil || req.On == nil {
-		writeAPIError(w, http.StatusBadRequest, `give on, as true or false`)
+		httpjson.Error(w, http.StatusBadRequest, `give on, as true or false`)
 		return
 	}
 	recallMu.Lock()
@@ -185,8 +187,8 @@ func APIMuteAll(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	n, err := device.setMuteAll(*req.On)
 	hub.Invalidate(topicStatus)
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]interface{}{"applied": n, "error": err.Error()})
+		httpjson.Write(w, http.StatusBadGateway, map[string]interface{}{"applied": n, "error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": n})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": n})
 }

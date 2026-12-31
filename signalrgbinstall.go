@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"k8s.io/klog/v2"
 )
 
@@ -172,12 +173,12 @@ func APISignalRGBPlugin(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 	}
 	if runtime.GOOS != "windows" {
 		payload["note"] = "SignalRGB runs on Windows only"
-		writeJSON(w, http.StatusOK, payload)
+		httpjson.Write(w, http.StatusOK, payload)
 		return
 	}
 	if len(dirs) == 0 {
 		payload["note"] = "could not find SignalRGB's Plugins folder; is SignalRGB installed and has it run at least once?"
-		writeJSON(w, http.StatusOK, payload)
+		httpjson.Write(w, http.StatusOK, payload)
 		return
 	}
 
@@ -193,7 +194,7 @@ func APISignalRGBPlugin(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 		payload["up_to_date"] = string(got) == string(want)
 		break
 	}
-	writeJSON(w, http.StatusOK, payload)
+	httpjson.Write(w, http.StatusOK, payload)
 }
 
 // APISignalRGBPluginInstall writes the embedded plugin into SignalRGB's
@@ -203,12 +204,12 @@ func APISignalRGBPluginInstall(w http.ResponseWriter, r *http.Request, _ httprou
 		return
 	}
 	if runtime.GOOS != "windows" {
-		writeAPIError(w, http.StatusNotImplemented, "SignalRGB runs on Windows only")
+		httpjson.Error(w, http.StatusNotImplemented, "SignalRGB runs on Windows only")
 		return
 	}
 	dirs := signalRGBPluginDirs()
 	if len(dirs) == 0 {
-		writeAPIError(w, http.StatusNotFound,
+		httpjson.Error(w, http.StatusNotFound,
 			"could not find SignalRGB's Plugins folder. Its location is a setting, so "+
 				"it cannot be guessed; run SignalRGB once so it writes a log, or copy "+
 				"signalrgb/ from the RMEdiy repo into the folder yourself.")
@@ -217,26 +218,26 @@ func APISignalRGBPluginInstall(w http.ResponseWriter, r *http.Request, _ httprou
 
 	dir := dirs[0]
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	written := make([]string, 0, len(pluginFiles))
 	for embedded, name := range pluginFiles {
 		data, err := signalRGBPlugin.ReadFile(embedded)
 		if err != nil {
-			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		target := filepath.Join(dir, name)
 		if err := os.WriteFile(target, data, 0o644); err != nil {
-			writeAPIError(w, http.StatusInternalServerError,
+			httpjson.Error(w, http.StatusInternalServerError,
 				fmt.Sprintf("could not write %s: %v", target, err))
 			return
 		}
 		written = append(written, target)
 	}
 	klog.Infof("installed the SignalRGB plugin into %s", dir)
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"installed": true,
 		"dir":       dir,
 		"files":     written,

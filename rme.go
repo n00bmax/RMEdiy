@@ -5,10 +5,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/broker"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
 )
+
+// StatusBroker carries each new set of the ADI-2's settings.
+var StatusBroker = broker.New[map[int]map[int]int]()
 
 var SysExHeader = []byte{0x00, 0x20, 0x0d}
 
@@ -484,16 +489,16 @@ func SendCommand(channel, parameterIndex, parameterValue int) error {
 		klog.V(3).Infoln(channel, parameterIndex)
 
 		mess = append([]byte{}, rmeSysExCommandBase...)
-		mess = append(mess, generateDeviceCommand(parameterIndex, parameterValue)...)
+		mess = append(mess, adi.GenerateDeviceCommand(parameterIndex, parameterValue)...)
 
 	} else if channel >= 0 && channel <= 15 {
 		klog.V(3).Infoln(channel, parameterIndex)
 		mess = append([]byte{}, rmeSysExCommandBase...)
-		if isEQAddress(channel) {
+		if adi.IsEQAddress(channel) {
 			// EQ frequencies need the factor-of-ten flag to reach past 2047 Hz.
-			mess = append(mess, generateEQCommand(channel, parameterIndex, parameterValue)...)
+			mess = append(mess, adi.GenerateEQCommand(channel, parameterIndex, parameterValue)...)
 		} else {
-			mess = append(mess, generateChannelCommand(channel, parameterIndex, parameterValue)...)
+			mess = append(mess, adi.GenerateChannelCommand(channel, parameterIndex, parameterValue)...)
 		}
 	} else {
 		return fmt.Errorf("the ADI-2 has no address %d", channel)

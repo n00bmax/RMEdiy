@@ -1,10 +1,10 @@
-package main
+package adi
 
 import (
 	"k8s.io/klog/v2"
 )
 
-func parseStatus(parameterBytes []byte) map[int]map[int]int {
+func ParseStatus(parameterBytes []byte) map[int]map[int]int {
 	parsedValues := make(map[int]map[int]int)
 
 	// Parse each set of 3 bytes
@@ -56,7 +56,7 @@ func parseParameterBytes(parameterBytes []byte) (address, index, value int) {
 	return address, index, value
 }
 
-func generateChannelCommand(channelAddress, parameterIndex, parameterValue int) []byte {
+func GenerateChannelCommand(channelAddress, parameterIndex, parameterValue int) []byte {
 	if channelAddress < 0 || channelAddress > 15 || parameterIndex < 0 || parameterIndex > 31 || parameterValue < -2048 || parameterValue > 2047 {
 		return nil
 	}
@@ -72,7 +72,7 @@ func generateChannelCommand(channelAddress, parameterIndex, parameterValue int) 
 	return []byte{byte1, byte2, byte3}
 }
 
-func generateDeviceCommand(parameterIndex, parameterValue int) []byte {
+func GenerateDeviceCommand(parameterIndex, parameterValue int) []byte {
 	address := 12 << 3
 	klog.V(3).Infof("%#v", address)
 
@@ -157,9 +157,9 @@ func parseEQBytes(data []byte) (channelAddress, parameterIndex, parameterValue i
 // generateEQCommand encodes one EQ parameter. Frequencies above the 11 bit
 // range are sent as tenths with the factor-of-ten flag set, which is the only
 // way to express anything above 2047 Hz.
-func generateEQCommand(channelAddress, parameterIndex, parameterValue int) []byte {
+func GenerateEQCommand(channelAddress, parameterIndex, parameterValue int) []byte {
 	if !eqFrequencyIndices[parameterIndex] {
-		return generateChannelCommand(channelAddress, parameterIndex, parameterValue)
+		return GenerateChannelCommand(channelAddress, parameterIndex, parameterValue)
 	}
 	if channelAddress < 0 || channelAddress > 15 || parameterIndex < 0 || parameterIndex > 31 {
 		return nil
@@ -187,7 +187,7 @@ func generateEQCommand(channelAddress, parameterIndex, parameterValue int) []byt
 
 // isEQAddress reports whether an address carries EQ parameters rather than
 // channel or device parameters.
-func isEQAddress(address int) bool {
+func IsEQAddress(address int) bool {
 	switch address {
 	case 1, 2, 4, 5, 7, 8, 10, 11, 13, 14:
 		return true

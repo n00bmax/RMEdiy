@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // What every channel did in each second of the last half hour: the mean power of
@@ -201,7 +202,7 @@ func APILevelHistory(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	if v := r.URL.Query().Get("seconds"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > levelHistorySeconds {
-			writeAPIError(w, http.StatusBadRequest, "seconds has to be from 1 to 1800")
+			httpjson.Error(w, http.StatusBadRequest, "seconds has to be from 1 to 1800")
 			return
 		}
 		from = now - int64(n)
@@ -209,11 +210,11 @@ func APILevelHistory(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	if v := r.URL.Query().Get("since"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil {
-			writeAPIError(w, http.StatusBadRequest, "since has to be a second, as in last")
+			httpjson.Error(w, http.StatusBadRequest, "since has to be a second, as in last")
 			return
 		}
 		from = n + 1
 	}
 	first, last, channels := levelPast.span(from)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"first": first, "last": last, "channels": channels})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"first": first, "last": last, "channels": channels})
 }

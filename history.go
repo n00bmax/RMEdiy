@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // The last changes to the desk, whoever made them. Kept in memory only: it
@@ -102,5 +103,5 @@ func APIHistory(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if device == nil {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"changes": device.history.list()})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"changes": device.history.list()})
 }

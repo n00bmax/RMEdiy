@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n00bmax/RMEdiy/audiocap"
 	"github.com/n00bmax/RMEdiy/internal/measure"
 )
 
@@ -108,17 +107,15 @@ func TestFineSpectrumIsQuickEnough(t *testing.T) {
 // the pages that show the channel, and to no other.
 func TestFineSpectrumOfAStream(t *testing.T) {
 	now := time.Now()
-	a := &audioStream{stream: &audiocap.Stream{Rate: 48000, Channels: 2}, keys: []string{"pb/0", "pb/1"}, bands: make([]*measure.BandBank, 2),
-		heard: make([]time.Time, 2), last: now, looked: now}
-	want := shownRequest{Fine: []string{"pb/1"}}
-	a.want(want)
+	a := testStream("one", 2, now)
+	want := shownRequest{Cells: measure.Cells{Fine: []string{"pb/1"}}}
+	a.engine.Configure(want.Cells)
 	samples := make([]float32, 2*48000)
 	for i := range 48000 {
 		samples[2*i+1] = float32(tone(1000, -20)(float64(i) / 48000))
 	}
-	a.take(samples, 48000, false, now)
-	f := audioFrame{Fine: map[string]measure.FineReading{}}
-	readCells(a, map[string]*audioStream{"pb/1": a}, a.fine, f.Fine, func(b *measure.FineBank) measure.FineReading { return b.Read(false) })
+	a.engine.Push(samples, 48000, false, now)
+	f := audioFrame{Reading: measured([]*audioStream{a}, want.Cells, audioPins{}, now)}
 	v := make([]float64, measure.FineSteps)
 	for i, b := range f.Fine["pb/1"].V {
 		v[i] = float64(b)/2 - 127
@@ -126,10 +123,10 @@ func TestFineSpectrumOfAStream(t *testing.T) {
 	if got := sumAround(v, 1000); math.Abs(got+20) > 0.5 {
 		t.Errorf("the tone on the second channel reads %.1f dB", got)
 	}
-	if len(f.only(shownRequest{Bands: []string{"pb/1"}}).Fine) != 0 || len(f.only(want).Fine) != 1 {
+	if len(f.only(shownRequest{Cells: measure.Cells{Bands: []string{"pb/1"}}}).Fine) != 0 || len(f.only(want).Fine) != 1 {
 		t.Error("the slices go to the wrong pages")
 	}
-	if !want.audio() {
+	if !want.Any() {
 		t.Error("a page with only a spectrogram opens no audio")
 	}
 }

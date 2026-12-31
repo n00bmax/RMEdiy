@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"k8s.io/klog/v2"
 )
 
@@ -607,17 +608,17 @@ func requireWrite(w http.ResponseWriter, r *http.Request) bool {
 	}
 	switch {
 	case cfg.Auth.Mode == AuthModeAPIKey && cfg.Rmediator.APIKey == "":
-		writeAPIError(w, http.StatusForbidden,
+		httpjson.Error(w, http.StatusForbidden,
 			"no credentials are configured: set device.server.api_key, or auth.mode to \"open\" "+
 				"for an unprotected local server, or list this machine in auth.trusted_networks")
 	case identity.Authenticated:
-		writeAPIError(w, http.StatusForbidden, fmt.Sprintf(
+		httpjson.Error(w, http.StatusForbidden, fmt.Sprintf(
 			"%s has read-only access; membership of one of %v is required to make changes",
 			identity.User, cfg.Auth.AdminGroups))
 	case cfg.Auth.Mode == AuthModeAPIKey:
-		writeAPIError(w, http.StatusUnauthorized, "invalid or missing API key")
+		httpjson.Error(w, http.StatusUnauthorized, "invalid or missing API key")
 	default:
-		writeAPIError(w, http.StatusUnauthorized, "authentication required")
+		httpjson.Error(w, http.StatusUnauthorized, "authentication required")
 	}
 	return false
 }
@@ -630,7 +631,7 @@ func requireRead(w http.ResponseWriter, r *http.Request) bool {
 	if identify(r).Authenticated {
 		return true
 	}
-	writeAPIError(w, http.StatusUnauthorized, "authentication required")
+	httpjson.Error(w, http.StatusUnauthorized, "authentication required")
 	return false
 }
 

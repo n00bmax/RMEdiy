@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 // Named backups of the ADI-2's settings. The console makes and compares them;
@@ -34,7 +36,7 @@ type ADIBackup struct {
 var adiBackupMu sync.Mutex
 
 func adiBackupPath() string {
-	return filepath.Join(filepath.Dir(statePath), "rmediy-adi-backups.json")
+	return filepath.Join(filepath.Dir(store.StatePath), "rmediy-adi-backups.json")
 }
 
 // newADIBackup checks what was sent before it is kept.
@@ -58,27 +60,27 @@ func newADIBackup(name string, data json.RawMessage, now time.Time) (ADIBackup, 
 func changeADIBackups(change func([]ADIBackup) ([]ADIBackup, error)) error {
 	adiBackupMu.Lock()
 	defer adiBackupMu.Unlock()
-	list, err := readJSONList[ADIBackup](adiBackupPath())
+	list, err := store.ReadList[ADIBackup](adiBackupPath())
 	if err != nil {
 		return err
 	}
 	if list, err = change(list); err != nil {
 		return err
 	}
-	return writeJSONList(adiBackupPath(), list)
+	return store.WriteList(adiBackupPath(), list)
 }
 
 func adiBackups() ([]ADIBackup, error) {
 	adiBackupMu.Lock()
 	defer adiBackupMu.Unlock()
-	return readJSONList[ADIBackup](adiBackupPath())
+	return store.ReadList[ADIBackup](adiBackupPath())
 }
 
 // APIADIBackups lists the backups, newest first, without their contents.
 func APIADIBackups(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
 	list, err := adiBackups()
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	out := []ADIBackup{}
@@ -86,22 +88,22 @@ func APIADIBackups(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) 
 		b.Data = nil
 		out = append(out, b)
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"backups": out})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"backups": out})
 }
 
 // APIADIBackup returns one backup's contents.
 func APIADIBackup(w http.ResponseWriter, _ *http.Request, p httprouter.Params) {
 	list, err := adiBackups()
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	at := slices.IndexFunc(list, func(b ADIBackup) bool { return b.ID == p.ByName("id") })
 	if at < 0 {
-		writeAPIError(w, http.StatusNotFound, "no such backup")
+		httpjson.Error(w, http.StatusNotFound, "no such backup")
 		return
 	}
-	writeJSON(w, http.StatusOK, list[at])
+	httpjson.Write(w, http.StatusOK, list[at])
 }
 
 // APIADIBackupSave keeps a new backup: {"name": "...", "data": {...}}.
@@ -114,12 +116,12 @@ func APIADIBackupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Param
 		Data json.RawMessage `json:"data"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxADIBackupSize)).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	b, err := newADIBackup(req.Name, req.Data, time.Now())
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	full := false
@@ -134,11 +136,11 @@ func APIADIBackupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Param
 		if full {
 			status = http.StatusConflict
 		}
-		writeAPIError(w, status, err.Error())
+		httpjson.Error(w, status, err.Error())
 		return
 	}
 	b.Data = nil
-	writeJSON(w, http.StatusOK, b)
+	httpjson.Write(w, http.StatusOK, b)
 }
 
 // APIADIBackupDelete forgets one backup. The ADI-2 is not touched.
@@ -153,12 +155,12 @@ func APIADIBackupDelete(w http.ResponseWriter, r *http.Request, p httprouter.Par
 		return kept, nil
 	})
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if !found {
-		writeAPIError(w, http.StatusNotFound, "no such backup")
+		httpjson.Error(w, http.StatusNotFound, "no such backup")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 }

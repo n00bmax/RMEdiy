@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"k8s.io/klog/v2"
 )
 
@@ -196,7 +197,7 @@ func adiEntry() DeviceEntry {
 
 // APIDevices lists every known device.
 func APIDevices(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"devices": Devices(),
 		"counts": map[string]int{
 			"totalmix": len(TotalMixServices()),

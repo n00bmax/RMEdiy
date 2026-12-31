@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 // What a scene recall leaves alone: kinds of setting and outputs, chosen for
@@ -96,14 +98,16 @@ type protectedOutputs struct {
 	Outputs []int  `json:"outputs"`
 }
 
-func protectedPath() string { return filepath.Join(filepath.Dir(statePath), "rmediy-protected.json") }
+func protectedPath() string {
+	return filepath.Join(filepath.Dir(store.StatePath), "rmediy-protected.json")
+}
 
 // protectedOn lists the protected outputs of one device. The file is read each
 // time, as the scenes are; an unreadable one is an error and never "none".
 func protectedOn(device string) ([]int, error) {
 	sceneMu.Lock()
 	defer sceneMu.Unlock()
-	list, err := readJSONList[protectedOutputs](protectedPath())
+	list, err := store.ReadList[protectedOutputs](protectedPath())
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +122,7 @@ func protectedOn(device string) ([]int, error) {
 func setProtected(device string, output int, on bool) ([]int, error) {
 	sceneMu.Lock()
 	defer sceneMu.Unlock()
-	list, err := readJSONList[protectedOutputs](protectedPath())
+	list, err := store.ReadList[protectedOutputs](protectedPath())
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +137,7 @@ func setProtected(device string, output int, on bool) ([]int, error) {
 		slices.Sort(outputs)
 	}
 	list[at].Outputs = outputs
-	return outputs, writeJSONList(protectedPath(), list)
+	return outputs, store.WriteList(protectedPath(), list)
 }
 
 // APIProtected lists the outputs no scene recall may touch.
@@ -144,10 +148,10 @@ func APIProtected(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	outputs, err := protectedOn(device.cfg.ID)
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"outputs": outputs})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"outputs": outputs})
 }
 
 // APIProtect protects an output, or lifts that: {"output": 6, "on": true}.
@@ -165,15 +169,15 @@ func APIProtect(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil ||
 		req.Output == nil || *req.Output < 0 || *req.Output > 9999 {
-		writeAPIError(w, http.StatusBadRequest, `give the output, such as {"output": 6, "on": true}`)
+		httpjson.Error(w, http.StatusBadRequest, `give the output, such as {"output": 6, "on": true}`)
 		return
 	}
 	outputs, err := setProtected(device.cfg.ID, device.pairLeader(*req.Output), req.On)
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"outputs": outputs})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"outputs": outputs})
 }
 
 // --- fader groups -------------------------------------------------------------

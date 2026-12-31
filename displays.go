@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"k8s.io/klog/v2"
 )
 
@@ -120,7 +121,7 @@ func APIDisplays(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 			"width": region.Dx(), "height": region.Dy(),
 		}
 	}
-	writeJSON(w, http.StatusOK, payload)
+	httpjson.Write(w, http.StatusOK, payload)
 }
 
 // APIDisplayPreview returns a downscaled PNG of one display, so the console
@@ -140,21 +141,21 @@ func APIDisplayPreview(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	if raw := r.URL.Query().Get("display"); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil {
-			writeAPIError(w, http.StatusBadRequest, "display must be a number")
+			httpjson.Error(w, http.StatusBadRequest, "display must be a number")
 			return
 		}
 		index = value
 	}
 	count := numActiveDisplays()
 	if index < 0 || index >= count {
-		writeAPIError(w, http.StatusNotFound,
+		httpjson.Error(w, http.StatusNotFound,
 			fmt.Sprintf("display %d does not exist; there are %d", index, count))
 		return
 	}
 
 	shot, err := captureDisplay(index)
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 

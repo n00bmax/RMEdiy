@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // Choosing REW's microphone, its calibration file and where REW plays. The
@@ -219,7 +220,7 @@ func APIREWAudio(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	for name := range micCalFiles() {
 		cals = append(cals, name)
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"now": now, "inputs": inputs, "outputs": outputs, "calibrations": cals,
 		"level": level.Value, "level_unit": level.Unit, "quiet_playbacks": quiet,
 	})

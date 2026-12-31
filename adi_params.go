@@ -1,6 +1,10 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/n00bmax/RMEdiy/internal/adi"
+)
 
 // Rich parameter metadata for the ADI-2 family, transcribed from RME's own
 // MIDI table (static/MIDITable_ADI-2_261030.ods).
@@ -257,14 +261,14 @@ var deviceParams = []ParamMeta{
 	enum(15, "Clock Source", "Clock", 0, "Auto", "INT", "AES", "SPDIF"),
 	enum(16, "Sample Rate", "Clock", 1, "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz",
 		"176.4 kHz", "192 kHz", "352.8 kHz", "384 kHz", "705.6 kHz", "768 kHz"),
-	enum(22, "IR Key 5", "Keys", 48, keyActionsPro...),
-	enum(23, "IR Key 6", "Keys", 49, keyActionsPro...),
-	enum(24, "IR Key 7", "Keys", 51, keyActionsPro...),
+	enum(22, "IR Key 5", "Keys", 48, adi.KeyActionsPro...),
+	enum(23, "IR Key 6", "Keys", 49, adi.KeyActionsPro...),
+	enum(24, "IR Key 7", "Keys", 51, adi.KeyActionsPro...),
 	enum(25, "Remap Keys", "Keys", 2, "OFF", "ON", "IR-Remote"),
-	enum(26, "VOL Key (1)", "Keys", 50, keyActionsPro...),
-	enum(27, "I/O Key (2)", "Keys", 47, keyActionsPro...),
-	enum(28, "EQ Key (3)", "Keys", 52, keyActionsPro...),
-	enum(29, "SETUP Key (4)", "Keys", 41, keyActionsPro...),
+	enum(26, "VOL Key (1)", "Keys", 50, adi.KeyActionsPro...),
+	enum(27, "I/O Key (2)", "Keys", 47, adi.KeyActionsPro...),
+	enum(28, "EQ Key (3)", "Keys", 52, adi.KeyActionsPro...),
+	enum(29, "SETUP Key (4)", "Keys", 41, adi.KeyActionsPro...),
 	enum(32, "Display Mode", "Display", 0, "Default", "Dark"),
 	enum(33, "Meter Color", "Display", 0, "Green", "Cyan", "Amber", "Monochrome", "Red", "Orange"),
 	enum(34, "Hor. Meter", "Display", 0, "Post-FX", "Pre-FX", "Dual", "Post-FX dBu"),
@@ -410,10 +414,10 @@ func resolveParam(p ParamMeta, id DeviceID) (ParamMeta, bool) {
 					return p, false
 				}
 				defaults = map[int]int{26: 10, 27: 13, 28: 19, 29: 20}
-				list(defaults[p.Index], keyActionsDAC...)
+				list(defaults[p.Index], adi.KeyActionsDAC...)
 			case se:
 				defaults = map[int]int{26: 51, 27: 48, 28: 53, 29: 42, 22: 49, 23: 50, 24: 52}
-				list(defaults[p.Index], keyActionsSE...)
+				list(defaults[p.Index], adi.KeyActionsSE...)
 			}
 		}
 	default:

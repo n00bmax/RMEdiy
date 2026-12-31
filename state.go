@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/n00bmax/RMEdiy/internal/store"
 	"k8s.io/klog/v2"
 )
 
@@ -23,8 +24,6 @@ import (
 // So the channel list, names and last known values are written to disk and
 // reloaded at startup. State restored this way is marked stale until the
 // device confirms it, so nothing is ever presented as live when it is not.
-
-const stateFileName = "rmediy-state.json"
 
 // PersistedChannel is the part of a channel worth surviving a restart.
 type PersistedChannel struct {
@@ -81,48 +80,7 @@ var (
 	// Not under stateMu: that is held while the file is written, and the OSC
 	// listener sets this on most messages. Waiting there stalled the meters.
 	stateDirty atomic.Bool
-	statePath  = resolveStatePath()
 )
-
-/* One state file per machine, wherever the binary was started from.
- *
- * statePath used to be the bare filename, so it resolved against the
- * process's working directory - and there are two of those. The installed
- * copy runs from %LOCALAPPDATA%\Programs\RMEdiy and dev-up.sh runs a build
- * from the source tree, so the machine ended up with two caches. The
- * installed one held 196 channels, 3360 sends and 19,446 mirrored control
- * addresses; the source-tree one held 93 channels and 17 addresses, and
- * whichever you got depended on how the server happened to be started.
- *
- * That is what "the channel names keep vanishing" and "we have to toggle
- * In Use again" were. The enable dump had not been lost at all - it was
- * sitting in the other file. It is the same trap as the two builds
- * fighting over port 3333, one directory along.
- *
- * So the cache lives in the user's config directory, which is the same
- * path for both: %AppData% on Windows, ~/.config on Linux, Application
- * Support on macOS. A file beside the executable or in the working
- * directory is still read when the canonical one is absent, so nothing is
- * lost on upgrade - see adoptLegacyState.
- */
-func resolveStatePath() string {
-	if v := os.Getenv("RMEDIY_STATE_FILE"); v != "" {
-		return v
-	}
-	dir, err := os.UserConfigDir()
-	if err != nil || dir == "" {
-		// No home directory to speak of. The working directory is a worse
-		// answer than it looks, but it is the one that used to be used and
-		// it keeps a container with no HOME working.
-		return stateFileName
-	}
-	home := filepath.Join(dir, "RMEdiy")
-	if err := os.MkdirAll(home, 0o755); err != nil {
-		klog.Warningf("cannot create %s, falling back to the working directory: %v", home, err)
-		return stateFileName
-	}
-	return filepath.Join(home, stateFileName)
-}
 
 /* adoptLegacyState finds a cache written before the path moved.
  *
@@ -134,16 +92,16 @@ func resolveStatePath() string {
  * rescue.
  */
 func adoptLegacyState() (persistedState, bool) {
-	candidates := []string{stateFileName}
+	candidates := []string{store.StateFileName}
 	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), stateFileName))
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), store.StateFileName))
 	}
 	best := persistedState{}
 	bestPath := ""
 	bestScore := -1
 	for _, path := range candidates {
 		abs, err := filepath.Abs(path)
-		if err != nil || abs == statePath {
+		if err != nil || abs == store.StatePath {
 			continue
 		}
 		data, err := os.ReadFile(abs)
@@ -166,7 +124,7 @@ func adoptLegacyState() (persistedState, bool) {
 		return persistedState{}, false
 	}
 	klog.Infof("adopting the cache at %s (%d remembered values); it will be written to %s from now on",
-		bestPath, bestScore, statePath)
+		bestPath, bestScore, store.StatePath)
 	return best, true
 }
 
@@ -174,10 +132,10 @@ func adoptLegacyState() (persistedState, bool) {
 // the cache is an optimisation, never a dependency.
 func loadState() persistedState {
 	state := persistedState{Version: 1, Devices: map[string]PersistedDevice{}}
-	data, err := os.ReadFile(statePath)
+	data, err := os.ReadFile(store.StatePath)
 	if err != nil {
 		if !os.IsNotExist(err) {
-			klog.V(2).Infof("could not read %s: %v", statePath, err)
+			klog.V(2).Infof("could not read %s: %v", store.StatePath, err)
 		}
 		if got, ok := adoptLegacyState(); ok {
 			if got.Devices == nil {
@@ -188,7 +146,7 @@ func loadState() persistedState {
 		return state
 	}
 	if err := json.Unmarshal(data, &state); err != nil {
-		klog.Warningf("ignoring unreadable %s: %v", statePath, err)
+		klog.Warningf("ignoring unreadable %s: %v", store.StatePath, err)
 		return persistedState{Version: 1, Devices: map[string]PersistedDevice{}}
 	}
 	if state.Devices == nil {
@@ -205,11 +163,11 @@ func saveState(state persistedState) error {
 	if err != nil {
 		return err
 	}
-	temp := statePath + ".tmp"
+	temp := store.StatePath + ".tmp"
 	if err := os.WriteFile(temp, data, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(temp, filepath.Clean(statePath))
+	return os.Rename(temp, filepath.Clean(store.StatePath))
 }
 
 // Restore loads this device's cached channels into the service.
@@ -335,7 +293,7 @@ func (s *TotalMixService) Restore() {
 	s.mu.Unlock()
 
 	klog.Infof("TotalMix %q: restored %d channels and %d sends from %s (stale until the device replies)",
-		s.cfg.Name, count, sendCount, statePath)
+		s.cfg.Name, count, sendCount, store.StatePath)
 }
 
 // mirroredNumber reads a mirrored value as a number. A restored value has
@@ -418,7 +376,7 @@ func PersistNow() {
 		state.MADI = &scan
 	}
 	if err := saveState(state); err != nil {
-		klog.ErrorS(err, "could not save device state", "path", statePath)
+		klog.ErrorS(err, "could not save device state", "path", store.StatePath)
 	}
 }
 
@@ -436,7 +394,7 @@ func RestoreMADI() {
 		lastMADIScan.Detail = fmt.Sprintf("%s (from the last scan, not re-queried)", cached.Detail)
 	}
 	lastMADIScanMu.Unlock()
-	klog.Infof("restored %d MADI device(s) from %s", len(cached.Devices), statePath)
+	klog.Infof("restored %d MADI device(s) from %s", len(cached.Devices), store.StatePath)
 }
 
 // SetChannelName gives a channel a name that survives restarts. The device

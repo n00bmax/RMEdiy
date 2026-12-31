@@ -14,6 +14,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"golang.org/x/oauth2"
 	"k8s.io/klog/v2"
 )
@@ -126,7 +127,7 @@ func setLoginCookie(w http.ResponseWriter, state string, maxAge int) {
 // loginNotReady answers a login while there is no provider to send anybody to.
 func loginNotReady(w http.ResponseWriter) {
 	if currentConfig().Auth.Mode != AuthModeOIDC {
-		writeAPIError(w, http.StatusNotImplemented, "OIDC is not configured; set auth.mode to oidc")
+		httpjson.Error(w, http.StatusNotImplemented, "OIDC is not configured; set auth.mode to oidc")
 		return
 	}
 	w.Header().Set("Retry-After", "30")
@@ -142,12 +143,12 @@ func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	state, err := randomToken()
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	verifier, err := randomToken()
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
@@ -219,7 +220,7 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		return
 	}
 	if errParam := r.URL.Query().Get("error"); errParam != "" {
-		writeAPIError(w, http.StatusUnauthorized, fmt.Sprintf("the provider refused the login: %s", errParam))
+		httpjson.Error(w, http.StatusUnauthorized, fmt.Sprintf("the provider refused the login: %s", errParam))
 		return
 	}
 	state := r.URL.Query().Get("state")
@@ -242,23 +243,23 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	token, err := client.config.Exchange(ctx, r.URL.Query().Get("code"),
 		oauth2.SetAuthURLParam("code_verifier", pending.Verifier))
 	if err != nil {
-		writeAPIError(w, http.StatusUnauthorized, fmt.Sprintf("token exchange failed: %v", err))
+		httpjson.Error(w, http.StatusUnauthorized, fmt.Sprintf("token exchange failed: %v", err))
 		return
 	}
 	rawID, ok := token.Extra("id_token").(string)
 	if !ok {
-		writeAPIError(w, http.StatusUnauthorized, "the provider returned no id_token")
+		httpjson.Error(w, http.StatusUnauthorized, "the provider returned no id_token")
 		return
 	}
 	idToken, err := client.verifier.Verify(ctx, rawID)
 	if err != nil {
-		writeAPIError(w, http.StatusUnauthorized, fmt.Sprintf("id_token rejected: %v", err))
+		httpjson.Error(w, http.StatusUnauthorized, fmt.Sprintf("id_token rejected: %v", err))
 		return
 	}
 
 	var claims map[string]interface{}
 	if err := idToken.Claims(&claims); err != nil {
-		writeAPIError(w, http.StatusInternalServerError, fmt.Sprintf("could not read claims: %v", err))
+		httpjson.Error(w, http.StatusInternalServerError, fmt.Sprintf("could not read claims: %v", err))
 		return
 	}
 
@@ -301,7 +302,7 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		Expires: time.Now().Add(time.Duration(cfg.Auth.OIDC.SessionHours) * time.Hour).Unix(),
 	}
 	if err := setSessionCookie(w, s); err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	klog.Infof("login: %s (groups %v) -> %s", user, groups, roleFor(user, groups))
@@ -311,7 +312,7 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 // AuthLogout drops the session.
 func AuthLogout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	clearSessionCookie(w)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 }
 
 // AuthMe reports the caller's identity so the console can hide what they
@@ -319,7 +320,7 @@ func AuthLogout(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 func AuthMe(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	cfg := currentConfig()
 	identity := identify(r)
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"identity":           identity,
 		"mode":               cfg.Auth.Mode,
 		"can_write":          identity.CanWrite(),

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // The list the console shows as API documentation. TestEveryRouteIsDocumented
@@ -129,5 +130,5 @@ var apiNotListed = map[string]string{
 }
 
 func APIDocs(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{"routes": apiRoutes})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"routes": apiRoutes})
 }

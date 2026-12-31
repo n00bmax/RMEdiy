@@ -16,6 +16,7 @@ import (
 
 	"github.com/julienschmidt/httprouter"
 	"github.com/n00bmax/RMEdiy/internal/converters"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // An MCP server, so an assistant can be told "mute group 1".
@@ -1034,7 +1035,7 @@ func APIMCP(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	// A web page the user happens to visit can post to localhost. The spec
 	// asks for this check by name.
 	if !sameOrigin(r) {
-		writeAPIError(w, http.StatusForbidden, "requests from another web page are refused")
+		httpjson.Error(w, http.StatusForbidden, "requests from another web page are refused")
 		return
 	}
 	var m mcpMessage
@@ -1109,11 +1110,11 @@ func mcpContent(text string, failed bool) map[string]interface{} {
 }
 
 func mcpReply(w http.ResponseWriter, id json.RawMessage, result interface{}) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{"jsonrpc": "2.0", "id": id, "result": result})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"jsonrpc": "2.0", "id": id, "result": result})
 }
 
 func mcpFail(w http.ResponseWriter, id json.RawMessage, code int, message string) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"jsonrpc": "2.0", "id": id, "error": map[string]interface{}{"code": code, "message": message}})
 }
 

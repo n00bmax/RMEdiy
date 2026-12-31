@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // Trim moves all open sends of one input or playback channel together. TotalMix does
@@ -71,11 +72,11 @@ func APITotalMixTrim(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 		Drag    string   `json:"drag"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil || req.By == nil || math.Abs(*req.By) > 71 || len(req.Drag) > 64 {
-		writeAPIError(w, http.StatusBadRequest, "give channel, such as pb/0, and by, a number of dB up to 71")
+		httpjson.Error(w, http.StatusBadRequest, "give channel, such as pb/0, and by, a number of dB up to 71")
 		return
 	}
 	if !trimKey.MatchString(req.Channel) {
-		writeAPIError(w, http.StatusBadRequest, "trim needs an input or playback channel, such as pb/0")
+		httpjson.Error(w, http.StatusBadRequest, "trim needs an input or playback channel, such as pb/0")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -84,8 +85,8 @@ func APITotalMixTrim(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	defer recallMu.Unlock()
 	sends, err := device.Trim(ctx, req.Channel, float32(*req.By), req.Drag)
 	if err != nil {
-		writeAPIError(w, http.StatusConflict, err.Error())
+		httpjson.Error(w, http.StatusConflict, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "sends": sends})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "sends": sends})
 }

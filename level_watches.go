@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 // Watches RMEdiy keeps running with no page open: a channel that has gone
@@ -97,10 +99,10 @@ type watchList struct {
 
 var levelWatches = &watchList{}
 
-func watchPath() string { return filepath.Join(filepath.Dir(statePath), "rmediy-watches.json") }
+func watchPath() string { return filepath.Join(filepath.Dir(store.StatePath), "rmediy-watches.json") }
 
 func (l *watchList) load() error {
-	saved, err := readJSONList[LevelWatch](watchPath())
+	saved, err := store.ReadList[LevelWatch](watchPath())
 	if err != nil {
 		return err
 	}
@@ -120,7 +122,7 @@ func (l *watchList) saveLocked() error {
 	for _, s := range l.list {
 		out = append(out, s.watch)
 	}
-	return writeJSONList(watchPath(), out)
+	return store.WriteList(watchPath(), out)
 }
 
 // step takes one look at a watch. levels are the peaks, one for each side, and
@@ -293,7 +295,7 @@ func APIWatches(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	levelWatches.mu.Lock()
 	events := append([]WatchEvent{}, levelWatches.events...)
 	levelWatches.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]interface{}{"watches": levelWatches.Status(), "events": events})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"watches": levelWatches.Status(), "events": events})
 }
 
 // APIWatchSave makes a watch, or changes the one named by its id.
@@ -303,12 +305,12 @@ func APIWatchSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	var watch LevelWatch
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&watch); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	watch.Name = strings.TrimSpace(watch.Name)
 	if err := watch.check(); err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	l := levelWatches
@@ -318,12 +320,12 @@ func APIWatchSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	at := slices.IndexFunc(l.list, func(s *watchState) bool { return s.watch.ID == watch.ID })
 	switch {
 	case watch.ID != "" && at < 0:
-		writeAPIError(w, http.StatusNotFound, "no such watch")
+		httpjson.Error(w, http.StatusNotFound, "no such watch")
 		return
 	case watch.ID != "":
 		l.list[at] = &watchState{watch: watch}
 	case len(l.list) >= maxWatches:
-		writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("there are already %d watches, which is the limit", maxWatches))
+		httpjson.Error(w, http.StatusBadRequest, fmt.Sprintf("there are already %d watches, which is the limit", maxWatches))
 		return
 	default:
 		watch.ID = fmt.Sprintf("w%d", time.Now().UnixNano())
@@ -331,11 +333,11 @@ func APIWatchSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	if err := l.saveLocked(); err != nil {
 		l.list = was
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	hub.Invalidate(topicStatus)
-	writeJSON(w, http.StatusOK, watch)
+	httpjson.Write(w, http.StatusOK, watch)
 }
 
 func APIWatchDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
@@ -348,14 +350,14 @@ func APIWatchDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 	was := slices.Clone(l.list)
 	l.list = slices.DeleteFunc(l.list, func(s *watchState) bool { return s.watch.ID == p.ByName("id") })
 	if len(l.list) == len(was) {
-		writeAPIError(w, http.StatusNotFound, "no such watch")
+		httpjson.Error(w, http.StatusNotFound, "no such watch")
 		return
 	}
 	if err := l.saveLocked(); err != nil {
 		l.list = was
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	hub.Invalidate(topicStatus)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 }

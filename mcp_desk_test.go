@@ -5,15 +5,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/n00bmax/RMEdiy/internal/store"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
 // mcpScenes keeps a test's scenes out of the real file.
 func mcpScenes(t *testing.T) {
 	t.Helper()
-	was := statePath
-	statePath = filepath.Join(t.TempDir(), "state.json")
-	t.Cleanup(func() { statePath = was })
+	was := store.StatePath
+	store.StatePath = filepath.Join(t.TempDir(), "state.json")
+	t.Cleanup(func() { store.StatePath = was })
 }
 
 func TestMCPDeskToolsWrite(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 // rewDesk is a desk where output 15 is linked to output 1, as TotalMix does it:
@@ -55,8 +56,8 @@ func rewDesk(t *testing.T) *TotalMixService {
 	}()
 
 	dir := t.TempDir()
-	oldState, oldDelay, oldSettle, oldBase := statePath, rewLinkDelay, rewSettle, rewBase
-	statePath, rewLinkDelay, rewSettle = filepath.Join(dir, "state.json"), 60*time.Millisecond, 0
+	oldState, oldDelay, oldSettle, oldBase := store.StatePath, rewLinkDelay, rewSettle, rewBase
+	store.StatePath, rewLinkDelay, rewSettle = filepath.Join(dir, "state.json"), 60*time.Millisecond, 0
 	device := map[string]string{"/audio/java/input-device": "Mic", "/audio/java/output-device": "Speakers"}
 	rew := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
@@ -75,7 +76,7 @@ func rewDesk(t *testing.T) *TotalMixService {
 		rew.Close()
 		conn.Close()
 		sink.Close()
-		statePath, rewLinkDelay, rewSettle, rewBase, rewSessionNow = oldState, oldDelay, oldSettle, oldBase, nil
+		store.StatePath, rewLinkDelay, rewSettle, rewBase, rewSessionNow = oldState, oldDelay, oldSettle, oldBase, nil
 		totalMixesMu.Lock()
 		totalMix, totalMixes = was, all
 		totalMixesMu.Unlock()

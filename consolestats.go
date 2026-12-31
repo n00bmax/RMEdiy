@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // Console render statistics.
@@ -210,7 +211,7 @@ func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 		out["source"] = source
 	}
 
-	writeJSON(w, http.StatusOK, out)
+	httpjson.Write(w, http.StatusOK, out)
 }
 
 // hubStatsOrNil reports the websocket fan-out counters when a hub is running.

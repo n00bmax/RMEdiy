@@ -7,6 +7,7 @@ import (
 
 	"bytes"
 
+	"github.com/n00bmax/RMEdiy/internal/adi"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	"k8s.io/klog/v2"
@@ -106,7 +107,7 @@ func sysExHandlerBody(msg midi.Message, timestampms int32) {
 
 			klog.V(3).Infof("\ngot sysex setting device: % X\n", msgByte)
 
-			parsedStatus := parseStatus(msgByte[5:])
+			parsedStatus := adi.ParseStatus(msgByte[5:])
 			klog.V(3).Infof("\ngot sysex setting device: %#v\n", parsedStatus)
 
 			if len(parsedStatus) != 0 {

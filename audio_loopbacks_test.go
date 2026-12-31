@@ -11,13 +11,13 @@ import (
 
 func TestAnOutputIsMeasuredWhereItIsAssigned(t *testing.T) {
 	l := loopbackMap{"out/0": "out/30", "out/1": "out/31", "out/9": "in/99"}
-	shown := shownRequest{Bands: []string{"out/0", "out/30"}, Sides: []string{"out/0,out/1", "pb/0,pb/1"}}
+	shown := shownRequest{Cells: measure.Cells{Bands: []string{"out/0", "out/30"}, Sides: []string{"out/0,out/1", "pb/0,pb/1"}}}
 	want := l.sources(shown)
 	if !slices.Equal(want.Bands, []string{"out/30"}) || !slices.Equal(want.Sides, []string{"out/30,out/31", "pb/0,pb/1"}) {
 		t.Errorf("measures %v", want)
 	}
-	f := l.name(audioFrame{Bands: map[string][]float64{"out/30": {-20}},
-		Sides: map[string]measure.SidesReading{"out/30,out/31": {LL: 1}}}, shown)
+	f := l.name(audioFrame{Reading: measure.Reading{Bands: map[string][]float64{"out/30": {-20}},
+		Sides: map[string]measure.SidesReading{"out/30,out/31": {LL: 1}}}}, shown)
 	if len(f.Bands) != 2 || f.Bands["out/0"][0] != -20 || f.Sides["out/0,out/1"].LL != 1 || len(f.Sides) != 1 {
 		t.Errorf("named %+v", f)
 	}

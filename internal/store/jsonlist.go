@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 
 // readJSONList reports a file it cannot read rather than returning nothing:
 // treating it as empty would let the next save overwrite somebody's work.
-func readJSONList[T any](path string) ([]T, error) {
+func ReadList[T any](path string) ([]T, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -25,7 +25,7 @@ func readJSONList[T any](path string) ([]T, error) {
 	return list, nil
 }
 
-func writeJSONList[T any](path string, list []T) error {
+func WriteList[T any](path string, list []T) error {
 	data, err := json.Marshal(list)
 	if err != nil {
 		return err

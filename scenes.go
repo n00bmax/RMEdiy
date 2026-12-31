@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 // Scenes are snapshots RMEdiy keeps itself. TotalMix's own eight leave out
@@ -57,12 +59,12 @@ type Scene struct {
 var sceneMu, recallMu sync.Mutex
 
 func scenePath() string {
-	return filepath.Join(filepath.Dir(statePath), "rmediy-scenes.json")
+	return filepath.Join(filepath.Dir(store.StatePath), "rmediy-scenes.json")
 }
 
-func loadScenes() ([]Scene, error) { return readJSONList[Scene](scenePath()) }
+func loadScenes() ([]Scene, error) { return store.ReadList[Scene](scenePath()) }
 
-func saveScenes(scenes []Scene) error { return writeJSONList(scenePath(), scenes) }
+func saveScenes(scenes []Scene) error { return store.WriteList(scenePath(), scenes) }
 
 func putScene(scene Scene) error {
 	sceneMu.Lock()
@@ -181,7 +183,7 @@ func sceneSummary(s *TotalMixService, scene Scene) map[string]interface{} {
 func sceneDevice(w http.ResponseWriter, r *http.Request) *TotalMixService {
 	device := totalMixFor(r)
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return nil
 	}
 	return device
@@ -197,7 +199,7 @@ func APIScenes(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	scenes, err := loadScenes()
 	sceneMu.Unlock()
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	out := []map[string]interface{}{}
@@ -206,7 +208,7 @@ func APIScenes(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 			out = append(out, sceneSummary(device, scene))
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"scenes": out})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"scenes": out})
 }
 
 // APIScene is one scene with its values, for keeping it in a file.
@@ -217,14 +219,14 @@ func APIScene(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 	}
 	scene, ok, err := findScene(device.cfg.ID, p.ByName("id"))
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if !ok {
-		writeAPIError(w, http.StatusNotFound, "no such scene")
+		httpjson.Error(w, http.StatusNotFound, "no such scene")
 		return
 	}
-	writeJSON(w, http.StatusOK, scene)
+	httpjson.Write(w, http.StatusOK, scene)
 }
 
 // APISceneSave stores the desk's current state under a name, or a scene from a
@@ -245,15 +247,15 @@ func APISceneSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		Submix *int               `json:"submix"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	scene, status, err := device.saveScene(Scene{Name: req.Name, Parts: req.Parts, Values: req.Values, Skip: req.Skip, Submix: req.Submix})
 	if err != nil {
-		writeAPIError(w, status, err.Error())
+		httpjson.Error(w, status, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, sceneSummary(device, scene))
+	httpjson.Write(w, http.StatusOK, sceneSummary(device, scene))
 }
 
 // saveScene keeps the desk as it is now under a name. A scene that brings its
@@ -328,21 +330,21 @@ func APISceneRecall(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 		Keep bool       `json:"keep"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if req.Skip != nil {
 		if err := req.Skip.check(); err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
 	applied, code, err := device.recallScene(p.ByName("id"), req.Skip, req.Keep)
 	if err != nil {
-		writeJSON(w, code, map[string]interface{}{"applied": applied, "error": err.Error()})
+		httpjson.Write(w, code, map[string]interface{}{"applied": applied, "error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": applied})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": applied})
 }
 
 // recallScene writes a scene to the desk and says how many values it changed.
@@ -441,17 +443,17 @@ func APISceneChanges(w http.ResponseWriter, r *http.Request, p httprouter.Params
 	}
 	scene, ok, err := findScene(device.cfg.ID, p.ByName("id"))
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if !ok {
-		writeAPIError(w, http.StatusNotFound, "no such scene")
+		httpjson.Error(w, http.StatusNotFound, "no such scene")
 		return
 	}
 	protected := []int{}
 	if scene.ID != undoSceneID {
 		if protected, err = protectedOn(device.cfg.ID); err != nil {
-			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 	}
@@ -462,7 +464,7 @@ func APISceneChanges(w http.ResponseWriter, r *http.Request, p httprouter.Params
 		kind, output := sceneKind(one.Address)
 		changes = append(changes, SceneChange{one.Address, now[one.Address], one.Value, kind, device.pairLeader(output), device.faderGroupsAt(one.Address, on)})
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"name": scene.Name, "changes": changes, "skip": scene.Skip, "protected": protected,
 		"output_groups": device.outputGroups(),
 		// After a snapshot the mirror no longer says what the desk is set to.
@@ -481,12 +483,12 @@ func APISceneDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 	}
 	found, err := deleteScene(device.cfg.ID, p.ByName("id"))
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if found {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 		return
 	}
-	writeAPIError(w, http.StatusNotFound, "no such scene")
+	httpjson.Error(w, http.StatusNotFound, "no such scene")
 }

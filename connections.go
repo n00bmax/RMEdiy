@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // When each device started and stopped answering, since RMEdiy started. It
@@ -116,5 +117,5 @@ func StartConnectionLog() {
 
 // APIConnections lists when each device started and stopped answering.
 func APIConnections(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{"events": connections.list()})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"events": connections.list()})
 }

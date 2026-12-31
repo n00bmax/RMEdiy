@@ -330,7 +330,7 @@ func (h *Hub) flush(now time.Time) {
 		func(shownRequest) interface{} { return totalMix.rmsSnapshot() })
 	h.flushShown(clients, dirty, topicPre, now, func(s shownRequest) bool { return s.Pre },
 		func(shownRequest) interface{} { return totalMix.preSnapshot() })
-	h.flushShown(clients, dirty, topicAudio, now, shownRequest.audio,
+	h.flushShown(clients, dirty, topicAudio, now, func(s shownRequest) bool { return s.Any() },
 		func(r shownRequest) interface{} { return audioMeter.Frame().only(r) })
 
 	for _, topic := range topicOrder {

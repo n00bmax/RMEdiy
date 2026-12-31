@@ -10,21 +10,10 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 	"k8s.io/klog/v2"
 )
-
-func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		klog.ErrorS(err, "failed to write JSON response")
-	}
-}
-
-func writeAPIError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
-}
 
 func RmediyColor(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	// Legacy endpoint, but it still changes the device, so it is gated like
@@ -116,14 +105,14 @@ func timeOrNil(at time.Time) interface{} {
 }
 
 func APIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, apiStatusPayload())
+	httpjson.Write(w, http.StatusOK, apiStatusPayload())
 }
 
 func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	cfg := currentConfig()
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, sanitizedConfig())
+		httpjson.Write(w, http.StatusOK, sanitizedConfig())
 	case http.MethodPut:
 		if !requireAPIKey(w, r) {
 			return
@@ -137,13 +126,13 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 			err = json.Unmarshal(current, &next)
 		}
 		if err != nil {
-			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&next); err != nil {
 			// Naming the offending field turns "invalid JSON config" into
 			// something a user can act on; the console shows this verbatim.
-			writeAPIError(w, http.StatusBadRequest, "invalid JSON config: "+err.Error())
+			httpjson.Error(w, http.StatusBadRequest, "invalid JSON config: "+err.Error())
 			return
 		}
 		if next.Rmediator.APIKey == "" || next.Rmediator.APIKey == "configured" {
@@ -158,36 +147,36 @@ func APIConfig(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 			next.Auth.OIDC.CookieSecret = cfg.Auth.OIDC.CookieSecret
 		}
 		if err := checkConfig(next); err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		if err := saveConfig("config.yaml", next); err != nil {
-			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		setConfig(next)
-		writeJSON(w, http.StatusOK, map[string]interface{}{"config": sanitizedConfig(), "restart_required": true})
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{"config": sanitizedConfig(), "restart_required": true})
 	default:
-		writeAPIError(w, http.StatusMethodNotAllowed, "method not allowed")
+		httpjson.Error(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
 }
 
 func APIADIStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, statusSnapshot())
+	httpjson.Write(w, http.StatusOK, statusSnapshot())
 }
 
 func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	setting := ps.ByName("setting")
 	if setting == "" || setting == "all" {
-		writeJSON(w, http.StatusOK, adiParameters())
+		httpjson.Write(w, http.StatusOK, adiParameters())
 		return
 	}
 	address, err := strconv.Atoi(setting)
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid parameter address")
+		httpjson.Error(w, http.StatusBadRequest, "invalid parameter address")
 		return
 	}
-	writeJSON(w, http.StatusOK, adiParameters()[address])
+	httpjson.Write(w, http.StatusOK, adiParameters()[address])
 }
 
 // APIMIDIPorts lists the MIDI ports so the setup UI can offer real names
@@ -195,7 +184,7 @@ func APIADIParameters(w http.ResponseWriter, r *http.Request, ps httprouter.Para
 func APIMIDIPorts(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	cfg := currentConfig()
 	inputs, outputs := ListMIDIPorts()
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"inputs":    inputs,
 		"outputs":   outputs,
 		"discovery": LastDiscovery(),
@@ -216,7 +205,7 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		return
 	}
 	result := DiscoverADI(true)
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"discovery": result,
 		// Detection does not re-open MIDI ports under the running TUI; apply
 		// the values in Setup and restart to switch devices.
@@ -228,7 +217,7 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 // bytes alongside the decode, so a decode that looks wrong can be
 // checked against what the unit actually sent rather than argued about.
 func APIMADILevels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"levels": AllMADILevels(), "status_replies": MADIStatusReplies(),
 	})
 }
@@ -245,16 +234,16 @@ func APIMADIScan(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		if seconds := r.URL.Query().Get("listen"); seconds != "" {
 			value, err := strconv.Atoi(seconds)
 			if err != nil {
-				writeAPIError(w, http.StatusBadRequest, "listen must be a number of seconds")
+				httpjson.Error(w, http.StatusBadRequest, "listen must be a number of seconds")
 				return
 			}
-			writeJSON(w, http.StatusOK, ListenMADI(value))
+			httpjson.Write(w, http.StatusOK, ListenMADI(value))
 			return
 		}
-		writeJSON(w, http.StatusOK, ScanMADI())
+		httpjson.Write(w, http.StatusOK, ScanMADI())
 		return
 	}
-	writeJSON(w, http.StatusOK, LastMADIScan())
+	httpjson.Write(w, http.StatusOK, LastMADIScan())
 }
 
 func APITotalMixStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
@@ -263,24 +252,24 @@ func APITotalMixStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	if selected := r.URL.Query().Get("device"); selected != "" {
 		device := totalMixByID(selected)
 		if device == nil {
-			writeAPIError(w, http.StatusNotFound, fmt.Sprintf("no TotalMix device %q", selected))
+			httpjson.Error(w, http.StatusNotFound, fmt.Sprintf("no TotalMix device %q", selected))
 			return
 		}
 		status := device.Status()
 		status["id"] = device.cfg.ID
-		writeJSON(w, http.StatusOK, status)
+		httpjson.Write(w, http.StatusOK, status)
 		return
 	}
-	writeJSON(w, http.StatusOK, totalMixStatus())
+	httpjson.Write(w, http.StatusOK, totalMixStatus())
 }
 
 func APITotalMixChannels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		writeJSON(w, http.StatusOK, []*TotalMixChannel{})
+		httpjson.Write(w, http.StatusOK, []*TotalMixChannel{})
 		return
 	}
-	writeJSON(w, http.StatusOK, device.Channels())
+	httpjson.Write(w, http.StatusOK, device.Channels())
 }
 
 // APITotalMixSends returns the routing matrix: how much of each source
@@ -288,10 +277,10 @@ func APITotalMixChannels(w http.ResponseWriter, r *http.Request, _ httprouter.Pa
 func APITotalMixSends(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"sends": []TotalMixSend{}})
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{"sends": []TotalMixSend{}})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"main_destination": device.MainDestination(),
 		"sends":            device.Sends(),
 	})
@@ -314,13 +303,13 @@ func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		By  string `json:"by"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if req.Hex != "" {
 		red, green, blue, err := parseHexColour(req.Hex)
 		if err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		req.R, req.G, req.B = red, green, blue
@@ -334,15 +323,15 @@ func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	if source := currentConfig().Sync.RGB.ColourSource(); source != RGBSourceSignalRGB {
 		reason := fmt.Sprintf("the colour source is %q; set it to signalrgb to accept pushes", source)
 		rgbSync.NoteRefusal(reason)
-		writeAPIError(w, http.StatusConflict, reason)
+		httpjson.Error(w, http.StatusConflict, reason)
 		return
 	}
 	index, err := rgbSync.Push(req.R, req.G, req.B, by)
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"index": index, "name": meterColorName(index), "sync": rgbSync.State(),
 	})
 }
@@ -369,7 +358,7 @@ func APIMeterColor(w http.ResponseWriter, r *http.Request, _ httprouter.Params) 
 			current = value
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"current":      current,
 		"current_name": meterColorName(current),
 		"options":      meterColorNames,
@@ -389,12 +378,12 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		Source  string `json:"source"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if req.Source != "" {
 		if err := rgbSync.SetSource(req.Source); err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		// Choosing the screen as the source is the same gesture as asking for
@@ -407,25 +396,25 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	if req.Sample {
 		state, err := rgbSync.Sample()
 		if err != nil {
-			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]interface{}{"sync": state})
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{"sync": state})
 		return
 	}
 	if req.Enabled == nil {
 		if req.Source != "" {
-			writeJSON(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
+			httpjson.Write(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
 			return
 		}
-		writeAPIError(w, http.StatusBadRequest, "enabled, source or sample is required")
+		httpjson.Error(w, http.StatusBadRequest, "enabled, source or sample is required")
 		return
 	}
 	if err := rgbSync.Switch(*req.Enabled); err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
 }
 
 // APITotalMixControls exposes every OSC address the device has reported.
@@ -433,10 +422,10 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 func APITotalMixControls(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		writeJSON(w, http.StatusOK, []TotalMixControl{})
+		httpjson.Write(w, http.StatusOK, []TotalMixControl{})
 		return
 	}
-	writeJSON(w, http.StatusOK, device.Controls(r.URL.Query().Get("prefix")))
+	httpjson.Write(w, http.StatusOK, device.Controls(r.URL.Query().Get("prefix")))
 }
 
 // APITotalMixSetMeterSource is kept for older clients.
@@ -446,21 +435,21 @@ func APITotalMixSetMeterSource(w http.ResponseWriter, r *http.Request, _ httprou
 		return
 	}
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return
 	}
 	var req struct {
 		Source string `json:"source"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if err := device.SetMeterSource(req.Source); err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "source": device.MeterSource()})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "source": device.MeterSource()})
 }
 
 // APITotalMixSetControl writes any mirrored address, using whatever argument
@@ -471,7 +460,7 @@ func APITotalMixSetControl(w http.ResponseWriter, r *http.Request, _ httprouter.
 		return
 	}
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return
 	}
 	var req struct {
@@ -479,14 +468,14 @@ func APITotalMixSetControl(w http.ResponseWriter, r *http.Request, _ httprouter.
 		Value   interface{} `json:"value"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if err := device.SetControl(req.Address, req.Value); err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "address": req.Address, "value": req.Value})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "address": req.Address, "value": req.Value})
 }
 
 // APITotalMixSetControls writes many mirrored addresses in one request.
@@ -511,7 +500,7 @@ func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter
 		return
 	}
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return
 	}
 	var req struct {
@@ -521,20 +510,20 @@ func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter
 		} `json:"writes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if len(req.Writes) == 0 {
-		writeAPIError(w, http.StatusBadRequest, "no writes given")
+		httpjson.Error(w, http.StatusBadRequest, "no writes given")
 		return
 	}
 	if len(req.Writes) > maxBulkWrites {
-		writeAPIError(w, http.StatusBadRequest,
+		httpjson.Error(w, http.StatusBadRequest,
 			fmt.Sprintf("too many writes: %d, the limit is %d", len(req.Writes), maxBulkWrites))
 		return
 	}
 	if err := device.answering(); err != nil {
-		writeAPIError(w, http.StatusServiceUnavailable, err.Error())
+		httpjson.Error(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	for i, one := range req.Writes {
@@ -542,20 +531,20 @@ func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter
 			time.Sleep(5 * time.Millisecond) // UDP has no flow control
 		}
 		if err := device.SetControl(one.Address, one.Value); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]interface{}{
+			httpjson.Write(w, http.StatusBadRequest, map[string]interface{}{
 				"ok": false, "applied": i, "address": one.Address,
 				"error": fmt.Sprintf("stopped after %d of %d, at %s: %v", i, len(req.Writes), one.Address, err),
 			})
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": len(req.Writes)})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": len(req.Writes)})
 }
 
 // APIADIModel serves the parameter metadata the console needs to render real
 // controls: display scale, units, steps, option lists and EQ band grouping.
 func APIADIModel(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"sections":  adiModel.Sections,
 		"params":    ModelForDevice(),
 		"device":    currentConfig().ADI.Name,
@@ -576,16 +565,16 @@ func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		Value   *float64 `json:"value"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if req.Value == nil {
-		writeAPIError(w, http.StatusBadRequest, "value is required")
+		httpjson.Error(w, http.StatusBadRequest, "value is required")
 		return
 	}
 	meta, ok := LookupParam(req.Address, req.Index)
 	if !ok {
-		writeAPIError(w, http.StatusNotFound, fmt.Sprintf("no parameter %d.%d in the model", req.Address, req.Index))
+		httpjson.Error(w, http.StatusNotFound, fmt.Sprintf("no parameter %d.%d in the model", req.Address, req.Index))
 		return
 	}
 	value := *req.Value
@@ -598,10 +587,10 @@ func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	raw := limitADI(req.Address, req.Index, meta.Raw(value))
 	value = meta.Display(raw)
 	if err := sendRecorded(recorderFor(r), meta, raw); err != nil {
-		writeAPIError(w, http.StatusBadGateway, err.Error())
+		httpjson.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"ok": true, "address": req.Address, "index": req.Index,
 		"value": value, "raw": raw, "unit": meta.Unit,
 	})
@@ -610,10 +599,10 @@ func APIADISetValue(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 func APITotalMixMeters(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		writeJSON(w, http.StatusOK, map[string]float32{})
+		httpjson.Write(w, http.StatusOK, map[string]float32{})
 		return
 	}
-	writeJSON(w, http.StatusOK, meterSnapshot(device))
+	httpjson.Write(w, http.StatusOK, meterSnapshot(device))
 }
 
 // APITotalMixOSCLog returns the most recent inbound OSC messages with what
@@ -622,7 +611,7 @@ func APITotalMixMeters(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 func APITotalMixOSCLog(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
-		writeJSON(w, http.StatusOK, []OSCLogEntry{})
+		httpjson.Write(w, http.StatusOK, []OSCLogEntry{})
 		return
 	}
 	log := device.RecentOSC()
@@ -632,7 +621,7 @@ func APITotalMixOSCLog(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	if last, err := strconv.Atoi(r.URL.Query().Get("last")); err == nil && last >= 0 && last < len(log) {
 		log = log[len(log)-last:]
 	}
-	writeJSON(w, http.StatusOK, log)
+	httpjson.Write(w, http.StatusOK, log)
 }
 
 // withoutLevels leaves out the meter messages and TotalMix's bare "/" ping,
@@ -653,18 +642,18 @@ func APIADISet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	var req MCPCommandRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if req.Channel < 0 || req.Param < 0 {
-		writeAPIError(w, http.StatusBadRequest, "invalid channel or parameter")
+		httpjson.Error(w, http.StatusBadRequest, "invalid channel or parameter")
 		return
 	}
 	if err := SendCommand(req.Channel, req.Param, req.Value); err != nil {
-		writeAPIError(w, http.StatusBadGateway, err.Error())
+		httpjson.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "channel": req.Channel, "param": req.Param, "value": req.Value})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "channel": req.Channel, "param": req.Param, "value": req.Value})
 }
 
 func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
@@ -673,12 +662,12 @@ func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprou
 		return
 	}
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return
 	}
 	id, err := strconv.Atoi(ps.ByName("id"))
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid channel id")
+		httpjson.Error(w, http.StatusBadRequest, "invalid channel id")
 		return
 	}
 	action := ps.ByName("action")
@@ -689,7 +678,7 @@ func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprou
 			err = device.SetChannelLevel(id, float32(value))
 		}
 		if err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	case "pan":
@@ -698,7 +687,7 @@ func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprou
 			err = device.SetChannelPan(id, float32(value))
 		}
 		if err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	case "mute":
@@ -707,7 +696,7 @@ func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprou
 			err = device.MuteChannel(id, value)
 		}
 		if err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	case "name":
@@ -718,7 +707,7 @@ func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprou
 			Value string `json:"value"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+			httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 			return
 		}
 		name := payload.Name
@@ -726,7 +715,7 @@ func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprou
 			name = payload.Value
 		}
 		if err := device.SetChannelName(id, name); err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	case "solo":
@@ -735,14 +724,14 @@ func APITotalMixChannelAction(w http.ResponseWriter, r *http.Request, ps httprou
 			err = device.SoloChannel(id, value)
 		}
 		if err != nil {
-			writeAPIError(w, http.StatusBadRequest, err.Error())
+			httpjson.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	default:
-		writeAPIError(w, http.StatusNotFound, "unknown channel action")
+		httpjson.Error(w, http.StatusNotFound, "unknown channel action")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "id": id, "action": action})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "id": id, "action": action})
 }
 
 func APITotalMixHardwareLevel(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
@@ -751,13 +740,13 @@ func APITotalMixHardwareLevel(w http.ResponseWriter, r *http.Request, ps httprou
 		return
 	}
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return
 	}
 	kind := ps.ByName("kind")
 	id, err := strconv.Atoi(ps.ByName("id"))
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid hardware id")
+		httpjson.Error(w, http.StatusBadRequest, "invalid hardware id")
 		return
 	}
 	value, err := numberPayload(r, "value")
@@ -765,10 +754,10 @@ func APITotalMixHardwareLevel(w http.ResponseWriter, r *http.Request, ps httprou
 		err = device.SetHardwareLevel(kind, id, float32(value))
 	}
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "kind": kind, "id": id, "level": value})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "kind": kind, "id": id, "level": value})
 }
 
 // APITotalMixMixSend sets one submix send: how much of a source channel
@@ -779,17 +768,17 @@ func APITotalMixMixSend(w http.ResponseWriter, r *http.Request, ps httprouter.Pa
 		return
 	}
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return
 	}
 	source, err := strconv.Atoi(ps.ByName("source"))
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid source channel")
+		httpjson.Error(w, http.StatusBadRequest, "invalid source channel")
 		return
 	}
 	destination, err := strconv.Atoi(ps.ByName("destination"))
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid destination channel")
+		httpjson.Error(w, http.StatusBadRequest, "invalid destination channel")
 		return
 	}
 	value, err := numberPayload(r, "value")
@@ -797,10 +786,10 @@ func APITotalMixMixSend(w http.ResponseWriter, r *http.Request, ps httprouter.Pa
 		err = device.SetMixSend(ps.ByName("bus"), source, destination, float32(value))
 	}
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"ok": true, "bus": ps.ByName("bus"), "source": source, "destination": destination, "level": value,
 	})
 }
@@ -811,7 +800,7 @@ func APITotalMixMasterLevel(w http.ResponseWriter, r *http.Request, _ httprouter
 		return
 	}
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return
 	}
 	value, err := numberPayload(r, "value")
@@ -819,10 +808,10 @@ func APITotalMixMasterLevel(w http.ResponseWriter, r *http.Request, _ httprouter
 		err = device.SetMasterLevel(float32(value))
 	}
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "level": value})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "level": value})
 }
 
 func APITotalMixOSC(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
@@ -831,7 +820,7 @@ func APITotalMixOSC(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		return
 	}
 	if device == nil || !device.Enabled() {
-		writeAPIError(w, http.StatusServiceUnavailable, "totalmix is disabled")
+		httpjson.Error(w, http.StatusServiceUnavailable, "totalmix is disabled")
 		return
 	}
 	var req struct {
@@ -839,19 +828,19 @@ func APITotalMixOSC(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		Args    json.RawMessage `json:"args"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	args, err := osc.JSONArgs(req.Args)
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid args")
+		httpjson.Error(w, http.StatusBadRequest, "invalid args")
 		return
 	}
 	if err := device.Send(req.Address, args...); err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "address": req.Address, "args": args})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "address": req.Address, "args": args})
 }
 func RmediySet(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	if !requireWrite(w, r) {
@@ -960,7 +949,7 @@ func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 
 	if err := SendCommand(req.Channel, req.Param, req.Value); err != nil {
-		writeAPIError(w, http.StatusBadGateway, err.Error())
+		httpjson.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
 
@@ -969,7 +958,7 @@ func MCPCommand(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func MCPUnifiedStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"adi":      statusSnapshot(),
 		"totalmix": totalMixStatus(),
 	})
@@ -1033,7 +1022,7 @@ func sameSiteWrites(next http.Handler) http.Handler {
 		// The one GET that changes the device, kept for old clients.
 		writes = writes || strings.HasPrefix(r.URL.Path, "/metercolor/")
 		if writes && fromAnotherSite(r) {
-			writeAPIError(w, http.StatusForbidden, "changes requested by another website are refused")
+			httpjson.Error(w, http.StatusForbidden, "changes requested by another website are refused")
 			return
 		}
 		// No request is larger than a batch of writes. Handlers that expect

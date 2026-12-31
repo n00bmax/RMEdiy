@@ -1,9 +1,9 @@
-package main
+package adi
 
 // The actions a remapped key can carry, in the order of RME's Remap Keys
 // sheet (static/MIDITable_ADI-2_261030.ods). The wire value is the position.
 
-var keyActionsDAC = []string{
+var KeyActionsDAC = []string{
 	"Default", "Setup 1", "Setup 2", "Setup 3", "Setup 4",
 	"Setup 5", "Setup 6", "Setup 7", "Setup 8", "Setup 9",
 	"Mono", "Mono to L", "Mute", "Loudness", "EQ enable",
@@ -15,7 +15,7 @@ var keyActionsDAC = []string{
 	"EQ Preset 8", "EQ Preset 9",
 }
 
-var keyActionsSE = []string{
+var KeyActionsSE = []string{
 	"Default", "Setup 1", "Setup 2", "Setup 3", "Setup 4",
 	"Setup 5", "Setup 6", "Setup 7", "Setup 8", "Setup 9",
 	"Mono 1/2", "Mono 3/4", "Mono 1/2 to L", "Mono 3/4 to L", "Mute 1/2",
@@ -32,7 +32,7 @@ var keyActionsSE = []string{
 	"RIAA Mono Bass",
 }
 
-var keyActionsPro = []string{
+var KeyActionsPro = []string{
 	"Default", "Setup 1", "Setup 2", "Setup 3", "Setup 4",
 	"Setup 5", "Setup 6", "Setup 7", "Setup 8", "Setup 9",
 	"Mono 1/2", "Mono 3/4", "Mono 1/2 to L", "Mono 3/4 to L", "Mute 1/2",

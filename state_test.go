@@ -4,13 +4,15 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 func withStateFile(t *testing.T) func() {
 	t.Helper()
-	old := statePath
-	statePath = filepath.Join(t.TempDir(), "state.json")
-	return func() { statePath = old }
+	old := store.StatePath
+	store.StatePath = filepath.Join(t.TempDir(), "state.json")
+	return func() { store.StatePath = old }
 }
 
 // The console has to be usable while the mixer's host is asleep, so the
@@ -37,7 +39,7 @@ func TestChannelsSurviveARestart(t *testing.T) {
 	}()
 	PersistNow()
 
-	if _, err := os.Stat(statePath); err != nil {
+	if _, err := os.Stat(store.StatePath); err != nil {
 		t.Fatalf("no state file written: %v", err)
 	}
 
@@ -90,7 +92,7 @@ func TestClearingACustomNameRestoresTheDefault(t *testing.T) {
 // A corrupt cache must not stop the server starting.
 func TestUnreadableStateIsIgnored(t *testing.T) {
 	defer withStateFile(t)()
-	if err := os.WriteFile(statePath, []byte("{not json"), 0o644); err != nil {
+	if err := os.WriteFile(store.StatePath, []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if state := loadState(); len(state.Devices) != 0 {

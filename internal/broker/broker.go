@@ -1,7 +1,7 @@
-package main
+package broker
 
-var StatusBroker = NewBroker[map[int]map[int]int]()
-
+// Broker hands each message to everyone who subscribed. A subscriber that does not
+// keep up misses messages rather than holding up the others.
 type Broker[T any] struct {
 	stopCh    chan struct{}
 	publishCh chan T
@@ -9,7 +9,7 @@ type Broker[T any] struct {
 	unsubCh   chan chan T
 }
 
-func NewBroker[T any]() *Broker[T] {
+func New[T any]() *Broker[T] {
 	return &Broker[T]{
 		stopCh:    make(chan struct{}),
 		publishCh: make(chan T, 1),

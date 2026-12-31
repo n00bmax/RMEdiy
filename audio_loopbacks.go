@@ -11,6 +11,8 @@ import (
 	"sync"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/store"
 	"k8s.io/klog/v2"
 )
 
@@ -36,7 +38,7 @@ var (
 )
 
 func loopbackPath() string {
-	return filepath.Join(filepath.Dir(statePath), "rmediy-loopbacks.json")
+	return filepath.Join(filepath.Dir(store.StatePath), "rmediy-loopbacks.json")
 }
 
 func newLoopbackMap(list []AudioLoopback) loopbackMap {
@@ -48,7 +50,7 @@ func newLoopbackMap(list []AudioLoopback) loopbackMap {
 }
 
 func loadLoopbacks() {
-	list, err := readJSONList[AudioLoopback](loopbackPath())
+	list, err := store.ReadList[AudioLoopback](loopbackPath())
 	if err != nil {
 		klog.Warningf("assigned loopbacks: %v", err)
 		return
@@ -86,23 +88,13 @@ func (l loopbackMap) sources(r shownRequest) shownRequest {
 		}
 		return out
 	}
-	return shownRequest{RMS: r.RMS, Bands: each(r.Bands), Fine: each(r.Fine), Loud: each(r.Loud), Phase: each(r.Phase), Sides: each(r.Sides)}
+	r.Cells = r.Each(each)
+	return r
 }
 
 // name gives what was measured to the cells it was measured for.
 func (l loopbackMap) name(f audioFrame, r shownRequest) audioFrame {
-	return audioFrame{Seconds: f.Seconds, Bands: named(l, f.Bands, r.Bands), Fine: named(l, f.Fine, r.Fine), Loud: named(l, f.Loud, r.Loud),
-		Phase: named(l, f.Phase, r.Phase), Sides: named(l, f.Sides, r.Sides)}
-}
-
-func named[T any](l loopbackMap, got map[string]T, cells []string) map[string]T {
-	out := map[string]T{}
-	for _, cell := range cells {
-		if v, ok := got[l.cell(cell)]; ok {
-			out[cell] = v
-		}
-	}
-	return out
+	return audioFrame{f.Seconds, f.For(r.Cells, l.cell)}
 }
 
 // keys adds the outputs that are measured somewhere else, and leaves out those
@@ -121,15 +113,15 @@ func (l loopbackMap) keys(measured []string) []string {
 func APIAudioLoopbacks(w http.ResponseWriter, _ *http.Request, _ httprouter.Params) {
 	loopbackMu.Lock()
 	defer loopbackMu.Unlock()
-	list, err := readJSONList[AudioLoopback](loopbackPath())
+	list, err := store.ReadList[AudioLoopback](loopbackPath())
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if list == nil {
 		list = []AudioLoopback{}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"loopbacks": list})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"loopbacks": list})
 }
 
 // APIAudioLoopbacksSave replaces the list: {"loopbacks": [{"output": "out/0", "source": "out/30"}]}.
@@ -141,45 +133,45 @@ func APIAudioLoopbacksSave(w http.ResponseWriter, r *http.Request, _ httprouter.
 		Loopbacks []AudioLoopback `json:"loopbacks"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil || req.Loopbacks == nil {
-		writeAPIError(w, http.StatusBadRequest, "send the whole list as loopbacks")
+		httpjson.Error(w, http.StatusBadRequest, "send the whole list as loopbacks")
 		return
 	}
 	if len(req.Loopbacks) > maxAudioLoopbacks {
-		writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("up to %d outputs", maxAudioLoopbacks))
+		httpjson.Error(w, http.StatusBadRequest, fmt.Sprintf("up to %d outputs", maxAudioLoopbacks))
 		return
 	}
 	next := newLoopbackMap(req.Loopbacks)
 	for _, l := range req.Loopbacks {
 		switch {
 		case !loopbackKey.MatchString(l.Output) || !strings.HasPrefix(l.Output, "out/"):
-			writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("%q is not an output, such as out/0", l.Output))
+			httpjson.Error(w, http.StatusBadRequest, fmt.Sprintf("%q is not an output, such as out/0", l.Output))
 			return
 		case !loopbackKey.MatchString(l.Source) || l.Source == l.Output:
-			writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("%s: %q is not another output or an input", l.Output, l.Source))
+			httpjson.Error(w, http.StatusBadRequest, fmt.Sprintf("%s: %q is not another output or an input", l.Output, l.Source))
 			return
 		case next[l.Source] != "":
-			writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("%s: %s is itself measured somewhere else", l.Output, l.Source))
+			httpjson.Error(w, http.StatusBadRequest, fmt.Sprintf("%s: %s is itself measured somewhere else", l.Output, l.Source))
 			return
 		}
 	}
 	if len(next) != len(req.Loopbacks) {
-		writeAPIError(w, http.StatusBadRequest, "an output is in the list twice")
+		httpjson.Error(w, http.StatusBadRequest, "an output is in the list twice")
 		return
 	}
 	loopbackMu.Lock()
 	// A file that cannot be read is somebody's work, not an empty list.
-	_, err := readJSONList[AudioLoopback](loopbackPath())
+	_, err := store.ReadList[AudioLoopback](loopbackPath())
 	if err == nil {
-		err = writeJSONList(loopbackPath(), req.Loopbacks)
+		err = store.WriteList(loopbackPath(), req.Loopbacks)
 	}
 	if err == nil {
 		loopbacks = next
 	}
 	loopbackMu.Unlock()
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	hub.Invalidate(topicStatus)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"loopbacks": req.Loopbacks})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"loopbacks": req.Loopbacks})
 }

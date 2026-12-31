@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // What REW says about itself, for the Room correction page. REW Pro is only
@@ -55,7 +56,7 @@ func APIREWStatus(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 			out["devices"] = now
 		}
 	}
-	writeJSON(w, http.StatusOK, out)
+	httpjson.Write(w, http.StatusOK, out)
 }
 
 // calName is a calibration file's name without its folder, which holds the

@@ -5,29 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
-
-// The cache used to resolve against the working directory, so the installed
-// copy and a build from the source tree kept separate ones - and the enable
-// dump, which only arrives when the user toggles In Use, lived in whichever
-// of the two you were not running.
-func TestTheStatePathIsNotRelative(t *testing.T) {
-	t.Setenv("RMEDIY_STATE_FILE", "")
-	got := resolveStatePath()
-	if got == stateFileName {
-		t.Skip("no user config directory on this machine; the fallback is correct")
-	}
-	if !filepath.IsAbs(got) {
-		t.Fatalf("state path %q is relative, so it follows the working directory", got)
-	}
-}
-
-func TestTheStatePathCanBeOverridden(t *testing.T) {
-	t.Setenv("RMEDIY_STATE_FILE", filepath.Join(t.TempDir(), "x.json"))
-	if got := resolveStatePath(); filepath.Base(got) != "x.json" {
-		t.Fatalf("override ignored: %q", got)
-	}
-}
 
 // Adoption takes the fullest cache, not the newest. A restart writes a
 // nearly empty one straight away, so newest would always pick the file that
@@ -54,13 +34,13 @@ func TestAdoptionPrefersTheFullestCacheNotTheNewest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(stateFileName, data, 0o644); err != nil {
+	if err := os.WriteFile(store.StateFileName, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	old := statePath
-	statePath = filepath.Join(dir, "canonical.json")
-	t.Cleanup(func() { statePath = old })
+	old := store.StatePath
+	store.StatePath = filepath.Join(dir, "canonical.json")
+	t.Cleanup(func() { store.StatePath = old })
 
 	got, ok := adoptLegacyState()
 	if !ok {

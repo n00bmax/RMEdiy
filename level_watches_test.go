@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 func TestAWatchSaysWhenAChannelGoesSilent(t *testing.T) {
@@ -104,9 +105,9 @@ func TestAWatchDoesNotRecoverByLosingTheDesk(t *testing.T) {
 }
 
 func TestWatchesAreSavedAndChecked(t *testing.T) {
-	was, list := statePath, levelWatches
-	statePath, levelWatches = filepath.Join(t.TempDir(), "state.json"), &watchList{}
-	defer func() { statePath, levelWatches = was, list }()
+	was, list := store.StatePath, levelWatches
+	store.StatePath, levelWatches = filepath.Join(t.TempDir(), "state.json"), &watchList{}
+	defer func() { store.StatePath, levelWatches = was, list }()
 	post := func(body string) int {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "http://127.0.0.1/api/watches", strings.NewReader(body))

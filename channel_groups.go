@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 // Groups RMEdiy keeps itself. TotalMix has four of each kind and they have no
@@ -39,9 +41,9 @@ type ChannelGroup struct {
 
 var groupMu sync.Mutex
 
-func groupPath() string { return filepath.Join(filepath.Dir(statePath), "rmediy-groups.json") }
+func groupPath() string { return filepath.Join(filepath.Dir(store.StatePath), "rmediy-groups.json") }
 
-func loadGroups() ([]ChannelGroup, error) { return readJSONList[ChannelGroup](groupPath()) }
+func loadGroups() ([]ChannelGroup, error) { return store.ReadList[ChannelGroup](groupPath()) }
 
 func (g ChannelGroup) check() error {
 	if g.Name == "" || len(g.Name) > 40 {
@@ -74,7 +76,7 @@ func putGroup(g ChannelGroup) error {
 	} else {
 		groups = append(groups, g)
 	}
-	return writeJSONList(groupPath(), groups)
+	return store.WriteList(groupPath(), groups)
 }
 
 // groupsOf lists one device's groups.
@@ -151,10 +153,10 @@ func APIGroups(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	groups, err := groupsOf(device.cfg.ID)
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"groups": groups})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"groups": groups})
 }
 
 // APIGroupSave makes a group, or changes the one named by its id.
@@ -168,7 +170,7 @@ func APIGroupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	var g ChannelGroup
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&g); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	g.Name, g.Device = strings.TrimSpace(g.Name), device.cfg.ID
@@ -181,14 +183,14 @@ func APIGroupSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		g.ID = fmt.Sprintf("g%d", time.Now().UnixNano())
 	}
 	if err := g.check(); err != nil {
-		writeAPIError(w, http.StatusBadRequest, err.Error())
+		httpjson.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if err := putGroup(g); err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, g)
+	httpjson.Write(w, http.StatusOK, g)
 }
 
 // APIGroupDelete forgets a group. Its channels stay as they are.
@@ -207,16 +209,16 @@ func APIGroupDelete(w http.ResponseWriter, r *http.Request, p httprouter.Params)
 		before := len(groups)
 		groups = slices.DeleteFunc(groups, func(g ChannelGroup) bool { return g.ID == p.ByName("id") && g.Device == device.cfg.ID })
 		if len(groups) == before {
-			writeAPIError(w, http.StatusNotFound, "no such group")
+			httpjson.Error(w, http.StatusNotFound, "no such group")
 			return
 		}
-		err = writeJSONList(groupPath(), groups)
+		err = store.WriteList(groupPath(), groups)
 	}
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 }
 
 // APIGroupAct mutes a group's channels or moves their levels:
@@ -235,21 +237,21 @@ func APIGroupAct(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 		Submix *int    `json:"submix"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	if req.Mute == nil && (req.DB == 0 || req.DB > maxGroupStep || req.DB < -maxGroupStep) {
-		writeAPIError(w, http.StatusBadRequest, fmt.Sprintf("give mute, or db from -%d to %d", maxGroupStep, maxGroupStep))
+		httpjson.Error(w, http.StatusBadRequest, fmt.Sprintf("give mute, or db from -%d to %d", maxGroupStep, maxGroupStep))
 		return
 	}
 	groups, err := groupsOf(device.cfg.ID)
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	at := slices.IndexFunc(groups, func(g ChannelGroup) bool { return g.ID == p.ByName("id") })
 	if at < 0 {
-		writeAPIError(w, http.StatusNotFound, "no such group")
+		httpjson.Error(w, http.StatusNotFound, "no such group")
 		return
 	}
 	// One at a time, or two quick presses would both start from the same levels.
@@ -266,8 +268,8 @@ func APIGroupAct(w http.ResponseWriter, r *http.Request, p httprouter.Params) {
 		writes = device.groupLevels(groups[at], req.DB, submix)
 	}
 	if n, err := device.writeAll(writes); err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]interface{}{"applied": n, "error": err.Error()})
+		httpjson.Write(w, http.StatusBadGateway, map[string]interface{}{"applied": n, "error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": len(writes)})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "applied": len(writes)})
 }

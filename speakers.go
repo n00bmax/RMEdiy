@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
+	"github.com/n00bmax/RMEdiy/internal/store"
 )
 
 // Speaker sets: several pairs, or a whole surround system, of which one plays.
@@ -75,10 +77,12 @@ var (
 	adiAnswers = func() bool { return adiEntry().Online }
 )
 
-func speakerPath() string { return filepath.Join(filepath.Dir(statePath), "rmediy-speakers.json") }
+func speakerPath() string {
+	return filepath.Join(filepath.Dir(store.StatePath), "rmediy-speakers.json")
+}
 
 func loadSpeakers(device string) (SpeakerConfig, error) {
-	list, err := readJSONList[SpeakerConfig](speakerPath())
+	list, err := store.ReadList[SpeakerConfig](speakerPath())
 	for _, c := range list {
 		if c.Device == device {
 			return c, err
@@ -88,7 +92,7 @@ func loadSpeakers(device string) (SpeakerConfig, error) {
 }
 
 func saveSpeakers(c SpeakerConfig) error {
-	list, err := readJSONList[SpeakerConfig](speakerPath())
+	list, err := store.ReadList[SpeakerConfig](speakerPath())
 	if err != nil {
 		return err
 	}
@@ -97,7 +101,7 @@ func saveSpeakers(c SpeakerConfig) error {
 	} else {
 		list = append(list, c)
 	}
-	return writeJSONList(speakerPath(), list)
+	return store.WriteList(speakerPath(), list)
 }
 
 func finite(v, low, high float64) bool { return !math.IsNaN(v) && v >= low && v <= high }
@@ -614,10 +618,10 @@ func APISpeakers(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	view, err := device.speakerView()
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, view)
+	httpjson.Write(w, http.StatusOK, view)
 }
 
 // APISpeakersSave replaces the sets and the settings they share. It changes
@@ -632,7 +636,7 @@ func APISpeakersSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 	}
 	var next SpeakerConfig
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&next); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	speakerMu.Lock()
@@ -644,14 +648,14 @@ func APISpeakersSave(w http.ResponseWriter, r *http.Request, _ httprouter.Params
 		}
 		if bad := next.check(); bad != nil {
 			speakerMu.Unlock()
-			writeAPIError(w, http.StatusBadRequest, bad.Error())
+			httpjson.Error(w, http.StatusBadRequest, bad.Error())
 			return
 		}
 		err = saveSpeakers(next)
 	}
 	speakerMu.Unlock()
 	if err != nil {
-		writeAPIError(w, http.StatusInternalServerError, err.Error())
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	hub.Invalidate(topicSpeakers)
@@ -670,23 +674,23 @@ func APISpeakersAct(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	}
 	var act speakerAct
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&act); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	code, err := device.actSpeakers(act)
 	if rise, asks := err.(errRise); asks {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "rise": float64(rise)})
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": false, "rise": float64(rise)})
 		return
 	}
 	if err != nil {
-		writeAPIError(w, code, err.Error())
+		httpjson.Error(w, code, err.Error())
 		return
 	}
 	out := map[string]interface{}{"ok": true}
 	if act.Select && device.missedADI() {
 		out["note"] = "The ADI-2 does not answer, so its outputs were not muted"
 	}
-	writeJSON(w, http.StatusOK, out)
+	httpjson.Write(w, http.StatusOK, out)
 }
 
 // missedADI says whether a set that is not chosen has an output on a silent ADI-2.

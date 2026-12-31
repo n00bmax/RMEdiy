@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 )
 
 // Undo for what was changed in the console.
@@ -398,10 +399,10 @@ func (e undoEntry) rises(now, target float64) bool {
 func APIUndoList(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	page := r.Header.Get(undoPageHeader)
 	if page == "" || len(page) > 64 {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"undo": []undoStepView{}, "redo": []undoStepView{}})
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{"undo": []undoStepView{}, "redo": []undoStepView{}})
 		return
 	}
-	writeJSON(w, http.StatusOK, consoleUndo.view(page))
+	httpjson.Write(w, http.StatusOK, consoleUndo.view(page))
 }
 
 // APIUndo takes back the named step, or does it again. The step has to be the
@@ -412,7 +413,7 @@ func APIUndo(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 	page := r.Header.Get(undoPageHeader)
 	if page == "" || len(page) > 64 {
-		writeAPIError(w, http.StatusBadRequest, undoPageHeader+" is missing: undo covers the changes of one browser")
+		httpjson.Error(w, http.StatusBadRequest, undoPageHeader+" is missing: undo covers the changes of one browser")
 		return
 	}
 	var req struct {
@@ -421,30 +422,30 @@ func APIUndo(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		Confirm bool   `json:"confirm"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	recallMu.Lock()
 	defer recallMu.Unlock()
 	step := consoleUndo.top(page, req.Redo)
 	if step == nil || step.ID != req.Step {
-		writeAPIError(w, http.StatusConflict, "that is not the next step any more")
+		httpjson.Error(w, http.StatusConflict, "that is not the next step any more")
 		return
 	}
 	writes, reasons, err := step.plan(req.Redo)
 	if err != nil {
-		writeAPIError(w, http.StatusConflict, err.Error())
+		httpjson.Error(w, http.StatusConflict, err.Error())
 		return
 	}
 	if len(reasons) > 0 && !req.Confirm {
-		writeJSON(w, http.StatusOK, map[string]interface{}{
+		httpjson.Write(w, http.StatusOK, map[string]interface{}{
 			"ok": false, "count": len(reasons), "confirm": reasons[:min(len(reasons), undoShown)]})
 		return
 	}
 	for i, one := range writes {
 		if err := one.entry.write(one.value); err != nil {
 			// The step stays where it is, so the rest can be tried again.
-			writeAPIError(w, http.StatusBadGateway, fmt.Sprintf("stopped after %d of %d, at %s: %v", i, len(writes), one.entry.Address, err))
+			httpjson.Error(w, http.StatusBadGateway, fmt.Sprintf("stopped after %d of %d, at %s: %v", i, len(writes), one.entry.Address, err))
 			return
 		}
 		if i%16 == 15 {
@@ -452,7 +453,7 @@ func APIUndo(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		}
 	}
 	consoleUndo.move(page, req.Step, req.Redo)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "written": len(writes)})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true, "written": len(writes)})
 }
 
 // top is a copy of the next step, past those that changed nothing.

@@ -11,6 +11,7 @@ import (
 
 	"github.com/julienschmidt/httprouter"
 
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/tmremote"
 )
 
@@ -149,14 +150,14 @@ func (s *TotalMixService) channelNamed(bus string, index int) string {
 func APITotalMixHidden(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	s := totalMix
 	if s == nil || s.rmsStatus()["port"] == 0 {
-		writeAPIError(w, http.StatusConflict, "needs the Network Remote port in Setup")
+		httpjson.Error(w, http.StatusConflict, "needs the Network Remote port in Setup")
 		return
 	}
 	s.mu.RLock()
 	device, old := s.device, time.Since(s.rms.stateAt) > remoteStateAge
 	s.mu.RUnlock()
 	if s.rmsStatus()["live"] != true {
-		writeAPIError(w, http.StatusConflict, "TotalMix's Network Remote is not answering")
+		httpjson.Error(w, http.StatusConflict, "TotalMix's Network Remote is not answering")
 		return
 	}
 	if old {
@@ -164,15 +165,15 @@ func APITotalMixHidden(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		defer cancel()
 		st, err := tmremote.ReadState(ctx, s.cfg.RMSPort, device)
 		if err != nil {
-			writeAPIError(w, http.StatusBadGateway, err.Error())
+			httpjson.Error(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		s.keepRemoteState(device, st)
 	}
 	list, err := s.hiddenSends()
 	if err != nil {
-		writeAPIError(w, http.StatusConflict, err.Error())
+		httpjson.Error(w, http.StatusConflict, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"sends": list, "at": time.Now()})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"sends": list, "at": time.Now()})
 }

@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
+	"github.com/n00bmax/RMEdiy/internal/store"
 	"k8s.io/klog/v2"
 )
 
@@ -53,7 +55,7 @@ var (
 )
 
 func rewSessionPath() string {
-	return filepath.Join(filepath.Dir(statePath), "rmediy-measure.json")
+	return filepath.Join(filepath.Dir(store.StatePath), "rmediy-measure.json")
 }
 
 func (s *rewSession) save() error {
@@ -371,12 +373,12 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 	}
 	device := totalMixFor(r)
 	if device == nil || !device.Online() {
-		writeAPIError(w, http.StatusServiceUnavailable, "TotalMix does not answer")
+		httpjson.Error(w, http.StatusServiceUnavailable, "TotalMix does not answer")
 		return
 	}
 	var req rewSessionRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	// Not the request's context: a page that leaves must not stop this halfway.
@@ -387,13 +389,13 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 	if req.ID == "" {
 		token, err := randomToken()
 		if err != nil {
-			writeAPIError(w, http.StatusInternalServerError, err.Error())
+			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		req.ID = token
 	}
 	if err := checkREWSession(device, req); err != nil {
-		writeAPIError(w, http.StatusConflict, err.Error())
+		httpjson.Error(w, http.StatusConflict, err.Error())
 		return
 	}
 	if _, err := rewAudioNow(ctx); err != nil {
@@ -402,16 +404,16 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 	}
 	own := rewSessionNow != nil && rewSessionNow.ID == req.Replaces
 	if rewSessionNow != nil && !own && !req.Take {
-		writeJSON(w, http.StatusConflict, map[string]interface{}{"taken": true, "error": "another page is measuring"})
+		httpjson.Write(w, http.StatusConflict, map[string]interface{}{"taken": true, "error": "another page is measuring"})
 		return
 	}
 	// A page's own pair is exempt, for the last sweep may have been a moment ago.
 	if quiet, known := device.playbackQuiet(req.Playback); req.Playback >= 0 && !(own && rewSessionNow.Playback == req.Playback) && !(quiet && known) {
-		writeAPIError(w, http.StatusConflict, "something plays on that playback pair, or its level is not known")
+		httpjson.Error(w, http.StatusConflict, "something plays on that playback pair, or its level is not known")
 		return
 	}
 	if err := endREWSession(); err != nil {
-		writeAPIError(w, http.StatusConflict, "the earlier routing could not be put back: "+err.Error())
+		httpjson.Error(w, http.StatusConflict, "the earlier routing could not be put back: "+err.Error())
 		return
 	}
 	s, err := startREWSession(ctx, device, req)
@@ -420,7 +422,7 @@ func APIREWSessionStart(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 		return
 	}
 	time.Sleep(rewLinkDelay)
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{
 		"id": s.ID, "also": s.alsoPlaying(device), "eq_was_on": s.Before[s.Enable] != 0,
 	})
 }
@@ -435,7 +437,7 @@ func APIREWSessionKeep(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		Corrected bool   `json:"corrected"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "invalid JSON request")
+		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
 	rewSessionMu.Lock()
@@ -449,12 +451,12 @@ func APIREWSessionKeep(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		if s.Corrected != req.Corrected {
 			s.Corrected = req.Corrected
 			if err := s.save(); err != nil {
-				writeAPIError(w, http.StatusInternalServerError, err.Error())
+				httpjson.Error(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"active": s != nil})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"active": s != nil})
 }
 
 // APIREWSessionEnd puts everything back. It takes the id of the session, or take=1 from
@@ -467,7 +469,7 @@ func APIREWSessionEnd(w http.ResponseWriter, r *http.Request, _ httprouter.Param
 	defer rewSessionMu.Unlock()
 	q := r.URL.Query()
 	if s := rewSessionNow; s != nil && s.ID != q.Get("id") && q.Get("take") != "1" {
-		writeJSON(w, http.StatusConflict, map[string]interface{}{"taken": true, "error": "another page is measuring"})
+		httpjson.Write(w, http.StatusConflict, map[string]interface{}{"taken": true, "error": "another page is measuring"})
 		return
 	}
 	if err := endREWSession(); err != nil {
@@ -475,8 +477,8 @@ func APIREWSessionEnd(w http.ResponseWriter, r *http.Request, _ httprouter.Param
 		if rewSessionNow != nil {
 			rewSessionNow.deadline = time.Time{}
 		}
-		writeAPIError(w, http.StatusBadGateway, err.Error())
+		httpjson.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"ok": true})
 }

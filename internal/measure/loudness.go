@@ -277,8 +277,8 @@ func CellChannels(cell string, keys []string) []int {
 	return out
 }
 
-// CellsHere keeps a bank for every cell that is wanted and on this device.
-func CellsHere[T any](had map[string]T, wanted, keys []string, size int, make1 func([]int) T) map[string]T {
+// cellsHere keeps a bank for every cell that is wanted and on this device.
+func cellsHere[T any](had map[string]T, wanted, keys []string, size int, make1 func([]int) T) map[string]T {
 	out := map[string]T{}
 	for _, cell := range wanted {
 		channels := CellChannels(cell, keys)
@@ -294,7 +294,7 @@ func CellsHere[T any](had map[string]T, wanted, keys []string, size int, make1 f
 	return out
 }
 
-// audioCell says whether a page asked for something that can be a cell.
+// IsCell says whether a page asked for something that can be a cell.
 func IsCell(cell string) bool {
 	keys := strings.Split(cell, ",")
 	for _, key := range keys {
