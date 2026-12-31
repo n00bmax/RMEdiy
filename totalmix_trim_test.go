@@ -49,6 +49,7 @@ func TestTrimIsRefusedWithoutADesk(t *testing.T) {
 	if _, err := s.Trim(context.Background(), "pb/62", -2, ""); err != tmremote.ErrNoSession {
 		t.Errorf("without the Network Remote: %v", err)
 	}
+	defer withAuth(t, AuthConfig{Mode: AuthModeAPIKey}, "a-key")()
 	w := httptest.NewRecorder()
 	APITotalMixTrim(w, httptest.NewRequest(http.MethodPost, "/api/totalmix/trim", strings.NewReader(`{"channel":"pb/0","by":-1}`)), nil)
 	if w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {

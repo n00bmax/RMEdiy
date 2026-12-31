@@ -98,12 +98,18 @@ func TestTheSpectrumPutsAToneInItsBand(t *testing.T) {
 				b.add(float64(v))
 			}
 			got := b.read(false)
-			if math.Abs(got[i]+20) > 0.3 {
+			if math.Abs(got[i]+20) > 0.1 {
 				t.Errorf("%g Hz at %d: its band read %.2f, want -20", hz, rate, got[i])
 			}
-			for _, j := range []int{i - 2, i + 2} {
-				if j >= 0 && j < len(got) && got[j] > -33 {
-					t.Errorf("%g Hz at %d: the band at %g read %.1f", hz, rate, audioBandCentres[j], got[j])
+			// What IEC 61260-1 asks of a class 1 filter, two bands and an octave away.
+			for away, least := range map[int]float64{2: 30, 3: 42} {
+				for _, j := range []int{i - away, i + away} {
+					if j >= 0 && j < len(got) && audioBandCentres[j] >= 16000 && j > i {
+						least -= 3 // too close to half the sample rate
+					}
+					if j >= 0 && j < len(got) && got[j] > -20-least {
+						t.Errorf("%g Hz at %d: the band at %g read %.1f", hz, rate, audioBandCentres[j], got[j])
+					}
 				}
 			}
 		}
@@ -273,6 +279,13 @@ func TestThePhasePictureHasNoBlindSpot(t *testing.T) {
 	}
 	if r := b.read(); slices.Max(r.Points) < 4500 || slices.Min(r.Points) > -4500 {
 		t.Errorf("a tone of 0.5 is drawn from %d to %d", slices.Min(r.Points), slices.Max(r.Points))
+	}
+}
+
+func BenchmarkTheBands(b *testing.B) {
+	bank := newBandBank(48000)
+	for i := range b.N {
+		bank.add(math.Sin(float64(i)))
 	}
 }
 

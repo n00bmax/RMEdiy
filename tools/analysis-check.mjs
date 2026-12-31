@@ -5,7 +5,7 @@ import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
 const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
-  "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "noteBandMean", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
+  "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "bandLevels", "noteBandMean", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
   "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble"]);
 await new Promise((r) => setTimeout(r, 80));
 
@@ -128,6 +128,11 @@ app.state.audioAt = 2; app.noteBandMean(mean, [-90, -95]);
 app.state.audioAt = 3; app.noteBandMean(mean, [-30, -40]);
 near("the seconds in the average, without the repeat and the pause", mean.n, 0.1);
 near("the average band", app.bandMean(mean)[0], -22.6);
+app.state.status = { audio: { bands: [100, 1000] } };
+app.state.audio = { bands: { l: [-20, -60], r: [-20, -30] } };
+app.state.audioAt = Infinity; // just arrived
+near("mono in one band of a pair", app.bandLevels({ keys: ["l", "r"] })?.[0], -20);
+near("sound on one side only", app.bandLevels({ keys: ["l", "r"] })?.[1], -30);
 near("two equal bands together", app.bandsLoudness([-20, -20]), -17);
 if (app.heatRGB(0).join() === app.heatRGB(1).join() || app.heatRGB(NaN) === undefined && app.heatRGB(2) === undefined) failures.push("the colours do not tell levels apart");
 

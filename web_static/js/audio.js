@@ -75,14 +75,15 @@ function measuredField(o, cells) {
 const SPECTRUM_TAU = 0.15;
 const spectrumLabel = (hz) => (hz >= 1000 ? `${+(hz / 1000).toFixed(2)}k` : String(hz));
 /* The bands of a cell as they arrived last, or null while there are none. Asking is
- * also what makes the server measure them. A pair is one picture: the mean of both
- * sides' power. */
+ * also what makes the server measure them. A pair is one picture: in each band the
+ * louder side, as RME's analysers do it. A sum would show mono sound 6 dB too high, and
+ * nothing at all when one side is reversed. */
 function bandLevels(cell) {
   const at = performance.now();
   for (const key of cell.keys) audioBandsAt.set(key, at);
   const sides = audioIsFresh() ? cell.keys.map((key) => state.audio.bands?.[key]) : [];
   if (!sides.length || !sides.every(Boolean)) return null;
-  return state.status.audio.bands.map((_, i) => dbOf(sides.reduce((sum, s) => sum + powerOf(s[i]), 0) / sides.length));
+  return state.status.audio.bands.map((_, i) => Math.max(...sides.map((s) => s[i])));
 }
 const smoothBands = (cell, levels, now) => levels.map((db, i) => powerAverage(`band:${cell.key}:${i}`, db, SPECTRUM_TAU, now));
 

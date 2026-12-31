@@ -665,7 +665,9 @@ to its hardware inputs. Four elements for dashboards use it, and the EQ curve of
 that can be measured shows its spectrum behind the curve:
 
 - **Spectrum**: 31 bands from 20 Hz to 20 kHz, with a line for the average since you
-  pressed Start again. **Keep as reference** saves that average, and a second line then
+  pressed Start again. These are real band-pass filters, as in RME's DIGICheck for Windows
+  and the ADI-2, and not an FFT, so the bass is resolved as well as the treble. A pair shows
+  the louder side of each band. **Keep as reference** saves that average, and a second line then
   compares whatever plays with it, moved to the same loudness.
 - **Spectrogram**: the same bands over the last minutes. It starts empty.
 - **Phase**: a picture of both sides of a pair, mono upright, and their correlation.
