@@ -21,13 +21,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: go vet -tags audiocapture ./audiocap .
+      - run: go vet -tags audiocapture ./...
       # Lists the runner's devices. It opens none, so macOS asks nothing.
       - run: go test -count=1 -v -tags audiocapture ./audiocap
       # The log can only be read when signed in, an annotation by anybody.
       - name: Tests
         run: |
-          go test -count=1 -tags audiocapture . > test.log 2>&1 || {
+          go test -count=1 -tags audiocapture ./... > test.log 2>&1 || {
             cat test.log
             grep -E -A4 -- '--- FAIL|^panic|_test.go:' test.log | head -20 | sed 's/^/::error::/'
             exit 1
