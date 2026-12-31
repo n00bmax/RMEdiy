@@ -553,61 +553,49 @@ accepts any origin; it is meant for a trusted LAN.
 
 ## 5. File map
 
-| File | Role |
+The main package has the start-up, the list of routes and the embedded page. All else
+is a package under `internal/`, and a package never imports the main one. A lower row may
+use a higher one, not the other way round.
+
+| Package | Role |
 | --- | --- |
-| `main.go` | startup, `-headless`, graceful degradation when there is no ADI-2 |
-| `config.go` | `config.yaml`, defaults per OSC mode, `adiAvailable` |
-| `discovery.go` | ADI-2 detection: port names, SysEx probe, port pairing |
-| `rme.go`, `sysEx.go`, `device.go`, `eq.go` | ADI-2 SysEx encode/decode and parameter tables |
-| `totalmix.go` | the TotalMix service: both dialects, feedback, meters, watchdog |
-| `internal/osc/` | OSC 1.0 codec (int32, float32, string, bundles) |
-| `internal/converters/` | what the MADI converters' settings mean: a decoder for each model, lamps, sockets |
-| `internal/measure/` | what is calculated from samples: 31 bands, the fine spectrum, loudness, true peak, phase. `engine.go` does it for one stream and knows no device, page or setting |
-| `internal/adi/`, `internal/store/`, `internal/httpjson/`, `internal/broker/` | the ADI-2's bytes; the state file's place and small lists; JSON answers; hands messages to subscribers |
-| `hub.go` | websocket hub: coalescing, fan-out, ping/pong |
-| `broker.go` | the original pub/sub for ADI-2 status; the hub subscribes to it |
-| `rmediator.go` | REST handlers and routing |
-| `rew_session.go` | the routing for a room measurement, and putting it back |
-| `rew_setup.go` | REW's microphone, calibration file and output |
-| `rew.go` | Room EQ Wizard's API: measurements, filter calculation, room simulator |
-| `adi_backups.go` | named ADI-2 backups, `rmediy-adi-backups.json` |
-| `api_docs.go` | the list of API calls. A test compares it with the router |
-| `audio_loopbacks.go` | outputs measured on another channel, `rmediy-loopbacks.json` |
-| `cables.go` | cables the user noted, `rmediy-cables.json` |
-| `desk_writes.go` | the order of several writes, so that nothing is louder on the way than at either end |
-| `mute_all.go` | mutes every output, and brings back only those, `rmediy-muted.json` |
-| `scenes.go` | saved scenes: what is in one, recall, `rmediy-scenes.json` |
-| `scene_scope.go` | what a recall leaves alone, protected outputs, `rmediy-protected.json` |
-| `connections.go` | when each device started and stopped answering, and when this computer slept |
-| `speakers.go` | speaker sets: which outputs play together, switching, their level and dim, `rmediy-speakers.json` |
-| `channel_groups.go` | named groups: mute, or move the levels, of any channels together, `rmediy-groups.json` |
-| `madi_order.go` | which converter comes first on a shared MADI line, by timing |
+| `osc`, `store`, `httpjson`, `broker`, `midiport` | the OSC codec; the state file's place; JSON in and out; a small pub/sub; MIDI ports by name |
+| `config`, `auth`, `hub` | `config.yaml` and its checks; who may read and write, and from which origin; the websocket: coalescing, fan-out, patches |
+| `adi`, `adi/model` | the ADI-2: finding it, SysEx, the parameter table (`adi_params.go`), limits |
+| `converters` | what a MADI converter's settings mean, a file for each unit: decoder, lamps, sockets |
+| `madi` | finding converters, asking them for settings and levels, and their order on a shared line |
+| `tmremote` | TotalMix's Network Remote: RMS, held peaks, hidden sends, Trim |
+| `totalmix` | the mixer's mirror: both OSC dialects, feedback, which feed the levels come from, their 30 minute history, the last 300 changes, Trim |
+| `measure` | what is calculated from samples: bands, fine spectrum, loudness, true peak, phase. Knows no device or page |
+| `audio` | the audio streams, who measures what, which channels a device carries, outputs measured elsewhere (`rmediy-loopbacks.json`) |
+| `devices` | the list of hardware, and when each unit started and stopped answering |
+| `desk` | everything done to a desk: the order of writes, undo, scenes and what a recall leaves alone, named groups, mute all, speaker sets, and the REST calls for them |
+| `room` | Room EQ Wizard: routing for a measurement, its set-up, filters |
+| `watch` | channels watched with no page open (`rmediy-watches.json`) |
+| `api` | the REST calls for the ADI-2, the converters and the screen |
+| `metercolor`, `screen` | the ADI-2's meter colour and where it comes from |
+| `adibackup`, `cables` | named ADI-2 backups; cables the user noted |
+| `console` | serves `web_static`, and keeps what open pages report about themselves |
+| `mcp` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
+| `term` | `rmediy tui`: a websocket client that opens no device. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages |
+| `testkit`, `testkit/rig` | settings for tests; pretended mixers |
+
+| Elsewhere | Role |
+| --- | --- |
+| `main.go`, `startup.go`, `live.go`, `routes.go`, `api_docs.go`, `assets.go` | start-up; what the websocket tells a page; the routes, and their list, which a test compares; the embedded page |
 | `audiocap/` | the computer's audio, WASAPI or Core Audio, only with `-tags audiocapture` |
-| `audio_devices.go` | which TotalMix channels an audio device carries |
-| `audio_measure.go` | the audio streams, who measures what, and which channels a Windows device carries |
-| `internal/tmremote/`, `totalmix_rms.go` | TotalMix's own RMS, read from its Network Remote server |
-| `level_source.go` | which feed the levels come from: Network Remote while its peak is live, otherwise OSC |
-| `totalmix_hidden.go` | from the same server: snapshot names, and open sends that OSC does not show |
-| `level_history.go` | the last 30 minutes of every channel, a value a second, in memory |
-| `level_watches.go` | channels watched with no page open, `rmediy-watches.json` |
-| `totalmix_trim.go` | Trim: one channel's open sends together, over the Network Remote |
-| `undo.go` | undo and redo for what the console changed, a list per browser, in memory |
-| `history.go` | the last 300 changes to the desk, in memory; a drag is one entry, a snapshot is one entry |
-| `web.go`, `web_static/` | the embedded console (`//go:embed`) |
-| `tui*.go`, `rgb.go` | terminal UI and meter colour sync |
-| `internal/term/` | `rmediy tui`: meters and analyser in a terminal, a websocket client that opens no device and writes nothing. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages |
-| `home_assistant_rmediy/` | the Home Assistant custom integration |
-| `mcp.go` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
-| `tools/` | checks, deployment and ODS parsing helpers |
+| `web_static/` | the console |
+| `tui*.go`, `eq.go` | the first terminal view, for an ADI-2 alone |
+| `home_assistant_rmediy/`, `signalrgb/` | the two integrations |
+| `tools/` | checks, deployment, `movepkg` |
 
 ### Moving code into packages
 
-The main package is being taken apart, from the outside in. What needs nothing of the rest
-goes first. `go run ./tools/movepkg` does it by what the names mean: first `-split`, which
-collects the tests that belong to the files, then the move. It gives capitals only to what
-others use, and changes nothing while a moved file still needs something that stays. A
-package under `internal/` never imports the main one, and holds no configuration, no hub
-and no HTTP. Check that the number of tests is the same afterwards.
+`go run ./tools/movepkg` moves files by what the names mean: first `-split`, which
+collects the tests that belong to the files, then the move. It gives capitals only to
+what others use, and changes nothing while a moved file still needs something that stays.
+Check that the number of tests is the same afterwards. A handler that writes has to pass
+`auth.RequireWrite`, in every package: `TestEveryMutatingRouteIsGated` follows it there.
 
 ### Console structure
 
@@ -2018,7 +2006,7 @@ never written: selecting a preset loads it over the bands. The server shows a
 written value until the next poll, so a restore is checked against the unit
 twelve seconds later and says which settings it did not take.
 
-**The backups are kept by the server** (`adi_backups.go`) as the document the console
+**The backups are kept by the server** (`internal/adibackup`) as the document the console
 saves to a file. The server does not read the settings in it; comparing and restoring
 stay in `adi-backup.js`, so there is one place that decides what is written.
 
@@ -2034,7 +2022,7 @@ unused bands are made flat, and Undo writes back what was replaced. REW
 uses the system locale, so a comma is a decimal point unless it groups
 thousands, which only a frequency can reach.
 
-**Room correction uses REW's API** (`rew.go`, `rew_status.go`; `room-correction.js`, `room-graph.js`, `rew-status.js`), checked against 5.40
+**Room correction uses REW's API** (`internal/room`; `room-correction.js`, `room-graph.js`, `rew-status.js`), checked against 5.40
 beta 157. Starting a sweep over the API needs REW Pro, so the user presses Measure
 in REW and the console picks up the new measurement. What is worth knowing:
 
@@ -2044,7 +2032,7 @@ in REW and the console picks up the new measurement. What is worth knowing:
 - REW answers yes to the output "Default Device" and is back on the earlier one
   1.2 s later. Named devices stay. "Primary Sound Driver" is the same output under
   a name that stays, and a device only counts once it has been held for 1.5 s.
-- The routing for a sweep belongs to the server (`rew_session.go`), not the page. It
+- The routing for a sweep belongs to the server (`internal/room/session.go`), not the page. It
   first lived in the page and a reload left the desk changed. The page ends the
   session when its window closes or on `pagehide`, and renews it while open;
   without either, the server ends it after 150 s. `rmediy-measure.json` carries
@@ -2163,7 +2151,7 @@ channels 33-40.
 
 **Converters on one port are on one line.** A MADI input takes one stream, so two
 units that answer on UFX+ MIDI Port 3 are daisy chained. No unit reports the
-order, but it can be measured (`madi_order.go`). The line is a ring: a message to
+order, but it can be measured (`internal/madi/madi_order.go`). The line is a ring: a message to
 no model comes back after 4 ms, sent on byte by byte at MIDI speed. A unit sending
 its settings (30 ms) loses whatever arrives meanwhile. On this rig the 6432 never
 heard a request sent while the QS was answering, and the QS did hear one sent while
@@ -2504,7 +2492,7 @@ Worth re-running after adding any handler:
 
 ```bash
 # list routes whose body mutates a device but never calls requireWrite
-grep -n 'router\.\(GET\|POST\|PUT\)' rmediator.go
+grep -n 'router\.\(GET\|POST\|PUT\)' routes.go
 ```
 
 ## 13. Authentication options
@@ -2969,7 +2957,7 @@ with the encoding in the ETag: a 304 for the wrong encoding hands the
 browser a body it cannot read.
 
 **Scenes exist because TotalMix publishes `/snapshot/load` and no store.**
-`scenes.go` copies addresses out of the control mirror, and the list of
+`internal/desk/scenes.go` copies addresses out of the control mirror, and the list of
 what it may copy is an allow-list. Preamp gain, 48 V, instrument and the
 control room are left out, since recalling a scene must not put phantom
 power on a socket that has been repatched since. Recall writes only the
@@ -2980,14 +2968,14 @@ the mirror no longer describes the desk and everything is written.
 `noteSnapshot` watches both directions for that reason. A scenes file that
 will not parse is never overwritten.
 
-**What a recall leaves alone is decided on the server** (`scene_scope.go`), so the
+**What a recall leaves alone is decided on the server** (`internal/desk/scene_scope.go`), so the
 dashboard, MCP and the API follow it too. The window only shows it. TotalMix moves
 the members of a fader group together, so writing one member would also move a
 protected output: such a recall is refused, not done halfway. The automatic
 "Before ..." scene holds only what the recall replaced and ignores the protection,
 or an output protected afterwards would stay as the recall left it.
 
-**Speaker sets are mutes, in an order** (`speakers.go`): the other sets first, then
+**Speaker sets are mutes, in an order** (`internal/desk/speakers.go`): the other sets first, then
 levels, then the chosen set opens, so for a moment nothing plays and never both. What
 a set is doing is read from its outputs by the page, not remembered. The dim is ours,
 by lowering the levels, because the ADI-2 has only on and off. It counts as over once
@@ -3047,7 +3035,7 @@ window was opened once per animation frame, but the paint gate skips most
 animation frames on a display faster than 60 Hz, and a window opened on a
 skipped frame was lost. It is opened per paint now.
 
-**The MCP server is a list, not a second controller.** `mcp.go` maps a tool to
+**The MCP server is a list, not a second controller.** `internal/mcp` maps a tool to
 a call RMEdiy already had. The list is built for every request from what is
 connected: a group kind, a control room switch or a snapshot is offered only
 if TotalMix has sent its address, and the ADI-2 tools take their names,
@@ -3056,7 +3044,7 @@ the device has not reported, so an assistant cannot invent one. A risky change
 answers "needs confirmation" and does nothing until it is repeated with
 `confirm`. `rmediy mcp` must return from `init()` before any port is opened.
 
-**A batch is checked whole before any of it is written.** `mcp_desk.go` holds the
+**A batch is checked whole before any of it is written.** `internal/mcp/desk.go` holds the
 tools beyond levels and mutes. `planControl` and the ADI-2's `plan` return the
 change together with "needs confirmation", so `set_controls` and `set_adi_many`
 can refuse one bad entry or ask once for all of them. A change inside a batch
@@ -3537,7 +3525,7 @@ one has risen since the card began (`ownPeak`). A pair needs one device with bot
 (`measuredTogether`), for LUFS and phase alike. The history notes peaks only from the
 feed the meters show, and every RMS frame once, as it arrives (`keepRMS`).
 
-**The past comes from the server** (`level_history.go`, `level-history.js`): a ring per
+**The past comes from the server** (`internal/totalmix/level_history.go`, `level-history.js`): a ring per
 channel, tenths of a dB, with a marker for "no reading". A gap stays a gap and is never
 drawn as silence. Averages over time or over a pair are means of power, not of dB. After a
 restart of the server a page keeps what it had; it drops it only when the clock went back.
@@ -3551,11 +3539,11 @@ layout says so: the same channel can be SR on one card and the LFE on another.
 **What was left out of the analyser:** an oscilloscope and bit statistics. They need raw
 samples in the page and say little about levels or a mix.
 
-**A watch is judged on the server** (`level_watches.go`), so it works with no page
+**A watch is judged on the server** (`internal/watch`), so it works with no page
 open. "Loud" is the mean power over its whole time and needs the RMS feed; without it
 the watch says so and its sensor is unavailable, never off.
 
-**Spectrum, phase and LUFS are measured from Windows' audio** (`audio_measure.go`, `audio.js`).
+**Spectrum, phase and LUFS are measured from Windows' audio** (`internal/audio`, `audio.js`).
 WASAPI has what Windows plays and records. The outputs are not in it, nor in the
 ASIO driver's list, whose outputs are the playback channels. The exception is an
 output with TotalMix Loopback on, which arrives on the input of the same number and
@@ -3570,7 +3558,7 @@ away from everybody else. Things to know:
 - A page says over its websocket what it drew in the last second and a half
   (`sayWhatIsShown`). Streams are open only for that, and the `rms` and `audio`
   frames go only to pages that show them.
-- An output can be assigned another channel to be measured on (`audio_loopbacks.go`,
+- An output can be assigned another channel to be measured on (`internal/audio/loopbacks.go`,
   `loopbacks.js`). Two outputs measured on one channel are never a pair: the correlation
   would be +1. Same mixes are only suggested once the hidden channels were compared. The names are swapped only around the measurement: `sources` before
   it, `name` after it. Levels and RMS never go through it, since TotalMix sends the

@@ -24,9 +24,9 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 	openByDesign := map[string]string{
 		// A page failing to boot may have no API key yet, and these only
 		// write to a bounded in-memory ring used for diagnostics.
-		"APIConsoleStatsReport": "diagnostics intake; bounded ring, no device access",
-		"APIConsoleErrorReport": "diagnostics intake; bounded ring, no device access",
-		"auth.KeyLogin":         "takes the key itself; whoever has no key gets nothing",
+		"console.APIConsoleStatsReport": "diagnostics intake; bounded ring, no device access",
+		"console.APIConsoleErrorReport": "diagnostics intake; bounded ring, no device access",
+		"auth.KeyLogin":                 "takes the key itself; whoever has no key gets nothing",
 		// Ending your own session cannot require proving you have one.
 		"auth.Logout": "clears the caller's own session",
 	}

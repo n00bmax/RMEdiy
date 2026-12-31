@@ -10,6 +10,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/n00bmax/RMEdiy/internal/adi"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/devices"
 	"github.com/navidys/tvxwidgets"
 	"github.com/rivo/tview"
 	"k8s.io/klog/v2"
@@ -51,7 +52,7 @@ func StartTUI() {
 
 	footer.SetDrawFunc(func(screen tcell.Screen, x, y, width, height int) (int, int, int, int) {
 		updated, changed := adi.StatusTimes()
-		footer.SetText(fmt.Sprintf("[green]%v  %s  [darkcyan]Last Update:[blue] %v  [darkcyan]Last Change: [purple]%v", cfg.Name, healthLine(Devices()), updated.Format("Mon 02-Jan 15:04:05"), changed.Format("15:04:05")))
+		footer.SetText(fmt.Sprintf("[green]%v  %s  [darkcyan]Last Update:[blue] %v  [darkcyan]Last Change: [purple]%v", cfg.Name, healthLine(devices.List()), updated.Format("Mon 02-Jan 15:04:05"), changed.Format("15:04:05")))
 		return x, y, width, height
 	})
 	TUIMain := tview.NewFlex().
@@ -79,7 +80,7 @@ func StartTUI() {
 
 // healthLine is each device's name, green while it answers and red while it
 // does not. The words say it too, for a terminal without colours.
-func healthLine(devices []DeviceEntry) string {
+func healthLine(devices []devices.Entry) string {
 	parts := make([]string, 0, len(devices))
 	for _, d := range devices {
 		if d.Online {

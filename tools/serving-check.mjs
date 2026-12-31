@@ -22,10 +22,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "web_static");
 const base = process.argv[2] || "http://127.0.0.1:3333";
 
-// Same hash web.go uses: sha256 of the file, first 12 hex characters.
+// Same hash internal/console/web.go uses: sha256 of the file, first 12 hex characters.
 const hash12 = (buf) => createHash("sha256").update(buf).digest("hex").slice(0, 12);
 
-// Walk, because the device pictures are in web_static/img and web.go walks
+// Walk, because the device pictures are in web_static/img and internal/console/web.go walks
 // too. Listing one level deep made readFileSync throw EISDIR on the folder,
 // and a check that cannot run proves nothing about what is being served.
 // Keys are forward-slash paths relative to web_static, as in Go.
@@ -51,7 +51,7 @@ try {
   process.exit(2);
 }
 
-// Must match web.go: sha256 over "name:hash\n" for every asset, sorted.
+// Must match internal/console/web.go: sha256 over "name:hash\n" for every asset, sorted.
 const combined = createHash("sha256");
 for (const name of Object.keys(onDisk).sort()) {
   combined.update(`${name}:${onDisk[name]}\n`);

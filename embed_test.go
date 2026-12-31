@@ -91,7 +91,7 @@ func TestFramePolicySendsNothingByDefault(t *testing.T) {
 	defer restore()
 
 	rec := httptest.NewRecorder()
-	framePolicy(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	auth.FramePolicy(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
@@ -108,7 +108,7 @@ func TestFramePolicyPublishesTheAllowedOrigins(t *testing.T) {
 	defer restore()
 
 	rec := httptest.NewRecorder()
-	framePolicy(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	auth.FramePolicy(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/app.js", nil))
 

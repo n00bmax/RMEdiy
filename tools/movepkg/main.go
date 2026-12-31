@@ -229,8 +229,8 @@ func run(dest string, moved []string, as, tags string, dry, split bool) error {
 		file := fileOf(f.Pos())
 		if slices.Contains(moved, file) {
 			put(f.Name.Pos(), f.Name.End(), name)
-		} else if imports[file] {
-			line := fmt.Sprintf("%q", module+"/"+dest)
+		} else if line := fmt.Sprintf("%q", module+"/"+dest); imports[file] &&
+			!slices.ContainsFunc(f.Imports, func(i *ast.ImportSpec) bool { return i.Path.Value == line }) {
 			var block *ast.GenDecl
 			for _, d := range f.Decls {
 				if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.IMPORT && block == nil {

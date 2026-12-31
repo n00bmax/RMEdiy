@@ -10,6 +10,7 @@ import (
 
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/httpjson"
 	"github.com/n00bmax/RMEdiy/internal/osc"
 )
 
@@ -19,7 +20,7 @@ func TestOSCRefusesWhatIsNotANumber(t *testing.T) {
 			t.Errorf("%v was sent", v)
 		}
 	}
-	if _, err := valueAsNumber("NaN", "value"); err == nil {
+	if _, err := httpjson.AsNumber("NaN", "value"); err == nil {
 		t.Error("NaN was read as a number")
 	}
 }
@@ -44,7 +45,7 @@ func TestTrustedAddressNeedsOurOwnName(t *testing.T) {
 }
 
 func TestWritesFromAnotherOriginAreRefused(t *testing.T) {
-	h := sameSiteWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	h := auth.SameSiteWrites(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	for origin, want := range map[string]int{"": 200, "http://192.168.1.5:3333": 200, "http://evil.test": 403, "null": 403} {
 		r := httptest.NewRequest(http.MethodPost, "/api/adi/set", nil)
 		r.Host = "192.168.1.5:3333"

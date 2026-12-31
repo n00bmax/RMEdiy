@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/julienschmidt/httprouter"
+	"github.com/n00bmax/RMEdiy/internal/api"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/desk"
 )
 
 // An Authelia user who is not in an admin group must still be able to read,
@@ -181,23 +183,23 @@ func TestMutatingHandlersRefuseAnonymousRequests(t *testing.T) {
 		params  httprouter.Params
 		handler func(http.ResponseWriter, *http.Request, httprouter.Params)
 	}{
-		{"adi set", http.MethodPost, "/api/adi/set", nil, APIADISet},
-		{"adi value", http.MethodPost, "/api/adi/value", nil, APIADISetValue},
-		{"adi discover", http.MethodPost, "/api/adi/discover", nil, APIADIDiscover},
-		{"meter colour sync", http.MethodPost, "/api/adi/metercolor/sync", nil, APIMeterColorSync},
-		{"totalmix osc", http.MethodPost, "/api/totalmix/osc", nil, APITotalMixOSC},
-		{"totalmix control", http.MethodPost, "/api/totalmix/control", nil, APITotalMixSetControl},
-		{"totalmix controls", http.MethodPost, "/api/totalmix/controls", nil, APITotalMixSetControls},
-		{"totalmix master", http.MethodPost, "/api/totalmix/master/level", nil, APITotalMixMasterLevel},
-		{"madi scan", http.MethodPost, "/api/midi/madi/scan", nil, APIMADIScan},
+		{"adi set", http.MethodPost, "/api/adi/set", nil, api.APIADISet},
+		{"adi value", http.MethodPost, "/api/adi/value", nil, api.APIADISetValue},
+		{"adi discover", http.MethodPost, "/api/adi/discover", nil, api.APIADIDiscover},
+		{"meter colour sync", http.MethodPost, "/api/adi/metercolor/sync", nil, api.APIMeterColorSync},
+		{"totalmix osc", http.MethodPost, "/api/totalmix/osc", nil, desk.APITotalMixOSC},
+		{"totalmix control", http.MethodPost, "/api/totalmix/control", nil, desk.APITotalMixSetControl},
+		{"totalmix controls", http.MethodPost, "/api/totalmix/controls", nil, desk.APITotalMixSetControls},
+		{"totalmix master", http.MethodPost, "/api/totalmix/master/level", nil, desk.APITotalMixMasterLevel},
+		{"madi scan", http.MethodPost, "/api/midi/madi/scan", nil, api.APIMADIScan},
 		{"config save", http.MethodPut, "/api/config", nil, APIConfig},
-		{"mcp command", http.MethodPost, "/mcp/command", nil, MCPCommand},
+		{"mcp command", http.MethodPost, "/mcp/command", nil, api.MCPCommand},
 		{"mcp totalmix", http.MethodPost, "/mcp/totalmix/command", nil, MCPTotalMixCommand},
 		{"legacy meter colour", http.MethodGet, "/metercolor/1",
-			httprouter.Params{{Key: "color", Value: "1"}}, RmediyColor},
+			httprouter.Params{{Key: "color", Value: "1"}}, api.RmediyColor},
 		{"legacy set", http.MethodPost, "/set/9/12/-100", httprouter.Params{
 			{Key: "channel", Value: "9"}, {Key: "param", Value: "12"}, {Key: "value", Value: "-100"},
-		}, RmediySet},
+		}, api.RmediySet},
 	}
 
 	for _, tc := range cases {

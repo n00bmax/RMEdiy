@@ -9,12 +9,17 @@ import (
 	"syscall"
 
 	"github.com/n00bmax/RMEdiy/internal/adi"
+	"github.com/n00bmax/RMEdiy/internal/audio"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
+	"github.com/n00bmax/RMEdiy/internal/devices"
 	"github.com/n00bmax/RMEdiy/internal/madi"
+	"github.com/n00bmax/RMEdiy/internal/mcp"
 	"github.com/n00bmax/RMEdiy/internal/metercolor"
+	"github.com/n00bmax/RMEdiy/internal/room"
 	"github.com/n00bmax/RMEdiy/internal/term"
 	"github.com/n00bmax/RMEdiy/internal/totalmix"
+	"github.com/n00bmax/RMEdiy/internal/watch"
 	"gitlab.com/gomidi/midi/v2"
 	_ "gitlab.com/gomidi/midi/v2/drivers/rtmididrv" // autoregisters driver
 	"k8s.io/klog/v2"
@@ -51,7 +56,7 @@ func terminalClient() bool { return len(os.Args) > 1 && os.Args[1] == "tui" }
 
 func main() {
 	if mcpBridge() {
-		if err := runMCPBridge(os.Args[2:], os.Stdin, os.Stdout); err != nil {
+		if err := mcp.RunBridge(os.Args[2:], os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -93,11 +98,11 @@ func main() {
 	adi.StartPolling()
 	metercolor.Sync.Resume()
 	madi.StartMADIDiscovery()
-	StartConnectionLog()
-	StartREWSessions()
-	audioMeter.Start()
+	devices.StartConnectionLog()
+	room.StartREWSessions()
+	audio.Meter.Start()
 	totalmix.StartLevelHistory()
-	if err := StartLevelWatches(); err != nil {
+	if err := watch.Start(); err != nil {
 		klog.Warningf("level watches: %v", err)
 	}
 	if !config.Running.Rmediator.Disabled {

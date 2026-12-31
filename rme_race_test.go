@@ -48,7 +48,7 @@ func TestTheConfigSurvivesAConcurrentSave(t *testing.T) {
 		defer wg.Done()
 		for i := 0; i < rounds; i++ {
 			config.SetRGBSource(config.RGBSourceManual)
-			_ = sanitizedConfig()
+			_ = config.Public()
 		}
 	}()
 
