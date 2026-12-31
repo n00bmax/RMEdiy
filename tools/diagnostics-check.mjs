@@ -9,7 +9,7 @@ const same = (got, want, what) => {
     sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["connectionChecks", "checksText", "linkEventText", "state", "collectEvents", "findEvents", "guideSteps", "guideTotalMix", "guideAccess", "connectionHelp", "findRoutes", "apiCommand"]);
+const { app } = makeSandbox(["levelRate", "connectionChecks", "checksText", "linkEventText", "state", "collectEvents", "findEvents", "guideSteps", "guideTotalMix", "guideAccess", "connectionHelp", "findRoutes", "apiCommand"]);
 const good = {
   tm: { enabled: true, online: true, device: "Fireface UFX+", mode: "global", observed_mode: "global", mode_mismatch: false, meters: true,
     hold_feed: { port: 9002, live: true, channels: 46 } },
@@ -76,6 +76,10 @@ same(/a Remote Controller and set/.test(app.guideTotalMix({ port: 7001, listen_p
 const set = { method: "POST", path: "/api/x", does: "Sets x", body: '{"a":1}', changes: true };
 same(app.findRoutes([set], "post SETS").length, 1, "search in method and text");
 same(/-X POST .*X-RMEdiy-Key.*\{\\"a\\":1\}/.test(app.apiCommand(set)), true, "command: " + app.apiCommand(set));
+
+// Opening the page can run two checks within milliseconds.
+same([[1000, 5000], [1000, 5010], [1700, 6000], [1700, 6005], [1700, 8000], [5, 9000]].map(([count, at]) => app.levelRate(count, at) ?? null),
+  [null, null, 700, 700, 0, null], "the rate of level messages");
 
 if (sandboxFailures.length) {
   sandboxFailures.forEach((x) => console.error("  FAIL " + x));

@@ -80,13 +80,19 @@ function checksText(checks, version, events = []) {
 const checkItems = (checks) => checks.map((c) => `<li data-state="${c.state}"><b>${esc(c.name)}</b><span>${esc(c.says)}</span>`
   + `${c.fix ? `<p>${esc(c.fix)}</p>` : ""}</li>`).join("");
 let shownChecks = { list: [], version: "", events: [], sample: { tm: {}, madi: [] } };
+/* Two checks can come right after each other, when the page is opened. Between them no
+ * message arrives, which is no fault, so a rate is taken over a second at least. */
+let checkRate;
+function levelRate(count, now) {
+  if (checkSample && count >= checkSample.count && now - checkSample.at < 1000) return checkRate;
+  checkRate = checkSample && count >= checkSample.count ? ((count - checkSample.count) * 1000) / (now - checkSample.at) : undefined;
+  checkSample = { count, at: now };
+  return checkRate;
+}
 async function runChecks() {
   try {
     const [tm, stats, links] = await Promise.all(["/api/totalmix/status", "/api/console/stats", "/api/connections"].map((path) => request(path)));
-    const now = performance.now();
-    const count = tm.level_messages || 0;
-    const rate = checkSample && count >= checkSample.count ? ((count - checkSample.count) * 1000) / (now - checkSample.at) : undefined;
-    checkSample = { count, at: now };
+    const rate = levelRate(tm.level_messages || 0, performance.now());
     const devices = state.devices || [];
     const adiDevice = devices.find((d) => d.kind === "adi2" && d.status !== "absent");
     const sample = {

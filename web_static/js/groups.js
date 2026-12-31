@@ -168,8 +168,6 @@ function soloAddress(ch) {
   if (ch.type === "output" || dest === null || dest === undefined) return null;
   return `/mix/${ch.type === "playback" ? "pb" : "in"}/${ch.index}/${dest}/solo`;
 }
-/* The one place an M or S button is drawn, from the channel's own switch
- * and its groups. Held by a group it is lit in that group's colour. */
 /* TotalMix's Global Mute is the master of every channel's own mute: while it is off,
  * a mute that is set does nothing, there and here. */
 const mutesIdle = () => ctlHas("/globalmute") && !ctlOn("/globalmute");
@@ -179,6 +177,8 @@ function showIdleMutes() {
   if (bar.hidden !== !set) bar.hidden = !set;
   if (set) setText(bar, `Global Mute is off, so ${set === 1 ? "1 mute has" : `${set} mutes have`} no effect. Turn it on`);
 }
+/* The one place an M or S button is drawn, from the channel's own switch
+ * and its groups. Held by a group it is lit in that group's colour. */
 function setStripSwitch(button, ch, kind) {
   const held = groupHolding(ch, kind);
   const send = kind === "solo" ? soloAddress(ch) : null;
