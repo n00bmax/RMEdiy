@@ -60,8 +60,10 @@
   margin-left: auto; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   font-size: var(--fs-base); font-weight: 400; color: var(--text-dim); contain: layout;
 }
+/* The mix that is shown has one colour everywhere on the page. */
+#mixer { --submix: var(--neon-2); }
 .mix-into { font-size: var(--fs-base); font-weight: 400; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.mix-into b { font-weight: 600; color: var(--text); box-shadow: 0 1px var(--neon-2); }
+.mix-into b { font-weight: 600; color: var(--text); box-shadow: 0 1px var(--submix); }
 .submix-bar {
   display: inline-flex; align-items: center; gap: 10px; min-width: 0;
   font-size: var(--fs-base); font-weight: 400; color: var(--text-faint);
@@ -840,11 +842,11 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
    name instead. A mark that adds signal beats a mark that removes it
    everywhere else. */
 .mix-rows[data-submix="1"] .strip[data-routed="1"] {
-  background: color-mix(in srgb, var(--neon) 13%, var(--panel-2));
-  border-color: color-mix(in srgb, var(--neon) 60%, var(--line));
+  background: color-mix(in srgb, var(--submix) 11%, var(--panel-2));
+  border-color: color-mix(in srgb, var(--submix) 60%, var(--line));
 }
-.mix-rows[data-submix="1"] .strip[data-routed="1"] .strip-head { --band: var(--neon); }
-.strip[data-routed="1"] .strip-send { color: var(--neon); }
+.mix-rows[data-submix="1"] .strip[data-routed="1"] .strip-head { --band: var(--submix); }
+.strip[data-routed="1"] .strip-send { color: var(--submix); }
 .mix-rows[data-feeds="off"] .strip-send { display: none; }
 .field--sub { padding-left: 22px; }
 
@@ -856,6 +858,13 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .strip[data-gang="1"] input[type="range"].fader { --cap-line: var(--group-def-4); --slot: var(--group-def-4); }
 .strip[data-gang="1"] .strip-readout { color: var(--group-def-4); }
 #gang-clear { --warn: var(--group-def-4); font-family: inherit; background: none; cursor: pointer; }
+/* Selected, to be changed together. */
+.strip[data-picked="1"] { outline: 2px solid var(--text); outline-offset: -2px; }
+.strip[data-picked="1"][data-selected="1"] { outline-offset: -4px; }
+.strip[data-picked="1"] .strip-name { text-decoration: underline; text-underline-offset: 3px; }
+.picked-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; font-size: var(--fs-base); }
+.picked-bar[hidden] { display: none; }
+.picked-bar b { flex: 1 0 100%; }
 /* Set, but without effect while TotalMix's Global Mute is off. */
 .strip-switches button.is-idle { background: none; color: var(--text-faint); box-shadow: inset 0 0 0 1px var(--bad); }
 .mutes-idle { width: 100%; white-space: normal; text-align: left; font: inherit; font-size: var(--fs-base); padding: 6px 8px;
@@ -866,15 +875,17 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   font-size: var(--fs-small); font-weight: 400; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* The chosen output. Marked with the second accent so it cannot be confused
-   with the sources lit in --neon that feed it. */
+/* The chosen output, and the sources that feed it: one mix, one colour. The output has
+   the double border. */
 .strip[data-selected="1"] {
-  border-color: var(--neon-2);
-  box-shadow: 0 0 0 1px var(--neon-2) inset, 0 0 14px color-mix(in srgb, var(--neon-2) 30%, transparent);
+  background: color-mix(in srgb, var(--submix) 11%, var(--panel-2));
+  border-color: var(--submix);
+  box-shadow: 0 0 0 1px var(--submix) inset, 0 0 14px color-mix(in srgb, var(--submix) 30%, transparent);
 }
+.strip[data-selected="1"] .strip-head { --band: var(--submix); }
 /* Where the two rows above are mixed to before TotalMix has sent its routing. */
-.strip[data-dest="1"]:not([data-selected="1"]) { border-color: color-mix(in srgb, var(--neon-2) 65%, var(--line)); }
-.strip[data-selected="1"] .strip-send { color: var(--neon-2); }
+.strip[data-dest="1"]:not([data-selected="1"]) { border-color: color-mix(in srgb, var(--submix) 65%, var(--line)); }
+.strip[data-selected="1"] .strip-send { color: var(--submix); }
 /* An output the matrix never names as a destination cannot be a submix.
    It is marked by not offering the pointer and by a muted name rather
    than by fading the whole strip, for the same reason as above: its

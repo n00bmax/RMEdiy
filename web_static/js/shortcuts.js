@@ -29,6 +29,7 @@ const MOUSE_WAYS = [
   [["Shift"], "Held while dragging or on the wheel: fine steps"],
   [["Shift", "click"], "Fader: into a temporary group that moves together. Pan: hard left"],
   [["Shift", "Ctrl", "click"], "Pan: hard right"],
+  [["Ctrl", "click"], "On a channel's name: select several. Shift+click selects all between two, Esc none. The menu of one then acts on all"],
   [["Right click"], "A channel's menu, with copy, paste and clear for its mix"],
   [["Ctrl", "click"], "On \u2212 or +: this channel and all to the right"],
   [["Matrix label"], "Double or Ctrl+click mutes the line, Shift+click turns its phase"],

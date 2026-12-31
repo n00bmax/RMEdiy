@@ -639,5 +639,6 @@ function updateStripValues(rejectedKey) {
   }
   paintTrimmedOutputs();
   paintGang();
+  paintPicked();
   showIdleMutes();
 }

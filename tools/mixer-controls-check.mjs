@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["picked", "togglePicked", "clearPicked", "channelsMeant", "pickedMenuAction", "pickedChannels", "moveFader", "clearGang", "wheelOver", "turnKnob", "openChannelEditor", "closeChannelEditor", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -733,6 +733,23 @@ for (let db = -60; db <= 6; db += 0.5) {
   app.setFavourite(ch, false);
   app.setOwnColour(ch, "");
   if (app.stripColour(ch) !== before) fail("clearing a chosen colour does not bring TotalMix's back");
+}
+
+// --- several channels at once: what is pressed for one is done to all of them
+{
+  const [a, b, c] = app.state.channels;
+  app.togglePicked(a.key); app.togglePicked(b.key);
+  if (app.channelsMeant(a).length !== 2 || app.channelsMeant(c).length !== 1) fail("the menu is for the wrong channels");
+  app.setFavourite(a, true);
+  app.pickedMenuAction("favourite", app.pickedChannels());
+  if (app.meterOpts.favourites.slice().sort().join() !== [a.key, b.key].sort().join()) fail(`favourites after one press: ${app.meterOpts.favourites}`);
+  app.setOwnColour(app.pickedChannels(), "#abcdef");
+  if ([a, b, c].map(app.stripColour).filter((x) => x === "#abcdef").length !== 2) fail("a colour went to the wrong channels");
+  app.setOwnColour(app.pickedChannels(), "");
+  app.pickedMenuAction("favourite", app.pickedChannels());
+  if (app.meterOpts.favourites.length) fail("a second press does not take the favourites off");
+  app.clearPicked();
+  if (app.channelsMeant(a).length !== 1) fail("the selection was not cleared");
 }
 
 // --- a pinned strip stays, whatever the filters hide

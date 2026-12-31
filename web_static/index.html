@@ -325,6 +325,7 @@
         <div id="route-menu" class="strip-menu route-menu" popover aria-label="Routing"></div>
         <aside class="mix-rail" id="mix-rail">
         <div class="toolbar toolbar--rail">
+          <div class="picked-bar" id="picked-bar" hidden><b id="picked-count"></b><button type="button" class="chip" id="picked-menu">Change…</button><button type="button" class="chip" id="picked-clear">Clear</button></div>
           <div class="segmented" id="mix-face" role="group" aria-label="Mixer view">
             <button data-face="strips">Channels</button>
             <button data-face="matrix">Matrix</button>
@@ -1607,6 +1608,7 @@
   <script src="/js/submix.js" defer></script>
   <script src="/js/channel-fx.js" defer></script>
   <script src="/js/channel-marks.js" defer></script>
+  <script src="/js/mixer-select.js" defer></script>
   <script src="/js/mixer-matrix.js" defer></script>
   <script src="/js/strip-routes.js" defer></script>
   <script src="/js/mixer-gestures.js" defer></script>

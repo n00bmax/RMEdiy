@@ -93,6 +93,7 @@ function wireMixer() {
    * filter change, so a listener on a row host would survive but one on a
    * strip would not. */
   const strips = $("#mix-rows");
+  wirePicked(strips);
   wireStripMenu(strips);
   wireRouteMenu(strips);
   wireMatrix();
@@ -292,7 +293,7 @@ function wireMixer() {
   });
 }
 /* Mute or solo of a channel, from its button or from the matrix. */
-function switchChannel(ch, control, paint) {
+function switchChannel(ch, control, paint, step) {
   const current = Boolean(ch[control]), next = !current;
   ch[control] = next;
   paint();
@@ -301,7 +302,7 @@ function switchChannel(ch, control, paint) {
   }
   const mark = `${ch.key}:${control}`;
   state.pending.set(mark, undefined);
-  post(`/api/totalmix/channel/${ch.id}/${control}`, { value: next }, control)
+  post(`/api/totalmix/channel/${ch.id}/${control}`, { value: next }, control, step)
     .catch(() => { ch[control] = current; })
     .finally(() => { state.pending.delete(mark); updateStripValues(); });
 }

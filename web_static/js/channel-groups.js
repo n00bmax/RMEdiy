@@ -73,19 +73,20 @@ async function groupAction(act, id) {
   } catch (err) { notify(`Group: ${err.message}`, "error"); }
 }
 /* The part of a strip's menu that says which groups it is in. */
-function groupMenuMarkup(ch) {
+function groupMenuMarkup(channels) {
   const lock = state.canWrite ? "" : " disabled";
   const each = (channelGroupList || []).map((g) => {
-    const on = g.members.includes(ch.key);
+    const on = channels.every((ch) => g.members.includes(ch.key));
     return `<button class="chip" data-in-group="${esc(g.id)}" aria-pressed="${on}"${lock}>${on ? "\u2713 " : ""}${esc(g.name)}</button>`;
   }).join("");
   return `<span class="hint">Groups</span><div class="strip-groups">${each}<button class="chip" data-in-group=""${lock}>New group</button></div>`;
 }
-async function toggleGroupMember(ch, id) {
+async function toggleGroupMembers(channels, id) {
+  const keys = channels.map((ch) => ch.key);
   try {
-    if (!id) { await newChannelGroup([ch.key]); return; }
+    if (!id) { await newChannelGroup(keys); return; }
     const g = channelGroupList.find((x) => x.id === id);
-    const members = g.members.includes(ch.key) ? g.members.filter((key) => key !== ch.key) : [...g.members, ch.key];
+    const members = keys.every((key) => g.members.includes(key)) ? g.members.filter((key) => !keys.includes(key)) : [...new Set([...g.members, ...keys])];
     await saveChannelGroup({ ...g, members });
   } catch (err) { notify(`Group: ${err.message}`, "error"); }
 }
