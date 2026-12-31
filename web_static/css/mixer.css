@@ -501,6 +501,8 @@ button.strip-send:hover { color: var(--neon); }
 /* One peak number per lane, so a pair's two halves can be read apart -
    which is the whole reason a pair is one strip rather than two. */
 /* Room for the peak numbers, which drawLanes writes. */
+/* Room under the figures for the balance of a pair. The faders give it up. */
+.mix-rows[data-balance="1"]:not([data-compact="1"]) { --strip-peak-h: 24px; }
 .strip-peaks { flex: none; height: var(--strip-peak-h); }
 
 /* The mono or stereo override. TotalMix says which a channel is, so on a mono

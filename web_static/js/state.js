@@ -47,6 +47,7 @@ const meterOpts = {
   mixerSilentLoops: false,
   mixerFeeds: "mark",
   mixerMeters: "peak",       // peak | rms | both, for the bars on the strips
+  mixerBalance: false,       // which side of a pair is louder, under its two figures
   mixerPoint: "post",        // post | pre: after or before low cut, EQ and dynamics
   meterPoint: "post",        // the same for every other meter
   /* Which rail blocks are folded shut, by id. */

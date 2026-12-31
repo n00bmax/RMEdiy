@@ -358,6 +358,7 @@
               <button data-point="post">Post FX</button>
             </div>
           </div>
+          <label class="field field--check" title="On pairs, under their two figures: a bar from the centre to the louder side, full at 6 dB. It shows the levels, the knob shows the setting"><input id="mix-balance" type="checkbox"><span>Balance of pairs</span></label>
           <span class="hint" id="mix-meters-note" hidden></span>
           <span class="spacer"></span>
           <span class="hint" id="mixer-hint"></span>
@@ -1433,8 +1434,8 @@
       </header>
       <div class="patch-body">
         <p class="hint">
-          An output without Loopback can be measured on one that has it and carries the
-          same mix. For the spectrum, phase and loudness only: meters keep the output's
+          An output that the computer cannot record can be measured on a channel that it does
+          record and that carries the same mix. For the spectrum, phase and loudness only: meters keep the output's
           own level. The other channel's volume and EQ are in the measurement, not this
           output's. RMEdiy does not switch Loopback or change the routing.
         </p>
@@ -1443,7 +1444,7 @@
           <span class="hint" id="loopback-note" role="status"></span>
         </div>
         <div id="loopback-rows" class="patch-rows patch-rows--names"></div>
-        <p class="hint" id="loopback-wdm" hidden>A channel that Windows does not record has no recording device. RME's driver settings can add one, under WDM Devices.</p>
+        <p class="hint" id="loopback-wdm" hidden>A channel that Windows does not record has no recording device. RME's driver settings can add one, under WDM Devices. Then an output with Loopback on is measured itself.</p>
         <details class="loopback-more"><summary id="loopback-looped-title"></summary><div id="loopback-looped" class="patch-rows patch-rows--names"></div></details>
         <details class="loopback-more"><summary id="loopback-others-title"></summary><div id="loopback-others" class="patch-rows patch-rows--names"></div></details>
       </div>

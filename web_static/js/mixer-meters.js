@@ -30,7 +30,17 @@ function setSoft(nodes, i, lit) {
   nodes.soft[i] = q;
   lanesDirty = true;
 }
+const leanRoom = () => (meterOpts.mixerBalance ? 9 : 0);
+/* The balance of a pair, in quarters of a dB: by the RMS where there is one. */
+function setLean(nodes, lean) {
+  const q = lean === undefined || lean === null ? lean : Math.round(lean * 4) / 4;
+  if (nodes.lean === q) return;
+  nodes.lean = q;
+  lanesDirty = true;
+}
 function showStripMeters() {
+  $("#mix-balance").checked = meterOpts.mixerBalance;
+  $("#mixer .mix-rows").dataset.balance = meterOpts.mixerBalance ? "1" : "0";
   const chosen = stripMeters();
   for (const b of $$("#mix-meters button")) {
     b.classList.toggle("is-active", b.dataset.meters === chosen);
@@ -51,6 +61,13 @@ function noteStripMeters() {
   $("#mix-meters-note").hidden = !why;
 }
 function wireStripMeters() {
+  $("#mix-balance").addEventListener("change", (event) => {
+    meterOpts.mixerBalance = event.target.checked;
+    saveMeterOpts();
+    showStripMeters();
+    dropLanes();
+    fitMixerHeight();
+  });
   $("#mix-meters").addEventListener("click", (event) => {
     const button = event.target.closest("[data-meters]");
     if (!button) return;
@@ -156,8 +173,12 @@ function drawLanes(scrolled) {
       const n = nodes.lanes;
       if (column.num) {
         const each = column.num.w / n;
-        const y = column.num.h / 2 - column.num.up;
+        const y = (column.num.h - leanRoom()) / 2 - column.num.up;
         ctx.globalAlpha = 1;
+        if (n === 2 && leanRoom()) {
+          const wide = Math.min(56, column.num.w);
+          drawBalanceMark(ctx, x + column.num.dx + (column.num.w - wide) / 2, y + 12, wide, nodes.lean, LEAN_RANGE);
+        }
         nodes.texts.forEach((text, i) => {
           if (!text) return;
           const mid = x + column.num.dx + each * (i + 0.5);
@@ -220,7 +241,12 @@ function paintStripMeters(now) {
       const v = meterValues(k, "digital");
       return v.length ? Math.max(...v) : undefined;
     });
-    const averages = (nodes.keys || [key]).map((k) => (show === "peak" ? undefined : rmsReading([k], now, "digital")?.avg));
+    const averages = (nodes.keys || [key]).map((k) => (show === "peak" && !meterOpts.mixerBalance ? undefined : rmsReading([k], now, "digital")?.avg));
+    if (nodes.lanes === 2 && meterOpts.mixerBalance) {
+      const sides = averages.every((v) => v !== undefined) ? averages : values.map((v, i) => (v === undefined ? NO_LEVEL : ballistic(`strip:${key}:${i}`, v, now)));
+      const [a, b] = sides.map((v) => Math.max(MIN_DB, v));
+      setLean(nodes, Math.max(a, b) <= MIN_DB ? null : a - b);
+    }
     let clipped = false;
     for (let i = 0; i < nodes.lanes; i += 1) {
       const raw = values[i], average = averages[i];
@@ -233,7 +259,7 @@ function paintStripMeters(now) {
           ?? peakFor(`${key}:${i}`, heldFrom((nodes.keys || [key])[i] ?? key, db, now), now);
         if (held > MIN_DB) peak = rulerPercent(held);
       }
-      setLevel(nodes, i, rulerPercent(average ?? db), peak);
+      setLevel(nodes, i, rulerPercent((show === "peak" ? undefined : average) ?? db), peak);
       setSoft(nodes, i, show === "both" && average !== undefined ? rulerPercent(db) : null);
     }
     /* The loopback mirror, once for the strip and outside the per-lane

@@ -701,6 +701,21 @@ for (let db = -60; db <= 6; db += 0.5) {
   app.state.peakHold = hold;
   app.state.pre = {};
   app.meterOpts.mixerMeters = "peak";
+  // The balance of a pair is by the RMS, also with peak bars, and a mono channel has none.
+  const pair = Object.assign({}, nodes, { keys: ["out/97", "out/98"], lanes: 2, levels: [], texts: [] });
+  app.state.meters = { "out/97": -10, "out/98": -10 };
+  app.state.rms = { "out/97": [-20, -10], "out/98": [-24, -10] };
+  app.state.rmsAt = sandbox.performance.now();
+  app.stripNodes.set(key, pair);
+  app.paintStripMeters(21000);
+  if (pair.lean !== undefined) fail("switched off, the mixer works out a balance");
+  app.meterOpts.mixerBalance = true;
+  app.paintStripMeters(21100);
+  if (pair.lean !== 4) fail(`a left side 4 dB louder gives a balance of ${pair.lean}`);
+  app.stripNodes.set(key, Object.assign(nodes, { keys: [key] }));
+  app.paintStripMeters(21200);
+  if (nodes.lean !== undefined) fail("a mono channel has a balance");
+  app.meterOpts.mixerBalance = false;
   app.state.rms = sw;
   app.state.status = status;
   app.state.meters = meters;

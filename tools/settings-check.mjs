@@ -1017,9 +1017,9 @@ if (fire("opt-reset", "click")) {
   const audio = (sources, assigned = {}) => { state.status = { ...state.status, audio: { built: true, enabled: true, inputs: true, channels: [], sources, assigned, problem: "" } }; };
   const suggested = () => JSON.stringify(app.suggestedLoopbacks(app.loopbackRows()));
   audio(["out/14", "out/15", "out/16"]);
-  if (suggested() !== '{"out/0":"out/14","out/1":"out/15"}') fail(`suggested loopbacks: ${suggested()}`);
+  if (suggested() !== '{"out/0":"out/14","out/1":"out/15","out/30":"out/14","out/31":"out/15"}') fail(`suggested loopbacks: ${suggested()}`);
   audio(["out/14", "out/30", "out/31"]);
-  if (suggested() !== '{"out/0":"out/30","out/1":"out/31"}') fail(`one line is not preferred: ${suggested()}`);
+  if (suggested() !== '{"out/0":"out/30","out/1":"out/31","out/15":"out/31"}') fail(`one line is not preferred: ${suggested()}`);
   audio([]);
   if (suggested() !== "{}") fail("a channel that Windows does not record is suggested");
   audio(["out/14"], { "out/0": "out/14", "out/1": "out/15" });
@@ -1029,6 +1029,11 @@ if (fire("opt-reset", "click")) {
   if (!says(1).startsWith("The computer has no")) fail(`one that is not recorded says: ${says(1)}`);
   state.sends = state.sends.map((s) => (s.destination === 14 ? { ...s, level: -6 } : s));
   if (says(0) !== "The mixes differ now") fail(`after a change of the mix: ${says(0)}`);
+  // Every output has a row. One that others are measured on stays itself, and one with Loopback but no recording device needs another.
+  const row = (index) => app.loopbackRows().find((r) => r.index === index);
+  if (app.loopbackRows().length !== state.channels.length) fail("an output is missing in the list of loopbacks");
+  if (!row(14).own || row(14).serves.join() !== "Front L" || row(14).offers.some((p) => p.keys.includes("out/14"))) fail("an output that is recorded is not shown as measured itself");
+  if (!row(30).unheard || !says(30).startsWith("Its Loopback is on, but")) fail(`Loopback without a recording device says: ${says(30)}`);
   // Two outputs on one channel are that channel twice. A device without channels is no device.
   state.channelsByKey = new Map(state.channels.map((c) => [c.key, c]));
   state.status.audio.channels = ["out/0", "out/14", "out/15"];

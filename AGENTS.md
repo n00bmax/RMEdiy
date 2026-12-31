@@ -3328,6 +3328,11 @@ others looked odd, and a plain bar would be a level the unit never sent. Among n
 a dial (`drawADI8QSDial`) whose scale is the eight steps, equally wide. The needle stands in
 the middle of the reported step and never between two.
 
+**The mixer's balance of a pair** (`setLean`, off at first) is by the RMS where there is one,
+whatever the bars show, and is drawn on the lanes canvas. Its 9 px come off the faders.
+**Any output can be measured elsewhere** (`loopbackRows`), also one with Loopback on that
+Windows has no recording device for, which was missing from the window at first.
+
 **A pair on needles is two dials side by side** (`vuHalves`), each a full cell, which touch and
 share one name. Two needles in one dial were tried and rejected. The left one carries the
 balance (`drawBalanceMark`, a bar from the centre, from the levels alone) and the right one the

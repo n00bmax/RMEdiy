@@ -625,7 +625,9 @@ before them, and the distance between the two can be off by a few dB. **RMS leve
 the connection check says which one it is.
 
 **Before or after the effects.** The meters can also show the levels from before low
-cut, EQ and dynamics. The mixer has its own **Pre FX / Post FX** beside its **Meters**
+cut, EQ and dynamics. **Balance of pairs** on the Mixer page puts a small bar under the two
+figures of each pair: from the centre to the louder side, full at 6 dB. It shows the levels,
+while the knob above shows the setting. The mixer has its own **Pre FX / Post FX** beside its **Meters**
 choice, and all other meters share **Measured** in the meter settings. RMEdiy opens a
 second connection for it while a page shows it. A meter that needs moving peaks can do
 this only with the short Peak Hold Time above. The mixer on **RMS** does it with any: its
@@ -695,12 +697,14 @@ What to know about it:
 - **A hardware output needs Loopback on** in TotalMix. Outputs are mixed inside the
   interface, and Loopback sends one back in place of the input with the same number.
   RMEdiy uses the ones that are on, shows them as outputs, and never switches it.
-- **An output without Loopback can be measured on another channel** that carries the
+- **Any output can be measured on another channel** that carries the
   same mix, such as a front speaker on an ADAT output with Loopback on. In Setup, under
   Audio measurement, press **Outputs measured on another channel**. RMEdiy compares
   the sends, hidden channels included when it has the Network Remote port, and offers
-  the channel that fits. Anything else can be chosen by hand. The window also lists the
-  outputs that have Loopback themselves. Only the spectrum, phase and loudness come from there, with that channel's
+  the channel that fits. Anything else can be chosen by hand. The window lists every
+  output. One whose Loopback the computer records is measured itself. Where Loopback is on and
+  Windows has no recording device for the channel, the window says so: add the device in RME's
+  driver settings under WDM Devices, or choose another channel. Only the spectrum, phase and loudness come from there, with that channel's
   volume and EQ, and the cards say so. If the mix of one is changed later, the
   window says that they differ. The list is kept in `rmediy-loopbacks.json` beside the state file.
 - Playback is measured before TotalMix's faders and EQ. Programs that play
