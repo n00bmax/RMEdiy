@@ -46,6 +46,7 @@ const meterOpts = {
   mixerHideSilent: false,
   mixerSilentLoops: false,
   mixerFeeds: "mark",
+  submix: -1,               // the output chosen last, for the next time the page opens
   mixerMeters: "peak",       // peak | rms | both, for the bars on the strips
   trimAll: false,            // every input and playback fader moves all its open sends
   trimmed: [],               // or only these channels'

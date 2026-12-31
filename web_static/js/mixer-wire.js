@@ -58,12 +58,6 @@ function wireMixer() {
     });
   }
 
-  const submixClear = $("#submix-clear");
-  if (submixClear) submixClear.addEventListener("click", () => {
-    state.submix = null;
-    if (meterOpts.mixerFeeds === "only") buildStrips();
-    applySubmixHighlight();
-  });
   $("#submix-copy-src")?.addEventListener("change", (e) => {
     const button = $("#submix-copy");
     if (button) button.disabled = e.target.value === "";
@@ -233,8 +227,7 @@ function wireMixer() {
     if (!button) {
       // Letting go of a fader or a knob is not a click on the strip.
       if (event.target.closest(".fader, .strip-pan input, .knob input")) return;
-      // Anywhere else on an output strip picks it as the submix. Clicking
-      // the chosen one again clears the selection.
+      // Anywhere else on an output strip picks it as the submix.
       const strip = event.target.closest(".strip");
       if (strip && strip.dataset.bus === "output" && strip.dataset.submixable !== "0") {
         const index = state.channelsByKey.get(strip.dataset.key)?.index;
@@ -247,8 +240,7 @@ function wireMixer() {
     const control = button.dataset.control;
     /* Cue is exclusive: one output at a time, held in a single
      * control-room address rather than a switch per channel. Clicking
-     * the cued output clears it, the way clicking the chosen submix
-     * clears that. */
+     * the cued output clears it. */
     if (control === "cue") {
       const here = Number(button.dataset.cue);
       const next = ctlValue("/controlroom/cuechan") === here ? -1 : here;

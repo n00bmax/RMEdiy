@@ -151,9 +151,15 @@ for (const [key, n] of api.stripNodes) {
   }
 }
 
-// --- clicking it again clears -------------------------------------------
+// --- one output is always chosen -----------------------------------------
 api.selectSubmix(1);
-if (api.state.submix !== null) fail.push("clicking the chosen output again did not clear the submix");
+if (api.state.submix !== 1) fail.push("clicking the chosen output again cleared it");
+api.state.sends = sends.filter((s) => s.destination !== 1);
+api.buildSubmixOptions();
+if (api.state.submix === null || api.state.submix === 1) fail.push(`with the chosen output gone, ${api.state.submix} is shown`);
+api.state.sends = sends;
+api.buildSubmixOptions();
+if (api.state.submix !== 1) fail.push("the chosen output was not taken again when it came back");
 
 // --- an output the matrix never names is not selectable ------------------
 /* out/4, not out/3. The matrix names 0, 1 and 2 as destinations, so by the

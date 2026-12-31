@@ -68,15 +68,10 @@
 }
 .submix-bar > span { overflow: hidden; text-overflow: ellipsis; }
 .submix-bar[data-on="1"] {
-  color: var(--text-dim); padding: 0 2px 0 10px; border-radius: var(--radius);
+  color: var(--text-dim); padding: 0 10px; border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, var(--neon-2) 60%, var(--line));
 }
 .submix-bar b { font-weight: 600; color: var(--text); }
-.submix-bar button {
-  appearance: none; font: inherit; line-height: 18px; padding: 0 9px; cursor: pointer;
-  color: var(--text); background: var(--key); border: 1px solid var(--key-line); border-radius: 3px;
-}
-.submix-bar button:hover { background: var(--key-hot); }
 /* The output row is where the submix is chosen, so it is marked as the one
    that responds to a click. */
 .mix-row--out .strip[data-submixable="1"] { cursor: pointer; }
@@ -864,7 +859,7 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   border-color: var(--neon-2);
   box-shadow: 0 0 0 1px var(--neon-2) inset, 0 0 14px color-mix(in srgb, var(--neon-2) 30%, transparent);
 }
-/* Where the two rows above are mixed to while no submix is chosen. */
+/* Where the two rows above are mixed to before TotalMix has sent its routing. */
 .strip[data-dest="1"]:not([data-selected="1"]) { border-color: color-mix(in srgb, var(--neon-2) 65%, var(--line)); }
 .strip[data-selected="1"] .strip-send { color: var(--neon-2); }
 /* An output the matrix never names as a destination cannot be a submix.

@@ -300,6 +300,9 @@ if (!writes("/api/totalmix/channel/5/level").length) fail("an output fader stopp
 // A source that never fed this submix still gets a fader, at the bottom.
 if (levelOf("pb/1") > -64) fail("a source with no send into the submix shows a level");
 app.selectSubmix(1);
+if (app.state.submix !== 1) fail("a second click on the chosen output cleared it");
+app.state.submix = null;
+app.updateStripValues();
 // The -20 written above was accepted, so that is its level now and not the -10 it had before.
 if (levelOf("in/0") !== -20) fail("clearing the submix did not put the channel's own level back");
 
@@ -308,7 +311,8 @@ if (levelOf("in/0") !== -20) fail("clearing the submix did not put the channel's
  * on a knob threw the pan hard over and a stray click on a fader slammed
  * the level - a write to the desk from a gesture nobody meant as one, and
  * one you find out about by ear. TotalMix moves neither on a click. */
-app.selectSubmix(null);
+app.state.submix = null;
+app.updateStripValues();
 app.handleFrame({ type: "channels", data: frameOf() });
 const dragNode = strip("in/0").fader;
 const atStart = Number(dragNode.value);
@@ -636,7 +640,8 @@ for (let db = -60; db <= 6; db += 0.5) {
   expect("in/0", "lit by group g1", "a source in the submix its group was made in");
   app.selectSubmix(1);
   expect("in/0", "dark g-", "the same source in another submix");
-  app.selectSubmix(1);
+  app.state.submix = null;
+  app.updateStripValues();
 
   // Pressing it here writes the group and leaves the members alone.
   app.handleFrame({ type: "controls", data: mirror(0) });

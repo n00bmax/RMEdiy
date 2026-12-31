@@ -299,7 +299,7 @@
           <section class="mix-row mix-row--out" data-bus="output">
             <h3 class="mix-row-head"><button class="mix-fold" data-row="output" aria-label="Collapse Hardware Outputs">&#9662;</button>Hardware Outputs
               <span class="hint" id="mix-count-output"></span><button class="mix-reset" data-order-reset="output" title="Put this row back in TotalMix's order" hidden>Reset order</button>
-              <span class="trim-bar" id="trim-bar" title="The marked outputs. One set to No Trim in TotalMix is marked too but does not move, because TotalMix does not report that setting" hidden></span><button class="trim-bar" id="gang-clear" title="Shift+click on a fader puts it into this group or takes it out. Moving one moves all of them" hidden></button><span class="submix-bar" id="submix-bar"><span id="submix-hint">Click an output to show and set what feeds it</span><button id="submix-clear" hidden>Done</button></span><span class="row-info" id="mix-info-output"></span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow channels"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
+              <span class="trim-bar" id="trim-bar" title="The marked outputs. One set to No Trim in TotalMix is marked too but does not move, because TotalMix does not report that setting" hidden></span><button class="trim-bar" id="gang-clear" title="Shift+click on a fader puts it into this group or takes it out. Moving one moves all of them" hidden></button><span class="submix-bar" id="submix-bar"><span id="submix-hint">Click an output to show and set what feeds it</span></span><span class="row-info" id="mix-info-output"></span><button class="mix-narrow" data-narrow-row="output" aria-label="Narrow Hardware Outputs" title="Narrow channels"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3v10M14 3v10M4.5 8h7M6.5 6l-2 2 2 2M9.5 6l2 2-2 2"/></svg></button></h3>
             <div class="strips-line"><div class="strips strips--pinned" id="pinned-output" hidden></div><div class="strips" id="strips-output"></div></div>
           </section>
         </div>
@@ -369,12 +369,12 @@
                "main out clone" was useful on their forum in 2013 and
                TotalMix still has no way to do it; every send is an
                address in the mirror, so from here it is 160 writes. -->
-          <label class="field" id="submix-copy-field" hidden>
-            <span>Copy mix from</span>
-            <select id="submix-copy-src"></select>
-          </label>
-          <button class="chip" id="submix-copy" hidden>Copy into this submix</button>
-          <button class="chip" id="submix-undo" data-undo-here hidden>Undo copy</button>
+          <details class="rail-more" id="submix-copy-field" hidden>
+            <summary>Copy a mix</summary>
+            <label class="field"><span>Copy mix from</span><select id="submix-copy-src"></select></label>
+            <button class="chip" id="submix-copy">Copy into this submix</button>
+            <button class="chip" id="submix-undo" data-undo-here hidden>Undo copy</button>
+          </details>
         </div>
           <div id="mix-rail-blocks" hidden></div>
             <button type="button" id="rail-reset" class="chip" hidden>Usual order</button>

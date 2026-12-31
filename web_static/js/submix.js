@@ -102,7 +102,6 @@ function fillSubmixCopy(into) {
   const select = $("#submix-copy-src");
   const show = into !== null && into !== undefined && state.canWrite;
   if (field) field.hidden = !show;
-  if (button) button.hidden = !show;
   if (!show || !select) return;
   const want = [...new Set((state.sends || []).map((x) => x.destination))]
     .filter((d) => d !== into).sort((a, b) => a - b);
@@ -234,6 +233,14 @@ function setMainDestination(index) {
   buildSubmixOptions();
   state.dirty.strips = true;
 }
+/* One output is always selected, as in TotalMix: the one chosen here, else the one from
+ * last time, else TotalMix's main output. An output that has gone away is taken again
+ * when it comes back. */
+let chosenSubmix = null;
+function submixToShow(destinations) {
+  return [chosenSubmix, meterOpts.submix, state.mainDestination].find((d) => destinations.has(d))
+    ?? Math.min(...destinations);
+}
 function buildSubmixOptions() {
   const destinations = new Set((state.sends || []).map((s) => s.destination));
   for (const [key, nodes] of stripNodes) {
@@ -241,10 +248,10 @@ function buildSubmixOptions() {
     const index = state.channelsByKey.get(key)?.index;
     nodes.root.dataset.submixable = destinations.has(index) ? "1" : "0";
   }
-  // If the chosen submix has gone away, stop pretending it is selected.
-  if (state.submix !== null && state.submix !== undefined && destinations.size
-      && !destinations.has(state.submix)) {
-    state.submix = null;
+  if (destinations.size) {
+    const now = submixToShow(destinations);
+    if (now !== state.submix && meterOpts.mixerFeeds === "only") state.dirty.strips = true;
+    state.submix = now;
   }
   applySubmixHighlight();
 }
@@ -275,8 +282,6 @@ function applySubmixHighlight() {
     rows.dataset.feeds = meterOpts.mixerFeeds;
   }
 
-  const clear = $("#submix-clear");
-  if (clear) clear.hidden = !active;
   fillSubmixCopy(active ? chosen : null);
 
   const sends = active ? sendLookup(chosen) : new Map();
@@ -326,9 +331,11 @@ function applySubmixHighlight() {
   }
   updateStripValues();
 }
-/* Clicking an output selects it; clicking the selected one clears it. */
+/* Clicking an output selects it. It stays selected until another one is. */
 function selectSubmix(index) {
-  state.submix = state.submix === index ? null : index;
+  if (state.submix === index) return;
+  state.submix = chosenSubmix = meterOpts.submix = index;
+  saveMeterOpts();
   if (meterOpts.mixerFeeds === "only") buildStrips();
   applySubmixHighlight();
 }
