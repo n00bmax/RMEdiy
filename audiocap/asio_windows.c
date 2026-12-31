@@ -70,6 +70,8 @@ struct rms_stream {
 
 // The driver's calls carry nothing that says whose they are, so there is one stream at a time.
 static _Atomic(rms_stream *) now_open;
+// Set from before the driver is loaded until after it is released.
+static atomic_int taken;
 
 static void on_swap(long half, long direct) {
 	rms_stream *s = atomic_load(&now_open);
@@ -212,6 +214,7 @@ static DWORD WINAPI host(void *with) {
 	}
 	atomic_store(&now_open, NULL);
 	if (SUCCEEDED(com)) CoUninitialize();
+	atomic_store(&taken, 0);
 	return 0;
 }
 
@@ -226,10 +229,14 @@ static void drop(rms_stream *s) {
 }
 
 int rms_open(const char *driver, const char *names, int count, rms_stream **out, int *rate, char *said, int room) {
+	int nobody = 0;
 	*out = NULL;
-	if (atomic_load(&now_open)) return RMS_BUSY;
+	if (!atomic_compare_exchange_strong(&taken, &nobody, 1)) return RMS_BUSY;
 	rms_stream *s = calloc(1, sizeof(*s));
-	if (!s) return RMS_NO_MEMORY;
+	if (!s) {
+		atomic_store(&taken, 0);
+		return RMS_NO_MEMORY;
+	}
 	lstrcpynA(s->driver, driver, sizeof(s->driver));
 	s->count = count;
 	s->names = malloc((size_t)count * 32);
@@ -241,6 +248,7 @@ int rms_open(const char *driver, const char *names, int count, rms_stream **out,
 	}
 	if (!s->thread) {
 		drop(s);
+		atomic_store(&taken, 0);
 		return RMS_NO_MEMORY;
 	}
 	// A driver that hangs keeps its thread and its memory. Freeing them would be worse.
