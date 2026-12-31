@@ -247,14 +247,11 @@ func initAuth() {
 			cfg.Auth.TrustedNetworks)
 	}
 	if cfg.Auth.Mode == AuthModeOIDC {
-		if err := startOIDC(); err != nil {
-			klog.ErrorS(err, "OIDC setup failed; falling back to the API key")
-			setAuthModeAPIKey()
-		}
+		go pruneOIDCStates()
+		go keepStartingOIDC(startOIDC, 10*time.Second)
 	}
 }
 
-// roleFor decides what a set of groups is allowed to do.
 // secretFromFile reads a secret from disk, trimming the trailing newline an
 // editor or `openssl rand ... > file` leaves behind. An empty path means "not
 // configured" and is not an error. A file readable by anyone is reported but
@@ -282,6 +279,7 @@ func secretFromFile(path string) (string, error) {
 	return secret, nil
 }
 
+// roleFor decides what a set of groups is allowed to do.
 func roleFor(user string, groups []string) Role {
 	cfg := currentConfig()
 	for _, admin := range cfg.Auth.AdminUsers {

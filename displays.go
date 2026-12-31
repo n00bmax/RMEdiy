@@ -129,7 +129,13 @@ func APIDisplays(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 //
 // It is deliberately small: the picker only needs enough to recognise which
 // monitor is which and where a window sits.
+//
+// It shows what is on the screen, so it asks for more than the right to look at
+// levels.
 func APIDisplayPreview(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	if !requireWrite(w, r) {
+		return
+	}
 	index := currentConfig().Sync.RGB.Display
 	if raw := r.URL.Query().Get("display"); raw != "" {
 		value, err := strconv.Atoi(raw)

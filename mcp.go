@@ -193,6 +193,9 @@ var controlRoomSwitches = map[string]string{
 
 var groupKinds = []string{"mute", "solo", "fader"}
 
+// groupBits is the groupflags bit of the first group of each kind.
+var groupBits = map[string]int{"mute": 1, "solo": 6, "fader": 12}
+
 func groupAddress(kind string, n int) string { return fmt.Sprintf("/%sgroup/%d", kind, n) }
 
 func sortedKeys(m map[string]string) []string {
@@ -401,10 +404,10 @@ func mixerTools(mixers []*TotalMixService) []mcpTool {
 				}
 				if flags, ok := s.controlValue(fmt.Sprintf("/output/%d/groupflags", ch.Index)); ok && ch.Type == "output" {
 					groups := []string{}
-					for i, base := range []int{1, 7, 12} {
-						for n := 0; n < 4; n++ {
-							if int(flags)&(1<<(base+n)) != 0 {
-								groups = append(groups, fmt.Sprintf("%s group %d", groupKinds[i], n+1))
+					for _, kind := range groupKinds {
+						for n := range 4 {
+							if int(flags)&(1<<(groupBits[kind]+n)) != 0 {
+								groups = append(groups, fmt.Sprintf("%s group %d", kind, n+1))
 							}
 						}
 					}
@@ -833,7 +836,7 @@ func presentGroups(has func(string) bool) []string {
 }
 
 func (s *TotalMixService) groupOutputs(kind string, n int) []string {
-	base := map[string]int{"mute": 1, "solo": 6, "fader": 12}[kind]
+	base := groupBits[kind]
 	names := []string{}
 	for _, ch := range s.mcpChannels() {
 		if ch.Type != "output" {

@@ -85,11 +85,10 @@ func TestSysExRequestsDoNotShareMemory(t *testing.T) {
 
 // Somebody else's half-finished login must not be completed in this browser.
 func TestALoginEndsInTheBrowserItBeganIn(t *testing.T) {
-	old := oidcClient
-	defer func() { oidcClient = old }()
-	oidcClient = &oidcProvider{}
-	oidcClient.config.Endpoint.AuthURL = "https://sso.invalid/auth"
-	oidcClient.config.Endpoint.TokenURL = "http://127.0.0.1:1/token"
+	client := &oidcProvider{}
+	client.config.Endpoint.AuthURL = "https://sso.invalid/auth"
+	client.config.Endpoint.TokenURL = "http://127.0.0.1:1/token"
+	defer oidcClient.Store(oidcClient.Swap(client))
 
 	start := func() (string, []*http.Cookie) {
 		w := httptest.NewRecorder()
@@ -126,9 +125,7 @@ func TestALoginEndsInTheBrowserItBeganIn(t *testing.T) {
 
 // A callback from before a restart, or one opened again, begins a new login once.
 func TestAnUnknownLoginBeginsAgain(t *testing.T) {
-	old := oidcClient
-	defer func() { oidcClient = old }()
-	oidcClient = &oidcProvider{}
+	defer oidcClient.Store(oidcClient.Swap(&oidcProvider{}))
 
 	finish := func(target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, target, nil)

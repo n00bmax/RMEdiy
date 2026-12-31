@@ -24,8 +24,6 @@ function meterCurve(db) {
   }
   return 1;
 }
-/* meterPercent maps dBFS onto the bar, renormalised so the selected floor is
- * still the bottom of the scale. */
 /* Auto scale: the smallest floor that still contains the quietest channel
  * carrying signal, so the bars use their full length instead of all bunching
  * against one end.
@@ -56,13 +54,13 @@ function autoFloor(now) {
   }
   return autoScaleState.floor;
 }
-/* The floor every face reads. One place, so auto scale reaches all of them. */
 function showFloor(value) {
   for (const id of ["#meter-scale", "#overview-scale", "#opt-floor", "#surround-scale"]) {
     const node = document.querySelector(id);
     if (node && node.value !== String(value)) node.value = String(value);
   }
 }
+/* The floor every face reads. One place, so auto scale reaches all of them. */
 function meterFloor(now = performance.now()) {
   if (meterOpts.autoScale) return autoFloor(now);
   if (meterOpts.floorPerFace) {
@@ -71,8 +69,6 @@ function meterFloor(now = performance.now()) {
   }
   return Math.abs(state.meterFloor || 60);
 }
-/* The floor the controls should show and write: the active face's own when
- * they are kept apart, the shared one otherwise. */
 /* What counts as "there is signal here". It is the floor the meters are
  * drawing to, so a channel the list calls active is one you can actually see
  * move - with a guard, because a -40 dB floor would otherwise hide channels
@@ -80,6 +76,8 @@ function meterFloor(now = performance.now()) {
 function signalFloor(now = performance.now()) {
   return Math.min(state.signalFloor, -Math.abs(meterFloor(now)));
 }
+/* The floor the controls should show and write: the active face's own when
+ * they are kept apart, the shared one otherwise. */
 function activeFloor() {
   if (meterOpts.floorPerFace) {
     const own = meterOpts.floorBy?.[state.meterStyle];
@@ -87,7 +85,9 @@ function activeFloor() {
   }
   return Math.abs(state.meterFloor || 60);
 }
-/* The mixer reads none of these meter settings; see drawLanes. */
+/* meterPercent maps dBFS onto the bar, renormalised so the selected floor is
+ * still the bottom of the scale. The mixer reads none of these meter settings;
+ * see drawLanes. */
 function meterPercent(db, floor) {
   if (db === undefined || db === null || db <= NO_LEVEL) return 0;
   const base = meterCurve(-Math.abs(floor));

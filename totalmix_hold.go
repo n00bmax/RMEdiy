@@ -134,9 +134,9 @@ func (s *TotalMixService) HoldsLive() bool {
 	return !s.hold.lastAt.IsZero() && time.Since(s.hold.lastAt) < holdFeedStale
 }
 
-// Holds returns TotalMix's held peaks, or nothing when the slot is not live or
-// TotalMix's Peak Hold Time is so short that its marks do not stand still - so a client that falls back on an empty map falls back exactly
-// when it should.
+// Holds returns TotalMix's held peaks. It returns nothing when the slot is not
+// live, or when TotalMix's Peak Hold Time is so short that its marks do not stand
+// still, so a client that falls back on an empty map does so when it should.
 func (s *TotalMixService) Holds() map[string]float32 {
 	out := map[string]float32{}
 	if s == nil || !s.HoldsLive() {

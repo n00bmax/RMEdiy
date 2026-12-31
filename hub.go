@@ -502,14 +502,15 @@ func (h *Hub) remove(client *hubClient) {
 	h.mu.Unlock()
 }
 
+// hubClients numbers the clients in the order they came.
+var hubClients atomic.Uint64
+
 // newHubClient owes its client every topic, so the next tick sends a freshly
 // loaded page the full state without waiting for a device to change.
 //
 // Controls has to be among them. It was once left out for its size, and every
 // panel built on the mirror stayed blank on a desk nobody was touching, which
 // reads exactly like "this desk has no such control".
-var hubClients atomic.Uint64
-
 func newHubClient(h *Hub, conn *websocket.Conn) *hubClient {
 	c := &hubClient{
 		conn: conn, sendCh: make(chan []byte, 16), hub: h, since: time.Now(), order: hubClients.Add(1),

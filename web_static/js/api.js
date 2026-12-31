@@ -9,13 +9,22 @@ function notify(message, kind = "info") {
   notify.timer = setTimeout(() => el.classList.remove("show"), kind === "error" ? 5200 : 2400);
 }
 /* `step` in the options ties writes together for undo. See undo.js. */
-async function request(path, { step, ...options } = {}) {
+const keyHeader = () => {
   const key = $("#api-key")?.value.trim() || "";
+  return key ? { "X-RMEdiy-Key": key } : {};
+};
+/* A picture the server gives only to somebody with the key. */
+async function requestPicture(path) {
+  const res = await fetch(path, { headers: keyHeader() });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || res.statusText);
+  return URL.createObjectURL(await res.blob());
+}
+async function request(path, { step, ...options } = {}) {
   const res = await fetch(path, {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      ...(key ? { "X-RMEdiy-Key": key } : {}),
+      ...keyHeader(),
       ...undoHeaders(path, step),
       ...(options.headers || {}),
     },

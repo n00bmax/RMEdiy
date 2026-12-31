@@ -59,27 +59,16 @@ func applyAuthDefaults() {
 	config.Auth.applyDefaults()
 }
 
-// setAuthModeAPIKey falls the server back to the shared key.
-//
-// Called when OIDC setup fails at startup: continuing with auth.mode still
-// reading "oidc" would leave every write gated by a provider that is not
-// there.
-func setAuthModeAPIKey() {
-	configMu.Lock()
-	defer configMu.Unlock()
-	config.Auth.Mode = AuthModeAPIKey
-}
-
-// setRGBSource changes just the meter-colour source.
-//
-// Its own setter rather than a read-modify-write through setConfig, because
-// that pattern loses any other change made in between.
 func setRGBEnabled(enabled bool) {
 	configMu.Lock()
 	defer configMu.Unlock()
 	config.Sync.RGB.Enabled = enabled
 }
 
+// setRGBSource changes just the meter-colour source.
+//
+// Its own setter rather than a read-modify-write through setConfig, because
+// that pattern loses any other change made in between.
 func setRGBSource(source string) {
 	configMu.Lock()
 	defer configMu.Unlock()
@@ -202,7 +191,7 @@ const (
 	RGBSourcePulse = "pulse"
 )
 
-// Source returns the configured colour source, defaulting to the screen.
+// ColourSource returns the configured colour source, defaulting to the screen.
 func (c RGBConfig) ColourSource() string {
 	switch c.Source {
 	case RGBSourceSignalRGB, RGBSourceManual, RGBSourcePulse:

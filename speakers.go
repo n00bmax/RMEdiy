@@ -503,6 +503,7 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 
 	var writes []speakerWrite
 	dimEnds := false // once everything was written
+	var begun *speakerDim
 	switch {
 	case act.Level != nil:
 		if !finite(*act.Level, -200, 20) {
@@ -519,9 +520,8 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 					now[sp.Target] = v
 				}
 			}
-			dim = newSpeakerDim(set, now, c.DimDB)
-			speakerDims[c.Device] = dim
-			writes = s.levelWrites(set.Speakers, dim.After)
+			begun = newSpeakerDim(set, now, c.DimDB)
+			writes = s.levelWrites(set.Speakers, begun.After)
 		case !*act.Dim:
 			// Without a dim of ours there is nothing to raise again.
 			dimEnds = true
@@ -551,6 +551,12 @@ func (s *TotalMixService) actSpeakers(act speakerAct) (int, error) {
 		writes = s.muteWrites(subs, !*act.Sub)
 	default:
 		return http.StatusBadRequest, fmt.Errorf("give select, level, dim, mute or sub")
+	}
+	if err := s.groupedApart(writes, set.Speakers); err != nil {
+		return http.StatusConflict, err
+	}
+	if begun != nil {
+		speakerDims[c.Device] = begun // before the writes: half a dim can be taken back too
 	}
 	if err := s.writeSpeakers(writes); err != nil {
 		return http.StatusBadGateway, err

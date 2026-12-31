@@ -27,6 +27,7 @@ func TestBulkControlsWritesInOrderAndReportsWhereItStopped(t *testing.T) {
 
 	s := testService(TotalMixModeGlobal)
 	s.conn = conn
+	s.online = true
 	totalMixesMu.Lock()
 	was := totalMix
 	totalMix = s
@@ -65,6 +66,14 @@ func TestBulkControlsWritesInOrderAndReportsWhereItStopped(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "stopped after 1 of 2") {
 		t.Errorf("a batch with a bad address got %d: %s", w.Code, w.Body)
 	}
+	s.online = false
+	if w = call(`{"writes":[{"address":"/mix/in/0/2/fader","value":-1}]}`); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("a batch for a desk that is away got %d", w.Code)
+	}
+	if v, _ := s.controlValue("/mix/in/0/2/fader"); v != -6.5 {
+		t.Errorf("the mirror was changed to %v without the desk", v)
+	}
+	s.online = true
 	if w = call(`{"writes":[]}`); w.Code != http.StatusBadRequest {
 		t.Errorf("an empty batch got %d", w.Code)
 	}

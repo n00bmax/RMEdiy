@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -31,8 +32,8 @@ type oidcProvider struct {
 }
 
 var (
-	oidcClient *oidcProvider
-	oidcStates sync.Map // state -> pendingLogin
+	oidcClient atomic.Pointer[oidcProvider] // nil until the provider has answered
+	oidcStates sync.Map                     // state -> pendingLogin
 )
 
 type pendingLogin struct {
@@ -57,7 +58,7 @@ func startOIDC() error {
 		return fmt.Errorf("could not reach the OIDC issuer %q: %w", cfg.Issuer, err)
 	}
 
-	oidcClient = &oidcProvider{
+	oidcClient.Store(&oidcProvider{
 		provider: provider,
 		verifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
 		config: oauth2.Config{
@@ -67,10 +68,24 @@ func startOIDC() error {
 			RedirectURL:  cfg.RedirectURL,
 			Scopes:       cfg.Scopes,
 		},
-	}
+	})
 	klog.Infof("OIDC ready: issuer %s, client %s", cfg.Issuer, cfg.ClientID)
-	go pruneOIDCStates()
 	return nil
+}
+
+// keepStartingOIDC tries until the provider answers. After a power cut RMEdiy is often
+// up before it is. Meanwhile earlier logins, the API key and trusted networks work.
+func keepStartingOIDC(try func() error, wait time.Duration) {
+	for {
+		err := try()
+		if err == nil {
+			hub.Invalidate(topicStatus)
+			return
+		}
+		klog.ErrorS(err, "nobody can log in yet", "next_try", wait)
+		time.Sleep(wait)
+		wait = min(2*wait, 5*time.Minute)
+	}
 }
 
 // pruneOIDCStates drops login attempts that were never completed.
@@ -108,10 +123,21 @@ func setLoginCookie(w http.ResponseWriter, state string, maxAge int) {
 	})
 }
 
+// loginNotReady answers a login while there is no provider to send anybody to.
+func loginNotReady(w http.ResponseWriter) {
+	if currentConfig().Auth.Mode != AuthModeOIDC {
+		writeAPIError(w, http.StatusNotImplemented, "OIDC is not configured; set auth.mode to oidc")
+		return
+	}
+	w.Header().Set("Retry-After", "30")
+	writeLoginPage(w, http.StatusServiceUnavailable, "The login server does not answer. RMEdiy keeps trying.")
+}
+
 // AuthLogin starts the authorization code flow.
 func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
-	if oidcClient == nil {
-		writeAPIError(w, http.StatusNotImplemented, "OIDC is not configured; set auth.mode to oidc")
+	client := oidcClient.Load()
+	if client == nil {
+		loginNotReady(w)
 		return
 	}
 	state, err := randomToken()
@@ -136,7 +162,7 @@ func AuthLogin(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	oidcStates.Store(state, pendingLogin{Verifier: verifier, Return: returnTo, Created: time.Now()})
 
 	challenge := sha256.Sum256([]byte(verifier))
-	url := oidcClient.config.AuthCodeURL(state,
+	url := client.config.AuthCodeURL(state,
 		oauth2.SetAuthURLParam("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:])),
 		oauth2.SetAuthURLParam("code_challenge_method", "S256"),
 	)
@@ -164,7 +190,7 @@ func restartLogin(w http.ResponseWriter, r *http.Request) {
 	if _, err := r.Cookie(loginRetryCookie); err == nil {
 		retry.MaxAge = -1
 		http.SetCookie(w, retry)
-		writeLoginPage(w, "The login took too long, or RMEdiy was restarted during it.")
+		writeLoginPage(w, http.StatusBadRequest, "The login took too long, or RMEdiy was restarted during it.")
 		return
 	}
 	http.SetCookie(w, retry)
@@ -173,9 +199,9 @@ func restartLogin(w http.ResponseWriter, r *http.Request) {
 
 // writeLoginPage says why a login did not work, with a link to try again. Its
 // text is ours and never comes from the request.
-func writeLoginPage(w http.ResponseWriter, why string) {
+func writeLoginPage(w http.ResponseWriter, code int, why string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusBadRequest)
+	w.WriteHeader(code)
 	_, _ = fmt.Fprintf(w, `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>RMEdiy</title><style>
 html,body{height:100%%;margin:0}
@@ -187,8 +213,9 @@ a{color:#00e5ff}
 // AuthCallback completes the flow and issues the session cookie.
 func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	cfg := currentConfig()
-	if oidcClient == nil {
-		writeAPIError(w, http.StatusNotImplemented, "OIDC is not configured")
+	client := oidcClient.Load()
+	if client == nil {
+		loginNotReady(w)
 		return
 	}
 	if errParam := r.URL.Query().Get("error"); errParam != "" {
@@ -205,14 +232,14 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	// The login has to end in the browser it began in. Without this somebody
 	// could start one and have you finish it, signed in as them.
 	if c, err := r.Cookie(loginCookieName(state)); err != nil || c.Value != state {
-		writeLoginPage(w, "This login was started in another browser, or this one does not keep cookies.")
+		writeLoginPage(w, http.StatusBadRequest, "This login was started in another browser, or this one does not keep cookies.")
 		return
 	}
 	setLoginCookie(w, state, -1)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	token, err := oidcClient.config.Exchange(ctx, r.URL.Query().Get("code"),
+	token, err := client.config.Exchange(ctx, r.URL.Query().Get("code"),
 		oauth2.SetAuthURLParam("code_verifier", pending.Verifier))
 	if err != nil {
 		writeAPIError(w, http.StatusUnauthorized, fmt.Sprintf("token exchange failed: %v", err))
@@ -223,7 +250,7 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 		writeAPIError(w, http.StatusUnauthorized, "the provider returned no id_token")
 		return
 	}
-	idToken, err := oidcClient.verifier.Verify(ctx, rawID)
+	idToken, err := client.verifier.Verify(ctx, rawID)
 	if err != nil {
 		writeAPIError(w, http.StatusUnauthorized, fmt.Sprintf("id_token rejected: %v", err))
 		return
@@ -247,7 +274,7 @@ func AuthCallback(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	// So fetch UserInfo and let it fill in what the token did not carry. It
 	// is the same request the provider expects a relying party to make, and
 	// it needs no change at the Authelia end.
-	if info, err := oidcClient.provider.UserInfo(ctx, oauth2.StaticTokenSource(token)); err != nil {
+	if info, err := client.provider.UserInfo(ctx, oauth2.StaticTokenSource(token)); err != nil {
 		klog.Warningf("could not read the UserInfo endpoint, falling back to "+
 			"id_token claims only (expect a sub-shaped username and no groups): %v", err)
 	} else if info.Subject != idToken.Subject {
@@ -302,7 +329,7 @@ func AuthMe(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 }
 
 func loginURL() string {
-	if currentConfig().Auth.Mode == AuthModeOIDC && oidcClient != nil {
+	if currentConfig().Auth.Mode == AuthModeOIDC && oidcClient.Load() != nil {
 		return "/auth/login"
 	}
 	return ""

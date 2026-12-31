@@ -223,8 +223,6 @@ func APIADIDiscover(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	})
 }
 
-// APIMADIScan reports, and on POST re-runs, the search for RME Premium Line
-// devices reachable over MIDI - including MIDI embedded in a MADI stream.
 // APIMADILevels serves the converters' last level replies with the raw
 // bytes alongside the decode, so a decode that looks wrong can be
 // checked against what the unit actually sent rather than argued about.
@@ -234,6 +232,8 @@ func APIMADILevels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) 
 	})
 }
 
+// APIMADIScan reports, and on POST re-runs, the search for RME Premium Line
+// devices reachable over MIDI - including MIDI embedded in a MADI stream.
 func APIMADIScan(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if r.Method == http.MethodPost {
 		if !requireWrite(w, r) {
@@ -296,10 +296,6 @@ func APITotalMixSends(w http.ResponseWriter, r *http.Request, _ httprouter.Param
 	})
 }
 
-// APITotalMixControls exposes every OSC address the device has reported.
-// Optional ?prefix=/mix/ narrows the list.
-// APIMeterColor reports the ADI-2 meter colour, the live screen colour the
-// sync detected and which meter colour that maps to.
 // APIMeterColorPush takes a colour from outside RMEdiy and maps it onto the
 // ADI-2's six meter colours. It exists for SignalRGB's device plugin, which
 // renders a canvas colour per frame: doing the mapping here keeps the colour
@@ -363,6 +359,8 @@ func parseHexColour(hex string) (int, int, int, error) {
 	return int(value >> 16 & 0xFF), int(value >> 8 & 0xFF), int(value & 0xFF), nil
 }
 
+// APIMeterColor reports the ADI-2 meter colour, the live screen colour the
+// sync detected and which meter colour that maps to.
 func APIMeterColor(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	current := -1
 	if values, ok := statusAddress(12); ok {
@@ -429,6 +427,8 @@ func APIMeterColorSync(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 	writeJSON(w, http.StatusOK, map[string]interface{}{"sync": rgbSync.State()})
 }
 
+// APITotalMixControls exposes every OSC address the device has reported.
+// Optional ?prefix=/mix/ narrows the list.
 func APITotalMixControls(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	device := totalMixFor(r)
 	if device == nil {
@@ -532,7 +532,14 @@ func APITotalMixSetControls(w http.ResponseWriter, r *http.Request, _ httprouter
 			fmt.Sprintf("too many writes: %d, the limit is %d", len(req.Writes), maxBulkWrites))
 		return
 	}
+	if err := device.answering(); err != nil {
+		writeAPIError(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
 	for i, one := range req.Writes {
+		if i%16 == 15 {
+			time.Sleep(5 * time.Millisecond) // UDP has no flow control
+		}
 		if err := device.SetControl(one.Address, one.Value); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]interface{}{
 				"ok": false, "applied": i, "address": one.Address,
@@ -886,7 +893,7 @@ func RmediySet(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 
 func RmediySettings(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {
 	setting := ps.ByName("setting")
-	jData := []byte{}
+	var jData []byte
 	var err error
 	if setting == "all" {
 		jData, err = json.Marshal(adiParameters())
@@ -903,6 +910,9 @@ func RmediySettings(w http.ResponseWriter, r *http.Request, ps httprouter.Params
 			http.Error(w, "failed to encode setting", http.StatusInternalServerError)
 			return
 		}
+	} else {
+		http.Error(w, "the setting is an address number, or all", http.StatusBadRequest)
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 

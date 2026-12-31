@@ -116,13 +116,13 @@ func APIConsoleStatsReport(w http.ResponseWriter, r *http.Request, _ httprouter.
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// APIConsoleStats serves what the open console pages last reported.
 // serverStarted is when this process came up. A restart is the thing most
 // often mistaken for a bug on this page - a console that reconnected and lost
 // its history looks like a console that stopped working - so the uptime is
 // worth saying out loud.
 var serverStarted = time.Now()
 
+// APIConsoleStats serves what the open console pages last reported.
 func APIConsoleStats(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	consoleStats.RLock()
 	pages := make([]ConsoleStats, 0, len(consoleStats.byClient))

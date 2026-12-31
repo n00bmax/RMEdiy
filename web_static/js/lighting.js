@@ -318,7 +318,11 @@ function loadPreview() {
       resolve();
     };
     img.onerror = () => { stage.dataset.empty = "1"; img.removeAttribute("src"); resolve(); };
-    img.src = `/api/displays/preview?display=${regionState.display}&t=${Date.now()}`;
+    // Fetched and not named in src, because the server asks for the key here.
+    requestPicture(`/api/displays/preview?display=${regionState.display}`).then((url) => {
+      img.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+      img.src = url;
+    }, (err) => { img.onerror(); $("#region-note").textContent = err.message; });
   });
 }
 /* Put the rectangle where the numbers say, and keep the number boxes in step. */

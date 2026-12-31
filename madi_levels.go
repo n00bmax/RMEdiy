@@ -232,9 +232,6 @@ func parseMADILevels(msg []byte) (model, device int, l MADILevels, ok bool) {
 	return model, device, l, len(l.AD)+len(l.DA) > 0
 }
 
-// pollMADILevels asks one device for its meters on a ticker until stop closes.
-// It holds the port open for the life of the poll, because reopening it per
-// request costs more than the request does.
 /* A scan and the level poller cannot both hold a MIDI port.
  *
  * The poller opens its device's in and out port and keeps them for as long
@@ -242,7 +239,7 @@ func parseMADILevels(msg []byte) (model, device int, l MADILevels, ok bool) {
  * port per tick is expensive and loses replies. But a MIDI port on Windows
  * admits one owner, so while the poller holds UFX+ Midi Port 3, a scan of
  * that port opens nothing and hears nothing. The symptom was the ADI-6432
- * dropping off the rig page: a full 29-second sweep came back "scanned 4
+ * dropping off the Hardware page: a full 29-second sweep came back "scanned 4
  * ports; nothing answered", and the converter that had been answering all
  * session looked unplugged.
  *
@@ -559,12 +556,6 @@ func AllMADILevels() map[string]MADILevels {
 	return out
 }
 
-// StartMADILevelPolling keeps one poller running per device that supports the
-// level request. It is reconciled rather than started once, because a rescan
-// can find a converter that was not there at boot - and because a poller
-// whose port has gone away returns, so something has to notice and start it
-// again when the device comes back.
-//
 // Only models whose manual describes levels are asked. The others would not
 // answer, which looks the same as a dead cable.
 var madiLevelRequest = map[int]byte{
@@ -575,6 +566,11 @@ var madiLevelRequest = map[int]byte{
 	modelMSeries:  rmeStatusRequest, // the levels are in the status dump
 }
 
+// StartMADILevelPolling keeps one poller running per device that supports the
+// level request. It is reconciled rather than started once, because a rescan
+// can find a converter that was not there at boot - and because a poller
+// whose port has gone away returns, so something has to notice and start it
+// again when the device comes back.
 func StartMADILevelPolling(every time.Duration) {
 	if every <= 0 {
 		every = 50 * time.Millisecond

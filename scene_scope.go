@@ -37,8 +37,6 @@ func (k SceneSkip) check() error {
 	return nil
 }
 
-func (k SceneSkip) empty() bool { return len(k.Kinds) == 0 && len(k.Outputs) == 0 }
-
 func (k SceneSkip) skips(kind string, output int) bool {
 	return slices.Contains(k.Kinds, kind) || slices.Contains(k.Outputs, output)
 }

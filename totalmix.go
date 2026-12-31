@@ -473,10 +473,8 @@ func (s *TotalMixService) Enabled() bool {
 	return s != nil && s.cfg.Enabled
 }
 
-// SetMeterSource changes which level the meter stream carries and asks
-// TotalMix for it straight away.
-// TotalMix sends peak levels whatever is asked for here; the call is kept for
-// older clients.
+// SetMeterSource is kept for older clients. TotalMix sends peak levels whatever
+// is asked for here.
 func (s *TotalMixService) SetMeterSource(source string) error {
 	source = strings.ToLower(strings.TrimSpace(source))
 	switch source {
@@ -1878,12 +1876,6 @@ func (s *TotalMixService) ensureFromMeterKey(key string) {
 	}
 }
 
-// meterKey turns a meter address into a "bus/index" key, or reports that the
-// address is not a meter at all.
-//
-// Global OSC: /level/in/3, /level/pb/0, /level/out/5
-// Classic:    /1/level3Left, /1/level3Right - a fader slot in the selected
-// bank, which is resolved back to a channel index here.
 // meterKey turns a meter address into a "bus/index" key, reports whether the
 // value is normalised 0..1, and whether it was a meter at all.
 //
@@ -2093,8 +2085,6 @@ func clampUnit(value float32) float32 {
 	return value
 }
 
-// totalMixDBToOSC maps dB onto the classic layout's 0..1 control range, where
-// unity sits at 0.75 of travel.
 // inDB turns a linear fader position into the level it stands for, at the
 // address that carries dB. TotalMix sends these instead when "Send faders in
 // linear scale" is ticked, and everything here works in dB.
@@ -2137,6 +2127,8 @@ func dbToFaderLin(db float32) float32 {
 	return float32(min(1, max(0, p/1023)))
 }
 
+// totalMixDBToOSC maps dB onto the classic layout's 0..1 control range, where
+// unity sits at 0.75 of travel.
 func totalMixDBToOSC(db float32) float32 {
 	switch {
 	case db <= totalMixMinDB:

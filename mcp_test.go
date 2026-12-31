@@ -192,7 +192,7 @@ func TestMCPFindsTheChannelThatWasMeant(t *testing.T) {
 }
 
 func TestMCPWritesWhatWasAsked(t *testing.T) {
-	_, sent := mcpRig(t)
+	rig, sent := mcpRig(t)
 	for _, c := range []struct{ tool, args, address string }{
 		{"set_group", `{"kind":"mute","number":1,"on":true}`, "/mutegroup/1"},
 		{"set_mute", `{"channel":"Phones 2","on":true}`, "/output/2/mute"},
@@ -208,6 +208,12 @@ func TestMCPWritesWhatWasAsked(t *testing.T) {
 	// The group mutes its member, whose own switch is still off.
 	if text, _ := mcpCall(t, "list_channels", `{"search":"phones 1"}`); !strings.Contains(text, "mute group 1") {
 		t.Errorf("a member of an engaged group is not shown as muted: %s", text)
+	}
+	// A solo group's membership starts at bit 6 of the same mask.
+	rig.recordOSC("/output/2/groupflags", []interface{}{float32(1 << 6)})
+	rig.recordOSC("/sologroup/1", []interface{}{float32(1)})
+	if text, _ := mcpCall(t, "list_channels", `{"search":"phones 2"}`); !strings.Contains(text, "solo group 1") {
+		t.Errorf("a member of a solo group is not shown as one: %s", text)
 	}
 }
 
