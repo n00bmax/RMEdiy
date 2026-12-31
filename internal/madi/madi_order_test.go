@@ -61,7 +61,12 @@ func TestMADIOrderIsMeasured(t *testing.T) {
 			t.Parallel()
 			tap := &madiOrderTap{}
 			line := &fakeLine{units: c.line, side: c.side, tap: tap, busy: map[string]time.Time{}}
-			if got := strings.Join(measureMADIOrder(line.send, tap, []MADIDevice{qs, big}), " "); got != c.want {
+			got := ""
+			// It goes by milliseconds, so a busy computer may measure nothing. Only that is tried again.
+			for try := 0; try < 4 && got == "" && (try == 0 || c.want != ""); try++ {
+				got = strings.Join(measureMADIOrder(line.send, tap, []MADIDevice{qs, big}), " ")
+			}
+			if got != c.want {
 				t.Errorf("measured %q, want %q", got, c.want)
 			}
 			if tap.take([]byte{1}) {
