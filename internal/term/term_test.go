@@ -1,8 +1,11 @@
 package term
 
 import (
+	"fmt"
+	"html"
 	"math"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -166,7 +169,8 @@ func TestAnAddress(t *testing.T) {
 	}
 }
 
-// With RMEDIY_LOOK set to an address this prints what the terminal shows of it.
+// With RMEDIY_LOOK set to an address this prints what the terminal shows of it. With
+// RMEDIY_LOOK_HTML set to a folder it also writes each page there in its colours.
 func TestLook(t *testing.T) {
 	at := os.Getenv("RMEDIY_LOOK")
 	if at == "" {
@@ -178,7 +182,7 @@ func TestLook(t *testing.T) {
 	}
 	s, v := newScreen(t, 130, 36), newView(newFeed())
 	v.client = newClient(address, "")
-	v.mixRow = 1
+	v.mixRow, v.mix, v.adiPart = 1, 3, 3
 	go v.feed.run(address, "", make(chan struct{}))
 	for v.page = range v.pageCount() {
 		for range 90 {
@@ -187,5 +191,53 @@ func TestLook(t *testing.T) {
 		}
 		s.Show()
 		t.Log("\n" + picture(s))
+		if dir := os.Getenv("RMEDIY_LOOK_HTML"); dir != "" {
+			name := strings.ToLower(pages[v.page]) + ".html"
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(inColour(s)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
+}
+
+// inColour writes a screen as a page, each cell in a place of its own.
+func inColour(s tcell.SimulationScreen) string {
+	const wide, high = 9, 19
+	cells, w, h := s.GetContents()
+	hex := func(c tcell.Color, or string) string {
+		if c == tcell.ColorDefault {
+			return or
+		}
+		return fmt.Sprintf("#%06x", c.Hex())
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#0b0f17"><svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" font-family="Cascadia Mono,Consolas,monospace" font-size="15">`, w*wide, h*high)
+	for i, c := range cells {
+		x, y := i%w*wide, i/w*high
+		fg, bg, attr := c.Style.Decompose()
+		ink, paper := hex(fg, "#d5dbe6"), hex(bg, "#0b0f17")
+		if attr&tcell.AttrReverse != 0 {
+			ink, paper = paper, ink
+		}
+		if paper != "#0b0f17" {
+			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%d" height="%d" fill="%s" shape-rendering="crispEdges"/>`, x, y, wide, high, paper)
+		}
+		if len(c.Runes) == 0 || c.Runes[0] == ' ' || c.Runes[0] == 0 {
+			continue
+		}
+		r, weight := c.Runes[0], ""
+		if attr&tcell.AttrBold != 0 {
+			weight = ` font-weight="bold"`
+		}
+		// Block characters fill the cell exactly, as a terminal draws them.
+		if r >= 0x2581 && r <= 0x2588 {
+			part := float64(r-0x2580) / 8 * high
+			fmt.Fprintf(&b, `<rect x="%d" y="%.1f" width="%d" height="%.1f" fill="%s" shape-rendering="crispEdges"/>`, x, float64(y+high)-part, wide, part, ink)
+		} else if r > 0x2588 && r <= 0x258f {
+			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%.1f" height="%d" fill="%s"/>`, x, y, float64(0x2590-r)/8*wide, high, ink)
+		} else {
+			fmt.Fprintf(&b, `<text x="%d" y="%d" fill="%s"%s>%s</text>`, x, y+14, ink, weight, html.EscapeString(string(r)))
+		}
+	}
+	return b.String() + "</svg>"
 }

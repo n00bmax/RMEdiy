@@ -259,6 +259,11 @@ Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./sig
 
 Run `rmediy tui` alongside the server or `rmediy tui 192.0.2.10:3333` to view a remote instance. It has pages for the meters, the mixer, an analyser, your own dashboards and the ADI-2, and opens no second connection to the hardware.
 
+| | |
+| --- | --- |
+| ![The terminal version: meters](docs/img/terminal-meters.png) | ![The terminal version: mixer](docs/img/terminal-mixer.png) |
+| ![The terminal version: analyser](docs/img/terminal-analyser.png) | ![The terminal version: ADI-2 settings](docs/img/terminal-adi-2.png) |
+
 ## API
 
 Read live state from [WebSocket `/ws`](./SETUP.md#websocket) and send controls through the [REST API](./SETUP.md#rest-api). Start with the read-only status endpoint.
