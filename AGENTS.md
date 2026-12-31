@@ -3181,6 +3181,11 @@ nothing reports, so the card asks, and names the source once it is chosen. The
 controls on that page are any channel (`monitor-targets.js`); an input or playback
 is a send, so its card also has the output it is heard on.
 
+**One output is always selected** (`submixToShow`), as in TotalMix: the one chosen here, else
+the last one in this browser, else TotalMix's main output. Before TotalMix has sent its routing
+there is none, so `state.submix` can still be null. TotalMix's Mirror, which keeps two mixes
+equal, is not in Global OSC. Its FX send follows the fader by itself.
+
 **Which submix is on screen is separate from what a channel feeds.** The name at a
 strip's foot opens TotalMix's routing menu (`strip-routes.js`): ticks are the outputs
 the channel feeds, bold is the one shown. A width change must call `dropLanes`, or the

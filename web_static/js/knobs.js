@@ -46,7 +46,7 @@ function typeKnob(input) {
     apply: (value) => setControl(input, Number((Math.round(value / step) * step).toFixed(4))),
   });
 }
-const DRAGGED = ".fader, .strip-pan input, .knob input, .ctl-input input[type=range]";
+const DRAGGED = ".fader, .strip-pan input, .strip-fxsend input, .knob input, .ctl-input input[type=range]";
 function wireDragOnly(host) {
   host.addEventListener("dblclick", (event) => {
     const input = event.target.closest(DRAGGED);

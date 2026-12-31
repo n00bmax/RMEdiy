@@ -1,7 +1,7 @@
 /* The routing matrix: every source down the side, every output across the top,
  * and the level of each send where they meet. It uses the mixer's own filters
  * and the same typed level as a strip. */
-const matrixCells = new Map();
+const matrixCells = new Map(), matrixHeads = new Map();
 const matrixKey = (bus, source, destination) => `${bus}/${source}/${destination}`;
 /* The channels to list. A search that names only sources still shows every
  * output, and the other way round. */
@@ -34,9 +34,9 @@ function matrixMarkup({ sources, outputs }) {
     const cells = outputs.map((o) =>
       `<td><button data-send="${ch.key}/${o.index}" aria-label="${esc(ch.name)} into ${esc(o.name)}"></button></td>`);
     return `<tr data-bus="${ch.type}"${first ? ' data-first="1"' : ""}>`
-      + `<th scope="row" data-key="${ch.key}" title="${esc(ch.name)} - ${esc(ch.type)}">${name(ch)}</th>${cells.join("")}</tr>`;
+      + `<th scope="row" data-key="${ch.key}" title="${esc(ch.name)} - ${esc(ch.type)}. Double-click to mute, Shift+click for phase">${name(ch)}</th>${cells.join("")}</tr>`;
   });
-  const heads = outputs.map((o) => `<th scope="col" data-key="${o.key}" title="${esc(o.name)}">${name(o)}</th>`);
+  const heads = outputs.map((o) => `<th scope="col" data-key="${o.key}" title="${esc(o.name)}. Double-click to mute, Shift+click for phase">${name(o)}</th>`);
   return `<table class="matrix"><thead><tr><th></th>${heads.join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
 /* Opening a send can bring in a channel that was not listed. */
@@ -55,12 +55,20 @@ function drawMatrix() {
   setText($("#matrix-count"), `${shown.sources.length} sources into ${shown.outputs.length} outputs`);
   matrixCells.clear();
   for (const cell of $$("#matrix-body button[data-send]")) matrixCells.set(cell.dataset.send, cell);
+  matrixHeads.clear();
+  for (const head of $$("#matrix-body th[data-key]")) matrixHeads.set(head.dataset.key, head);
   updateMatrix();
 }
 function updateMatrix() {
   if (!matrixCells.size) return;
   const levels = new Map();
   for (const s of state.sends || []) levels.set(matrixKey(s.bus, s.source, s.destination), s.level);
+  for (const [key, head] of matrixHeads) {
+    const ch = state.channelsByKey.get(key);
+    if (!ch) continue;
+    const marks = `${ch.mute ? "M" : ""}${ctlOn(`${chanPrefix(ch)}/phase`) ? "Ø" : ""}`;
+    if ((head.dataset.marks || "") !== marks) head.dataset.marks = marks;
+  }
   for (const [key, cell] of matrixCells) paintMatrixCell(cell, state.pending.get(`mx:${key}`) ?? levels.get(key));
 }
 function paintMatrixCell(cell, level) {
@@ -105,6 +113,17 @@ function dragMatrix(cell, event) {
   window.addEventListener("pointerup", up);
   window.addEventListener("pointercancel", up);
 }
+/* On a label, as in TotalMix: Ctrl+click or a double click mutes the whole line, and
+ * Shift+click turns its phase. */
+function clickMatrixLabel(event) {
+  const ch = state.channelsByKey.get(event.target.closest("th[data-key]")?.dataset.key);
+  if (!ch || !state.canWrite) return;
+  const ctrl = event.ctrlKey || event.metaKey, twice = event.type === "dblclick";
+  if (twice ? ctrl || event.shiftKey || !meterOpts.doubleClick : !ctrl && !event.shiftKey) return;
+  const phase = `${chanPrefix(ch)}/phase`;
+  if (twice || ctrl) switchChannel(ch, "mute", updateMatrix);
+  else if (ctlHas(phase)) sendStripSwitch(phase, ctlOn(phase) ? 0 : 1, updateMatrix);
+}
 let matrixClick = 0, matrixDragged = -Infinity;
 function pointMatrix(cell) {
   const column = cell ? cell.closest("td").cellIndex : -1;
@@ -146,6 +165,7 @@ function wireMatrix() {
     drawMatrix();
   });
   const body = $("#matrix-body");
+  for (const kind of ["click", "dblclick"]) body.addEventListener(kind, clickMatrixLabel);
   const cellAt = (event) => event.target.closest("button[data-send]");
   body.addEventListener("click", (event) => {
     const cell = cellAt(event);

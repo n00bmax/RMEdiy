@@ -1660,10 +1660,12 @@ They work as in TotalMix. **?** shows them on the page.
 | Double click or Ctrl+click on a pan or gain knob | the middle |
 | Double click on another knob, such as a frequency | type the value |
 | Shift+click on a pan, with Ctrl as well | hard left, hard right |
-| Mouse wheel on a fader or pan | moves it, by 0.5 dB on a fader |
+| Mouse wheel on a fader, pan or a knob in a channel's panel | moves it, by 0.5 dB on a level |
+| Double click or Ctrl+click on a name in the matrix | mutes that whole line |
+| Shift+click on a name in the matrix | turns its phase |
 | Shift while dragging or turning the wheel | fine steps |
 | Shift+click on faders | a temporary group. Moving one moves all by the same number of dB, until **Clear** |
-| Right click on a channel | its menu, with copy, paste and clear for its mix |
+| Right click on a channel | its menu, with copy, paste and clear for its mix, and copy and paste for its effects |
 | Ctrl+click on − or + | narrows or widens this channel and all to its right |
 | X | channels or matrix |
 
@@ -1673,6 +1675,12 @@ Ctrl+click switches a cell between 0 dB and off.
 - A step up of more than 12 dB, such as from off to 0 dB, asks for the same click again.
 - The wheel moves a fader only when it starts there. Passing over one while scrolling does not.
 - The wheel and the double click can be turned off under **This browser** in Setup.
+
+The small **FX** on an input or playback is its send to reverb and echo. The bar under it
+is the level. Drag it, or double-click to type. In a low window it shows only while it is open.
+
+One output is always selected, and its mix is what the faders above it show. The mixer opens
+with the one you chose last, or with TotalMix's main output.
 
 A narrow channel shows its name, mute, solo and the meter at full size. The fader comes
 back with **+**. A small loop beside the + means that loopback is on.

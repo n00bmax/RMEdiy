@@ -100,6 +100,7 @@ function wireMixer() {
   wireMatrix();
   wireDragOnly(strips);
   wireGestures();
+  wireFxSend(strips);
   /* One position is 0.03 dB, so the arrow keys step half a dB instead. */
   strips.addEventListener("keydown", (event) => {
     const up = { ArrowUp: 0.5, ArrowRight: 0.5, ArrowDown: -0.5, ArrowLeft: -0.5 }[event.key];
@@ -125,13 +126,7 @@ function wireMixer() {
      * confirmation that never comes is how a button springs back. */
     const next = ctlOn(el.dataset.ctl) ? 0 : 1;
     el.dataset.on = next ? "1" : "0";
-    // Phase is stored per side, and one button on the strip means both.
-    const half = el.dataset.ctl.match(/^\/(\w+)\/(\d+)\/phase$/);
-    const step = half ? newStep() : undefined;
-    sendControl(el.dataset.ctl, next, buildStrips, step);
-    if (half && ctlOn(`/${half[1]}/${half[2]}/stereo`)) {
-      sendControl(`/${half[1]}/${Number(half[2]) + 1}/phase`, next, buildStrips, step);
-    }
+    sendStripSwitch(el.dataset.ctl, next, buildStrips);
   });
   document.querySelectorAll("[data-narrow-row]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -226,7 +221,7 @@ function wireMixer() {
     const button = event.target.closest("button[data-control]");
     if (!button) {
       // Letting go of a fader or a knob is not a click on the strip.
-      if (event.target.closest(".fader, .strip-pan input, .knob input")) return;
+      if (event.target.closest(".fader, .strip-pan input, .strip-fxsend, .knob input")) return;
       // Anywhere else on an output strip picks it as the submix.
       const strip = event.target.closest(".strip");
       if (strip && strip.dataset.bus === "output" && strip.dataset.submixable !== "0") {
@@ -236,7 +231,6 @@ function wireMixer() {
       return;
     }
     const root = button.closest(".strip");
-    const id = Number(root.dataset.id);
     const control = button.dataset.control;
     /* Cue is exclusive: one output at a time, held in a single
      * control-room address rather than a switch per channel. Clicking
@@ -273,21 +267,10 @@ function wireMixer() {
       sendControl(send, ctlOn(send) ? 0 : 1, updateStripValues);
       return;
     }
-    const current = ch ? Boolean(ch[control]) : button.classList.contains("is-on");
-    const next = !current;
-    if (ch) ch[control] = next;
-    if (ch) {
+    if (ch) switchChannel(ch, control, () => {
       const lit = setStripSwitch(button, ch, control);
       if (control === "mute") root.classList.toggle("is-muted", lit);
-    }
-    if (control === "mute" && next && mutesIdle()) {
-      notify("Set, but TotalMix's Global Mute is off, so no mute has an effect. The button above the meters turns it on.");
-    }
-    const mark = `${root.dataset.key}:${control}`;
-    state.pending.set(mark, undefined);
-    post(`/api/totalmix/channel/${id}/${control}`, { value: next }, control)
-      .catch(() => { if (ch) ch[control] = current; })
-      .finally(() => { state.pending.delete(mark); updateStripValues(); });
+    });
   });
 
   /* Double-click a strip name to rename it, the way TotalMix and oscmix both
@@ -309,4 +292,25 @@ function wireMixer() {
     if (!ch) return;
     startRename(name, ch);
   });
+}
+/* Mute or solo of a channel, from its button or from the matrix. */
+function switchChannel(ch, control, paint) {
+  const current = Boolean(ch[control]), next = !current;
+  ch[control] = next;
+  paint();
+  if (control === "mute" && next && mutesIdle()) {
+    notify("Set, but TotalMix's Global Mute is off, so no mute has an effect. The button above the meters turns it on.");
+  }
+  const mark = `${ch.key}:${control}`;
+  state.pending.set(mark, undefined);
+  post(`/api/totalmix/channel/${ch.id}/${control}`, { value: next }, control)
+    .catch(() => { ch[control] = current; })
+    .finally(() => { state.pending.delete(mark); updateStripValues(); });
+}
+/* Phase is stored per side, and one press means both. */
+function sendStripSwitch(address, next, redraw) {
+  const half = address.match(/^\/(\w+)\/(\d+)\/phase$/);
+  const step = half ? newStep() : undefined;
+  sendControl(address, next, redraw, step);
+  if (half && ctlOn(`/${half[1]}/${half[2]}/stereo`)) sendControl(`/${half[1]}/${Number(half[2]) + 1}/phase`, next, redraw, step);
 }

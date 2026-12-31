@@ -77,12 +77,12 @@ function moveFader(root, db, now = performance.now()) {
   }
 }
 
-/* The wheel moves the fader or pan under the pointer. A wheel that was already turning
+/* The wheel moves the fader, pan or knob under the pointer. A wheel that was already turning
  * when the pointer got there goes on scrolling, or passing over a fader would move it. */
 let wheelRun = { over: null, at: -Infinity, sum: 0 };
 function wheelOver(event, now = performance.now()) {
   const input = meterOpts.mouseWheel && !event.ctrlKey && !event.metaKey
-    ? event.target.closest?.("#mix-rows .fader, #mix-rows .strip-pan input") || null : null;
+    ? event.target.closest?.("#mix-rows :is(.fader, .strip-pan input, .strip-fxsend input, .chan-panel .knob input)") || null : null;
   if (now - wheelRun.at > 300) wheelRun = { over: input, at: now, sum: 0 };
   wheelRun.at = now;
   if (!input || input !== wheelRun.over || input.disabled || !state.canWrite) return;
@@ -98,7 +98,19 @@ function wheelOver(event, now = performance.now()) {
     const db = clamp(Math.round((faderDb(Number(input.value)) + up * (event.shiftKey ? 0.1 : 0.5)) * 10) / 10, MIN_DB, MAX_DB);
     setFader(input, db);
     moveFader(input.closest(".strip"), db);
-  } else setControl(input, clamp(Number(input.value) + up * (event.shiftKey ? 0.02 : 0.1), -1, 1));
+  } else if (input.closest(".strip-fxsend")) {
+    setControl(input, faderPos(clamp(faderDb(Number(input.value)) + up * (event.shiftKey ? 0.1 : 0.5), MIN_DB, MAX_DB)));
+  } else if (input.closest(".knob")) turnKnob(input, up, event.shiftKey);
+  else setControl(input, clamp(Number(input.value) + up * (event.shiftKey ? 0.02 : 0.1), -1, 1));
+}
+/* Half a dB for a level, a fiftieth of the way for anything else, and never less than
+ * the knob's own step. */
+function turnKnob(input, up, fine) {
+  const [min, max, now] = [input.min, input.max, input.value].map(Number), step = Number(input.step) || 1;
+  const to = input.closest(".knob").dataset.unit === "dB" ? now + up * (fine ? 0.1 : 0.5)
+    : knobAt(knobFrac(now, min, max) + up * (fine ? 0.004 : 0.02), min, max);
+  const steps = Math.round((to - now) / step) || up;
+  setControl(input, clamp(Number((now + steps * step).toFixed(4)), min, max));
 }
 
 /* Ctrl+click on the width button: every channel to the right takes the same width. */

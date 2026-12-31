@@ -22,7 +22,7 @@ import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 const failures = sandboxFailures;
 const fail = (msg) => failures.push(msg);
 const { app, sandbox, document, byId, makeElement } = makeSandbox(
-  ["moveFader", "clearGang", "wheelOver", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
+  ["moveFader", "clearGang", "wheelOver", "turnKnob", "fxPasteWrites", "clickMatrixLabel", "controlsChanged", "trimOn", "trimShown", "paintTrimmedOutputs", "trimTop", "trimMarks", "queueTrim", "endTrimDrag", "toggleTrim", "openSendsOf", "ownGroupMute", "groupRequest", "rowStrips", "lowCutDB", "meterOpts", "moveStrip", "nudgeStrip", "saveStripOrder", "saveRailOrder", "inSavedOrder", "typeLevel", "channelNow", "buildStrips",
     "handleFrame", "setPanAngle", "wireDragOnly", "stripNodes", "selectSubmix", "updateStripValues",
     "submixCopyWrites", "faderPos", "faderDb", "paintStripMeters", "levelsAt", "state", "stripScaleMarkup",
     "chanBlocks", "refLevelNames", "bandTypeTable", "STRIP_COLOURS", "REVERB_TYPES",
@@ -884,6 +884,32 @@ for (let db = -60; db <= 6; db += 0.5) {
   if (app.trimOn(ch) || !app.trimOn(other)) fail("switching one channel off changed the others");
   Object.assign(app.meterOpts, { trimAll: false, trimmed: [] });
   Object.assign(app.state, keep);
+}
+
+// --- the wheel on a knob, effects from one channel to another, a matrix label ---
+{
+  const knob = (unit, min, max, step, value) => ({ min, max, step, value, dispatchEvent() {}, closest: () => ({ dataset: { unit } }) });
+  for (const [k, up, fine, want] of [[knob("dB", -20, 20, 0.5, 0), 1, false, 0.5], [knob("dB", -20, 20, 0.5, 20), 1, false, 20],
+    [knob("Hz", 20, 20000, 1, 20), 1, true, 21], [knob("", 0.4, 9.9, 0.1, 1), -1, true, 0.9]]) {
+    app.turnKnob(k, up, fine);
+    if (Number(k.value) !== want) fail(`the wheel turned a knob to ${k.value}, want ${want}`);
+  }
+  app.handleFrame({ type: "controls", data: [
+    { address: "/input/0/eq/enable", value: 1 }, { address: "/output/0/eq/enable", value: 0 },
+    { address: "/input/0/dynamics/expthres", value: -99 }, { address: "/output/0/dynamics/expthres", value: -70 },
+    { address: "/input/0/autolevel/enable", value: 1 }, { address: "/input/0/gain", value: 12 }, { address: "/output/0/gain", value: 0 },
+    { address: "/input/0/phase", value: 0 }] });
+  const got = app.fxPasteWrites(app.state.channelsByKey.get("in/0"), app.state.channelsByKey.get("out/0"))
+    .map((w) => `${w.address}=${w.value}`).join(" ");
+  if (got !== "/output/0/eq/enable=1 /output/0/dynamics/expthres=-99") fail(`pasting effects writes "${got}"`);
+  const th = { dataset: { key: "in/0" }, closest: () => th };
+  const click = async (type, keys = {}) => { calls.length = 0; app.clickMatrixLabel({ type, target: th, ...keys }); await settle(); };
+  await click("click");
+  if (calls.length) fail("a plain click on a matrix label changed something");
+  await click("click", { ctrlKey: true });
+  if (!calls.some((c) => /\/mute$/.test(c.url))) fail("Ctrl+click on a matrix label did not mute the line");
+  await click("click", { shiftKey: true });
+  if (!calls.some((c) => c.body?.address === "/input/0/phase" && c.body.value === 1)) fail("Shift+click on a matrix label did not turn the phase");
 }
 
 if (failures.length) {

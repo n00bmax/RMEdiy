@@ -163,9 +163,9 @@ async function mixMenuAction(ch, act) {
 }
 const sameMixValue = (a, b) => a === b || Math.abs(a - b) < 0.005 || (a <= MIN_DB && b <= MIN_DB);
 /* Shows what would change, asks, writes it in one step, and tells how to undo it. */
-async function changeMix(writes, action, title) {
+async function changeMix(writes, action, title, same = sameMixValue) {
   const changes = writes.map((w) => ({ address: w.address, now: ctlValue(w.address), scene: w.value }))
-    .filter((c) => !sameMixValue(c.now, c.scene));
+    .filter((c) => !same(c.now, c.scene));
   if (!changes.length) { notify("Nothing would change"); return; }
   if (!await askChanges({ title, changes, column: "After", action,
     note: `${changes.length} ${changes.length === 1 ? "value changes" : "values change"}. Undo puts them back.` })) return;

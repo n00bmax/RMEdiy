@@ -44,7 +44,7 @@
 .mix-rows[data-compact="1"] .strip-chips > * { flex-basis: 14px; }
 /* Seven buttons do not fit a short strip. These two are on the settings page
    as well, and one that is lit always stays. */
-.mix-rows[data-short="1"] .strip-chips:has(> :nth-child(6)) .strip-sw:is([data-ctl$="/autoset"], [data-ctl$="/phase"]):not([data-on="1"]) { display: none; }
+.mix-rows[data-short="1"] .strip-chips:has(> :nth-child(7)) .strip-sw:is([data-ctl$="/autoset"], [data-ctl$="/phase"]):not([data-on="1"]) { display: none; }
 .mix-row--out, .mix-rows[data-feeds="off"] .mix-row { --strip-dest-h: 0px; }
 .mix-rows[data-compact="1"] .strip-peaks { display: none; }
 .mix-row-head {
@@ -777,6 +777,19 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   border-radius: 2px 0 0 2px; background: var(--lit);
 }
 
+/* The small FX fader: the bar under its name is the level. */
+.strip-fxsend {
+  position: relative; flex: 0 1 20px; min-height: 13px; display: grid; place-items: center; cursor: ns-resize; --lit: var(--neon);
+  font-size: var(--fs-strip); font-weight: 600; line-height: 1; color: var(--text-dim); border-radius: 5px;
+}
+.strip-fxsend:hover, .strip-fxsend:focus-within { color: var(--text); background: var(--key-soft); }
+.strip-fxsend[data-on="1"] { color: var(--lit); }
+.strip-fxsend::before, .strip-fxsend::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 0; height: 2px; border-radius: 1px; background: var(--line-hot); }
+.strip-fxsend::after { background: var(--lit); transform-origin: left; transform: scaleX(var(--fx, 0)); }
+.strip-fxsend input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.strip-fxsend .typed-value { position: relative; z-index: 1; width: 100%; padding: 0; font-size: var(--fs-strip); }
+.mix-rows[data-short="1"] .strip-fxsend:not([data-on="1"]) { display: none; }
+
 .strip-foot {
   position: relative;
   display: grid; grid-template: minmax(0, 1fr) var(--strip-dest-h) / 18px minmax(0, 1fr) 18px; column-gap: 1px;
@@ -950,6 +963,9 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
 .matrix thead th { position: sticky; top: 0; z-index: 2; height: 108px; vertical-align: bottom; padding: 0 0 6px; }
 .matrix thead th span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; max-height: 100px; overflow: hidden; padding: 0; box-shadow: none; }
 .matrix thead th { text-align: center; }
+.matrix th[data-key] { user-select: none; cursor: pointer; }
+.matrix th[data-marks]:not([data-marks=""])::after { content: attr(data-marks); margin-left: 5px; font-size: var(--fs-small); font-weight: 700; color: var(--bad); }
+.matrix thead th[data-marks]:not([data-marks=""])::after { display: block; margin: 2px 0 0; }
 .matrix tbody th { position: sticky; left: 0; z-index: 1; padding: 0 12px 0 4px; height: 25px; }
 .matrix thead th:first-child { left: 0; z-index: 3; }
 .matrix tr[data-bus="playback"] { --hue: var(--meter-peak); }

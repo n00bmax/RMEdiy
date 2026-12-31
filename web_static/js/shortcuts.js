@@ -31,6 +31,7 @@ const MOUSE_WAYS = [
   [["Shift", "Ctrl", "click"], "Pan: hard right"],
   [["Right click"], "A channel's menu, with copy, paste and clear for its mix"],
   [["Ctrl", "click"], "On \u2212 or +: this channel and all to the right"],
+  [["Matrix label"], "Double or Ctrl+click mutes the line, Shift+click turns its phase"],
   [["Matrix"], "Click types a level, double or Ctrl+click switches between 0 dB and off, dragging changes it"],
 ];
 /* The key a press stands for, or null. A field that takes text keeps its keys. */

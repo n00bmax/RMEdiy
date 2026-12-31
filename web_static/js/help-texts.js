@@ -44,6 +44,7 @@ const HELP_PARTS = [
   ["#mix-point", "Pre FX or Post FX", "Measures before or after low cut, EQ and dynamics. Comparing the two shows what the effects do to the level.", "Post FX. Switches"],
   ["#mix-balance", "Balance of pairs", "A small bar towards the louder side of each pair."],
   ["#mix-trim", "Trim on all channels", "Every fader then moves all outputs its channel feeds, as on a simple mixing desk.", "Trim. Activates all"],
+  [".strip-fxsend", "FX send", "How much of this channel goes to reverb and echo. Drag it, or double-click to type.", "FX Send. Setting"],
   ["#mixer-feeds", "Submix feeds", "What to do with the channels that feed the chosen output: mark them, or show only them.", "The button Sub activates"],
   ["#submix-copy-src, #submix-copy", "Copy a mix", "Gives the chosen output the same mix as another one. You can then change it on its own.", "TotalMix allows you to copy complete"],
   ["[data-mute-all]", "Mute all", "Silences every output at once. Pressing it again brings back only the ones it muted."],

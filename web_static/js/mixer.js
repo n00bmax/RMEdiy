@@ -229,6 +229,7 @@ function buildStrips() {
       cue: $('button[data-control="cue"]', root),
       trim: $("button[data-trim]", root),
       trimMarks: $(".trim-marks", root),
+      fx: $(".strip-fxsend", root),
       pan: $(".strip-pan input", root),
       panKnob: $(".strip-pan", root),
       panLabel: $(".strip-pan span", root),
@@ -520,7 +521,7 @@ function stripChipsMarkup(ch) {
     ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), chipBlockOn(ch, "eq")],
     ["dyn", "DYN", "Dynamics and auto level", has("/dynamics/gain"), chipBlockOn(ch, "dyn")],
   ];
-  return `<div class="strip-chips">` + stripInputSwitches(ch) + trimButtonMarkup(ch) + chips
+  return `<div class="strip-chips">` + stripInputSwitches(ch) + fxSendMarkup(ch) + trimButtonMarkup(ch) + chips
     .filter(([, , , present]) => present)
     .map(([page, label, title, , lit]) => {
       if (page === "phase") {
@@ -592,6 +593,7 @@ function updateStripValues(rejectedKey) {
     const send = submixSendFor(ch);
     const level = trimOn(ch) ? trimTop(ch.key) : send ? send.level : ch.level;
     paintTrim(ch, nodes);
+    paintFxSend(ch, nodes.fx);
     paintFaderGroup(ch, nodes.rail);
     const panKey = `${key}:pan`;
     const pan = state.pending.get(panKey) ?? (send ? send.pan : ch.pan);
