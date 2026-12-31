@@ -375,3 +375,15 @@ kbd {
 .finder .hint { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }
 .ask #ask-field:has(.field) { display: grid; gap: 10px; }
 .ask #ask-field .field { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; }
+
+/* ---- help on hover ---- */
+.help-card {
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: 280px; max-width: calc(100vw - 16px); padding: 12px;
+  color: var(--text); background: var(--panel-2); border: 1px solid var(--line-hot); border-radius: 6px;
+  box-shadow: 0 8px 24px #0006; font-size: var(--fs-body); line-height: 1.45; text-align: left;
+}
+.help-card h3 { margin: 0 0 4px; font-size: var(--fs-body); font-weight: 600; color: var(--text); }
+.help-card p { margin: 0; color: var(--text-dim); }
+.help-card a { display: inline-block; margin-top: 8px; color: var(--neon); }
+.is-helped { outline: 2px solid var(--neon); outline-offset: 1px; border-radius: 4px; }
+#help-toggle { font-size: 15px; font-weight: 600; }

@@ -81,6 +81,7 @@
           <button id="undo-more" class="icon-button" title="The last steps" aria-label="The last steps" disabled>&#9662;</button>
         </div>
         <button id="finder-open" class="icon-button" title="Find a page, channel or setting (Ctrl+K)" aria-label="Search" aria-haspopup="dialog" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+        <button id="help-toggle" class="icon-button" title="Help: explains what you point at (H)" aria-label="Help on hover" aria-pressed="false">?</button>
         <button id="theme-toggle" class="icon-button" aria-label="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></svg></button>
         <details class="link-state" id="link-state" data-state="connecting">
           <summary><span class="dot" aria-hidden="true"></span><span id="link-label">connecting</span></summary>
@@ -753,6 +754,8 @@
           <div><button type="button" class="primary" id="speaker-save">Save</button></div>
         </form>
       </dialog>
+
+      <div id="help-card" class="help-card" popover="manual" role="status"></div>
 
       <dialog id="shortcuts-sheet" class="sheet">
         <form method="dialog">
@@ -1612,6 +1615,8 @@
   <script src="/js/finder-match.js" defer></script>
   <script src="/js/finder-items.js" defer></script>
   <script src="/js/finder.js" defer></script>
+  <script src="/js/help-texts.js" defer></script>
+  <script src="/js/help.js" defer></script>
   <script src="/js/shortcuts.js" defer></script>
   <script src="/js/themes.js" defer></script>
   <script src="/js/display.js" defer></script>

@@ -648,6 +648,7 @@ node tools/scene-check.mjs        # the recall window leaves out what it is told
 node tools/speaker-check.mjs      # a speaker set says what its outputs really do
 node tools/signal-path-check.mjs  # the no-sound view names the first thing in the way
 node tools/analysis-check.mjs     # the kept levels, their gaps and averages, and the scope's scale
+node tools/help-check.mjs         # the hover help knows every setting and its page
 node tools/eq-compare-check.mjs   # A/B writes only what differs
 node tools/diagnostics-check.mjs  # the connection check names the link that failed
 node tools/rig-check.mjs          # every socket mark is backed by a reading
@@ -3239,6 +3240,12 @@ two cannot disagree. The API list shows changes as a command and never sends the
 **The console shows one TotalMix host.** The server runs several and takes
 `?device=`, but the websocket carries only the first, so a selector would need
 frames per device first.
+
+**The hover help is a list** (`help-texts.js`): a part is found by selector, a TotalMix
+control by its address, an ADI-2 setting by its name, the innermost first. The texts are
+ours and short, with the page of RME's PDF. `help.js` moves the card into an open window,
+because outside one it could not be clicked, and puts the browser's own tooltip away
+meanwhile. A new control on the page needs an entry; `help-check` finds missing settings.
 
 **A shortcut that changes the desk needs a strip with the focus** (`shortcuts.js`).
 The sheet behind `?` is drawn from the same table the keys are read from. A strip

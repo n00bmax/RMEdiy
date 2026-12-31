@@ -1636,6 +1636,16 @@ send, solo, the output's level, the control room and, where you noted what feeds
 the ADI-2. The first thing in the way is named, and **Show** goes to it. It changes
 nothing. It cannot see past the last output, so cables and amplifiers are yours to check.
 
+## Help while you point
+
+Press **?** at the top right, or the H key, and rest the pointer on any part of the page.
+A card says in plain words what it does, with a link to the page of RME's manual that
+explains it in full. The controls keep working meanwhile. On a touch screen a tap explains
+instead of pressing. Press H again to switch it off.
+
+The pages are those of the Fireface UFX+ manual, and for an ADI-2 those of the connected
+model. Other interfaces with TotalMix work the same way, but their manuals have other pages.
+
 ## Trim
 
 A channel has its own level into every output, so making it quieter everywhere takes many
@@ -1645,7 +1655,8 @@ the same number of dB, as in TotalMix. Closed sends stay closed.
 - The fader stands at the highest send. Orange triangles beside it show the others, the
   white one is the output on screen.
 - **Trim on all channels**, in the mixer's right-hand column, does it for every channel.
-- The **T** key switches it on the channel that has the focus.
+- **T** is to the right of the fader. The T key does the same for the channel that has the
+  focus.
 - Outputs set to **No Trim** in TotalMix are left alone by TotalMix.
 - Undo puts every send back where it was, a whole drag at a time.
 

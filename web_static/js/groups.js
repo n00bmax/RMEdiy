@@ -129,7 +129,7 @@ function stripSwitchesMarkup(ch) {
         <button data-control="mute"
           aria-pressed="${!!ch.mute}"
           title="${esc(`Mute ${ch.name}`)}">M</button
-        >${second}${trimButtonMarkup(ch)}
+        >${second}
       </div>`;
 }
 /* How many outputs and sends are in a group, for the rail's counts. The

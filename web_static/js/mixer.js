@@ -532,7 +532,7 @@ function stripChipsMarkup(ch) {
     ["eq", "EQ", "EQ and low cut", has("/eq/band1gain"), chipBlockOn(ch, "eq")],
     ["dyn", "DYN", "Dynamics and auto level", has("/dynamics/gain"), chipBlockOn(ch, "dyn")],
   ];
-  return `<div class="strip-chips">` + stripInputSwitches(ch) + chips
+  return `<div class="strip-chips">` + stripInputSwitches(ch) + trimButtonMarkup(ch) + chips
     .filter(([, , , present]) => present)
     .map(([page, label, title, , lit]) => {
       if (page === "loopback") {

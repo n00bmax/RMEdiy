@@ -8,6 +8,7 @@ const SHORTCUTS = [
   { keys: ["Ctrl", "Shift", "Z"], text: "Redo" },
   { key: "page", keys: ["1", "to", "9"], text: "Go to a page, in the order of the tabs" },
   { key: "/", text: "Find a channel in the mixer" },
+  { key: "h", text: "Help on hover, on or off", once: true },
   { key: "?", text: "This list" },
   { key: ".", text: "Next channel", strip: true },
   { key: ",", text: "Previous channel", strip: true },
@@ -49,6 +50,7 @@ function runShortcut(key, event) {
     return Boolean(tab);
   }
   if (key === "?") { openShortcuts(); return true; }
+  if (key === "h") { setHelp(!helpOn); return true; }
   if (key === "/") { switchView("mixer"); $("#channel-search").focus(); return true; }
   if (state.view !== "mixer") return false;
   if (key === "." || key === ",") { stepStrip(key === "." ? 1 : -1); return true; }
@@ -79,7 +81,7 @@ function openShortcuts() {
 }
 function wireShortcuts() {
   document.addEventListener("keydown", (event) => {
-    if ($("dialog[open]") || $("[popover]:popover-open")) return;
+    if ($("dialog[open]") || $("[popover]:popover-open:not(#help-card)")) return;
     const key = shortcutFor(event);
     if (key && runShortcut(key, event)) event.preventDefault();
   });

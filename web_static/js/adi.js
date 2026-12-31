@@ -8,6 +8,7 @@ function buildControl(meta, opts = {}) {
   const row = document.createElement("div");
   row.className = "ctl";
   row.dataset.param = id;
+  row.dataset.setting = meta.name;
   row.dataset.kind = meta.kind;
 
   const label = document.createElement("span");

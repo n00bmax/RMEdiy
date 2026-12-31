@@ -67,7 +67,7 @@ function paintTrim(ch, nodes) {
   const on = trimOn(ch), sends = on ? openSendsOf(ch.key).length : 0;
   if (nodes.trimOn !== on) {
     nodes.trimOn = on;
-    nodes.trim.classList.toggle("is-on", on);
+    nodes.trim.dataset.on = on ? "1" : "0";
     setPressed(nodes.trim, on);
     nodes.root.dataset.trim = on ? "1" : "0";
   }
@@ -83,7 +83,7 @@ function paintTrim(ch, nodes) {
 function trimButtonMarkup(ch) {
   if (ch.type === "output" || !trimPossible()) return "";
   const on = trimOn(ch);
-  return `<button data-trim="1" aria-pressed="${on}"${on ? ' class="is-on"' : ""}`
+  return `<button data-trim="1" data-on="${on ? 1 : 0}" aria-pressed="${on}" aria-label="${esc(`${ch.name} trim`)}"`
     + ` title="${esc(`Trim ${ch.name}: the fader moves every open send together`)}">T</button>`;
 }
 function toggleTrim(ch) {

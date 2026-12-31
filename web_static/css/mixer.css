@@ -495,14 +495,11 @@ button.strip-send:hover { color: var(--neon); }
 }
 .strip-switches button:not(.is-on, :hover) { background: none; }
 .strip-switches button + button { border-left: 0; border-radius: 0 5px 5px 0; }
-.strip-switches:has([data-trim]) { grid-template-columns: 1fr 1fr 1fr; }
-.strip-switches button:nth-child(2):not(:last-child) { border-radius: 0; }
-.strip-switches button[data-trim] { --lit: var(--warn); }
-/* Beside the fader, on the side without the scale: where the other sends stand. */
+/* Between the scale and the fader, as in TotalMix: where the other sends stand. */
 .trim-marks { position: absolute; inset: 0; pointer-events: none; }
 .trim-marks i {
-  position: absolute; right: 0; width: 6px; height: 8px; margin-bottom: -4px;
-  background: var(--warn); clip-path: polygon(0 50%, 100% 0, 100% 100%);
+  position: absolute; left: 0; width: 6px; height: 8px; margin-bottom: -4px;
+  background: var(--warn); clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 .trim-marks i[data-here="1"] { background: var(--text); z-index: 1; }
 /* Muted or soloed by its group: the group's colour, not the channel's own. */
@@ -616,7 +613,6 @@ button.strip-send:hover { color: var(--neon); }
 }
 /* No room beside an upright name: a right-click on it opens the same menu. */
 .strip[data-narrow="1"] .strip-more { display: none; }
-.strip[data-narrow="1"] .strip-switches [data-trim] { display: none; }
 .strip[data-narrow="1"] .strip-switches { grid-template-columns: 1fr; gap: 1px; padding: 0 3px 3px; }
 .strip[data-narrow="1"] .strip-switches button { border: 1px solid var(--key-edge); border-radius: 4px; }
 .strip[data-narrow="1"] .strip-switches button[data-control="cue"] { font-size: 8px; }
@@ -776,6 +772,9 @@ input[type="range"].fader:focus-visible::-moz-range-thumb { outline: 2px solid v
   color: var(--lit);
 }
 .strip-chips [data-on="1"]:not(:hover, [aria-expanded="true"]) { background: none; }
+/* On, it changes what the fader does, so it has the outline TotalMix gives it. */
+.strip-chips [data-trim][data-on="1"] { border-color: var(--lit); }
+.strip-chips [data-trim][data-on="1"]::after { display: none; }
 .strip-chips :is(button, .chip-loop--in)[data-on="1"]::after {
   content: ""; position: absolute; right: 0; top: calc(50% - 2px); width: 3px; height: 4px;
   border-radius: 2px 0 0 2px; background: var(--lit);

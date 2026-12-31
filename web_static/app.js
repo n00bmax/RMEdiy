@@ -50,6 +50,7 @@ function wire() {
   wireLoopbacks();
   wirePhaseLinks();
   wireShortcuts();
+  wireHelp();
   const rigConns = $("#rig-conns");
   if (rigConns) {
     state.rigConns = savedChoice("rmediy.rigConns") !== "0"; // on until turned off
