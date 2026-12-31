@@ -433,8 +433,7 @@ function resolveLevel(speaker, now, asked) {
   const averages = style === "analogue" || (style === "dorrough" && !dorroughIsLevel());
   const real = averages && speaker.key ? rmsReading(speaker.keys?.length ? speaker.keys : [speaker.key], now, style) : null;
   if (style === "analogue") {
-    // A real VU integrates the signal, not its level, and 300 ms is the
-    // standard. It is slow on purpose; that is what a VU is.
+    // A real VU integrates the signal, not its level.
     db = real?.avg ?? vuBallistic(`vu:${id}`, raw, now);
   } else if (style === "dorrough") {
     db = real?.avg ?? averageBallistic(`avg:${id}`, raw, now);
@@ -558,7 +557,8 @@ function averageBallistic(key, db, now) {
  * A VU meter is not a peak meter: it integrates, reaching 99% of a step in
  * about 300 ms, and it falls at the same rate. That lag is the whole point -
  * it reads loudness rather than peaks - so it is modelled as a first-order
- * lag on the linear amplitude, not on dB. */
+ * lag on the linear amplitude, not on dB. 99% in 300 ms is a time constant of
+ * 65 ms. It was 300 ms here at first, and the needle took 1.4 s. */
 const vuTau = () => meterOpts.vuTauMs / 1000;
 // 0 VU in dBFS. -18 is the EBU alignment and the usual default; -20 is
 // SMPTE, and some broadcast chains use -14. A setting, read per frame.

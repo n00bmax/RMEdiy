@@ -895,7 +895,7 @@ them.
 | Peak attack | How fast the bar rises. Deliberately not instant: an instant rise makes the bar sit still for five frames and then jump, which reads as lag even though the paint loop is healthy |
 | Peak release | How fast it falls, in dB per second |
 | Dorrough smoothing | Smoothing of the Dorrough's bar, in the dB domain. Channels marked RMS have TotalMix's own 200 ms instead |
-| VU integration | The true-VU time constant. 300 ms is the standard and it is slow on purpose. Channels marked RMS have TotalMix's own 200 ms instead |
+| VU integration | The needle's time constant, for two thirds of a step. A hardware VU shows 99% of a tone after 300 ms, which is 65 ms here. Channels marked RMS have TotalMix's own 200 ms instead |
 | Peak fall rate | How fast a held peak slides once its hold expires |
 
 **Scale and readout**

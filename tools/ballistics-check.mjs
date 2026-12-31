@@ -46,7 +46,7 @@ ctx.document = {
   body: stubNode(),
 };
 vm.createContext(ctx);
-vm.runInContext(src + "\n;globalThis.__api = { ballistic, vuBallistic, resolveLevel, state, surroundState, meterOpts, BALLISTIC_PRESETS, BALLISTIC_DEFAULTS, setFrameAt: (t) => { lastFrameAt = t; } };", ctx);
+vm.runInContext(src + "\n;globalThis.__api = { ballistic, vuBallistic, resolveLevel, state, surroundState, meterOpts, BALLISTIC_PRESETS, BALLISTIC_DEFAULTS, correctVUTime, setFrameAt: (t) => { lastFrameAt = t; } };", ctx);
 const api = ctx.__api;
 
 /* Step response, which is what a time constant actually means.
@@ -143,6 +143,23 @@ for (const style of ["digital", "analogue", "dorrough"]) {
     console.error(`  FAIL ${style}: Fast (${fast}) is not clearly quicker than Slow (${slow}) - ` +
       "the setting is not reaching the integrator");
   }
+}
+
+/* A VU shows 99% of a steady tone 300 ms after it began. */
+{
+  const key = "vu99"; let now = 1000, amp = 0;
+  const step = (db) => { api.setFrameAt(now); now += 5; return api.vuBallistic(key, db, now); };
+  step(-200);
+  const from = now;
+  while (amp < 0.99 && now - from < 3000) amp = 10 ** (step(0) / 20);
+  const took = now - from;
+  console.log(`\n  VU: 99% after ${took} ms`);
+  if (Math.abs(took - 300) > 15) { failed = true; console.error(`  FAIL a VU takes 300 ms, not ${took}`); }
+}
+{
+  const was = { ...api.BALLISTIC_DEFAULTS, vuTauMs: 300 }, own = { ...was, avgTauMs: 40 };
+  api.correctVUTime(was); api.correctVUTime(own);
+  if (was.vuTauMs !== 65 || own.vuTauMs !== 300) { failed = true; console.error(`  FAIL saved presets: ${was.vuTauMs}, own choice: ${own.vuTauMs}`); }
 }
 
 if (failed) {

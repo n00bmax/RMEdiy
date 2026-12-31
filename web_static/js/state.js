@@ -133,18 +133,27 @@ const meterOpts = {
   peakAttackMs: 12,          // digital rise, near-instant
   peakReleaseDbS: 48,        // digital fall, dB per second
   avgTauMs: 120,             // Dorrough average, dB-domain
-  vuTauMs: 300,              // true VU integration - 300 ms is the standard
+  vuTauMs: 65,               // a VU shows 99% of a tone after 300 ms, which is this time constant
   peakFallDbS: 22,           // how fast a held peak slides once the hold ends
+  vuTimes: 2,                // saved with the VU times of the presets as they are now
 };
 const BALLISTIC_KEYS = ["peakAttackMs", "peakReleaseDbS", "avgTauMs", "vuTauMs", "peakFallDbS"];
-const BALLISTIC_DEFAULTS = { peakAttackMs: 12, peakReleaseDbS: 48, avgTauMs: 120, vuTauMs: 300, peakFallDbS: 22 };
+const BALLISTIC_DEFAULTS = { peakAttackMs: 12, peakReleaseDbS: 48, avgTauMs: 120, vuTauMs: 65, peakFallDbS: 22 };
 /* Three named points on the same curve, so "make it quicker" is one click
  * rather than five numbers the user has to reason about together. */
 const BALLISTIC_PRESETS = {
-  fast:     { peakAttackMs: 5,  peakReleaseDbS: 90, avgTauMs: 60,  vuTauMs: 150, peakFallDbS: 40 },
+  fast:     { peakAttackMs: 5,  peakReleaseDbS: 90, avgTauMs: 60,  vuTauMs: 40,  peakFallDbS: 40 },
   standard: { ...BALLISTIC_DEFAULTS },
-  slow:     { peakAttackMs: 30, peakReleaseDbS: 20, avgTauMs: 300, vuTauMs: 600, peakFallDbS: 10 },
+  slow:     { peakAttackMs: 30, peakReleaseDbS: 20, avgTauMs: 300, vuTauMs: 150, peakFallDbS: 10 },
 };
+/* The VU time of the presets until v0.7.0, when 300 ms was taken for the time constant.
+ * A saved preset stays that preset. A time somebody picked alone is left as it is. */
+const OLD_VU_TAU = { fast: 150, standard: 300, slow: 600 };
+function correctVUTime(opts) {
+  for (const [name, preset] of Object.entries(BALLISTIC_PRESETS)) {
+    if (BALLISTIC_KEYS.every((k) => opts[k] === (k === "vuTauMs" ? OLD_VU_TAU[name] : preset[k]))) opts.vuTauMs = preset.vuTauMs;
+  }
+}
 function ballisticPresetName() {
   for (const [name, preset] of Object.entries(BALLISTIC_PRESETS)) {
     if (BALLISTIC_KEYS.every((k) => meterOpts[k] === preset[k])) return name;
@@ -155,6 +164,7 @@ function loadMeterOpts() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(METER_OPTS_KEY) || "null"); } catch { /* private mode */ }
   takeMeterOpts(saved);
+  if (saved && saved.vuTimes === undefined) correctVUTime(meterOpts);
 }
 
 /* Only what this build knows, and of the right type: another build may have saved it. */
