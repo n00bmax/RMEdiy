@@ -39,6 +39,39 @@ func TestQuieterNeverAsksForMore(t *testing.T) {
 	}
 }
 
+// The keys stay with the set that plays, so the page says which one that is.
+func TestTheControlledSetIsNamed(t *testing.T) {
+	now := time.Now()
+	v, _ := desk(t, now)
+	v.page = pageSpeakers
+	v.feed.take([]byte(strings.Replace(twoSets, "SEL", "b", 1)), now)
+	v.feed.adiOn = true
+	v.feed.adi["3"]["12"] = -900
+	s := newScreen(t, 80, 12)
+	v.setAt = 1
+	v.draw(s, now)
+	s.Show()
+	if got := picture(s); strings.Contains(got, "Keys control") || strings.Count(got, "-90.0 dB") != 2 {
+		t.Errorf("-90 dB of an ADI-2 is a level:\n%s", got)
+	}
+	press(v, tcell.KeyUp)
+	v.draw(s, now)
+	s.Show()
+	if got := picture(s); !strings.Contains(got, "Keys control Line. Shown below: Desk.") {
+		t.Errorf("not said which set the keys work on:\n%s", got)
+	}
+	press(v, "?")
+	v.draw(s, now)
+	s.Show()
+	top := picture(s)
+	press(v, tcell.KeyDown, tcell.KeyDown)
+	v.draw(s, now)
+	s.Show()
+	if got := picture(s); !v.helping || got == top || !strings.Contains(got, "3 to 12 of") {
+		t.Errorf("the help does not scroll:\n%s", got)
+	}
+}
+
 // What was sent to one set says nothing of another.
 func TestASentLevelBelongsToItsSet(t *testing.T) {
 	now := time.Now()

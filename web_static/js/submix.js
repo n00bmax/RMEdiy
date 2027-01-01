@@ -262,6 +262,19 @@ function buildSubmixOptions() {
   }
   applySubmixHighlight();
 }
+/* On a phone the outputs are far below, so the mix on screen is chosen at the top as well. */
+function fillMixTo(destinations) {
+  const select = $("#mix-to");
+  const outs = stripLeaders(state.channels.filter((c) => c.type === "output" && destinations.has(c.index)));
+  const list = outs.map((c) => `<option value="${c.index}">${esc(c.name)}</option>`).join("");
+  if (select.dataset.list !== list) { select.innerHTML = list; select.dataset.list = list; }
+  if (document.activeElement !== select) select.value = String(state.submix ?? "");
+}
+/* A filter that is on has to show while the filters are put away. */
+function showMixFilters() {
+  const on = [state.bus !== "all", $("#hide-silent").checked, $("#only-favourites").checked, meterOpts.mixerFeeds === "only", $("#mix-trim").checked].filter(Boolean).length;
+  setText($("#mix-more"), on ? `Filters \u00b7 ${on} on` : "Filters");
+}
 /* Selecting a submix means clicking an output.
  *
  * This used to be a dropdown in the toolbar with the highlight applied to
@@ -311,6 +324,8 @@ function applySubmixHighlight() {
   }
 
   const destinations = new Set((state.sends || []).map((s) => s.destination));
+  fillMixTo(destinations);
+  showMixFilters();
   for (const [key, nodes] of stripNodes) {
     const isOutput = nodes.root.dataset.bus === "output";
     if (isOutput) {

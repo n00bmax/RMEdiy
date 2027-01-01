@@ -11,6 +11,26 @@ let bridgeHeight = 0;   // measured once per layout, see invalidateWidths
 measured.push(() => { bridgeHeight = 0; });
 /* The channel drawn at a place on the bridge, as it was last painted. */
 let bridgeSlots = { width: 0, keys: [] };
+/* Which channels of the bridge are in view, where they do not all fit. */
+function showBridgeRange() {
+  const wrap = $("#bridge-wrap");
+  const { width, keys } = bridgeSlots;
+  const fits = !width || 32 + keys.length * width <= wrap.clientWidth;
+  setHidden($("#bridge-nav"), fits);
+  if (fits) return;
+  const first = Math.max(0, Math.ceil((wrap.scrollLeft - 32) / width));
+  const last = Math.min(keys.length, Math.max(first + 1, Math.floor((wrap.scrollLeft + wrap.clientWidth - 42) / width)));
+  setText($("#bridge-range"), `${first + 1}\u2013${last} of ${keys.length}`);
+}
+function wireBridgeBanks() {
+  const wrap = $("#bridge-wrap");
+  wrap.addEventListener("scroll", showBridgeRange, { passive: true });
+  $("#bridge-nav").addEventListener("click", (event) => {
+    const way = Number(event.target.closest("[data-bank]")?.dataset.bank || 0);
+    const whole = Math.max(1, Math.floor((wrap.clientWidth - 42) / bridgeSlots.width));
+    if (way) wrap.scrollBy({ left: way * whole * bridgeSlots.width, behavior: "smooth" });
+  });
+}
 const bridgeKeyAt = (x) => bridgeSlots.keys[Math.floor((x - 32) / bridgeSlots.width)];
 function paintBridge(now) {
   const canvas = $("#bridge");
@@ -23,7 +43,9 @@ function paintBridge(now) {
     bridgeHeight = clamp(window.innerHeight - above - 36, 320, 900) || 360;
   }
   const cssH = bridgeHeight;
-  const ctx = hidpi(canvas, cssW, cssH);
+  const real = hidpi(canvas, cssW, cssH);
+  const part = seenPart(canvas, now);
+  let ctx = real;
   const t = theme();
   const colour = (n) => t[n] || "#888";
   ctx.clearRect(0, 0, cssW, cssH);
@@ -57,12 +79,21 @@ function paintBridge(now) {
   }
 
   const barWidth = Math.min(56, slot - 7);
+  const moved = bridgeSlots.width !== slot || bridgeSlots.keys.length !== channels.length;
   bridgeSlots = { width: slot, keys: channels.map((ch) => ch.key) };
+  if (moved) showBridgeRange();
+  const gradient = real.createLinearGradient(0, bottom, 0, top);
+  gradient.addColorStop(0, colour("--meter-low"));
+  gradient.addColorStop(0.55, colour("--meter-low"));
+  gradient.addColorStop(0.74, colour("--meter-mid"));
+  gradient.addColorStop(0.9, colour("--meter-high"));
+  gradient.addColorStop(1, colour("--meter-clip"));
   const groups = channelGroups().byKey;
   const shown = new Set(bridgeSlots.keys);
   const plainName = (c) => ownLabel(c.key) || c.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
   channels.forEach((ch, i) => {
     const x = 32 + i * slot;
+    ctx = x + slot < part.left || x - slot > part.right ? unseenContext(real) : real;
     const values = meterValues(ch.key);
     ctx.fillStyle = colour("--meter-track");
     ctx.fillRect(x, top, barWidth, height);
@@ -79,12 +110,6 @@ function paintBridge(now) {
           ?? peakFor(`bridge:${ch.key}:${side}`, heldFrom(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db, now), now);
       const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * height : null;
       const barHeight = Math.max(0, barBelowPeak((meterPercent(db, floor) / 100) * height, mark, height));
-      const gradient = ctx.createLinearGradient(0, bottom, 0, top);
-      gradient.addColorStop(0, colour("--meter-low"));
-      gradient.addColorStop(0.55, colour("--meter-low"));
-      gradient.addColorStop(0.74, colour("--meter-mid"));
-      gradient.addColorStop(0.9, colour("--meter-high"));
-      gradient.addColorStop(1, colour("--meter-clip"));
       ctx.fillStyle = gradient;
       ctx.fillRect(x + side * (half + 1), bottom - barHeight, half, barHeight);
       if (alarmY !== null && db >= alarm) {   // the part above the alert level
@@ -343,6 +368,18 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   // The whole canvas: a dash card is taller than its rows, and rows that are gone stayed on it.
   const drawn = hostHeight(canvas, Math.max(opts.minHeight || 0, height));
   const ctx = hidpi(canvas, width, drawn);
+  // Of a wall taller than the window only the rows in view are painted.
+  const part = height > window.innerHeight / 2 ? seenPart(canvas, now) : null;
+  const inPart = (y) => !part || (y + cellH > part.top && y < part.bottom);
+  const limited = part && !(inPart(0) && inPart((rows - 1) * (cellH + gap)));
+  const blank = limited ? unseenContext(ctx) : null;
+  ctx.save();
+  if (limited) {
+    const seen = Array.from({ length: rows }, (_, r) => r * (cellH + gap)).filter(inPart);
+    ctx.beginPath();
+    if (seen.length) ctx.rect(0, seen[0] - gap / 2, width, seen.at(-1) - seen[0] + cellH + gap);
+    ctx.clip();
+  }
   ctx.clearRect(0, 0, width, Math.max(drawn, height));
   if (shown < levels.length) {
     ctx.fillStyle = cssVar("--text-dim", "#9bb0c4");
@@ -358,12 +395,13 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   const draw = (level, i) => {
     if (!level) return;
     const { x, y } = place(i), near = level.half === undefined ? 0 : gap / 2;   // the two of a pair touch
-    drawFace(ctx, level.half === 1 ? x - near : x, y, cellW + near, cellH, level, now, own[i] ? ladder : style);
+    drawFace(inPart(y) ? ctx : blank, level.half === 1 ? x - near : x, y, cellW + near, cellH, level, now, own[i] ? ladder : style);
   };
   if (links) for (const level of inView) level.clasped = false;
   if (links) markClasped(inView, place);
   inView.forEach(draw);
   if (links) drawPhaseLinks(ctx, inView, place);
+  ctx.restore();
 }
 /* A wall over meter keys: resolve each cell, then hand the grid the levels. */
 function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}) {

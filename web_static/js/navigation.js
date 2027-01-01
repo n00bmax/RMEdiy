@@ -44,7 +44,7 @@ function switchView(view) {
   // A hidden panel measures 0, so every cached width is stale after a switch.
   invalidateWidths();
   Object.keys(state.dirty).forEach((k) => { state.dirty[k] = true; });
-  if (view === "setup") { showDrawnBy(); renderAudioState(state.status?.audio); loadConfig(); runChecks(); }
+  if (view === "setup") { showDrawnBy(); showPageHealth(); renderAudioState(state.status?.audio); loadConfig(); runChecks(); }
   if (view === "device") renderDevice();
   setDashEdit(false);
   if (view === "dash") { invalidateWidths(); buildDash(); }
@@ -79,7 +79,17 @@ function setTabStop(tabs) {
   const current = visible.find(t => t.dataset.view === state.view) || visible.find(t => t.classList.contains("is-parent")) || visible[0];
   for (const tab of tabs) tab.tabIndex = tab === current ? 0 : -1;
 }
+/* A button that puts a bar's further settings away. Only a phone shows such a button. */
+function wireFoldMore(button) {
+  const bar = button.parentElement;
+  button.addEventListener("click", () => {
+    const open = bar.dataset.open !== "1";
+    bar.dataset.open = open ? "1" : "0";
+    button.setAttribute("aria-expanded", String(open));
+  });
+}
 function wireViewNavigation() {
+  for (const button of $$(".fold-more")) wireFoldMore(button);
   const nav = $(".view-nav");
   const list = $(".tabs");
   const prev = $("#tabs-prev"), next = $("#tabs-next");

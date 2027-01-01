@@ -34,7 +34,7 @@ function roomReadiness(rc, mic) {
   const out = [];
   const add = (name, ok, says, fix = "") => out.push({ name, state: ok === null ? "info" : ok ? "ok" : "bad", says, fix: ok === false ? fix : "" });
   const { rew, info, audio } = rc;
-  add("REW", rew ? Boolean(rew.available) : null, !rew ? "looking for it" : rew.available ? "answers" : "no answer");
+  add("REW", rew ? Boolean(rew.available) : null, !rew ? "looking for it" : rew.available ? "answers" : "no answer", "Start REW and switch on its API under Preferences, API.");
   if (rew?.available) {
     if (info?.audio) add("REW audio", info.audio.ready, info.audio.ready ? "ready" : "not ready", "Choose the devices in REW's Preferences, Soundcard.");
     if (rc.audioError) add("Devices", false, "cannot be chosen here", rc.audioError);
@@ -64,6 +64,11 @@ function roomReadiness(rc, mic) {
     "Stop the music before measuring.");
   add("Routing", rc.prepared ? true : null, rc.prepared ? "REW plays through this speaker" : "as usual, press Prepare");
   return out;
+}
+/* The first of them, for beside Prepare: on a phone the full list is far from it. */
+function roomFirstMissing(checks) {
+  const first = checks.find((c) => c.state === "bad");
+  return first ? `${first.name}: ${first.says}. ${first.fix}`.trim() : "";
 }
 function rewMeasurementRows(rc) {
   const list = rc.rew?.available ? rc.rew.measurements : [];

@@ -118,12 +118,13 @@
         <section class="panel speaker-bar" id="speaker-bar" data-part="monitor" aria-label="Speaker sets" hidden>
           <div class="speaker-panel" id="speaker-panel"></div>
           <div class="speaker-tools">
-            <button class="chip" id="speaker-follow" aria-pressed="false" title="Show the volume and meter of each output of the chosen set">Its outputs below</button>
+            <button class="chip" id="speaker-follow" aria-pressed="false" title="Show the volume and meter of each output of the chosen set">Follow this set</button>
             <button class="chip" data-speaker-edit>Edit sets</button>
           </div>
         </section>
         <div class="monitor-bar" data-part="monitor">
           <h2>Monitor control</h2>
+          <button type="button" class="chip fold-more" id="monitor-more" aria-expanded="false">Display and layout</button>
           <details id="monitor-picker">
             <summary class="chip">Choose controls</summary>
             <div id="monitor-choices" class="panel"></div>
@@ -349,6 +350,8 @@
             <button data-face="strips">Channels</button>
             <button data-face="matrix">Matrix</button>
           </div>
+          <button type="button" class="chip fold-more" id="mix-more" aria-expanded="false">Filters</button>
+          <label class="field mix-to"><span>Mix to</span><select id="mix-to"></select></label>
           <div class="segmented" id="bus-filter" role="tablist" title="Which rows to show">
             <button class="is-active" data-bus="all">All</button>
             <button data-bus="input">In</button>
@@ -423,11 +426,16 @@
           <label class="field field--check"><input id="peak-hold" type="checkbox" checked><span>Peak hold</span></label>
           <label class="field field--check"><input id="hide-idle" type="checkbox" checked><span>Hide idle</span></label>
           <span class="spacer"></span>
+          <span class="bridge-nav" id="bridge-nav" hidden>
+            <button type="button" class="chip" data-bank="-1" aria-label="Previous channels">&#8249;</button>
+            <span id="bridge-range" aria-live="polite"></span>
+            <button type="button" class="chip" data-bank="1" aria-label="Next channels">&#8250;</button>
+          </span>
           <button id="reset-peaks" class="chip">Reset peaks</button>
           <button id="meters-full" class="chip">Full screen</button>
         </div>
         <div class="bridge-stage">
-          <div class="bridge-wrap"><canvas id="bridge" class="bridge"></canvas></div>
+          <div class="bridge-wrap" id="bridge-wrap"><canvas id="bridge" class="bridge"></canvas></div>
           <aside class="panel session">
             <header><h2>Session <span class="hint" id="session-since"></span></h2><button id="report-open" class="chip" title="Units, speakers, outputs, inputs and highest levels, to print or save">Report</button><button id="session-reset" class="chip">Reset</button></header>
             <div class="session-list" id="session-max"></div>
@@ -592,7 +600,7 @@
           <aside class="room-side">
             <section class="panel">
               <header class="room-head"><h2>REW</h2><span class="room-state" id="room-corr-status" aria-live="polite"></span></header>
-              <dl class="rew-facts" id="rew-facts"></dl>
+              <dl class="fact-list" id="rew-facts"></dl>
             </section>
             <section class="panel">
               <header class="room-head"><h2>Ready to measure</h2></header>
@@ -1005,6 +1013,7 @@
             <label>Text size
               <select id="text-size"><option value="">Normal</option><option value="large">Larger</option></select>
             </label>
+            <dl class="fact-list" id="page-health"></dl>
             <p class="hint" id="drawn-by"></p>
             <label class="field--check"><input type="checkbox" id="keep-awake"> Keep the screen on</label>
             <label class="field--check"><input type="checkbox" id="mouse-wheel"> Mouse wheel moves mixer faders and pans</label>

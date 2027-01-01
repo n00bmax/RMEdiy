@@ -70,6 +70,7 @@ type view struct {
 	query   string
 	finding bool // the search is being typed
 	helping bool
+	helpAt  int // its first line, in a window too low for all of it
 
 	tall    bool // upright meters on Meters
 	wide    bool // the analyser is all spectrum
@@ -198,7 +199,14 @@ func (v *view) key(e *tcell.EventKey) {
 		return
 	}
 	if v.helping {
-		v.helping = false
+		switch e.Key() {
+		case tcell.KeyDown, tcell.KeyPgDn:
+			v.helpAt++
+		case tcell.KeyUp, tcell.KeyPgUp:
+			v.helpAt--
+		default:
+			v.helping = false
+		}
 		return
 	}
 	if v.canFind() && v.findKey(e) {
@@ -242,7 +250,7 @@ func (v *view) key(e *tcell.EventKey) {
 		v.spatial = !v.spatial
 		return
 	case r == '?':
-		v.helping = true
+		v.helping, v.helpAt = true, 0
 		return
 	case r == '/' && v.canFind():
 		v.finding = true

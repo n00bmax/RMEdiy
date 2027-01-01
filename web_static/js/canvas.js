@@ -107,6 +107,40 @@ function inView(el) {
   }
   return !outOfView.has(el);
 }
+/* The part of a tall or wide canvas that can be seen, in its own pixels, with some more on
+ * every side so that scrolling never meets an empty place. */
+const SEEN_MORE = 240;
+const seenParts = new WeakMap();
+let scrolledTimes = 0;
+for (const kind of ["scroll", "resize"]) window.addEventListener(kind, () => { scrolledTimes += 1; }, { capture: true, passive: true });
+function seenPart(canvas, now) {
+  let part = seenParts.get(canvas);
+  if (part && part.times === scrolledTimes && now - part.at < 250) return part;
+  const box = canvas.getBoundingClientRect();
+  part = { at: now, times: scrolledTimes, left: -box.left - SEEN_MORE, top: -box.top - SEEN_MORE,
+    right: window.innerWidth - box.left + SEEN_MORE, bottom: window.innerHeight - box.top + SEEN_MORE };
+  seenParts.set(canvas, part);
+  return part;
+}
+/* A surface that takes everything and shows nothing. A face out of view is drawn on it: its
+ * needle, peaks and holds go on exactly as they would, and only the pixels are saved. */
+function unseenContext(ctx) {
+  if (typeof CanvasRenderingContext2D === "undefined") return ctx;
+  const blank = {}, shade = { addColorStop() {} };
+  for (const name of Object.getOwnPropertyNames(CanvasRenderingContext2D.prototype)) {
+    const one = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, name);
+    if (typeof one.value === "function") blank[name] = () => shade;
+  }
+  // Widths are remembered by everybody, so they have to be true.
+  blank.measureText = (text) => {
+    const was = ctx.font;
+    ctx.font = blank.font;
+    const size = ctx.measureText(text);
+    ctx.font = was;
+    return size;
+  };
+  return blank;
+}
 function watchSize(el) {
   if (sizeWatch && el && !el.dataset.sizeWatched) {
     el.dataset.sizeWatched = "1";

@@ -7,11 +7,25 @@
   /* The rail opens up, so its search and filters go above the rows and its
      blocks stay below them. */
   .mix-rail { display: contents; }
-  .toolbar--rail { order: -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8px; }
-  .toolbar--rail > :is(#channel-search, .spacer, .hint, #submix-copy-field, #submix-copy) { grid-column: 1 / -1; }
+  .toolbar--rail { order: -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  .toolbar--rail > :is(#mix-face, .mix-to, .hint, #submix-copy-field, #submix-copy, .picked-bar, .mutes-idle) { grid-column: 1 / -1; }
   .toolbar--rail > .spacer { display: none; }
-  /* Where a row is mixed into matters more than how many of it play. */
-  .mix-row-head:has(.mix-into:not([hidden])) :is(.row-info, .hint) { display: none; }
+  .toolbar--rail > #mix-face { order: -4; }
+  .toolbar--rail > .mix-to { order: -3; display: flex; flex-direction: row; align-items: center; gap: 10px; }
+  .mix-to select { flex: 1; min-width: 0; min-height: 40px; font-size: var(--fs-title); font-weight: 600; }
+  .toolbar--rail > #channel-search { order: -2; min-height: 36px; }
+  .toolbar--rail > #mix-more { order: -1; min-height: 36px; }
+  #mix-face button { flex: 1; }
+  .toolbar--rail:not([data-open="1"]) > :not(#mix-face, .mix-to, #channel-search, #mix-more, .picked-bar, .mutes-idle) { display: none; }
+  .mix-stage:has(> .mix-matrix:not([hidden])) .mix-to { display: none; }
+  /* The matrix scrolls, its heading does not. */
+  .mix-matrix { min-width: 0; }
+  .mix-matrix .mix-row-head { flex-wrap: wrap; white-space: normal; gap: 6px 10px; }
+  .mix-matrix .row-info { display: none; }
+  .mix-matrix .mix-row-head .field--check { flex-basis: 100%; }
+  .matrix td button, .matrix .typed-value { width: 60px; height: 36px; }
+  /* "Mix to" above says it once for all rows. */
+  #mix-rows .mix-row-head :is(.mix-into, .row-info, .hint) { display: none; }
   .strip-switches button, .rail-slot, .rail-sw { min-height: 28px; }
   .device-rail { grid-template-columns: 1fr 1fr; gap: 6px; }
   .device-rail .kind { display: none; }
@@ -20,7 +34,7 @@
 }
 
 /* The buttons a phone gets and a desktop does not need. */
-.tab-more, .monitor-steps, .bank-names { display: none; }
+.tab-more, .monitor-steps, .bank-names, .fold-more, .toolbar--rail > .mix-to { display: none; }
 
 @media (max-width: 760px) {
   /* The pages go to the bottom, within reach of a thumb. The rest is behind More. */
@@ -61,18 +75,20 @@
   /* The Overview starts with one large volume. The next one shows at the edge. */
   #overview.is-active { display: flex; flex-direction: column; }
   #overview > .device-rail { order: 1; margin-top: 12px; }
-  .monitor-bar > h2, #monitor-layout { display: none; }
+  .fold-more { display: inline-flex; align-items: center; }
+  .monitor-bar > .fold-more { margin-left: auto; }
+  .monitor-bar:not([data-open="1"]) > :not(h2, .fold-more), #monitor-layout { display: none; }
   .over-grid[data-layout="grouped"] .monitor-bank {
-    display: flex; flex-flow: row; gap: 0; padding: 14px 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    display: flex; flex-flow: row; gap: 0; padding: 10px 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
   }
-  .bank-names { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
+  .bank-names { order: -1; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
   .bank-names button { padding: 7px 12px; border: 0; background: none; color: var(--text-dim); font-size: var(--fs-base); border-radius: var(--radius); }
   .bank-names button[aria-current="true"] { color: var(--neon); background: var(--key-soft); }
   .mix-note { display: none; }
   .monitor-bank .monitor-section { flex: 0 0 86%; scroll-snap-align: center; }
   .monitor-bank .monitor-section:only-child { flex-basis: 100%; }
   .monitor-bank .monitor-section .monitor-body, .monitor-bank .monitor-section:only-child .monitor-body { flex-flow: column; }
-  .monitor-bank .monitor-dial .knob { --knob-d: min(58vw, 240px, 32vh); }
+  .monitor-bank .monitor-dial .knob { --knob-d: min(46vw, 200px, 26vh); }
   #monitor-grid .monitor-bank .monitor-value { font-size: clamp(36px, 12vw, 52px); }
   .monitor-bank .monitor-buttons button { min-width: 112px; min-height: 48px; }
   .monitor-steps { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
@@ -88,13 +104,13 @@
   .tab-more { flex-basis: 18%; }
   .tab[data-view="overview"] { padding-inline: 5px; }
   #overview .monitor-bar { gap: 6px; }
-  #overview-style { flex: 1 1 100%; }
+  .monitor-bar > #overview-style { flex: 1 1 100%; }
   #overview-style button { flex: 1; }
   #overview .lvl-head h2 { flex-basis: 100%; }
   #overview .lvl-head .spacer { display: none; }
   #signal-filter { flex: 1 1 100%; }
   #signal-filter button { flex: 1; }
-  #monitor-grid .monitor-bank .monitor-dial .knob { --knob-d: min(52vw, 210px, 28vh); }
+  #monitor-grid .monitor-bank .monitor-dial .knob { --knob-d: min(44vw, 180px, 24vh); }
   #monitor-grid .monitor-bank .monitor-ref:empty { display: none; }
   #monitor-grid .monitor-bank .big-readout:has(+ .monitor-ref:empty) { margin-bottom: 8px; }
 }
@@ -114,6 +130,7 @@
   .chip, .segmented button, .rail-slot, .rail-sw, .strip-switches button,
   #overview .segmented button, #overview .lvl-head .chip, #monitor-picker summary, .monitor-bar > .chip,
   .pick-shown button, .pick-add { min-height: 40px; }
+  .strip-more { min-width: 30px; min-height: 30px; }
   input[type="checkbox"] { width: 20px; height: 20px; }
   .rail-slot.gcolour-reset, .fx-power, .ctl-toggle, .ctl-sel { min-height: 32px; }
   /* These stay small and take the finger around them as well. */

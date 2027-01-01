@@ -138,6 +138,7 @@ function wireMeterChannel() {
     const row = event.target.closest("[data-key]");
     if (row) chooseMeterChannel(row.dataset.key);
   });
+  wireBridgeBanks();
   $("#bridge").addEventListener("click", (event) => {
     const key = bridgeKeyAt(event.offsetX);
     if (key) chooseMeterChannel(key);

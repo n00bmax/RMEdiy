@@ -195,6 +195,7 @@ function wireMixer() {
     });
   }
 
+  $("#mix-to").addEventListener("change", (e) => selectSubmix(Number(e.target.value)));
   $("#submix-copy-src")?.addEventListener("change", (e) => {
     const button = $("#submix-copy");
     if (button) button.disabled = e.target.value === "";

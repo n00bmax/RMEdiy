@@ -1493,7 +1493,7 @@ themselves. **Add element** puts something on the current one:
 | Main Out | the main output pair |
 | Surround scope | the radial outline |
 | Volume and mute | one volume with mute, dim and 1 dB steps, for any output, input or playback |
-| Quick mix | a few channels with meter, fader, mute and solo, in the mix you choose. Without a choice it shows your favourites, or what is playing into that mix |
+| Quick mix | a few channels with meter, fader, mute and solo, in the mix you choose. The line under a source names that mix. Without a choice it shows your favourites, or what is playing into that mix |
 | Hardware picture | a unit's front, back or both, with its lamps and displays live. An ADI-2 sends no levels, so its display shows the channel that feeds it, which you choose under the picture |
 | Control room | mute all, dim, mono, speaker B, talkback, external in and mute FX, as far as TotalMix reports them |
 | Snapshots and scenes | loads a TotalMix snapshot or recalls a saved scene |
@@ -1832,7 +1832,10 @@ left out, and the page says so.
   it every set keeps the level it had. A rise of more than 12 dB asks for a second press.
 - **Dim** lowers the set by the amount you choose. **Sub** mutes its subwoofer.
   **Ref** goes to the reference level you gave it.
-- **Its outputs below** shows the volume and meter of each output of the chosen set.
+- **Follow this set** shows the volume and meter of each output of the chosen set.
+
+On a phone the mixer has **Mix to** at the top, which chooses the output whose mix you set, and
+**Filters** holds the other settings. It counts how many are switched on.
 
 **The volume moves every speaker of the set by the same number of dB**, so the balance you
 hear stays. The set stops where its first speaker reaches the top or the bottom. A speaker at

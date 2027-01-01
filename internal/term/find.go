@@ -144,8 +144,14 @@ func (v *view) drawHelp(s tcell.Screen, w, h int) {
 	for y := range a.h {
 		text(s, a.x, a.y+y, a.w, plain, strings.Repeat(" ", a.w))
 	}
-	in := frame(s, a, "Keys · "+pages[v.page])
-	for i, one := range lines[:max(0, min(len(lines), in.h))] {
+	rows := max(0, min(len(lines), height-2))
+	v.helpAt = max(0, min(v.helpAt, len(lines)-rows))
+	title := "Keys · " + pages[v.page]
+	if rows < len(lines) {
+		title += fmt.Sprintf(" · %d to %d of %d, ↑↓", v.helpAt+1, v.helpAt+rows, len(lines))
+	}
+	in := frame(s, a, title)
+	for i, one := range lines[v.helpAt : v.helpAt+rows] {
 		text(s, in.x, in.y+i, 13, accent, one.key)
 		text(s, in.x+15, in.y+i, in.w-15, plain, one.does)
 	}

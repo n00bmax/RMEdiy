@@ -10,10 +10,10 @@
 .room-state::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--line-hot); }
 .room-state[data-state="ok"]::before { background: var(--ok); }
 .room-state[data-state="bad"]::before { background: var(--bad); }
-.rew-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 0; font-size: var(--fs-small); }
-.rew-facts dt { color: var(--text-dim); }
-.rew-facts dd { margin: 0; overflow-wrap: anywhere; }
-.rew-facts p { grid-column: 1 / -1; color: var(--text-dim); }
+.fact-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 0; font-size: var(--fs-small); }
+.fact-list dt { color: var(--text-dim); }
+.fact-list dd { margin: 0; overflow-wrap: anywhere; }
+.fact-list p { grid-column: 1 / -1; color: var(--text-dim); }
 .room-side .check-list { grid-template-columns: minmax(0, 1fr); margin: 0; font-size: var(--fs-small); }
 .room-side .check-list li { grid-template-columns: 8px 82px minmax(0, 1fr); }
 .room-side .check-list p { font-size: var(--fs-small); }

@@ -6,7 +6,7 @@
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app, sandbox } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
-  "riseAllowed", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
+  "riseAllowed", "pageHealth", "roomFirstMissing", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
   "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells", "queueSend", "queueSendLevel", "patchSends",
   "paintFaceGrid", "paintBalance", "invalidateWidths", "forgetPeaks", "peakFor", "dorroughPeak", "autoFloor", "dorroughValues", "printedText", "curveAt"]);
 const fail = (m) => failures.push(m);
@@ -44,6 +44,11 @@ const fail = (m) => failures.push(m);
 {
   const devices = [{ name: "UFX+", online: false, status: "no reply" }, { name: "ADI-2", online: true },
     { name: "none", status: "absent" }];
+  const health = app.pageHealth(true, 9000, null).map((r) => r[1]);
+  if (health[0] !== "connected" || !/9 s ago/.test(health[1]) || !/not measured/.test(health[2])) fail(`a page without new levels says: ${health.join(" | ")}`);
+  if (app.pageHealth(false, 10, null)[1][1] !== "not known") fail("levels are called arriving while RMEdiy does not answer");
+  const miss = app.roomFirstMissing([{ name: "REW", state: "ok", says: "answers", fix: "" }, { name: "Microphone", state: "bad", says: "none found", fix: "Plug it in." }, { name: "Quiet", state: "bad", says: "x", fix: "" }]);
+  if (miss !== "Microphone: none found. Plug it in.") fail(`beside Prepare stands: ${miss}`);
   const up = app.linkParts(true, devices);
   if (up.length !== 3 || up[1].up || !up[2].up) fail("the connection list does not show each device's own state");
   if (app.linkParts(false, devices).length !== 1) fail("devices are listed as connected while the page itself is not");

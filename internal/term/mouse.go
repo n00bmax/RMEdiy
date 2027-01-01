@@ -42,6 +42,7 @@ func (v *view) mouse(e *tcell.EventMouse) {
 	}
 	if v.helping {
 		v.helping = !click
+		v.helpAt += step
 		return
 	}
 	for _, z := range slices.Backward(v.zones) {

@@ -61,7 +61,24 @@ function showDrawnBy() {
     ? "This browser draws without the graphics card, so meters can stutter. Turn on hardware acceleration in the browser's settings."
     : `Drawn with the graphics card: ${card}.`);
 }
+const viewTitle = (view) => $(`.tab[data-view="${view}"]`)?.textContent.trim() || "the last page";
+/* "Live" is three things: RMEdiy answers, levels arrive, and this screen keeps up. */
+function pageHealth(up, age, last) {
+  return [
+    ["RMEdiy", up ? "connected" : "no answer"],
+    ["Levels", !up ? "not known" : age === null ? "none since this page opened" : age < 1000 ? "arriving" : `the last one came ${Math.round(age / 1000)} s ago`],
+    ["This screen", last ? `${Math.round(last.fps)} pictures a second on ${viewTitle(last.view)}, 19 of 20 within ${Math.round(last.frame_p95_ms)} ms` : "not measured yet"],
+  ];
+}
+function showPageHealth() {
+  if (state.view !== "setup") return;
+  const rows = pageHealth(liveSocket?.readyState === 1, state.lastMeterAt ? performance.now() - state.lastMeterAt : null, perf.last);
+  const html = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  const list = $("#page-health");
+  if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html; }
+}
 function wireDisplay() {
+  setInterval(showPageHealth, 1000);
   wireStatusDetails();
   wireThemes();
   wireKeepAwake();

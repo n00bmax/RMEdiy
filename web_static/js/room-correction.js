@@ -339,7 +339,8 @@ function paintRoomCorr() {
   fill("#rew-facts", up ? rewFacts(rew, rc.info, rc.audio).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")
     : `<p>${esc(rew?.reason || "Looking for REW")}</p>`);
   const mic = $("#room-corr-mic").value;
-  fill("#room-ready", checkItems(roomReadiness(rc, mic)));
+  const ready = roomReadiness(rc, mic);
+  fill("#room-ready", checkItems(ready));
   paintRoomSpeakers();
 
   const can = state.canWrite && Boolean(rc.prefix) && !rc.busy;
@@ -347,7 +348,8 @@ function paintRoomCorr() {
   $("#room-corr-prepare").disabled = !rc.audio || !mic || !can;
   $("#room-corr-putback").hidden = !(rc.prepared || rew?.prepared);
   $("#room-corr-putback").disabled = rc.busy || !state.canWrite;
-  say("#room-corr-ready", rc.ready || (rew?.prepared && !rc.prepared ? `Routed for ${roomSpeakerName(rew.prepared_for)} from another page` : ""));
+  say("#room-corr-ready", rc.ready || (rew?.prepared && !rc.prepared ? `Routed for ${roomSpeakerName(rew.prepared_for)} from another page`
+    : rc.prepared ? "" : roomFirstMissing(ready)));
 
   const list = up ? rew.measurements : [];
   for (const slot of ["before", "after"]) {

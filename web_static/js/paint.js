@@ -127,7 +127,7 @@ function reportPerf(now) {
     paint_p50_ms: +percentile(paints, 50).toFixed(2),
     paint_p95_ms: +percentile(paints, 95).toFixed(2),
     paint_worst_ms: +(paints[paints.length - 1] || 0).toFixed(2),
-    dropped_frames: Math.max(0, Math.round(windowMS / (1000 / 60)) - perf.frames),
+    dropped_frames: Math.max(0, Math.round(windowMS * (meterOpts.paintFps || 60) / 1000) - perf.frames),
     meter_frames: perf.meterFrames,
     meter_hz: +(perf.meterFrames / (windowMS / 1000)).toFixed(1),
     data_age_p50_ms: +percentile(ages, 50).toFixed(1),
@@ -138,6 +138,7 @@ function reportPerf(now) {
     meter_keys: Object.keys(state.meters || {}).length,
   };
 
+  if (perf.frames) perf.last = body;
   // keepalive so a report still lands if the tab is closing.
   try {
     fetch("/api/console/stats", {

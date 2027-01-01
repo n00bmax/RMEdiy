@@ -166,3 +166,4 @@
 .watch-list b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch-list span { color: var(--text-dim); }
 .watch-list li[data-on="1"] :is(b, span) { color: var(--bad); }
+.bridge-nav:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-base); font-variant-numeric: tabular-nums; color: var(--text-dim); }

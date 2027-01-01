@@ -3445,10 +3445,20 @@ at 50 Hz. The Spectrum card keeps the strict ones.
 **The browser gives the canvases to the graphics card by itself.** `drawn_by` in `/api/console/stats` and a
 line in Setup say what draws the page. Headless Chrome is software, so its frame times are a worst case.
 
+**Quick mix has one column a channel, divided by lines**, and shows a channel's colour as a dot. What
+is in a column stays at most 184 px wide, in its middle.
+
 **Quick mix is the mixer's own channel** (`stripParts`, `paintStripValues`, `wireStrips`, `readStripMeter`,
 `drawLaneRow`). A card stands in its own mix: `inMix(index, run)` sets it for as long as `run` takes,
 and `atStrip(el, run)` finds it from `data-mix`. The mixer looks for its channels only in `#mix-rows`.
 Its channels share the card's width, up to 180 px each.
+
+**A tall wall or a wide bridge draws only what is in view** (`seenPart`), with 240 px more on every side.
+A face outside it is drawn on `unseenContext`, which shows nothing, so its needle, held peak and
+phase go on as before. With 53 needles on a tall page this took a headless Chrome from 46 to 58 frames a second.
+
+**On a phone a bar puts its further settings behind one button** (`wireFoldMore`, `.fold-more`). The
+mixer's button counts the filters that are on, because a hidden filter looks like missing channels.
 
 **What is out of view is not drawn** (`inView`): the signal wall, the monitor meters, Quick mix and the
 hardware pictures. A card that measures or keeps a past goes on, so only `onlyDraws` cards stop. The text

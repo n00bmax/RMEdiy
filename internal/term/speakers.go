@@ -63,6 +63,15 @@ func (v *view) output(target string) speaker {
 	return speaker{name: target, low: faderLow}
 }
 
+// levelText is an output's level. An ADI-2 goes much lower than TotalMix's faders, so what is
+// off for one is a level for the other.
+func (o speaker) levelText(db float64) string {
+	if db <= o.low {
+		return "off"
+	}
+	return fmt.Sprintf("%+.1f dB", db)
+}
+
 func (v *view) speakersOf(at int) (list []speaker) {
 	for _, sp := range v.feed.speakers.Sets[at].Speakers {
 		one := v.output(sp.Target)
@@ -75,6 +84,15 @@ func (v *view) speakersOf(at int) (list []speaker) {
 // listening is a set's level, read as the server does: from the first speaker that is on
 // and not the subwoofer.
 func listening(list []speaker) (float64, bool) {
+	at := leading(list)
+	if at < 0 || !list[at].known {
+		return 0, false
+	}
+	return list[at].level - list[at].trim, true
+}
+
+// leading is the speaker a set's level is read from, or -1.
+func leading(list []speaker) int {
 	at := slices.IndexFunc(list, func(o speaker) bool { return o.known && o.level > o.low && o.role != "LFE" })
 	if at < 0 {
 		at = slices.IndexFunc(list, func(o speaker) bool { return o.known && o.level > o.low })
@@ -82,10 +100,10 @@ func listening(list []speaker) (float64, bool) {
 	if at < 0 {
 		at = max(0, slices.IndexFunc(list, func(o speaker) bool { return o.role != "LFE" }))
 	}
-	if at >= len(list) || !list[at].known {
-		return 0, false
+	if at >= len(list) {
+		return -1
 	}
-	return list[at].level - list[at].trim, true
+	return at
 }
 
 // reach is the lowest and highest listening level a set can take as it stands. The server
@@ -340,7 +358,11 @@ func (v *view) speakerPage(s tcell.Screen, room area, now time.Time, dt float64)
 		text(s, 2, y, 24, bright, set.Name)
 		text(s, 27, y, 8, dim, set.Layout)
 		if db, known := listening(list); known {
-			textRight(s, 34, y, 9, bright, faderText(db, true))
+			lead := speaker{low: faderLow}
+			if at := leading(list); at >= 0 {
+				lead.low = list[at].low
+			}
+			textRight(s, 34, y, 9, bright, lead.levelText(db))
 		}
 		x := 46
 		if i == playing {
@@ -363,6 +385,13 @@ func (v *view) speakerPage(s tcell.Screen, room area, now time.Time, dt float64)
 	}
 	list := v.speakersOf(v.setAt)
 	base, known := listening(list)
+	if y >= room.y+room.h {
+		return
+	}
+	// The keys work on the set that plays. Looking at another one must not hide that.
+	if playing >= 0 && playing != v.setAt {
+		text(s, 2, y, room.w-4, notice, fmt.Sprintf("Keys control %s. Shown below: %s. Enter plays it.", sets[playing].Name, sets[v.setAt].Name))
+	}
 	y++
 	if y >= room.y+room.h {
 		return
@@ -393,7 +422,7 @@ func (v *view) speakerPage(s tcell.Screen, room area, now time.Time, dt float64)
 			y++
 			continue
 		}
-		textRight(s, 26, y, 9, bright, faderText(o.level, true))
+		textRight(s, 26, y, 9, bright, o.levelText(o.level))
 		// Where the saved trim would put it, when that is somewhere else.
 		if by := max(base+o.trim, o.low) - o.level; known && math.Abs(by) > 0.3 {
 			textRight(s, 36, y, 8, dim, fmt.Sprintf("%+.1f", by))

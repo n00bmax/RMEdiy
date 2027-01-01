@@ -10,7 +10,8 @@ body:not([data-dash-edit="1"]) .over-custom:has(#over-cards > .empty) { display:
 #over-tools:not([data-editing="1"]) > :not(#over-edit) { display: none; }
 
 .dash-body:has(> .quick-mix) { display: flex; flex-direction: column; align-items: stretch; }
-.quick-filter { display: inline-flex; margin-left: 14px; vertical-align: middle; cursor: default; }
+.dash-card[data-t="quickmix"] > h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.quick-filter { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-left: auto; cursor: default; }
 .quick-filter button { min-height: 24px; padding-block: 2px; }
 /* The channels are the mixer's. Here the card's height decides how long their faders are. */
 .quick-mix { flex: 1; min-height: 174px; container-type: size; }
@@ -18,18 +19,34 @@ body:not([data-dash-edit="1"]) .over-custom:has(#over-cards > .empty) { display:
   --strip-body-h: max(64px, calc(100cqh - 10px - var(--strip-head-h) - var(--knob-size) - 12px - var(--strip-sw-h)
     - var(--strip-peak-h) - var(--strip-foot-h) - var(--strip-dest-h)));
 }
-/* The channels share the card's width, in whole pixels, up to what still looks like a channel.
-   The meter takes half of what is added. */
-.quick-mix .strips { --strip-w: clamp(94px, round(down, (100cqw - 3px * (var(--count, 1) - 1)) / var(--count, 1), 1px), 180px); }
-.quick-mix .strip[data-key] { --strip-w: inherit; }
-.quick-mix .strip-body { grid-template-columns: calc(22px + (var(--strip-w) - 94px) * 0.5) 26px 25px; }
-.quick-mix[data-roomy="1"] { --fs-tiny: 10px; --fs-small: 11px; --fs-base: 13px; --fs-body: 14px; }
-.quick-mix .strip { --hue: var(--neon); }
+/* A channel is a column of the card: the columns share its width, and what is in one stays
+   together in its middle. Its colour is a dot, and a line divides it from the next. */
+.quick-mix .strips {
+  --strip-w: clamp(148px, round(down, 100cqw / var(--count, 1), 1px), 380px);
+  gap: 0; padding-inline-end: 0; justify-content: safe center; scroll-snap-type: x proximity;
+}
+.quick-mix .strip[data-key] {
+  --strip-w: inherit; --hue: var(--neon); background: none; border-color: transparent; border-radius: 0; scroll-snap-align: start;
+  padding-inline: max(3px, (var(--strip-w) - 184px) / 2);
+}
 .quick-mix .strip[data-bus="playback"] { --hue: var(--meter-peak); }
 .quick-mix .strip[data-bus="output"] { --hue: var(--neon-2); }
-.quick-mix .strip-width { visibility: hidden; }
-.quick-mix .strip-send { cursor: default; }
+.quick-mix .strip + .strip[data-key] { border-left-color: var(--line); }
+.quick-mix .strip[data-key].is-muted { background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.quick-mix .strip-head { box-shadow: none; background: none; gap: 7px; }
+.quick-mix .strip-head::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--strip-colour, var(--hue)); }
 .quick-mix .strip-name { cursor: inherit; }
+.quick-mix .strip-more { opacity: 1; position: static; margin-left: auto; background: none; }
+.quick-mix .strip-body { grid-template-columns: clamp(22px, calc(var(--strip-w) * 0.21), 44px) minmax(26px, 1fr) 27px; }
+.quick-mix .strip-sub { white-space: nowrap; }
+.quick-mix[data-tiny="1"] .strip-scale span:not([data-major]) { display: none; }
+.quick-mix .strip-width { display: none; }
+.quick-mix .strip-send { cursor: default; opacity: 1; color: var(--neon); }
+.quick-mix .strip-send::after { display: none; }
+.quick-mix .strip-readout:not(:empty)::after { content: " dB"; font-size: var(--fs-small); font-weight: 400; color: var(--text-dim); }
+.quick-mix[data-roomy="1"] { --fs-tiny: 10px; --fs-small: 11px; --fs-base: 13px; --fs-body: 14px; }
+.quick-mix[data-roomy="1"]:not([data-compact="1"]) .strips { --strip-foot-h: 31px; }
+.quick-mix[data-roomy="1"]:not([data-compact="1"]) .strip-readout { font-size: var(--fs-title); }
 
 .dash-body:has(> .hardware-card) { container-type: size; }
 .hardware-card { display: grid; gap: 8px; place-content: center; justify-items: center; height: 100%; cursor: pointer; }

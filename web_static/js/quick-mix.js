@@ -20,7 +20,11 @@ function quickField(o) {
     + '</select></label><p class="hint">Choose no channels to show your favourites from the mixer, or else what is playing into this mix.</p>';
 }
 /* Less than this and the buttons and numbers that are elsewhere too make room for the fader. */
-const QUICK_SHORT = 360, QUICK_COMPACT = 280, QUICK_ROOMY = 128;
+let quickLayouts = 0;   // another theme, font or density moves the meters without resizing the card
+measured.push(() => { quickLayouts += 1; });
+/* Which channel it is in TotalMix's own count, both numbers of a pair. */
+const quickNumber = (ch) => `${{ input: "In", playback: "Play", output: "Out" }[ch.type]} ${stripKeys(ch).map((k) => Number(k.split("/")[1]) + 1).join("/")}`;
+const QUICK_SHORT = 360, QUICK_COMPACT = 280, QUICK_TINY = 215, QUICK_ROOMY = 128;
 function mountQuickMix(host, o) {
   let shape = null, picked = null, nodes = new Map(), row = null, size = "", show = "all";
   const rows = document.createElement("div");
@@ -57,9 +61,14 @@ function mountQuickMix(host, o) {
     const types = new Set(all.map((c) => c.type));
     const names = { all: "All channels", input: "Inputs", playback: "Playback", output: "Outputs" };
     if (!types.has(show)) show = "all";
+    const focused = filter.contains(document.activeElement) ? document.activeElement.dataset.quickShow : null;
     filter.innerHTML = types.size < 2 ? "" : `<div class="segmented" role="group" aria-label="Channels shown">${["all", ...types].map((t) =>
       `<button type="button" data-quick-show="${t}" aria-pressed="${t === show}"${t === show ? ' class="is-active"' : ""}>${names[t]}</button>`).join("")}</div>`;
+    if (focused) $(`[data-quick-show="${focused}"]`, filter)?.focus();
     const shown = all.filter((c) => show === "all" || c.type === show);
+    if (shown.some((c) => c.type !== "output")) {
+      filter.insertAdjacentHTML("afterbegin", `<span class="hint quick-into">Mix to ${esc(here(() => stripDestLabel()))}</span>`);
+    }
     setHidden(none, shown.length > 0);
     setHidden(rows, !shown.length);
     rows.style.setProperty("--count", shown.length || 1);
@@ -69,7 +78,8 @@ function mountQuickMix(host, o) {
       root.dataset.narrow = "0";   // a row that is narrow in the mixer keeps its faders here
       const ch = state.channelsByKey.get(root.dataset.key), parts = { ...stripParts(root, ch), narrow: false };
       parts.fader.disabled = !state.canWrite;
-      if (parts.send) { parts.send.disabled = true; here(() => setText(parts.send, stripDestLabel())); }
+      if (parts.send) { parts.send.disabled = true; here(() => setText(parts.send, `\u2192 ${stripDestLabel()}`)); }
+      setText($(".strip-sub", root), quickNumber(ch));
       return [ch.key, parts];
     }));
     row = null;
@@ -78,7 +88,7 @@ function mountQuickMix(host, o) {
     if (textFrame) {
       build();
       here(() => nodes.forEach((parts, key) => { const ch = state.channelsByKey.get(key); if (ch) paintStripValues(ch, parts); }));
-      const { w, h } = boxSize(rows), balance = meterOpts.mixerBalance ? "1" : "0", is = `${w}x${h}x${balance}`;
+      const { w, h } = boxSize(rows), balance = meterOpts.mixerBalance ? "1" : "0", is = `${w}x${h}x${balance}x${quickLayouts}`;
       if (is !== size) {
         size = is;
         row = null;
@@ -86,6 +96,7 @@ function mountQuickMix(host, o) {
         rows.dataset.balance = balance;
         rows.dataset.short = h < QUICK_SHORT ? "1" : "0";
         rows.dataset.compact = h < QUICK_COMPACT ? "1" : "0";
+        rows.dataset.tiny = h < QUICK_TINY ? "1" : "0";
       }
     }
     if (rows.hidden) return;

@@ -15,6 +15,7 @@ var (
 	bright = plain.Foreground(tcell.NewRGBColor(230, 240, 250)).Bold(true)
 	accent = plain.Foreground(tcell.NewRGBColor(0, 220, 240))
 	alarm  = plain.Foreground(tcell.NewRGBColor(255, 70, 80))
+	notice = plain.Foreground(tcell.NewRGBColor(255, 180, 70))
 	well   = tcell.NewRGBColor(20, 26, 36)
 )
 
