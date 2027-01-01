@@ -777,7 +777,7 @@ if (fire("opt-reset", "click")) {
   if (app.atStrip(card, () => app.submixSendFor(state.channels[0]).destination) !== 2 || state.submix !== shown) fail("quick mix: a fader works in the mixer's mix");
   try { app.inMix(2, () => { throw new Error("x"); }); } catch { /* wanted */ }
   if (state.submix !== shown) fail("quick mix: an error left the mixer on another mix");
-  if (soloAddress(state.channels[0], 2) !== "/mix/in/0/2/solo") fail("quick mix: solo goes to another mix");
+  if (app.inMix(2, () => soloAddress(state.channels[0])) !== "/mix/in/0/2/solo") fail("quick mix: solo goes to another mix");
   if (quickChannels({ into: "2", chans: "out/4,in/2" }).map((c) => c.key).join() !== "out/4,in/2") fail("quick mix: chosen channels must keep their order");
   [state.channels, state.channelsByKey, state.sends, state.submix] = kept;
 }

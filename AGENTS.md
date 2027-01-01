@@ -3009,7 +3009,9 @@ them together.
 its trims a small turn raised the subwoofer 15 dB, and a fader group blocked the volume. During
 a drag the balance comes from what was sent last, not from the reports: those are a mix of old
 and new levels, and the balance would drift. A set stops 0.5 dB above the bottom, since a
-speaker at its lowest level counts as off.
+speaker at its lowest level counts as off. All stop where the first one reaches an end, or the
+balance would be squeezed. The saved trims come back only when asked for: `GET /api/speakers/trims` says where
+each output would go, and the restore sends that plan along and is refused when the desk has moved since.
 
 **"Why is there no sound?" only reads** (`signal-path.js`). It walks from one source
 to one output and names the first step that stops the sound, or else the first that

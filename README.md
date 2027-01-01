@@ -217,7 +217,7 @@ Neon, Light, and Classic, with grey panels and meters from green to amber to red
 
 Keep one layout for the whole desk and another for a listening position. For example, put eight surround returns beside the scope, add stereo balance and leave the other channels out. Drag cards to arrange them and use **Copy embed link** for a tablet or Home Assistant.
 
-The Overview takes the same cards, such as a quick mix of a few channels or a live picture of a unit. Use **Customise** at its foot.
+The Overview takes the same cards, such as a quick mix of a few channels or a live picture of a unit. Use **Customise** at its top.
 
 [Build a dashboard](./SETUP.md#dashboards-build-a-page-per-job)
 
