@@ -122,24 +122,41 @@ function seenPart(canvas, now) {
   seenParts.set(canvas, part);
   return part;
 }
-/* A surface that takes everything and shows nothing. A face out of view is drawn on it: its
- * needle, peaks and holds go on exactly as they would, and only the pixels are saved. */
-function unseenContext(ctx) {
-  if (typeof CanvasRenderingContext2D === "undefined") return ctx;
-  const blank = {}, shade = { addColorStop() {} };
-  for (const name of Object.getOwnPropertyNames(CanvasRenderingContext2D.prototype)) {
-    const one = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, name);
-    if (typeof one.value === "function") blank[name] = () => shade;
+/* Pixels of a canvas for one of the page. Where a computer cannot keep up, mostly one without
+ * a graphics card, the canvases are drawn at one each, and the browser enlarges them. */
+let plainDrawing = false;
+const screenScale = () => { const dpr = window.devicePixelRatio || 1; return plainDrawing ? Math.min(dpr, 1) : dpr; };
+function setPlainDrawing(on) {
+  if (plainDrawing === on) return;
+  plainDrawing = on;
+  invalidateWidths();
+}
+/* What does not change from frame to frame is drawn once, in pixels of the screen, and then
+ * copied. `draw` gets a context where the picture's corner is 0, 0. With `part` only that
+ * piece of it is copied, to where it belongs. It says false where there are no pictures,
+ * and the caller then draws the thing itself. */
+const canPicture = () => typeof OffscreenCanvas !== "undefined";
+const onPixel = (v) => { const dpr = screenScale(); return Math.round(v * dpr) / dpr; };
+const pictures = new Map();
+coloured.push(() => pictures.clear());
+function drawPicture(ctx, name, x, y, w, h, draw, part) {
+  if (!canPicture()) return false;
+  const dpr = screenScale(), px = (v) => Math.round(v * dpr), pw = Math.max(1, Math.ceil(w * dpr - 0.01)), ph = Math.max(1, Math.ceil(h * dpr - 0.01));
+  const id = `${name}|${pw}|${ph}|${dpr}`, fill = (on) => { on.setTransform(dpr, 0, 0, dpr, 0, 0); draw(on); };
+  const from = part ? { x: clamp(px(part.x), 0, pw), y: clamp(px(part.y), 0, ph) } : { x: 0, y: 0, w: pw, h: ph };
+  if (part) { from.w = clamp(px(part.x + part.w), 0, pw) - from.x; from.h = clamp(px(part.y + part.h), 0, ph) - from.y; }
+  if (from.w < 1 || from.h < 1) return true;
+  if (ctx.picture) { ctx.picture(id, px(x), px(y), pw, ph, fill, from); return true; }
+  let kept = pictures.get(id);
+  if (!kept) {
+    if (pictures.size >= 160) pictures.delete(pictures.keys().next().value);
+    kept = new OffscreenCanvas(pw, ph);
+    fill(kept.getContext("2d"));
+    if (kept.transferToImageBitmap) kept = kept.transferToImageBitmap();
+    pictures.set(id, kept);
   }
-  // Widths are remembered by everybody, so they have to be true.
-  blank.measureText = (text) => {
-    const was = ctx.font;
-    ctx.font = blank.font;
-    const size = ctx.measureText(text);
-    ctx.font = was;
-    return size;
-  };
-  return blank;
+  ctx.drawImage(kept, from.x, from.y, from.w, from.h, px(x) / dpr + from.x / dpr, px(y) / dpr + from.y / dpr, from.w / dpr, from.h / dpr);
+  return true;
 }
 function watchSize(el) {
   if (sizeWatch && el && !el.dataset.sizeWatched) {
@@ -161,7 +178,7 @@ window.addEventListener("resize", () => {
   state.dirty.eq = true;
 });
 function hidpi(canvas, cssWidth, cssHeight) {
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = screenScale();
   const w = Math.max(1, Math.round(cssWidth));
   const h = Math.max(1, Math.round(cssHeight));
   // Whole pixels, or at 125% scaling the sizes never match and every frame

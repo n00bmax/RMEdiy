@@ -27,7 +27,7 @@ function studioDial(x, y, w, h, half) {
 }
 /* On whole pixels of the screen: a seam between two would show as a line in a pair. */
 function studioSnap(x, y, w, h) {
-  const dpr = window.devicePixelRatio || 1, on = (v) => Math.round(v * dpr) / dpr;
+  const dpr = screenScale(), on = (v) => Math.round(v * dpr) / dpr;
   return [on(x), on(y), on(x + w) - on(x), on(y + h) - on(y)];
 }
 function studioText(ctx, text, x, y, font, colour, align = "center") {
@@ -104,25 +104,11 @@ function studioFace(ctx, d, scale) {
   studioText(ctx, "VU", d.cx, d.py(143), `600 ${Math.max(11, 28 * s)}px Arial, Helvetica, sans-serif`, STUDIO.ink);
   if (d.full) studioText(ctx, scale.under, d.cx, d.py(167), `bold ${Math.max(8.5, 12 * s)}px Arial, sans-serif`, STUDIO.dim);
 }
-/* The face does not change from frame to frame, so it is drawn once for each size. */
-const studioFaces = new Map();
+/* The face does not change from frame to frame, so it is drawn once for each size. By its
+ * size in pixels of the screen and not by its place: studioSnap puts every dial on whole
+ * pixels, so one picture fits all of them. */
 function studioCached(ctx, d, name, draw) {
-  if (typeof OffscreenCanvas === "undefined") return draw(ctx, d);
-  // By its size in pixels of the screen and not by its place. studioSnap puts every dial on
-  // whole pixels, so one picture fits all of them and is copied without being scaled.
-  const dpr = window.devicePixelRatio || 1, w = Math.round(d.w * dpr), h = Math.round(d.h * dpr);
-  const key = [name, w, h, d.half, dpr].join("|");
-  let face = studioFaces.get(key);
-  if (!face) {
-    if (studioFaces.size >= 48) studioFaces.delete(studioFaces.keys().next().value);
-    face = new OffscreenCanvas(w, h);
-    const own = face.getContext("2d");
-    own.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(own, studioDial(0, 0, w / dpr, h / dpr, d.half));
-    if (face.transferToImageBitmap) face = face.transferToImageBitmap();
-    studioFaces.set(key, face);
-  }
-  ctx.drawImage(face, d.x, d.y, w / dpr, h / dpr);
+  if (!drawPicture(ctx, `studio|${name}|${d.half}`, d.x, d.y, d.w, d.h, (on) => draw(on, studioDial(0, 0, d.w, d.h, d.half)))) draw(ctx, d);
 }
 function studioNeedle(ctx, d, a) {
   // From its axis, which lies under the foot, cut off where the foot begins.
@@ -150,9 +136,9 @@ function studioHeld(ctx, d, a) {
   ctx.closePath();
   ctx.fill();
 }
-/* The foot with the cover over the coil. `held` is left out where nothing is held. */
-function studioFoot(ctx, d, { name, tag, figure, held, over, faint }) {
-  const { s, footTop: top, full } = d, bottom = d.fy + d.fh, middle = top + d.foot / 2 + 0.5;
+/* The foot with the cover over the coil, which hides where the needle turns. */
+function studioFootPlate(ctx, d) {
+  const { s, footTop: top, full } = d, bottom = d.fy + d.fh;
   const metal = ctx.createLinearGradient(0, d.py(200), 0, top + 4 * s);
   metal.addColorStop(0, "#3a3c3e");
   metal.addColorStop(0.15, "#1d1f21");
@@ -178,6 +164,10 @@ function studioFoot(ctx, d, { name, tag, figure, held, over, faint }) {
     ctx.lineTo(sx + 2.5 * s, sy - 0.5 * s);
     ctx.stroke();
   }
+}
+/* The lamp for full scale. Out, it is part of the face. */
+function studioLamp(ctx, d, over) {
+  const { s, full } = d;
   const lamp = Math.max(2.5, 6 * s), lampX = d.fx + d.fw - Math.max(8, 26 * s), lampY = d.fy + Math.max(8, 24 * s);
   if (full) studioText(ctx, "PEAK", lampX, lampY + 14 * s, `bold ${Math.max(7, 8.5 * s)}px Arial, sans-serif`, STUDIO.ink);
   ctx.fillStyle = over ? "#ff2f1c" : "#7d3324";
@@ -186,6 +176,13 @@ function studioFoot(ctx, d, { name, tag, figure, held, over, faint }) {
   ctx.arc(lampX, lampY, lamp, 0, 2 * Math.PI);
   ctx.fill();
   ctx.shadowBlur = 0;
+}
+/* `held` is left out where nothing is held. */
+function studioFoot(ctx, d, { name, tag, figure, held, over, faint }) {
+  const { s, footTop: top, full } = d, middle = top + d.foot / 2 + 0.5;
+  const from = onPixel(Math.max(d.y, top - 56 * s)) - d.y;
+  if (!drawPicture(ctx, `studio|foot|${d.h}|${d.half}`, d.x, d.y + from, d.w, d.h - from, (on) => studioFootPlate(on, studioDial(0, -from, d.w, d.h, d.half)))) studioFootPlate(ctx, d);
+  if (over) studioCached(ctx, d, "lamp", (on, at) => studioLamp(on, at, true));
   const ink = faint ? "#7d858d" : "#ecf0f3", nameX = d.fx + Math.max(5, 17 * s), readout = meterOpts.readout && figure;
   const mono = (size) => `bold ${size}px Consolas, ui-monospace, monospace`, small = `bold ${Math.max(9, 12 * s)}px Arial, sans-serif`;
   let edge = d.fx + d.fw - Math.max(5, 14 * s);
@@ -256,7 +253,7 @@ function drawStudioVU(ctx, x, y, w, h, speaker, now) {
   const level = Number.isFinite(speaker.db) ? speaker.db : LO;
   const held = Math.max(...laneSides(speaker).map((side) => heldPeak(side, speaker, now)));
   ctx.save();
-  studioCached(ctx, d, `${meterOpts.vuDial}|${LO}|${vuReference()}`, (on, at) => studioFace(on, at, scale));
+  studioCached(ctx, d, `${meterOpts.vuDial}|${LO}|${vuReference()}`, (on, at) => { studioFace(on, at, scale); studioLamp(on, at, false); });
   const { lean, phase, link } = vuMarks(speaker, now);
   if (lean !== undefined) studioBalance(ctx, d, lean);
   if (phase !== undefined) studioPhase(ctx, d, phase, link);
@@ -275,6 +272,7 @@ function drawStudioSteps(ctx, x, y, w, h, speaker) {
   ctx.save();
   studioCached(ctx, d, "steps", (on, at) => {
     studioPlate(on, at);
+    studioLamp(on, at, false);
     vuNumbers(on, at, [7, 0, 2, 4, 1, 6, 3, 5].map((i) => ({ label: ADI8QS_LABELS[i], a: middleOf(i), colour: i >= 6 ? STUDIO.red : STUDIO.ink })));
   });
   ctx.lineWidth = Math.max(4, 9 * d.s);

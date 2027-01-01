@@ -45,7 +45,7 @@ function paintBridge(now) {
   const cssH = bridgeHeight;
   const real = hidpi(canvas, cssW, cssH);
   const part = seenPart(canvas, now);
-  let ctx = real;
+  const ctx = real;
   const t = theme();
   const colour = (n) => t[n] || "#888";
   ctx.clearRect(0, 0, cssW, cssH);
@@ -93,10 +93,9 @@ function paintBridge(now) {
   const plainName = (c) => ownLabel(c.key) || c.name.replace(/^(Input|Playback|Output) /, (m) => m[0]);
   channels.forEach((ch, i) => {
     const x = 32 + i * slot;
-    ctx = x + slot < part.left || x - slot > part.right ? unseenContext(real) : real;
+    const unseen = x + slot < part.left || x - slot > part.right;
     const values = meterValues(ch.key);
-    ctx.fillStyle = colour("--meter-track");
-    ctx.fillRect(x, top, barWidth, height);
+    if (!unseen) { ctx.fillStyle = colour("--meter-track"); ctx.fillRect(x, top, barWidth, height); }
 
     const alarm = alarmFor(groups.get(ch.key)?.members[0].key ?? ch.key);
     const alarmY = alarm === null || alarm < -floor ? null : bottom - (meterPercent(alarm, floor) / 100) * height;
@@ -108,6 +107,7 @@ function paintBridge(now) {
       const peak = !state.peakHold ? NO_LEVEL
         : deviceHold(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db)
           ?? peakFor(`bridge:${ch.key}:${side}`, heldFrom(halves.length > 1 ? `${ch.key}${side ? "R" : "L"}` : ch.key, db, now), now);
+      if (unseen) return;
       const mark = peak > -floor ? (meterPercent(peak, floor) / 100) * height : null;
       const barHeight = Math.max(0, barBelowPeak((meterPercent(db, floor) / 100) * height, mark, height));
       ctx.fillStyle = gradient;
@@ -124,6 +124,7 @@ function paintBridge(now) {
       }
     });
 
+    if (unseen) return;
     if (alarmY !== null) { ctx.fillStyle = colour("--warn"); ctx.fillRect(x - (slot - barWidth) / 2, alarmY, slot, 1); }
 
     ctx.save();
@@ -372,7 +373,6 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   const part = height > window.innerHeight / 2 ? seenPart(canvas, now) : null;
   const inPart = (y) => !part || (y + cellH > part.top && y < part.bottom);
   const limited = part && !(inPart(0) && inPart((rows - 1) * (cellH + gap)));
-  const blank = limited ? unseenContext(ctx) : null;
   ctx.save();
   if (limited) {
     const seen = Array.from({ length: rows }, (_, r) => r * (cellH + gap)).filter(inPart);
@@ -392,14 +392,21 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   const place = (i) => ({ x: (i % cols) * (cellW + gap), y: Math.floor(i / cols) * (cellH + gap), w: cellW, h: cellH });
   const inView = levels.slice(0, shown), links = style === "dorrough";
   clearPhaseSpots(canvas);
-  const draw = (level, i) => {
-    if (!level) return;
-    const { x, y } = place(i), near = level.half === undefined ? 0 : gap / 2;   // the two of a pair touch
-    drawFace(inPart(y) ? ctx : blank, level.half === 1 ? x - near : x, y, cellW + near, cellH, level, now, own[i] ? ladder : style);
+  const faceOf = (i) => (own[i] ? ladder : style);
+  const draw = (pen) => (level, i) => {
+    const { x, y } = place(i), near = level?.half === undefined ? 0 : gap / 2;   // the two of a pair touch
+    if (level && inPart(y)) drawFace(pen, level.half === 1 ? x - near : x, y, cellW + near, cellH, level, now, faceOf(i));
   };
   if (links) for (const level of inView) level.clasped = false;
   if (links) markClasped(inView, place);
-  inView.forEach(draw);
+  if (limited) inView.forEach((level, i) => { if (level && !own[i] && !inPart(place(i).y)) measureFace(level, now, style); });
+  /* The graphics card takes the whole wall as one order. Should it ever refuse, this frame and
+   * all others are drawn on the canvas as it is. */
+  const top = limited ? clamp(Math.floor(part.top), 0, height) : 0, deep = (limited ? clamp(Math.ceil(part.bottom), top, height) : height) - top;
+  const card = deep * screenScale() < 8000 ? gpuPaint() : null;
+  if (card) {
+    try { inView.forEach(draw(card.begin(ctx, top, width, deep))); card.end(); } catch (error) { gpuGiveUp(error); inView.forEach(draw(ctx)); }
+  } else inView.forEach(draw(ctx));
   if (links) drawPhaseLinks(ctx, inView, place);
   ctx.restore();
 }

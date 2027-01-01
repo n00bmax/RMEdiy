@@ -66,6 +66,15 @@ function moveFaderHere(root, db, now) {
       others: others.map((other) => ({ key: other.key, from: levelOnScreen(other) })).filter((other) => other.from > MIN_DB) };
   }
   gangDrag.at = now;
+  // A card writes its numbers ten times a second, which trails the hand. Its channels are
+  // written here instead, as setStripLevel does for the mixer's own.
+  const card = root.closest(".quick-mix"), write = (key, level, move) => {
+    const strip = card && $(`.strip[data-key="${key}"]`, card);
+    if (!strip) return;
+    setText($(".strip-readout", strip), formatDB(level));
+    if (move) setFader($(".fader", strip), level);
+  };
+  write(ch.key, db);
   setStripLevel(ch, db, gangDrag.step);
   // A fader that was off has no distance to keep.
   if (gangDrag.from <= MIN_DB) return;
@@ -75,6 +84,7 @@ function moveFaderHere(root, db, now) {
     if (!other) continue;
     const nodes = stripNodes.get(key);
     if (nodes) setFader(nodes.fader, to);
+    write(key, to, true);
     setStripLevel(other, to, gangDrag.step);
   }
 }

@@ -3453,9 +3453,30 @@ is in a column stays at most 184 px wide, in its middle.
 and `atStrip(el, run)` finds it from `data-mix`. The mixer looks for its channels only in `#mix-rows`.
 Its channels share the card's width, up to 180 px each.
 
-**A tall wall or a wide bridge draws only what is in view** (`seenPart`), with 240 px more on every side.
-A face outside it is drawn on `unseenContext`, which shows nothing, so its needle, held peak and
-phase go on as before. With 53 needles on a tall page this took a headless Chrome from 46 to 58 frames a second.
+**Measuring and drawing are apart.** A tall wall or a wide bridge draws only what is in view (`seenPart`),
+with 240 px more on every side. A face outside it goes through `measureFace`, so its held peak,
+afterglow and balance go on as before.
+
+**The graphics card takes a whole wall as one order** (`gpu-canvas.js`). The browser gives canvases to
+the card by itself, but each `fillRect` is an order, and 192 Dorroughs had some ten thousand a frame.
+`GPUPainter` answers like a 2D context and collects them. The faces do not know which of the two they
+draw on. It has only what the faces use: for a curve, a shadow or a round gradient use `drawPicture`. Any
+error switches it off and the same frame is drawn in 2D. Without a card the same faces
+draw on the 2D canvas. What stands still is one picture on both ways (`drawPicture`), also the lit and the
+unlit LED row, so only the few LEDs that stand out are drawn. With 192 channels at 3840 pixels wide the
+Dorroughs went from 34 to 155 frames a second and the needles from 63 to 117 (RX 5700 XT, 60 is the
+page's own limit). Every page needs 1 to 4 ms of our own code a frame, so a Worker would bring nothing.
+
+**A computer that cannot keep up gets less sharp canvases** (`easeDrawing`, `screenScale`), after
+three slow reports, and only for as long as that helped. Use `screenScale()` and never `devicePixelRatio`.
+Readings are never changed.
+
+**The needle has the RMS as it comes.** With TotalMix's RMS, an average over 200 ms, it is not
+smoothed again. Without it `vuBallistic` takes the peaks to 99% in 300 ms.
+
+**Quick mix keeps its own order.** Dragging a name uses the mixer's `wireStripMove` with `reorder`, and
+turns what was shown into the card's own list. Options has arrows for the keyboard and for touch. A number
+beside a fader is written by the drag itself (`moveFaderHere`), because a card writes its text ten times a second.
 
 **On a phone a bar puts its further settings behind one button** (`wireFoldMore`, `.fold-more`). The
 mixer's button counts the filters that are on, because a hidden filter looks like missing channels.

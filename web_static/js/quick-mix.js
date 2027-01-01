@@ -25,6 +25,12 @@ measured.push(() => { quickLayouts += 1; });
 /* Which channel it is in TotalMix's own count, both numbers of a pair. */
 const quickNumber = (ch) => `${{ input: "In", playback: "Play", output: "Out" }[ch.type]} ${stripKeys(ch).map((k) => Number(k.split("/")[1]) + 1).join("/")}`;
 const QUICK_SHORT = 360, QUICK_COMPACT = 280, QUICK_TINY = 215, QUICK_ROOMY = 128;
+function movedBeside(keys, key, target, after) {
+  const list = keys.filter((k) => k !== key), at = list.indexOf(target);
+  if (at < 0) return keys;
+  list.splice(after ? at + 1 : at, 0, key);
+  return list;
+}
 function mountQuickMix(host, o) {
   let shape = null, picked = null, nodes = new Map(), row = null, size = "", show = "all";
   const rows = document.createElement("div");
@@ -40,6 +46,15 @@ function mountQuickMix(host, o) {
   filter.className = "quick-filter";
   const here = (run) => atStrip(rows, run);
   wireStrips(rows);
+  /* Dragging a name moves the channel. From then on the card has its own list, in this order. */
+  wireStripMove(rows, (key, target, after) => {
+    const list = movedBeside(picked, key, target, after);
+    const item = dashBoard().items[Number(rows.closest(".dash-card")?.dataset.i)];
+    o.chans = list.join(",");
+    if (item) item.o.chans = o.chans;
+    saveDash();
+    build();
+  });
   rows.addEventListener("click", (event) => {
     const edit = event.target.closest("button[data-edit]"), ch = edit && state.channelsByKey.get(edit.closest(".strip").dataset.key);
     if (ch) openChannelSheet(ch);

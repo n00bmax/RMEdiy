@@ -53,7 +53,8 @@ function nudgeStrip(ch, by) {
  * submix and double-clicking to rename work as before. Touch is left to
  * scroll the row; the channel panel has buttons that do the same. */
 let movingStrip = false;
-function wireStripMove(host) {
+/* `reorder` is for a card with channels of its own: they stay in it, and it keeps the order. */
+function wireStripMove(host, reorder) {
   host.addEventListener("pointerdown", (event) => {
     const head = event.target.closest(".strip-head");
     if (!head || event.button !== 0 || event.pointerType === "touch") return;
@@ -76,7 +77,7 @@ function wireStripMove(host) {
       }
       e.preventDefault();
       clear();
-      place = dropPlace(e.clientX, e.clientY, bus, own);
+      place = reorder ? { zone: "card", host: own } : dropPlace(e.clientX, e.clientY, bus, own);
       const scroller = place.host;
       if (scroller !== own) scroller.dataset.dropPlace = "1";
       const box = scroller.getBoundingClientRect();
@@ -108,6 +109,7 @@ function wireStripMove(host) {
         window.addEventListener("click", swallow, { capture: true, once: true });
         setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
       }
+      if (reorder) { if (landed && target && target !== key) reorder(key, target, after); return; }
       // Selected channels move together. Only the block takes channels of every row.
       const moved = channelsMeant(state.channelsByKey.get(key)).filter((ch) => landed?.zone === "dock" || ch.type === bus).map((ch) => ch.key);
       if (landed && !moved.includes(target) && (target || landed.host !== own)) placeStrips(landed.zone, moved, target, after);

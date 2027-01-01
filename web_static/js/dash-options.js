@@ -86,9 +86,11 @@ function dashOptField(kind, item) {
     const rows = list.map((c) => {
       const on = rank.has(c.key);
       return `<label class="field field--check dash-chan${on ? " is-on" : ""}">` +
-        `<input type="checkbox" data-dchan="${esc(c.key)}"${on ? " checked" : ""}>` +
+        `<input type="checkbox" aria-label="${esc(c.name || c.key)}" data-dchan="${esc(c.key)}"${on ? " checked" : ""}>` +
         `<span>${on ? `<b>${rank.get(c.key) + 1}.</b> ` : ""}${esc(c.name || c.key)}` +
-        ` <span class="hint">${esc(c.key)}</span></span></label>`;
+        ` <span class="hint">${esc(c.key)}</span></span>` +
+        (on && chosen.length > 1 ? [[-1, "\u2190", "earlier"], [1, "\u2192", "later"]].map(([by, sign, word]) => `<button type="button" class="dash-chan-move" data-dchan-move="${by}"` +
+          ` title="Move ${word}" aria-label="Move ${esc(c.name || c.key)} ${word}"${rank.get(c.key) + by < 0 || rank.get(c.key) + by >= chosen.length ? " disabled" : ""}>${sign}</button>`).join("") : "") + "</label>";
     }).join("");
     return `<div class="field"><span>Channels on this card` +
       `<span class="hint"> · ${chosen.length} chosen, in order</span></span>` +
@@ -198,8 +200,27 @@ function readCardOptions() {
 }
 // The harness needs to open the picker twice to prove the order holds.
 function resetChanOrder() { chanOrder = []; }
+/* One place earlier or later among the chosen ones, for the keyboard and for touch. */
+function moveChosen(key, by) {
+  const keys = $$("#dash-card-body [data-dchan]").filter((el) => el.checked).map((el) => el.dataset.dchan), other = keys[keys.indexOf(key) + by];
+  if (!other) return;
+  const row = (k) => $(`#dash-card-body [data-dchan="${k}"]`).closest(".dash-chan");
+  chanOrder = chanOrder.filter((k) => k !== key);
+  chanOrder.splice(chanOrder.indexOf(other) + (by > 0 ? 1 : 0), 0, key);
+  if (by > 0) row(other).after(row(key)); else row(other).before(row(key));
+  readCardOptions();
+  if (pickTarget === "signal") drawSignalPicker(); else openCardOptions(optsIndex);
+  const again = $$("[data-dchan-move]", row(key));
+  (again.find((b) => Number(b.dataset.dchanMove) === by && !b.disabled) || again.find((b) => !b.disabled))?.focus();
+}
 function wireCardOptions() {
   const sheet = $("#dash-card-settings");
+  sheet.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-dchan-move]");
+    if (!button) return;
+    event.preventDefault();
+    moveChosen($("[data-dchan]", button.closest(".dash-chan")).dataset.dchan, Number(button.dataset.dchanMove));
+  });
   sheet.addEventListener("change", (event) => {
     readCardOptions();
     // Re-rendering the body would lose the caret, so only a channel tick

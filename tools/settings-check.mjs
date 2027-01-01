@@ -27,7 +27,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
   "paintStepRow", "meterPercent", "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
-  "dashBoards", "dashBoard", "quickChannels", "soloAddress", "atStrip", "inMix", "submixSendFor", "newBoard", "dashItem", "normaliseItem", "dashChannels",
+  "dashBoards", "dashBoard", "quickChannels", "movedBeside", "moveFader", "formatDB", "soloAddress", "atStrip", "inMix", "submixSendFor", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "loopbackRows", "openLoopbacks", "delayFor", "suggestedLoopbacks", "loopbackRemark", "measuredElsewhere",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
@@ -779,6 +779,14 @@ if (fire("opt-reset", "click")) {
   if (state.submix !== shown) fail("quick mix: an error left the mixer on another mix");
   if (app.inMix(2, () => soloAddress(state.channels[0])) !== "/mix/in/0/2/solo") fail("quick mix: solo goes to another mix");
   if (quickChannels({ into: "2", chans: "out/4,in/2" }).map((c) => c.key).join() !== "out/4,in/2") fail("quick mix: chosen channels must keep their order");
+  for (const [args, want] of [[["a", "c", true], "b,c,a"], [["c", "a", false], "c,a,b"], [["a", "gone", true], "a,b,c"]]) {
+    if (app.movedBeside(["a", "b", "c"], ...args).join() !== want) fail(`quick mix: moving ${args} did not give ${want}`);
+  }
+  // The number beside a fader follows the hand and does not wait for the card's next text.
+  const readout = { textContent: "0.0" }, strip = { querySelector: (q) => (q === ".strip-readout" ? readout : null) };
+  const root = { dataset: { key: "in/0" }, closest: (q) => (q === ".quick-mix" ? { querySelector: () => strip } : { dataset: { mix: "2" } }) };
+  app.moveFader(root, -12.5, 70000);
+  if (!readout.textContent.includes(app.formatDB(-12.5))) fail(`quick mix: the number says ${readout.textContent} while the fader is at -12.5`);
   [state.channels, state.channelsByKey, state.sends, state.submix] = kept;
 }
 

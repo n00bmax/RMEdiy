@@ -90,7 +90,7 @@ const HELP_PARTS = [
   ['.dash-card[data-t="phase"]', "Phase", "Both sides against each other. A narrow upright line is mono, a round cloud is wide stereo. Lying flat, one side is turned round."],
   // Setup.
   ["#over-edit", "Customise", "Adds any dashboard card to this page, such as Quick mix, a spectrum or a picture of a device, and hides what you do not need."],
-  ['.dash-card[data-t="quickmix"]', "Quick mix", "The channels you choose, with their level in one output's mix. It does not change which mix the mixer page shows."],
+  ['.dash-card[data-t="quickmix"]', "Quick mix", "The channels you choose, with their level in one output's mix. It does not change which mix the mixer page shows. Drag a name to move a channel."],
   ["[data-net]", "Setting over the network", "Read from the unit itself. A change goes to it at once. Presets, streams and routing are left to RME's own web page, because a mistake there can interrupt the sound."],
   ["#check-list", "Connection check", "Each link between your devices and this page. The first one that fails is the one to look at."],
   ["#hidden-routes", "Hidden routes", "Channels that feed an output but are not sent to RMEdiy, because they are hidden in TotalMix's Channel Layout.", "Hide Channel in OSC Remote"],

@@ -104,6 +104,21 @@ function drawnBy() {
   return drawnByKept;
 }
 const drawnBySoftware = () => /software|swiftshader|basic render|llvmpipe/i.test(drawnBy());
+/* Whether to draw less sharply. Three slow reports in a row are needed, and it only stays if
+ * it helped: a slow screen or a busy computer is not a reason for a blurred one. Another page
+ * starts sharp again. What is measured is never touched, only how it is drawn. */
+const ease = { view: null, low: false, bad: 0, seen: 0, was: 0, tried: false };
+function easeDrawing(e, view, fps, target) {
+  if (e.view !== view) Object.assign(e, { view, low: false, bad: 0, tried: false });
+  else if (e.low) {
+    e.seen += 1;
+    if (e.seen === 3 && fps < e.was * 1.15) e.low = false;
+  } else if (!e.tried) {
+    e.bad = fps < target * 0.6 ? e.bad + 1 : 0;
+    if (e.bad === 3) Object.assign(e, { low: true, tried: true, seen: 0, was: fps });
+  }
+  return e.low;
+}
 function reportPerf(now) {
   const windowMS = now - perf.windowStart;
   if (windowMS <= 0) return;
@@ -139,6 +154,7 @@ function reportPerf(now) {
   };
 
   if (perf.frames) perf.last = body;
+  if (window.devicePixelRatio > 1) setPlainDrawing(easeDrawing(ease, state.view, body.fps, meterOpts.paintFps || METER_FPS));
   // keepalive so a report still lands if the tab is closing.
   try {
     fetch("/api/console/stats", {

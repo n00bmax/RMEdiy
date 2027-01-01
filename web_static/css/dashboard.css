@@ -110,6 +110,10 @@ body[data-dash-edit="1"] .dash-card {
   margin-top: 6px;
 }
 .dash-chan.is-on { background: color-mix(in srgb, var(--neon) 12%, transparent); border-radius: 6px; }
+.dash-chan > span { flex: 1; }
+.dash-chan-move { min-width: 24px; padding: 1px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text-dim); font: inherit; cursor: pointer; }
+.dash-chan-move:hover, .dash-chan-move:focus-visible { background: color-mix(in srgb, var(--neon) 18%, transparent); color: var(--text); }
+.dash-chan-move:disabled { opacity: .3; cursor: default; }
 .dash-note-body { margin: 0; color: var(--text); }
 #dash-boards .chip[data-selected="1"] { border-color: var(--neon); color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, transparent); }
 /* No min-height on a dash canvas. The card's row span is the height now,

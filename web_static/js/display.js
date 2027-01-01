@@ -63,16 +63,16 @@ function showDrawnBy() {
 }
 const viewTitle = (view) => $(`.tab[data-view="${view}"]`)?.textContent.trim() || "the last page";
 /* "Live" is three things: RMEdiy answers, levels arrive, and this screen keeps up. */
-function pageHealth(up, age, last) {
+function pageHealth(up, age, last, plain = false) {
   return [
     ["RMEdiy", up ? "connected" : "no answer"],
     ["Levels", !up ? "not known" : age === null ? "none since this page opened" : age < 1000 ? "arriving" : `the last one came ${Math.round(age / 1000)} s ago`],
-    ["This screen", last ? `${Math.round(last.fps)} pictures a second on ${viewTitle(last.view)}, 19 of 20 within ${Math.round(last.frame_p95_ms)} ms` : "not measured yet"],
+    ["This screen", last ? `${Math.round(last.fps)} pictures a second on ${viewTitle(last.view)}, 19 of 20 within ${Math.round(last.frame_p95_ms)} ms${plain ? ". Drawn less sharply, to keep up" : ""}` : "not measured yet"],
   ];
 }
 function showPageHealth() {
   if (state.view !== "setup") return;
-  const rows = pageHealth(liveSocket?.readyState === 1, state.lastMeterAt ? performance.now() - state.lastMeterAt : null, perf.last);
+  const rows = pageHealth(liveSocket?.readyState === 1, state.lastMeterAt ? performance.now() - state.lastMeterAt : null, perf.last, plainDrawing);
   const html = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   const list = $("#page-health");
   if (list.dataset.html !== html) { list.dataset.html = html; list.innerHTML = html; }

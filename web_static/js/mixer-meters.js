@@ -129,7 +129,7 @@ function measureLaneRow(host, strips) {
     host.append(canvas);
   }
   const width = Math.max(...cells.map((c) => c.x + c.w));
-  const dpr = Math.min(window.devicePixelRatio || 1, 16000 / width);
+  const dpr = Math.min(screenScale(), 16000 / width);
   // The numbers are above the bars, so y is 0 at the top of the bars.
   const up = columns.wide?.num?.up || 0;
   const tall = some.h + up;

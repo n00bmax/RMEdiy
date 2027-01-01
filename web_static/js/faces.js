@@ -11,6 +11,13 @@ function drawFace(ctx, x, y, w, h, speaker, now, style) {
   if (style === "dorrough") return drawDorrough(ctx, x, y, w, h, speaker, now);
   return drawDigital(ctx, x, y, w, h, speaker, now);
 }
+/* A meter out of view is not drawn, but it is measured: its held peaks, its afterglow and
+ * its balance go on, and are right when it comes back. */
+function measureFace(speaker, now, style) {
+  if (style === "dorrough") { dorroughMeasure(speaker, now); return; }
+  for (const side of laneSides(speaker)) heldPeak(side, speaker, now);
+  if (style === "analogue") vuMarks(speaker, now);
+}
 const isVertical = () => meterOpts.orientation === "vertical";
 /* The bands printed on the face, which are what the meter is read by.
  *

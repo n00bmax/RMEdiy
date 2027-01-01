@@ -6,7 +6,7 @@
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app, sandbox } = makeSandbox(["state", "adiControls", "showADIValue", "updateADIValues",
-  "riseAllowed", "pageHealth", "roomFirstMissing", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
+  "riseAllowed", "pageHealth", "easeDrawing", "measureFace", "dorroughMeasure", "roomFirstMissing", "readLevel", "linkParts", "handleFrame", "setMainDestination", "noteSession", "session", "meterOpts", "historyOf", "alarmFor",
   "mainOutKeys", "countOver", "formatLevel", "formatValue", "resolveLevel", "totalMixMeters", "signalCells", "queueSend", "queueSendLevel", "patchSends",
   "paintFaceGrid", "paintBalance", "invalidateWidths", "forgetPeaks", "peakFor", "dorroughPeak", "autoFloor", "dorroughValues", "printedText", "curveAt"]);
 const fail = (m) => failures.push(m);
@@ -44,6 +44,15 @@ const fail = (m) => failures.push(m);
 {
   const devices = [{ name: "UFX+", online: false, status: "no reply" }, { name: "ADI-2", online: true },
     { name: "none", status: "absent" }];
+  // Less sharp drawing needs three slow reports, and stays only where it helped.
+  for (const [after, want] of [[50, true], [21, false]]) {
+    const e = {}, run = (...list) => list.map((fps) => app.easeDrawing(e, "meters", fps, 60)).at(-1);
+    run(20);
+    if (run(20, 20, 50, 20, 20)) fail("drawn less sharply after two slow reports");
+    if (!run(20)) fail("three slow reports changed nothing");
+    if (run(after, after, after, after) !== want) fail(`less sharp drawing ${want ? "was taken back though it helped" : "stayed though it did not help"}`);
+    if (app.easeDrawing(e, "mixer", 20, 60)) fail("another page does not start sharp");
+  }
   const health = app.pageHealth(true, 9000, null).map((r) => r[1]);
   if (health[0] !== "connected" || !/9 s ago/.test(health[1]) || !/not measured/.test(health[2])) fail(`a page without new levels says: ${health.join(" | ")}`);
   if (app.pageHealth(false, 10, null)[1][1] !== "not known") fail("levels are called arriving while RMEdiy does not answer");

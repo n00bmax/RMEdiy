@@ -154,7 +154,9 @@ function dorroughGlow(key, dotAt, now) {
   }
   g.at = now;
   g.dot = dotAt;
-  return (db) => Math.max(g.led.get(db) || 0, dotAt === null ? 0 : DORROUGH_SPILL[Math.abs(db - dotAt)] || 0);
+  const glow = (db) => Math.max(g.led.get(db) || 0, dotAt === null ? 0 : DORROUGH_SPILL[Math.abs(db - dotAt)] || 0);
+  glow.lit = g.led;   // the LEDs that still glow, so that nobody has to ask for all of them
+  return glow;
 }
 /* Count display segments, including on the fine scale. Resolve once per lane. */
 const DORROUGH_GAP_MAX = 12;
@@ -290,20 +292,56 @@ function drawDorrough(ctx, x, y, w, h, speaker, now) {
     ? drawDorroughV(ctx, x, y, w, h, speaker, now)
     : drawDorroughH(ctx, x, y, w, h, speaker, now);
 }
+const dorroughLed = (db) => Math.min(Math.floor(db), DORROUGH_HI);
+const dorroughDotAt = (v) => (v.peak > v.lo ? dorroughLed(v.peak) : null);
+/* Everything about a channel that goes on from frame to frame: its held peaks and its
+ * afterglow. A meter out of view is measured and not drawn. */
+function dorroughMeasure(speaker, now) {
+  const own = dorroughValues(speaker, now), lanes = dorroughSides(speaker, now, own);
+  for (const v of lanes) v.glow = dorroughIsLevel() ? null : dorroughGlow(v.key, dorroughDotAt(v), now);
+  return { own, lanes, phase: pairCorrelation(phasePair(speaker)), lean: leanOf(speaker, now, "dorrough") };
+}
+/* Where the LEDs of a bar are, from its start. Up the page the first one is at the far end. */
+function dorroughRow(lo, step, overview) {
+  const size = Math.abs(step), gap = overview ? Math.max(1, Math.round(size * 0.2)) : (size > 3 ? 1 : 0);
+  const len = Math.max(1, size - gap), long = (DORROUGH_HI - lo + 1) * size;
+  const at = (db) => {
+    const from = step < 0 ? long - (db - lo + 1) * size : (db - lo) * size;
+    return overview ? [Math.round(from), Math.max(1, Math.round(from + size) - Math.round(from) - gap)] : [from, len];
+  };
+  return { size, gap, long, at };
+}
+/* The bar with every LED out, or every LED lit, as a picture. A lit bar is a piece of it. */
+function drawDorroughStrip(ctx, t, lo, step, upright, start, across, thick, overview, lit, from, to) {
+  const { long, at } = dorroughRow(lo, step, overview), part = from === undefined ? undefined
+    : upright ? { x: 0, y: from, w: thick, h: to - from } : { x: from, y: 0, w: to - from, h: thick };
+  drawPicture(ctx, `leds|${lit}|${overview}|${lo}|${step.toFixed(3)}|${upright}|${vuReference()}`,
+    upright ? across : start, upright ? start : across, upright ? thick : long, upright ? long : thick, (on) => {
+      on.fillStyle = t["--sunken"];
+      on.fillRect(0, 0, long + thick, long + thick);
+      for (let db = lo; db <= DORROUGH_HI; db += 1) {
+        const [x, len] = at(db);
+        on.fillStyle = dorroughColour(db);
+        on.globalAlpha = dorroughAlpha(db, lit, false);
+        if (upright) on.fillRect(0, x, thick, len); else on.fillRect(x, 0, len, thick);
+      }
+      on.globalAlpha = 1;
+    }, part);
+}
 /* One bar of LEDs, for either orientation. `at` is where the first LED
- * starts, `step` is signed: up the page is negative. */
-function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, overview = false) {
-  const size = Math.abs(step);
-  const gap = overview ? Math.max(1, Math.round(size * 0.2)) : (size > 3 ? 1 : 0);
-  const len = Math.max(1, size - gap);
+ * starts, `step` is signed: up the page is negative.
+ *
+ * The LEDs that are simply lit or out come from the two pictures. Only the few that stand
+ * out are drawn: the top of the bar, the dot, the held mark, the gaps and the afterglow.
+ * With `based` the unlit ones are there already, as part of the face. */
+function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, overview = false, based = false) {
+  const row = dorroughRow(v.lo, step, overview), pictured = canPicture() && v.key !== dorroughExampleKey;
   const topLit = Math.floor(v.avg);
   // The top LED is for everything above it. An LFE with its trim can be there, and its
   // figure still needs the level as it is.
-  const led = (db) => Math.min(Math.floor(db), DORROUGH_HI);
-  const dotAt = v.peak > v.lo ? led(v.peak) : null;
-  const holdAt = v.hold !== null && v.hold > v.lo ? led(v.hold) : null;
+  const dotAt = dorroughDotAt(v), holdAt = v.hold !== null && v.hold > v.lo ? dorroughLed(v.hold) : null;
   const levelOnly = dorroughIsLevel();
-  const glow = levelOnly ? null : dorroughGlow(v.key, dotAt, now);
+  const glow = v.glow !== undefined ? v.glow : levelOnly ? null : dorroughGlow(v.key, dotAt, now);
   /* Only the bar may give way. A nearby hold must never erase the live dot.
    * Without a dot the bar is the live level, so it gives way by one LED only:
    * more would leave it standing still whenever it is near its held peak. A real
@@ -313,26 +351,46 @@ function drawDorroughLeds(ctx, t, v, upright, at, step, across, thick, now, over
   // A mark inside the bar has a dark LED on either side, or it could not be told from it.
   const inBar = (at, db) => at !== null && at < topLit && db === at + 1;
   const holdStart = holdAt === null ? null : levelOnly ? holdAt - 1 : Math.max(holdAt - width, (dotAt ?? topLit) + 1);
-  for (let db = v.lo; db <= DORROUGH_HI; db += 1) {
+  const on = v.avg > v.lo, run = pictured && on ? Math.min(topLit - 1, DORROUGH_HI) : v.lo - 1;
+  let start = step < 0 ? at - row.long : at, first = v.lo, last = DORROUGH_HI;
+  if (pictured) {
+    start = onPixel(start);
+    across = onPixel(across);
+    const strip = (lit, from, to) => drawDorroughStrip(ctx, t, v.lo, step, upright, start, across, thick, overview, lit, from, to);
+    if (!based) strip(false);
+    if (run >= v.lo) {
+      const [from, len] = row.at(run);
+      if (step < 0) strip(true, from - row.gap / 2, row.long); else strip(true, 0, from + len + row.gap / 2);
+    }
+    first = last = clamp(topLit, v.lo, DORROUGH_HI);
+    const reach = (from, to) => { first = Math.max(v.lo, Math.min(first, from)); last = Math.min(DORROUGH_HI, Math.max(last, to)); };
+    if (dotAt !== null) reach(Math.min(dotStart, dotAt - 2), dotAt + 2);
+    if (holdAt !== null) reach(Math.min(holdStart, holdAt), holdAt + 1);
+    if (glow) for (const db of glow.lit.keys()) reach(db, db);
+  }
+  for (let db = first; db <= last; db += 1) {
     const isDot = dotAt === db;
     const isHold = holdAt === db && !isDot;
     const gapped = (dotStart !== null && db >= dotStart && db < dotAt) ||
       (holdStart !== null && db >= holdStart && db < holdAt) || (v.rms && (inBar(dotAt, db) || inBar(holdAt, db)));
-    const lit = db <= topLit && v.avg > v.lo;
+    const lit = db <= topLit && on;
     const held = isHold ? holdColour(t) : null;
-    ctx.fillStyle = held || dorroughColour(db);
+    let alpha = held ? 0.9 : dorroughAlpha(db, lit, isDot || isHold || (lit && db === topLit));
     // Apply the mask after considering both markers. Neither afterglow
     // nor the brighter reference LEDs should fill the separation back in.
-    if (gapped && !isHold && !isDot) {
-      ctx.globalAlpha = 0.1;
-    } else {
-      ctx.globalAlpha = held ? 0.9 : dorroughAlpha(db, lit, isDot || isHold || (lit && db === topLit));
-      if (glow && !held && !isDot) ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.65 * glow(db));
+    if (gapped && !isHold && !isDot) alpha = 0.1;
+    else if (glow && !held && !isDot) alpha = Math.max(alpha, 0.65 * glow(db));
+    if (pictured && !held && alpha === dorroughAlpha(db, db <= run, false)) continue;
+    const [from, len] = row.at(db), x = upright ? across : start + from, y = upright ? start + from : across;
+    const w = upright ? thick : len, h = upright ? len : thick;
+    if (pictured) {   // over what the picture has there
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = t["--sunken"];
+      ctx.fillRect(x, y, w, h);
     }
-    const start = at + (db - v.lo) * step + (step < 0 ? step : 0);
-    if (upright) ctx.fillRect(across, start, thick, len);
-    else if (overview) ctx.fillRect(Math.round(start), across, Math.max(1, Math.round(start + step) - Math.round(start) - gap), thick);
-    else ctx.fillRect(start, across, len, thick);
+    ctx.fillStyle = held || dorroughColour(db);
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(x, y, w, h);
   }
   ctx.globalAlpha = 1;
 }
@@ -391,49 +449,20 @@ const dorroughFigure = (db, lo, speaker) => (db <= lo && !speaker.rms ? "--" : p
 /* Upright, for a row of channels side by side. A pair is drawn as the
  * hardware is: a scale down each outside edge and the fine scale between the
  * bars. The text stays horizontal; rotated labels are unreadable at 8px. */
-function drawDorroughV(ctx, x, y, w, h, speaker, now) {
-  const t = theme();
-  const own = dorroughValues(speaker, now);
-  const { lo, avg, peak } = own;
-  const lanes = dorroughSides(speaker, now, own);
-  const centre = lanes.length === 2 && w >= 90 ? 18 : 0;
-
-  ctx.save();
-  dorroughPanel(ctx, t, x, y, w, h);
-  ctx.font = `10px ${CANVAS_FONT}`;
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "center";
-  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
-  ctx.fillText(speaker.label, x + w / 2, y + 10);
-  if (speaker.rms && !dorroughIsLevel()) drawRMSMark(ctx, x + w - 5, y + 10, x + w / 2 + textWidth(ctx, speaker.label) / 2);
-
-  const top = y + 19;
-  const bottom = y + h - (meterOpts.readout ? 13 : 3);
-  const segH = Math.max(1, bottom - top) / (DORROUGH_HI - lo + 1);
-  const posFor = (db) => bottom - (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segH;
-
+function dorroughUpright(x, y, w, h, lo, count) {
+  const centre = count === 2 && w >= 90 ? 18 : 0, top = y + 19, bottom = y + h - (meterOpts.readout ? 13 : 3);
   // One bar keeps its width in a wall of pairs, centred in the wider cell.
-  const room = centre ? w : Math.min(w, 62);
-  const left = x + (w - room) / 2 + (centre ? 5 : 7);
-  const scaleW = w >= 46 ? 20 : 0;
-  const barX = left + (centre ? scaleW : 0);
-  const barW = Math.max(6, room - (centre ? 10 + 2 * scaleW : 14 + scaleW));
-  const phase = pairCorrelation(phasePair(speaker)), lean = leanOf(speaker, now, "dorrough");
-  // At the foot beside the figure, or without one beside the name.
-  if (phase !== undefined || lean !== undefined) {
-    const beside = meterOpts.readout ? 26 : textWidth(ctx, speaker.label);
-    const foot = meterOpts.readout ? y + h - 7 : y + 10, middle = meterOpts.readout ? barX + barW / 2 : x + w / 2;
-    const before = middle - x - beside / 2 - 9, after = x + w - middle - beside / 2 - 9;
-    // One bar has its figure left of the middle, and the room right of it.
-    if (after > before + 1) drawPhaseDot(ctx, x + w - 5 - Math.min(40, after), foot, Math.min(40, after), phase, shownLink(speaker));
-    else {
-      drawBalanceMark(ctx, x + 5, foot, Math.min(40, before), lean, LEAN_RANGE);
-      drawPhaseDot(ctx, x + w - 5 - Math.min(40, after), foot, Math.min(40, after), phase, shownLink(speaker));
-    }
-  }
-  const lane = barLanes(barX, barW, lanes.length, centre || 2);
-  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent, now));
-
+  const room = centre ? w : Math.min(w, 62), left = x + (w - room) / 2 + (centre ? 5 : 7), scaleW = w >= 46 ? 20 : 0;
+  const barX = left + (centre ? scaleW : 0), barW = Math.max(6, room - (centre ? 10 + 2 * scaleW : 14 + scaleW));
+  return { centre, bottom, scaleW, barX, barW, segH: Math.max(1, bottom - top) / (DORROUGH_HI - lo + 1), lane: barLanes(barX, barW, count, centre || 2) };
+}
+/* What stays: the panel, the scales, and the LEDs that are out. */
+function drawDorroughFaceV(ctx, t, x, y, w, h, lo, count) {
+  const { centre, bottom, scaleW, barX, barW, segH, lane } = dorroughUpright(x, y, w, h, lo, count);
+  const posFor = (db) => bottom - (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segH;
+  dorroughPanel(ctx, t, x, y, w, h);
+  for (const { start, extent } of lane) drawDorroughStrip(ctx, t, lo, -segH, true, onPixel(bottom - segH * (DORROUGH_HI - lo + 1)), onPixel(start), extent, false, false);
+  ctx.textBaseline = "middle";
   ctx.font = `8px ${CANVAS_FONT}`;
   if (centre) {
     ctx.textAlign = "center";
@@ -457,6 +486,39 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
       }
     }
   }
+}
+const dorroughFaceName = (way, lo, count) => `dorrough|${way}|${lo}|${count}|${vuReference()}|${dorroughIsFine()}|${meterOpts.readout}`;
+function drawDorroughV(ctx, x, y, w, h, speaker, now) {
+  const t = theme();
+  const { own, lanes, phase, lean } = dorroughMeasure(speaker, now);
+  const { lo, avg, peak } = own;
+  if (canPicture()) [x, y, w, h] = studioSnap(x, y, w, h);
+  const { bottom, barX, barW, segH, lane } = dorroughUpright(x, y, w, h, lo, lanes.length);
+
+  ctx.save();
+  if (!drawPicture(ctx, dorroughFaceName("up", lo, lanes.length), x, y, w, h, (on) => drawDorroughFaceV(on, t, 0, 0, w, h, lo, lanes.length))) {
+    drawDorroughFaceV(ctx, t, x, y, w, h, lo, lanes.length);
+  }
+  ctx.font = `10px ${CANVAS_FONT}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
+  ctx.fillText(speaker.label, x + w / 2, y + 10);
+  if (speaker.rms && !dorroughIsLevel()) drawRMSMark(ctx, x + w - 5, y + 10, x + w / 2 + textWidth(ctx, speaker.label) / 2);
+
+  // At the foot beside the figure, or without one beside the name.
+  if (phase !== undefined || lean !== undefined) {
+    const beside = meterOpts.readout ? 26 : textWidth(ctx, speaker.label);
+    const foot = meterOpts.readout ? y + h - 7 : y + 10, middle = meterOpts.readout ? barX + barW / 2 : x + w / 2;
+    const before = middle - x - beside / 2 - 9, after = x + w - middle - beside / 2 - 9;
+    // One bar has its figure left of the middle, and the room right of it.
+    if (after > before + 1) drawPhaseDot(ctx, x + w - 5 - Math.min(40, after), foot, Math.min(40, after), phase, shownLink(speaker));
+    else {
+      drawBalanceMark(ctx, x + 5, foot, Math.min(40, before), lean, LEAN_RANGE);
+      drawPhaseDot(ctx, x + w - 5 - Math.min(40, after), foot, Math.min(40, after), phase, shownLink(speaker));
+    }
+  }
+  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, true, bottom, -segH, lane[i].start, lane[i].extent, now, false, true));
 
   if (meterOpts.readout) {
     ctx.font = `9px ${CANVAS_FONT}`;
@@ -531,63 +593,17 @@ function drawMonitorPair(canvas, width, levels, now) {
   }
 }
 /* Lying down. L is over R, with the fine scale between them. */
-function drawDorroughH(ctx, x, y, w, h, speaker, now) {
-  const t = theme();
-  // Already integrated by paintSurround(); see the note there.
-  const own = dorroughValues(speaker, now);
-  const { lo, avg, peak } = own;
-  const lanes = dorroughSides(speaker, now, own);
-  const centre = lanes.length === 2 && h >= 74 ? 11 : 0;
-
-  ctx.save();
-  dorroughPanel(ctx, t, x, y, w, h);
-  const pad = 10;
-  const left = x + pad;
-  const right = x + w - pad;
-  const segW = Math.max(1, right - left) / (DORROUGH_HI - lo + 1);
-  const posFor = (db) => left + (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segW;
-
-  ctx.font = `10px ${CANVAS_FONT}`;
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
-  const labelY = y + 12;
-  ctx.fillText(speaker.label, left, labelY);
-  ctx.textAlign = "right";
-  ctx.font = `9px ${CANVAS_FONT}`;
-  ctx.fillStyle = t["--text-dim"];
-  const figure = (v) => (v <= lo ? "--" : printedText(v, speaker));   // those are cut off at the scale
-  // Smoothed peaks would pass for an average that nobody measured, so the
-  // bar has a figure only where it is TotalMix's RMS.
-  const says = (level, top, held) => (dorroughIsLevel() ? `${level} dBFS`
-    : `${speaker.rms ? `rms ${level}  ` : ""}pk ${top}${held === null ? "" : `  hold ${held}`} dBFS`);
-  ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold)), right, labelY);
-  const phase = pairCorrelation(phasePair(speaker)), lean = leanOf(speaker, now, "dorrough");
-  if (phase !== undefined || lean !== undefined) {
-    // Left of the longest figures there can be, so it does not move with them.
-    const end = right - textWidth(ctx, says("-88.8", "-88.8", own.hold === null ? null : "-88.8")) - 10;
-    ctx.font = `10px ${CANVAS_FONT}`;
-    const name = textWidth(ctx, speaker.label) + 10, room = end - left - name, other = linkText(speaker);
-    const both = phase !== undefined && lean !== undefined;
-    const wide = Math.min(60, both ? (room - 10) / 2 : room), used = both && wide >= PHASE_DOT_MIN ? 2 * wide + 10 : wide;
-    // Too narrow for both, the phase has the place: the bars show the balance as well.
-    if (both && wide < PHASE_DOT_MIN) drawPhaseDot(ctx, end - Math.min(60, room), labelY, Math.min(60, room), phase, shownLink(speaker));
-    else {
-      drawBalanceMark(ctx, end - used, labelY, wide, lean, LEAN_RANGE);
-      drawPhaseDot(ctx, end - wide, labelY, wide, phase, shownLink(speaker));
-    }
-    if (other && textWidth(ctx, other) + 8 < room - used) {
-      ctx.textAlign = "left";
-      ctx.fillStyle = t["--text-faint"];
-      ctx.fillText(other, left + name, labelY);
-    }
-  }
-
+function dorroughLying(x, y, w, h, lo, count) {
+  const centre = count === 2 && h >= 74 ? 11 : 0, left = x + 10, right = x + w - 10, barY = y + 22;
   const barH = centre ? 20 + centre : Math.max(8, Math.min(16, h - 42));
-  const barY = y + 22;
-  const lane = barLanes(barY, barH, lanes.length, centre || 1);
-  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now));
-
+  return { centre, left, right, barY, barH, segW: Math.max(1, right - left) / (DORROUGH_HI - lo + 1), lane: barLanes(barY, barH, count, centre || 1) };
+}
+function drawDorroughFaceH(ctx, t, x, y, w, h, lo, count) {
+  const { centre, left, barY, barH, segW, lane } = dorroughLying(x, y, w, h, lo, count);
+  const posFor = (db) => left + (clamp(db, lo, DORROUGH_HI) - lo + 0.5) * segW;
+  dorroughPanel(ctx, t, x, y, w, h);
+  for (const { start, extent } of lane) drawDorroughStrip(ctx, t, lo, segW, false, onPixel(left), onPixel(start), extent, false, false);
+  ctx.textBaseline = "middle";
   ctx.font = `8px ${CANVAS_FONT}`;
   ctx.textAlign = "center";
   const half = (label) => textWidth(ctx, label) / 2 + 2;
@@ -611,5 +627,54 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
       if (fits.has(m)) ctx.fillText(m.label, px, barY + barH + 5);
     }
   }
+}
+function drawDorroughH(ctx, x, y, w, h, speaker, now) {
+  const t = theme();
+  const { own, lanes, phase, lean } = dorroughMeasure(speaker, now);
+  const { lo, avg, peak } = own;
+  if (canPicture()) [x, y, w, h] = studioSnap(x, y, w, h);
+  const { left, right, segW, lane } = dorroughLying(x, y, w, h, lo, lanes.length);
+
+  ctx.save();
+  if (!drawPicture(ctx, dorroughFaceName("flat", lo, lanes.length), x, y, w, h, (on) => drawDorroughFaceH(on, t, 0, 0, w, h, lo, lanes.length))) {
+    drawDorroughFaceH(ctx, t, x, y, w, h, lo, lanes.length);
+  }
+
+  ctx.font = `10px ${CANVAS_FONT}`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle = speaker.present ? t["--text"] : t["--text-faint"];
+  const labelY = y + 12;
+  ctx.fillText(speaker.label, left, labelY);
+  ctx.textAlign = "right";
+  ctx.font = `9px ${CANVAS_FONT}`;
+  ctx.fillStyle = t["--text-dim"];
+  const figure = (v) => (v <= lo ? "--" : printedText(v, speaker));   // those are cut off at the scale
+  // Smoothed peaks would pass for an average that nobody measured, so the
+  // bar has a figure only where it is TotalMix's RMS.
+  const says = (level, top, held) => (dorroughIsLevel() ? `${level} dBFS`
+    : `${speaker.rms ? `rms ${level}  ` : ""}pk ${top}${held === null ? "" : `  hold ${held}`} dBFS`);
+  ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold)), right, labelY);
+  if (phase !== undefined || lean !== undefined) {
+    // Left of the longest figures there can be, so it does not move with them.
+    const end = right - textWidth(ctx, says("-88.8", "-88.8", own.hold === null ? null : "-88.8")) - 10;
+    ctx.font = `10px ${CANVAS_FONT}`;
+    const name = textWidth(ctx, speaker.label) + 10, room = end - left - name, other = linkText(speaker);
+    const both = phase !== undefined && lean !== undefined;
+    const wide = Math.min(60, both ? (room - 10) / 2 : room), used = both && wide >= PHASE_DOT_MIN ? 2 * wide + 10 : wide;
+    // Too narrow for both, the phase has the place: the bars show the balance as well.
+    if (both && wide < PHASE_DOT_MIN) drawPhaseDot(ctx, end - Math.min(60, room), labelY, Math.min(60, room), phase, shownLink(speaker));
+    else {
+      drawBalanceMark(ctx, end - used, labelY, wide, lean, LEAN_RANGE);
+      drawPhaseDot(ctx, end - wide, labelY, wide, phase, shownLink(speaker));
+    }
+    if (other && textWidth(ctx, other) + 8 < room - used) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = t["--text-faint"];
+      ctx.fillText(other, left + name, labelY);
+    }
+  }
+
+  lanes.forEach((v, i) => drawDorroughLeds(ctx, t, v, false, left, segW, lane[i].start, lane[i].extent, now, false, true));
   ctx.restore();
 }

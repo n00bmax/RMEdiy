@@ -1493,7 +1493,7 @@ themselves. **Add element** puts something on the current one:
 | Main Out | the main output pair |
 | Surround scope | the radial outline |
 | Volume and mute | one volume with mute, dim and 1 dB steps, for any output, input or playback |
-| Quick mix | a few channels with meter, fader, mute and solo, in the mix you choose. The line under a source names that mix. Without a choice it shows your favourites, or what is playing into that mix |
+| Quick mix | a few channels with meter, fader, mute and solo, in the mix you choose. The line under a source names that mix. Without a choice it shows your favourites, or what is playing into that mix. Drag a name to move a channel, or use the arrows in Options |
 | Hardware picture | a unit's front, back or both, with its lamps and displays live. An ADI-2 sends no levels, so its display shows the channel that feeds it, which you choose under the picture |
 | Control room | mute all, dim, mono, speaker B, talkback, external in and mute FX, as far as TotalMix reports them |
 | Snapshots and scenes | loads a TotalMix snapshot or recalls a saved scene |
