@@ -2016,7 +2016,9 @@ Without `-totalmix` it knows nothing about the device, so it does not ask before
 
 The Setup page has what is needed:
 
-- **Connection check** tests each link and names the one that failed.
+- **Connection check** tests each link and names the one that failed: TotalMix, your devices,
+  the audio measurement, this screen and RMEdiy itself. Under This screen it says whether the
+  graphics card draws the page, which one it is, and how many pictures a second it manages.
 - **Step by step** goes through the first setup. Each step is marked when it
   works. When no device answers, Overview offers a link to the guide.
 - **Events** lists changes to the desk, devices that stopped or came back, and

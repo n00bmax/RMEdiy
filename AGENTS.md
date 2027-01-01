@@ -3460,10 +3460,10 @@ choice on it. It must be quick: `liveBands` and `lcdPeak` rise at once and fall 
 gives no figures), without the jitter delay and the RMS. Audio frames go out about 30 times a second by
 `hub.FeedNow`, which sends that one feed and leaves the others on the 50 ms tick. Its three lowest bars
 have filters of their own (`pkg/measure/lowest.go`): with the strict row they stayed empty under a drum
-at 50 Hz. The Spectrum card keeps the strict ones.
+at 50 Hz, and with single biquads each showed its neighbour's tone in quiet bass, 10 to 15 dB too high. The Spectrum card keeps the strict ones.
 
-**The browser gives the canvases to the graphics card by itself.** `drawn_by` in `/api/console/stats` and a
-line in Setup say what draws the page. Headless Chrome is software, so its frame times are a worst case.
+**The browser gives the canvases to the graphics card by itself.** `drawn_by` in `/api/console/stats` and
+the connection check say what draws the page. Headless Chrome is software, so its frame times are a worst case.
 
 **Quick mix has one column a channel, divided by lines**, and shows a channel's colour as a dot. What
 is in a column stays at most 184 px wide, in its middle.

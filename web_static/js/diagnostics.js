@@ -1,9 +1,10 @@
 /* The connection check on the Setup page: each link in the chain, what it
  * reports, and what to do when it does not work. */
 let checkSample = null;   // the last count of level messages, for a rate
-function connectionChecks({ tm, stats, adi, madi, rate }) {
+function connectionChecks({ tm, stats, adi, madi, rate, audio, screen }) {
   const out = [];
-  const add = (name, ok, says, fix = "") => out.push({ name, state: ok === null ? "info" : ok ? "ok" : "bad", says, fix: ok === false ? fix : "" });
+  let group = "TotalMix";
+  const add = (name, ok, says, fix = "", note = "") => out.push({ group, name, state: ok === null ? "info" : ok ? "ok" : "bad", says, fix: ok === false ? fix : "", note });
 
   if (!tm?.enabled) add("TotalMix", null, "switched off in the settings below");
   else {
@@ -24,7 +25,7 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
       }
       const seen = rms?.live && tm.remote_check;
       if (rms?.live) {
-        add("Levels from", null, rms.levels ? "TotalMix Remote, twenty times a second" : "OSC. For TotalMix Remote's steadier levels, set Peak Hold Time to 0.1 s in TotalMix's preferences (F2)");
+        add("Levels from", null, rms.levels ? "TotalMix Remote, twenty times a second" : "OSC", "", rms.levels ? "" : "Steadier from TotalMix Remote: set Peak Hold Time to 0.1 s in TotalMix (F2).");
       }
       if (seen) {
         // Only what a finished comparison found is good or bad. Pans, mutes and EQ are not compared.
@@ -41,6 +42,7 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
     }
   }
 
+  group = "Devices";
   if (!adi?.name) add("ADI-2", null, "none found");
   else {
     add("ADI-2", Boolean(adi.online), adi.online ? `${adi.name} answers` : "no answer",
@@ -50,11 +52,33 @@ function connectionChecks({ tm, stats, adi, madi, rate }) {
     add(unit.name, Boolean(unit.online), unit.online ? "answers over MADI" : "no answer", "Check its remote setting and press Scan MADI / MIDI.");
   }
 
+  if (audio) {
+    group = "Audio measurement";
+    if (!audio.built) add("Spectrum, phase, LUFS", null, "not in this build");
+    else if (!audio.enabled) add("Spectrum, phase, LUFS", null, "switched off in the settings below");
+    else {
+      const count = (bus) => (audio.channels || []).filter((key) => key.startsWith(bus)).length;
+      add("Spectrum, phase, LUFS", !audio.problem, audio.problem || (audio.running ? "measuring now" : "ready, no page shows one"), "Press Play somewhere, or see Audio below.");
+      add("Playback", count("pb/") ? true : null, `${count("pb/")} channels, from ${audio.system || "the system"}`);
+      if (audio.inputs || audio.asio) add("Inputs", count("in/") ? true : null, `${count("in/")} channels, ${audio.asio ? "over ASIO" : `from ${audio.system || "the system"}`}`);
+      if (count("out/")) add("Outputs", true, `${count("out/")} channels, over Loopback`);
+    }
+  }
+  if (screen) {
+    group = "This screen";
+    add("Graphics card", screen.card ? !screen.software : null, !screen.card ? "not reported by the browser" : screen.software ? "not used, the processor draws everything" : screen.card,
+      "Turn on hardware acceleration in the browser's settings.");
+    if (!screen.software) add("Meters", screen.painter ? true : null, screen.painter ? "drawn by the graphics card in one go" : "drawn by the browser");
+    if (screen.last) add("Speed", screen.last.fps >= (screen.target || 60) * 0.6, `${Math.round(screen.last.fps)} pictures a second`, "A busy computer or many meters at once do this. Meter settings can draw fewer pictures a second.",
+      `19 of 20 within ${Math.round(screen.last.frame_p95_ms)} ms`);
+    add("Sharpness", screen.plain ? null : true, screen.plain ? "reduced, to keep up" : `full, ${Math.round(screen.scale * 100)} %`);
+  }
   if (stats) {
-    const hub = stats.hub || {};
+    group = "RMEdiy";
+    const hub = stats.hub || {}, pages = hub.browser_clients || 0, apps = Math.max(0, (hub.clients || 0) - pages);
     const dropped = hub.frames_sent ? (100 * (hub.frames_dropped || 0)) / hub.frames_sent : 0;
-    add("Pages and apps", dropped < 5, `${hub.clients || 0} connected, ${dropped.toFixed(1)}% of updates dropped`,
-      "A slow network or a page left open on a sleeping device does this.");
+    add("Pages and apps", dropped < 5, `${pages} ${pages === 1 ? "page" : "pages"} and ${apps} ${apps === 1 ? "app" : "apps"}`,
+      "A slow network or a page left open on a sleeping device does this.", `${dropped.toFixed(1)} % of updates dropped`);
     const old = (stats.stale_pages || 0) + (stats.cached_pages || 0);
     add("Page version", !old, old ? `${old} open ${old === 1 ? "page is" : "pages are"} out of date` : "up to date", "Reload that page with Ctrl+Shift+R.");
   }
@@ -73,12 +97,22 @@ function linkEventTime(at) {
   return when.toDateString() === new Date().toDateString() ? time : `${when.toLocaleDateString()} ${time}`;
 }
 function checksText(checks, version, events = []) {
-  return [`RMEdiy ${version || ""}`.trim(), ...checks.map((c) => `${c.state === "bad" ? "PROBLEM" : c.state === "ok" ? "ok" : "-"}  ${c.name}: ${c.says}`),
+  return [`RMEdiy ${version || ""}`.trim(), ...checks.map((c) => `${c.state === "bad" ? "PROBLEM" : c.state === "ok" ? "ok" : "-"}  ${c.name}: ${c.says}${c.note ? ` (${c.note.replace(/\.$/, "")})` : ""}`),
     ...events.slice(0, 40).map((e) => `${linkEventTime(e.at)}  ${e.name} ${linkEventText(e)}`)].join("\n");
 }
 /* One line a check, with what to do under one that fails. */
 const checkItems = (checks) => checks.map((c) => `<li data-state="${c.state}"><b>${esc(c.name)}</b><span>${esc(c.says)}</span>`
-  + `${c.fix ? `<p>${esc(c.fix)}</p>` : ""}</li>`).join("");
+  + `${c.fix || c.note ? `<p>${esc([c.note, c.fix].filter(Boolean).join(". "))}</p>` : ""}</li>`).join("");
+/* The checks under a heading for each part, which says how many are fine. */
+function checkGroups(checks) {
+  const groups = new Map();
+  for (const c of checks) groups.set(c.group || "RMEdiy", [...(groups.get(c.group || "RMEdiy") || []), c]);
+  return [...groups].map(([name, list]) => {
+    const bad = list.filter((c) => c.state === "bad").length, fine = list.some((c) => c.state === "ok");
+    return `<section class="check-group" data-state="${bad ? "bad" : fine ? "ok" : "info"}"><h3>${esc(name)}<small>${bad ? `${bad} ${bad === 1 ? "problem" : "problems"}` : fine ? "fine" : "not in use"}</small></h3>`
+      + `<ul class="check-list">${checkItems(list)}</ul></section>`;
+  }).join("");
+}
 let shownChecks = { list: [], version: "", events: [], sample: { tm: {}, madi: [] } };
 /* Two checks can come right after each other, when the page is opened. Between them no
  * message arrives, which is no fault, so a rate is taken over a second at least. */
@@ -97,7 +131,8 @@ async function runChecks() {
     const adiDevice = devices.find((d) => d.kind === "adi2" && d.status !== "absent");
     const sample = {
       tm, stats, rate, madi: devices.filter((d) => d.kind === "madi"),
-      adi: adiDevice ? { name: adiDevice.name, online: adiDevice.online } : null,
+      adi: adiDevice ? { name: adiDevice.name, online: adiDevice.online } : null, audio: state.status?.audio,
+      screen: { card: cardName(), software: drawnBySoftware(), painter: Boolean(gpuPaint()), last: perf.last, target: meterOpts.paintFps, plain: plainDrawing, scale: window.devicePixelRatio || 1 },
     };
     shownChecks = { version: stats.asset_version, events: links.events, list: connectionChecks(sample), sample };
   } catch (err) {
@@ -109,7 +144,8 @@ async function runChecks() {
   const summary = $("#check-summary");
   summary.dataset.state = problems ? "bad" : "ok";
   setText(summary, problems ? `${problems} ${problems === 1 ? "problem" : "problems"}` : "No problems detected");
-  $("#check-list").innerHTML = checkItems(shownChecks.list);
+  const html = checkGroups(shownChecks.list), host = $("#check-list");
+  if (host.dataset.html !== html) { host.dataset.html = html; host.innerHTML = html; }
 }
 function wireChecks() {
   wireHidden();

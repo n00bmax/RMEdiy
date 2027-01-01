@@ -9,7 +9,7 @@ const same = (got, want, what) => {
     sandboxFailures.push(`${what}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
 };
-const { app } = makeSandbox(["levelRate", "connectionChecks", "checksText", "linkEventText", "state", "collectEvents", "findEvents", "guideSteps", "guideTotalMix", "guideAccess", "connectionHelp", "findRoutes", "apiCommand"]);
+const { app } = makeSandbox(["levelRate", "connectionChecks", "checkGroups", "checksText", "linkEventText", "state", "collectEvents", "findEvents", "guideSteps", "guideTotalMix", "guideAccess", "connectionHelp", "findRoutes", "apiCommand"]);
 const good = {
   tm: { enabled: true, online: true, device: "Fireface UFX+", mode: "global", observed_mode: "global", mode_mismatch: false, meters: true,
     hold_feed: { port: 9002, live: true, channels: 46 } },
@@ -30,6 +30,16 @@ same(bad({ adi: null }), [], "no ADI-2 is not a fault");
 same(bad({ adi: { name: "ADI-2 PRO", online: false } }), ["ADI-2"], "an ADI-2 that stopped answering");
 same(bad({ madi: [{ name: "ADI-6432", online: false }] }), ["ADI-6432"], "a converter that stopped answering");
 same(bad({ stats: { ...good.stats, stale_pages: 1 } }), ["Page version"], "an old page");
+const screen = { card: "AMD Radeon RX 5700 XT", software: false, painter: true, last: { fps: 60, frame_p95_ms: 17 }, target: 60, scale: 1.5 };
+const audio = { built: true, enabled: true, problem: "", running: false, system: "Windows", asio: true, inputs: true, channels: ["pb/0", "pb/1", "in/0"] };
+same(bad({ screen, audio }), [], "a fast screen and a quiet measurement are fine");
+same(bad({ screen: { ...screen, card: "Google SwiftShader", software: true } }), ["Graphics card"], "drawing without the graphics card");
+same(bad({ screen: { ...screen, last: { fps: 20, frame_p95_ms: 60 } } }), ["Speed"], "a slow page");
+same(bad({ screen: { ...screen, last: { fps: 20, frame_p95_ms: 50 }, target: 20 } }), [], "twenty pictures a second can be a choice");
+same(bad({ audio: { ...audio, problem: "no device" } }), ["Spectrum, phase, LUFS"], "a measurement that does not start");
+same(bad({ audio: { built: true, enabled: false } }), [], "no measurement is a choice");
+same([...app.checkGroups(app.connectionChecks({ ...good, screen, audio })).matchAll(/<h3>([^<]+)<small>([^<]+)/g)].map((m) => m.slice(1, 3).join(": ")),
+  ["TotalMix: fine", "Devices: fine", "Audio measurement: fine", "This screen: fine", "RMEdiy: fine"], "the headings");
 const failed = app.connectionChecks({ ...good, rate: 0 });
 same(failed.filter((c) => c.fix).map((c) => c.name), ["Levels"], "only a problem carries advice");
 same(app.checksText(failed, "abc").includes("PROBLEM  Levels: 0 messages a second"), true, "the copied text marks the problem");

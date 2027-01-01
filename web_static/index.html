@@ -916,7 +916,7 @@
             <button type="button" id="path-open" class="chip">Why is there no sound?</button>
             <button type="button" id="guide-open" class="chip">Step by step</button>
             <button type="button" id="check-copy" class="chip" title="As text, for a bug report. No addresses or keys.">Copy report</button></header>
-          <ul id="check-list" class="check-list"></ul>
+          <div id="check-list" class="check-groups"></div>
         </section>
         <section class="panel events">
           <header><h2>Events <span class="hint" id="event-count"></span></h2>
@@ -1016,7 +1016,6 @@
               <select id="text-size"><option value="">Normal</option><option value="large">Larger</option></select>
             </label>
             <dl class="fact-list" id="page-health"></dl>
-            <p class="hint" id="drawn-by"></p>
             <label class="field--check"><input type="checkbox" id="keep-awake"> Keep the screen on</label>
             <label class="field--check"><input type="checkbox" id="mouse-wheel"> Mouse wheel moves mixer faders and pans</label>
             <label class="field--check"><input type="checkbox" id="double-click"> Double click sets a fader to 0 dB and a knob to its centre</label>

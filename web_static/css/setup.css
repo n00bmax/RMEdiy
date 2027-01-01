@@ -51,6 +51,15 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 #check-summary[data-state="bad"] { color: var(--bad); }
 .check-list { list-style: none; margin: 0; border-top: 1px solid var(--line); padding: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 2px 28px; font-size: var(--fs-body); }
 .check-list li { overflow-wrap: anywhere; }
+.check-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px; align-items: stretch; }
+.check-group { min-width: 0; padding: 10px 12px; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius); }
+.check-group[data-state="bad"] { border-color: var(--bad); }
+.check-group h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--fs-body); }
+.check-group small { font-size: var(--fs-small); font-weight: 500; color: var(--text-dim); }
+.check-group[data-state="ok"] small { color: var(--ok); }
+.check-group[data-state="bad"] small { color: var(--bad); }
+.check-group .check-list { grid-template-columns: minmax(0, 1fr); padding: 6px 0 0; }
+.check-group .check-list li { padding: 3px 0; }
 .check-list li { display: grid; grid-template-columns: 8px 116px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 4px 0; }
 .check-list li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line-hot); }
 .check-list li[data-state="ok"]::before { background: var(--ok); }
@@ -64,9 +73,9 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 .events header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .events header h2 { margin: 0; flex: 1; }
 .events header input { width: 240px; }
-.event-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 300px; overflow: auto; font-size: var(--fs-body); }
+.event-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); column-gap: 28px; list-style: none; margin: 10px 0 0; padding: 0; max-height: 300px; overflow: auto; font-size: var(--fs-body); }
 .event-list li { display: grid; grid-template-columns: minmax(72px, max-content) 84px 170px minmax(0, 1fr); gap: 12px; padding: 3px 0; }
-.event-list li.hint { display: block; }
+.event-list li.hint { display: block; grid-column: 1 / -1; }
 .event-list :is(time, small) { color: var(--text-dim); font-size: inherit; }
 .event-list b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-list li[data-bad="1"] span { color: var(--bad); }
