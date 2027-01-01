@@ -92,6 +92,21 @@ function invalidateWidths() {
 const sizeWatch = typeof ResizeObserver === "function"
   ? new ResizeObserver(() => { invalidateWidths(); })
   : null;
+/* Whether a box is in view or close to it. A page can be far taller than the window, and
+ * what nobody sees need not be drawn. Only for what just draws: a card that measures or
+ * keeps a past has to go on. */
+const outOfView = new WeakSet();
+const viewWatch = typeof IntersectionObserver === "function"
+  ? new IntersectionObserver((seen) => { for (const e of seen) { if (e.isIntersecting) outOfView.delete(e.target); else outOfView.add(e.target); } }, { rootMargin: "200px" })
+  : null;
+function inView(el) {
+  if (!viewWatch || !el) return true;
+  if (!el.dataset.viewWatched) {
+    el.dataset.viewWatched = "1";
+    viewWatch.observe(el);
+  }
+  return !outOfView.has(el);
+}
 function watchSize(el) {
   if (sizeWatch && el && !el.dataset.sizeWatched) {
     el.dataset.sizeWatched = "1";
@@ -188,7 +203,8 @@ function cssVar(name, fallback) {
 /* measureText is a text-shaping call, and the tick labels are the same
  * dozen short strings in the same font on every cell of a wall. A
  * 32-channel Dorrough wall was asking for ~320 measurements a frame to
- * lay out numbers that never change. The cache is keyed by font as well
+ * lay out numbers that never change. The figures of a full page are some thousands of
+ * strings, and a limit under that empties the cache again and again. The cache is keyed by font as well
  * as string, so a theme or size change still measures afresh. */
 const textWidthCache = new Map();
 function textWidth(ctx, text) {
@@ -196,7 +212,7 @@ function textWidth(ctx, text) {
   let w = textWidthCache.get(key);
   if (w === undefined) {
     w = ctx.measureText(text).width;
-    if (textWidthCache.size > 400) textWidthCache.clear();
+    if (textWidthCache.size > 6000) textWidthCache.clear();
     textWidthCache.set(key, w);
   }
   return w;

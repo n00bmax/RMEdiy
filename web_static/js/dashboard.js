@@ -12,7 +12,7 @@ function buildDash(items = dashLayout()) {
   const signature = `${dashBoard().id}|${JSON.stringify(items)}`;
   if (host.dataset.signature === signature) return;
   host.dataset.signature = signature;
-  const built = { canvases: new Map(), mounts: new Map() };
+  const built = { canvases: new Map(), mounts: new Map(), bodies: new Map() };
   dashBuilt.set(host, built);
 
   const note = onOverview() ? null : $("#dash-note");
@@ -45,6 +45,7 @@ function buildDash(items = dashLayout()) {
 
   for (const body of $$("[data-dash-mount]", host)) {
     const i = Number(body.dataset.dashMount);
+    built.bodies.set(i, body);
     built.mounts.set(i, DASH_ELEMENTS[items[i].t].mount(body, items[i].o));
   }
   for (const canvas of $$("canvas[data-dash]", host)) {
@@ -99,8 +100,9 @@ function paintDash(now) {
   const items = dashLayout();
   buildDash(items);
   refreshDashSubs(items, now);
-  const { canvases, mounts } = dashBuilt.get(dashHost());
+  const { canvases, mounts, bodies } = dashBuilt.get(dashHost());
   for (const [i, update] of mounts) {
+    if (DASH_ELEMENTS[items[i]?.t]?.onlyDraws && !inView(bodies.get(i))) continue;
     if (textFrame || update.everyFrame) {
       try { update(now); } catch (err) { reportError("dash-paint", `${items[i]?.t}: ${err.message}`); }
     }

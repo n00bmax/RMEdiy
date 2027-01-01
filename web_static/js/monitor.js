@@ -490,7 +490,7 @@ const overviewMonitor = (() => {
       const t = card.target;
       if (textFrame && !refreshTarget(t)) { updateMonitor(); break; }
       if (textFrame) paintMonitor(card);
-      paintMainVU(now, card);
+      if (inView($("#monitor-grid"))) paintMainVU(now, card);
     }
   }
 

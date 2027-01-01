@@ -3441,6 +3441,11 @@ gives no figures), without the jitter delay and the RMS. Audio frames go out abo
 **Quick mix is the mixer's own channel** (`stripParts`, `paintStripValues`, `wireStrips`, `readStripMeter`,
 `drawLaneRow`). A card stands in its own mix: `inMix(index, run)` sets it for as long as `run` takes,
 and `atStrip(el, run)` finds it from `data-mix`. The mixer looks for its channels only in `#mix-rows`.
+Its channels share the card's width, up to 180 px each.
+
+**What is out of view is not drawn** (`inView`): the signal wall, the monitor meters, Quick mix and the
+hardware pictures. A card that measures or keeps a past goes on, so only `onlyDraws` cards stop. The text
+width cache has to hold a full page's figures: at 400 entries it was emptied all the time.
 
 **The Spectrum analyser card uses that fine spectrum too** (`spectrum-analyser.js`, its sums in
 `fine-math.js`). Overtones and THD are printed only while one tone has 99% of the power and has

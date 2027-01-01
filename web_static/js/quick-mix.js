@@ -20,7 +20,7 @@ function quickField(o) {
     + '</select></label><p class="hint">Choose no channels to show your favourites from the mixer, or else what is playing into this mix.</p>';
 }
 /* Less than this and the buttons and numbers that are elsewhere too make room for the fader. */
-const QUICK_SHORT = 360, QUICK_COMPACT = 280;
+const QUICK_SHORT = 360, QUICK_COMPACT = 280, QUICK_ROOMY = 128;
 function mountQuickMix(host, o) {
   let shape = null, picked = null, nodes = new Map(), row = null, size = "", show = "all";
   const rows = document.createElement("div");
@@ -30,7 +30,10 @@ function mountQuickMix(host, o) {
   const strips = $(".strips", rows), filter = document.createElement("div"), none = document.createElement("p");
   none.className = "empty";
   none.textContent = "Nothing is playing into this mix. Choose channels under Options.";
-  host.append(filter, none, rows);
+  host.append(none, rows);
+  // Beside the card's name, so the faders have the height.
+  ($("h2", host.closest(".dash-card") || host) || host).append(filter);
+  filter.className = "quick-filter";
   const here = (run) => atStrip(rows, run);
   wireStrips(rows);
   rows.addEventListener("click", (event) => {
@@ -54,11 +57,13 @@ function mountQuickMix(host, o) {
     const types = new Set(all.map((c) => c.type));
     const names = { all: "All channels", input: "Inputs", playback: "Playback", output: "Outputs" };
     if (!types.has(show)) show = "all";
-    filter.innerHTML = types.size < 2 ? "" : `<div class="segmented quick-filter" role="group" aria-label="Channels shown">${["all", ...types].map((t) =>
+    filter.innerHTML = types.size < 2 ? "" : `<div class="segmented" role="group" aria-label="Channels shown">${["all", ...types].map((t) =>
       `<button type="button" data-quick-show="${t}" aria-pressed="${t === show}"${t === show ? ' class="is-active"' : ""}>${names[t]}</button>`).join("")}</div>`;
     const shown = all.filter((c) => show === "all" || c.type === show);
     setHidden(none, shown.length > 0);
     setHidden(rows, !shown.length);
+    rows.style.setProperty("--count", shown.length || 1);
+    size = "";
     strips.innerHTML = here(() => shown.map(stripMarkup).join(""));
     nodes = new Map($$(".strip", strips).map((root) => {
       root.dataset.narrow = "0";   // a row that is narrow in the mixer keeps its faders here
@@ -72,12 +77,12 @@ function mountQuickMix(host, o) {
   const update = (now) => {
     if (textFrame) {
       build();
-      setHidden(filter, boxSize(host).h < 240);   // a low card needs the room for its faders
       here(() => nodes.forEach((parts, key) => { const ch = state.channelsByKey.get(key); if (ch) paintStripValues(ch, parts); }));
       const { w, h } = boxSize(rows), balance = meterOpts.mixerBalance ? "1" : "0", is = `${w}x${h}x${balance}`;
       if (is !== size) {
         size = is;
         row = null;
+        rows.dataset.roomy = nodes.size && (w + 3) / nodes.size - 3 >= QUICK_ROOMY ? "1" : "0";
         rows.dataset.balance = balance;
         rows.dataset.short = h < QUICK_SHORT ? "1" : "0";
         rows.dataset.compact = h < QUICK_COMPACT ? "1" : "0";
@@ -90,7 +95,6 @@ function mountQuickMix(host, o) {
     if (row && !drawLaneRow(row, scrolled)) row = null;
   };
   watchSize(rows);
-  watchSize(host);
   update.everyFrame = true;
   return update;
 }

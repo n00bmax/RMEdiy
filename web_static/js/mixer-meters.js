@@ -225,7 +225,7 @@ function drawLaneRow(row, scrolled) {
         ctx.fillText(text, mid, y + 0.5);
       });
     }
-    const lane = Math.min(12, Math.floor((column.w - 2 - loops - (n - 1) * 2) / n));
+    const lane = Math.min(Math.max(12, Math.round(column.w * 0.38)), Math.floor((column.w - 2 - loops - (n - 1) * 2) / n));
     const x0 = Math.round(x + column.dx + (column.w - loops - n * lane - (n - 1) * 2) / 2);
     for (let i = 0; i < n + nodes.loops; i += 1) {
       const isLoop = i >= n;

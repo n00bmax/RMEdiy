@@ -467,7 +467,7 @@ function renderOverviewMeters(now = performance.now()) {
     setHidden(vu, !drawn || !channels.length);
     setHidden(host, drawn && channels.length > 0);
     if (drawn && channels.length) {
-      paintSignalVU(now, vu, channels, style);
+      if (inView(vu.parentElement)) paintSignalVU(now, vu, channels, style);
       return;
     }
   }

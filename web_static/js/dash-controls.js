@@ -94,11 +94,11 @@ const DASH_CONTROLS = {
   },
   quickmix: {
     name: "Quick mix", w: 12, h: 8, opts: ["quick", "chans"],
-    mount: (host, o) => mountQuickMix(host, o),
+    mount: (host, o) => mountQuickMix(host, o), onlyDraws: true,
   },
   hardware: {
     name: "Hardware picture", w: 6, h: 4, opts: ["hardware"],
-    mount: (host, o) => mountHardware(host, o),
+    mount: (host, o) => mountHardware(host, o), onlyDraws: true,
   },
   room: {
     name: "Control room", w: 4, h: 4, opts: [],
