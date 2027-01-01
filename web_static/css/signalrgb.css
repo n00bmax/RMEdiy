@@ -12,6 +12,9 @@
 .srgb:not([data-lighting]) .srgb-stage { width: min(100cqw, 160cqh); }
 .srgb-box { position: absolute; box-sizing: border-box; display: block; padding: 2px 4px; line-height: 1.25; text-align: left; overflow: hidden; font: inherit; font-size: var(--fs-small); color: var(--text-dim); background: color-mix(in srgb, var(--text-dim) 10%, transparent); border: 1px solid var(--line-hot); border-radius: 3px; }
 .srgb-box[data-tall="1"] { padding: 4px 0; writing-mode: vertical-rl; }
+/* A part whose size is not known: a mark at its corner, with the name beside it. */
+.srgb-box[data-corner="1"] { padding: 0; overflow: visible; background: var(--text-dim); }
+.srgb-box[data-corner="1"] span { position: absolute; left: calc(100% + 3px); top: -5px; max-width: none; max-height: none; }
 .srgb-box span { display: block; max-width: 100%; max-height: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srgb-box[data-ours="1"] { overflow: visible; cursor: move; color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--neon) 22%, transparent); border: 2px solid var(--neon); }
 .srgb-box[data-still="1"] { cursor: default; }

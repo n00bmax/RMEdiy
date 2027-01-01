@@ -2,20 +2,17 @@ package signalrgb
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"math"
 	"net/http"
-	"slices"
-	"strconv"
 	"strings"
+	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/julienschmidt/httprouter"
 	"github.com/n00bmax/RMEdiy/internal/auth"
 	"github.com/n00bmax/RMEdiy/internal/config"
@@ -37,37 +34,27 @@ func levelsPass() string {
 	return hex.EncodeToString(sum.Sum(nil))[:40]
 }
 
-// levelsPicture holds the levels as colours, two pixels a channel: its row and number,
-// then its level in hundredths of a dB above -200. SignalRGB runs an effect as a page of
-// an https website, and such a page may load nothing from this computer but pictures.
-func levelsPicture(meters map[string]float32) *image.NRGBA {
-	rows := map[string]uint8{"out": 1, "in": 2, "pb": 3}
-	type channel struct {
-		row, number uint8
-		level       uint16
-	}
-	var all []channel
+const (
+	levelsEvery = 50 * time.Millisecond // as often as TotalMix sends them
+	levelsAlive = time.Second           // sent also when nothing changed, as a sign of life
+)
+
+// The pass is checked before, because an effect has no address of its own to go by.
+var levelsUpgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+
+// levelsFrame is the levels of TotalMix's three rows in tenths of a dB.
+func levelsFrame(meters map[string]float32) []byte {
+	out := make(map[string]float64, len(meters))
 	for key, db := range meters {
-		name, rest, _ := strings.Cut(key, "/")
-		number, err := strconv.Atoi(rest)
-		if rows[name] == 0 || err != nil || number < 0 || number > 255 {
-			continue
+		if row, _, _ := strings.Cut(key, "/"); row == "out" || row == "in" || row == "pb" {
+			out[key] = math.Round(min(max(float64(db), -200), 100)*10) / 10
 		}
-		all = append(all, channel{rows[name], uint8(number), uint16(math.Round((min(max(float64(db), -200), 100) + 200) * 100))})
 	}
-	slices.SortFunc(all, func(a, b channel) int {
-		return cmp.Or(cmp.Compare(a.row, b.row), cmp.Compare(a.number, b.number))
-	})
-	img := image.NewNRGBA(image.Rect(0, 0, max(2*len(all), 1), 1))
-	img.SetNRGBA(0, 0, color.NRGBA{A: 255})
-	for i, c := range all {
-		img.SetNRGBA(2*i, 0, color.NRGBA{c.row, c.number, 0, 255})
-		img.SetNRGBA(2*i+1, 0, color.NRGBA{uint8(c.level >> 8), uint8(c.level), 0, 255})
-	}
-	return img
+	data, _ := json.Marshal(out)
+	return data
 }
 
-// APILevels is the picture the effect reads.
+// APILevels is the websocket our effect listens on: the levels and nothing else.
 func APILevels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	want := levelsPass()
 	if want == "" || !hmac.Equal([]byte(r.URL.Query().Get("pass")), []byte(want)) {
@@ -79,11 +66,39 @@ func APILevels(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 			return
 		}
 	}
-	// Without this header the effect could show the picture but not read it.
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "image/png")
-	_ = png.Encode(w, levelsPicture(readMeters()))
+	conn, err := levelsUpgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	conn.SetReadLimit(512)
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		for {
+			if _, _, err := conn.NextReader(); err != nil {
+				return
+			}
+		}
+	}()
+	tick := time.NewTicker(levelsEvery)
+	defer tick.Stop()
+	var last []byte
+	var at time.Time
+	for {
+		if data := levelsFrame(readMeters()); !bytes.Equal(data, last) || time.Since(at) >= levelsAlive {
+			_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			if conn.WriteMessage(websocket.TextMessage, data) != nil {
+				return
+			}
+			last, at = data, time.Now()
+		}
+		select {
+		case <-gone:
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // readMeters is TotalMix's levels, and another set in the tests.

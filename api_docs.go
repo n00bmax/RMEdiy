@@ -122,7 +122,7 @@ var apiRoutes = []apiRoute{
 	{"POST", "/api/console/error", "Where a page reports an error", "{}", false},
 	{"GET", "/api/auth/me", "Who RMEdiy takes you for, and what you may do", "", false},
 	{"GET", "/ws", "The websocket: status, channels, levels and settings as they change. Add ?delta=1 for changes only", "", false},
-	{"GET", "/api/signalrgb/levels.png", "The levels as a picture, for the SignalRGB effect, with the pass Install gave it", "", false},
+	{"GET", "/api/signalrgb/levels", "A websocket with the levels only, for the SignalRGB effect, with the pass Install gave it", "", false},
 
 	{"POST", "/mcp", "The MCP server, for assistants", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, true},
 }

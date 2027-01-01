@@ -49,7 +49,9 @@ type Device struct {
 	Name     string `json:"name"`
 	Type     string `json:"type"`
 	Enabled  bool   `json:"enabled"`
-	Parts    bool   `json:"parts"` // a controller whose fans and strips are not reported
+	Parts    bool   `json:"parts"`             // a controller whose fans and strips are not known
+	Of       string `json:"of,omitempty"`      // the device it is a part of
+	NoSize   bool   `json:"no_size,omitempty"` // only its top left corner is known
 	Ours     bool   `json:"ours"`
 	Placed   bool   `json:"placed"`
 	Box      *Box   `json:"box,omitempty"`
@@ -80,6 +82,8 @@ type State struct {
 	Layouts []string   `json:"layouts"`
 	Canvas  [2]float64 `json:"canvas"`
 	Devices []Device   `json:"devices"`
+	// Unplaced is how many fans and strips have no place in the layout.
+	Unplaced int `json:"unplaced,omitempty"`
 	// CanMove says that our own device can be moved from here.
 	CanMove  bool   `json:"can_move"`
 	MoveNote string `json:"move_note,omitempty"`
@@ -88,6 +92,7 @@ type State struct {
 type app struct {
 	api, mcp string
 	client   *http.Client
+	saved    func(layout string) saved // nil: SignalRGB is on another computer
 
 	mu        sync.Mutex
 	state     State
@@ -108,7 +113,11 @@ var theApp = sync.OnceValue(func() *app {
 	if port == 0 {
 		port = apiPort
 	}
-	return newApp("http://"+net.JoinHostPort(host, strconv.Itoa(port)), "http://"+net.JoinHostPort(host, strconv.Itoa(mcpPort)))
+	a := newApp("http://"+net.JoinHostPort(host, strconv.Itoa(port)), "http://"+net.JoinHostPort(host, strconv.Itoa(mcpPort)))
+	if ip := net.ParseIP(host); host == "localhost" || ip != nil && ip.IsLoopback() {
+		a.saved = readSaved
+	}
+	return a
 })
 
 func newApp(api, mcp string) *app {
@@ -216,7 +225,7 @@ func (d *Device) place(line string) (canvas [2]float64, ok bool) {
 	d.Box = &Box{X: n[1], Y: n[2], W: n[4] * n[6], H: n[5] * n[7]}
 	// One light at the scale of 40 is how SignalRGB lists a controller without lights
 	// of its own, so nothing stands there.
-	d.Placed = !d.Parts && !(n[4] == 1 && n[5] == 1 && n[6] == 40 && n[7] == 40)
+	d.Placed = !(n[4] == 1 && n[5] == 1 && n[6] == 40 && n[7] == 40)
 	return [2]float64{n[8], n[9]}, true
 }
 
@@ -267,6 +276,9 @@ func (a *app) read() State {
 	go func() { defer wait.Done(); a.readLists(&s) }()
 	go func() { defer wait.Done(); a.readDevices(&s) }()
 	wait.Wait()
+	if a.saved != nil {
+		s.addParts(a.saved(s.Layout))
+	}
 	return s
 }
 

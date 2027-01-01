@@ -440,8 +440,10 @@ has effect, brightness and layouts. Only its MCP server on 127.0.0.1:16037, whic
 documentation does not mention, has the places of the devices: `read_devices`,
 `device_position` and `device_writeposition`. Its canvas is 320 by 200, and a device takes its
 size in lights times its scale. Only whole devices are reported, so our plugin has its
-lights on the device and not on a subdevice, and fans and strips cannot be drawn. The layout
-in the registry is never written. Nothing but `RMEdiyADI2` is ever moved. A changed
+lights on the device and not on a subdevice. Fans, strips and other parts come from the registry
+(`parts.go`): their places from `layouts\<layout>`, their sizes in lights from `devices\<id>`. A part
+is turned about its middle after scaling. One a plugin makes itself has no size there, so only its corner
+is drawn. The registry is never written. Nothing but `RMEdiyADI2` is ever moved. A changed
 plugin is loaded by SignalRGB 2.5 without a restart.
 
 **The effect runs in SignalRGB's own small browser, which logs no script errors.** It must begin
@@ -450,8 +452,10 @@ gives up ("Metadata timeout" in its log). Each `<meta property>` becomes a globa
 declaring one again stops the script. Effects are read only when SignalRGB starts: until then ours
 is listed under its file name (`effect_unread`). It runs with the address
 `https://signalrgbmarketplace.pages.dev`, so websockets, fetch and XHR to `http://127.0.0.1` are blocked
-as mixed content. Pictures are not, and with `crossOrigin` and CORS they can be read. So
-`/api/signalrgb/levels.png` has the levels in its pixels. It takes a pass that Install writes into the file.
+as mixed content. A page inside it with a `data:` address may open a websocket, so the effect has one, which
+hands the levels on. `/api/signalrgb/levels` is for that and takes a pass that Install writes into the file.
+Pictures are allowed as well and were used at first, but SignalRGB notes each in its console and its window
+stood still for 50 to 60 ms about twice a second, with 4 pictures a second as with 25.
 Its settings are read and set with the MCP server's `read_effectsettings` and
 `effect_setproperties`, which act on whatever effect runs, so `checkLook` refuses them for another.
 

@@ -155,15 +155,16 @@ function mountLighting(host) {
     stage.style.aspectRatio = srgb.canvas.join(" / ");
     stage.innerHTML = boxes.map((d) => (d.ours
       ? `<button type="button" class="srgb-box" data-ours="1" data-still="${srgb.can_move && !locked ? 0 : 1}" title="Takes its colour from this part of the picture. Drag it, or use the arrow keys."><span>ADI-2</span><i></i></button>`
-      : `<div class="srgb-box" data-tall="${d.box.w * 2 < d.box.h ? 1 : 0}" title="${esc(d.name)}"><span>${esc(d.name)}</span></div>`)).join("");
+      : `<div class="srgb-box" data-tall="${d.box.w * 2 < d.box.h ? 1 : 0}" data-corner="${d.no_size ? 1 : 0}" title="${esc(d.of ? `${d.name}, on ${d.of}` : d.name)}${d.no_size ? ". Only its top left corner is known, not its size." : ""}"><span>${esc(d.of ? d.name.replace(/^Corsair /, "") : d.name)}</span></div>`)).join("");
     boxes.forEach((d, i) => {
-      put(stage.children[i], d.box, srgb.canvas);
+      put(stage.children[i], d.no_size ? { ...d.box, w: 6, h: 6 } : d.box, srgb.canvas);
       if (!d.ours && d.rotation) stage.children[i].style.transform = `rotate(${d.rotation}deg)`;
     });
     if (held) stage.querySelector('[data-ours="1"]')?.focus();
     const parts = srgb.devices.filter((d) => d.parts).length;
     setText(host.querySelector("[data-note]"), [srgb.effect_unread ? "Restart SignalRGB once. It reads our effect, which lets the lights follow the meters, only when it starts." : "", srgb.move_note || "Drag ADI-2 to choose which part of the picture colours its meters. The other devices are moved in SignalRGB.",
-      parts ? `Fans and strips on ${parts} ${parts === 1 ? "controller are" : "controllers are"} not reported.` : ""].filter(Boolean).join(" "));
+      parts ? `Fans and strips on ${parts} ${parts === 1 ? "controller are" : "controllers are"} not reported.` : "",
+      srgb.unplaced ? `${srgb.unplaced} ${srgb.unplaced === 1 ? "fan or strip has" : "fans and strips have"} no place in this layout.` : ""].filter(Boolean).join(" "));
   };
 }
 /* The same controls stand on the Overview, in Setup and on a dashboard card. */

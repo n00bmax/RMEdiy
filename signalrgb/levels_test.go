@@ -1,14 +1,14 @@
 package signalrgb
 
 import (
-	"fmt"
-	"image/color"
-	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gorilla/websocket"
+	"github.com/julienschmidt/httprouter"
 	"github.com/n00bmax/RMEdiy/internal/config"
 	"github.com/n00bmax/RMEdiy/internal/hub"
 )
@@ -32,33 +32,35 @@ func TestTheLevelsNeedThePass(t *testing.T) {
 		return map[string]float32{"out/10": -12.34, "out/2": 1.5, "in/0": -300, "madi/65/4/ad/0": -20}
 	}
 	hub.Default.MayRead = func(r *http.Request) bool { return r.Header.Get("Origin") == "" }
-	ask := func(pass string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodGet, "/api/signalrgb/levels.png?pass="+pass, nil)
-		r.Header.Set("Origin", "https://signalrgbmarketplace.pages.dev")
-		w := httptest.NewRecorder()
-		APILevels(w, r, nil)
-		return w
+	router := httprouter.New()
+	router.GET("/levels", APILevels)
+	srv := httptest.NewServer(router)
+	t.Cleanup(srv.Close)
+	// The address a page inside the effect has.
+	ask := func(pass string) (*websocket.Conn, int) {
+		conn, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/levels?pass="+pass, http.Header{"Origin": {"null"}})
+		if res == nil {
+			t.Fatal(err)
+		}
+		return conn, res.StatusCode
 	}
 	for _, wrong := range []string{"", "a-key", "0000"} {
-		if w := ask(wrong); w.Code != http.StatusForbidden && w.Code != http.StatusUnauthorized || w.Header().Get("Access-Control-Allow-Origin") != "" {
-			t.Errorf("pass %q answered %d", wrong, w.Code)
+		if conn, code := ask(wrong); conn != nil || code != http.StatusForbidden && code != http.StatusUnauthorized {
+			t.Errorf("pass %q answered %d", wrong, code)
 		}
 	}
-	w := ask(levelsPass())
-	if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != "*" {
-		t.Fatalf("the pass was answered with %d", w.Code)
+	conn, code := ask(levelsPass())
+	if conn == nil {
+		t.Fatalf("the pass was answered with %d", code)
 	}
-	img, err := png.Decode(w.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for x := 0; x < img.Bounds().Dx(); x += 2 {
-		id, level := color.NRGBAModel.Convert(img.At(x, 0)).(color.NRGBA), color.NRGBAModel.Convert(img.At(x+1, 0)).(color.NRGBA)
-		got = append(got, fmt.Sprintf("%d/%d %.2f", id.R, id.G, (float64(level.R)*256+float64(level.G))/100-200))
-	}
-	if all := strings.Join(got, ", "); all != "1/2 1.50, 1/10 -12.34, 2/0 -200.00" {
-		t.Errorf("the picture says %s", all)
+	defer conn.Close()
+	// The second one is the sign of life: nothing has changed.
+	for range 2 {
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, data, err := conn.ReadMessage()
+		if err != nil || string(data) != `{"in/0":-200,"out/10":-12.3,"out/2":1.5}` {
+			t.Fatalf("the levels are %s (%v)", data, err)
+		}
 	}
 }
 

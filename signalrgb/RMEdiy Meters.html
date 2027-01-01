@@ -26,8 +26,9 @@
     /* RMEdiy Meters — a SignalRGB effect.
      *
      * SignalRGB runs an effect as a page of an https website, so it may not open a
-     * connection to this computer. It may load pictures. RMEdiy therefore sends the
-     * levels as one: two pixels a channel, which are read here as numbers.
+     * connection to this computer, but a page inside it with a "data:" address may.
+     * Pictures would be allowed here too. SignalRGB notes every one in its console
+     * though, and its window then stops for 50 ms about twice a second.
      *
      * SignalRGB renders this canvas to the lights, so everything here is
      * ordinary 2D drawing. Meter values are dBFS; the scale below is the same
@@ -88,43 +89,35 @@
     let heardAt = 0;
     const channels = new Map(); // what is drawn of each: its bar, its held peak, when it was last heard
 
-    const ROWS = { 1: "out/", 2: "in/", 3: "pb/" };
-    const sheet = document.createElement("canvas");
-    sheet.height = 1;
-
-    function read(picture) {
-      sheet.width = picture.naturalWidth;
-      const pen = sheet.getContext("2d");
-      pen.drawImage(picture, 0, 0);
-      const p = pen.getImageData(0, 0, sheet.width, 1).data;
-      const now = {};
-      for (let i = 0; i + 7 < p.length; i += 8) {
-        if (ROWS[p[i]]) now[ROWS[p[i]] + p[i + 1]] = (p[i + 4] * 256 + p[i + 5]) / 100 - 200;
+    /* The connection is in a small page of its own inside this one (see the top). It
+     * connects again by itself: without RMEdiy, or while its computer sleeps, the effect
+     * goes dark and it asks less and less often, down to every five seconds. */
+    const LINE = `<script>let wait = 250;
+      function open() {
+        const line = new WebSocket("ADDRESS");
+        line.onmessage = (e) => { wait = 250; parent.postMessage(e.data, "*"); };
+        line.onclose = () => { setTimeout(open, wait); wait = Math.min(5000, wait * 2); };
       }
-      meters = now;
+      open();</` + `script>`;
+    let frame = null;
+    let address = "";
+    function connect() {
+      const now = `ws://${encodeURIComponent(settings.host())}:${Number(settings.port())}/api/signalrgb/levels?pass=${PASS}`;
+      if (now === address) return;
+      address = now;
+      if (frame) frame.remove();
+      frame = document.createElement("iframe");
+      frame.style.cssText = "position: absolute; width: 1px; height: 1px; border: 0;";
+      frame.src = "data:text/html;charset=utf-8," + encodeURIComponent(LINE.replace("ADDRESS", now));
+      document.body.appendChild(frame);
+    }
+    window.addEventListener("message", (event) => {
+      if (!frame || event.source !== frame.contentWindow) return;
+      meters = JSON.parse(event.data);
       heardAt = Date.now();
-    }
-
-    /* Each loader asks for the next picture when it has one. Without RMEdiy, or while its
-     * computer sleeps, the effect goes dark and asks less and less often, down to every
-     * three seconds. A single picture that fails is not seen. */
-    let asked = 0;
-    let failed = 0;
-    function load() {
-      const picture = new Image();
-      picture.crossOrigin = "anonymous";
-      const mine = ++asked;
-      picture.onload = () => {
-        failed = 0;
-        if (mine > shown) { shown = mine; read(picture); }
-        setTimeout(load, 40); // the two together keep up with the 20 levels a second
-      };
-      picture.onerror = () => { failed += 1; setTimeout(load, Math.min(3000, 100 * failed)); };
-      picture.src = `http://${settings.host()}:${settings.port()}/api/signalrgb/levels.png?pass=${PASS}&n=${mine}`;
-    }
-    let shown = 0;
-    load();
-    setTimeout(load, 35);
+    });
+    connect();
+    setInterval(connect, 2000); // the address is a setting
 
     /* The channels heard in the last half minute, in the order of the desk. A bar jumps up
      * and falls at its own speed. A desk has dozens of silent channels: they get no place. */
