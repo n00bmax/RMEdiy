@@ -3476,7 +3476,8 @@ smoothed again. Without it `vuBallistic` takes the peaks to 99% in 300 ms.
 
 **Quick mix keeps its own order.** Dragging a name uses the mixer's `wireStripMove` with `reorder`, and
 turns what was shown into the card's own list. Options has arrows for the keyboard and for touch. A number
-beside a fader is written by the drag itself (`moveFaderHere`), because a card writes its text ten times a second.
+beside a fader is written by the drag itself (`moveFaderHere`), because a card writes its text ten times a second. Its stereo balance is
+the card's own option (`lean`) and on at first; the Mixer page has its own switch.
 
 **On a phone a bar puts its further settings behind one button** (`wireFoldMore`, `.fold-more`). The
 mixer's button counts the filters that are on, because a hidden filter looks like missing channels.

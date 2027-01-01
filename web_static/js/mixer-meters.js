@@ -30,7 +30,7 @@ function setSoft(nodes, i, lit) {
   nodes.soft[i] = q;
   lanesDirty = true;
 }
-const leanRoom = () => (meterOpts.mixerBalance ? 9 : 0);
+const LEAN_ROOM = 9;
 /* The balance of a pair, in quarters of a dB: by the RMS where there is one. */
 function setLean(nodes, lean) {
   const q = lean === undefined || lean === null ? lean : Math.round(lean * 4) / 4;
@@ -189,7 +189,8 @@ function drawLanes(scrolled) {
   laneGeometry.forEach((row, r) => { if (row && !drawLaneRow(row, scrolled[r])) dropLanes(); });
 }
 /* Answers false when a channel came into view that was not measured yet. */
-function drawLaneRow(row, scrolled) {
+function drawLaneRow(row, scrolled, balance = meterOpts.mixerBalance) {
+  const room = balance ? LEAN_ROOM : 0;
   let whole = true;
   const mark = cssVar("--meter-peak", "#b388ff");
   const loop = cssVar("--warn", "#ffb020");
@@ -207,9 +208,9 @@ function drawLaneRow(row, scrolled) {
     const n = nodes.lanes;
     if (column.num) {
       const each = column.num.w / n;
-      const y = (column.num.h - leanRoom()) / 2 - column.num.up;
+      const y = (column.num.h - room) / 2 - column.num.up;
       ctx.globalAlpha = 1;
-      if (n === 2 && leanRoom()) {
+      if (n === 2 && balance) {
         const wide = Math.min(56, column.num.w);
         drawBalanceMark(ctx, x + column.num.dx + (column.num.w - wide) / 2, y + 12, wide, nodes.lean, LEAN_RANGE);
       }
@@ -239,7 +240,7 @@ function drawLaneRow(row, scrolled) {
   return whole;
 }
 /* Takes one channel's levels into its nodes, and gives the peak of each side. */
-function readStripMeter(key, nodes, now, show) {
+function readStripMeter(key, nodes, now, show, balance = meterOpts.mixerBalance) {
   /* One value per lane, read from the group's own member keys. Reading
    * the leader's key alone and letting the painter copy it across is
    * what made a stereo pair draw two identical bars, which is exactly
@@ -252,8 +253,8 @@ function readStripMeter(key, nodes, now, show) {
     const v = meterValues(k, "digital");
     return v.length ? Math.max(...v) : undefined;
   });
-  const averages = (nodes.keys || [key]).map((k) => (show === "peak" && !meterOpts.mixerBalance ? undefined : rmsReading([k], now, "digital")?.avg));
-  if (nodes.lanes === 2 && meterOpts.mixerBalance) {
+  const averages = (nodes.keys || [key]).map((k) => (show === "peak" && !balance ? undefined : rmsReading([k], now, "digital")?.avg));
+  if (nodes.lanes === 2 && balance) {
     const sides = averages.every((v) => v !== undefined) ? averages : values.map((v, i) => (v === undefined ? NO_LEVEL : ballistic(`strip:${key}:${i}`, v, now)));
     const [a, b] = sides.map((v) => Math.max(MIN_DB, v));
     setLean(nodes, Math.max(a, b) <= MIN_DB ? null : a - b);

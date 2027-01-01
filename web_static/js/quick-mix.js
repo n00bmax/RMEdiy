@@ -17,7 +17,8 @@ function quickField(o) {
   const outputs = stripLeaders(state.channels.filter((c) => c.type === "output"));
   return `<label class="field"><span>Mix to</span><select data-dopt="into"><option value="">The main output</option>`
     + outputs.map((c) => `<option value="${c.index}"${String(c.index) === o.into ? " selected" : ""}>${esc(c.name)}</option>`).join("")
-    + '</select></label><p class="hint">Choose no channels to show your favourites from the mixer, or else what is playing into this mix.</p>';
+    + `</select></label><label class="field"><span>Stereo balance</span><select data-dopt="lean"><option value="">Shown for pairs</option><option value="off"${o.lean === "off" ? " selected" : ""}>Off</option></select></label>`
+    + '<p class="hint">Choose no channels to show your favourites from the mixer, or else what is playing into this mix.</p>';
 }
 /* Less than this and the buttons and numbers that are elsewhere too make room for the fader. */
 let quickLayouts = 0;   // another theme, font or density moves the meters without resizing the card
@@ -44,7 +45,7 @@ function mountQuickMix(host, o) {
   // Beside the card's name, so the faders have the height.
   ($("h2", host.closest(".dash-card") || host) || host).append(filter);
   filter.className = "quick-filter";
-  const here = (run) => atStrip(rows, run);
+  const here = (run) => atStrip(rows, run), leaning = () => o.lean !== "off";   // its own, not the mixer page's
   wireStrips(rows);
   /* Dragging a name moves the channel. From then on the card has its own list, in this order. */
   wireStripMove(rows, (key, target, after) => {
@@ -103,7 +104,7 @@ function mountQuickMix(host, o) {
     if (textFrame) {
       build();
       here(() => nodes.forEach((parts, key) => { const ch = state.channelsByKey.get(key); if (ch) paintStripValues(ch, parts); }));
-      const { w, h } = boxSize(rows), balance = meterOpts.mixerBalance ? "1" : "0", is = `${w}x${h}x${balance}x${quickLayouts}`;
+      const { w, h } = boxSize(rows), balance = leaning() ? "1" : "0", is = `${w}x${h}x${balance}x${quickLayouts}`;
       if (is !== size) {
         size = is;
         row = null;
@@ -116,9 +117,9 @@ function mountQuickMix(host, o) {
     }
     if (rows.hidden) return;
     const scrolled = strips.scrollLeft;
-    levelsAt(meterOpts.mixerPoint, () => { for (const [key, parts] of nodes) readStripMeter(key, parts, now, stripMeters()); }, stripMeters() !== "rms");
+    levelsAt(meterOpts.mixerPoint, () => { for (const [key, parts] of nodes) readStripMeter(key, parts, now, stripMeters(), leaning()); }, stripMeters() !== "rms");
     row ??= measureLaneRow(strips, [...nodes.values()]);
-    if (row && !drawLaneRow(row, scrolled)) row = null;
+    if (row && !drawLaneRow(row, scrolled, leaning())) row = null;
   };
   watchSize(rows);
   update.everyFrame = true;
