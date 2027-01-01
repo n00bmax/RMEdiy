@@ -170,7 +170,7 @@ rather than quietly returning a black frame.
 
 ### 3. Decide how writes are protected
 
-Reads are always open. Writes need *something* — pick one and see
+Reads are open unless `auth.require_auth_for_reads` is on. Writes need *something* — pick one and see
 [Access control](#access-control) below:
 
 | You want | Set |
@@ -612,8 +612,31 @@ Remote Controller 1. If RMEdiy's configuration names no ports, it uses 7002 and
 Then, for both:
 
 - **Remote Controller Address**: the machine running RMEdiy.
-- Tick **Send changes**, **Send status** and **Send Level Messages**.
+- Tick **Send changes**, **Send all data on start**, **Send status cyclic** and **Send Peak Level
+  Data**. Without the last one the meters stay empty.
+- Leave **Peak Hold** off and the bandwidth limitation at none, or the
+  [meters stall](#two-totalmix-settings-decide-how-the-meters-feel).
 - Tick **Enable OSC Control** in the Options menu.
+
+Global OSC meters every channel. Classic only meters the bank in view.
+
+### Several TotalMix hosts
+
+`totalmix` can also be a list, each entry with an `id` of its own:
+
+```yaml
+totalmix:
+  - id: "studio"
+    host: "127.0.0.1"
+    port: 7002
+    listen_port: 9002
+  - id: "booth"
+    host: "192.0.2.20"
+    port: 7003
+    listen_port: 9003
+```
+
+The console shows the first one. In the API, `?device=booth` chooses another.
 
 ### TotalMix's own held peaks (optional, Global OSC)
 
@@ -1355,7 +1378,7 @@ are in AGENTS.md if you want the numbers.
   **Devices** chooses which units the panel shows. An ADI-8 QS sends a band, not a
   level, so its channels always show its eight steps: as a row with the Digital face, as a dial among needles, as a ladder among Dorroughs. An ADI-2 and an ADI-6432 send no level.
 - **Mixer** — TotalMix's three rows: hardware in, software playback, hardware
-  out. Each row scrolls sideways and folds from its header. Click an output to
+  out. A row folds from its header. Click an output to
   choose its submix; the two rows above then light the channels that feed it,
   and the chosen output is marked distinctly from the sources. An output the
   matrix never names as a destination is marked unselectable rather than
