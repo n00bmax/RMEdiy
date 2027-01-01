@@ -561,7 +561,7 @@ use a higher one, not the other way round.
 
 | Package | Role |
 | --- | --- |
-| `pkg/osc`, `store`, `httpjson`, `broker`, `midiport` | the OSC codec; the state file's place; JSON in and out; a small pub/sub; MIDI ports by name |
+| `pkg/osc`, `store`, `httpjson`, `broker`, `midiport` | the OSC codec and a link to a device; the state file's place; JSON in and out; a small pub/sub; MIDI ports by name |
 | `config`, `auth`, `hub` | `config.yaml` and its checks; who may read and write, and from which origin; the websocket: coalescing, fan-out, patches |
 | `adi`, `pkg/adi/model` | the ADI-2: finding it, SysEx, the parameter table (`adi_params.go`), limits |
 | `pkg/converters` | what a MADI converter's settings mean, a file for each unit: decoder, lamps, sockets |
@@ -580,7 +580,7 @@ use a higher one, not the other way round.
 | `adibackup`, `cables` | named ADI-2 backups; cables the user noted |
 | `console` | serves `web_static`, and keeps what open pages report about themselves |
 | `pkg/mcp` | the MCP protocol itself: tools, documents, HTTP, standard input and output. Knows no audio |
-| `pkg/oscmcp`, `cmd/osc-mcp` | tools for any OSC device, and a program with only those. RMEdiy does not use it |
+| `pkg/oscmcp`, `cmd/osc-mcp` | search, checks and TotalMix's rules for any OSC device, and a program with only those. `internal/mcp` uses the same ones |
 | `mcp` | RMEdiy's tools at `POST /mcp`, and `rmediy mcp` for clients that start a program |
 | `term` | the terminal version: a client of the websocket and the REST API that opens no device. `StartTUI` is gone: without `-headless` it runs in the same process, with the log on a page because stderr would spoil the screen (`logs.go`). `tag` keeps two cards with one channel from stepping its ballistics twice. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages The mixer remembers its channel by id (`chosenAt`), since a search or a filter shortens the list under the keys. |
 | `testkit`, `testkit/rig` | settings for tests; pretended mixers |
@@ -3079,15 +3079,19 @@ confirmation. `closed` lists what stays shut: logins, writing the configuration,
 `read_docs` cuts the embedded guides at their headings, so a new chapter is found without doing anything.
 
 **A batch is checked whole before any of it is written.** `internal/mcp/desk.go` holds the
-tools beyond levels and mutes. `planControl` and the ADI-2's `plan` return the
-change together with "needs confirmation", so `set_controls` and `set_adi_many`
-can refuse one bad entry or ask once for all of them. A change inside a batch
+tools beyond levels and mutes. `oscmcp.Plan` and the ADI-2's `plan` check the whole
+list first, so `set_controls` and `set_adi_many` can refuse one bad entry or ask once
+for all of them. What TotalMix needs to be asked about is in `oscmcp.CheckTotalMix` only. A change inside a batch
 cannot carry its own `confirm`. A copied submix keeps only the values it
 replaced, so putting it back leaves other mixes alone.
 
 **Global Mute does not mute everything.** By the UFX+ manual (chapter 25) it
 switches the mutes that are set off and on again. Turning it off brings back
 every muted channel, so MCP asks first.
+
+**What `channelGroups` keeps is the pairing, not the channels.** Its `members` are from when the pairs were
+last worked out, so their levels and mutes are old. `stripLeaders` gives the present ones. The Overview's
+knobs used the old ones and jumped by 5 dB for a moment at every status frame.
 
 **One value has one printer.** `formatLevel` is for levels and `formatDB` for faders:
 -65 is the end of a fader (`MIN_DB`), while levels go down to -99. A meter without a
@@ -3415,7 +3419,9 @@ Windows has no recording device for, which was missing from the window at first.
 **The needle meter is a studio dial** (`face-vu-studio.js`), drawn on a plate of 480 by 281
 and scaled as one piece. A cell gets the plate's proportions (`PLATE_RATIO`) and is never
 stretched to fill a box: stretched, the Overview's looked far too tall. The face does not
-change between frames, so it is drawn once for each size (`studioCached`). `vuDial` has the
+change between frames, so it is drawn once for each size (`studioCached`). The size is counted in screen
+pixels and the place is not part of it: with it, a wall at 150% scaling needed more pictures than are kept,
+and they were drawn again in every frame. `vuDial` has the
 hardware's scale from -20 to +3 and the older dial in the theme's colours (`face-vu.js`).
 The figure is always in dBFS. Cells snap to whole screen pixels, or a pair shows a seam.
 
@@ -3423,7 +3429,7 @@ The figure is always in dBFS. Cells snap to whole screen pixels, or a pair shows
 share one frame. Two needles in one dial were tried and rejected. The left one carries the
 balance, from the levels alone, and the right one the phase, each as a flat edgewise meter
 printed on the face (`studioEdgewise`), its pointer coming
-up out of the foot. Two linked channels with a dial each show both on both (`leanOf`). One lamp
+up out of the foot. Two linked channels with a dial each share them in the same way (`shareVuMarks`); one whose partner is not in sight shows both. One lamp
 lights a pair, so there is no seam. Without a reading there is a scale and no pointer.
 The other faces have a bar and a dot, so that one is not taken for the other.
 

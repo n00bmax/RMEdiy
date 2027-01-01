@@ -176,7 +176,12 @@ function togglePair(key) {
 /* The pairing for the current channel list, recomputed only when that list,
  * the matrix or the settings change. */
 let pairCache = { signature: "", groups: [], byKey: new Map() };
+let pairsOf = [];
 function channelGroups() {
+  /* Asked many times a frame, so first by what is replaced whole when it changes. */
+  const from = [state.channels, state.controls, state.sends, meterOpts.stereo, JSON.stringify(meterOpts.pairOverrides)];
+  if (pairCache.signature && from.every((v, i) => v === pairsOf[i])) return pairCache;
+  pairsOf = from;
   const signature = [
     state.channels.length,
     (state.sends || []).length,
@@ -186,7 +191,7 @@ function channelGroups() {
        the channels do, so a cache keyed only on the channel list would
        keep serving the inferred pairing for the life of the page. */
     state.channels.map((c) => ctlValue(`/${c.type}/${c.index}/stereo`) ?? "").join(""),
-    state.channels[0]?.key, state.channels[state.channels.length - 1]?.key,
+    state.channels.map((c) => `${c.key} ${c.name}`).join(),
   ].join("|");
   if (pairCache.signature === signature) return pairCache;
 

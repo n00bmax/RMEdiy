@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/n00bmax/RMEdiy/pkg/mcp"
+	"github.com/n00bmax/RMEdiy/pkg/osc"
+	"github.com/n00bmax/RMEdiy/pkg/oscmcp"
 	"math"
 	"sort"
 	"strings"
@@ -68,34 +70,53 @@ type controlChange struct {
 
 // planControl checks a write to a mirrored address. The change is usable when
 // the error only asks for confirmation.
-func planControl(s *totalmix.Service, a, one mcp.Args) (controlChange, error) {
-	address := one.Text("address")
-	value, ok := one.Number("value")
-	if !ok {
-		return controlChange{}, fmt.Errorf("value must be a number")
+// reported is a mixer's mirror as the OSC tools want it.
+type reported struct{ *totalmix.Service }
+
+func (r reported) Control(address string) (osc.Control, bool) {
+	value, known := r.ControlValue(address)
+	return osc.Control{Address: address, Values: []interface{}{value}}, known
+}
+
+func (r reported) Controls() []osc.Control {
+	all := r.Service.Controls("/")
+	out := make([]osc.Control, 0, len(all))
+	for _, c := range all {
+		if !strings.HasPrefix(c.Address, "/mix/") {
+			out = append(out, osc.Control{Address: c.Address, Values: []interface{}{c.Value}})
+		}
 	}
-	now, known := s.ControlValue(address)
-	if !known {
-		return controlChange{}, fmt.Errorf("this device has no %s. Use find_controls", address)
-	}
-	before := float64(now)
-	change := controlChange{address, before, value}
+	return out
+}
+
+// mixerRules are the ones for any TotalMix. What has a tool here that knows names is left to it.
+var mixerRules = oscmcp.Rules{Check: func(address string, from, to interface{}) error {
 	last := address[strings.LastIndex(address, "/")+1:]
 	switch {
 	case last == "volume" && strings.HasPrefix(address, "/output/"), last == "volumelin", last == "faderlin",
 		strings.HasPrefix(address, "/mix/"), strings.HasPrefix(address, "/snapshot/"), totalmix.ChangesDesk(address):
-		return controlChange{}, fmt.Errorf("set_control does not write %s: use set_level, set_pan, set_solo or load_snapshot", address)
-	case (address == "/controlroom/mainout" || address == "/controlroom/mainoutb") && value != before:
-		return controlChange{}, fmt.Errorf("use assign_output for %s", address)
-	case last == "48v" && value > 0.5:
-		return change, mcp.Confirmed(a, "This puts 48 V phantom power on a microphone input. It can damage equipment that is not made for it.")
-	case last == "reflevel" && value != before:
-		return change, mcp.Confirmed(a, fmt.Sprintf("Changing %s can make this channel much louder.", address))
-	case last == "gain" && value > before,
-		(strings.HasSuffix(last, "gain") || last == "volume" || last == "recallvolume" || last == "dimreduction") && value > before+6:
-		return change, mcp.Confirmed(a, fmt.Sprintf("This raises %s from %v to %v dB.", address, before, value))
+		return fmt.Errorf("use set_level, set_pan, set_solo or load_snapshot for this one")
+	case (address == "/controlroom/mainout" || address == "/controlroom/mainoutb") && from != to:
+		return fmt.Errorf("use assign_output for this one")
 	}
-	return change, nil
+	return oscmcp.CheckTotalMix(address, from, to)
+}}
+
+// setControls checks every change before it writes the first.
+func setControls(s *totalmix.Service, a mcp.Args, list []mcp.Args) (interface{}, error) {
+	changes, err := oscmcp.Plan(reported{s}, mixerRules, a, list)
+	if err != nil {
+		return nil, err
+	}
+	writes := make([]desk.Write, len(changes))
+	for i, c := range changes {
+		to, _ := osc.FirstFloat([]interface{}{c.To})
+		writes[i] = desk.Write{Address: c.Address, Value: to}
+	}
+	if _, err := desk.WriteAll(s, writes); err != nil {
+		return nil, err
+	}
+	return oscmcp.Said(changes), nil
 }
 
 // slotNote adds the names the user gave to stored settings to a description. They
@@ -183,29 +204,7 @@ func deskTools(pick func(mcp.Args) (*totalmix.Service, error), has func(string) 
 			if err != nil {
 				return nil, err
 			}
-			writes, asks := []controlChange{}, []string{}
-			for _, one := range list {
-				w, err := planControl(s, a, one)
-				ask, err := mustAsk(err)
-				if err != nil {
-					return nil, fmt.Errorf("nothing was changed: %w", err)
-				}
-				if ask != "" {
-					asks = append(asks, ask)
-				}
-				writes = append(writes, w)
-			}
-			if len(asks) > 0 {
-				return nil, mcp.NeedsConfirm(strings.Join(asks, " "))
-			}
-			if _, err := desk.WriteAll(s, asWrites(writes)); err != nil {
-				return nil, err
-			}
-			out := []string{}
-			for _, w := range writes {
-				out = append(out, fmt.Sprintf("%s: %v, was %v", w.Address, w.Value, w.Before))
-			}
-			return out, nil
+			return setControls(s, a, list)
 		},
 	}, {
 		Name:        "rename_channel",

@@ -338,6 +338,7 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
     levels[1].half = 1;
     levels[1].phase = pairCorrelation(levels.map((level) => level.keys[0]));
   }
+  if (style === "analogue") shareVuMarks(levels, opts.beside || new Set(levels.map((l) => l?.keys?.[0] || l?.key)), now);
   const height = rows * cellH + (rows - 1) * gap;
   // The whole canvas: a dash card is taller than its rows, and rows that are gone stayed on it.
   const drawn = hostHeight(canvas, Math.max(opts.minHeight || 0, height));

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/n00bmax/RMEdiy/pkg/mcp"
+	"github.com/n00bmax/RMEdiy/pkg/oscmcp"
 	"io"
 	"math"
 	"net/http"
@@ -692,24 +693,20 @@ func mixerTools(mixers []*totalmix.Service) []mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
-			prefix := "/"
+			search := a.Text("search")
 			if a.Text("channel") != "" {
 				ch, err := mcpChannel(s, a.Text("channel"), a.Text("type"))
 				if err != nil {
 					return nil, err
 				}
-				prefix = fmt.Sprintf("/%s/%d/", ch.Type, ch.Index)
+				search += fmt.Sprintf(" /%s/%d/", ch.Type, ch.Index)
 			}
 			out := []map[string]interface{}{}
-			search := strings.ToLower(a.Text("search"))
-			for _, c := range s.Controls(prefix) {
-				if strings.HasPrefix(c.Address, "/mix/") || !strings.Contains(strings.ToLower(c.Address), search) {
-					continue
-				}
+			for _, c := range oscmcp.Find(reported{s}.Controls(), search) {
 				if len(out) == 100 {
 					return map[string]interface{}{"controls": out, "note": "only the first 100, narrow the search"}, nil
 				}
-				out = append(out, map[string]interface{}{"address": c.Address, "value": c.Value})
+				out = append(out, map[string]interface{}{"address": c.Address, "value": c.Values[0]})
 			}
 			return map[string]interface{}{"controls": out}, nil
 		},
@@ -724,11 +721,7 @@ func mixerTools(mixers []*totalmix.Service) []mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
-			w, err := planControl(s, a, a)
-			if err != nil {
-				return nil, err
-			}
-			return fmt.Sprintf("%s: %v, was %v.", w.Address, w.Value, w.Before), s.SetControl(w.Address, w.Value)
+			return setControls(s, a, []mcp.Args{a})
 		},
 	})
 	for _, t := range append(deskTools(pick, has, channel, kind), speakerTools(pick, mixers[0])...) {

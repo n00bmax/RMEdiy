@@ -156,19 +156,37 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
 
   /* The balance and the phase have the corners under the arc, which the needle does not
    * reach. A flat dial has no corners and one of them stands in its foot. */
-  const phase = speaker.half === undefined ? speaker.phase ?? pairCorrelation(phasePair(speaker)) : speaker.phase;
-  const lean = speaker.half === undefined ? leanOf(speaker, now, "analogue") : speaker.lean;
+  const { lean, phase, link } = vuMarks(speaker, now);
   const wide = Math.min(big ? 72 : 36, w * 0.24);
   if (foot - vuAt(dial, a0, r - 4)[1] - number >= 14) {
     drawBalanceMark(ctx, x + 9, foot - 9, wide, lean, LEAN_RANGE);
-    drawPhaseDot(ctx, x + w - 9 - wide, foot - 9, wide, phase, shownLink(speaker));
+    drawPhaseDot(ctx, x + w - 9 - wide, foot - 9, wide, phase, link);
   } else {
     const room = Math.min(36, w / 2 - (meterOpts.readout ? 34 : 14));
-    if (lean !== undefined && (speaker.half !== undefined || phase === undefined)) drawBalanceMark(ctx, x + 8, middle, room, lean, LEAN_RANGE);
-    else drawPhaseDot(ctx, x + 8, middle, room, phase, shownLink(speaker));
+    if (lean !== undefined && (speaker.half !== undefined || speaker.linked || phase === undefined)) drawBalanceMark(ctx, x + 8, middle, room, lean, LEAN_RANGE);
+    else drawPhaseDot(ctx, x + 8, middle, room, phase, link);
   }
   vuName(ctx, t, x, y, w, dial, speaker.label, speaker);
   ctx.restore();
+}
+/* What a dial shows beside its needle: how much louder one side is, and the phase. */
+function vuMarks(speaker, now) {
+  const link = speaker.linked || shownLink(speaker);
+  if (speaker.half !== undefined || speaker.linked) return { lean: speaker.lean, phase: speaker.phase, link };
+  return { lean: leanOf(speaker, now, "analogue"), phase: speaker.phase ?? pairCorrelation(phasePair(speaker)), link };
+}
+/* Two linked channels with a dial each share the two as the halves of a pair do: the
+ * balance on the left one, the phase on the right one. `shown` is every channel with a dial
+ * in sight, because one whose partner is not there keeps both. */
+function shareVuMarks(levels, shown, now) {
+  for (const level of levels) {
+    if (!level || level.half !== undefined || level.sides?.length === 2 || level.keys?.length > 1) continue;
+    const key = level.keys?.[0] || level.key, pair = key && linkedPair(key);
+    if (!pair || !pair.every((k) => shown.has(k))) continue;
+    level.linked = pair;
+    if (pair[0] === key) level.lean = leanOf({ key }, now, "analogue");
+    else level.phase = pairCorrelation(pair);
+  }
 }
 /* A pair on needles is two dials side by side, under one name. */
 function vuHalves(level) {

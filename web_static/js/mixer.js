@@ -421,7 +421,8 @@ function stripLeaders(channels) {
     if (!group) { out.push(ch); continue; }
     if (seen.has(group.key)) continue;
     seen.add(group.key);
-    out.push(group.members[0]);
+    // The pairing is kept for long and its channels with it, so their levels are old.
+    out.push(state.channelsByKey.get(group.key) || group.members[0]);
   }
   return out;
 }

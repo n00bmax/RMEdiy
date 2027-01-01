@@ -33,7 +33,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
   "DASH_TEMPLATES", "dashRoomMarkup", "dashScenesMarkup", "dashSurroundCfg", "surroundCardCfg", "scopeId", "restoreSurroundPage", "noteMeterArrivals", "meterLevel", "meterValues",
   "ballistic", "averageBallistic", "vuBallistic", "madiChannelsFromMeters", "isADI8QSKey", "renderOverviewMeters", "signalSource", "signalMatches", "frame",
-  "leanOf", "shownNow", "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
+  "leanOf", "shareVuMarks", "stripLeaders", "setChannels", "shownNow", "deviceHold", "handleFrame", "drawDorroughLeds", "barBelowPeak", "dorroughFine", "dorroughZone", "printedLevel", "resolveLevel", "dorroughValues", "dorroughGlow", "latestWrite", "delayFor",
   "audioCells", "audioTrouble", "drawSpectrum", "dorroughFigure", "forgetPeaks", "dorroughSides", "frameShown", "phaseCells", "loudCell", "loudFigures", "loudnessMarkup", "loudDifference", "loudnessWanted", "linkedPair", "setLink", "unlink", "linkByName", "measuredTogether", "phaseWanted", "pairCorrelation", "monoPair", "phaseColour", "presetButton", "slotName", "sidesWanted", "paintPhase", "correlationOf", "balanceLevel"];
 const { app, sandbox, $, html, store, session, ctlNodes,
         PENDING_TOOLBARS, HARNESS_BUILD, reloads } = makeSandbox(EXPORTS);
@@ -1250,10 +1250,23 @@ if (fire("opt-reset", "click")) {
     const lean = (key) => app.leanOf({ key }, clock += 5000, "analogue");
     for (const key of ["pb/90", "pb/91"]) near(lean(key), 3, `the balance on the meter of ${key}`);
     if (lean("pb/94") !== undefined) fail("a channel without a partner shows a balance");
+    /* With a dial each, one has the balance and the other the phase. Alone, a dial keeps both. */
+    const dials = (...keys) => { const all = keys.map((key) => ({ key })); app.shareVuMarks(all, new Set(keys), clock += 5000); return all; };
+    const [left, right] = dials("pb/90", "pb/91");
+    if (!left.linked || left.lean === undefined || "phase" in left) fail("the left of two linked dials does not show the balance alone");
+    if (!right.linked || "lean" in right) fail("the right of two linked dials does not show the phase alone");
+    if (dials("pb/90")[0].linked) fail("a linked dial whose partner is not shown gave a mark away");
     meterOpts.balanceMarks = !meterOpts.balanceMarks;
     if (lean("pb/90") !== undefined && !meterOpts.balanceMarks) fail("switched off, the balance is still shown");
     meterOpts.balanceMarks = !meterOpts.balanceMarks;
     state.meters = had;
+  }
+  /* The pairing is kept, but never the levels that came with it. */
+  {
+    const had = state.channels, keys = state.channelsByKey;
+    const at = (level) => { state.channels = [{ key: "out/0", id: 1, type: "output", bus: "output", index: 0, name: "Main", level }]; state.channelsByKey = new Map(state.channels.map((c) => [c.key, c])); return app.stripLeaders(state.channels)[0].level; };
+    if (at(-18.7) !== -18.7 || at(-23.7) !== -23.7) fail("a strip is given the level from when the pairs were last worked out");
+    state.channels = had; state.channelsByKey = keys;
   }
   /* Everything the server measures only on request is in the one message. */
   if (Object.keys(app.shownNow(clock)).sort().join() !== "bands,fine,loud,phase,pre,rms,sides") fail(`the page asks for ${Object.keys(app.shownNow(clock))}`);

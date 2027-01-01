@@ -14,23 +14,24 @@ import (
 
 // desk is a pretended device: it notes what it gets and can send.
 type desk struct {
-	t    *testing.T
-	in   net.PacketConn
-	link *Link
+	t     *testing.T
+	in    net.PacketConn
+	link  *osc.Link
+	rules Rules
 }
 
-func newDesk(t *testing.T, o Options) *desk {
+func newDesk(t *testing.T, o osc.LinkOptions, r Rules) *desk {
 	t.Helper()
 	in, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	link, err := Open(in.LocalAddr().String(), "127.0.0.1:0", o)
+	link, err := osc.Open(in.LocalAddr().String(), "127.0.0.1:0", o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { link.Close(); in.Close() })
-	return &desk{t, in, link}
+	return &desk{t, in, link, r}
 }
 
 func (d *desk) says(address string, args ...interface{}) {
@@ -39,7 +40,7 @@ func (d *desk) says(address string, args ...interface{}) {
 	if err != nil {
 		d.t.Fatal(err)
 	}
-	if _, err := d.in.WriteTo(packet, d.link.in.LocalAddr()); err != nil {
+	if _, err := d.in.WriteTo(packet, d.link.Addr()); err != nil {
 		d.t.Fatal(err)
 	}
 }
@@ -67,7 +68,7 @@ func (d *desk) hears() string {
 
 func (d *desk) call(tool, args string) string {
 	d.t.Helper()
-	raw := d.link.Server("test").Handle(context.Background(),
+	raw := Server("test", d.link, d.rules).Handle(context.Background(),
 		[]byte(`{"id":1,"method":"tools/call","params":{"name":"`+tool+`","arguments":`+args+`}}`))
 	var said struct {
 		Result struct{ Content []struct{ Text string } }
@@ -83,8 +84,8 @@ func (d *desk) call(tool, args string) string {
 }
 
 func TestFindAndSet(t *testing.T) {
-	d := newDesk(t, TotalMix())
-	if got := d.hears(); got != "/sendall int32 1" {
+	d := newDesk(t, TotalMixLink(), TotalMix())
+	if got := d.hears(); got != "/sendall float32 1" {
 		t.Errorf("at the start the device got %q", got)
 	}
 	if got := d.call("osc_find", `{}`); !strings.Contains(got, "not sent anything") {
@@ -103,9 +104,9 @@ func TestFindAndSet(t *testing.T) {
 		t.Errorf("found %s", got)
 	}
 	for _, c := range []struct{ changes, says, hears string }{
-		{`[{"address":"/input/0/mute","value":true}]`, "Sent 1", "/input/0/mute int32 1"},
-		{`[{"address":"/output/0/volume","value":-18}]`, "Sent 1", "/output/0/volume float32 -18"},
-		{`[{"address":"/output/0/volume","value":-5}]`, "13 dB louder", ""},
+		{`[{"address":"/input/0/mute","value":true}]`, "/input/0/mute: 1, was 0", "/input/0/mute int32 1"},
+		{`[{"address":"/output/0/volume","value":-18}]`, "-18, was -20", "/output/0/volume float32 -18"},
+		{`[{"address":"/output/0/volume","value":-5}]`, "from -18 to -5 dB", ""},
 		{`[{"address":"/input/0/48v","value":1}]`, "48 V", ""},
 		{`[{"address":"/input/0/mute","value":0},{"address":"/input/9/mute","value":1}]`, "has not reported", ""},
 		{`[{"address":"/input/0/mute","value":0.5}]`, "whole number", ""},
@@ -128,7 +129,7 @@ func TestFindAndSet(t *testing.T) {
 }
 
 func TestLimits(t *testing.T) {
-	d := newDesk(t, Options{Most: 3, ReadOnly: true})
+	d := newDesk(t, osc.LinkOptions{Most: 3}, Rules{ReadOnly: true})
 	for i := 0; i < 20; i++ {
 		d.says(fmt.Sprintf("/a/%d", i), float32(1))
 	}
@@ -142,7 +143,6 @@ func TestLimits(t *testing.T) {
 }
 
 func TestTotalMixAsks(t *testing.T) {
-	ask := TotalMix().Ask
 	for _, c := range []struct {
 		address  string
 		from, to interface{}
@@ -156,10 +156,13 @@ func TestTotalMixAsks(t *testing.T) {
 		{"/mix/in/0/0/fader", float32(3), float32(2), false},
 		{"/input/0/gain", float32(10), float32(11), true},
 		{"/output/0/reflevel", float32(0), float32(1), true},
+		{"/input/0/eq/band1gain", float32(0), float32(3), false},
+		{"/input/0/eq/band1gain", float32(0), float32(9), true},
+		{"/input/0/48v", float32(1), float32(0), false},
 		{"/snapshot/load/1", float32(0), float32(1), true},
 		{"/input/0/mute", int32(0), int32(1), false},
 	} {
-		if got := ask(c.address, c.from, c.to) != ""; got != c.asks {
+		if got := CheckTotalMix(c.address, c.from, c.to) != nil; got != c.asks {
 			t.Errorf("%s from %v to %v asks: %v", c.address, c.from, c.to, got)
 		}
 	}

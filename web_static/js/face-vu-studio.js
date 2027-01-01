@@ -108,18 +108,21 @@ function studioFace(ctx, d, scale) {
 const studioFaces = new Map();
 function studioCached(ctx, d, name, draw) {
   if (typeof OffscreenCanvas === "undefined") return draw(ctx, d);
-  const dpr = window.devicePixelRatio || 1, key = [name, d.w, d.h, d.x % 1, d.y % 1, d.half, dpr].join("|");
+  // By its size in pixels of the screen and not by its place. studioSnap puts every dial on
+  // whole pixels, so one picture fits all of them and is copied without being scaled.
+  const dpr = window.devicePixelRatio || 1, w = Math.round(d.w * dpr), h = Math.round(d.h * dpr);
+  const key = [name, w, h, d.half, dpr].join("|");
   let face = studioFaces.get(key);
-  const x = Math.floor(d.x), y = Math.floor(d.y);
   if (!face) {
-    if (studioFaces.size > 48) studioFaces.clear();
-    face = new OffscreenCanvas(Math.ceil((d.w + 2) * dpr), Math.ceil((d.h + 2) * dpr));
+    if (studioFaces.size >= 48) studioFaces.delete(studioFaces.keys().next().value);
+    face = new OffscreenCanvas(w, h);
     const own = face.getContext("2d");
     own.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(own, studioDial(d.x - x, d.y - y, d.w, d.h, d.half));
+    draw(own, studioDial(0, 0, w / dpr, h / dpr, d.half));
+    if (face.transferToImageBitmap) face = face.transferToImageBitmap();
     studioFaces.set(key, face);
   }
-  ctx.drawImage(face, x, y, face.width / dpr, face.height / dpr);
+  ctx.drawImage(face, d.x, d.y, w / dpr, h / dpr);
 }
 function studioNeedle(ctx, d, a) {
   // From its axis, which lies under the foot, cut off where the foot begins.
@@ -213,7 +216,7 @@ function studioFoot(ctx, d, { name, tag, figure, held, over, faint }) {
  * phase, from opposite to alike. `share` is -1 to 1, and null while there is no reading:
  * the scale is then there without a pointer. */
 function studioEdgewise(ctx, d, corner, share, { marks, name, bad }) {
-  const w = d.full ? 84 * d.s : Math.max(30, 78 * d.s), h = d.full ? 40 * d.s : Math.max(12, 28 * d.s);
+  const w = d.full ? 84 * d.s : Math.max(34, 112 * d.s), h = d.full ? 40 * d.s : Math.max(13, 30 * d.s);
   const x = corner ? d.px(PLATE.w - 5) - w : d.px(5), y = d.footTop - h;
   const pad = w * 0.11, at = (v) => x + w / 2 + v * (w / 2 - pad), line = y + h * (d.full ? 0.72 : 0.6), thick = Math.max(1, 1.3 * d.s);
   if (bad) {
@@ -244,7 +247,7 @@ function studioBalance(ctx, d, lean) {
   studioEdgewise(ctx, d, 0, lean === null ? null : -lean / LEAN_RANGE, { marks: ["L", "0", "R"], name: "BALANCE" });
 }
 function studioPhase(ctx, d, phase, pair) {
-  const w = Math.max(30, 84 * d.s), h = Math.max(12, 40 * d.s);
+  const w = Math.max(34, (d.full ? 84 : 112) * d.s), h = Math.max(13, 40 * d.s);
   notePhaseSpot(ctx, { x: d.px(PLATE.w - 5) - w, y: d.footTop - h, w, h }, pair);
   studioEdgewise(ctx, d, 1, phase, { marks: ["\u22121", "0", "+1"], name: "PHASE", bad: true });
 }
@@ -254,10 +257,9 @@ function drawStudioVU(ctx, x, y, w, h, speaker, now) {
   const held = Math.max(...laneSides(speaker).map((side) => heldPeak(side, speaker, now)));
   ctx.save();
   studioCached(ctx, d, `${meterOpts.vuDial}|${LO}|${vuReference()}`, (on, at) => studioFace(on, at, scale));
-  const phase = speaker.half === undefined ? speaker.phase ?? pairCorrelation(phasePair(speaker)) : speaker.phase;
-  const lean = speaker.half === undefined ? leanOf(speaker, now, "analogue") : speaker.lean;
+  const { lean, phase, link } = vuMarks(speaker, now);
   if (lean !== undefined) studioBalance(ctx, d, lean);
-  if (phase !== undefined) studioPhase(ctx, d, phase, shownLink(speaker));
+  if (phase !== undefined) studioPhase(ctx, d, phase, link);
   if (held > LO && !vuHardware()) studioHeld(ctx, d, scale.at(held));
   studioNeedle(ctx, d, scale.needle(level));
   studioFoot(ctx, d, { name: speaker.label, tag: speaker.rms ? (prePoint() ? "PRE" : "RMS") : "", over: speaker.over, faint: speaker.present === false,

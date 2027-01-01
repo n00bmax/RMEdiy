@@ -356,8 +356,8 @@ These can be used in other Go programs, without the rest of RMEdiy:
 | Package | For |
 | --- | --- |
 | [`pkg/mcp`](pkg/mcp) | an MCP server of your own, over HTTP or standard input and output. Standard library only |
-| [`pkg/oscmcp`](pkg/oscmcp) | letting an assistant control any device that speaks OSC |
-| [`pkg/osc`](pkg/osc) | reading and writing OSC messages |
+| [`pkg/osc`](pkg/osc) | OSC messages, and a link to a device that keeps what it reports |
+| [`pkg/oscmcp`](pkg/oscmcp) | letting an assistant control any device that speaks OSC, with the safety rules for TotalMix. RMEdiy uses it too |
 | [`pkg/converters`](pkg/converters), [`pkg/adi/model`](pkg/adi/model) | what the MIDI messages of RME's converters mean, and the ADI-2 models |
 | [`pkg/measure`](pkg/measure) | spectrum, loudness, true peak and phase from samples |
 | [`pkg/tmremote`](pkg/tmremote) | TotalMix's Network Remote |

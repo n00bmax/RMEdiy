@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/n00bmax/RMEdiy/pkg/osc"
 	"github.com/n00bmax/RMEdiy/pkg/oscmcp"
 )
 
@@ -21,15 +22,15 @@ func main() {
 	any := flag.Bool("any-address", false, "allow addresses the device has not reported")
 	flag.Parse()
 
-	o := oscmcp.Options{Instructions: "An OSC device. Look for addresses with osc_find before setting one."}
+	rules, ports := oscmcp.Rules{Instructions: "An OSC device. Look for addresses with osc_find before setting one."}, osc.LinkOptions{}
 	if *totalmix {
-		o = oscmcp.TotalMix()
+		rules, ports = oscmcp.TotalMix(), oscmcp.TotalMixLink()
 	}
-	o.ReadOnly, o.Unreported = *readOnly, *any
-	link, err := oscmcp.Open(*send, *listen, o)
+	rules.ReadOnly, rules.Unreported = *readOnly, *any
+	link, err := osc.Open(*send, *listen, ports)
 	if err == nil {
 		defer link.Close()
-		err = link.Server("osc-mcp").ServeStdio(context.Background(), os.Stdin, os.Stdout)
+		err = oscmcp.Server("osc-mcp", link, rules).ServeStdio(context.Background(), os.Stdin, os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "osc-mcp:", err)

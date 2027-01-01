@@ -420,6 +420,7 @@ const overviewMonitor = (() => {
     }
     const loudest = paintMeterCells(now, canvas, cells, style, {
       minWidth: 200, fallbackWidth: 260, stackDorrough: true, scale: true,
+      beside: new Set(monitor.cards.flatMap((c) => c.cells.flatMap((cell) => cell.keys))),
       forceCols: style === "digital" && !isVertical() ? 1 : 2,
     });
     if (textFrame) {
