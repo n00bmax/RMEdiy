@@ -216,6 +216,7 @@ function markSource(source) {
     button.classList.toggle("is-active", button.dataset.source === source);
   }
   $("#rgb-source-note").textContent = SOURCE_NOTE[source] || "";
+  $("#over-lighting").hidden = source !== "signalrgb";
   // The region only matters when RMEdiy is doing the sampling.
   const picker = $("#region-stage");
   const dim = source !== "screen";

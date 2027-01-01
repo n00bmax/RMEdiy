@@ -204,7 +204,7 @@ func APISignalRGBPlugin(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 		payload["installed"] = true
 		payload["path"] = target
 		payload["up_to_date"] = string(got) == string(want)
-		effect, _ := signalRGBPlugin.ReadFile("RMEdiy Meters.html")
+		effect, _ := pluginFile("RMEdiy Meters.html")
 		have, err := os.ReadFile(fileTarget(dir, "RMEdiy Meters.html"))
 		payload["effect_installed"] = err == nil
 		payload["effect_up_to_date"] = err == nil && string(have) == string(effect)
@@ -235,7 +235,7 @@ func APISignalRGBPluginInstall(w http.ResponseWriter, r *http.Request, _ httprou
 	dir := dirs[0]
 	written := make([]string, 0, len(pluginFiles))
 	for name := range pluginFiles {
-		data, err := signalRGBPlugin.ReadFile(name)
+		data, err := pluginFile(name)
 		if err != nil {
 			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
@@ -257,8 +257,8 @@ func APISignalRGBPluginInstall(w http.ResponseWriter, r *http.Request, _ httprou
 		"installed": true,
 		"dir":       dir,
 		"files":     written,
-		// SignalRGB 2.5 loaded a changed plugin within seconds. Older ones read the
-		// folder only when they start.
-		"next": "If the \"RMEdiy ADI-2\" device does not appear in SignalRGB within a minute, restart SignalRGB.",
+		// SignalRGB 2.5 loads a changed plugin within seconds, but reads the effects
+		// only when it starts.
+		"next": "Restart SignalRGB once, because it looks for new effects only when it starts.",
 	})
 }

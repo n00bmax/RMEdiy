@@ -40,6 +40,7 @@ function wire() {
   wireChecks();
   wireEvents();
   wireIntegrations();
+  wireLighting();
   wireGuide();
   wireAPIDocs();
   wireMeterText();

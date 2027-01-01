@@ -48,7 +48,7 @@ const lightingMarkup = `<p class="empty" data-say></p>
       <label class="srgb-bright"><span>Brightness</span><input type="range" min="0" max="100" data-srgb="brightness"><output></output></label>
       <button type="button" class="chip" data-srgb="meters" title="Our own effect: your lights follow the levels of the interface">Lights follow the meters</button>
     </div>
-    <div class="srgb-stage" aria-label="SignalRGB's layout"></div>
+    <div class="srgb-room"><div class="srgb-stage" aria-label="SignalRGB's layout"></div></div>
     <p class="hint" data-note></p>
   </div>`;
 function mountLighting(host) {
@@ -110,7 +110,7 @@ function mountLighting(host) {
       part("layout").innerHTML = srgb.layouts.map((l) => `<option>${esc(l)}</option>`).join("");
       part("layout").value = srgb.layout;
       host.querySelector(".srgb-layout").hidden = srgb.layouts.length < 2;
-      part("meters").hidden = !srgb.our_effect || srgb.our_effect === srgb.effect.id;
+      part("meters").hidden = !srgb.our_effect || srgb.effect_unread || srgb.our_effect === srgb.effect.id;
     }
     for (const el of host.querySelectorAll("[data-srgb]")) el.disabled = locked;
     part("enabled").classList.toggle("is-on", srgb.enabled);
@@ -121,7 +121,7 @@ function mountLighting(host) {
     }
     if (drag || moveRunning) return;
     const boxes = canvasBoxes(srgb);
-    const key = JSON.stringify([boxes, srgb.canvas, srgb.can_move, locked]);
+    const key = JSON.stringify([boxes, srgb.canvas, srgb.can_move, srgb.effect_unread, locked]);
     if (key === shown) return;
     shown = key;
     const held = stage.contains(document.activeElement);
@@ -136,7 +136,15 @@ function mountLighting(host) {
     });
     if (held) stage.querySelector('[data-ours="1"]')?.focus();
     const parts = srgb.devices.filter((d) => d.parts).length;
-    setText(host.querySelector("[data-note]"), [srgb.move_note || "Drag ADI-2 to choose which part of the picture colours its meters. The other devices are moved in SignalRGB.",
+    setText(host.querySelector("[data-note]"), [srgb.effect_unread ? "Restart SignalRGB once. It reads our effect, which lets the lights follow the meters, only when it starts." : "", srgb.move_note || "Drag ADI-2 to choose which part of the picture colours its meters. The other devices are moved in SignalRGB.",
       parts ? `Fans and strips on ${parts} ${parts === 1 ? "controller are" : "controllers are"} not reported.` : ""].filter(Boolean).join(" "));
   };
+}
+/* The same controls stand on the Overview, in Setup and on a dashboard card. */
+function wireLighting() {
+  const places = $$("[data-lighting]").map((host) => ({ host, update: mountLighting(host) }));
+  setInterval(() => {
+    if (document.hidden) return;
+    for (const { host, update } of places) if (host.offsetParent) update();
+  }, 250);
 }

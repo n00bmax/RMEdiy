@@ -263,6 +263,8 @@
               <button type="button" class="chip primary" id="plugin-install-go">Install plugin</button>
             </div>
 
+            <div data-lighting id="over-lighting" hidden></div>
+
             <p class="hint no-capture-note" id="no-capture-note" hidden></p>
             <div class="region-controls" id="region-controls">
               <label class="field"><span>Screen</span><select id="region-display"></select></label>
@@ -928,6 +930,10 @@
         <section class="panel integrations">
           <header><h2>Integrations</h2></header>
           <div id="intg-list" class="check-groups"></div>
+        </section>
+        <section class="panel" id="pc-lighting">
+          <header><h2>PC lighting</h2><span class="hint">SignalRGB's effect, brightness and layout</span></header>
+          <div data-lighting></div>
         </section>
         <details class="panel hidden-routes" id="hidden-routes">
           <summary>Open sends that OSC does not show <span class="hint" id="hidden-count"></span></summary>

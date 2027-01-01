@@ -444,6 +444,15 @@ lights on the device and not on a subdevice, and fans and strips cannot be drawn
 in the registry is never written. Nothing but `RMEdiyADI2` is ever moved. A changed
 plugin is loaded by SignalRGB 2.5 without a restart.
 
+**The effect runs in SignalRGB's own small browser, which logs no script errors.** It must begin
+with `<head>` and not with a doctype, or SignalRGB waits 15 seconds for its description and
+gives up ("Metadata timeout" in its log). Each `<meta property>` becomes a global variable, so
+declaring one again stops the script. Effects are read only when SignalRGB starts: until then ours
+is listed under its file name (`effect_unread`). It runs with the address
+`https://signalrgbmarketplace.pages.dev`, so websockets, fetch and XHR to `http://127.0.0.1` are blocked
+as mixed content. Pictures are not, and with `crossOrigin` and CORS they can be read. So
+`/api/signalrgb/levels.png` has the levels in its pixels. It takes a pass that Install writes into the file.
+
 **A network plugin needs a `DiscoveryService`.** SignalRGB loads plugins by
 matching VID and PID against the USB bus; a `Type() "network"` plugin has
 nothing to match, so the discovery service is what creates the device. It

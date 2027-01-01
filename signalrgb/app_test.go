@@ -87,7 +87,7 @@ func started(t *testing.T, leds string) (*fake, *app) {
 func TestTheStateHasTheDevicesWhereTheyStand(t *testing.T) {
 	_, a := started(t, "16")
 	s := a.read()
-	if !s.Running || s.Brightness != 80 || s.Effect.Name != "Screen Ambience" || s.OurEffect != ourEffect || s.Layout != "first" || len(s.Effects) != 2 {
+	if !s.Running || s.Brightness != 80 || s.Effect.Name != "Screen Ambience" || s.OurEffect != ourEffect || !s.EffectUnread || s.Layout != "first" || len(s.Effects) != 2 {
 		t.Fatalf("state is %+v", s)
 	}
 	if len(s.Devices) != 3 || !s.CanMove {

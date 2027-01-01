@@ -6,7 +6,10 @@
 .srgb-bar select { max-width: 190px; }
 .srgb-bright input { width: 110px; }
 .srgb-bright output { min-width: 42px; color: var(--text); }
-.srgb-stage { position: relative; width: 100%; max-height: 420px; align-self: center; overflow: hidden; touch-action: none; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; }
+.srgb-stage { position: relative; width: min(100%, 672px); margin: 0 auto; overflow: hidden; touch-action: none; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; }
+/* On a card the layout takes the height that is left, and keeps its shape. */
+.srgb:not([data-lighting]) .srgb-room { flex: 1; min-height: 90px; container-type: size; }
+.srgb:not([data-lighting]) .srgb-stage { width: min(100cqw, 160cqh); }
 .srgb-box { position: absolute; box-sizing: border-box; display: block; padding: 2px 4px; line-height: 1.25; text-align: left; overflow: hidden; font: inherit; font-size: var(--fs-small); color: var(--text-dim); background: color-mix(in srgb, var(--text-dim) 10%, transparent); border: 1px solid var(--line-hot); border-radius: 3px; }
 .srgb-box[data-tall="1"] { padding: 4px 0; writing-mode: vertical-rl; }
 .srgb-box span { display: block; max-width: 100%; max-height: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

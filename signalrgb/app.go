@@ -65,17 +65,19 @@ type Effect struct {
 
 // State is everything the console shows of SignalRGB.
 type State struct {
-	Running    bool       `json:"running"`
-	Note       string     `json:"note,omitempty"`
-	Enabled    bool       `json:"enabled"`
-	Brightness int        `json:"brightness"`
-	Effect     Effect     `json:"effect"`
-	Effects    []Effect   `json:"effects"`
-	OurEffect  string     `json:"our_effect,omitempty"`
-	Layout     string     `json:"layout,omitempty"`
-	Layouts    []string   `json:"layouts"`
-	Canvas     [2]float64 `json:"canvas"`
-	Devices    []Device   `json:"devices"`
+	Running    bool     `json:"running"`
+	Note       string   `json:"note,omitempty"`
+	Enabled    bool     `json:"enabled"`
+	Brightness int      `json:"brightness"`
+	Effect     Effect   `json:"effect"`
+	Effects    []Effect `json:"effects"`
+	OurEffect  string   `json:"our_effect,omitempty"`
+	// EffectUnread: it is installed, but SignalRGB needs a restart to read it.
+	EffectUnread bool       `json:"effect_unread,omitempty"`
+	Layout       string     `json:"layout,omitempty"`
+	Layouts      []string   `json:"layouts"`
+	Canvas       [2]float64 `json:"canvas"`
+	Devices      []Device   `json:"devices"`
 	// CanMove says that our own device can be moved from here.
 	CanMove  bool   `json:"can_move"`
 	MoveNote string `json:"move_note,omitempty"`
@@ -90,6 +92,7 @@ type app struct {
 	at        time.Time
 	effects   []Effect
 	effectsAt time.Time
+	unread    bool
 }
 
 var errUnknown = errors.New("SignalRGB does not have it")
@@ -274,8 +277,10 @@ func (a *app) readLists(s *State) {
 	if time.Since(a.effectsAt) > time.Minute {
 		var got list
 		if a.send(http.MethodGet, a.api+"/lighting/effects", nil, &got) == nil {
-			a.effects, a.effectsAt = nil, time.Now()
+			a.effects, a.effectsAt, a.unread = nil, time.Now(), false
 			for _, e := range got.Data.Items {
+				// Shown by its file's name, it was not read, and cannot be run.
+				a.unread = a.unread || e.ID == ourEffect && e.Attributes.Name == e.ID
 				a.effects = append(a.effects, Effect{e.ID, strings.TrimSuffix(e.Attributes.Name, ".html")})
 			}
 		}
@@ -284,6 +289,7 @@ func (a *app) readLists(s *State) {
 	for _, e := range a.effects {
 		if e.ID == ourEffect {
 			s.OurEffect = e.ID
+			s.EffectUnread = a.unread
 		}
 	}
 	var layouts, current list

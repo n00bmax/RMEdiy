@@ -1,8 +1,6 @@
-<!doctype html>
-<html>
 <head>
   <title>RMEdiy Meters</title>
-  <meta description="Drives your lighting from a real RME interface. Subscribes to RMEdiy's websocket and lights the canvas from live TotalMix channel meters, so the PC lights follow what the audio hardware is actually doing rather than what is on screen." />
+  <meta description="Drives your lighting from a real RME interface. Lights the canvas from live TotalMix channel meters, so the PC lights follow what the audio hardware is actually doing rather than what is on screen." />
   <meta publisher="RMEdiy" />
 
   <meta property="rmediy_host" label="RMEdiy host" type="textfield" default="127.0.0.1" />
@@ -12,23 +10,18 @@
   <meta property="mode" label="Mode" type="combobox" values="Spectrum,Level Colour,VU Bars" default="Spectrum" />
   <meta property="smoothing" label="Smoothing" type="number" min="0" max="95" default="55" />
   <meta property="saturation" label="Saturation" type="number" min="0" max="100" default="100" />
-
-  <style>
-    html, body { margin: 0; background: #000; overflow: hidden; }
-    canvas { display: block; }
-  </style>
 </head>
-<body>
+
+<body style="margin: 0; padding: 0; background: #000; overflow: hidden;">
   <canvas id="exCanvas" width="320" height="200"></canvas>
+</body>
 
   <script>
     /* RMEdiy Meters — a SignalRGB effect.
      *
-     * The previous way round was SignalRGB polling RMEdiy's REST meters
-     * endpoint on a timer. This subscribes to the same websocket the console
-     * uses, so levels arrive as the device reports them instead of being
-     * sampled at whatever rate a poller happened to pick, and there is no
-     * HTTP request per frame.
+     * SignalRGB runs an effect as a page of an https website, so it may not open a
+     * connection to this computer. It may load pictures. RMEdiy therefore sends the
+     * levels as one: two pixels a channel, which are read here as numbers.
      *
      * SignalRGB renders this canvas to the lights, so everything here is
      * ordinary 2D drawing. Meter values are dBFS; the scale below is the same
@@ -38,14 +31,20 @@
     const canvas = document.getElementById("exCanvas");
     const ctx = canvas.getContext("2d");
 
-    // SignalRGB sets these from the meta properties above.
-    let rmediy_host = "127.0.0.1";
-    let rmediy_port = 3333;
-    let bus = "Outputs";
-    let floor_db = 60;
-    let mode = "Spectrum";
-    let smoothing = 55;
-    let saturation = 100;
+    /* SignalRGB puts each setting above into a variable of that name. Declared here as
+     * well, the script would not start. In an ordinary browser they do not exist. */
+    const settings = {
+      host: () => (typeof rmediy_host === "undefined" ? "127.0.0.1" : rmediy_host),
+      port: () => (typeof rmediy_port === "undefined" ? 3333 : rmediy_port),
+      bus: () => (typeof bus === "undefined" ? "Outputs" : bus),
+      floor: () => (typeof floor_db === "undefined" ? 60 : Number(floor_db)),
+      mode: () => (typeof mode === "undefined" ? "Spectrum" : mode),
+      smoothing: () => (typeof smoothing === "undefined" ? 55 : Number(smoothing)),
+      saturation: () => (typeof saturation === "undefined" ? 100 : Number(saturation)),
+    };
+
+    // Written in by RMEdiy when it installs this file. It opens the levels and nothing else.
+    const PASS = "";
 
     const BUS_PREFIX = { Outputs: "out/", Inputs: "in/", Playback: "pb/", All: "" };
 
@@ -68,58 +67,74 @@
     }
 
     function level(db) {
-      const base = curve(-Math.abs(floor_db));
+      const base = curve(-Math.abs(settings.floor()));
       if (base >= 1) return 0;
       return Math.max(0, Math.min(1, (curve(db) - base) / (1 - base)));
     }
 
     let meters = {};
-    let connected = false;
+    let heardAt = 0;
     const smoothed = new Map();
+    const heard = new Map();
 
-    /* The socket reconnects on its own. RMEdiy may be restarting, or the
-     * machine it runs on may be asleep — neither should stop the effect, it
-     * just goes dark until the data comes back. */
-    function connect() {
-      let socket;
-      try {
-        socket = new WebSocket(`ws://${rmediy_host}:${rmediy_port}/ws`);
-      } catch (e) {
-        setTimeout(connect, 3000);
-        return;
+    const ROWS = { 1: "out/", 2: "in/", 3: "pb/" };
+    const sheet = document.createElement("canvas");
+    sheet.height = 1;
+
+    function read(picture) {
+      sheet.width = picture.naturalWidth;
+      const pen = sheet.getContext("2d");
+      pen.drawImage(picture, 0, 0);
+      const p = pen.getImageData(0, 0, sheet.width, 1).data;
+      const now = {};
+      for (let i = 0; i + 7 < p.length; i += 8) {
+        if (ROWS[p[i]]) now[ROWS[p[i]] + p[i + 1]] = (p[i + 4] * 256 + p[i + 5]) / 100 - 200;
       }
-      socket.onopen = () => { connected = true; };
-      socket.onmessage = (event) => {
-        let frame;
-        try { frame = JSON.parse(event.data); } catch (e) { return; }
-        if (frame.type === "meters") meters = frame.data || {};
-      };
-      socket.onclose = () => { connected = false; setTimeout(connect, 3000); };
-      socket.onerror = () => { try { socket.close(); } catch (e) {} };
+      meters = now;
+      heardAt = Date.now();
     }
-    connect();
+
+    /* Each loader asks for the next picture when it has one. Without RMEdiy, or while its
+     * computer sleeps, the effect goes dark and tries again every three seconds. */
+    let asked = 0;
+    function load() {
+      const picture = new Image();
+      picture.crossOrigin = "anonymous";
+      const mine = ++asked;
+      picture.onload = () => {
+        if (mine > shown) { shown = mine; read(picture); }
+        setTimeout(load, 10);
+      };
+      picture.onerror = () => setTimeout(load, 3000);
+      picture.src = `http://${settings.host()}:${settings.port()}/api/signalrgb/levels.png?pass=${PASS}&n=${mine}`;
+    }
+    let shown = 0;
+    load();
+    setTimeout(load, 35);
 
     function activeLevels() {
-      const prefix = BUS_PREFIX[bus] ?? "out/";
+      const prefix = BUS_PREFIX[settings.bus()];
       const out = [];
       for (const key of Object.keys(meters)) {
-        if (prefix && !key.startsWith(prefix)) continue;
+        if (prefix ? !key.startsWith(prefix) : !/^(out|in|pb)\//.test(key)) continue;
         const db = meters[key];
         if (typeof db !== "number") continue;
         // Smooth per channel so the lights do not strobe on every packet.
-        const alpha = 1 - Math.min(0.95, smoothing / 100);
+        const alpha = 1 - Math.min(0.95, settings.smoothing() / 100);
         const previous = smoothed.get(key);
         const value = level(db);
         const next = previous === undefined ? value : previous + (value - previous) * alpha;
         smoothed.set(key, next);
-        out.push({ key, value: next });
+        // A desk has dozens of silent channels. Only those heard lately get a place.
+        if (next > 0.02) heard.set(key, Date.now());
+        if (Date.now() - (heard.get(key) || 0) < 10000) out.push({ key, value: next });
       }
       out.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
       return out;
     }
 
     function hsl(hue, lightness) {
-      const sat = Math.max(0, Math.min(100, saturation));
+      const sat = Math.max(0, Math.min(100, settings.saturation()));
       return `hsl(${hue}, ${sat}%, ${Math.round(lightness * 100)}%)`;
     }
 
@@ -127,11 +142,12 @@
       const w = canvas.width;
       const h = canvas.height;
       const levels = activeLevels();
+      const mode = settings.mode();
 
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, w, h);
 
-      if (!connected || levels.length === 0) {
+      if (Date.now() - heardAt > 3000 || levels.length === 0) {
         requestAnimationFrame(render);
         return;
       }
@@ -154,16 +170,19 @@
         // Spectrum: channels spread across the canvas, each a soft pool of
         // light whose size and brightness follow its level. Reads well on
         // strips and fans, where hard bars do not.
+        // Where pools meet, the brighter one shows, without a dark rim around each.
+        ctx.globalCompositeOperation = "lighten";
         levels.forEach((channel, i) => {
           const x = levels.length === 1 ? w / 2 : (i / (levels.length - 1)) * w;
           const radius = Math.max(w, h) * (0.12 + channel.value * 0.5);
           const gradient = ctx.createRadialGradient(x, h / 2, 0, x, h / 2, radius);
-          const colour = hsl((1 - channel.value) * 120, 0.12 + channel.value * 0.42);
-          gradient.addColorStop(0, colour);
-          gradient.addColorStop(1, "rgba(0,0,0,0)");
+          const hue = (1 - channel.value) * 120, light = 0.12 + channel.value * 0.42;
+          gradient.addColorStop(0, hsl(hue, light));
+          gradient.addColorStop(1, hsl(hue, 0));
           ctx.fillStyle = gradient;
-          ctx.fillRect(0, 0, w, h);
+          ctx.fillRect(x - radius, 0, radius * 2, h);
         });
+        ctx.globalCompositeOperation = "source-over";
       }
 
       requestAnimationFrame(render);
@@ -171,5 +190,4 @@
 
     render();
   </script>
-</body>
-</html>
+

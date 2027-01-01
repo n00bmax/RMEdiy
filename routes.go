@@ -257,6 +257,7 @@ func initRmediator() {
 	// Live push for the console and Home Assistant: status, channel state,
 	// ADI parameters and meter frames.
 	router.GET("/ws", auth.ReadGate(hub.ServeWS))
+	router.GET("/api/signalrgb/levels.png", signalrgb.APILevels)
 	// Identity and the OIDC flow.
 	router.GET("/api/auth/me", auth.Me)
 	router.GET("/auth/login", auth.Login)

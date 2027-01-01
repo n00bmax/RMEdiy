@@ -148,9 +148,10 @@ func TestEveryMutatingRouteIsGated(t *testing.T) {
 func TestEveryReadRouteIsGated(t *testing.T) {
 	// Reachable unauthenticated, or there is no way to become authenticated.
 	openByDesign := map[string]string{
-		"/auth/login":    "starts the login flow; gating it makes logging in impossible",
-		"/auth/callback": "completes the login flow; the caller has no session yet by definition",
-		"/api/auth/me":   "reports only the caller's own identity, and is how the console knows to offer a login",
+		"/auth/login":               "starts the login flow; gating it makes logging in impossible",
+		"/auth/callback":            "completes the login flow; the caller has no session yet by definition",
+		"/api/auth/me":              "reports only the caller's own identity, and is how the console knows to offer a login",
+		"/api/signalrgb/levels.png": "the levels only, and it asks for its pass or a login itself: TestTheLevelsNeedThePass",
 	}
 
 	_, files := parsedPackage(t)

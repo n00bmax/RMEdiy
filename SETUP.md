@@ -1500,7 +1500,7 @@ themselves. **Add element** puts something on the current one:
 | Hardware picture | a unit's front, back or both, with its lamps and displays live. An ADI-2 sends no levels, so its display shows the channel that feeds it, which you choose under the picture |
 | Control room | mute all, dim, mono, speaker B, talkback, external in and mute FX, as far as TotalMix reports them |
 | Snapshots and scenes | loads a TotalMix snapshot or recalls a saved scene |
-| PC lighting | SignalRGB: effect, brightness, on and off, and its layout. Drag ADI-2 to choose which part of the picture colours its meters. The other devices are shown to aim by and are moved in SignalRGB. Needs SignalRGB on the same computer, and its local API, which needs a Pro account |
+| PC lighting | Also on the Overview under Lighting, and in Setup. SignalRGB: effect, brightness, on and off, and its layout. Drag ADI-2 to choose which part of the picture colours its meters. The other devices are shown to aim by and are moved in SignalRGB. Needs SignalRGB on the same computer, and its local API, which needs a Pro account |
 | Equipment | which devices answer, and what dropped out or came back |
 | Surround meters | the surround bed as meter faces |
 | EQ curve | one channel's EQ |
@@ -2234,10 +2234,14 @@ every 5 seconds, so "silent" genuinely means it is not running.
 
 - *Never pushed* - the "RMEdiy ADI-2" device is not enabled in SignalRGB, or
   the plugin is not installed. **Setup** has **Install** or **Update** for it under
-  Integrations. Then enable the device in SignalRGB. If it is not listed within a
-  minute, restart SignalRGB. RMEdiy reads the folder from SignalRGB's settings,
+  Integrations. Restart SignalRGB once afterwards, because it reads new effects only when
+  it starts, and enable the device there. RMEdiy reads the folder from SignalRGB's settings,
   because it can be anywhere. If it finds none, run SignalRGB once, or copy the files
   in by hand from the plugin repo: the `.js` into `Plugins`, the `.html` into `Effects`.
+- **The lights do not follow the meters.** Press **Update** or **Install** in Setup and restart
+  SignalRGB. Where reading RMEdiy needs a login, the effect gets in with a pass that Install
+  writes into it. It opens the levels only, and a new API key needs a new install. A copy put
+  there by hand has no pass, and there is none without an API key.
 
   A plugin in the wrong folder is ignored in silence - no error, the device
   simply never appears.

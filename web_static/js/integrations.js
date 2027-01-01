@@ -16,7 +16,7 @@ function signalRGBCard({ plugin }, lighting) {
   const current = plugin.installed && plugin.up_to_date && plugin.effect_up_to_date;
   const found = (plugin.candidates || []).length && (plugin.installed || lighting?.running);
   const says = current ? "installed" : plugin.installed ? "update ready" : found ? "not installed" : "not found";
-  const body = current ? `<p>${lighting?.running ? `Running, effect: ${esc(lighting.effect.name)}.` : "SignalRGB is not running."} Its card is under Dashboards, PC lighting.</p>`
+  const body = current ? `<p>${lighting?.running ? `Running, effect: ${esc(lighting.effect.name)}.` : "SignalRGB is not running."} Its controls are below, on the Overview under Lighting, and on a dashboard card.</p>`
     : found ? `<button type="button" class="chip primary" data-intg="signalrgb">${plugin.installed ? "Update" : "Install"}</button>`
       : `<p>Start SignalRGB once, so that its folder can be found.</p>`;
   return intgCard("SignalRGB", current, says, what + body);
