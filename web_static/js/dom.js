@@ -71,6 +71,13 @@ function openTextWindow(now) {
   textFrame = now - textAt >= 100;
   if (textFrame) textAt = now;
 }
+/* A figure drawn on a canvas changes in the same frames as those written on the page, so
+ * two of one reading never differ. */
+const steadyTexts = new Map();
+function steadyText(name, text) {
+  if (textFrame || !steadyTexts.has(name)) steadyTexts.set(name, text);
+  return steadyTexts.get(name);
+}
 function clearCanvas(canvas) {
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);

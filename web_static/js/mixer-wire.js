@@ -3,7 +3,7 @@
 /* A strip's fader writes the send into the chosen submix, or the channel's own
  * level when there is none. On Trim it moves all of the channel's sends. */
 function setStripLevel(ch, db, step) {
-  const key = ch.key, nodes = state.view === "mixer" ? stripNodes.get(key) : null;
+  const nodes = state.view === "mixer" ? stripNodes.get(ch.key) : null;
   const send = submixSendFor(ch);
   // A channel of the group may be filtered out of the page.
   if (nodes) {
@@ -13,9 +13,9 @@ function setStripLevel(ch, db, step) {
   if (trimOn(ch)) {
     queueTrim(ch, db);
   } else if (send) {
-    queueSendLevel(key, send, db, "", step);
+    queueSendLevel(levelKeyOf(ch), send, db, "", step);
   } else {
-    queueSend(key, ch, "level", db, `/api/totalmix/channel/${ch.id}/level`, { value: db }, "Level", step);
+    queueSend(ch.key, ch, "level", db, `/api/totalmix/channel/${ch.id}/level`, { value: db }, "Level", step);
   }
 }
 function typeStripLevel(readout) {
@@ -82,12 +82,13 @@ function wireStrips(strips) {
       moveFader(root, faderDb(Number(event.target.value)));
     } else if (event.target.closest(".strip-pan")) {
       const pan = Number(event.target.value);
+      const waits = atStrip(root, () => panKeyOf(ch));
       $(".strip-pan span", root).textContent = panLabel(pan);
       if (send) {
-        queueSend(`${key}:pan`, send, "pan", pan, "/api/totalmix/control",
+        queueSend(waits, send, "pan", pan, "/api/totalmix/control",
           { address: `/mix/${send.bus}/${send.source}/${send.destination}/balpan`, value: pan }, "Pan");
       } else {
-        queueSend(`${key}:pan`, ch, "pan", pan, `/api/totalmix/channel/${id}/pan`, { value: pan }, "Pan");
+        queueSend(waits, ch, "pan", pan, `/api/totalmix/channel/${id}/pan`, { value: pan }, "Pan");
       }
     }
   });
@@ -304,18 +305,18 @@ function wireMixer() {
   });
 }
 /* Mute or solo of a channel, from its button or from the matrix. */
-function switchChannel(ch, control, paint, step) {
-  const current = Boolean(ch[control]), next = !current;
+function switchChannel(ch, control, paint, step, next = !ch[control]) {
+  const current = Boolean(ch[control]);
   ch[control] = next;
   paint();
   if (control === "mute" && next && mutesIdle()) {
     notify("Set, but TotalMix's Global Mute is off, so no mute has an effect. The button above the meters turns it on.");
   }
   const mark = `${ch.key}:${control}`;
-  state.pending.set(mark, undefined);
+  waitFor(mark, undefined);
   post(`/api/totalmix/channel/${ch.id}/${control}`, { value: next }, control, step)
     .catch(() => { ch[control] = current; })
-    .finally(() => { state.pending.delete(mark); updateStripValues(); });
+    .finally(() => { waitOver(mark); updateStripValues(); });
 }
 /* Phase is stored per side, and one press means both. */
 function sendStripSwitch(address, next, redraw) {

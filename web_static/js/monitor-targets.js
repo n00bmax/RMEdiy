@@ -15,10 +15,7 @@ function channelTargets(device, into) {
 }
 /* The send a source's card works on. */
 function targetSend(t) {
-  const { type, index } = t.output;
-  const bus = type === "input" ? "in" : "pb";
-  return (state.sends || []).find((s) => s.bus === bus && s.source === index && s.destination === t.into)
-    || { bus, source: index, destination: t.into, level: MIN_DB, missing: true };
+  return inMix(t.into, () => submixSendFor(t.output)) || { bus: t.output.bus, source: t.output.index, destination: t.into, level: MIN_DB, missing: true };
 }
 function wireMonitorPicker(host, { targets, chosen, choose }) {
   let find = "";

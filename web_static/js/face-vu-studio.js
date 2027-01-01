@@ -260,7 +260,8 @@ function drawStudioVU(ctx, x, y, w, h, speaker, now) {
   if (held > LO && !vuHardware()) studioHeld(ctx, d, scale.at(held));
   studioNeedle(ctx, d, scale.needle(level));
   studioFoot(ctx, d, { name: speaker.label, tag: speaker.rms ? (prePoint() ? "PRE" : "RMS") : "", over: speaker.over, faint: speaker.present === false,
-    figure: level <= LO && !speaker.rms ? "--" : printedText(speaker.db, speaker), held: state.peakHold ? (held > LO ? held.toFixed(1) : "--") : undefined });
+    figure: faceText(speaker, "vu", level <= LO && !speaker.rms ? "--" : printedText(speaker.db, speaker)),
+    held: state.peakHold ? faceText(speaker, "vuHeld", held > LO ? printedText(held, speaker) : "--") : undefined });
   ctx.restore();
 }
 /* A converter that reports steps: they are equally wide, and the needle stands in the

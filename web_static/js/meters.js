@@ -431,6 +431,7 @@ function paintMeterCells(now, canvas, cells, style = state.meterStyle, opts = {}
     return level;
   });
   paintFaceGrid(now, canvas, levels, style, opts);
+  opts.drew?.(levels);
   return loudest;
 }
 // Kept because the harnesses and several call sites name it: a wall over a
@@ -591,12 +592,14 @@ function renderOverviewMeters(now = performance.now()) {
     host.innerHTML = html;
 
     // Cache the nodes so the paint loop does no querying.
+    signalTops = null;
     host._rows = strips.map((group) => {
       const track = $(`.lvl-track[data-key="${CSS.escape(group.key)}"]`, host);
       const sides = $$(".lvl-side", track);
       return {
         key: group.key,
         keys: group.members.map((m) => m.key),
+        track,
         bars: sides.map((side) => $(".lvl-bar", side)),
         peaks: sides.map((side) => $(".lvl-peak", side)),
         name: track.previousElementSibling,
@@ -606,8 +609,10 @@ function renderOverviewMeters(now = performance.now()) {
     });
   }
 
-  for (const row of host._rows || []) {
-    if (isADI8QSKey(row.key)) { paintStepRow(row, floor); continue; }
+  const hidden = rowsOutOfSight(host, now);
+  (host._rows || []).forEach((row, n) => {
+    const away = hidden(n);
+    if (isADI8QSKey(row.key)) { if (away) countOver(row.key, levelNow(row.key)); else paintStepRow(row, floor); return; }
     // One bar per member, so a stereo strip shows both sides moving
     // independently - which is the entire reason to pair them.
     let loudest = null, top = NO_LEVEL;
@@ -616,7 +621,7 @@ function renderOverviewMeters(now = performance.now()) {
       const raw = values.length ? Math.max(...values) : null;
       const bar = row.bars[i];
       const pip = row.peaks[i];
-      if (raw === null) { if (bar) bar.style.clipPath = "inset(0 100% 0 0)"; if (pip) pip.style.opacity = "0"; return; }
+      if (raw === null) { styleOnce(bar, "clipPath", "inset(0 100% 0 0)"); styleOnce(pip, "opacity", "0"); return; }
       // Only the digital face reaches here - the other two paint a canvas and
       // return above - so this is always peak ballistics.
       const peak = ballistic(`signal:${key}`, raw, now);
@@ -628,20 +633,21 @@ function renderOverviewMeters(now = performance.now()) {
       if (pip) {
         if (state.peakHold) {
           const held = deviceHold(key, peak) ?? peakFor(`signal:${key}`, heldFrom(key, peak, now), now);
-          pip.style.opacity = held > -200 ? "0.9" : "0";
-          pip.style.transform = `translateX(calc(${meterPercent(held, floor).toFixed(2)}% - 2px))`;
+          if (away) return;
+          styleOnce(pip, "opacity", held > -200 ? "0.9" : "0");
+          styleOnce(pip, "transform", `translateX(calc(${meterPercent(held, floor).toFixed(2)}% - 2px))`);
           // As barBelowPeak, in terms the browser can work out: no layout read.
           if (held > -floor) short = `max(${short}, calc(${(100 - meterPercent(held, floor)).toFixed(2)}% + 2px + clamp(3px, 1%, 10px)))`;
-        } else pip.style.opacity = "0";
+        } else styleOnce(pip, "opacity", "0");
       }
-      if (bar) bar.style.clipPath = `inset(0 ${short} 0 0)`;
+      if (!away) styleOnce(bar, "clipPath", `inset(0 ${short} 0 0)`);
     });
-    if (loudest === null) continue;
-    const peak = loudest;
+    if (loudest === null) return;
+    const peak = loudest, over = countOver(row.key, top);
+    if (away) return;
     if (textFrame) setText(row.db, peak <= -99 ? "-∞" : peak.toFixed(1));
-
-    setRowFlags(row, countOver(row.key, top), peak <= -99);
-  }
+    setRowFlags(row, over, peak <= -99);
+  });
 }
 /* A row of a converter that reports bands: lit to the end of the band the level is in,
  * at once, and the band as its figure. A smoothed bar would pass through levels the
@@ -666,6 +672,26 @@ function setRowFlags(row, over, silent) {
   if (row.db.dataset.over !== flag) { row.db.dataset.over = flag; row.over.dataset.over = flag; }
   setText(row.over, over ? String(Math.min(over, 99)) : "");
   if (row.db.dataset.silent !== quiet) { row.db.dataset.silent = quiet; row.name.dataset.silent = quiet; }
+}
+/* Where each row of the list is, from its top. Only what can be seen is written: a list of
+ * every channel is several windows tall. What is measured goes on in all rows. */
+let signalTops = null;
+measured.push(() => { signalTops = null; });
+function rowsOutOfSight(host, now) {
+  const rows = host._rows || [];
+  if (rows.length < 20) return () => false;
+  if (!signalTops) {
+    const top = host.getBoundingClientRect().top;
+    signalTops = rows.map((row) => row.track.getBoundingClientRect().top - top);
+  }
+  const part = seenPart(host, now), tops = signalTops;
+  return (i) => tops[i] + 20 < part.top || tops[i] > part.bottom;
+}
+/* The stylesheet is only touched when something is different. */
+function styleOnce(el, name, value) {
+  if (!el || (el._drawn ??= {})[name] === value) return;
+  el._drawn[name] = value;
+  el.style[name] = value;
 }
 let explicitMeterStyle = false;
 /* The face chosen last time, if one was. */

@@ -73,13 +73,13 @@ function latestWrite(key, send, delay = 0) {
   return entry.done;
 }
 function queueWrite(key, path, payload, label, delay = 40, step) {
-  state.pending.set(key, typeof payload?.value === "number" ? payload.value : undefined);
+  waitFor(key, typeof payload?.value === "number" ? payload.value : undefined);
   let refused = false;
   latestWrite(key, async () => {
     try { await post(path, payload, label, step); refused = false; } catch { refused = true; } // post said why
   }, delay).then(() => {
     if (writeQueue.has(key)) return;
-    state.pending.delete(key);
+    waitOver(key, refused);
     // Back to what the unit has, and not only when it sends its next status.
     if (refused && path === "/api/adi/value") {
       updateADIValues(key);

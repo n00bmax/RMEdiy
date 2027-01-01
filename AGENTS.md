@@ -938,16 +938,10 @@ Measure arrivals by polling `/api/totalmix/meters` every few ms and timing the
 value changes; the OSC log at `/api/totalmix/osc/log` samples and is useless
 for intervals.
 
-**An integrator stepped twice in one frame runs twice as fast.**
-`ballistic`, `averageBallistic` and `vuBallistic` take their step from the
-frame clock, not from when the key last moved, so a second call for the same
-key in the same frame applied the whole step again. A meter wall and a
-surround card showing the same channel did it, and so did two surround cards
-with overlapping speakers - the meter's speed depended on how many cards were
-on screen. Each now steps a key once per frame (`steppedThisFrame`). The
-check for it in `settings-check` was vacuous at first: the sandbox's frame
-clock was 0, so every step was zero and both calls agreed. It drives
-`frame()` now and fails if the step is zero.
+**Each meter keeps its own time** (`steppedThisFrame`). It steps once a frame, however many cards
+show it, or its speed would depend on how many there are. The step is the time since this meter was
+last stepped, for up to a second. It was the page's frame time, cut off at 250 ms, so after a slow
+frame a bar stood 7 dB too high. After more than a second it begins at the level there is.
 
 **Stopping a MIDI listener does not close its port.** gomidi's stop only takes the reader away.
 The unit goes on sending into the open port, and from the 1024th message on rtmidi prints
@@ -3505,6 +3499,20 @@ Its channels share the card's width, up to 180 px each.
 with 240 px more on every side. A face outside it goes through `measureFace`, so its held peak,
 afterglow and balance go on as before.
 
+**A level on its way has one name** (`levelKeyOf`, `sendKeyOf`): the output, or the send with its source and
+destination. The knob on the Overview, Quick mix, the mixer and the matrix all write and read it there, so they
+move together in the next frame (`waitingChanged`) and go back together when it is refused (`refusedKey`). By the
+channel alone, two cards with one source in different mixes showed each other's level.
+
+**A figure is the face's own reading** (`shownFigures`, `faceText`): the same delay, the same frame, without the sub's
+display trim. The figures under a meter were read for the digital face, 40 ms ahead of a Dorrough.
+
+**Monitor control begins as Compact** (`monitor-compact.css`): all about an output in one column. Grouped and By
+output stay. On a phone Compact is Grouped (`layoutNow`).
+
+**The digital list writes only the rows in view** (`rowsOutOfSight`, `styleOnce`), and measures them all. With 134
+rows at 3840 pixels, without a graphics card, that went from 44 to 57 frames a second.
+
 **The graphics card takes a whole wall as one order** (`gpu-canvas.js`). The browser gives canvases to
 the card by itself, but each `fillRect` is an order, and 192 Dorroughs had some ten thousand a frame.
 `GPUPainter` answers like a 2D context and collects them. The faces do not know which of the two they
@@ -3523,8 +3531,7 @@ Readings are never changed.
 smoothed again. Without it `vuBallistic` takes the peaks to 99% in 300 ms.
 
 **Quick mix keeps its own order.** Dragging a name uses the mixer's `wireStripMove` with `reorder`, and
-turns what was shown into the card's own list. Options has arrows for the keyboard and for touch. A number
-beside a fader is written by the drag itself (`moveFaderHere`), because a card writes its text ten times a second. Its stereo balance is
+turns what was shown into the card's own list. Options has arrows for the keyboard and for touch. Its stereo balance is
 the card's own option (`lean`) and on at first; the Mixer page has its own switch.
 
 **On a phone a bar puts its further settings behind one button** (`wireFoldMore`, `.fold-more`). The

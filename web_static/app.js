@@ -199,6 +199,7 @@ function wire() {
   };
 
   const syncOptForm = () => {
+    sayAverages();
     const hs = $("#opt-hold-source");
     if (hs) hs.value = meterOpts.holdSource === "local" ? "local" : "device";
     const hsNote = $("#opt-hold-source-note");

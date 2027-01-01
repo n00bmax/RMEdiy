@@ -89,6 +89,19 @@ function rmsReading(keys, now, face = "digital") {
   return { avg };
 }
 
+/* In the meter settings: what the averages come from now, and that the two speeds for
+ * an average made here have nothing to do while TotalMix sends its own. */
+function sayAverages() {
+  const real = Boolean(state.status?.totalmix?.rms_feed?.live);
+  setText($("#opt-averages"), real
+    ? "Now: TotalMix sends its own RMS, averaged over 200 ms. The needles and the Dorrough\u2019s bar show it as it comes, so the two settings marked \u201cwithout RMS\u201d do nothing."
+    : "Now: no RMS from TotalMix. The needles and the Dorrough\u2019s bar are estimated from peaks, at the speeds set here. TotalMix\u2019s Network Remote port in Setup brings the real one.");
+  for (const id of ["#opt-avg-tau", "#opt-vu-tau"]) {
+    const field = $(id)?.closest(".field");
+    if (field) field.dataset.idle = real ? "1" : "0";
+  }
+}
+
 /* Marks a meter that shows it, where the name leaves room. */
 function drawRMSMark(ctx, right, middle, nameEnd) {
   ctx.save();

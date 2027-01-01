@@ -4,9 +4,10 @@
 const overviewMonitor = (() => {
   // RMEdiy gets no levels from an ADI-2. Which channel feeds each of its
   // outputs is wiring that nothing reports, so it is asked and never guessed.
-  const monitor = { layout: "grouped", selected: null, feeds: {}, feedOn: {}, into: {}, pairs: {}, cards: [] };
+  const monitor = { layout: "compact", selected: null, feeds: {}, feedOn: {}, into: {}, pairs: {}, cards: [] };
   try {
-    if (localStorage.getItem("rmediy.monitorLayout") === "split") monitor.layout = "split";
+    const layout = localStorage.getItem("rmediy.monitorLayout");
+    if (["grouped", "split"].includes(layout)) monitor.layout = layout;
     const saved = JSON.parse(localStorage.getItem("rmediy.monitors"));
     if (Array.isArray(saved)) monitor.selected = saved;
     monitor.feeds = JSON.parse(localStorage.getItem("rmediy.feeds")) || {};
@@ -70,6 +71,9 @@ const overviewMonitor = (() => {
     keep("rmediy.monitorFollow", on);
     updateMonitor();
   }
+  /* Compact has everything about an output in one column. A phone has no room for columns,
+   * and there the controls lie side by side as in Grouped. */
+  const layoutNow = () => (monitor.layout === "compact" && window.matchMedia?.("(max-width: 760px)").matches ? "grouped" : monitor.layout);
   let drawPicker = null;
 
   // The interface a source was chosen on, by its id in the config. The same
@@ -146,20 +150,27 @@ const overviewMonitor = (() => {
     knownFeeds = feeds;
     const byId = new Map(targets.map((t) => [t.id, t]));
     const visible = chosen().map((id) => byId.get(id)).filter(Boolean);
-    const grid = $("#monitor-grid");
+    const grid = $("#monitor-grid"), layout = layoutNow();
     const signature = targets.length ? JSON.stringify(visible.map((t) => [t.id, t.name, t.output?.id, t.volume, t.into])) : "none";
-    if (grid.dataset.signature !== signature || grid.dataset.layout !== monitor.layout) {
+    if (grid.dataset.signature !== signature || grid.dataset.layout !== layout) {
       grid.dataset.signature = signature;
-      grid.dataset.layout = monitor.layout;
+      grid.dataset.layout = layout;
       grid.innerHTML = visible.length || !targets.length ? "" : '<p class="hint">Use Choose controls to add a channel.</p>';
-      if (visible.length && monitor.layout === "grouped") {
+      if (visible.length && layout === "compact") grid.innerHTML = '<section class="panel monitor-columns"></section>';
+      if (visible.length && layout === "grouped") {
         grid.innerHTML = '<section class="panel monitor-bank" aria-label="Controls"></section>'
           + (visible.length > 1 ? `<nav class="bank-names" aria-label="Choose a control">${visible.map((t) => `<button type="button">${esc(t.name)}</button>`).join("")}</nav>` : "")
           + '<section class="panel meter-bank" aria-label="Meters"></section>';
         if (visible.length > 1) wireBankNames($(".monitor-bank", grid), $$(".bank-names button", grid));
       }
       monitor.cards = visible.map((t) => buildMonitorCard(t, (root, controls, signal) => {
-        if (monitor.layout !== "grouped") { grid.append(root); return; }
+        if (layout === "compact") {
+          root.classList.remove("panel");
+          $("label span", signal).textContent = "";
+          $(".monitor-columns", grid).append(root);
+          return;
+        }
+        if (layout !== "grouped") { grid.append(root); return; }
         controls.dataset.kind = signal.dataset.kind = root.dataset.kind;
         $("label span", signal).textContent = t.name;
         $(".monitor-bank", grid).append(controls);
@@ -180,11 +191,12 @@ const overviewMonitor = (() => {
       const feed = t.device ? t : moved ? null : feeds.find((f) => f.id === id);
       const options = (t.device ? [t] : feeds).map((f) => [f.id, t.device ? f.name : "Fed by " + f.name]);
       if (!t.device) options.unshift(["", "Choose meter source"]);
-      if (t.device && monitor.layout === "grouped") {
+      if (t.device && layout !== "split") {
         const index = t.output?.index;
         const kind = { input: "Input", playback: "Playback" }[t.output?.type] || "Output";
         options[0][1] = index == null ? "Main unavailable"
           : t.keys.length > 1 ? `${kind}${kind === "Playback" ? "" : "s"} ${index + 1}/${index + 2}` : `${kind} ${index + 1}`;
+        setText(card.where, layout === "compact" && index != null ? `${{ Input: "In", Playback: "Play" }[kind] || "Out"} ${index + 1}${t.keys.length > 1 ? `/${index + 2}` : ""}` : "");
       }
       if (!feed && id) {
         options.splice(0, options.length, [id, moved ? "Source was on " + (desks().find((d) => d.id === monitor.feedOn[t.id])?.name || monitor.feedOn[t.id]) : "Source not connected"],
@@ -209,7 +221,7 @@ const overviewMonitor = (() => {
     const spec = target.volume || { min: MIN_DB, max: MAX_DB, step: 0.1 };
     const dial = $(".monitor-dial", root);
     dial.innerHTML = knobMarkup({ ...spec, addr: target.id, cap: target.name + " volume" }, spec.min) + dialNumbers(spec);
-    const card = { target, dial: $(".knob", dial), input: $("input", dial),
+    const card = { target, where: $(".monitor-where", root), dial: $(".knob", dial), input: $("input", dial),
       readout: $(".monitor-value", root), ref: $(".monitor-ref", root), presets: $$("[data-level]", root), steps: $$("[data-step]", root),
       mute: $(".monitor-mute", root), dim: $(".monitor-dim", root),
       canvas: $("canvas", root), label: $(".meter-scale-label", root), figures: $(".monitor-figures", root), select: $(".monitor-signal select", root), signal: $(".monitor-signal", root) };
@@ -267,8 +279,13 @@ const overviewMonitor = (() => {
     return card;
   }
 
+  /* A channel the mixer and Quick mix have too, so they share its waiting value. */
+  const ownDesk = (t) => Boolean(t.device?.primary);
   function monitorKey(t, field) {
     const param = t[field];
+    if (ownDesk(t) && t.output && field !== "dim") {
+      return field === "mute" ? `${t.output.key}:mute` : t.into === undefined ? t.output.key : sendKeyOf(targetSend(t));
+    }
     return t.device ? "monitor:" + t.id + ":" + t.output?.id + ":" + (t.into ?? "") + ":" + field : param.address + "." + param.index;
   }
 
@@ -292,7 +309,7 @@ const overviewMonitor = (() => {
     // What 0 dB comes out as, where the unit reports it.
     const ref = !t.device && t.online ? adiNamed("Ref Level", t.volume.address)?.value : "";
     setText(card.ref, ref ? "Ref Level " + ref : "");
-    if (!draggingControl && level != null && Number(input.value) !== level) input.value = level;
+    if (!(draggingControl && document.activeElement === input) && level != null && Number(input.value) !== level) input.value = level;
     for (const field of ["mute", "dim"]) {
       const button = card[field];
       const value = monitorValue(t, field);
@@ -317,6 +334,11 @@ const overviewMonitor = (() => {
       queueWrite(key, "/api/adi/value", { address, index, value }, field);
     } else {
       const query = "?device=" + encodeURIComponent(t.device.id);
+      if (ownDesk(t) && field === "mute") { switchChannel(state.channelsByKey.get(t.output.key) || t.output, "mute", () => {}, undefined, Boolean(value)); return; }
+      if (ownDesk(t) && field === "volume" && t.into === undefined) {
+        queueSend(key, t.output, "level", value, `/api/totalmix/channel/${t.output.id}/level${query}`, { value }, "Level");
+        return;
+      }
       if (field === "volume" && t.into !== undefined) {
         queueSendLevel(key, targetSend(t), value, query);
       } else if (field === "dim") {
@@ -390,24 +412,22 @@ const overviewMonitor = (() => {
     return html;
   }
   /* The same signal in figures. What is not measured has no figure. */
-  function paintFigures(now, card) {
-    const keys = card.cells.map((c) => c.keys[0]);
-    const levels = keys.flatMap((key) => meterValues(key, "digital")).filter((v) => v > NO_LEVEL);
-    const rows = [];
-    if (levels.length) {
-      const peak = Math.max(...levels), rms = rmsReading(keys, now, "digital")?.avg;
-      const held = Math.max(...keys.map((key, i) => heldMark(keys[0], key, i, keys.length, Math.max(NO_LEVEL, ...meterValues(key, "digital")), now) ?? NO_LEVEL));
+  function paintFigures(now, card, drawn, style) {
+    const sides = drawn.filter((level) => level.present).map((level) => shownFigures(level, now, style));
+    const most = (field) => (sides.some((side) => side[field] !== null) ? Math.max(...sides.map((side) => side[field] ?? NO_LEVEL)) : null);
+    const peak = most("peak"), rms = most("rms"), held = most("hold"), rows = [];
+    if (sides.length) {
       rows.push(["Peak", peak, "dBFS"]);
-      if (rms > NO_LEVEL) rows.push(["RMS", rms, "dBFS"], ["Peak over RMS", peak - rms, "dB"]);
-      if (state.peakHold && held > NO_LEVEL) rows.push(["Hold", held, "dBFS"]);
+      if (rms !== null) rows.push(["RMS", rms, "dBFS"], [$("#monitor-grid").dataset.layout === "compact" ? "Gap" : "Peak over RMS", peak > -99 && rms > -99 ? peak - rms : null, "dB", "How far the peak is above the RMS"]);
+      if (held !== null) rows.push(["Hold", held, "dBFS"]);
     }
     setHidden(card.figures, !rows.length);
     const shape = rows.map(([name]) => name).join();
     if (card.figures.dataset.shape !== shape) {
       card.figures.dataset.shape = shape;
-      card.figures.innerHTML = rows.map(([name, , unit]) => `<div><dt>${name}</dt><dd></dd><small>${unit}</small></div>`).join("");
+      card.figures.innerHTML = rows.map(([name, , unit, title]) => `<div${title ? ` title="${title}"` : ""}><dt>${name}</dt><dd></dd><small>${unit}</small></div>`).join("");
     }
-    $$("dd", card.figures).forEach((node, i) => setText(node, rows[i][1].toFixed(1)));
+    $$("dd", card.figures).forEach((node, i) => setText(node, rows[i][1] === null ? "--" : rows[i][1] > -99 ? rows[i][1].toFixed(1) : "-\u221e"));
   }
   /* An ADI-2's output has no level to show, but how it is set. */
   function paintFacts(card) {
@@ -427,19 +447,22 @@ const overviewMonitor = (() => {
       setText(label, "This output reports its volume only, no level.");
       return;
     }
+    let drawn = [];
     const loudest = paintMeterCells(now, canvas, cells, style, {
-      minWidth: 200, fallbackWidth: 260, stackDorrough: true, scale: true,
+      drew: (levels) => { drawn = levels; },
+      minWidth: $("#monitor-grid").dataset.layout === "compact" ? 150 : 200, fallbackWidth: 260, stackDorrough: true, scale: true,
       beside: new Set(monitor.cards.flatMap((c) => c.cells.flatMap((cell) => cell.keys))),
       forceCols: style === "digital" && !isVertical() ? 1 : 2,
     });
     if (textFrame) {
-      paintFigures(now, card);
+      paintFigures(now, card, drawn, style);
       // Nothing there, nothing sent and silence are three different things. A
       // face that prints the level itself is not repeated below.
-      setHidden(label, loudest !== null && (style === "analogue" || (style === "dorrough" && !isVertical())));
+      const guessed = style === "analogue" && loudest > -99 && !drawn.some((level) => level.rms);   // smoothed peaks, and no RMS
+      setHidden(label, loudest !== null && !guessed && (style === "analogue" || (style === "dorrough" && !isVertical())));
       const inBars = style === "digital" && !isVertical() && meterOpts.readout;   // printed beside each bar
       setText(label, !cells.length ? "Not connected" : loudest === null ? "No level reported"
-        : loudest <= -99 ? "Silent" : inBars ? "dBFS" : `${loudest.toFixed(1)} dBFS`);
+        : loudest <= -99 ? "Silent" : guessed ? "Needle estimated from peaks" : inBars ? "dBFS" : `${loudest.toFixed(1)} dBFS`);
     }
   }
 
@@ -493,11 +516,14 @@ const overviewMonitor = (() => {
     };
   }
 
+  let waited = -1;
   function paint(now) {
+    const waits = waited;
+    waited = waitingChanged;
     for (const card of monitor.cards) {
       const t = card.target;
       if (textFrame && !refreshTarget(t)) { updateMonitor(); break; }
-      if (textFrame) paintMonitor(card);
+      if (textFrame || waits !== waitingChanged) paintMonitor(card);
       if (inView($("#monitor-grid"))) paintMainVU(now, card);
     }
   }

@@ -972,12 +972,15 @@ them. Two more fall like a broadcaster's peak meter after IEC 60268-10: DIN, 20 
 1.7 s, and BBC and EBU, 24 dB in 2.8 s. Only the fall is copied. Those meters rise slowly and
 so do not show the shortest peaks, and here you see them.
 
+The two settings "without RMS" do nothing while TotalMix sends its own, averaged over 200 ms.
+The sheet says which of the two you have now.
+
 | Setting | What it does |
 | --- | --- |
 | Peak attack | How fast the bar rises. Deliberately not instant: an instant rise makes the bar sit still for five frames and then jump, which reads as lag even though the paint loop is healthy |
 | Peak release | How fast it falls, in dB per second |
-| Dorrough smoothing | Smoothing of the Dorrough's bar, in the dB domain. Channels marked RMS have TotalMix's own 200 ms instead |
-| VU integration | The needle's time constant, for two thirds of a step. A hardware VU shows 99% of a tone after 300 ms, which is 65 ms here. Channels marked RMS have TotalMix's own 200 ms instead |
+| Dorrough smoothing without RMS | Smoothing of the Dorrough's bar, in the dB domain |
+| Needle speed without RMS | The needle's time constant, for two thirds of a step. A hardware VU shows 99% of a tone after 300 ms, which is 65 ms here |
 | VU dial | Studio, in dBFS: a lit yellow face with the scale from your floor to 0. Studio, hardware VU scale: -20 to +3, where 0 VU is the reference level. Music mastered loud sits at its right stop. Theme colours: the plain dial. The figure under each is in dBFS |
 | Peak fall rate | How fast a held peak slides once its hold expires |
 
@@ -1538,6 +1541,9 @@ themselves. **Add element** puts something on the current one:
 | Spectrum, Spectrum analyser, Spectrogram, Phase | from the [audio measurement](#audio-measurement) |
 | ADI-2 status | clock, settings read, last reply and last change |
 | Note | a heading and a line of text |
+
+**Monitor control** has three layouts. Compact puts an output's volume, mute, meter and figures in
+one column, Grouped has all controls beside all meters, and By output gives each a large card.
 
 All of these can go on the Overview too. **Customise** at the top of that page opens
 the same **Add element**, dragging and Options, and hides the parts you do not use, such

@@ -298,8 +298,10 @@ const faderPlace = (db) => `calc(7px + (100% - 14px) * ${(rulerPercent(db) / 100
 const rulerPercent = (db) => (db < MIN_DB ? clamp((db - METER_END) / (MIN_DB - METER_END), 0, 1) * METER_FOOT
   : METER_FOOT + (faderPos(db) / FADER_TOP) * (100 - METER_FOOT));
 function setFader(input, db) {
-  input.value = faderPos(db);
-  input.setAttribute("aria-valuetext", `${formatDB(db)} dB`);
+  const at = faderPos(db), says = `${formatDB(db)} dB`;
+  if (Number(input.value) !== at) input.value = at;
+  // Writing an attribute costs the same when the value is the one it had.
+  if (input.getAttribute("aria-valuetext") !== says) input.setAttribute("aria-valuetext", says);
 }
 function stripScaleMarkup() {
   return STRIP_SCALE.map((db) => `<span style="bottom:${faderPlace(db)}"${
@@ -606,7 +608,7 @@ function paintStripValues(ch, nodes, rejectedKey) {
     if ((chip.dataset.on || "") !== on) chip.dataset.on = on;
     setPressed(chip, on === "1");
   }
-  const busy = state.pending.has(key);
+  const levelKey = levelKeyOf(ch), busy = state.pending.has(levelKey);
   // With a submix chosen an input or playback fader is that send, as it
   // is in TotalMix; with none it is the main destination's.
   const send = submixSendFor(ch);
@@ -614,10 +616,11 @@ function paintStripValues(ch, nodes, rejectedKey) {
   paintTrim(ch, nodes);
   paintFxSend(ch, nodes.fx);
   paintFaderGroup(ch, nodes.rail);
-  const panKey = `${key}:pan`;
+  const panKey = panKeyOf(ch);
   const pan = state.pending.get(panKey) ?? (send ? send.pan : ch.pan);
-  if (!busy && (document.activeElement !== nodes.fader || key === rejectedKey)) setFader(nodes.fader, level);
-  const going = state.pending.get(key);   // where a drag is, before the desk reports it
+  const going = state.pending.get(levelKey);   // where a drag is, before the desk reports it
+  // The one under the hand has its place from there. Every other one of this level follows.
+  if ((!busy || Number.isFinite(going)) && (document.activeElement !== nodes.fader || levelKey === rejectedKey)) setFader(nodes.fader, busy ? going : level);
   if (!busy || Number.isFinite(going)) setText(nodes.readout, formatDB(busy ? going : level));
   // A click is in flight: the frame that carries it back may not have
   // been built yet, and an older one must not undo it.
@@ -649,7 +652,7 @@ function paintStripValues(ch, nodes, rejectedKey) {
     }
   }
   if (noPan) setText(nodes.panLabel, "MONO");
-  else if (nodes.pan && !state.pending.has(panKey) && (document.activeElement !== nodes.pan || panKey === rejectedKey)) {
+  else if (nodes.pan && (document.activeElement !== nodes.pan || panKey === rejectedKey)) {
     nodes.pan.value = pan;
     setText(nodes.panLabel, panLabel(pan));
   }

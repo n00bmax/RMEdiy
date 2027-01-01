@@ -11,6 +11,26 @@ function drawFace(ctx, x, y, w, h, speaker, now, style) {
   if (style === "dorrough") return drawDorrough(ctx, x, y, w, h, speaker, now);
   return drawDigital(ctx, x, y, w, h, speaker, now);
 }
+/* What a face shows of a channel, in figures: the same reading at the same moment, so a
+ * number never runs ahead of its bar. The sub's display trim is not in them. Without
+ * TotalMix's RMS there is none, because smoothed peaks are not an average. */
+function shownFigures(speaker, now, style) {
+  const printed = (db) => (db > -99 ? printedLevel(db, speaker) : NO_LEVEL);
+  const sides = laneSides(speaker);
+  // A digital bar shows the peak, so its RMS is read for the figure alone.
+  const read = speaker.rms ? speaker.dbTrue : style === "digital" ? rmsReading(speaker.keys?.length ? speaker.keys : [speaker.key], now, style)?.avg : undefined;
+  const rms = read === undefined ? null : Math.max(NO_LEVEL, read);
+  if (style === "dorrough") {
+    const v = dorroughValues(speaker, now);
+    // The marks stop at the bottom of the scale, and a figure does not.
+    const hold = v.hold === null ? null : v.hold > v.lo ? printed(v.hold) : NO_LEVEL;
+    return { peak: printed(dorroughIsLevel() ? speaker.db : speaker.peak ?? speaker.raw), rms, hold };
+  }
+  // A needle has no peak of its own, so its figure is the reading it was drawn from.
+  const tops = sides.map((side) => (style === "analogue" ? Math.max(side.raw ?? NO_LEVEL, printedLevel(side.top ?? NO_LEVEL, speaker)) : printedLevel(side.db, speaker)));
+  const held = state.peakHold ? printed(Math.max(...sides.map((side) => heldPeak(side, speaker, now)))) : null;
+  return { peak: Math.max(...tops), rms, hold: held };
+}
 /* A meter out of view is not drawn, but it is measured: its held peaks, its afterglow and
  * its balance go on, and are right when it comes back. */
 function measureFace(speaker, now, style) {
@@ -86,9 +106,10 @@ function meterGradient(ctx, x0, y0, x1, y1, t) {
   return g;
 }
 /* Where the name, the bar and the figure of one row are. */
-function digitalRow(x, y, w, h, figureW = 44) {
+function digitalRow(x, y, w, h, figureW = 44, name = null) {
   const padX = 8;
-  const nameW = Math.min(88, Math.max(34, w * 0.28));
+  // Where the name stands above the meter the bar has its place, but for L and R.
+  const nameW = name === null || name.length > 2 ? Math.min(88, Math.max(34, w * 0.28)) : name ? 18 : 2;
   const barW = Math.max(12, w - padX * 2 - nameW - (meterOpts.readout ? figureW : 0));
   const scaled = h >= 50;   // the Overview's outputs carry their own scale
   const barH = scaled ? 22 : Math.max(7, Math.min(14, h - 10));
@@ -98,7 +119,7 @@ function digitalRow(x, y, w, h, figureW = 44) {
 function drawDigitalH(ctx, x, y, w, h, speaker, now) {
   const t = theme();
   const floor = meterFloor(now, "digital");
-  const { padX, nameW, barX, barW, scaled, barH, barY, midY } = digitalRow(x, y, w, h);
+  const { padX, nameW, barX, barW, scaled, barH, barY, midY } = digitalRow(x, y, w, h, 44, h >= 50 ? speaker.label || "" : null);
 
   ctx.save();
   ctx.fillStyle = t["--meter-track"];
@@ -135,17 +156,21 @@ function drawDigitalH(ctx, x, y, w, h, speaker, now) {
     ctx.font = `${scaled ? 11 : 9}px ${CANVAS_FONT}`;
     ctx.textAlign = "right";
     ctx.fillStyle = t["--text-dim"];
-    ctx.fillText(printedText(speaker.db, speaker), x + w - padX, midY);
+    ctx.fillText(faceText(speaker, "dig", printedText(speaker.db, speaker)), x + w - padX, midY);
   }
   if (scaled) {
     ctx.font = `9px ${CANVAS_FONT}`;
     ctx.textAlign = "center";
     ctx.fillStyle = t["--text-faint"];
-    for (const db of SIGNAL_TICKS) {
+    let free = Infinity;   // from 0 down, each number where there is room
+    for (const db of SIGNAL_TICKS.toReversed()) {
       if (db < -floor) continue;
       const tx = barX + (meterPercent(db, floor) / 100) * barW;
       ctx.fillRect(tx, barY + barH + 2, 1, 3);
+      const half = textWidth(ctx, String(db)) / 2 + 2;
+      if (tx + half > free) continue;
       ctx.fillText(String(db), tx, barY + barH + 12);
+      free = tx - half;
     }
   }
   ctx.restore();
@@ -192,6 +217,6 @@ function drawDigitalV(ctx, x, y, w, h, speaker, now) {
   ctx.fillText(fitText(ctx, speaker.label, w + 2), x + w / 2, y + 11);
   ctx.fillStyle = cssVar("--text-dim", "#7d93aa");
   ctx.font = `9px ${CANVAS_FONT}`;
-  ctx.fillText(printedText(speaker.db, speaker), x + w / 2, y + h - 10);
+  ctx.fillText(faceText(speaker, "dig", printedText(speaker.db, speaker)), x + w / 2, y + h - 10);
   ctx.restore();
 }

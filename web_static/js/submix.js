@@ -24,8 +24,32 @@ function sendIsOpen(send) {
 // response cannot overwrite a newer reading from the desk. `held` is the send
 // or channel, `field` what is being changed on it. For a write that changes more than
 // one thing, `held` is a function that takes the server's answer.
-function queueSend(key, held, field, value, path, payload, label, step) {
+/* One level on the desk has one waiting value, whichever control moves it: the knob on the
+ * Overview, a channel in Quick mix or the mixer, or a crossing of the matrix. So all of them
+ * follow in the next frame, and a refused value goes back in all of them. */
+let waitingChanged = 0, refusedKey = null;
+function waitFor(key, value) {
   state.pending.set(key, value);
+  waitingChanged += 1;
+  refusedKey = null;
+}
+function waitOver(key, refused) {
+  state.pending.delete(key);
+  waitingChanged += 1;
+  if (refused) refusedKey = key;
+}
+const sendKeyOf = (send) => `mx:${matrixKey(send.bus, send.source, send.destination)}`;
+/* Of a channel in the mix it stands in. On Trim its fader means all sends at once. */
+function levelKeyOf(ch) {
+  const send = trimOn(ch) ? null : submixSendFor(ch);
+  return send ? sendKeyOf(send) : ch.key;
+}
+function panKeyOf(ch) {
+  const send = submixSendFor(ch);
+  return `${send ? sendKeyOf(send) : ch.key}:pan`;
+}
+function queueSend(key, held, field, value, path, payload, label, step) {
+  waitFor(key, value);
   let rejected = false;
   return latestWrite(key, async () => {
     try {
@@ -35,7 +59,7 @@ function queueSend(key, held, field, value, path, payload, label, step) {
     } catch { rejected = true; } // post already reported the reason
   }, 40).then(() => {
     if (writeQueue.has(key)) return;
-    state.pending.delete(key);
+    waitOver(key, rejected);
     // During a gesture the existing release handler rebuilds the strips.
     if (rejected && !stripsMustWait()) updateStripValues(key);
   });

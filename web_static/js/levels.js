@@ -52,13 +52,17 @@ function steppedThisFrame(tag, key, now, kept) {
   if (last === now) return true;
   if (now - last > AWAY_MS) kept.delete(key);
   steppedAt.set(k, now);
+  stepSeconds = last === undefined ? 0 : (now - last) / 1000;
   return false;
 }
+/* How long ago the meter asked for last was stepped. Its own time and not the page's: after
+ * a slow frame, or one it was not drawn in, it has to fall for all of it. */
+let stepSeconds = 0;
 function ballistic(key, target, now) {
   if (target === undefined || target === null) return null;
   key = pointTag() + key;
   if (steppedThisFrame("p|", key, now, displayedLevels) && displayedLevels.has(key)) return displayedLevels.get(key);
-  const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
+  const dt = stepSeconds;
   const previous = displayedLevels.get(key);
   if (previous === undefined || dt <= 0) {
     displayedLevels.set(key, target);
@@ -395,6 +399,8 @@ function printedLevel(db, speaker) {
   return speaker.lfe && db > NO_LEVEL ? db - (meterOpts.lfeTrim || 0) : db;
 }
 const printedText = (db, speaker) => (!(db > -99) ? "--" : printedLevel(db, speaker).toFixed(1));
+/* The same on a face, where `mark` says which of its figures it is. */
+const faceText = (speaker, mark, text) => steadyText(`${mark}|${pointTag()}${holdKey(speaker)}`, text);
 /* Split a bar run into one lane per side. Two mono meters in a stereo cell
  * share the cell's bar rectangle rather than each getting a full-width one,
  * so a stereo strip stays the same width as a mono strip beside it. */
@@ -419,7 +425,7 @@ const averageLevels = new Map();
 function averageBallistic(key, db, now) {
   key = pointTag() + key;
   if (steppedThisFrame("a|", key, now, averageLevels) && averageLevels.has(key)) return averageLevels.get(key);
-  const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
+  const dt = stepSeconds;
   const target = db === undefined || db === null ? NO_LEVEL : db;
   const previous = averageLevels.get(key);
   if (previous === undefined || dt <= 0) {
@@ -448,7 +454,7 @@ function vuBallistic(key, db, now) {
     const held = vuLevels.get(key);
     return held <= 0 ? -Infinity : 20 * Math.log10(held);
   }
-  const dt = lastFrameAt ? Math.min((now - lastFrameAt) / 1000, 0.25) : 0;
+  const dt = stepSeconds;
   const target = db === undefined || db === null ? 0 : Math.pow(10, db / 20);
   const previous = vuLevels.get(key) ?? target;
   const value = dt > 0 ? towards(previous, target, dt, vuTau()) : previous;

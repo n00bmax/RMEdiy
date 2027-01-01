@@ -264,7 +264,7 @@ try {
   state.controls = [{ address: "/controlroom/mainout", value: 0 }, { address: "/output/0/stereo", value: 1 }];
   updateMonitor();
   const [dac, desk] = monitor.cards;
-  if (monitor.layout !== "grouped" || monitor.cards.length !== 2 ||
+  if (monitor.layout !== "compact" || monitor.cards.length !== 2 ||
       dac.cells.length !== 0 || !dac.unfed || desk.cells.length !== 2 || dac.canvas === desk.canvas ||
       monitorValue(dac.target, "volume") !== -14.5 ||
       monitorValue(desk.target, "volume") !== -6 || monitorKey(dac.target, "volume") === monitorKey(desk.target, "volume")) {

@@ -1,0 +1,62 @@
+/* Monitor control, Compact: one column for each output, with its name, volume, mute, meter
+ * and figures under each other. Lines divide them, as in Quick mix. */
+
+.monitor-where { display: none; }
+.over-grid[data-layout="compact"]:has(.monitor-columns) { grid-template-columns: minmax(0, 1fr); }
+.over-grid .monitor-columns {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 18px 0; padding: 12px 0; overflow: hidden;
+}
+.monitor-columns .monitor-card {
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 10px; padding: 0 14px;
+  min-width: 0; container-type: inline-size; margin-left: -1px; border-left: 1px solid var(--line);
+}
+.monitor-columns .monitor-section header { flex-wrap: nowrap; gap: 8px; min-height: 26px; justify-content: flex-start; }
+.monitor-columns h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monitor-columns h3::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px;
+  border-radius: 50%; background: var(--dial); vertical-align: 2px;
+}
+.monitor-columns .monitor-where { display: block; flex: none; font-size: var(--fs-base); color: var(--text-dim); }
+.monitor-columns .monitor-into { flex: 0 1 auto; min-width: 0; max-width: 45%; margin: 0; font-size: var(--fs-base); }
+.monitor-columns .monitor-presets { position: static; }
+.monitor-columns .monitor-presets summary { font-size: 0; padding: 6px 0; }
+.monitor-columns .monitor-presets summary::after { content: "\2022\2022\2022"; font-size: var(--fs-base); }
+.monitor-columns .monitor-presets .chip-row { width: 150px; max-width: none; flex-wrap: wrap; }
+
+.monitor-columns .monitor-body { flex: none; gap: 8px; justify-content: center; }
+.monitor-columns .monitor-dial .knob { --knob-d: 84px; }
+.monitor-columns .monitor-controls { min-width: 0; }
+.monitor-columns .big-readout { gap: 5px; margin-bottom: 10px; }
+.monitor-columns .big-readout :where(span, .monitor-value) { font-size: 28px; }
+.monitor-columns .big-readout .typed-value { font-size: 24px; }
+.monitor-columns .big-readout small { font-size: var(--fs-title); }
+.monitor-columns .monitor-ref { margin: -6px 0 6px; min-height: 0; }
+.monitor-columns .monitor-ref:empty, .monitor-columns .monitor-card:has([data-unfed="1"]) .monitor-ref { display: none; }
+.monitor-columns .monitor-buttons { gap: 6px; flex-wrap: wrap; }
+.monitor-columns .monitor-buttons button { min-width: 84px; min-height: 32px; padding-inline: 10px; font-size: var(--fs-body); }
+.monitor-columns .monitor-steps { display: none; }
+
+.monitor-columns .monitor-signal { border: 0; padding: 0; gap: 4px; }
+.monitor-columns [data-kind="totalmix"] .monitor-signal label { display: none; }
+.monitor-columns .monitor-signal label span:empty { display: none; }
+.monitor-columns .monitor-signal select { width: 100%; margin: 0; }
+.monitor-columns .main-out-meter { flex: none; }
+.monitor-columns .meter-scale-label { text-align: left; }
+.monitor-columns .monitor-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 16px; margin: auto 0 0; }
+.monitor-columns .monitor-figures div { justify-content: space-between; min-width: 0; }
+.monitor-columns .monitor-figures small { display: none; }
+/* An ADI-2's settings are words, so each has a line. */
+.monitor-columns .monitor-signal[data-unfed="1"] .monitor-figures { grid-template-columns: 1fr; }
+.monitor-columns .monitor-figures dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.over-grid[data-layout="compact"][data-face="faders"] .knob { --knob-d: 110px; }
+
+@container (max-width: 200px) {
+  .monitor-columns .monitor-body { gap: 4px; }
+  .monitor-columns .monitor-dial .knob { --knob-d: 72px; }
+  .monitor-columns .big-readout { gap: 3px; }
+  .monitor-columns .big-readout :where(span, .monitor-value) { font-size: 24px; }
+  .monitor-columns .monitor-buttons button { min-width: 72px; padding-inline: 6px; }
+}
+/* A speed in the meter settings that nothing uses at the moment. */
+.field[data-idle="1"] > :is(span, select) { opacity: 0.5; }

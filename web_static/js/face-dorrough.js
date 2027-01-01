@@ -527,7 +527,7 @@ function drawDorroughV(ctx, x, y, w, h, speaker, now) {
     const shown = dorroughIsLevel() || speaker.rms ? avg : peak; // what the mark above says
     // Under the bar, not the cell: at the 62px an upright cell is, the
     // cell's centre puts the number under the scale's bottom label.
-    ctx.fillText(dorroughFigure(shown, lo, speaker), barX + barW / 2, y + h - 7);
+    ctx.fillText(faceText(speaker, "dor", dorroughFigure(shown, lo, speaker)), barX + barW / 2, y + h - 7);
   }
   ctx.restore();
 }
@@ -558,7 +558,7 @@ function drawMonitorPair(canvas, width, levels, now) {
     const db = dorroughIsLevel() || v.rms ? v.avg : v.peak;
     ctx.fillStyle = db >= 0 ? t["--meter-clip"] : t["--text"];
     ctx.textAlign = "right";
-    ctx.fillText(db <= lo ? "--" : db.toFixed(1), width - 12, y + thick / 2);
+    ctx.fillText(faceText(level, "dorL", db <= lo ? "--" : printedText(db, level)), width - 12, y + thick / 2);
     if (level.rms && !dorroughIsLevel()) drawRMSMark(ctx, width - 12, y + thick / 2 + 12, right);
   });
   const phase = pairCorrelation(levels.map((level) => (level.keys ? level.keys[0] : level.key))), lean = pairLean(levels);
@@ -654,7 +654,7 @@ function drawDorroughH(ctx, x, y, w, h, speaker, now) {
   // bar has a figure only where it is TotalMix's RMS.
   const says = (level, top, held) => (dorroughIsLevel() ? `${level} dBFS`
     : `${speaker.rms ? `rms ${level}  ` : ""}pk ${top}${held === null ? "" : `  hold ${held}`} dBFS`);
-  ctx.fillText(says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold)), right, labelY);
+  ctx.fillText(faceText(speaker, "dorH", says(dorroughIsLevel() ? figure(avg) : dorroughFigure(avg, lo, speaker), figure(peak), own.hold === null ? null : figure(own.hold))), right, labelY);
   if (phase !== undefined || lean !== undefined) {
     // Left of the longest figures there can be, so it does not move with them.
     const end = right - textWidth(ctx, says("-88.8", "-88.8", own.hold === null ? null : "-88.8")) - 10;

@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="/css/meters.css">
     <link rel="stylesheet" href="/css/overview.css">
     <link rel="stylesheet" href="/css/speakers.css">
+    <link rel="stylesheet" href="/css/monitor-compact.css">
     <link rel="stylesheet" href="/css/block-diagram.css">
     <link rel="stylesheet" href="/css/card-extra.css">
     <link rel="stylesheet" href="/css/report.css">
@@ -133,7 +134,8 @@
             <div id="monitor-choices" class="panel"></div>
           </details>
           <div class="segmented" id="monitor-layout" role="group" aria-label="Monitor layout">
-            <button data-layout="grouped" aria-pressed="true" class="is-active">Grouped</button>
+            <button data-layout="compact" aria-pressed="true" class="is-active">Compact</button>
+            <button data-layout="grouped" aria-pressed="false">Grouped</button>
             <button data-layout="split" aria-pressed="false">By output</button>
           </div>
           <div class="segmented" id="monitor-face" role="group" aria-label="Volume controls">
@@ -160,6 +162,7 @@
             <div class="monitor-section">
               <header>
                 <h3></h3>
+                <span class="monitor-where"></span>
                 <select class="monitor-into" hidden></select>
                 <details class="monitor-presets">
                   <summary>Presets</summary>
@@ -1456,7 +1459,7 @@
     </div>
 
     <h3 class="sheet-section">Ballistics</h3>
-    <p class="sheet-note">How quickly the meters rise and fall. On channels marked RMS the average comes from TotalMix, over 200 ms, and Dorrough smoothing and VU integration do not change it.</p>
+    <p class="sheet-note">How quickly the meters rise and fall. <span id="opt-averages"></span></p>
     <div class="sheet-grid">
       <label class="field"><span>Response</span>
         <select id="opt-ballistics-preset">
@@ -1500,8 +1503,7 @@
           <option value="300">300 ms</option>
           <option value="600">600 ms</option>
         </select>
-        <small>How fast the Dorrough&rsquo;s main bar follows the level. TotalMix&rsquo;s own RMS is
-          drawn as it comes.</small>
+        <small>How fast the Dorrough&rsquo;s main bar follows the level.</small>
       </label>
 
       <label class="field"><span>Needle speed without RMS</span>
@@ -1513,8 +1515,7 @@
           <option value="600">600 ms</option>
         </select>
         <small>The time the VU needle takes for two thirds of a step. A hardware
-          VU gets to 99% in 300 ms, which is 65 ms here. TotalMix&rsquo;s own RMS is drawn
-          as it comes.</small>
+          VU gets to 99% in 300 ms, which is 65 ms here.</small>
       </label>
 
       <label class="field"><span>Peak fall</span>

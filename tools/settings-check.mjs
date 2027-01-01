@@ -27,7 +27,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
   "paintStepRow", "meterPercent", "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
-  "dashBoards", "dashBoard", "quickChannels", "movedBeside", "moveFader", "formatDB", "soloAddress", "atStrip", "inMix", "submixSendFor", "newBoard", "dashItem", "normaliseItem", "dashChannels",
+  "dashBoards", "dashBoard", "quickChannels", "movedBeside", "moveFader", "formatDB", "soloAddress", "atStrip", "inMix", "submixSendFor", "levelKeyOf", "overviewMonitor", "shownFigures", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "loopbackRows", "openLoopbacks", "delayFor", "suggestedLoopbacks", "loopbackRemark", "measuredElsewhere",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
@@ -785,11 +785,21 @@ if (fire("opt-reset", "click")) {
   for (const [args, want] of [[["a", "c", true], "b,c,a"], [["c", "a", false], "c,a,b"], [["a", "gone", true], "a,b,c"]]) {
     if (app.movedBeside(["a", "b", "c"], ...args).join() !== want) fail(`quick mix: moving ${args} did not give ${want}`);
   }
-  // The number beside a fader follows the hand and does not wait for the card's next text.
-  const readout = { textContent: "0.0" }, strip = { querySelector: (q) => (q === ".strip-readout" ? readout : null) };
-  const root = { dataset: { key: "in/0" }, closest: (q) => (q === ".quick-mix" ? { querySelector: () => strip } : { dataset: { mix: "2" } }) };
+  /* A level that is on its way is the same in every control of it, and in no other mix. */
+  state.sends.push({ bus: "in", source: 0, destination: 4, level: -30 });
+  state.sends = [...state.sends];
+  for (const c of state.channels) c.bus = c.key.split("/")[0];
+  const root = { dataset: { key: "in/0" }, closest: () => ({ dataset: { mix: "2" } }) };
   app.moveFader(root, -12.5, 70000);
-  if (!readout.textContent.includes(app.formatDB(-12.5))) fail(`quick mix: the number says ${readout.textContent} while the fader is at -12.5`);
+  const waits = (mix) => app.inMix(mix, () => state.pending.get(app.levelKeyOf(state.channels[0])));
+  if (waits(2) !== -12.5) fail(`quick mix: a dragged level waits as ${waits(2)}`);
+  if (waits(4) !== undefined) fail("quick mix: a level on its way to one output shows in the mix of another");
+  const { value, key } = app.overviewMonitor, device = { id: "ufx", primary: true };
+  const knob = (into) => ({ id: "ch:in/0", online: true, device, channel: "in/0", output: state.channels[0], into });
+  if (value(knob(2), "volume") !== -12.5) fail(`the Overview's knob is at ${value(knob(2), "volume")} while Quick mix moves the same send to -12.5`);
+  if (value(knob(4), "volume") !== -30) fail("the Overview's knob of another send moved along");
+  if (key({ id: "x", online: true, device, output: state.channels[2] }, "volume") !== app.levelKeyOf(state.channels[2])) fail("an output's knob and its fader wait under different names");
+  state.pending.clear();
   [state.channels, state.channelsByKey, state.sends, state.submix] = kept;
 }
 
@@ -846,6 +856,30 @@ if (fire("opt-reset", "click")) {
     if (first === -60) fail(`${name}: the step was zero, so this check is not testing anything`);
     if (first !== again) fail(`${name}: a second call in one frame moved the meter again (${first} then ${again})`);
   }
+}
+
+/* After a slow frame a meter has fallen for all of the time, not for a part of it. */
+{
+  const { ballistic, meterOpts } = app, kept = meterOpts.peakReleaseDbS;
+  meterOpts.peakReleaseDbS = 48;
+  ballistic("stall", 0, 200000);
+  const after = ballistic("stall", -60, 200400);
+  if (Math.abs(after + 19.2) > 0.1) fail(`a meter fell to ${after} in a frame of 400 ms, and 48 dB a second is -19.2`);
+  if (ballistic("stall", -33, 202400) !== -33) fail("a meter away for two seconds does not begin at the level there is");
+  meterOpts.peakReleaseDbS = kept;
+}
+/* The figures beside a face are the face's own reading. */
+{
+  const { state, meterOpts, resolveLevel, dorroughValues, shownFigures } = app, kept = [meterOpts.dorroughMode, state.peakHold];
+  meterOpts.dorroughMode = "average"; state.peakHold = true;
+  for (const lfe of [false, true]) {
+    const level = resolveLevel({ key: "out/77", db: -20, lfe, present: true }, 210000, "dorrough");
+    const v = dorroughValues(level, 210000), got = shownFigures(level, 210000, "dorrough");
+    if (Math.abs(got.peak - app.printedLevel(v.peak, level)) > 0.01 || Math.abs(got.peak + 20) > 0.01) fail(`the figure says ${got.peak}, the face ${v.peak}, the device -20`);
+    if (Math.abs(got.hold + 20) > 0.01) fail(`the held figure says ${got.hold} for -20`);
+    if (got.rms !== null) fail("an average of peaks is printed as an RMS");
+  }
+  [meterOpts.dorroughMode, state.peakHold] = kept;
 }
 
 /* A converter's limiter gain reduction is published beside its levels, as

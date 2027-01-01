@@ -151,7 +151,7 @@ function drawVU(ctx, x, y, w, h, speaker, now) {
     vuLine(ctx, dial, angle(held), r - (big ? 7 : 5), r + 2);
   }
   vuNeedle(ctx, t, dial, shown);
-  const figure = level <= LO && !speaker.rms ? "--" : `${printedText(speaker.db, speaker)}${big ? " dBFS" : ""}`;
+  const figure = faceText(speaker, big ? "vuBig" : "vu", level <= LO && !speaker.rms ? "--" : `${printedText(speaker.db, speaker)}${big ? " dBFS" : ""}`);
   const middle = vuFoot(ctx, t, x, y, w, h, dial, speaker.over, figure, speaker.half);
 
   /* The balance and the phase have the corners under the arc, which the needle does not

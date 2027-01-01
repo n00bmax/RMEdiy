@@ -66,7 +66,8 @@ function mountQuickMix(host, o) {
   });
   function build() {
     if (stripsMustWait() || renamingKey !== null) return;
-    rows.dataset.mix = quickInto(o) ?? "";
+    const mix = String(quickInto(o) ?? "");
+    if (rows.dataset.mix !== mix) rows.dataset.mix = mix;
     // The first list stays while the card does, or a level pulled down would take its channel away.
     if (o.chans || !picked?.length) picked = quickChannels(o).map((c) => c.key);
     const all = picked.map((k) => state.channelsByKey.get(k)).filter(Boolean);
@@ -100,10 +101,17 @@ function mountQuickMix(host, o) {
     }));
     row = null;
   }
+  let seen = -1;
+  const values = () => {
+    seen = waitingChanged;
+    const refused = stripsMustWait() ? null : refusedKey;
+    here(() => nodes.forEach((parts, key) => { const ch = state.channelsByKey.get(key); if (ch) paintStripValues(ch, parts, refused); }));
+  };
   const update = (now) => {
+    if (!textFrame && seen !== waitingChanged) values();
     if (textFrame) {
       build();
-      here(() => nodes.forEach((parts, key) => { const ch = state.channelsByKey.get(key); if (ch) paintStripValues(ch, parts); }));
+      values();
       const { w, h } = boxSize(rows), balance = leaning() ? "1" : "0", is = `${w}x${h}x${balance}x${quickLayouts}`;
       if (is !== size) {
         size = is;
