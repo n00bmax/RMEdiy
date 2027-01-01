@@ -35,8 +35,10 @@ over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432 over MIDI insi
   [below](#one-mcp-server-for-all-of-it).
 - **TotalMix in a browser.** All three rows, the matrix, EQ, dynamics, Room EQ, reverb and
   echo, groups, snapshots and Trim, on any computer, tablet or phone.
+- **Quick mix.** The few channels you use most on one card, with the mixer's own faders, meters and
+  buttons, in any output's mix. Drag the names to put them in your order.
 - **Meters worth looking at.** Digital, VU and Dorrough faces with TotalMix's own RMS, balance
-  and phase on pairs, and a surround scope.
+  and phase on pairs, and a surround scope. The graphics card draws them, so a wall of 192 meters stays smooth.
 - **An analyser.** Spectrum, a detailed spectrum with cursors and named tones, a fine spectrogram, phase, LUFS and true peak on Windows, and the
   last 30 minutes of every channel.
 - **Room correction with REW.** Measure, work out the filters and write them to TotalMix's
@@ -61,7 +63,7 @@ assistant and three kinds of RME hardware that know nothing of each other:
 | --- | --- | --- |
 | ADI-2 | MIDI SysEx | read and change every setting |
 | Any interface with TotalMix FX | OSC | levels, mutes, routing, EQ, groups, snapshots, scenes, submix copies |
-| MADI converters | MIDI inside the MADI stream | read settings and lock state, and levels where the unit sends them |
+| Converters and preamps | MIDI, also inside the MADI stream, or the network | read settings and lock state, and levels where the unit sends them |
 
 ```sh
 claude mcp add --transport http rmediy http://127.0.0.1:3333/mcp
@@ -122,7 +124,8 @@ client's own approvals on as well, because an assistant can send that confirmati
 | --- | --- |
 | **Fireface, Babyface, Digiface or another TotalMix interface** | Enable [Global OSC in TotalMix FX](./SETUP.md#4-turn-on-totalmix), including **Send Peak Level Data**. In RMEdiy **Setup**, enable TotalMix and match the controller slot's ports. |
 | **ADI-2** | Connect over USB and let RMEdiy [discover the MIDI ports](./SETUP.md#finding-the-hardware). You can use the ADI-2 page without TotalMix. |
-| **MADI converter or preamp** | Check the [MIDI-over-MADI connection](./SETUP.md#adding-an-adi-8-qs-to-a-madi-rig), or [select the MIDI port](./SETUP.md#converters-on-a-midi-cable) for a cabled unit. Converter monitoring is read-only. |
+| **Converter or preamp on MADI or MIDI** | Check the [MIDI-over-MADI connection](./SETUP.md#adding-an-adi-8-qs-to-a-madi-rig), or [select the MIDI port](./SETUP.md#converters-on-a-midi-cable) for a cabled unit. RMEdiy only reads these. |
+| **Converter on the network** | Enter its address in **Setup**, under [Converters on the network](./SETUP.md#converters-on-the-network). |
 
 For a tablet or another computer, configure [network access and permissions](./SETUP.md#access-control) first. The starter configuration listens on the local computer.
 
@@ -186,7 +189,7 @@ Without Remote RMS, the VU needle and Dorrough average can follow smoothed peaks
 
 The fine spectrogram displays **48 steps per octave**. It uses longer windows for bass and shorter ones for transients. Hover over a line to read the frequency and musical note.
 
-**Check the measurement point.** Windows playback capture uses WASAPI loopback and misses applications playing directly through ASIO. Measuring the final hardware mix requires an existing TotalMix Loopback route or an explicitly selected substitute channel. A substitute can have different gain and EQ. RMEdiy does not enable TotalMix Loopback for you. Linux supports remote meters. The macOS audio path still needs hardware verification.
+**Check the measurement point.** What Windows plays is measured through WASAPI, which misses applications playing directly through ASIO. On a UFX+ the hardware inputs can be read through ASIO as well, all of them in one clock. Measuring the final hardware mix requires an existing TotalMix Loopback route or an explicitly selected substitute channel. A substitute can have different gain and EQ. RMEdiy does not enable TotalMix Loopback for you. Linux supports remote meters. The macOS audio path still needs hardware verification.
 
 Digital bars, moving-coil needles and Dorrough meters are there for every channel, and all of them
 read in dBFS, so a channel at -12 says -12 on each. A pair on needles is two dials side by side with
@@ -217,7 +220,10 @@ Neon, Light, and Classic, with grey panels and meters from green to amber to red
 
 Keep one layout for the whole desk and another for a listening position. For example, put eight surround returns beside the scope, add stereo balance and leave the other channels out. Drag cards to arrange them and use **Copy embed link** for a tablet or Home Assistant.
 
-The Overview takes the same cards, such as a quick mix of a few channels or a live picture of a unit. Use **Customise** at its top.
+The Overview takes the same cards. Use **Customise** at its top. Two that are useful there:
+
+- **Quick mix** has the channels you choose, or else your favourites, in the mix of one output. Drag a name to move a channel. A pair shows its stereo balance.
+- **Hardware picture** is a live picture of a unit. An ADI-2 sends no levels, so you choose which channel feeds it, and its display then shows that channel's spectrum.
 
 [Build a dashboard](./SETUP.md#dashboards-build-a-page-per-job)
 
@@ -260,13 +266,13 @@ speaker, look at the proposed filters and compare the response after writing the
 | ADI-6432, ADI-8 QS | MIDI over MADI | settings, lock state, levels on the QS | yes |
 | ADI-642, ADI-648, DMC-842, Micstasy, OctaMic XTC, M-32 and M-16 AD/DA | MIDI or MIDI over MADI | settings and lock state; levels except on the ADI-642 and 648 | no |
 | 12Mic, 12Mic-D, AVB Tool, M-32 AD/DA Pro and Pro II | MIDI or MIDI over MADI | settings, lock state and levels | no |
+| 12Mic, 12Mic-D, AVB Tool, M-32 AD/DA Pro, M-1610 Pro, M-1620 Pro | network | clock, lock, inputs, routing and power supplies, and the settings that are safe to change | no |
 
-The converters are read only. Those marked "no" follow the MIDI chapter of each
-unit's manual and have not been tried on the unit itself, so please open an
+Over MIDI the converters are read only. Those marked "no" follow RME's manual for the
+unit and have not been tried on the unit itself, so please open an
 issue if something reads wrong. The ADI-8 DS Mk III, ADI-192 DD, ADI-4 DD,
 OctaMic II, MADI Converter and MADI Router manuals describe no remote protocol,
-so RMEdiy cannot see them. The M-1610 Pro and M-1620 Pro are controlled over the
-network only, which RMEdiy does not do yet.
+so RMEdiy cannot see them.
 
 A unit connected with an ordinary MIDI cable needs its port named in
 `config.yaml`, see [Setup](SETUP.md#converters-on-a-midi-cable).
@@ -540,8 +546,6 @@ through banks and only meters the visible one.
   Measure again and it shows before, target, prediction and result on one graph.
 - **Backs up an ADI-2.** Save every setting on the server or to a file, and later see what differs
   and write only that back. Volume, mute and dim are left alone unless you ask.
-- **Notices a sleeping host.** When TotalMix stops answering, the console and
-  Home Assistant say so instead of showing stale faders.
 - **Runs without an ADI-2.** A machine that only has a Fireface still gets the
   mixer, the API and the console.
 - **Takes more than one mixer.** Several TotalMix hosts can be configured at
@@ -579,14 +583,16 @@ through banks and only meters the visible one.
   whole desk, an analyser for one channel or pair, and the balance between two sides.
 - **Watches that need no open page.** A channel that went silent, or one that was
   loud for too long, as a message and as a sensor in Home Assistant.
+- **Smooth on any computer.** A graphics card draws a whole wall of meters at once. Without one the
+  page draws as little as it can, and where that is not enough it draws less sharply. The readings stay the same.
 - **Meter settings per browser.** Floor, orientation, columns, peak hold,
   paint rate, smoothing per face and all five ballistics constants, with Fast,
   Standard and Slow presets. Two people watching the same desk can each have it their way.
 - **ADI-2 meter colour that follows your lighting.** From a region of the
   screen, or from SignalRGB through a device plugin the console installs for
   you, finding SignalRGB's plugin folder from its own log.
-- **Survives a sleeping host.** TotalMix going quiet is shown as offline
-  rather than as stale faders, the ADI-2's MIDI ports are reopened when the
+- **Survives a sleeping host.** When TotalMix stops answering, the console and Home
+  Assistant say so instead of showing stale faders. The ADI-2's MIDI ports are reopened when the
   host wakes, and channel names and the control mirror persist across a
   restart.
 - **Self-updating console.** Every frame carries the build it came from, so an
@@ -665,14 +671,12 @@ against it. Where this README or [AGENTS.md](./AGENTS.md) marks something
 | [gomidi/midi](https://gitlab.com/gomidi/midi) (MIT) | MIDI, and with it the ADI-2 and the MADI converters |
 | [RtMidi](https://github.com/thestk/rtmidi) by Gary P. Scavone (MIT) | the C++ layer under that, via `gomidi/rtmididrv` — the reason CGO is required |
 | [gdamore/tcell](https://github.com/gdamore/tcell) (Apache-2.0) | the terminal UI |
-| [navidys/tvxwidgets](https://github.com/navidys/tvxwidgets) (MIT) | its gauges |
 | [gorilla/websocket](https://github.com/gorilla/websocket) (BSD-3-Clause) | the state stream |
 | [julienschmidt/httprouter](https://github.com/julienschmidt/httprouter) (BSD-3-Clause) | routing |
 | [kbinani/screenshot](https://github.com/kbinani/screenshot) (MIT) | screen sampling, in the `screencapture` build only |
-| [lucasb-eyer/go-colorful](https://github.com/lucasb-eyer/go-colorful) (MIT) | the HSV maths behind colour matching |
 | [coreos/go-oidc](https://github.com/coreos/go-oidc) and [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2) (Apache-2.0 / BSD-3-Clause) | OIDC |
 | [go-yaml/yaml](https://gopkg.in/yaml.v2) (Apache-2.0 / MIT) | `config.yaml` |
-| [klog](https://github.com/kubernetes/klog) (Apache-2.0) | quietening a dependency's logging |
+| [klog](https://github.com/kubernetes/klog) (Apache-2.0) | the log |
 
 RMEdiy implements the subset of OSC 1.0 used by TotalMix in [`pkg/osc`](./pkg/osc/osc.go).
 
