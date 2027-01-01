@@ -24,11 +24,15 @@ cp "$REPO/signalrgb/RMEdiy Meters.html" "$OUT/Effects/"
 cat > "$OUT/README.md" <<'MD'
 # RMEdiy for SignalRGB
 
-Makes an RME ADI-2 DAC's meter LEDs follow your SignalRGB lighting.
+Two files that connect SignalRGB with [RMEdiy](https://github.com/n00bmax/RMEdiy):
 
-SignalRGB has no API for *setting* a colour from outside - query parameters are
-ignored, PATCH no-ops, `/parameters` 404s - so this works the only way it can:
-a SignalRGB **device plugin** pushes its canvas colour to RMEdiy, which maps it
+- **`Plugins/RMEdiy ADI-2.js`** makes the meters of an RME ADI-2 follow your lighting.
+- **`Effects/RMEdiy Meters.html`** does the reverse: your PC's lights follow the
+  levels of an RME interface with TotalMix FX.
+
+## The plugin
+
+The **device plugin** pushes its canvas colour to RMEdiy, which maps it
 to one of the ADI-2's six meter colours and writes it over MIDI. The mapping
 lives in RMEdiy rather than here, so the colour table is not duplicated in
 JavaScript.
@@ -36,17 +40,21 @@ JavaScript.
 ## Requirements
 
 - Windows (SignalRGB is Windows-only)
-- An RME ADI-2 (DAC, Pro, or Pro SE) on USB MIDI
-- [RMEdiy](https://github.com/n00bmax/RMEdiy) running, with
-  `sync.rgb.source: signalrgb`
+- RMEdiy 0.8.0 or later, running
+- For the plugin: an RME ADI-2 (DAC, Pro, or 2/4 Pro SE) on USB MIDI, and
+  `sync.rgb.source: signalrgb` in RMEdiy
+- For the effect: an RME interface with TotalMix FX
 
 ## Install
 
 **Easiest:** open RMEdiy's console, go to **Setup**, and press **Install** under
-Integrations. RMEdiy carries a copy and knows where SignalRGB keeps its plugins.
+Integrations. RMEdiy carries a copy and knows where SignalRGB keeps its files.
+Restart SignalRGB once afterwards, because it reads effects only when it starts.
 
 **By hand:** copy `Plugins/` and `Effects/` into your SignalRGB user directory, then restart
-SignalRGB and enable the **RMEdiy ADI-2** device.
+SignalRGB and enable the **RMEdiy ADI-2** device. If RMEdiy asks for a login to
+read, install the effect from Setup instead: that puts a pass for the levels into
+the file.
 
 That directory is a *setting*, so do not assume `Documents\WhirlwindFX` - a
 OneDrive-redirected Documents moves it and it can be pointed anywhere. It is
@@ -63,17 +71,22 @@ simply never appears.
 
 ## Settings
 
-Set these on the device in SignalRGB:
+On the device in SignalRGB:
 
 | | |
 | --- | --- |
-| `endpoint` | RMEdiy's host and port, default `127.0.0.1:3333` |
-| `apiKey` | only if RMEdiy requires one; sent as `X-RMEdiy-Key` |
-| `minInterval` | floor on how often the DAC is written, default 250 ms |
-| `shutdownColor` | colour to send when SignalRGB exits |
-| `verbose` | log each canvas colour |
+| RMEdiy API key | only if RMEdiy requires one; sent as `X-RMEdiy-Key` |
+| Min ms between writes | how often the ADI-2 is written at most |
+| Boost dim colours | the ADI-2 has hue but no brightness |
+| Answer identify pulses | reacts to SignalRGB's Pulse Device |
+| Shutdown Color | sent when SignalRGB exits |
+| Log every frame | off by default |
 
-## How it behaves
+The effect has four looks: Meter Wall, Centre Out, Pools and One Colour. Its other
+settings are the colours, which channels it shows, rows, held peaks, fall speed and
+the floor, and RMEdiy's host and port. While it runs they can also be changed in RMEdiy.
+
+## How the plugin behaves
 
 `Render` runs at the canvas frame rate, which is far faster than a device with
 six possible colours needs. So a *changed* colour is sent at most every
