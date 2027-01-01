@@ -368,6 +368,7 @@ function paintFaceGrid(now, canvas, levels, chosenStyle, opts = {}) {
   const height = rows * cellH + (rows - 1) * gap;
   // The whole canvas: a dash card is taller than its rows, and rows that are gone stayed on it.
   const drawn = hostHeight(canvas, Math.max(opts.minHeight || 0, height));
+  spareOf.set(canvas, drawn - height);
   const ctx = hidpi(canvas, width, drawn);
   // Of a wall taller than the window only the rows in view are painted.
   const part = height > window.innerHeight / 2 ? seenPart(canvas, now) : null;

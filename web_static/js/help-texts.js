@@ -73,6 +73,8 @@ const HELP_PARTS = [
   ["#session-max, #session-since", "Session", "The loudest each channel has been since you started counting."],
   ["#opt-face", "Meter face", "How the meters look. The reading is the same."],
   ["#opt-peak-hold, #opt-hold-ms, #peak-hold, #overview-peak-hold", "Peak hold", "A mark that stays at the highest level for a moment, so you can read short peaks.", "Peak Hold Time. Hold"],
+  ["#opt-extra", "Extra figures", "Fills the free space under meters with useful figures, such as the highest level and when it came. Each card can have its own choice."],
+  [".spk-colour", "Colour of this speaker set", "The set, its knob and its level take this colour, so you can see at a glance which speakers play. Kept in this browser."],
   ["#opt-phase-dots", "Phase dot", "Shows whether left and right work together. To the right they do. To the left they cancel each other when played on one speaker."],
   ["#opt-lfe-trim, #surround-lfe-trim", "LFE trim", "Raises only the picture of the subwoofer's meter, because it is quiet beside the others. The sound is not changed."],
   ["#surround-scope", "Surround scope", "Your speakers around you. The further the shape reaches towards one, the louder it plays."],

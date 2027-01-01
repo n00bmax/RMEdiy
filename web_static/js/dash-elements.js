@@ -89,7 +89,9 @@ const METER_SOURCES = {
     // card showed before it had a choice of its own.
     painter: (now, canvas, o = {}) => {
       const face = o.face || surroundState.style;
-      paintSurroundMeters(now, surroundResolved(now, face, surroundCardCfg(o)), canvas, face);
+      const levels = surroundResolved(now, face, surroundCardCfg(o));
+      paintSurroundMeters(now, levels, canvas, face);
+      paintExtra(canvas, o, now, () => surroundExtra(levels));
     },
     cells: () => [],
     empty: () => "No surround layout.",
@@ -111,7 +113,7 @@ function meterElement(key, source) {
   return [key, {
     name: spec.name,
     w: spec.w, h: spec.h,
-    opts: spec.opts || [],
+    opts: [...(spec.opts || []), "extra"],
     paint: (now, canvas, o = {}) => {
       // A source may own its painter, where its levels are not channels -
       // the surround wall draws speakers, which are resolved elsewhere.
@@ -125,6 +127,7 @@ function meterElement(key, source) {
         minWidth: source === "main" ? 220 : 240,
         fallbackWidth: source === "main" ? 260 : 640,
       });
+      paintExtra(canvas, o, now, () => wallExtra(cells, now));
     },
   }];
 }
@@ -144,15 +147,16 @@ const ELEMENTS = {
   // what an element being an element is supposed to mean: it was DOM bound
   // to one id, so it could only live on that page.
   balance: {
-    name: "Channel difference", w: 4, h: 5, opts: ["link", "surround"],
+    name: "Channel difference", w: 4, h: 5, opts: ["link", "surround", "extra"],
     paint: (now, canvas, o = {}) => {
       const cfg = surroundCardCfg(o);
-      paintBalance(now, surroundResolved(now, surroundState.style, cfg), canvas,
-        cfg ? cfg.layout : surroundState.layout);
+      const levels = surroundResolved(now, surroundState.style, cfg);
+      paintBalance(now, levels, canvas, cfg ? cfg.layout : surroundState.layout);
+      paintExtra(canvas, o, now, () => surroundExtra(levels));
     },
   },
   eq: {
-    name: "EQ curve", w: 6, h: 6, opts: ["chan"],
+    name: "EQ curve", w: 6, h: 6, opts: ["chan", "extra"],
     paint: (now, canvas, o) => {
       const ch = (state.channels || []).find((c) => c.key === o.chan);
       if (!ch) {
@@ -168,8 +172,11 @@ const ELEMENTS = {
         return;
       }
       dashPlaceholder(canvas, null);
-      drawEQCurve(canvas, bands, { compact: true, height: 150, range: 20,
+      const height = Math.max(120, hostHeight(canvas, 150));
+      drawEQCurve(canvas, bands, { compact: true, height, range: 20,
         enabled: ctlOn(`${prefix}/eq/enable`), lowCut: lowCutOf(prefix), behind: spectrumBehind(ch, now) });
+      spareOf.set(canvas, height - 150);   // what is above that the curve can do without
+      paintExtra(canvas, o, now, () => eqExtra(prefix, bands));
     },
   },
   spectrum: {
@@ -209,7 +216,7 @@ const ELEMENTS = {
     mount: (host, o) => mountPath(host, o),
   },
   phase: {
-    name: "Phase", w: 4, h: 8, opts: ["measuredpair", "axes"],
+    name: "Phase", w: 4, h: 8, opts: ["measuredpair", "axes", "corners"],
     paint: (now, canvas, o) => paintPhase(canvas, o),
   },
   loudness: {

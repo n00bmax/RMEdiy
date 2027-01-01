@@ -102,7 +102,7 @@ function drawADI2Strip(ctx, w, h, dac) {
 /* The analyser the unit starts with. RMEdiy gets no levels from an ADI-2, so this is the
  * channel the user said feeds it, and only where that is measured. */
 const ADI2_BANDS = [["25", 1], ["40", 0], ["63", 1], ["100", 0], ["160", 1], ["250", 0], ["400", 1], ["630", 0], ["1k", 1], ["1k6", 0], ["2k5", 1], ["4k", 0], ["6k3", 1], ["10k", 0], ["16k", 1]];
-function drawADI2Analyser(ctx, w, h, now, name, keys, cell) {
+function drawADI2Analyser(ctx, w, h, now, name, keys, cell, address) {
   const raw = bandLevels(cell), all = state.status.audio.bands, skip = all.length - 30;
   // Its three lowest bands are filters of their own (pkg/measure/lowest.go).
   const lowest = raw && louderBands(cell.keys, state.audio.low);
@@ -110,33 +110,92 @@ function drawADI2Analyser(ctx, w, h, now, name, keys, cell) {
   const ink = ADI2_METER[adiNamed("Meter Color", 12)?.value ?? adiNamed("Meter Color")?.value] || ADI2_METER.Cyan;
   const left = w * 0.1, right = w * 0.93, top = h * 0.11, low = h * 0.6, each = (right - left) / 30;
   lcdText(ctx, name, w * 0.5, h * 0.05, h * 0.085, "#f4f4f4", "center");
-  const bar = (i, up, alpha) => { ctx.globalAlpha = alpha; ctx.fillStyle = ink; ctx.fillRect(left + i * each, low - up, each * 0.84, up); ctx.globalAlpha = 1; };
-  for (let i = 0; i < 30; i += 1) bar(i, low - top, 0.32);
-  const lines = (alpha) => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = "#c9b214";
-    for (let i = 0; i <= 6; i += 1) ctx.fillRect(left, top + ((low - top) * i) / 6 - 0.5, right - left, Math.max(0.6, h * 0.006));
-    ctx.globalAlpha = 1;
-  };
-  lines(0.3);
+  const bar = (i, up, alpha) => { ctx.globalAlpha = alpha; ctx.fillStyle = ink; ctx.fillRect(left + i * each, low - up, each * 0.78, up); ctx.globalAlpha = 1; };
+  for (let i = 0; i < 30; i += 1) bar(i, low - top, 0.38);
   const ups = Array.from({ length: 30 }, (_, i) => clamp(1 + (levels[i] ?? -Infinity) / 60, 0, 1) * (low - top));
   ups.forEach((up, i) => bar(i, up, 1));
-  ctx.save(); // the lines are bright where they cross a bar
+  // As many lines for every 10 dB as there is room for, so that one always falls on the ten.
+  const ten = (low - top) / 6, rows = [10, 5, 4, 3, 2].find((n) => ten / n >= 3 / screenScale()) || 2, step = ten / rows, dark = Math.max(step / 2, 1 / screenScale());
+  ctx.fillStyle = "#050607";
+  for (let i = 0; i < rows * 6; i += 1) ctx.fillRect(left, top + i * step + (step - dark) / 2, right - left, dark);
+  const lines = (alpha) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "#f2f228";
+    for (let i = 0; i <= 6; i += 1) ctx.fillRect(left, top + ten * i - (step - dark) / 2, right - left, step - dark);
+    ctx.globalAlpha = 1;
+  };
+  ctx.save(); // the yellow lines are interrupted like the bars, and bright where they cross one
   ctx.beginPath();
-  ups.forEach((up, i) => ctx.rect(left + i * each, low - up, each * 0.84, up + 1));
+  for (let i = 0; i < 30; i += 1) ctx.rect(left + i * each, top - step, each * 0.78, low - top + 2 * step);
+  ctx.clip();
+  lines(0.42);
+  ctx.beginPath();
+  ups.forEach((up, i) => ctx.rect(left + i * each, low - up, each * 0.78, up + step));
   ctx.clip();
   lines(1);
   ctx.restore();
-  for (let i = 0; i <= 6; i += 1) lcdText(ctx, String(-10 * i || 0), left - 2, top + ((low - top) * i) / 6, h * 0.05, "#b9b9b9", "right");
+  for (let i = 0; i <= 6; i += 1) lcdText(ctx, String(-10 * i || 0), left - 2, top + ten * i, h * 0.05, "#b9b9b9", "right");
   ADI2_BANDS.forEach(([label, row], i) => lcdText(ctx, label, left + (i * 2 + 0.45) * each, h * (0.645 + row * 0.055), h * 0.05, "#9a9a9a", "center"));
+  drawADI2Meters(ctx, w, h, now, keys, ink, adi2Path(address));
+}
+/* Where the unit's lying meters are on their scale. It is not an even one: read off the
+ * marks and figures in eleven pictures of the display in RME's manual. */
+const ADI2_SCALE = [[3, 1], [-0.3, 0.96], [-3, 0.853], [-6.5, 0.714], [-8.2, 0.68], [-20.3, 0.457], [-29, 0.367], [-66, 0]];
+function adi2Along(db) {
+  if (db >= 3) return 1;
+  const i = ADI2_SCALE.findIndex(([at]) => db >= at);
+  if (i < 1) return 0;
+  const [[high, far], [deep, near]] = [ADI2_SCALE[i - 1], ADI2_SCALE[i]];
+  return near + (db - deep) / (high - deep) * (far - near);
+}
+/* What the unit does between its input and that meter. It sends no level, so Post is the
+ * level that goes in with the unit's own volume, mute and dim. What its effects add is not in it. */
+function adi2Path(address) {
+  const value = (name, at = address) => adiNamed(name, at)?.value, on = (name, at) => ["ON", "On", "1", 1, true].includes(value(name, at));
+  const mode = value("Hor. Meter", 12) || "Post-FX", volume = Number(value("Volume"));
+  const known = Number.isFinite(volume), ref = /^([+-]?\d+) dBu$/.exec(value("Ref Level") || "");
+  return {
+    mode, known, pre: mode === "Pre-FX", dual: mode === "Dual",
+    gain: on("Mute") ? -Infinity : volume - (on("Dim") ? 20 : 0),
+    dbu: mode === "Post-FX dBu" && ref ? Number(ref[1]) : 0,
+    effects: [["EQ Enable", address + 1, "EQ"], ["Bass/Treble Enable", address + 1, "Bass/Treble"], ["Loudness Enable", address, "Loudness"], ["Crossfeed", address, "Crossfeed"]]
+      .filter(([name, at]) => !["OFF", "Off", "0", 0, undefined].includes(value(name, at))).map(([, , says]) => says),
+  };
+}
+/* One lying bar, smooth, as it looks on the unit. Its end turns amber, then red. */
+function adi2Bar(ctx, x, y, w, h, level, ink) {
+  const to = adi2Along(level) * w;
+  if (to <= 0) return;
+  for (const [from, until, colour] of [[0, 0.7, ink], [0.7, 0.78, "#d0c814"], [0.78, 1, "#d01414"]]) {
+    if (to <= from * w) break;
+    ctx.fillStyle = colour;
+    ctx.fillRect(x + from * w, y, Math.min(to, until * w) - from * w, h);
+  }
+}
+/* The two meters under the analyser, by the unit's own setting "Hor. Meter": what comes in
+ * (Pre), what goes out (Post), or both. In Dual the thin outer line is Pre, and the bar
+ * inside it and the figures are Post. */
+function drawADI2Meters(ctx, w, h, now, keys, ink, path) {
+  const x = w * 0.075, wide = w * 0.755, high = h * 0.06;
   keys.slice(0, 2).forEach((key, i) => {
-    const y = h * (0.735 + i * 0.075), level = lcdPeak(key, now);
+    const y = h * (0.735 + i * 0.075), went = lcdPeak(key, now), edge = path.dual ? Math.max(high * 0.17, 1 / screenScale()) : 0;
     lcdText(ctx, keys.length > 1 ? "LR"[i] : "M", w * 0.025, y + h * 0.032, h * 0.065, "#f0f0f0");
-    lcdBar(ctx, w * 0.075, y, w * 0.76, h * 0.06, level, ink);
-    if (level) lcdText(ctx, level.held > NO_LEVEL ? level.held.toFixed(1) : "UFL", w * 0.965, y + h * 0.032, h * 0.065, "#f0f0f0", "right");
+    ctx.fillStyle = "#181818";
+    ctx.fillRect(x, y, wide, high);
+    if (!went) return;
+    const after = (db) => (path.pre || !path.known || db <= NO_LEVEL ? db : db + path.gain), held = after(went.held);
+    const inner = path.dual ? edge + Math.max(high * 0.06, 0.5 / screenScale()) : 0;
+    adi2Bar(ctx, x, y + inner, wide, high - 2 * inner, after(went.db), ink);
+    if (path.dual) for (const at of [y, y + high - edge]) adi2Bar(ctx, x, at, wide, edge, went.db, ink);
+    const mark = adi2Along(held) * wide;
+    if (mark > 0) {
+      ctx.fillStyle = mark > 0.78 * wide ? "#e01818" : mark > 0.7 * wide ? "#d8d014" : ink;
+      ctx.fillRect(x + Math.min(mark, wide) - Math.max(1.5, w * 0.009), y + inner, Math.max(1.5, w * 0.009), high - 2 * inner);
+    }
+    lcdText(ctx, held > -119 ? (held + path.dbu).toFixed(1) : "UFL", w * 0.965, y + h * 0.032, h * 0.065, "#f0f0f0", "right");
   });
 }
-const ADI2_METER = { Green: "#3fae3a", Cyan: "#4a9aa8", Amber: "#c79a1c", Monochrome: "#b4b4b4", Red: "#c23a30", Orange: "#d0752a" };
+const ADI2_METER = { Green: "#28d828", Cyan: "#14d6dc", Amber: "#eeb414", Monochrome: "#dcdcdc", Red: "#ee3a2e", Orange: "#f08a2c" };
 /* The two outputs the display can show, the headphones being those in use. */
 function adi2Outputs() {
   const phones = state.status?.adi?.device_status?.phones_34 ? 9 : 6;
@@ -149,8 +208,11 @@ function adi2SourceNote() {
   const [address] = adi2Fed(), keys = overviewMonitor.feedKeys(`adi:${address}`);
   if (!keys.length) return "The ADI-2 sends no levels. Choose what feeds it, and its meters are measured there.";
   const why = audioTrouble(), measured = !why && audioCells().some((c) => keys.every((k) => c.keys.includes(k)));
-  return measured ? "The ADI-2 sends no levels, so its meters are measured on that channel."
-    : `The ADI-2 sends no levels, and its spectrum cannot be measured on that channel: ${why || "the computer does not hear it."}`;
+  if (!measured) return `The ADI-2 sends no levels, and its spectrum cannot be measured on that channel: ${why || "the computer does not hear it."}`;
+  const path = adi2Path(address);
+  if (path.pre || !path.known) return "The ADI-2 sends no levels, so its meters are measured on that channel.";
+  return `The ADI-2 sends no levels. ${path.dual ? "The thin outer lines are that channel (Pre), and the bars are" : "Its meters are"} the same with the unit's volume (Post)`
+    + `${path.effects.length ? `, without what its ${path.effects.join(" and ")} adds` : ""}.`;
 }
 function drawADI2Screen(ctx, w, h, now) {
   ctx.fillStyle = "#050607";
@@ -164,7 +226,7 @@ function drawADI2Screen(ctx, w, h, now) {
   for (const [address, name] of adi2Outputs()) {
     const keys = audioTrouble() ? [] : overviewMonitor.feedKeys(`adi:${address}`);
     const cell = keys.length && audioCells().find((c) => keys.every((k) => c.keys.includes(k)));
-    if (cell) return drawADI2Analyser(ctx, w, h, now, name, keys, cell);
+    if (cell) return drawADI2Analyser(ctx, w, h, now, name, keys, cell, address);
   }
   // Without a source: the unit's other page, with what it does report.
   const blocks = adi2Blocks(), slot = (h * 0.885) / Math.max(1, blocks.length);

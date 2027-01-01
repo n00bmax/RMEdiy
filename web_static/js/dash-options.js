@@ -13,6 +13,7 @@ function dashOptField(kind, item) {
   if (kind === "reference") return referenceField(o);
   if (kind === "curve") return curveFields(o);
   if (kind === "axes") return pickField("Picture", "axes", [["", "Mono upright"], ["xy", "X/Y: left across, right up"]], o.axes || "");
+  if (kind === "extra" || kind === "corners") return extraField(o, kind === "corners");
   if (kind === "minutes") return minutesField(o);
   if (kind === "resolution") {
     return `<label class="field"><span>Resolution</span><select data-dopt="res"><option value="">Fine, 48 steps an octave</option>`

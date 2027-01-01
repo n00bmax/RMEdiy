@@ -409,12 +409,20 @@ const overviewMonitor = (() => {
     }
     $$("dd", card.figures).forEach((node, i) => setText(node, rows[i][1].toFixed(1)));
   }
+  /* An ADI-2's output has no level to show, but how it is set. */
+  function paintFacts(card) {
+    const address = meterOpts.extraFigures !== "off" && card.target.id.startsWith("adi:") ? Number(card.target.id.slice(4)) : 0;
+    const rows = ["Source", "Ref Level", "DA Filter", "Crossfeed"].map((name) => [name, address ? adiNamed(name, address)?.value : undefined]).filter(([, v]) => v !== undefined);
+    setHidden(card.figures, !rows.length);
+    const html = rows.map(([name, v]) => `<div><dt>${esc(name)}</dt><dd>${esc(String(v))}</dd></div>`).join("");
+    if (card.figures.dataset.shape !== html) { card.figures.dataset.shape = html; card.figures.innerHTML = html; }
+  }
   function paintMainVU(now, card) {
     const { cells, canvas, label } = card;
     const style = state.meterStyle;
     setHidden(canvas, !cells.length);
     if (card.unfed) {
-      setHidden(card.figures, true);
+      paintFacts(card);
       setHidden(label, false);
       setText(label, "This output reports its volume only, no level.");
       return;

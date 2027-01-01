@@ -20,12 +20,27 @@ function mixSides(had, f, now) {
   return { at: now, ll: mix("ll"), rr: mix("rr"), lr: mix("lr") };
 }
 /* What came before a pause, or was measured on another channel, is no part of this. */
+/* The last half minute of a pair, for the figures round the picture. In mono both sides
+ * are added: 0 dB is lost when they are the same, 3 dB when they have nothing in common,
+ * and all of it when one is the other turned round. */
+const PHASE_PAST_MS = 30000;
+function phaseFigures(d, now) {
+  const c = correlationOf(d.mix), { ll, rr, lr } = d.mix;
+  if (c !== null) d.past.push({ at: now, c });
+  while (d.past.length && now - d.past[0].at > PHASE_PAST_MS) d.past.shift();
+  if (c === null || oneSided(d.mix) || !d.past.length) return [];
+  const mono = (ll + rr + 2 * lr) / (2 * (ll + rr)), by = 10 * Math.log10(rr / ll);
+  return [["Lowest in 30 s", correlationText(Math.min(...d.past.map((p) => p.c)))],
+    ["Average", correlationText(d.past.reduce((sum, p) => sum + p.c, 0) / d.past.length)],
+    ["Balance", differenceText("Left", "Right", clamp(by, -40, 40))],
+    ["Lost in mono", mono < 1e-4 ? "over 40 dB" : `${Math.abs(10 * Math.log10(mono)).toFixed(1)} dB`]];
+}
 const stillRunning = (had, id, now) => (had && now - had.at < AUDIO_STALE_MS && had.from === measuredElsewhere(id.split(",")) ? had : undefined);
 function notePhase(frame, now) {
   for (const id in frame || {}) {
     if (!phaseAt.has(id)) continue;
     const f = frame[id], had = stillRunning(phaseData.get(id), id, now);
-    phaseData.set(id, { at: now, from: measuredElsewhere(id.split(",")), f, mix: had?.mix, trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0, drawn: had?.drawn });
+    phaseData.set(id, { at: now, from: measuredElsewhere(id.split(",")), f, mix: had?.mix, trail: [f.p, ...(had?.trail || [])].slice(0, PHASE_TRAIL), gain: had?.gain || 0, drawn: had?.drawn, past: had?.past || [] });
   }
 }
 /* From +1, both sides the same, through 0, nothing in common, to -1, one side
@@ -103,9 +118,9 @@ function paintPhase(canvas, o = {}) {
   phaseAt.set(id, now);
   const d = phaseData.get(id);
   dashPlaceholder(canvas, !d && audioLeftOut([id]) ? AUDIO_FULL : null);
-  drawPhase(canvas, d && now - d.at < AUDIO_STALE_MS ? d : null, o.axes === "xy");
+  drawPhase(canvas, d && now - d.at < AUDIO_STALE_MS ? d : null, o.axes === "xy", extraWanted(o) !== "off");
 }
-function drawPhase(canvas, d, xy = false) {
+function drawPhase(canvas, d, xy = false, corners = false) {
   const width = hostWidth(canvas, 260), height = hostHeight(canvas, 260);
   const ctx = hidpi(canvas, width, height), t = theme();
   const foot = 40, r = Math.max(20, Math.min(width / 2 - 20, (height - foot) / 2 - 12));
@@ -158,6 +173,11 @@ function drawPhase(canvas, d, xy = false) {
     ctx.beginPath();
     ctx.arc(at, y, 4, 0, Math.PI * 2);
     ctx.fill();
+  }
+  if (d && corners && width >= 300) {
+    if (textFrame || !d.figures) d.figures = phaseFigures(d, now);
+    drawCorners(ctx, d.figures, width, height - foot, t);
+    Object.assign(ctx, { font: `10px ${CANVAS_FONT}`, textAlign: "center", textBaseline: "middle" });
   }
   ctx.fillStyle = t["--text-dim"];
   ctx.fillText("\u22121", left, y + 15);

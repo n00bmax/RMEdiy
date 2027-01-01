@@ -870,6 +870,7 @@ for (let db = -60; db <= 6; db += 0.5) {
   app.state.rms = { "out/97": [-20, -10], "out/98": [-24, -10] };
   app.state.rmsAt = sandbox.performance.now();
   app.stripNodes.set(key, pair);
+  app.meterOpts.mixerBalance = false;
   app.paintStripMeters(21000);
   if (pair.lean !== undefined) fail("switched off, the mixer works out a balance");
   app.meterOpts.mixerBalance = true;

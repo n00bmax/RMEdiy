@@ -188,7 +188,11 @@ const scopeFigures = new WeakMap();
 function drawScopeCorners(ctx, canvas, spokes, floor, w, h, t) {
   let list = scopeFigures.get(canvas);
   if (!list || textFrame) scopeFigures.set(canvas, list = surroundFigures(spokes, floor));
-  [[0, 0], [1, 0], [1, 1]].forEach(([right, low], i) => {
+  if (meterOpts.extraFigures !== "off") drawCorners(ctx, [list[0], list[1], null, list[2]], w, h, t);
+}
+/* Up to four figures with their names: top left, top right, bottom left, bottom right. */
+function drawCorners(ctx, list, w, h, t) {
+  [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([right, low], i) => {
     if (!list[i]) return;
     const x = right ? w - 2 : 2, y = low ? h - 24 : 12;
     ctx.textAlign = right ? "right" : "left";
@@ -710,6 +714,7 @@ function paintBalance(now, levels, target, layout = surroundState.layout) {
   const phaseW = phased ? clamp(width * 0.3, 100, 260) : 0, phaseX = width - phaseW + 20;
   const height = Math.max(rowH, head + pairs.length * rowH);
   const drawn = hostHeight(canvas, height);
+  spareOf.set(canvas, drawn - height);
   const ctx = hidpi(canvas, width, drawn);
   const t = theme();
   ctx.clearRect(0, 0, width, Math.max(drawn, height));

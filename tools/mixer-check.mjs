@@ -59,7 +59,7 @@ function nodeFor(sel) {
    * overridden. */
   const node = Object.assign(makeElement(), {
     querySelector: () => nodeFor(`${sel} *`),
-    getContext: () => null,
+    getContext: () => makeElement().getContext(),
     getBoundingClientRect: () => ({ width: 100, height: 100, left: 0, top: 0 }),
   });
   const m = /\.strip\[data-key="([^"]+)"\]/.exec(sel);

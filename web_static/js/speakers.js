@@ -253,12 +253,54 @@ function pressSpeakers(what) {
   post(SPEAKER_ACT, { set: set.id, [what]: !on }, set.name, newStep(`${set.name} ${label}`)).catch(() => {});
 }
 
+/* A set's own colour, a display choice kept in this browser. */
+const speakerColour = (id) => meterOpts.speakerColours[id] || "";
+const spkStyle = (id) => (speakerColour(id) ? ` style="--dial:${esc(speakerColour(id))}"` : "");
+function setSpeakerColour(id, colour) {
+  const all = { ...meterOpts.speakerColours };
+  if (colour) all[id] = colour; else delete all[id];
+  meterOpts.speakerColours = all;
+  saveMeterOpts();
+}
+const spkColourMarkup = (set) => `<details class="spk-colour"><summary class="chip" title="The colour of ${esc(set.name)}"><em></em>Colour</summary>`
+  + `<div>${swatchesMarkup(speakerColour(set.id), "Colour of this speaker set")}<button type="button" class="chip" data-spk-plain${speakerColour(set.id) ? "" : " disabled"}>Use the theme's colour</button></div></details>`;
+/* What each speaker of the chosen set gets now, in the room a wide bar has left. */
+function speakerLevels(set) {
+  return set.speakers.flatMap((sp) => {
+    const ch = state.channelsByKey.get(sp.target.slice(3)), now = speakerReading(sp.target);
+    const keys = ch ? stripKeys(ch) : [null], role = sp.role || now.name;
+    // A stereo output plays two speakers, and its role is that of the left one.
+    return keys.map((key, i) => {
+      const level = (key && levelNow(key)) ?? NO_LEVEL;
+      return { role: i ? role.replace(/L$/, "R") : role, level, says: now.mute ? "muted" : level > NO_LEVEL ? formatLevel(level) : "--" };
+    });
+  });
+}
+function paintSpeakerLevels(host, set) {
+  const box = $(".spk-levels", host), sets = speakerView.sets.length;
+  // Only what the sets, the knob and the keys leave, so that these stay on one line.
+  const left = hostWidth({ parentElement: host }, 0) - Math.min(sets, 3) * 340 - 850;
+  const room = meterOpts.extraFigures !== "off" && left >= 260;
+  setHidden(box, !room);
+  host.style.setProperty("--sets", sets);
+  host.style.setProperty("--spk-room", `${Math.min(560, left)}px`);
+  if (!room) return;
+  const list = speakerLevels(set), shape = list.map((sp) => sp.role).join();
+  if (box.dataset.shape !== shape) {
+    box.dataset.shape = shape;
+    box.innerHTML = list.map((sp) => `<div><b>${esc(sp.role)}</b><i></i><span></span></div>`).join("");
+  }
+  [...box.children].forEach((row, i) => {
+    row.style.setProperty("--level", `${meterPercent(list[i].level, 60).toFixed(1)}%`);
+    setText(row.lastElementChild, list[i].says);
+  });
+}
 function speakerPanelMarkup() {
   const set = speakerSet();
   const lock = state.canWrite ? "" : " disabled";
   const key = (what, label, title) => `<button class="chip" data-spk-key="${what}" aria-pressed="false" title="${esc(title)}"${lock}>${label}</button>`;
   return `<div class="spk-sets" role="group" aria-label="Speaker set">${speakerView.sets.map((s) =>
-    `<button class="spk-set" data-spk="${esc(s.id)}" aria-pressed="${s === set}"${lock}><b>${esc(s.name)}</b><span></span></button>`).join("")}</div>`
+    `<button class="spk-set" data-spk="${esc(s.id)}" aria-pressed="${s === set}"${spkStyle(s.id)}${lock}><b>${esc(s.name)}</b><span></span></button>`).join("")}</div>${set ? '<div class="spk-levels" hidden></div>' : ""}`
     + (set ? `<div class="spk-level"><div class="monitor-dial">${knobMarkup({ addr: "speakers", cap: `${set.name} listening level`, min: speakerFloor(set), max: MAX_DB, step: 0.5 }, speakerFloor(set))}</div>`
       + `<div class="big-readout"><span>--</span><small>dB</small></div></div>`
       + `<div class="spk-note"><span class="spk-link" hidden></span><button type="button" class="spk-review" data-spk-trims hidden></button></div>`
@@ -266,12 +308,21 @@ function speakerPanelMarkup() {
       + key("dim", "Dim", `Lower this set by ${speakerView.dim_db} dB`)
       + (set.speakers.some(speakerIsSub) ? key("sub", "Sub", "The subwoofer of this set") : "")
       + (set.ref != null ? `<button class="chip" data-spk-key="ref" title="Go to the reference level"${lock}>Ref ${formatDB(set.ref)}</button>` : "")
-      + "</div>" : `<p class="hint">Choose the speakers that are playing. The outputs of the other sets are muted.</p>`);
+      + `${spkColourMarkup(set)}</div>` : `<p class="hint">Choose the speakers that are playing. The outputs of the other sets are muted.</p>`);
 }
 /* Puts the panel into a host and gives back what brings it up to date. */
 function mountSpeakers(host, empty = "") {
   let shape = null;
+  host.addEventListener("change", (event) => {
+    if (event.target.matches('.spk-colour input[type="color"]')) setSpeakerColour(speakerView.selected, event.target.value);
+  });
+  host.addEventListener("focusout", (event) => {
+    const open = event.target.closest(".spk-colour[open]");
+    if (open && event.relatedTarget && !open.contains(event.relatedTarget)) open.open = false;
+  });
   host.addEventListener("click", (event) => {
+    const colour = event.target.closest(".spk-colour [data-colour], .spk-colour [data-spk-plain]");
+    if (colour) { setSpeakerColour(speakerView.selected, colour.dataset.colour || ""); return; }
     const button = event.target.closest("[data-spk], [data-spk-key], [data-spk-trims]");
     if (button?.dataset.spk) chooseSpeakers(button.dataset.spk);
     else if (button && "spkTrims" in button.dataset) openTrims();
@@ -286,10 +337,12 @@ function mountSpeakers(host, empty = "") {
     if (event.target.matches(".monitor-dial input")) sendSpeakerLevel(Number(event.target.value));
   });
   return () => {
-    const next = speakerView.sets.length ? JSON.stringify([speakerView.sets, speakerView.selected, speakerView.dim_db, state.canWrite]) : "";
+    const next = speakerView.sets.length ? JSON.stringify([speakerView.sets, speakerView.selected, speakerView.dim_db, state.canWrite, meterOpts.speakerColours]) : "";
     if (next !== shape && !(shape && typingOpen())) {
       shape = next;
       host.innerHTML = next ? speakerPanelMarkup() : empty;
+      const own = speakerColour(speakerView.selected);
+      if (own) host.style.setProperty("--dial", own); else host.style.removeProperty("--dial");
       if (next) wireDragOnly(host);
     }
     if (!next) return;
@@ -306,6 +359,7 @@ function mountSpeakers(host, empty = "") {
     const set = speakerSet();
     if (!set) return;
     const now = speakerState(set);
+    paintSpeakerLevels(host, set);
     const level = state.pending.get("speakers:level") ?? now.level;
     const groups = [...speakerGroups(set).keys()].sort();
     const link = $(".spk-link", host), review = $(".spk-review", host);

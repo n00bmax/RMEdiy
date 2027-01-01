@@ -4,7 +4,7 @@ import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
-const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
+const { app, sandbox } = makeSandbox(["state", "extraForm", "extraColumns", "phaseFigures", "adi2Along", "adi2Path", "adi2SourceNote", "eqExtra", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
   "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "curveCards", "noteCurves", "liveBands", "curveSays", "finePeaks", "toneQuality", "widen", "finePower", "fineDB", "hzStep", "stepHz", "noteText", "wireCurve", "newBandMean", "bandLevels", "noteBands", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
   "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble", "afterEffects", "fineColumn", "fineClear", "fineAt", "noteFine", "fineCards", "currentTheme", "invalidateTheme", "ballistic", "peakFor", "overLately", "forgetPeaks", "noteArrivals", "passes", "FULL_SCALE_DB"]);
 await new Promise((r) => setTimeout(r, 80));
@@ -343,6 +343,42 @@ for (const type of ["stereo", "spectrum"]) {
   if (!(c.view[0] > 0 && c.view[1] < 480 && c.view[0] < c.view[1])) failures.push(`zoomed to ${c.view}`);
   on.dblclick();
   if (c.view[0] !== 0 || c.cursors.length) failures.push("a double click does not show all of it");
+}
+
+// Figures in spare height: a table where it fits, else a line, and a line always when asked for.
+{
+  const { extraForm, extraColumns, phaseFigures } = app;
+  const got = [[200, 4, 2, false], [60, 4, 2, false], [20, 4, 2, false], [20, 4, 2, true], [200, 0, 0, true]].map((a) => extraForm(...a)).join();
+  if (got !== "table,line,,line,") failures.push(`extra figures take the forms ${got}`);
+  const cols = extraColumns(["Name", "Volume", "RMS"], [["A", "", "-3"], ["B", "", "--"]]);
+  if (cols.head.join() !== "Name,RMS" || cols.rows[1].join() !== "B,--") failures.push(`columns ${JSON.stringify(cols)}`);
+  const mono = (mix) => phaseFigures({ mix, past: [] }, 1000)[3][1];
+  if (mono({ ll: 0.1, rr: 0.1, lr: 0.1 }) !== "0.0 dB") failures.push(`the same on both sides loses ${mono({ ll: 0.1, rr: 0.1, lr: 0.1 })} in mono`);
+  if (mono({ ll: 0.1, rr: 0.1, lr: 0 }) !== "3.0 dB") failures.push("unrelated sides do not lose 3 dB in mono");
+  if (mono({ ll: 0.1, rr: 0.1, lr: -0.1 }) !== "over 40 dB") failures.push("a reversed side does not vanish in mono");
+}
+// The ADI-2's lying meters: RME's own scale, and the unit's choice of Pre, Post or both.
+{
+  const { adi2Along, adi2Path, state } = app;
+  for (const [db, at] of [[-0.3, 0.96], [-3, 0.853], [-6.5, 0.714], [-20.3, 0.457], [-29, 0.367]]) near(`the display at ${db} dB`, adi2Along(db), at, 0.015);
+  for (let db = -80; db < 6; db += 0.5) if (adi2Along(db + 0.5) < adi2Along(db)) failures.push(`the display's scale goes back at ${db}`);
+  if (adi2Along(-90) !== 0 || adi2Along(20) !== 1) failures.push("the display's scale has no ends");
+  const had = state.adiModel, set = (values) => Object.entries(values).forEach(([at, v]) => state.pending.set(at, v));
+  const at = (address, index, name, options) => ({ address, index, name, options });
+  state.adiModel = { params: { 3: [at(3, 2, "Ref Level", ["+4 dBu", "+13 dBu"]), at(3, 12, "Volume"), at(3, 15, "Mute"), at(3, 16, "Dim")],
+    4: [at(4, 2, "EQ Enable")], 12: [at(12, 34, "Hor. Meter", ["Post-FX", "Pre-FX", "Dual", "Post-FX dBu"])] } };
+  set({ "3.2": 1, "3.12": -12, "3.15": 0, "3.16": 0, "4.2": 0, "12.34": 2 });
+  const dual = adi2Path(3);
+  if (!dual.dual || dual.pre || dual.gain !== -12 || dual.dbu !== 0 || dual.effects.length) failures.push(`Dual gives ${JSON.stringify(dual)}`);
+  set({ "12.34": 1 });
+  if (!adi2Path(3).pre) failures.push("Pre-FX is not followed");
+  set({ "12.34": 3, "3.16": 1, "4.2": 1 });
+  const dbu = adi2Path(3);
+  if (dbu.dbu !== 13 || dbu.gain !== -32 || dbu.effects.join() !== "EQ") failures.push(`Post-FX dBu with Dim and EQ gives ${JSON.stringify(dbu)}`);
+  set({ "3.15": 1 });
+  if (adi2Path(3).gain !== -Infinity) failures.push("a muted output still has a Post level");
+  for (const key of ["3.2", "3.12", "3.15", "3.16", "4.2", "12.34"]) state.pending.delete(key);
+  state.adiModel = had;
 }
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

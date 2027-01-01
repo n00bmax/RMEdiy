@@ -101,3 +101,11 @@
   .spk-rows td:nth-child(2) { flex: 1 0 calc(100% - 4em); }
   .spk-rows td:nth-child(3) { margin-left: calc(3em + 8px); }
 }
+/* The colour of a set. */
+.spk-colour { position: relative; }
+.spk-colour summary { display: flex; align-items: center; height: 100%; box-sizing: border-box; cursor: pointer; list-style: none; padding-inline: 14px; }
+.spk-colour summary::-webkit-details-marker { display: none; }
+.spk-colour em { width: 11px; height: 11px; margin-right: 8px; border-radius: 50%; background: var(--dial); }
+.spk-colour .strip-swatches button { min-width: 0; min-height: 0; padding: 0; background: var(--sw); }
+.spk-colour .strip-swatches button::before, .spk-colour [data-spk-plain]::before { content: none; }
+.spk-colour > div { position: absolute; z-index: 30; right: 0; top: calc(100% + 6px); display: grid; gap: 8px; width: 260px; padding: 10px; background: var(--panel); border: 1px solid var(--line-hot); border-radius: 6px; }

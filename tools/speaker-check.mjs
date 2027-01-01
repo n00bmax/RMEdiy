@@ -4,7 +4,7 @@ import { makeSandbox } from "./lib/sandbox.mjs";
 
 const failures = [];
 const fail = (m) => failures.push(m);
-const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "speakerSwitching", "sendSpeakerLevel",
+const { app, sandbox } = makeSandbox(["setSpeakerColour", "meterOpts", "state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "speakerSwitching", "sendSpeakerLevel",
   "pressSpeakers", "speakerPanelMarkup", "balanceTrims", "selectSubmix", "sendsChanged", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakerTrims", "speakerGroups", "trimsMarkup", "surroundState", "meterOpts", "reportMarkup", "noteSession"]);
 const sent = [];
 let reply = { ok: true };
@@ -182,6 +182,16 @@ if (app.speakerPanelMarkup().includes("<i>")) fail("a set's name is not escaped"
   if (/<td>Out 3<\/td><td>Output/.test(text)) fail("the report lists a silent output as heard");
   app.state.status.totalmix.online = false;
   if (!app.reportMarkup().includes("TotalMix is not answering")) fail("the report passes old figures off as present ones");
+}
+
+// A set keeps its own colour, and can go back to the theme's.
+{
+  app.setSpeakers(view);
+  const set = view.sets[0];
+  app.setSpeakerColour(set.id, "#ff7a1f");
+  if (!app.speakerPanelMarkup().includes('style="--dial:#ff7a1f"')) fail("a speaker set does not take its colour");
+  app.setSpeakerColour(set.id, "");
+  if (app.speakerPanelMarkup().includes("--dial:") || set.id in app.meterOpts.speakerColours) fail("a speaker set keeps a colour that was taken away");
 }
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

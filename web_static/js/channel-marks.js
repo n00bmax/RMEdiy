@@ -27,10 +27,14 @@ function marksChanged() {
   buildStrips();
 }
 function colourMenuMarkup(mine, any) {
-  const swatch = (c) => `<button data-colour="${c}" style="--sw:${c}" aria-label="Colour ${c}" aria-pressed="${c === mine}"></button>`;
-  return `<div class="strip-swatches" role="group" aria-label="Channel colour">${STRIP_COLOURS.filter(Boolean).map(swatch).join("")}
-      <input type="color" value="${mine || "#4a94ff"}" aria-label="Another colour" title="Another colour"></div>
+  return `${swatchesMarkup(mine, "Channel colour")}
     <button class="chip" data-act="desk-colour"${any ? "" : " disabled"}>Use TotalMix's colour</button>`;
+}
+/* The colours to choose from, for a channel and for a speaker set. */
+function swatchesMarkup(mine, label) {
+  const swatch = (c) => `<button data-colour="${c}" style="--sw:${c}" aria-label="Colour ${c}" aria-pressed="${c === mine}"></button>`;
+  return `<div class="strip-swatches" role="group" aria-label="${label}">${STRIP_COLOURS.filter(Boolean).map(swatch).join("")}
+      <input type="color" value="${mine || "#4a94ff"}" aria-label="Another colour" title="Another colour"></div>`;
 }
 function stripMenuMarkup(ch) {
   return `<b>${esc(ch.name)}</b>

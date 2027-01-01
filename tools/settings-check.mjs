@@ -102,6 +102,8 @@ const CASES = [
   ["opt-active-hold", "change", "20", () => app.meterOpts.activeHold === 20],
   ["opt-paint-fps", "change", "30", () => app.meterOpts.paintFps === 30],
   ["opt-delay-digital", "change", "30", () => app.meterOpts.delayDigital === 30],
+  ["opt-extra", "change", "off", () => app.meterOpts.extraFigures === "off"],
+  ["opt-extra", "change", "auto", () => app.meterOpts.extraFigures === "auto"],
   ["opt-dorrough-mode", "change", "loudness", () => !$("opt-dorrough-gap").disabled && !$("dorrough-gap-example").hidden],
   ["opt-dorrough-gap", "change", "7", () => app.meterOpts.dorroughGap === 7],
   ["opt-dorrough-mode", "change", "level", () => app.meterOpts.dorroughMode === "level" && $("opt-dorrough-gap").disabled && $("dorrough-gap-example").hidden],

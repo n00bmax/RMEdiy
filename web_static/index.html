@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="/css/meters.css">
     <link rel="stylesheet" href="/css/overview.css">
     <link rel="stylesheet" href="/css/speakers.css">
+    <link rel="stylesheet" href="/css/card-extra.css">
     <link rel="stylesheet" href="/css/report.css">
     <link rel="stylesheet" href="/css/surround.css">
     <link rel="stylesheet" href="/css/lighting.css">
@@ -1333,6 +1334,17 @@
         <small>The dB figure beside each meter.</small>
       </label>
 
+      <label class="field">
+        <span>Extra figures</span>
+        <select id="opt-extra">
+          <option value="auto">Where there is room</option>
+          <option value="on">Always</option>
+          <option value="off">Hide</option>
+        </select>
+        <small>Volume, average, highest level and more under a picture that leaves
+          room. A card can have its own choice.</small>
+      </label>
+
       <label class="field field--check">
         <input id="opt-scope-dot" type="checkbox">
         <span>Direction dot</span>
@@ -1642,6 +1654,7 @@
   <script src="/js/spectrum-analyser.js" defer></script>
   <script src="/js/quick-mix.js" defer></script>
   <script src="/js/hardware-card.js" defer></script>
+  <script src="/js/card-extra.js" defer></script>
   <script src="/js/dash-controls.js" defer></script>
   <script src="/js/dash-surround.js" defer></script>
   <script src="/js/dash-elements.js" defer></script>

@@ -61,7 +61,11 @@ function dashAdiMarkup() {
   const adi = state.status?.adi;
   if (!adi?.name) return '<p class="empty">No ADI-2 connected.</p>';
   const io = adi.device_status?.seen ? adi.device_status.io : null;
-  const rows = [["Device", adi.name], ["Clock", [io?.rate, io?.clock].filter(Boolean).join(", ") || "not reported"],
+  const volume = (address) => { const level = adiNamed("Volume", address)?.value; return level === undefined ? [] : `${Number(level).toFixed(1)} dB${speakerReading(`adi:${address}`).mute ? ", muted" : ""}`; };
+  const more = meterOpts.extraFigures === "off" ? [] : [...adi2Outputs().map(([address, name]) => [name, volume(address)]),
+    ...adiIOFacts(adi.device_status, adi.id === 0x71).filter(([name]) => /^(AES|SPDIF|phones|fault)/.test(name)).map(([name, says]) => [name[0].toUpperCase() + name.slice(1), says])]
+    .filter(([, says]) => says.length);
+  const rows = [["Device", adi.name], ["Clock", [io?.rate, io?.clock].filter(Boolean).join(", ") || "not reported"], ...more,
     ["MIDI ports", `in ${adi.midi_port_in}, out ${adi.midi_port_out}`],
     ["Settings", adi.status_loaded ? `${adi.parameter_sets} groups read` : "not read yet"],
     ["Last reply", dashAgo(adi.last_update)], ["Last change", dashAgo(adi.last_change)]];
@@ -84,7 +88,7 @@ const DASH_CONTROLS = {
     mount: (host, o) => overviewMonitor.mount(host, o.target || ""),
   },
   speakers: {
-    name: "Speaker sets", w: 6, h: 4, opts: [],
+    name: "Speaker sets", w: 6, h: 5, opts: [],
     mount: (host) => {
       const panel = document.createElement("div");
       panel.className = "speaker-panel";
@@ -108,7 +112,7 @@ const DASH_CONTROLS = {
     },
   },
   scenes: {
-    name: "Snapshots and scenes", w: 4, h: 5, opts: [],
+    name: "Snapshots and scenes", w: 4, h: 4, opts: [],
     mount: (host) => {
       if (scenes === null) loadScenes();
       wireControlHost(host, () => updateControlNodes(host));
@@ -119,7 +123,7 @@ const DASH_CONTROLS = {
       return mountMarkup(host, dashScenesMarkup, updateControlNodes);
     },
   },
-  adi: { name: "ADI-2 status", w: 4, h: 5, opts: [], mount: (host) => mountMarkup(host, dashAdiMarkup) },
+  adi: { name: "ADI-2 status", w: 4, h: 7, opts: [], mount: (host) => mountMarkup(host, dashAdiMarkup) },
   equipment: {
     name: "Equipment", w: 4, h: 7, opts: [],
     mount: (host) => mountMarkup(host, dashEquipmentMarkup),

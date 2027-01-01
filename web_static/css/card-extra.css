@@ -1,0 +1,23 @@
+/* Figures in the room a picture leaves empty. */
+.card-extra { flex: none; overflow: hidden; font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
+.card-extra[hidden], .spk-levels[hidden] { display: none; }
+.card-extra dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 18px; height: 100%; align-content: start; margin: 0; padding-top: 8px; box-sizing: border-box; }
+.card-extra dl div { display: flex; align-items: baseline; gap: 7px; height: 20px; min-width: 0; white-space: nowrap; }
+.card-extra dt { color: var(--text-dim); }
+.card-extra dd { margin: 0; color: var(--text); font-weight: 600; }
+.card-extra [data-tone="bad"] :is(dd, td:nth-last-child(-n+1)), .card-extra tr[data-tone="bad"] td:first-child { color: var(--bad); }
+.card-extra table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.card-extra tr { height: var(--row, 24px); }
+.card-extra :is(th, td) { padding: 0 0 0 12px; text-align: right; font-weight: 400; white-space: nowrap; color: var(--text-dim); }
+.card-extra th { color: var(--text-faint); }
+.card-extra td { border-top: 1px solid var(--line); }
+.card-extra :is(th, td):first-child { padding-left: 0; text-align: left; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.card-extra td:is(:first-child, :nth-child(2)) { color: var(--text); }
+
+.spk-levels { flex: 1 1 250px; display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 6px 18px; max-width: var(--spk-room, 560px); font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
+.spk-levels div { display: grid; grid-template-columns: 30px minmax(24px, 1fr) 42px; align-items: center; gap: 6px; }
+.spk-levels b { font-weight: 500; color: var(--text-dim); }
+.spk-levels i { height: 4px; background: var(--meter-track); }
+.spk-levels i::before { content: ""; display: block; height: 100%; width: 100%; background: var(--meter-low); clip-path: inset(0 calc(100% - var(--level, 0%)) 0 0); }
+.spk-levels span { text-align: right; }
+.speaker-panel:has(.spk-levels:not([hidden])) .spk-sets { flex: 0 1 calc(var(--sets, 1) * 328px - 8px); }

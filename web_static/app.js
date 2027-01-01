@@ -277,6 +277,7 @@ function wire() {
     setText($("#phase-dots-note"), audioTrouble());
     check("#opt-scope-dot", meterOpts.scopeDot);
     check("#opt-scope-trail", meterOpts.scopeTrail);
+    $("#opt-extra").value = meterOpts.extraFigures;
     check("#opt-scope-fit", meterOpts.scopeFit);
     // Auto scale owns the floor while it is on, so the manual control says so
     // rather than sitting there looking live and doing nothing.
@@ -429,6 +430,7 @@ function wire() {
     bindCheck("#opt-phase-dots", (on) => { meterOpts.phaseDots = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-scope-dot", (on) => { meterOpts.scopeDot = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-scope-fit", (on) => { meterOpts.scopeFit = on; applyMeterOpts({ rebuild: false }); });
+    $("#opt-extra").addEventListener("change", (event) => { meterOpts.extraFigures = event.target.value; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-scope-trail", (on) => { meterOpts.scopeTrail = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-readout", (on) => { meterOpts.readout = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-stereo", (on) => {
