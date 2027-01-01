@@ -106,6 +106,8 @@ const SHOTS = [
       if (!t.classList.contains("is-on")) t.click();
       return t.classList.contains("is-on") ? "show connections on" : "toggle did not take";
     })()` },
+  { file: "console-diagrams.png", view: "hardware", opts: {}, w: 1600, h: 1260,
+    action: `(() => { document.querySelector('#rig-view [data-view="diagrams"]').click(); return "block diagrams"; })()` },
   { file: "console-surround-patch.png", view: "surround", opts: {}, w: 1600, h: 900,
     action: `(() => {
       const b = document.querySelector("#surround-patch-open");

@@ -14,8 +14,8 @@
 .card-extra :is(th, td):first-child { padding-left: 0; text-align: left; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .card-extra td:is(:first-child, :nth-child(2)) { color: var(--text); }
 
-.spk-levels { flex: 1 1 250px; display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 6px 18px; max-width: var(--spk-room, 560px); font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
-.spk-levels div { display: grid; grid-template-columns: 30px minmax(24px, 1fr) 42px; align-items: center; gap: 6px; }
+.spk-levels { flex: 1 1 200px; display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px 14px; max-width: var(--spk-room, 560px); font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
+.spk-levels div { display: grid; grid-template-columns: 26px minmax(16px, 1fr) 40px; align-items: center; gap: 4px; }
 .spk-levels b { font-weight: 500; color: var(--text-dim); }
 .spk-levels i { height: 4px; background: var(--meter-track); }
 .spk-levels i::before { content: ""; display: block; height: 100%; width: 100%; background: var(--meter-low); clip-path: inset(0 calc(100% - var(--level, 0%)) 0 0); }

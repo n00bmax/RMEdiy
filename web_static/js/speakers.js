@@ -280,7 +280,7 @@ function paintSpeakerLevels(host, set) {
   const box = $(".spk-levels", host), sets = speakerView.sets.length;
   // Only what the sets, the knob and the keys leave, so that these stay on one line.
   const left = hostWidth({ parentElement: host }, 0) - Math.min(sets, 3) * 340 - 850;
-  const room = meterOpts.extraFigures !== "off" && left >= 260;
+  const room = meterOpts.extraFigures !== "off" && left >= 200;
   setHidden(box, !room);
   host.style.setProperty("--sets", sets);
   host.style.setProperty("--spk-room", `${Math.min(560, left)}px`);

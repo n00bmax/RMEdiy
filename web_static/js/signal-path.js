@@ -1,5 +1,5 @@
 /* One source to one output, step by step, and the first thing that stops it. The order
- * is that of RME's own diagram of a TotalMix channel (UFX+ manual, chapter 38.3).
+ * is that of RME's own TotalMix diagrams, as in hardware-diagrams.js.
  *
  * It only reads. Each step says where it is known from: the devices report most
  * of it, a cable or what feeds an ADI-2 is what the user noted. Nothing after the

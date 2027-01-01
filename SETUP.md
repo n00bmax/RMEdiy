@@ -1688,7 +1688,8 @@ its level where there is one. A lit line has a signal in it. What no unit report
 Press a socket for its meters and readings, or a part for its setting in the mixer, the
 EQ or the ADI-2 page. An ADI-2 Pro is joined differently in each Basic Mode, so there is
 a drawing for each; signals are shown only in the one that is set. An interface has one
-drawing for its sockets and one for the way through TotalMix.
+drawing for its sockets and one for the way through TotalMix, with the effects in their
+order, EQ+D for Record and Loopback.
 
 There are drawings for the ADI-2 Pro and DAC, Fireface UFX+, ADI-8 QS, ADI-6432, ADI-642,
 ADI-648, Micstasy, OctaMic XTC, DMC-842 and the M-16 and M-32. Other interfaces show
