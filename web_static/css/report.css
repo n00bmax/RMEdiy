@@ -1,0 +1,15 @@
+/* The studio report, in its window and on paper. */
+.report-body { overflow: auto; max-height: 70vh; }
+.report-body table, .report-copy table { width: 100%; border-collapse: collapse; font-size: var(--fs-base); }
+.report-body th, .report-body td, .report-copy th, .report-copy td { text-align: left; padding: 3px 8px 4px 0; vertical-align: top; }
+.report-body tbody tr { border-top: 1px solid var(--line); }
+.report-body h3, .report-copy h3 { margin: 16px 0 4px; }
+.report-body header h2 { display: none; }
+.report-copy { display: none; }
+@media print {
+  body:has(> .report-copy) > :not(.report-copy) { display: none !important; }
+  body:has(> .report-copy) { background: white; }
+  .report-copy { display: block; font-family: var(--ui); print-color-adjust: exact; }
+  .report-copy * { color: black !important; }
+  .report-copy tbody tr { border-top: 0.5px solid silver; break-inside: avoid; }
+}

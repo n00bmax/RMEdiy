@@ -110,6 +110,7 @@ const meterOpts = {
    * face" is just keying the floor by the face that is showing. */
   floorPerFace: false,
   floorBy: { digital: 60, analogue: 40, dorrough: 40 },
+  mixerFollows: false,       // the mixer shows the mix of the speakers chosen last
   peakHold: true,            // mirrors state.peakHold
   stereo: true,              // pair channels and show dual meters
   pairOverrides: {},         // "bus/index" -> "stereo" | "mono"

@@ -41,6 +41,7 @@ over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432 over MIDI insi
   last 30 minutes of every channel.
 - **Room correction with REW.** Measure, work out the filters and write them to TotalMix's
   Room EQ.
+- **A studio report.** Units, clocks, speakers, channels in use and highest levels on a page to print or save as PDF.
 - **Scenes, speaker sets and undo.** Save the whole desk, switch between sets of speakers, and
   take back what you changed.
 - **Dashboards.** As many as you like, laid out by dragging, and embeddable elsewhere.

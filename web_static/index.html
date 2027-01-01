@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="/css/meters.css">
     <link rel="stylesheet" href="/css/overview.css">
     <link rel="stylesheet" href="/css/speakers.css">
+    <link rel="stylesheet" href="/css/report.css">
     <link rel="stylesheet" href="/css/surround.css">
     <link rel="stylesheet" href="/css/lighting.css">
     <link rel="stylesheet" href="/css/devices.css">
@@ -380,6 +381,7 @@
           </div>
           <label class="field field--check" title="On pairs, under their two figures: a bar from the centre to the louder side, full at 6 dB. It shows the levels, the knob shows the setting"><input id="mix-balance" type="checkbox"><span>Stereo balance</span></label>
           <label class="field field--check" id="mix-trim-label"><input id="mix-trim" type="checkbox"><span>Trim on all channels</span></label>
+          <label class="field field--check"><input id="mix-follow" type="checkbox"><span>Follow the chosen speakers</span></label>
           <button class="mutes-idle" id="mutes-idle" hidden></button>
           <span class="hint" id="mix-meters-note" hidden></span>
           <span class="spacer"></span>
@@ -427,7 +429,7 @@
         <div class="bridge-stage">
           <div class="bridge-wrap"><canvas id="bridge" class="bridge"></canvas></div>
           <aside class="panel session">
-            <header><h2>Session <span class="hint" id="session-since"></span></h2><button id="session-reset" class="chip">Reset</button></header>
+            <header><h2>Session <span class="hint" id="session-since"></span></h2><button id="report-open" class="chip" title="Units, speakers, outputs, inputs and highest levels, to print or save">Report</button><button id="session-reset" class="chip">Reset</button></header>
             <div class="session-list" id="session-max"></div>
             <div id="meter-channel" class="meter-channel" hidden>
               <header><h3 id="meter-channel-name"></h3><button id="meter-channel-close" class="chip" aria-label="Close">&times;</button></header>
@@ -788,6 +790,13 @@
         <form method="dialog">
           <header><h2>Keyboard shortcuts</h2><button class="chip" value="">Close</button></header>
           <div id="shortcut-list"></div>
+        </form>
+      </dialog>
+
+      <dialog id="report" class="sheet sheet--wide" aria-label="Studio report">
+        <form method="dialog">
+          <header><h2>Studio report</h2><button type="button" id="report-print" class="chip">Print or save as PDF</button><button class="chip" value="">Close</button></header>
+          <div id="report-body" class="report-body"></div>
         </form>
       </dialog>
 
@@ -1701,6 +1710,7 @@
   <script src="/js/link.js" defer></script>
   <script src="/js/meter-channel.js" defer></script>
   <script src="/js/meter-session.js" defer></script>
+  <script src="/js/report.js" defer></script>
   <script src="/js/meter-text.js" defer></script>
   <script src="/js/connection.js" defer></script>
   <script src="/js/paint.js" defer></script>

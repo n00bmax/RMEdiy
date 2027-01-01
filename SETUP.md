@@ -1375,7 +1375,9 @@ are in AGENTS.md if you want the numbers.
   one reached full scale, and every time one passed a level you choose, as a list,
   a message or a browser notification. Click a channel to give it its own level
   and label and to see its peaks over up to an hour. All of this is counted from
-  when the page was opened, and only while it is open. **Watched** is different:
+  when the page was opened, and only while it is open. **Report** puts the units and what
+  they report, the chosen speakers, the channels in use and these levels on a page to print or
+  save as PDF. **Watched** is different:
   RMEdiy keeps it with no page open. It tells you when a channel has been silent for a
   time, when its average has been over a level for a time, or when two channels have
   drifted apart by a number of dB. The last two need TotalMix's RMS. Each is a sensor in Home Assistant, and Setup lists when it began and ended.
@@ -1822,6 +1824,7 @@ its own. Outputs in no set are not written. If TotalMix does not answer, or has 
 said which outputs are muted, nothing is switched. An ADI-2 that does not answer is
 left out, and the page says so.
 
+- **Follow the chosen speakers**, beside the mixer, makes it show the mix of the set you switch to.
 - **Trim** evens out how loud the outputs are.
 - **Same listening level on every set** carries the level over, with the trims. Without
   it every set keeps the level it had. A rise of more than 12 dB asks for a second press.

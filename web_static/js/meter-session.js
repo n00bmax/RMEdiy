@@ -125,6 +125,7 @@ function wireSession() {
     paintSession();
   });
   for (const id of ["#session-reset", "#speakers-reset"]) $(id).addEventListener("click", resetSession);
+  wireReport();
   wireMeterChannel();
   wireWatches();
   wireFullScreen($("#meters-full"), $("#meters"));

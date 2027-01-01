@@ -52,7 +52,8 @@ function drawMatrix() {
   const shown = matrixChannels();
   matrixShown = shownKeys(shown);
   host.innerHTML = matrixMarkup(shown);
-  setText($("#matrix-count"), `${shown.sources.length} sources into ${shown.outputs.length} outputs`);
+  matrixTotals = `${shown.sources.length} sources into ${shown.outputs.length} outputs`;
+  matrixPointed = null;
   matrixCells.clear();
   for (const cell of $$("#matrix-body button[data-send]")) matrixCells.set(cell.dataset.send, cell);
   matrixHeads.clear();
@@ -70,7 +71,18 @@ function updateMatrix() {
     if ((head.dataset.marks || "") !== marks) head.dataset.marks = marks;
   }
   for (const [key, cell] of matrixCells) paintMatrixCell(cell, state.pending.get(`mx:${key}`) ?? levels.get(key));
+  sayMatrix();
 }
+/* The line over the matrix: the crossing under the pointer in words, or the totals. */
+let matrixTotals = "", matrixPointed = null;
+function matrixSays(key) {
+  const [bus, source, destination] = key.split("/");
+  const from = state.channelsByKey.get(`${bus}/${source}`), to = state.channelsByKey.get(`out/${destination}`);
+  const level = matrixLevel(key);
+  const muted = [from, to].filter((c) => c?.mute).map((c) => `${c.name} is muted`);
+  return [`${from?.name || source} into ${to?.name || destination}`, level > MIN_DB ? `${formatDB(level)} dB` : "off", ...muted].join(" \u00b7 ");
+}
+const sayMatrix = () => setText($("#matrix-count"), matrixPointed ? matrixSays(matrixPointed) : matrixTotals);
 function paintMatrixCell(cell, level) {
   const on = level !== undefined && level > MIN_DB;
   const text = on ? formatDB(level) : "";
@@ -127,6 +139,8 @@ function clickMatrixLabel(event) {
 let matrixClick = 0, matrixDragged = -Infinity;
 function pointMatrix(cell) {
   const column = cell ? cell.closest("td").cellIndex : -1;
+  matrixPointed = cell?.dataset.send ?? null;
+  sayMatrix();
   $$("#matrix-body thead th").forEach((th, i) => th.classList.toggle("is-at", i === column));
 }
 function typeMatrixLevel(cell) {
@@ -182,5 +196,6 @@ function wireMatrix() {
   });
   body.addEventListener("pointerover", (event) => pointMatrix(cellAt(event)));
   body.addEventListener("pointerleave", () => pointMatrix(null));
+  body.addEventListener("focusin", (event) => pointMatrix(cellAt(event)));
   show();
 }

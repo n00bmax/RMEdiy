@@ -5,8 +5,16 @@
  * Overview and the dashboard card are the same panel. */
 let speakerView = { sets: [], match: false, dim_db: 20, selected: "", dim: null };
 function setSpeakers(view) {
+  const was = speakerView.selected;
   speakerView = { ...speakerView, ...(view || {}), sets: view?.sets || [] };
+  if (was && was !== speakerView.selected) followSpeakers();
   overviewMonitor.update();
+}
+/* The mixer shows the mix of the chosen speakers, when it is set to follow them. */
+function followSpeakers() {
+  const list = speakerSet()?.speakers || [];
+  const main = (list.find((sp) => !speakerIsSub(sp)) || list[0])?.target.match(/^ch:out\/(\d+)$/);
+  if (meterOpts.mixerFollows && main && state.sends?.some((s) => s.destination === Number(main[1]))) selectSubmix(Number(main[1]));
 }
 const speakerSet = (id = speakerView.selected) => speakerView.sets.find((s) => s.id === id);
 const speakerIsSub = (sp) => sp.role === "LFE";
@@ -273,6 +281,13 @@ function mountSpeakers(host, empty = "") {
 /* The Overview's panel. It is there once a set exists. */
 let paintSpeakerBar = () => {};
 function wireSpeakers() {
+  const followBox = $("#mix-follow");
+  followBox.checked = Boolean(meterOpts.mixerFollows);
+  followBox.addEventListener("change", () => {
+    meterOpts.mixerFollows = followBox.checked;
+    saveMeterOpts();
+    followSpeakers();
+  });
   $("#trims-body").addEventListener("click", (event) => {
     const button = event.target.closest("[data-trims]");
     if (button) settleSpeakers(button.dataset.trims);

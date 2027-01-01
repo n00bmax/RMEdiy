@@ -5,7 +5,7 @@ import { makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const fail = (m) => failures.push(m);
 const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "speakerSwitching", "sendSpeakerLevel",
-  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakerTrims", "speakerGroups", "trimsMarkup", "surroundState", "meterOpts"]);
+  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakerTrims", "speakerGroups", "trimsMarkup", "surroundState", "meterOpts", "reportMarkup", "noteSession"]);
 const sent = [];
 let reply = { ok: true };
 sandbox.fetch = async (path, o = {}) => {
@@ -136,6 +136,33 @@ for (const bad of [{ name: "", speakers: [{ target: "adi:3" }] }, { name: "A", s
 }
 app.setSpeakers({ ...view, sets: [{ ...view.sets[0], name: "<i>" }] });
 if (app.speakerPanelMarkup().includes("<i>")) fail("a set's name is not escaped");
+
+// The mixer shows the mix of the speakers that were chosen, if it is set to.
+{
+  app.state.sends = [{ bus: "in", source: 0, destination: 0, level: 0 }, { bus: "in", source: 0, destination: 6, level: 0 }];
+  app.state.submix = 0;
+  app.setSpeakers({ ...view, selected: "a" });
+  app.setSpeakers({ ...view, selected: "b" });
+  if (app.state.submix !== 0) fail("the mixer followed without being asked to");
+  app.meterOpts.mixerFollows = true;
+  app.setSpeakers({ ...view, selected: "a" });
+  app.setSpeakers({ ...view, selected: "b" });
+  if (app.state.submix !== 6) fail("the mixer does not follow the chosen speakers");
+  app.setSpeakers({ ...view, selected: "a", sets: [{ ...view.sets[0], name: "<i>" }] });
+  app.meterOpts.mixerFollows = false;
+}
+
+// The report has what was reported and what was heard, and escapes names.
+{
+  desk(out(0, -20, false), out(3, -26, false));
+  app.noteSession({ "out/0": -12.5, "out/3": -120 });
+  const text = app.reportMarkup(new Date(2026, 0, 2, 3, 4));
+  if (!text.includes("Speakers: &lt;i&gt;") || text.includes("<i>")) fail("the report does not escape a set's name");
+  if (!text.includes("-12.5 dBFS") || !text.includes("Outputs with a signal")) fail("the report misses a level that was heard");
+  if (/<td>Out 3<\/td><td>Output/.test(text)) fail("the report lists a silent output as heard");
+  app.state.status.totalmix.online = false;
+  if (!app.reportMarkup().includes("TotalMix is not answering")) fail("the report passes old figures off as present ones");
+}
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }
 console.log("speaker check passed");
