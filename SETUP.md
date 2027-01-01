@@ -340,10 +340,10 @@ totalmix:
   port: 7001
   listen_port: 9001
   hold_listen_port: 0   # optional, see "TotalMix's own held peaks"
-  rms_port: 0           # optional, see "TotalMix's own RMS"
+  rms_port: 7009        # 0 is off, see "TotalMix's own RMS"
   channel_base: 0
   meters: true
-  meter_interval: 50
+  meter_interval: 20
   offline_after: 15
   input_count: 0
   playback_count: 0

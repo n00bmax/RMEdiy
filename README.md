@@ -466,24 +466,24 @@ device:
     disabled: false
     api_key: "" # required for write/control endpoints
 totalmix:
-  enabled: false
+  enabled: true
   name: "Fireface"
   mode: "global" # global = TotalMix FX 2.1+, classic = 1.96-2.0
   host: "127.0.0.1"
   port: 7002        # TotalMix "Port incoming"
   listen_port: 9002 # TotalMix "Port outgoing"
   hold_listen_port: 0 # a second remote with Peak Hold on sends here; 0 = off
-  rms_port: 0         # TotalMix's own RMS from its Network Remote, usually 7009; 0 = off
+  rms_port: 7009      # TotalMix's own RMS from its Network Remote; 0 = off
   channel_base: 0
   meters: true
-  meter_interval: 50   # ms between meter frames sent to clients
+  meter_interval: 20   # ms between meter frames sent to clients
   offline_after: 15    # seconds of silence before the mixer reads offline
   faders_per_bank: 8   # classic mode only
   input_count: 0       # 0 = discover from TotalMix
   playback_count: 0
   output_count: 0
   submix_count: 0
-  max_channels: 96
+  max_channels: 256
 sync:
   interval: 10 # seconds between status messages
   rgb:

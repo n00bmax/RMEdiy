@@ -8,22 +8,29 @@
 # device.server.ip away from 127.0.0.1.
 
 device:
-  id: 114
-  midi_port_in: 5
-  midi_port_out: 6
+  # 0 and -1 find the ADI-2 and its MIDI ports by name.
+  id: 0
+  midi_port_in: -1
+  midi_port_out: -1
   auto: false
-  name: ADI-2 PRO
+  name: ""
   server:
-    ip: 0.0.0.0
+    # Only this computer. 0.0.0.0 opens RMEdiy to the network: set an api_key first.
+    ip: 127.0.0.1
     port: "3333"
     disabled: false
     api_key: ""
 auth:
+  # apikey: changes need the key below device.server. Others: forward, oidc, open.
   mode: apikey
   admin_groups: []
   admin_users: []
   require_auth_for_reads: false
-  trusted_networks: []
+  # These may make changes without a key: this computer. Add your own network only
+  # if everything on it may.
+  trusted_networks:
+  - 127.0.0.1
+  - ::1
   # Names you open the console by, if trusted_networks should apply to them.
   # Addresses, single-word names and .local, .lan, .home, .internal and .ts.net
   # already work; a name under a public domain has to be listed.
@@ -68,14 +75,15 @@ auth:
 totalmix:
   id: totalmix-1
   enabled: true
-  name: Fireface UFX+
+  name: Fireface
   mode: global
   host: 127.0.0.1
-  port: 7001
-  listen_port: 9001
-  # TotalMix's own RMS, read from its Network Remote on this computer. Usually
-  # 7009; 0 is off.
-  rms_port: 0
+  # Remote Controller 2 in TotalMix. 1 has 7001 and 9001, and so on.
+  port: 7002
+  listen_port: 9002
+  # TotalMix's own RMS, read from its Network Remote on this computer. Nothing
+  # happens while that is off in TotalMix. 0 is off.
+  rms_port: 7009
   channel_base: 0
   meters: true
   meter_interval: 20
@@ -86,7 +94,8 @@ totalmix:
   playback_count: 0
   output_count: 0
   submix_count: 0
-  max_channels: 96
+  # For each row. A device may have fewer; what is above this is ignored.
+  max_channels: 256
   # Bounds the mirrored OSC address space. The listener accepts traffic from
   # any host and cannot authenticate, because TotalMix does not, so this is
   # what stops a flood of meaningless addresses growing memory without limit.
@@ -134,14 +143,9 @@ sync:
   interval: 10
   rgb:
     enabled: false
-    refreshRate: 150
-    display: 2
-    region:
-      x: 2328
-      "y": 936
-      width: 1512
-      height: 1224
-    source: signalrgb
+    refreshRate: 500
+    display: 0
+    source: manual
     signalrgb:
       host: ""
       port: 0

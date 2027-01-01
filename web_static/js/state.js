@@ -49,10 +49,10 @@ const meterOpts = {
   mixerSilentLoops: false,
   mixerFeeds: "mark",
   submix: -1,               // the output chosen last, for the next time the page opens
-  mixerMeters: "peak",       // peak | rms | both, for the bars on the strips
+  mixerMeters: "both",       // peak | rms | both, for the bars on the strips
   trimAll: false,            // every input and playback fader moves all its open sends
   trimmed: [],               // or only these channels'
-  mixerBalance: false,       // which side of a pair is louder, under its two figures
+  mixerBalance: true,        // which side of a pair is louder, under its two figures
   mouseWheel: true,          // the wheel moves the fader or pan under the pointer
   doubleClick: true,         // a double click sets a fader to 0 dB
   mixerPoint: "post",        // post | pre: after or before low cut, EQ and dynamics
@@ -76,9 +76,11 @@ const meterOpts = {
   delayDorrough: 100,
   /* "loudness" is the instrument: an average bar with the peak floating above
    * it. "level" draws the digital meter's reading on the same face. */
-  dorroughMode: "level",
+  dorroughMode: "loudness",
   phaseLinks: {},        // channel -> its other side for the phase, "" for none; else by name
   balanceMarks: true,    // which side of a pair is louder, on the VU and the Dorrough
+  extraFigures: "auto",  // figures in the height a card leaves empty: auto | on | off
+  speakerColours: {},    // speaker set -> its colour in the monitor control
   phaseDots: false,      // the correlation of a pair as a dot; it opens an audio stream
   dorroughGap: 5,            // unlit LEDs under the Dorrough's dot and held mark
   // Where a held peak comes from: "device" uses TotalMix's own, from a second

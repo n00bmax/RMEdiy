@@ -1960,7 +1960,7 @@ func (s *Service) meterKey(address string) (key string, normalised bool, ok bool
 func (s *Service) meterIndexInRange(index int) bool {
 	limit := s.cfg.MaxChannels
 	if limit <= 0 {
-		limit = 96
+		limit = 256
 	}
 	return index >= 0 && index < limit
 }

@@ -319,7 +319,7 @@ type TotalMixConfig struct {
 	OutputCount   int `yaml:"output_count" json:"output_count"`
 	SubmixCount   int `yaml:"submix_count" json:"submix_count"`
 	// MaxChannels bounds discovery so a malformed address cannot grow the
-	// channel map without limit. RME's largest TotalMix hosts stay well under
+	// channel map without limit. RME's largest TotalMix hosts have fewer than
 	// this per bus.
 	MaxChannels int `yaml:"max_channels" json:"max_channels"`
 	// MaxControls bounds the mirrored address space for the same reason, and
@@ -397,7 +397,7 @@ func (c *TotalMixConfig) ApplyDefaults() {
 		c.MaxControls = 50000
 	}
 	if c.MaxChannels == 0 {
-		c.MaxChannels = 96
+		c.MaxChannels = 256
 	}
 	// Channel counts are deliberately left at 0 (auto discovery) by default.
 }
@@ -438,6 +438,8 @@ auth:
   mode: open
 totalmix:
   enabled: true
+  # The average level comes from TotalMix's Network Remote, once that is on there.
+  rms_port: 7009
 sync:
   interval: 10
   rgb:
