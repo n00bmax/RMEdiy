@@ -49,7 +49,8 @@ over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432 over MIDI insi
 - **Dashboards.** As many as you like, laid out by dragging, and embeddable elsewhere.
 - **Home Assistant.** An integration with live updates, plus watches for a channel that went
   silent or is loud for too long.
-- **Meter colour from your lighting.** The ADI-2's meters follow SignalRGB or your screen.
+- **Lighting both ways.** The ADI-2's meters follow SignalRGB or your screen, and with our effect
+  the PC's lights follow the levels of your interface.
 - **Help on everything.** Point at a control and read what it does, with a link to the
   paragraph in RME's manual.
 - **A terminal view.** `rmediy tui` has meters, the mixer, speaker sets, an analyser, dashboards and the ADI-2, also over SSH.
@@ -288,7 +289,9 @@ Use the [local integration](./home_assistant_rmediy/) to adjust volume, mute or 
 
 ### SignalRGB
 
-Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./signalrgb/). A dashboard card changes the effect and brightness, and shows SignalRGB's layout, where you drag the ADI-2 to the part of the picture it should follow. Install it in Setup under Integrations or use the [standalone plugin](https://github.com/n00bmax/rmediy-signalrgb).
+Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./signalrgb/). A dashboard card changes the effect and brightness, and shows SignalRGB's layout with all your devices, where you drag the ADI-2 to the part of the picture it should follow. Our own effect does the reverse: it puts the levels of your interface on every light of the PC. Install both in Setup under Integrations or use the [standalone plugin](https://github.com/n00bmax/rmediy-signalrgb).
+
+![SignalRGB's layout in RMEdiy, with the colours the ADI-2's lights see](./docs/img/console-lighting.png)
 
 ### Terminal
 

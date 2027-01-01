@@ -117,6 +117,26 @@ func TestTheStateHasTheDevicesWhereTheyStand(t *testing.T) {
 	}
 }
 
+func TestAnotherDeviceIsMovedOnlyWhenNamedAndWhole(t *testing.T) {
+	f, a := started(t, "16")
+	// Its size is as it was, so its scale goes back to the last digit.
+	if err := a.move("1b1c:1b2d:11", Box{X: 10, Y: 20, W: 160.1, H: 45}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 1 || !strings.Contains(f.calls[0], `"name":"1b1c:1b2d:11"`) || !strings.Contains(f.calls[0], `"x":10`) || !strings.Contains(f.calls[0], `"x-scale":6.66667`) || !strings.Contains(f.calls[0], `"y-scale":5.625`) {
+		t.Errorf("calls %q", f.calls)
+	}
+	// A controller without lights of its own, and one that is not there.
+	for _, id := range []string{"1b1c:0c1c:B1", "fan"} {
+		if a.move(id, Box{W: 20, H: 20}) == nil {
+			t.Errorf("%s was moved", id)
+		}
+	}
+	if len(f.calls) != 1 {
+		t.Errorf("calls %q", f.calls)
+	}
+}
+
 func TestAnOlderPluginCannotBeMoved(t *testing.T) {
 	_, a := started(t, "0")
 	if s := a.read(); s.CanMove || !strings.Contains(s.MoveNote, "Update") {
@@ -126,7 +146,7 @@ func TestAnOlderPluginCannotBeMoved(t *testing.T) {
 
 func TestAMoveIsOursAndStaysOnTheCanvas(t *testing.T) {
 	f, a := started(t, "16")
-	if err := a.move(Box{X: 300, Y: -20, W: 80, H: 40}); err != nil {
+	if err := a.move("", Box{X: 300, Y: -20, W: 80, H: 40}); err != nil {
 		t.Fatal(err)
 	}
 	var in struct {

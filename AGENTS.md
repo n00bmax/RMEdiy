@@ -443,7 +443,9 @@ size in lights times its scale. Only whole devices are reported, so our plugin h
 lights on the device and not on a subdevice. Fans, strips and other parts come from the registry
 (`parts.go`): their places from `layouts\<layout>`, their sizes in lights from `devices\<id>`. A part
 is turned about its middle after scaling. One a plugin makes itself has no size there, so only its corner
-is drawn. The registry is never written. Nothing but `RMEdiyADI2` is ever moved. A changed
+is drawn. SignalRGB reports no colours, and a plugin sees the canvas under its own box only. So only our
+sixteen lights are live: the plugin sends them with its push (`lights`), and the status frame carries them. The registry is never written. `RMEdiyADI2` can be moved, and after a tick in the page any whole device. A part cannot:
+`device_writeposition` says "Device not found". Ours is a whole device because the plugin is ours. A changed
 plugin is loaded by SignalRGB 2.5 without a restart.
 
 **The effect runs in SignalRGB's own small browser, which logs no script errors.** It must begin

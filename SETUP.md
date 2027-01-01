@@ -1500,7 +1500,7 @@ themselves. **Add element** puts something on the current one:
 | Hardware picture | a unit's front, back or both, with its lamps and displays live. An ADI-2 sends no levels, so its display shows the channel that feeds it, which you choose under the picture |
 | Control room | mute all, dim, mono, speaker B, talkback, external in and mute FX, as far as TotalMix reports them |
 | Snapshots and scenes | loads a TotalMix snapshot or recalls a saved scene |
-| PC lighting | Also on the Overview under Lighting, and in Setup. SignalRGB: effect, brightness, on and off, and its layout. Drag ADI-2 to choose which part of the picture colours its meters. The other devices, with their fans and strips, are shown to aim by and are moved in SignalRGB. Needs SignalRGB on the same computer, and its local API, which needs a Pro account |
+| PC lighting | Also on the Overview under Lighting, and in Setup. SignalRGB: effect, brightness, on and off, and its layout. Drag ADI-2 to choose which part of the picture colours its meters. The other devices, with their fans and strips, are shown to aim by, in a colour for each kind. Tick Move other devices too and the keyboard, mouse, memory and coolers can be dragged as well. Fans and strips are moved in SignalRGB, which takes no new place for them from outside. The dots are the lights. Those of the ADI-2 have the colours they get now; SignalRGB reports none of the others. Needs SignalRGB on the same computer, and its local API, which needs a Pro account |
 | Equipment | which devices answer, and what dropped out or came back |
 | Surround meters | the surround bed as meter faces |
 | EQ curve | one channel's EQ |

@@ -2,7 +2,7 @@
  * stands somewhere is drawn, and a command names an address the other computer can use. */
 import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 
-const { app } = makeSandbox(["canvasDrag", "canvasBoxes", "signalRGBCard", "homeAssistantCard", "lookMarkup", "lookChange"]);
+const { app } = makeSandbox(["canvasDrag", "canvasBoxes", "signalRGBCard", "homeAssistantCard", "lookMarkup", "lookChange", "srgbGroup", "srgbSeen"]);
 let failures = 0;
 const check = (ok, says) => { if (!ok) { failures++; console.error(`  FAIL  ${says}`); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -17,6 +17,10 @@ const shown = app.canvasBoxes({ devices: [
   { id: "c", placed: true, enabled: false, box }, { id: "d", placed: true, enabled: true, box: { ...box, w: 9 } }, { id: "e", placed: true, enabled: true, box },
 ] }).map((d) => d.id).join("");
 check(shown === "eda", `drawn are ${shown}, not e, d and ours on top`);
+
+const kinds = Object.entries({ Fan: "fan", AIO: "fan", Strip: "strip", Cable: "strip", RAM: "inside", "Lighting Controller": "inside", Keyboard: "desk", Dongle: "desk", LCD: "desk", Other: "desk" });
+for (const [type, group] of kinds) check(app.srgbGroup(type) === group, `a ${type} counts as ${app.srgbGroup(type)}`);
+check(same(app.srgbSeen("00c8dcff0000"), ["#00c8dc", "#ff0000"]) && same(app.srgbSeen(undefined), []), "the colours of our lights are read wrongly");
 
 const field = (more) => ({ dataset: { look: "x" }, ...more });
 check(same(app.lookChange(field({ type: "number", value: "20", min: "1", max: "8" })), { look: { x: 8 } }), "a number outside its range is sent");

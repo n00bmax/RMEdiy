@@ -47,7 +47,7 @@ for (let y = 0; y < GRID; y++) {
 }
 
 export function Name() { return "RMEdiy ADI-2"; }
-export function Version() { return "2.1.0"; }
+export function Version() { return "2.2.0"; }
 export function Type() { return "network"; }
 export function Publisher() { return "n00bmax"; }
 export function Size() { return [GRID, GRID]; }
@@ -152,11 +152,16 @@ function identifying(rgb) {
 	return true;
 }
 
+/* What each light sees, as RRGGBB one after the other, for the layout in RMEdiy. */
+let seen = "";
+
 /* Mean canvas colour across the patch. */
 function averageCanvas() {
 	let r = 0, g = 0, b = 0, n = 0;
+	seen = "";
 	for (const [x, y] of vLedPositions) {
 		const c = device.color(x, y);
+		seen += [0, 1, 2].map((i) => (c?.[i] ?? 0).toString(16).padStart(2, "0")).join("");
 		if (!c || c.length < 3) continue;
 		r += c[0]; g += c[1]; b += c[2]; n++;
 	}
@@ -234,7 +239,7 @@ function push(rgb, force) {
 			device.log(`[RMEdiy] ${xhr.responseText}`);
 		}
 	};
-	xhr.send(JSON.stringify({ r: rgb[0], g: rgb[1], b: rgb[2], by: "signalrgb" }));
+	xhr.send(JSON.stringify({ r: rgb[0], g: rgb[1], b: rgb[2], by: "signalrgb", lights: seen }));
 }
 
 function hexToRgb(hex) {

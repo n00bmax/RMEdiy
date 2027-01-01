@@ -1,6 +1,7 @@
 package metercolor
 
 import (
+	"encoding/hex"
 	"fmt"
 	"github.com/n00bmax/RMEdiy/internal/hub"
 	"strconv"
@@ -62,6 +63,9 @@ type RGBSyncState struct {
 	// lighting is static. Without this the console showed a push count and a
 	// timestamp and left the reader to work out whether that was live.
 	SourceLive bool `json:"source_live"`
+	// Lights is what each light of our device on SignalRGB's canvas sees, as RRGGBB
+	// one after the other, row by row. Empty once SignalRGB is silent.
+	Lights string `json:"lights,omitempty"`
 	// SilentFor is how many seconds since the last push, so the console can
 	// say how stale rather than only that it is stale.
 	SilentFor int `json:"silent_for_s,omitempty"`
@@ -113,6 +117,9 @@ func (s *RGBSyncService) State() RGBSyncState {
 		silent := time.Since(*state.LastPush)
 		state.SilentFor = int(silent.Seconds())
 		state.SourceLive = silent < pushTimeout
+	}
+	if !state.SourceLive {
+		state.Lights = ""
 	}
 	return state
 }
@@ -256,6 +263,17 @@ func (s *RGBSyncService) stopPulse() {
 	}
 	s.mu.Unlock()
 	klog.Info("meter colour pulse stopped")
+}
+
+// NoteLights keeps the colours of the single lights for the page. An older plugin sends
+// none, and anything that is not colours counts as none.
+func (s *RGBSyncService) NoteLights(lights string) {
+	if _, err := hex.DecodeString(lights); err != nil || len(lights)%6 != 0 || len(lights) > 64*6 {
+		lights = ""
+	}
+	s.mu.Lock()
+	s.state.Lights = lights
+	s.mu.Unlock()
 }
 
 // Push records a colour set by something other than the sampler - today, the

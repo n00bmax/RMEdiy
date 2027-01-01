@@ -3,6 +3,7 @@ package signalrgb
 import (
 	"cmp"
 	"encoding/json"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,6 +18,8 @@ import (
 // corner before it is turned about its middle.
 type savedPlace struct {
 	Rotation float64 `json:"rotation"`
+	Flipped  bool    `json:"flipped"`
+	FlippedV bool    `json:"flippedV"`
 	Scale    struct {
 		X float64 `json:"x"`
 		Y float64 `json:"y"`
@@ -31,6 +34,9 @@ type savedPart struct {
 	Name   string  `json:"DisplayName"`
 	Width  float64 `json:"Width"`
 	Height float64 `json:"Height"`
+	Kind   string  `json:"Type"`
+	// Lights is the column and row of each light.
+	Lights [][2]float64 `json:"LedCoordinates"`
 }
 
 // saved is what SignalRGB keeps of a layout, by the ids of devices and parts, and of the
@@ -62,6 +68,24 @@ var lightsRE = regexp.MustCompile(`(?i) - \d+( LEDs?)?$`)
 // unplaced is the place SignalRGB gives to what nobody has put anywhere.
 func (p savedPlace) unplaced() bool { return p.Scale.X == 40 && p.Scale.Y == 40 }
 
+// lights is where a part's lights are, as shares of its box before it is turned.
+func (p savedPart) lights(at savedPlace) [][2]float64 {
+	out := make([][2]float64, 0, len(p.Lights))
+	for _, l := range p.Lights {
+		x, y := (l[0]+0.5)/p.Width, (l[1]+0.5)/p.Height
+		if at.Flipped {
+			x = 1 - x
+		}
+		if at.FlippedV {
+			y = 1 - y
+		}
+		if x > 0 && x < 1 && y > 0 && y < 1 {
+			out = append(out, [2]float64{math.Round(x*1e4) / 1e4, math.Round(y*1e4) / 1e4})
+		}
+	}
+	return out
+}
+
 // partsOf lists what belongs to a device and has a place of its own. Left is how many
 // parts have none.
 func (s saved) partsOf(d Device) (out []Device, left int) {
@@ -71,7 +95,7 @@ func (s saved) partsOf(d Device) (out []Device, left int) {
 			left++
 			continue
 		}
-		out = append(out, Device{ID: part.ID, Name: lightsRE.ReplaceAllString(part.Name, ""), Type: "Part", Of: d.Name, Enabled: d.Enabled,
+		out = append(out, Device{ID: part.ID, Name: lightsRE.ReplaceAllString(part.Name, ""), Type: cmp.Or(part.Kind, "Part"), Lights: part.lights(at), Of: d.Name, Enabled: d.Enabled,
 			Placed: true, Rotation: int(at.Rotation), Box: &Box{X: at.X, Y: at.Y, W: part.Width * at.Scale.X, H: part.Height * at.Scale.Y}})
 	}
 	// What a plugin itself divides its device into, such as a mouse's mat. The size of
@@ -81,7 +105,7 @@ func (s saved) partsOf(d Device) (out []Device, left int) {
 		if !ok || at.unplaced() {
 			continue
 		}
-		out = append(out, Device{ID: id, Name: strings.ReplaceAll(name, "_", " "), Type: "Part", Of: d.Name, Enabled: d.Enabled,
+		out = append(out, Device{ID: id, Name: strings.ReplaceAll(name, "_", " "), Type: d.Type, Of: d.Name, Enabled: d.Enabled,
 			Placed: true, NoSize: true, Box: &Box{X: at.X, Y: at.Y}})
 	}
 	slices.SortStableFunc(out, func(a, b Device) int { return cmp.Compare(a.ID, b.ID) })

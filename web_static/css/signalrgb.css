@@ -10,15 +10,33 @@
 /* On a card the layout takes the height that is left, and keeps its shape. */
 .srgb:not([data-lighting]) .srgb-room { flex: 1; min-height: 90px; container-type: size; }
 .srgb:not([data-lighting]) .srgb-stage { width: min(100cqw, 160cqh); }
-.srgb-box { position: absolute; box-sizing: border-box; display: block; padding: 2px 4px; line-height: 1.25; text-align: left; overflow: hidden; font: inherit; font-size: var(--fs-small); color: var(--text-dim); background: color-mix(in srgb, var(--text-dim) 10%, transparent); border: 1px solid var(--line-hot); border-radius: 3px; }
+/* A colour for each kind of device, from the themes. None of them means good or bad. */
+:root { --srgb-fan: var(--band-2); --srgb-strip: var(--band-6); --srgb-inside: var(--band-3); --srgb-desk: var(--band-4); }
+[data-group="fan"] { --kind: var(--srgb-fan); }
+[data-group="strip"] { --kind: var(--srgb-strip); }
+[data-group="inside"] { --kind: var(--srgb-inside); }
+[data-group="desk"] { --kind: var(--srgb-desk); }
+.srgb-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.srgb-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0; font-size: var(--fs-small); color: var(--text-dim); }
+.srgb-key [data-key] { display: contents; }
+.srgb-key label { display: flex; align-items: center; gap: 6px; }
+.srgb-key span[data-group]::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--kind); }
+.srgb-box { position: absolute; box-sizing: border-box; display: block; padding: 2px 4px; line-height: 1.25; text-align: left; overflow: hidden; font: inherit; font-size: var(--fs-small); color: var(--text-dim); background: color-mix(in srgb, var(--kind, var(--text-dim)) 10%, transparent); border: 1px solid color-mix(in srgb, var(--kind, var(--text-dim)) 55%, transparent); border-radius: 3px; }
 .srgb-box[data-tall="1"] { padding: 4px 0; writing-mode: vertical-rl; }
 /* A part whose size is not known: a mark at its corner, with the name beside it. */
-.srgb-box[data-corner="1"] { padding: 0; overflow: visible; background: var(--text-dim); }
+.srgb-box[data-corner="1"] { padding: 0; overflow: visible; background: var(--kind); }
 .srgb-box[data-corner="1"] span { position: absolute; left: calc(100% + 3px); top: -5px; max-width: none; max-height: none; }
 .srgb-box span { display: block; max-width: 100%; max-height: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.srgb-box[data-ours="1"] { overflow: visible; cursor: move; color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--neon) 22%, transparent); border: 2px solid var(--neon); }
+.srgb-box[data-ours="1"] { z-index: 2; overflow: visible; cursor: move; color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--neon) 22%, transparent); border: 2px solid var(--neon); }
+.srgb-box[data-free="1"] { z-index: 1; overflow: visible; cursor: move; border-color: var(--kind); }
+.srgb-box[data-free="1"] i { right: -4px; bottom: -4px; width: 8px; height: 8px; background: var(--kind); }
 .srgb-box[data-still="1"] { cursor: default; }
-.srgb-box i { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; background: var(--neon); border-radius: 2px; cursor: nwse-resize; }
+/* Our sixteen lights, with the colours they see. Unlit, they only show where they are. */
+.srgb-box em { position: absolute; inset: 0; z-index: 1; display: grid; grid-template: repeat(4, 1fr) / repeat(4, 1fr); place-items: center; pointer-events: none; }
+.srgb-box b { width: 46%; aspect-ratio: 1; max-height: 70%; border-radius: 50%; background: color-mix(in srgb, var(--text) 25%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 35%, transparent); }
+.srgb-box[data-ours="1"] span { position: absolute; left: 0; bottom: 100%; }
+.srgb-box[data-ours="1"][data-top="1"] span { top: 100%; bottom: auto; }
+.srgb-box i { z-index: 2;  position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; background: var(--neon); border-radius: 2px; cursor: nwse-resize; }
 .srgb-box[data-still="1"] i { display: none; }
 .integrations header { margin-bottom: 10px; }
 .integrations .check-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }

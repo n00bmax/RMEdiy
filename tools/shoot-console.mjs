@@ -146,6 +146,8 @@ const SHOTS = [
       d.click();
       return d.textContent.trim().slice(0, 40);
     })()` },
+  { file: "console-lighting.png", view: "overview", opts: {}, w: 1600, h: 1000, clip: "#over-lighting",
+    action: `(() => { document.querySelector(".over-colour").open = true; return "lighting open"; })()` },
   { file: "console-adi.png", view: "adi", opts: {}, w: 1600, h: 1100 },
   { file: "classic-overview.png", view: "overview", opts: {}, w: 1600, h: 1000, theme: "classic",
     face: "dorrough", action: clickFace("dorrough") },
@@ -268,7 +270,7 @@ async function main() {
       const r = await cdp.send("Runtime.evaluate", { expression: shot.action, returnByValue: true });
       if (r.exceptionDetails) throw new Error(`${shot.file}: ${r.exceptionDetails.text}`);
       shot.note = r.result?.value;
-      await sleep(1200);
+      await sleep(shot.clip ? 5000 : 1200);
     }
 
     // Navigating to #view scrolls that element into position, which cuts the
@@ -277,10 +279,13 @@ async function main() {
     await sleep(400);
 
     const { contentSize } = await cdp.send("Page.getLayoutMetrics");
+    // One part of a page, with a little room around it.
+    const part = shot.clip && (await cdp.send("Runtime.evaluate", { returnByValue: true,
+      expression: `(() => { const r = document.querySelector(${JSON.stringify(shot.clip)}).getBoundingClientRect(); return { x: r.x - 8, y: r.y + scrollY - 8, width: r.width + 16, height: r.height + 16 }; })()` })).result.value;
     const { data } = await cdp.send("Page.captureScreenshot", {
       format: "png",
       captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: shot.w, height: Math.min(contentSize.height, shot.h), scale: SCALE },
+      clip: part ? { ...part, scale: SCALE } : { x: 0, y: 0, width: shot.w, height: Math.min(contentSize.height, shot.h), scale: SCALE },
     });
     const path = join(OUT, shot.file);
     writeFileSync(path, Buffer.from(data, "base64"));

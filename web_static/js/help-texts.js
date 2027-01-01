@@ -17,6 +17,7 @@ const HELP_PARTS = [
   [".dock-tools", "Control room", "Channels that stay at the right of the outputs. It starts with those TotalMix has assigned. Tick others in the list, or drag them in by their names. The button beside it narrows this block only."],
   ["[data-fixed-open]", "Always in view", "Channels that stay at the left of this row while the others scroll. Tick them in the list, or drag them in by their names."],
   ["#picked-bar", "Selected channels", "Ctrl+click on a channel's name adds it, Shift+click adds all up to it, Esc clears. Change opens one menu for all of them."],
+  ["[data-all]", "Move other devices too", "Lets you drag the keyboard, mouse, memory and coolers as well. SignalRGB takes no new place for fans and strips from outside, so those are moved there. It is off again when the page is opened anew."],
   [".srgb-look", "Our lighting effect", "Meter Wall has rows of whole meters, Centre Out a pair in each row. Pools suits fans and strips. Colour by Level shows best on the ADI-2."],
   [".srgb-stage", "Lighting layout", "SignalRGB's picture and where its devices stand in it. The ADI-2 takes the average colour of its box. Only that one can be moved here."],
   ["#intg-list", "Integrations", "Other programs that work with RMEdiy, and how to install each."],

@@ -119,6 +119,7 @@ if (!pushes.length) fail("Render() pushed nothing for a lit canvas");
 else {
   const { url, body } = pushes[pushes.length - 1];
   if (!url.includes("/api/adi/metercolor/push")) fail(`pushed to ${url}`);
+  if (body.lights !== "00c8dc".repeat(16)) fail(`push body.lights = ${body.lights}`);
   if (body.by !== "signalrgb") fail(`push body.by = ${body.by}`);
   for (const ch of ["r", "g", "b"]) {
     if (!Number.isInteger(body[ch]) || body[ch] < 0 || body[ch] > 255) {

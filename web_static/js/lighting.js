@@ -41,6 +41,7 @@ function markMeterColour() {
  * maps to. Without the mapping the detected colour is not actionable. */
 function renderMeterSync(sync) {
   if (!sync) return;
+  state.rgbLights = sync.lights;
   const toggle = $("#rgb-sync-toggle");
   toggle.classList.toggle("is-on", Boolean(sync.enabled));
   toggle.disabled = !sync.available;

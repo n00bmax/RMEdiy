@@ -31,10 +31,21 @@ func TestACoolerWithoutFansIsDrawn(t *testing.T) {
 	}
 }
 
+func TestLightsAreKnownOnlyWhereEveryPlaceHasOne(t *testing.T) {
+	ram := Device{leds: [2]float64{1, 5}}
+	if got := ram.fullGrid(5); len(got) != 5 || got[4] != [2]float64{0.5, 0.9} {
+		t.Errorf("the memory's lights are at %v", got)
+	}
+	keyboard := Device{leds: [2]float64{24, 8}}
+	if got := keyboard.fullGrid(139); got != nil {
+		t.Errorf("a keyboard's lights were guessed: %v", got)
+	}
+}
+
 func TestFansAndStripsStandWhereTheLayoutHasThem(t *testing.T) {
 	places := map[string]savedPlace{}
 	for id, text := range map[string]string{
-		"fan":                   `{"brightness":100,"rotation":0,"scale":{"x":4.5,"y":4},"x":178,"y":29}`,
+		"fan":                   `{"brightness":100,"flipped":true,"rotation":0,"scale":{"x":4.5,"y":4},"x":178,"y":29}`,
 		"strip":                 `{"brightness":100,"rotation":90,"scale":{"x":1.25,"y":3},"x":100,"y":87}`,
 		"never":                 `{"brightness":100,"rotation":0,"scale":{"x":40,"y":40},"x":130,"y":79}`,
 		"1b1c:0c1c:B1:The_Pump": `{"brightness":100,"rotation":0,"scale":{"x":5,"y":4},"x":222,"y":43}`,
@@ -56,7 +67,9 @@ func TestFansAndStripsStandWhereTheLayoutHasThem(t *testing.T) {
 		if layout != "first" {
 			t.Errorf("the layout asked for is %q", layout)
 		}
-		return saved{places, map[string][]savedPart{"1b1c:0c1c:B1": {{"fan", "QL Fan - 34 LED", 9, 9}, {"strip", "Default Strip - 120", 120, 1}, {"never", "ML Fan", 4, 4}, {"unknown", "ML Fan", 4, 4}}}}
+		return saved{places, map[string][]savedPart{"1b1c:0c1c:B1": {
+			{ID: "fan", Name: "QL Fan - 34 LED", Width: 9, Height: 9, Kind: "Fan", Lights: [][2]float64{{4, 0}, {8, 4}, {99, 0}}},
+			{ID: "strip", Name: "Default Strip - 120", Width: 120, Height: 1}, {ID: "never", Width: 4, Height: 4}, {ID: "unknown", Width: 4, Height: 4}}}}
 	}
 	s := a.read()
 	got := map[string]Device{}
@@ -68,6 +81,9 @@ func TestFansAndStripsStandWhereTheLayoutHasThem(t *testing.T) {
 	}
 	if d := got["fan"]; d.Name != "QL Fan" || d.Of != "Corsair Commander, Core" || !d.Placed || *d.Box != (Box{178, 29, 40.5, 36}) {
 		t.Errorf("the fan is %+v at %+v", d, d.Box)
+	}
+	if d := got["fan"]; d.Type != "Fan" || len(d.Lights) != 2 || d.Lights[0] != [2]float64{0.5, 0.0556} || d.Lights[1] != [2]float64{0.0556, 0.5} {
+		t.Errorf("a mirrored fan's lights are at %v, of type %s", d.Lights, d.Type)
 	}
 	if d := got["strip"]; d.Name != "Default Strip" || d.Rotation != 90 || *d.Box != (Box{100, 87, 150, 3}) {
 		t.Errorf("the strip is %+v at %+v", d, d.Box)

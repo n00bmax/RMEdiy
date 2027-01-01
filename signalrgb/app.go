@@ -2,6 +2,7 @@ package signalrgb
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +31,7 @@ import (
 const (
 	apiPort = 16038
 	mcpPort = 16037
-	// The device our plugin announces. No other one is ever moved.
+	// The device our plugin announces. Another one is moved only when it is named.
 	ourDevice = "RMEdiyADI2"
 	// Our effect, by SignalRGB's id for a file in the Effects folder.
 	ourEffect = "RMEdiy Meters.html"
@@ -56,7 +58,11 @@ type Device struct {
 	Placed   bool   `json:"placed"`
 	Box      *Box   `json:"box,omitempty"`
 	Rotation int    `json:"rotation"`
-	leds     [2]float64
+	// Lights is where its lights are, as shares of the box, where that is known.
+	Lights [][2]float64 `json:"lights,omitempty"`
+	// Movable: SignalRGB accepts a new place for it.
+	Movable     bool `json:"movable,omitempty"`
+	leds, scale [2]float64
 }
 
 // Effect is one installed effect.
@@ -100,6 +106,7 @@ type app struct {
 	effects   []Effect
 	effectsAt time.Time
 	unread    bool
+	lights    map[string]int // how many lights a device has, by its id
 }
 
 var errUnknown = errors.New("SignalRGB does not have it")
@@ -220,7 +227,7 @@ func (d *Device) place(line string) (canvas [2]float64, ok bool) {
 	for i := 1; i < len(m); i++ {
 		n[i], _ = strconv.ParseFloat(m[i], 64)
 	}
-	d.leds = [2]float64{n[4], n[5]}
+	d.leds, d.scale = [2]float64{n[4], n[5]}, [2]float64{n[6], n[7]}
 	d.Rotation = int(n[3])
 	d.Box = &Box{X: n[1], Y: n[2], W: n[4] * n[6], H: n[5] * n[7]}
 	// One light at the scale of 40 is how SignalRGB lists a controller without lights
@@ -333,11 +340,50 @@ func (a *app) readDevices(s *State) {
 		if canvas, ok := a.where(&d); ok {
 			s.Canvas = canvas
 		}
+		if !d.Ours && d.Placed {
+			count := a.countLights(d.ID)
+			d.Lights = d.fullGrid(count)
+			d.Placed = count > 0 || !d.Parts // a controller is only as good as what is on it
+		}
 		if d.Ours {
 			s.CanMove, s.MoveNote = a.movable(d)
 		}
+		d.Movable = d.Placed && (!d.Ours || s.CanMove)
 		s.Devices = append(s.Devices, d)
 	}
+}
+
+// countLights asks once how many lights a device has.
+func (a *app) countLights(id string) int {
+	if n, ok := a.lights[id]; ok {
+		return n
+	}
+	lines, err := a.tool("device_settings", map[string]interface{}{"name": id})
+	if err != nil {
+		return 0
+	}
+	n := 0
+	if m := ledsRE.FindStringSubmatch(strings.Join(lines, "\n")); m != nil {
+		n, _ = strconv.Atoi(m[1])
+	}
+	if a.lights == nil {
+		a.lights = map[string]int{}
+	}
+	a.lights[id] = n
+	return n
+}
+
+// fullGrid is where the lights of a device are when it has one in every place of its
+// grid, as memory has. Of others, such as a keyboard, only the number is reported.
+func (d *Device) fullGrid(count int) (out [][2]float64) {
+	w, h := int(d.leds[0]), int(d.leds[1])
+	if count == 0 || w*h != count {
+		return nil
+	}
+	for i := range count {
+		out = append(out, [2]float64{(float64(i%w) + 0.5) / float64(w), (float64(i/w) + 0.5) / float64(h)})
+	}
+	return out
 }
 
 // movable: until version 2.1 the plugin had its lights in a part of the device, and
@@ -353,27 +399,47 @@ func (a *app) movable(d Device) (bool, string) {
 	return true, ""
 }
 
-// move puts our own device somewhere else. It stays on the canvas, because what is
-// outside of it has no colour.
-func (a *app) move(to Box) error {
-	d := Device{ID: ourDevice}
+// move puts a device somewhere else, ours when none is named. It stays on the canvas,
+// because what is outside of it has no colour. SignalRGB moves whole devices only: of a
+// fan or a strip it says that there is no such device.
+func (a *app) move(id string, to Box) error {
+	d := Device{ID: cmp.Or(id, ourDevice)}
+	if d.ID != ourDevice {
+		known := a.read().Devices
+		i := slices.IndexFunc(known, func(k Device) bool { return k.ID == d.ID })
+		if i < 0 || !known[i].Movable {
+			return errors.New("SignalRGB does not let this one be moved from outside")
+		}
+	}
 	canvas, ok := a.where(&d)
 	if !ok || d.leds[0] == 0 || d.leds[1] == 0 {
-		return errors.New("SignalRGB does not report where our device is")
+		return errors.New("SignalRGB does not report where this device is")
 	}
-	to = onCanvas(to, canvas)
-	_, err := a.tool("device_writeposition", map[string]interface{}{"name": ourDevice, "rotation": d.Rotation,
-		"x": int(to.X), "y": int(to.Y), "x-scale": to.W / d.leds[0], "y-scale": to.H / d.leds[1]})
+	was, scale := *d.Box, d.scale
+	to = onCanvas(to, canvas, was)
+	if to.W != was.W {
+		scale[0] = to.W / d.leds[0]
+	}
+	if to.H != was.H {
+		scale[1] = to.H / d.leds[1]
+	}
+	_, err := a.tool("device_writeposition", map[string]interface{}{"name": d.ID, "rotation": d.Rotation,
+		"x": int(to.X), "y": int(to.Y), "x-scale": scale[0], "y-scale": scale[1]})
 	a.forget()
 	return err
 }
 
-func onCanvas(b Box, canvas [2]float64) Box {
-	const least = 8
-	b.W = math.Round(math.Min(math.Max(b.W, least), canvas[0]))
-	b.H = math.Round(math.Min(math.Max(b.H, least), canvas[1]))
-	b.X = math.Round(math.Min(math.Max(b.X, 0), canvas[0]-b.W))
-	b.Y = math.Round(math.Min(math.Max(b.Y, 0), canvas[1]-b.H))
+// onCanvas keeps a size that was not changed, to the last digit and however small.
+func onCanvas(b Box, canvas [2]float64, was Box) Box {
+	size := func(to, was, most float64) float64 {
+		if math.Abs(to-was) < 0.5 {
+			return was
+		}
+		return math.Round(math.Min(math.Max(to, 8), most))
+	}
+	b.W, b.H = size(b.W, was.W, canvas[0]), size(b.H, was.H, canvas[1])
+	b.X = math.Round(math.Max(math.Min(b.X, canvas[0]-b.W), 0))
+	b.Y = math.Round(math.Max(math.Min(b.Y, canvas[1]-b.H), 0))
 	return b
 }
 
@@ -467,13 +533,16 @@ func APISet(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	}
 }
 
-// APIMove moves our own device on SignalRGB's canvas.
+// APIMove moves a device on SignalRGB's canvas, ours when it names none.
 func APIMove(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
 	if !auth.RequireWrite(w, r) {
 		return
 	}
-	var to Box
+	var to struct {
+		ID string `json:"id"`
+		Box
+	}
 	if decode(w, r, &to) {
-		answer(w, theApp().move(to))
+		answer(w, theApp().move(to.ID, to.Box))
 	}
 }

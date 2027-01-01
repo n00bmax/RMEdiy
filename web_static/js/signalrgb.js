@@ -1,5 +1,7 @@
 /* SignalRGB: the effect, its brightness, and where the devices stand on its canvas.
- * Only the ADI-2's own device can be moved here. The others are there to aim by. */
+ * The ADI-2's own device can be moved here, and the others once that is ticked. SignalRGB
+ * takes no new place for a fan or a strip. */
+let srgbMoveAll = false; // never remembered, so nothing of another device moves by accident
 let srgb = null;
 let srgbAt = -Infinity;
 let srgbBusy = false;
@@ -21,23 +23,53 @@ function canvasDrag(box, dx, dy, resize, [w, h]) {
   return { ...box, x: clamp(box.x + dx, 0, w - box.w), y: clamp(box.y + dy, 0, h - box.h) };
 }
 /* One move at a time, and always the newest, or SignalRGB would trail behind the pointer. */
-let moveWaiting = null;
+const moveWaiting = new Map();
 let moveRunning = false;
-async function moveOurs(box) {
-  moveWaiting = box;
+async function moveOnCanvas(id, box) {
+  moveWaiting.set(id, box);
   if (moveRunning) return;
   moveRunning = true;
-  while (moveWaiting) {
-    const to = moveWaiting;
-    moveWaiting = null;
-    try { srgb = await request("/api/signalrgb/position", { method: "PUT", body: JSON.stringify(to) }); }
-    catch (err) { notify(`Lighting layout: ${err.message}`, "error"); moveWaiting = null; loadSignalRGB(true); }
+  while (moveWaiting.size) {
+    const [[to, where]] = moveWaiting;
+    moveWaiting.delete(to);
+    try { srgb = await request("/api/signalrgb/position", { method: "PUT", body: JSON.stringify({ id: to, ...where }) }); }
+    catch (err) { notify(`Lighting layout: ${err.message}`, "error"); moveWaiting.clear(); loadSignalRGB(true); }
   }
   moveRunning = false;
 }
 function canvasBoxes(data) {
   return (data.devices || []).filter((d) => d.ours || (d.enabled && d.placed))
     .sort((a, b) => Number(Boolean(a.ours)) - Number(Boolean(b.ours)) || b.box?.w * b.box?.h - a.box?.w * a.box?.h);
+}
+/* Devices of one kind share a colour. */
+const SRGB_GROUPS = { fan: "Fans and cooling", strip: "Strips and cables", inside: "Inside the computer", desk: "On the desk" };
+function srgbGroup(type) {
+  const kind = String(type).toLowerCase();
+  if (/fan|aio|cool|pump|heatsink/.test(kind)) return "fan";
+  if (/strip|cable/.test(kind)) return "strip";
+  return /ram|motherboard|controller|gpu|psu|case/.test(kind) ? "inside" : "desk";
+}
+/* Every light where it is, turned with its device. SignalRGB does not report their colours.
+ * Ours has its own, which move with it and have the colours the plugin sends. */
+function paintSrgbLights(canvas, boxes, [w, h]) {
+  const ratio = window.devicePixelRatio || 1, wide = canvas.clientWidth, scale = wide / w;
+  canvas.width = Math.round(wide * ratio);
+  canvas.height = Math.round(h * scale * ratio);
+  const pen = canvas.getContext("2d");
+  pen.globalAlpha = 0.75;
+  for (const d of boxes) {
+    if (d.ours || !d.lights) continue;
+    const { x, y, w: bw, h: bh } = d.box;
+    pen.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0);
+    pen.translate(x + bw / 2, y + bh / 2);
+    pen.rotate(d.rotation * Math.PI / 180);
+    pen.fillStyle = cssVar(`--srgb-${srgbGroup(d.type)}`, "#888");
+    for (const [lx, ly] of d.lights) { pen.beginPath(); pen.arc((lx - 0.5) * bw, (ly - 0.5) * bh, 0.8, 0, 7); pen.fill(); }
+  }
+}
+/* The colours our lights see now, as the plugin sent them. */
+function srgbSeen(lights) {
+  return lights ? lights.match(/.{6}/g).map((c) => `#${c}`) : [];
 }
 /* Our effect's own settings, as SignalRGB lists them. */
 function lookMarkup(one) {
@@ -63,6 +95,7 @@ const lightingMarkup = `<p class="empty" data-say></p>
     </div>
     <div class="srgb-bar srgb-look" hidden></div>
     <div class="srgb-room"><div class="srgb-stage" aria-label="SignalRGB's layout"></div></div>
+    <p class="srgb-key"><span data-key></span><label><input type="checkbox" data-all> Move other devices too</label></p>
     <p class="hint" data-note></p>
   </div>`;
 function mountLighting(host) {
@@ -71,11 +104,13 @@ function mountLighting(host) {
   const part = (name) => host.querySelector(`[data-srgb="${name}"]`);
   const stage = host.querySelector(".srgb-stage");
   const look = host.querySelector(".srgb-look");
-  let drag = null, shown = "", lists = "", looks = "";
-  const ours = () => srgb?.devices?.find((d) => d.ours);
+  let drag = null, shown = "", lists = "", looks = "", painted = "";
+  const free = (d) => Boolean(d?.movable && state.canWrite && (d.ours || srgbMoveAll));
+  const deviceOf = (el) => srgb?.devices?.find((d) => d.id === el?.dataset.id);
   const put = (el, box, [w, h]) => {
     const style = { left: box.x / w, top: box.y / h, width: box.w / w, height: box.h / h };
     for (const [name, share] of Object.entries(style)) el.style[name] = `${(share * 100).toFixed(2)}%`;
+    el.dataset.top = box.y < 12 ? 1 : 0;
   };
   part("enabled").addEventListener("click", () => setSignalRGB({ enabled: !srgb.enabled }, "Lighting"));
   part("effect").addEventListener("change", (e) => setSignalRGB({ effect: e.target.value }, "Effect"));
@@ -83,32 +118,34 @@ function mountLighting(host) {
   part("brightness").addEventListener("change", (e) => setSignalRGB({ brightness: Number(e.target.value) }, "Brightness"));
   part("brightness").addEventListener("input", (e) => setText(host.querySelector("output"), `${e.target.value} %`));
   part("meters").addEventListener("click", () => setSignalRGB({ effect: srgb.our_effect }, "Effect"));
+  host.querySelector("[data-all]").addEventListener("change", (e) => { srgbMoveAll = e.target.checked; });
   look.addEventListener("change", (e) => setSignalRGB(lookChange(e.target), "Effect"));
   stage.addEventListener("pointerdown", (event) => {
-    const box = event.target.closest('[data-ours="1"]');
-    if (!box || !srgb.can_move || !state.canWrite) return;
+    const box = event.target.closest("[data-id]"), device = deviceOf(box);
+    if (!free(device)) return;
     event.preventDefault();
     box.focus();
     stage.setPointerCapture(event.pointerId);
-    drag = { box, from: ours().box, to: ours().box, x: event.clientX, y: event.clientY, resize: Boolean(event.target.closest("i")) };
+    drag = { box, id: device.id, from: device.box, to: device.box, x: event.clientX, y: event.clientY, resize: Boolean(event.target.closest("i")) };
   });
   stage.addEventListener("pointermove", (event) => {
     if (!drag) return;
     const scale = srgb.canvas[0] / stage.clientWidth;
     drag.to = canvasDrag(drag.from, (event.clientX - drag.x) * scale, (event.clientY - drag.y) * scale, drag.resize, srgb.canvas);
     put(drag.box, drag.to, srgb.canvas);
-    moveOurs(drag.to);
+    moveOnCanvas(drag.id, drag.to);
   });
   const drop = () => { drag = null; shown = ""; };
   stage.addEventListener("pointerup", drop);
   stage.addEventListener("pointercancel", drop);
   stage.addEventListener("keydown", (event) => {
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
-    if (!way || !srgb?.can_move || !state.canWrite || !event.target.closest('[data-ours="1"]')) return;
+    const device = deviceOf(event.target.closest("[data-id]"));
+    if (!way || !free(device)) return;
     event.preventDefault();
-    const device = ours(), step = event.shiftKey ? 10 : 2;
+    const step = event.shiftKey ? 10 : 2;
     device.box = canvasDrag(device.box, way[0] * step, way[1] * step, false, srgb.canvas);
-    moveOurs(device.box);
+    moveOnCanvas(device.id, device.box);
   });
   return () => {
     loadSignalRGB();
@@ -145,24 +182,37 @@ function mountLighting(host) {
       part("brightness").value = srgb.brightness;
       setText(host.querySelector("output"), `${srgb.brightness} %`);
     }
+    const seen = srgbSeen(state.rgbLights);
+    stage.querySelectorAll("b").forEach((light, i) => { light.style.background = seen[i] || ""; });
+    host.querySelector("[data-all]").checked = srgbMoveAll;
+    host.querySelector("[data-all]").disabled = locked;
     if (drag || moveRunning) return;
     const boxes = canvasBoxes(srgb);
-    const key = JSON.stringify([boxes, srgb.canvas, srgb.can_move, srgb.effect_unread, locked]);
-    if (key === shown) return;
+    const key = JSON.stringify([boxes, srgb.canvas, srgb.can_move, srgb.effect_unread, locked, srgbMoveAll]);
+    const size = `${stage.clientWidth} ${window.devicePixelRatio} ${document.documentElement.dataset.theme}`;
+    if (key === shown) {
+      if (size !== painted) { painted = size; paintSrgbLights(stage.querySelector("canvas"), boxes, srgb.canvas); }
+      return;
+    }
     shown = key;
-    const held = stage.contains(document.activeElement);
+    painted = size;
+    const held = stage.contains(document.activeElement) && document.activeElement.dataset.id;
     stage.hidden = !boxes.length;
     stage.style.aspectRatio = srgb.canvas.join(" / ");
     stage.innerHTML = boxes.map((d) => (d.ours
-      ? `<button type="button" class="srgb-box" data-ours="1" data-still="${srgb.can_move && !locked ? 0 : 1}" title="Takes its colour from this part of the picture. Drag it, or use the arrow keys."><span>ADI-2</span><i></i></button>`
-      : `<div class="srgb-box" data-tall="${d.box.w * 2 < d.box.h ? 1 : 0}" data-corner="${d.no_size ? 1 : 0}" title="${esc(d.of ? `${d.name}, on ${d.of}` : d.name)}${d.no_size ? ". Only its top left corner is known, not its size." : ""}"><span>${esc(d.of ? d.name.replace(/^Corsair /, "") : d.name)}</span></div>`)).join("");
+      ? `<button type="button" class="srgb-box" data-ours="1" data-id="${esc(d.id)}" data-still="${free(d) ? 0 : 1}" title="Takes its colour from this part of the picture. Drag it, or use the arrow keys."><span>ADI-2</span><em>${"<b></b>".repeat(16)}</em><i></i></button>`
+      : `<${free(d) ? "button type=\"button\"" : "div"} class="srgb-box" data-id="${esc(d.id)}" data-free="${free(d) ? 1 : 0}" data-group="${srgbGroup(d.type)}" data-tall="${d.box.w * 2 < d.box.h ? 1 : 0}" data-corner="${d.no_size ? 1 : 0}" title="${esc(d.of ? `${d.name}, on ${d.of}` : d.name)}${d.no_size ? ". Only its top left corner is known, not its size." : ""}"><span>${esc(d.of ? d.name.replace(/^Corsair /, "") : d.name)}</span>${free(d) && !d.rotation ? "<i></i>" : ""}</${free(d) ? "button" : "div"}>`)).join("") + "<canvas></canvas>";
+    paintSrgbLights(stage.lastElementChild, boxes, srgb.canvas);
+    const many = (group) => boxes.filter((d) => !d.ours && srgbGroup(d.type) === group).length;
+    host.querySelector("[data-key]").innerHTML = Object.entries(SRGB_GROUPS).filter(([group]) => many(group))
+      .map(([group, name]) => `<span data-group="${group}">${name} <small>${many(group)}</small></span>`).join("");
     boxes.forEach((d, i) => {
       put(stage.children[i], d.no_size ? { ...d.box, w: 6, h: 6 } : d.box, srgb.canvas);
       if (!d.ours && d.rotation) stage.children[i].style.transform = `rotate(${d.rotation}deg)`;
     });
-    if (held) stage.querySelector('[data-ours="1"]')?.focus();
+    if (held) [...stage.querySelectorAll("[data-id]")].find((el) => el.dataset.id === held)?.focus();
     const parts = srgb.devices.filter((d) => d.parts).length;
-    setText(host.querySelector("[data-note]"), [srgb.effect_unread ? "Restart SignalRGB once. It reads our effect, which lets the lights follow the meters, only when it starts." : "", srgb.move_note || "Drag ADI-2 to choose which part of the picture colours its meters. The other devices are moved in SignalRGB.",
+    setText(host.querySelector("[data-note]"), [srgb.effect_unread ? "Restart SignalRGB once. It reads our effect, which lets the lights follow the meters, only when it starts." : "", srgb.move_note || "Drag ADI-2 to choose which part of the picture colours its meters. Fans and strips are moved in SignalRGB.",
       parts ? `Fans and strips on ${parts} ${parts === 1 ? "controller are" : "controllers are"} not reported.` : "",
       srgb.unplaced ? `${srgb.unplaced} ${srgb.unplaced === 1 ? "fan or strip has" : "fans and strips have"} no place in this layout.` : ""].filter(Boolean).join(" "));
   };

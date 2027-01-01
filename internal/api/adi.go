@@ -156,8 +156,10 @@ func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		B   int    `json:"b"`
 		Hex string `json:"hex"`
 		By  string `json:"by"`
+		// Lights is what each of the plugin's lights sees, as RRGGBB one after the other.
+		Lights string `json:"lights"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req); err != nil {
 		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
@@ -181,6 +183,7 @@ func APIMeterColorPush(w http.ResponseWriter, r *http.Request, _ httprouter.Para
 		httpjson.Error(w, http.StatusConflict, reason)
 		return
 	}
+	metercolor.Sync.NoteLights(req.Lights)
 	index, err := metercolor.Sync.Push(req.R, req.G, req.B, by)
 	if err != nil {
 		httpjson.Error(w, http.StatusBadRequest, err.Error())
