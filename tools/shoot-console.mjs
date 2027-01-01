@@ -70,7 +70,7 @@ const METERS = { mixerMeters: "both", mixerBalance: true, mixerPoint: "post", me
 const BOARD = [
   { t: "scope", x: 0, y: 0, w: 4, h: 9 }, { t: "spectrogram", x: 4, y: 0, w: 8, h: 5, o: { minutes: "1" } },
   { t: "loudness", x: 4, y: 5, w: 4, h: 4 }, { t: "phase", x: 8, y: 5, w: 4, h: 4 },
-  { t: "quickmix", x: 0, y: 9, w: 8, h: 7 }, { t: "hardware", x: 8, y: 9, w: 4, h: 3 }, { t: "highest", x: 8, y: 12, w: 4, h: 4 },
+  { t: "quickmix", x: 0, y: 9, w: 6, h: 8 }, { t: "hardware", x: 6, y: 9, w: 6, h: 4 }, { t: "highest", x: 6, y: 13, w: 6, h: 4 },
 ];
 const SHOTS = [
   { file: "console-overview.png", view: "overview", opts: {}, w: 1600, h: 1000,
@@ -117,7 +117,14 @@ const SHOTS = [
    * localStorage, so it cannot be seeded - the button has to be clicked. */
   { file: "console-meters-dorrough.png", view: "overview", opts: {}, w: 1600, h: 1100,
     face: "dorrough", action: clickFace("dorrough") },
-  { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, board: BOARD, wait: 45000 },
+  { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, board: BOARD, wait: 45000,
+    action: `(() => {
+      // Its display needs a source, which each browser chooses for itself.
+      const feed = overviewMonitor.feeds().find((f) => /Spotify/.test(f.name));
+      if (!feed) return "nothing to feed the ADI-2's display";
+      overviewMonitor.setFeed("adi:3", feed.id);
+      return "display fed";
+    })()` },
   /* The editor is per channel, so the shot picks an output: it is the only
    * bus that carries a room EQ, which is the half of the sheet a picture of
    * an input would not show at all. */

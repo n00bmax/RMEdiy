@@ -34,6 +34,11 @@ body:not([data-dash-edit="1"]) .over-custom:has(#over-cards > .empty) { display:
 .dash-body:has(> .hardware-card) { container-type: size; }
 .hardware-card { display: grid; gap: 8px; place-content: center; justify-items: center; height: 100%; cursor: pointer; }
 .hardware-card .rig-frame { width: min(100cqw, (100cqh - var(--note, 0px) - 8px * (var(--faces, 1) - 1)) / var(--faces, 1) * var(--shape, 8)); }
+.hardware-card[data-feed="1"] { --note: 64px; }
+@container (max-height: 210px) {
+  .hardware-card[data-feed="1"] { --note: 40px; }
+  .hardware-feed .hint { display: none; }
+}
 .hardware-feed { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: center; cursor: default; }
 .hardware-feed .field { flex-direction: row; align-items: center; margin: 0; }
 .hardware-feed select { max-width: 220px; }

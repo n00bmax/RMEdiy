@@ -46,7 +46,6 @@ function mountHardware(host, o) {
       box.append(rigPanel(rigPhoto(device), face, device, madiUnitByID(device.id), screens));
     }
     box.style.setProperty("--faces", o.side === "both" ? 2 : 1);
-    box.style.setProperty("--note", device.kind === "adi2" && o.side !== "back" ? "64px" : "0px");
     for (const img of $$("img", box)) {
       // The whole unit is shown, whatever shape the card has.
       img.addEventListener("load", () => img.parentElement.style.setProperty("--shape", img.naturalWidth / img.naturalHeight));
@@ -55,6 +54,7 @@ function mountHardware(host, o) {
     if (device.kind === "adi2" && o.side !== "back") {
       note = document.createElement("div");
       note.className = "hardware-feed";
+      box.dataset.feed = "1";
       note.innerHTML = '<div></div><p class="hint"></p>';
       box.append(note);
     }
@@ -70,7 +70,9 @@ function mountHardware(host, o) {
       feedShown = sig;
       note.firstElementChild.innerHTML = feedField(field);
     }
-    setText(note.lastElementChild, adi2SourceNote());
+    const says = adi2SourceNote();
+    setText(note.lastElementChild, says);
+    if (note.title !== says) note.title = says;   // a low card has no room for the line
   }
   const update = (now) => {
     if (textFrame) {
