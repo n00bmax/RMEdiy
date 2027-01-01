@@ -127,8 +127,8 @@ if (app.scopeRim(canvas, -35, 60, 13000) !== 0) failures.push("switched off, the
   const cell = { key: "live/0", keys: ["live/0"] }, t = 5e6;
   app.liveBands(cell, [-60, -10], t);
   const up = app.liveBands(cell, [-10, -60], t + 100), again = app.liveBands(cell, [-10, -60], t + 100);
-  if (up[0] !== -10) fail(`a live band took its time to rise: ${up[0]}`);
-  if (Math.abs(up[1] + 22) > 0.01 || again[1] !== up[1]) fail(`a live band fell to ${up[1]} and ${again[1]}, expected -22 both times`);
+  if (up[0] < -11.5) fail(`a live band took its time to rise: ${up[0]}`);
+  if (Math.abs(up[1] + 16) > 0.01 || again[1] !== up[1]) fail(`a live band fell to ${up[1]} and ${again[1]}, expected -16 both times`);
 }
 const at = sandbox.performance.now(), heard = (l, r) => app.noteBands({ bands: { x: l, y: r } }, at);
 const early = app.newBandMean({ key: "x", keys: ["x"] });

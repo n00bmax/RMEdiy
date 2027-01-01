@@ -18,7 +18,7 @@ function lcdPeak(key, now) {
   const db = state.meters[key];
   if (db === undefined) return null;
   const had = lcdPeaks.get(key), dt = had ? Math.max(0, now - had.at) / 1000 : 1;
-  const shown = dt >= 1 ? db : Math.max(db, had.db - BAND_FALL * dt);
+  const shown = dt >= 1 ? db : attackRelease(had.db, db, dt, BAND_RISE, BAND_FALL);
   lcdPeaks.set(key, { at: now, db: shown });
   return { db: shown, held: Math.max(shown, heldPeak({ key, db }, {}, now)) };
 }

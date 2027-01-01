@@ -56,6 +56,7 @@ function wireOverviewParts() {
   apply();
 }
 function wireDisplay() {
+  wireStatusDetails();
   wireThemes();
   wireKeepAwake();
   wireOverviewParts();

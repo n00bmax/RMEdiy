@@ -44,7 +44,7 @@ function switchView(view) {
   // A hidden panel measures 0, so every cached width is stale after a switch.
   invalidateWidths();
   Object.keys(state.dirty).forEach((k) => { state.dirty[k] = true; });
-  if (view === "setup") { loadConfig(); runChecks(); }
+  if (view === "setup") { renderAudioState(state.status?.audio); loadConfig(); runChecks(); }
   if (view === "device") renderDevice();
   setDashEdit(false);
   if (view === "dash") { invalidateWidths(); buildDash(); }
@@ -56,7 +56,7 @@ function switchView(view) {
      cannot be measured while the view is hidden - a hidden section's
      getBoundingClientRect is all zeros, so a fit done before the switch
      would size every strip to the minimum. */
-  if (view === "mixer") { loadScenes(); loadChannelGroups(); fitMixerHeight(); }
+  if (view === "mixer") { loadScenes(); loadChannelGroups(); updateRackAndRail(); fitMixerHeight(); }
 }
 // The bottom bar stays put on phones. Keep related pages together above
 // the content, using the same labels and availability as the desktop tabs.

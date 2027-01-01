@@ -3434,7 +3434,7 @@ The other faces have a bar and a dot, so that one is not taken for the other.
 
 **An ADI-2's display is ours, not its own.** The unit sends no levels. The picture's analyser is
 the 31 band filters on the channel the user named as its source, and the card says so and has the
-choice on it. It must be quick: `liveBands` and `lcdPeak` rise at once and fall 120 dB a second (RME
+choice on it. It must be quick: `liveBands` and `lcdPeak` rise at once and fall 60 dB a second (RME
 gives no figures), without the jitter delay and the RMS. Audio frames go out about 30 times a second by
 `hub.FeedNow`, which sends that one feed and leaves the others on the 50 ms tick.
 

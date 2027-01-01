@@ -1,5 +1,15 @@
 /* The device header, status readings and the page for one device. */
 
+/* The two lists at the foot of the Overview, only while they are open. A status comes every
+ * second, and writing them unseen was part of a late frame each time. */
+function renderStatusDetails() {
+  const quick = $("#device-quick"), raw = $("#status-json");
+  if (quick?.closest("details")?.open !== false) renderDeviceQuick();
+  if (raw.closest?.("details")?.open !== false) setText(raw, JSON.stringify(state.status, null, 2));
+}
+function wireStatusDetails() {
+  for (const id of ["#device-quick", "#status-json"]) $(id).closest("details")?.addEventListener("toggle", renderStatusDetails);
+}
 function renderStatus() {
   const s = state.status;
   if (!s) return;
@@ -10,12 +20,11 @@ function renderStatus() {
   renderLink();
   renderDeviceRail(server);
   renderMeterSync(s.meter_sync);
-  renderDeviceQuick();
+  renderStatusDetails();
   if (s.meter_sync?.source) markSource(s.meter_sync.source);
 
-  renderAudioState(s.audio);
+  if (state.view === "setup") renderAudioState(s.audio);
   setLine($("#brand-sub"), `${adi.name || "No ADI-2"} · ${tm.enabled ? (tm.device || tm.name) : "TotalMix off"}`);
-  $("#status-json").textContent = JSON.stringify(s, null, 2);
   /* How many channels there are is not a fact about the desk - it is a
    * count of what TotalMix has mentioned since RMEdiy connected. The only
    * full listing is the dump TotalMix sends when its remote controller is

@@ -26,7 +26,7 @@ function hardwareFeedField(o) {
   return adi2Outputs().map(feedField).join("") + '<p class="hint">The ADI-2 sends no levels, so its display shows what is measured on the TotalMix channel you name here.</p>';
 }
 function mountHardware(host, o) {
-  let shape = null, screens = [], lamps = [], marks = [], id = null, marksAt = 0, note = null;
+  let shape = null, screens = [], lamps = [], marks = [], id = null, marksAt = 0, lampsAt = 0, note = null;
   host.addEventListener("click", (event) => {
     if (event.target.closest(".hardware-feed")) return;
     if (id && !isEmbedded() && document.body.dataset.dashEdit !== "1") openDevice(id);
@@ -78,7 +78,7 @@ function mountHardware(host, o) {
       if (note) updateFeed();
     }
     paintRigScreens(now, screens);
-    if (lamps.length) updatePanelLamps(lamps);
+    if (lamps.length && now - lampsAt >= 45) { lampsAt = now; updatePanelLamps(lamps); }
     if (marks.length && now - marksAt > 500) { marksAt = now; refreshRigMarks(marks); }
   };
   update.everyFrame = true;

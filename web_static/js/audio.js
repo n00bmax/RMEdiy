@@ -106,13 +106,13 @@ function louderBands(keys, bands) {
   const sides = keys.map((key) => bands?.[key]);
   return sides.length && sides.every(Boolean) ? sides[0].map((_, i) => Math.max(...sides.map((s) => s[i]))) : null;
 }
-/* As on an ADI-2: a band goes up at once, and comes down quickly enough to show each beat.
- * RME gives no figures for it, so the fall is ours. */
-const BAND_FALL = 120; // dB a second
+/* As on an ADI-2: a band goes up almost at once, and comes down quickly enough to show each beat.
+ * RME gives no figures, so both are ours: at 120 dB a second it only flickered. */
+const BAND_FALL = 60, BAND_RISE = 0.025; // dB a second, and seconds
 const liveShown = new Map();
 function liveBands(cell, levels, now) {
   const id = measuredKey(cell), had = liveShown.get(id), dt = had ? (now - had.at) / 1000 : 1;
-  const shown = dt >= 1 ? levels : levels.map((db, i) => Math.max(db, had.shown[i] - BAND_FALL * dt));
+  const shown = dt >= 1 ? levels : levels.map((db, i) => attackRelease(had.shown[i], db, dt, BAND_RISE, BAND_FALL));
   liveShown.set(id, { at: now, shown });
   return shown;
 }

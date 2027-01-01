@@ -194,6 +194,7 @@ function groupFallbackHex(n) {
  * the drag - the same fault the strips were fixed for. A control the
  * user is holding is skipped for the same reason. */
 function updateRackAndRail() {
+  if (state.view !== "mixer") { updateChannelSheet(); return; }   // done on going there
   const desk = $(".rail-desk");
   const facts = railDeskFacts();
   if (desk && desk.innerHTML !== facts) desk.innerHTML = facts;

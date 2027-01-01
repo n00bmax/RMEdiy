@@ -346,19 +346,37 @@ function drawDorroughGapExample(canvas) {
   drawDorroughLeds(ctx, theme(), lane, false, 0, canvas.width / 40, 0, canvas.height, 0, true);
 }
 /* The labels that fit, the important ones first. */
+/* Worked out once for each size and font: it was the same answer in every frame. */
+const dorroughFits = new WeakMap();   // by the list of marks, or an old list would answer for a new one
 function dorroughFit(marks, pos, half) {
+  if (!marks.length) return marks;
+  const ends = [marks[0], marks.at(-1)].map((m) => Math.round(pos(m.db) * 10));
+  const id = `${ends}|${Math.round(half(marks[0].label) * 100)}`;
+  if (!dorroughFits.has(marks)) dorroughFits.set(marks, new Map());
+  const known = dorroughFits.get(marks);
+  let fits = known.get(id);
+  if (fits) return fits;
   const taken = [];
-  return marks.filter((m) => {
+  fits = marks.filter((m) => {
     const p = pos(m.db), s = half(m.label);
     if (taken.some((o) => p - s < o[1] && p + s > o[0])) return false;
     taken.push([p - s, p + s]);
     return true;
   });
+  if (known.size > 300) known.clear();
+  known.set(id, fits);
+  return fits;
 }
 /* The main scale, or the fine one where that is what the bar shows and there
  * is no column between two bars to print it in. */
-const dorroughMainMarks = () => (dorroughIsFine() ? dorroughFineMarks()
-  : dorroughTicksByRank().map((db) => ({ db, label: String(db) })));
+let dorroughMainCache = { ticks: null, marks: [] };
+function dorroughMainMarks() {
+  if (dorroughIsFine()) return dorroughFineMarks();
+  const ticks = dorroughTicksByRank();
+  // The same objects each time: what fits is remembered by them.
+  if (dorroughMainCache.ticks !== ticks) dorroughMainCache = { ticks, marks: ticks.map((db) => ({ db, label: String(db) })) };
+  return dorroughMainCache.marks;
+}
 const dorroughIsPair = (speaker) => !!(speaker.sides && speaker.sides.length > 1);
 function dorroughPanel(ctx, t, x, y, w, h) {
   ctx.fillStyle = t["--sunken"];

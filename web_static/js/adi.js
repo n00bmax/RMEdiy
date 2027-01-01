@@ -393,5 +393,5 @@ function updateADIValues(back = null) {
     else control.input.value = String(value);
   }
   markMeterColour();
-  renderDeviceQuick();
+  renderStatusDetails();
 }

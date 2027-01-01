@@ -167,7 +167,7 @@ function notePerfFrame(now, paintMS) {
   if (state.lastMeterAt) perf.dataAges.push(now - state.lastMeterAt);
   if (now - perf.lastReportAt >= PERF_REPORT_MS) reportPerf(now);
 }
-let silentCheckedAt = 0;
+let silentCheckedAt = 0, headerPaintedAt = 0;
 function frame(now) {
   if (state.view === "dash") {
     /* Gated like every other view. The dash had no gate at all, so a
@@ -244,10 +244,13 @@ function frame(now) {
       levelsAt(meterOpts.mixerPoint, () => paintStripMeters(now), stripMeters() !== "rms"); state.dirty.strips = false; }
     else if (state.view === "meters") { levelsAt(meterOpts.meterPoint, () => paintBridge(now)); state.dirty.bridge = false; }
     else if (state.view === "overview") {
-      for (const { canvas, spec, slug } of headerScreens) {
+      // Small pictures of what arrives 20 times a second.
+      const small = now - headerPaintedAt >= 45 && inView($("#device-rail"));
+      if (small) headerPaintedAt = now;
+      for (const { canvas, spec, slug } of small ? headerScreens : []) {
         RIG_SCREENS[spec.draw](canvas.getContext("2d"), canvas.width, canvas.height, now, spec, rigScanFor(slug));
       }
-      updatePanelLamps(headerLamps);
+      if (small) updatePanelLamps(headerLamps);
       levelsAt(meterOpts.meterPoint, () => overviewMonitor.paint(now));
       if (textFrame) paintSpeakerBar();
       levelsAt(meterOpts.meterPoint, renderOverviewMeters);
