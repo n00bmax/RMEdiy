@@ -38,7 +38,7 @@ over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432 over MIDI insi
 - **Quick mix.** The few channels you use most on one card, with the mixer's own faders, meters and
   buttons, in any output's mix. Drag the names to put them in your order.
 - **Meters worth looking at.** Digital, VU and Dorrough faces with TotalMix's own RMS, balance
-  and phase on pairs, and a surround scope. The graphics card draws them, so a wall of 192 meters stays smooth.
+  and phase on pairs, and a surround scope. The graphics card draws them, so even a large wall of meters stays smooth.
 - **An analyser.** Spectrum, a detailed spectrum with cursors and named tones, a fine spectrogram, phase, LUFS and true peak on Windows, and the
   last 30 minutes of every channel.
 - **Room correction with REW.** Measure, work out the filters and write them to TotalMix's
@@ -583,7 +583,7 @@ through banks and only meters the visible one.
   whole desk, an analyser for one channel or pair, and the balance between two sides.
 - **Watches that need no open page.** A channel that went silent, or one that was
   loud for too long, as a message and as a sensor in Home Assistant.
-- **Smooth on any computer.** A graphics card draws a whole wall of meters at once. Without one the
+- **Uses your graphics card.** It draws a whole wall of meters at once. Without one the
   page draws as little as it can, and where that is not enough it draws less sharply. The readings stay the same.
 - **Meter settings per browser.** Floor, orientation, columns, peak hold,
   paint rate, smoothing per face and all five ballistics constants, with Fast,
