@@ -51,3 +51,10 @@ func (s *Service) KeepTrimmed(bus string, source int, now map[int]float32) map[i
 	}
 	return shown
 }
+
+// CanTrim says whether TotalMix's Network Remote is connected, which does the moving.
+func (s *Service) CanTrim() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.rmsLiveLocked()
+}

@@ -145,6 +145,20 @@ for (const style of ["digital", "analogue", "dorrough"]) {
   }
 }
 
+/* The two peak programme meters fall as IEC 60268-10 says. */
+for (const [preset, by, seconds] of [["din", 20, 1.7], ["ebu", 24, 2.8]]) {
+  Object.assign(api.meterOpts, api.BALLISTIC_PRESETS[preset]);
+  const key = `ppm-${preset}`; let now = 1000, shown = 0;
+  const step = (db) => { api.setFrameAt(now); now += 10; return api.ballistic(key, db, now); };
+  step(0);
+  const from = now;
+  while (shown > -by && now - from < 9000) shown = step(-90);
+  const took = (now - from) / 1000;
+  console.log(`  ${preset}: ${by} dB in ${took.toFixed(2)} s`);
+  if (Math.abs(took - seconds) > 0.05) { failed = true; console.error(`  FAIL ${preset} has to fall ${by} dB in ${seconds} s`); }
+}
+Object.assign(api.meterOpts, api.BALLISTIC_DEFAULTS);
+
 /* A VU shows 99% of a steady tone 300 ms after it began. */
 {
   const key = "vu99"; let now = 1000, amp = 0;

@@ -489,9 +489,9 @@ func speakerName(s *totalmix.Service, target string) string {
 	return s.OutputName(atoiOr(m[2], -1))
 }
 
-// speakerAct is one thing to do. Set is the one it is about; without it, the
+// SpeakerAct is one thing to do. Set is the one it is about; without it, the
 // chosen one.
-type speakerAct struct {
+type SpeakerAct struct {
 	Select bool     `json:"select"`
 	Set    string   `json:"set"`
 	Level  *float64 `json:"level"`
@@ -509,7 +509,7 @@ type errRise float64
 func (e errRise) Error() string { return fmt.Sprintf("that is %.0f dB louder", float64(e)) }
 
 // actSpeakers carries one act out. On an error the code is the HTTP status.
-func actSpeakers(s *totalmix.Service, act speakerAct) (int, error) {
+func actSpeakers(s *totalmix.Service, act SpeakerAct) (int, error) {
 	RecallMu.Lock()
 	defer RecallMu.Unlock()
 	speakerMu.Lock()
@@ -721,7 +721,7 @@ func APISpeakersAct(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 	if device == nil {
 		return
 	}
-	var act speakerAct
+	var act SpeakerAct
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&act); err != nil {
 		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return

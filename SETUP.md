@@ -940,7 +940,9 @@ behave. None of it touches the hardware.
 
 **Ballistics** — the five numbers that decide how a bar moves between updates.
 There are Fast, Standard and Slow presets if you do not want to think about
-them.
+them. Two more fall like a broadcaster's peak meter after IEC 60268-10: DIN, 20 dB in
+1.7 s, and BBC and EBU, 24 dB in 2.8 s. Only the fall is copied. Those meters rise slowly and
+so do not show the shortest peaks, and here you see them.
 
 | Setting | What it does |
 | --- | --- |
@@ -1929,6 +1931,8 @@ The tools depend on what is connected and what it reports:
 | `rename_channel` | a channel's name in TotalMix | TotalMix |
 | `copy_submix` | give one output the same mix as another; the old mix is kept as a scene | TotalMix |
 | `load_snapshot` | TotalMix's snapshots | snapshots if reported |
+| `speaker_sets` | says what your speaker sets do, switches between them, and sets their level, dim, mute and subwoofer | you made sets on the Overview |
+| `trim` | one channel louder or quieter in every mix | Network Remote is connected |
 | `scenes`, `save_scene`, `delete_scene` | RMEdiy's own scenes | TotalMix |
 | `load_preset`, `load_layout` | TotalMix's EQ, dynamics, Room EQ, reverb, echo and layout presets, by number | TotalMix |
 | `desk_action` | undo, redo, recall volume, save the active snapshot, refresh, show or hide TotalMix | TotalMix |

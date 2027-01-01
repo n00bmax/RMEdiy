@@ -1413,6 +1413,8 @@
           <option value="fast">Fast</option>
           <option value="standard">Standard</option>
           <option value="slow">Slow</option>
+          <option value="din">Falls like a PPM, DIN (20 dB in 1.7 s)</option>
+          <option value="ebu">Falls like a PPM, BBC and EBU (24 dB in 2.8 s)</option>
           <option value="custom" disabled>Custom</option>
         </select>
         <small>Moves all five together. Picking any value below makes it Custom.</small>
@@ -1431,6 +1433,8 @@
 
       <label class="field"><span>Peak release</span>
         <select id="opt-peak-release">
+          <option value="8.6">8.6 dB/s (PPM type II)</option>
+          <option value="11.8">11.8 dB/s (PPM type I)</option>
           <option value="20">20 dB/s (slow)</option>
           <option value="48">48 dB/s</option>
           <option value="90">90 dB/s</option>

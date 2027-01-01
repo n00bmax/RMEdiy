@@ -804,8 +804,11 @@ func mixerTools(mixers []*totalmix.Service) []mcpTool {
 			return fmt.Sprintf("%s: %v, was %v.", w.Address, w.Value, w.Before), s.SetControl(w.Address, w.Value)
 		},
 	})
-	for _, t := range deskTools(pick, has, channel, kind) {
+	for _, t := range append(deskTools(pick, has, channel, kind), speakerTools(pick, mixers[0])...) {
 		add(t)
+	}
+	if mixers[0].CanTrim() {
+		add(trimTool(pick, channel, kind))
 	}
 	return tools
 }

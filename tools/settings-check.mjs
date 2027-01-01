@@ -149,7 +149,7 @@ for (const [id, value, ok] of CHECKS) {
 /* 3. The Response preset: the whole point of a preset is that choosing it
  *    sticks. Selecting "fast" must apply all five numbers AND leave the
  *    select reading "fast" afterwards, because syncOptForm() rewrites it. */
-for (const name of ["fast", "slow", "standard"]) {
+for (const name of ["fast", "slow", "din", "ebu", "standard"]) {
   const node = $("opt-ballistics-preset");
   node.value = name;
   if (!fire("opt-ballistics-preset", "change")) break;

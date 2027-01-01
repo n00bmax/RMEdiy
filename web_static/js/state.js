@@ -149,6 +149,10 @@ const BALLISTIC_PRESETS = {
   fast:     { peakAttackMs: 5,  peakReleaseDbS: 90, avgTauMs: 60,  vuTauMs: 40,  peakFallDbS: 40 },
   standard: { ...BALLISTIC_DEFAULTS },
   slow:     { peakAttackMs: 30, peakReleaseDbS: 20, avgTauMs: 300, vuTauMs: 150, peakFallDbS: 10 },
+  // How a broadcaster's peak meter falls, after IEC 60268-10. Its slow rise, which hides
+  // the shortest peaks, is not copied: the levels are true peaks already.
+  din:      { ...BALLISTIC_DEFAULTS, peakAttackMs: 5, peakReleaseDbS: 11.8, peakFallDbS: 10 },   // type I: 20 dB in 1.7 s
+  ebu:      { ...BALLISTIC_DEFAULTS, peakAttackMs: 5, peakReleaseDbS: 8.6, peakFallDbS: 10 },    // type II: 24 dB in 2.8 s
 };
 /* The VU time of the presets until v0.7.0, when 300 ms was taken for the time constant.
  * A saved preset stays that preset. A time somebody picked alone is left as it is. */
