@@ -67,11 +67,24 @@ assistant and three kinds of RME hardware that know nothing of each other:
 claude mcp add --transport http rmediy http://127.0.0.1:3333/mcp
 ```
 
-Then ask, for example: "Turn the ADI-2 down by 3 dB", "Which converter has lost its lock?" or
-"Copy the main mix to the headphones, and undo it if I don't like it."
+Then ask in your own words, with the names your channels have in TotalMix:
+
+| For | You could say | Tools it uses |
+| --- | --- | --- |
+| **Levels** | "Set Main to -20 dB." · "Turn Phones 1 down by 3 dB." · "Make Spotify 2 dB quieter in every mix." | `set_level`, `trim` |
+| **Routing** | "Send Mic 9 to Phones 1 at -12 dB." · "Take Spotify out of the Phones 2 mix." · "What is routed into Main?" | `set_level`, `list_sends` |
+| **Submixes** | "Give Phones 2 the same mix as Main." · "Pan the guitar a little to the left in Phones 1." · "Solo the vocals in Main." | `copy_submix`, `set_pan`, `set_solo` |
+| **Mutes and groups** | "What is muted right now?" · "Mute group 1." · "Mute every output, and bring them back after the call." | `get_status`, `set_group`, `mute_all` |
+| **EQ and inputs** | "Turn on the low cut at 80 Hz on Mic 9." · "Cut 3 dB at 250 Hz on Main." | `find_controls`, `set_controls` |
+| **Speakers and scenes** | "Switch to the nearfields and dim them." · "Save this as Evening." · "Go back to the Evening scene." | `speaker_sets`, `save_scene`, `scenes` |
+| **ADI-2** | "Turn the line output down by 3 dB." · "Show me the filter choices and pick the slow one." | `adi_settings`, `set_adi` |
+| **Converters** | "Which converter has lost its lock?" · "What is the ADI-8 QS clocked from?" | `converters` |
+
+One sentence can need several steps, such as "Give Phones 1 the main mix, but with the vocals
+3 dB louder and without the click". A copied mix keeps the old one as a scene, so "put it back" works.
 
 The tools are made from what is connected, so an assistant is only offered what your hardware
-has. Anything risky, such as a large rise in volume or 48 V, is not done until it is confirmed.
+has. Anything risky, such as opening a send, a rise of more than 6 dB or 48 V, is not done until it is confirmed.
 [SETUP.md](./SETUP.md#mcp) has the details, also for clients that start a program. Keep your
 client's own approvals on as well, because an assistant can send that confirmation itself.
 
