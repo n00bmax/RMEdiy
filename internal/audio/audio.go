@@ -130,7 +130,7 @@ type AudioMeter struct {
 	sources  []string // what could be measured with the inputs switched on
 	devices  [][]string
 	left     []string // what the pages show and there was no room for
-	running  bool
+	through  []string // what is read now, and how
 	problem  string
 	once     sync.Once
 }
@@ -159,19 +159,19 @@ func (m *AudioMeter) Status() map[string]interface{} {
 	return map[string]interface{}{
 		"built": audiocap.Built, "system": audiocap.System, "enabled": cfg.Enabled, "inputs": cfg.Inputs,
 		"asio":    audiocap.HasASIO,
-		"running": m.running, "problem": m.problem, "channels": append([]string{}, m.channels...),
+		"running": len(m.through) > 0, "through": append([]string{}, m.through...), "problem": m.problem, "channels": append([]string{}, m.channels...),
 		"bands": measure.BandCentres, "assigned": currentLoopbacks(), "sources": append([]string{}, m.sources...),
 		"devices": append([][]string{}, m.devices...), "left": append([]string{}, m.left...),
 	}
 }
 
-func (m *AudioMeter) report(channels, sources []string, devices [][]string, left []string, running bool, problem string) {
+func (m *AudioMeter) report(channels, sources []string, devices [][]string, left, through []string, problem string) {
 	m.mu.Lock()
-	changed := !slices.Equal(m.channels, channels) || !slices.Equal(m.sources, sources) || !slices.EqualFunc(m.devices, devices, slices.Equal) || !slices.Equal(m.left, left) || m.running != running || m.problem != problem
+	changed := !slices.Equal(m.channels, channels) || !slices.Equal(m.sources, sources) || !slices.EqualFunc(m.devices, devices, slices.Equal) || !slices.Equal(m.left, left) || !slices.Equal(m.through, through) || m.problem != problem
 	if problem != "" && m.problem != problem {
 		klog.Warningf("audio measurement: %s", problem)
 	}
-	m.channels, m.sources, m.devices, m.left, m.running, m.problem = channels, sources, devices, left, running, problem
+	m.channels, m.sources, m.devices, m.left, m.through, m.problem = channels, sources, devices, left, through, problem
 	m.mu.Unlock()
 	if changed {
 		hub.Invalidate(hub.Status)
@@ -182,7 +182,7 @@ func (m *AudioMeter) report(channels, sources []string, devices [][]string, left
 func (m *AudioMeter) run() {
 	detach, err := audiocap.Attach()
 	if err != nil {
-		m.report(nil, nil, nil, nil, false, err.Error())
+		m.report(nil, nil, nil, nil, nil, err.Error())
 		return
 	}
 	defer detach()
@@ -214,7 +214,7 @@ func (m *AudioMeter) run() {
 		cfg, now := config.Current().Audio, time.Now()
 		if !cfg.Enabled {
 			closeAll()
-			m.report(nil, nil, nil, nil, false, "")
+			m.report(nil, nil, nil, nil, nil, "")
 			looked, listed = time.Time{}, time.Time{}
 			time.Sleep(time.Second)
 			continue
@@ -327,13 +327,34 @@ func (m *AudioMeter) run() {
 			listed, keys, sources = now, assigned.keys(audioKeys(blocks, totalmix.Main)), audioKeys(inputs, totalmix.Main)
 			devices = audioDevices(blocks, totalmix.Main)
 		}
-		m.report(keys, sources, devices, left, listening && len(open) > 0, fault)
+		through := []string{}
+		if listening {
+			for _, s := range open {
+				through = append(through, s.block.through())
+			}
+			slices.Sort(through)
+			through = slices.Compact(through)
+		}
+		m.report(keys, sources, devices, left, through, fault)
 		if listening {
 			time.Sleep(10 * time.Millisecond)
 		} else {
 			time.Sleep(200 * time.Millisecond)
 		}
 	}
+}
+
+// through says how a device is read and what comes from it: "playback wasapi",
+// "inputs wasapi" or "inputs asio".
+func (b audioBlock) through() string {
+	what, how := "playback", audiocap.Through
+	if b.side == "in" {
+		what = "inputs"
+	}
+	if b.ASIO != nil {
+		how = "asio"
+	}
+	return what + " " + how
 }
 
 // insteadOf leaves out Windows' own recording devices while the ASIO driver has the

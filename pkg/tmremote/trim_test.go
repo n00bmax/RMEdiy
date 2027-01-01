@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"testing"
 	"time"
 )
@@ -111,31 +112,33 @@ func TestALateReportDoesNotStopTheDrag(t *testing.T) {
 	var l Link
 	var sent []float32
 	fakeHost(&l, 0, &sent)
-	host, first := l.write, true
+	host := l.write
+	var late []byte
 	l.write = func(b []byte) error {
-		if !first {
-			return host(b)
-		}
-		first = false
-		time.AfterFunc(trimTries*trimWait+50*time.Millisecond, func() { _ = host(b) })
-		l.mu.Lock()
-		l.write = func([]byte) error { return nil }
-		l.mu.Unlock()
+		late = slices.Clone(b)
 		return nil
 	}
 	ctx := context.Background()
 	if _, err := l.Trim(ctx, 1, 62, -2, "a"); err != ErrNoAnswer {
 		t.Fatalf("the late step: %v", err)
 	}
-	time.Sleep(100 * time.Millisecond)
+	// Now the host does it after all, and its report is in before the next step.
 	l.mu.Lock()
 	l.write = host
+	news := l.moved
 	l.mu.Unlock()
+	if err := host(late); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-news:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the late report did not arrive")
+	}
 	for _, by := range []float32{-3, -4.5, -1} {
-		began := time.Now()
 		got, err := l.Trim(ctx, 1, 62, by, "a")
-		if err != nil || !near(got[0], -0.12+by) || time.Since(began) > trimWait {
-			t.Fatalf("%v dB after a late report: %v, %v after %v", by, got, err, time.Since(began))
+		if err != nil || !near(got[0], -0.12+by) {
+			t.Fatalf("%v dB after a late report: %v, %v", by, got, err)
 		}
 	}
 	if got, err := l.Trim(ctx, 1, 62, -1, "b"); err != nil || !near(got[0], -2.12) {

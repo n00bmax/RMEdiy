@@ -5,7 +5,7 @@ import { makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const fail = (m) => failures.push(m);
 const { app, sandbox } = makeSandbox(["state", "handleFrame", "setSpeakers", "speakerState", "speakerSet", "chooseSpeakers", "speakerSwitching", "sendSpeakerLevel",
-  "pressSpeakers", "speakerPanelMarkup", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakerTrims", "speakerGroups", "trimsMarkup", "surroundState", "meterOpts", "reportMarkup", "noteSession"]);
+  "pressSpeakers", "speakerPanelMarkup", "balanceTrims", "selectSubmix", "sendsChanged", "speakersForLayout", "speakerDraftResult", "speakerEditorMarkup", "chooseSpeakerTarget", "speakerPatch", "speakerTrims", "speakerGroups", "trimsMarkup", "surroundState", "meterOpts", "reportMarkup", "noteSession"]);
 const sent = [];
 let reply = { ok: true };
 sandbox.fetch = async (path, o = {}) => {
@@ -58,6 +58,16 @@ if (now().dimmed) fail("still dimmed after the level was moved");
   desk(out(0, -20, false), out(3, -18, false), out(6, -30, true));
   if (trims().apart.length || app.trimsMarkup(set()).includes("data-trims")) fail("levels that match the trims are said to differ");
   if (!app.speakerGroups(set()).has(1)) fail("a group that is on is not shown");
+  // The server's plan is what the window shows, and at the top all stay below it.
+  if (!app.trimsMarkup(set(), new Map([["ch:out/0", -24], ["ch:out/3", -22]])).includes("-24.0")) fail("the window does not show the server's plan");
+  desk(out(0, 5, false), out(3, 0, false), out(6, -30, true));
+  if (trims().rows.some((o) => o.to > 6)) fail(`a trim goes past the top: ${trims().rows.map((o) => o.to)}`);
+  // What no trim can hold is named and not cut to fit.
+  desk(out(0, -5, false), out(3, -60, false), out(6, -30, true));
+  const kept = app.balanceTrims(trims());
+  if (kept.trims.has("ch:out/3") || !kept.left[0]?.startsWith("Out 3") || !kept.trims.has("ch:out/0")) fail(`saving an impossible balance: ${JSON.stringify(kept.left)}`);
+  desk(out(0, -5, false), out(3, -65, false), out(6, -30, true));
+  if (!app.balanceTrims(trims()).left[0]?.includes("off")) fail("an output that is off gets a trim");
   // A speaker at its lowest level is off: the level is read from another one.
   desk(out(0, -65, false), out(3, -18, false), out(6, -30, true));
   if (now().level !== -18) fail(`the level is read from an output that is off: ${now().level}`);
@@ -149,6 +159,16 @@ if (app.speakerPanelMarkup().includes("<i>")) fail("a set's name is not escaped"
   app.setSpeakers({ ...view, selected: "b" });
   if (app.state.submix !== 6) fail("the mixer does not follow the chosen speakers");
   app.setSpeakers({ ...view, selected: "a", sets: [{ ...view.sets[0], name: "<i>" }] });
+  // After loading, the set can be there before the routing is. A later pick stays.
+  const sends = app.state.sends;
+  app.state.sends = [];
+  app.setSpeakers({ ...view, selected: "b" }); app.selectSubmix(6); app.setSpeakers({ ...view, selected: "a" });
+  app.state.sends = sends;
+  app.sendsChanged();
+  if (app.state.submix !== 0) fail("the mixer does not follow once the routing is there");
+  app.selectSubmix(6);
+  app.sendsChanged(); app.setSpeakers({ ...view, selected: "a", sets: [{ ...view.sets[0], name: "<i>" }] });
+  if (app.state.submix !== 6) fail("a mix picked by hand was taken away");
   app.meterOpts.mixerFollows = false;
 }
 

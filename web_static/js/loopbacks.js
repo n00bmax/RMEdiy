@@ -167,6 +167,7 @@ async function openLoopbacks() {
 }
 function wireLoopbacks() {
   const sheet = $("#loopback-sheet");
+  $('[name="audio.asio"]').addEventListener("change", renderAudioWay);
   $("#loopbacks-open").addEventListener("click", guard("Loopbacks", openLoopbacks));
   sheet.addEventListener("change", (event) => {
     const select = event.target.closest("[data-loop-for]");

@@ -164,6 +164,17 @@ func (v *view) mixerKey(e *tcell.EventKey, now time.Time) {
 		v.showing = (v.showing + 1) % len(showNames)
 		return
 	}
+	if e.Rune() == 'o' { // also with an empty list, or there is no way out of it
+		outputs, names, here := v.outputs(), []string{}, 0
+		for i, o := range outputs {
+			names = append(names, o.name)
+			if o.ch.Index == v.into() {
+				here = i
+			}
+		}
+		v.asking = &sheet{title: "Show the mix of", list: names, at: here, pick: func(i int) { v.mix = outputs[i].ch.Index }}
+		return
+	}
 	if len(list) == 0 {
 		*at = 0
 		return
@@ -177,15 +188,6 @@ func (v *view) mixerKey(e *tcell.EventKey, now time.Time) {
 		return
 	}
 	switch e.Rune() {
-	case 'o':
-		outputs, names, here := v.outputs(), []string{}, 0
-		for i, o := range outputs {
-			names = append(names, o.name)
-			if o.ch.Index == v.into() {
-				here = i
-			}
-		}
-		v.asking = &sheet{title: "Show the mix of", list: names, at: here, pick: func(i int) { v.mix = outputs[i].ch.Index }}
 	case '+', '=':
 		if known {
 			v.setFader(c, min(faderHigh, max(from, faderLow)+1))

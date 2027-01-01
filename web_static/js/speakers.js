@@ -7,10 +7,19 @@ let speakerView = { sets: [], match: false, dim_db: 20, selected: "", dim: null 
 function setSpeakers(view) {
   const was = speakerView.selected;
   speakerView = { ...speakerView, ...(view || {}), sets: view?.sets || [] };
-  if (was && was !== speakerView.selected) followSpeakers();
+  if (was !== speakerView.selected) followDue = true;
+  settleFollow();
   overviewMonitor.update();
 }
 /* The mixer shows the mix of the chosen speakers, when it is set to follow them. */
+let followDue = false;
+/* Once for each choice of a set, as soon as the routing is known too. What is picked in
+ * the mixer afterwards stays. */
+function settleFollow() {
+  if (!followDue || !speakerSet() || !state.sends?.length) return;
+  followDue = false;
+  followSpeakers();
+}
 function followSpeakers() {
   const list = speakerSet()?.speakers || [];
   const main = (list.find((sp) => !speakerIsSub(sp)) || list[0])?.target.match(/^ch:out\/(\d+)$/);
@@ -35,6 +44,7 @@ function speakerReading(target) {
 }
 /* The output the listening level is read from: the first that is on. One at its lowest
  * level is off. The server reads it the same way (leadAt in speaker_balance.go). */
+const speakerFloor = (set) => Math.min(MIN_DB, ...set.speakers.map((sp) => speakerReading(sp.target).min ?? MIN_DB));
 const speakerIsOff = (o) => o.level !== undefined && o.level <= o.min + 0.01;
 const speakerLead = (set, all) => {
   const on = all.filter((o) => o.level !== undefined && !speakerIsOff(o));
@@ -53,6 +63,7 @@ function speakerState(set) {
     !own.has(sp.target) && speakerReading(sp.target).mute === false && !speakerIsSub(sp)));
   const after = speakerView.dim?.set === set.id ? speakerView.dim.after : null;
   return {
+    off: speakerIsOff(lead), min: speakerFloor(set),
     level: lead.level === undefined ? undefined : lead.level - lead.sp.trim,
     says: !known ? "not reporting" : !open ? "muted" : open < heard.length ? "partly muted" : also.length ? `${also[0].name} is open too` : "playing",
     playing: known && open === heard.length && !also.length, muted: known && !open,
@@ -76,12 +87,14 @@ function speakerGroups(set) {
 }
 /* Every output of a set as it is and as the saved trims would have it at this level.
  * `apart` are those that differ. The level itself moves all alike and needs no trims.
+ * `plan` is the server's own answer, which also knows the outputs' limits.
  * `tied` are the groups that would not let the trims be put back. */
-function speakerTrims(set) {
+function speakerTrims(set, plan = null) {
   const all = set.speakers.map((sp) => ({ sp, ...speakerReading(sp.target) }));
   if (all.some((o) => o.level === undefined)) return null;
   const lead = speakerLead(set, all), base = lead.level - lead.sp.trim;
-  const rows = all.map((o) => { const to = Math.max(base + o.sp.trim, o.min), by = to - o.level; return { ...o, to, by: Math.abs(by) > 0.3 ? by : 0 }; });
+  const top = Math.min(base, ...all.map((o) => MAX_DB - o.sp.trim));   // all stay below it together
+  const rows = all.map((o) => { const to = plan?.get(o.sp.target) ?? Math.max(top + o.sp.trim, o.min), by = to - o.level; return { ...o, to, by: Math.abs(by) > 0.3 ? by : 0 }; });
   const apart = rows.filter((o) => o.by);
   const by = new Map(rows.map((o) => [o.sp.target, o.by]));
   const tied = [...speakerGroups(set)].filter(([, list]) => {
@@ -93,13 +106,13 @@ function speakerTrims(set) {
 const groupsText = (list) => list.map((n) => (n ? `Group ${n}` : "Free group")).join(", ");
 
 /* The window that compares the outputs with the saved trims. */
-function trimsMarkup(set) {
-  const now = speakerTrims(set);
+function trimsMarkup(set, plan = null) {
+  const now = speakerTrims(set, plan);
   if (!now) return '<p class="hint">Not every output is reporting now.</p>';
   const lock = state.canWrite ? "" : " disabled";
   const { rows, apart, tied } = now;
   const own = tied.filter(Boolean);
-  return `<p class="hint">Volume moves all speakers together and keeps this balance. The saved trims are used only when you restore them.</p>`
+  return `<p class="hint">Volume moves all speakers together and keeps this balance. The saved trims are used when you restore them${speakerView.match ? ", and when you switch sets, because Same listening level on every set is on" : ""}.</p>`
     + `<div class="trim-scroll"><table class="trim-rows"><thead><tr><th scope="col">Output</th><th scope="col">Now</th><th scope="col">With trims</th><th scope="col">Change</th></tr></thead><tbody>`
     + rows.map((o) => `<tr data-apart="${o.by ? 1 : 0}"><th scope="row">${esc(o.name)}</th><td>${formatDB(o.level)}</td><td>${formatDB(o.to)}</td><td>${o.by ? signedText(o.by) : "same"}</td></tr>`).join("")
     + "</tbody></table></div>"
@@ -109,12 +122,30 @@ function trimsMarkup(set) {
       + `<button type="button" class="chip" data-trims="restore"${lock || (tied.length ? " disabled" : "")}>Restore saved trims…</button></div>`
       : '<p class="trim-same">The outputs stand where the trims put them.</p>');
 }
+/* Where the server would put each output. Asked again when a level has moved. */
+let trimPlan = { set: "", levels: "", to: null, busy: false };
+const trimLevels = (set) => set.speakers.map((sp) => `${sp.target} ${speakerReading(sp.target).level} ${sp.trim}`).join();
+async function askTrimPlan(set) {
+  const levels = trimLevels(set);
+  const answer = await request("/api/speakers/trims");
+  if (answer.set !== set.id) throw new Error("another set was chosen");
+  return { set: set.id, levels, to: new Map(answer.outputs.map((o) => [o.target, o.to])), busy: false };
+}
+function planFor(set) {
+  if (trimPlan.set === set.id && trimPlan.levels === trimLevels(set)) return trimPlan.to;
+  if (!trimPlan.busy) {
+    const levels = trimLevels(set);
+    trimPlan.busy = true;
+    askTrimPlan(set).then((plan) => { trimPlan = plan; }, () => { trimPlan = { set: set.id, levels, to: null, busy: false }; });
+  }
+  return null;
+}
 let trimsShown = "";
 function paintTrims() {
   const sheet = $("#trims-sheet"), set = speakerSet();
   if (!sheet.open) return;
   if (!set) { sheet.close(); return; }
-  const next = trimsMarkup(set);
+  const next = trimsMarkup(set, planFor(set));
   if (next === trimsShown) return;
   // The table follows the levels. A button that has the focus gets it back.
   const had = document.activeElement?.dataset?.trims;
@@ -128,13 +159,33 @@ function openTrims() {
   $("#trims-sheet").showModal();
   paintTrims();
 }
+/* The present balance as trims, and the outputs it cannot be saved for. */
+const TRIM_LOW = -40, TRIM_HIGH = 12;     // what the server takes
+function balanceTrims(now) {
+  const trims = new Map(), left = [];
+  for (const o of now.rows) {
+    const trim = Math.round((o.level - now.base) * 10) / 10;
+    if (speakerIsOff(o)) left.push(`${o.name} (off)`);
+    else if (trim < TRIM_LOW || trim > TRIM_HIGH) left.push(`${o.name} (${signedText(trim)} dB, a trim goes from ${TRIM_LOW} to +${TRIM_HIGH})`);
+    else trims.set(o.sp.target, trim);
+  }
+  return { trims, left };
+}
 async function settleSpeakers(what) {
-  const set = speakerSet(), now = set && speakerTrims(set);
-  if (!now?.apart.length || !state.canWrite) return;
+  const set = speakerSet();
+  if (!set || !state.canWrite) return;
+  let plan = null;
+  if (what !== "keep") {
+    try { plan = (await askTrimPlan(set)).to; } catch (err) { notify(`${set.name}: ${err.message}`, "error"); return; }
+  }
+  const now = speakerTrims(set, plan);
+  if (!now?.apart.length) return;
   const changes = now.apart.map((o) => `${o.name} ${signedText(o.by)} dB`).join(", ");
   if (what === "keep") {
-    const trims = new Map(now.rows.map((o) => [o.sp.target, clamp(Math.round((o.level - now.base) * 10) / 10, -40, 12)]));
-    if (!await askYes(`Save this balance for ${set.name}?`, "Save", { note: "It replaces the saved trims. No level changes." })) return;
+    const { trims, left } = balanceTrims(now);
+    const note = left.length ? `Not saved for ${left.join(", ")}: the old trim stays there. The others are replaced. No level changes.` : "It replaces the saved trims. No level changes.";
+    if (!trims.size) { notify(`Nothing to save: ${left.join(", ")}.`, "error"); return; }
+    if (!await askYes(`Save this balance for ${set.name}?`, left.length ? "Save the others" : "Save", { note, danger: left.length > 0 })) return;
     const sets = speakerView.sets.map((s) => (s.id === set.id ? { ...s, speakers: s.speakers.map((sp) => ({ ...sp, trim: trims.get(sp.target) ?? sp.trim })) } : s));
     try {
       setSpeakers(await request("/api/speakers", { method: "PUT", body: JSON.stringify({ sets, match: speakerView.match, dim_db: speakerView.dim_db }) }));
@@ -142,7 +193,7 @@ async function settleSpeakers(what) {
     } catch (err) { notify(`Not saved: ${err.message}`, "error"); }
   } else if (what === "restore") {
     if (await askYes(`Restore the trims of ${set.name}?`, "Restore", { note: `This changes: ${changes}.`, danger: now.apart.some((o) => o.by > LARGE_RISE_DB) })) {
-      post(SPEAKER_ACT, { set: set.id, trims: true, confirm: true }, set.name, newStep(`${set.name} trims`)).catch(() => {});
+      post(SPEAKER_ACT, { set: set.id, trims: true, confirm: true, plan: Object.fromEntries(plan) }, set.name, newStep(`${set.name} trims`)).catch(() => {});
     }
   } else if (what === "group") {
     const groups = now.tied.filter(Boolean), names = groupsText(groups).toLowerCase();
@@ -208,7 +259,7 @@ function speakerPanelMarkup() {
   const key = (what, label, title) => `<button class="chip" data-spk-key="${what}" aria-pressed="false" title="${esc(title)}"${lock}>${label}</button>`;
   return `<div class="spk-sets" role="group" aria-label="Speaker set">${speakerView.sets.map((s) =>
     `<button class="spk-set" data-spk="${esc(s.id)}" aria-pressed="${s === set}"${lock}><b>${esc(s.name)}</b><span></span></button>`).join("")}</div>`
-    + (set ? `<div class="spk-level"><div class="monitor-dial">${knobMarkup({ addr: "speakers", cap: `${set.name} listening level`, min: MIN_DB, max: MAX_DB, step: 0.5 }, MIN_DB)}</div>`
+    + (set ? `<div class="spk-level"><div class="monitor-dial">${knobMarkup({ addr: "speakers", cap: `${set.name} listening level`, min: speakerFloor(set), max: MAX_DB, step: 0.5 }, speakerFloor(set))}</div>`
       + `<div class="big-readout"><span>--</span><small>dB</small></div></div>`
       + `<div class="spk-note"><span class="spk-link" hidden></span><button type="button" class="spk-review" data-spk-trims hidden></button></div>`
       + `<div class="monitor-buttons spk-keys">${key("mute", "Mute", "Mute this set")}`
@@ -227,7 +278,7 @@ function mountSpeakers(host, empty = "") {
     else if (button) pressSpeakers(button.dataset.spkKey);
     else if (event.target.closest(".big-readout > span")) {
       const id = speakerView.selected;
-      typeLevel($(".big-readout > span", host), { label: "Listening level", key: `speakers:${id}`, min: MIN_DB, max: MAX_DB,
+      typeLevel($(".big-readout > span", host), { label: "Listening level", key: `speakers:${id}`, min: speakerFloor(speakerSet()), max: MAX_DB,
         now: () => (id === speakerView.selected ? speakerState(speakerSet()).level ?? null : null), apply: sendSpeakerLevel });
     }
   });
@@ -271,8 +322,8 @@ function mountSpeakers(host, empty = "") {
     }
     const input = $(".monitor-dial input", host);
     input.disabled = !state.canWrite || level === undefined;
-    setText($(".big-readout > span", host), level === undefined ? "--" : level < MIN_DB ? "−∞" : level.toFixed(1));
-    knobSet($(".knob", host), level ?? MIN_DB);
+    setText($(".big-readout > span", host), level === undefined ? "--" : now.off ? "−∞" : level.toFixed(1));
+    knobSet($(".knob", host), level ?? now.min);
     if (!draggingControl && level !== undefined && Number(input.value) !== level) input.value = level;
     for (const [what, on] of [["mute", now.muted], ["dim", now.dimmed], ["sub", now.sub]]) setPressed($(`[data-spk-key="${what}"]`, host), Boolean(on));
   };

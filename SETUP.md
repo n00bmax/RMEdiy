@@ -762,7 +762,8 @@ What to know about it:
   window says that they differ. The list is kept in `rmediy-loopbacks.json` beside the state file.
 - Playback is measured before TotalMix's faders and EQ. Programs that play
   through ASIO do not pass through Windows and are not seen.
-- **The inputs can be read through ASIO** on a UFX+: in Setup, set Read inputs with to ASIO.
+- **The inputs can be read through ASIO** on a UFX+: in Setup, set How it listens to Both.
+  Playback then still comes through Windows (WASAPI), and Setup says what is in use now.
   It has every input, also those without a recording device in Windows, so an output with
   Loopback on needs none either. RMEdiy uses the rate and buffer size that are set. While it
   measures inputs this way, other programs cannot change the sample rate. If the driver does

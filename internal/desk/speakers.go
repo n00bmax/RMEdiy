@@ -496,11 +496,13 @@ type SpeakerAct struct {
 	Set    string   `json:"set"`
 	Level  *float64 `json:"level"`
 	// Trims puts the saved trims back at the present level.
-	Trims   bool  `json:"trims"`
-	Dim     *bool `json:"dim"`
-	Mute    *bool `json:"mute"`
-	Sub     *bool `json:"sub"`
-	Confirm bool  `json:"confirm"`
+	Trims bool `json:"trims"`
+	// Plan is where the trims were said to put each output. Another result is refused.
+	Plan    map[string]float64 `json:"plan"`
+	Dim     *bool              `json:"dim"`
+	Mute    *bool              `json:"mute"`
+	Sub     *bool              `json:"sub"`
+	Confirm bool               `json:"confirm"`
 }
 
 // errRise asks for the same thing again, confirmed.
@@ -580,7 +582,7 @@ func actSpeakers(s *totalmix.Service, act SpeakerAct) (int, error) {
 		}
 		dimEnds = true
 	case act.Trims:
-		if writes, err = restoreTrims(s, c, set, act.Confirm); err != nil {
+		if writes, err = restoreTrims(s, c, set, act.Confirm, act.Plan); err != nil {
 			return http.StatusConflict, err
 		}
 	case act.Dim != nil:
@@ -637,6 +639,7 @@ func actSpeakers(s *totalmix.Service, act SpeakerAct) (int, error) {
 		speakerDims[c.Device] = begun // before the writes: half a dim can be taken back too
 	}
 	if err := writeSpeakers(s, writes); err != nil {
+		delete(speakerBalances, c.Device) // not all of it was done
 		return http.StatusBadGateway, err
 	}
 	if dimEnds {
@@ -722,7 +725,7 @@ func APISpeakersAct(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		return
 	}
 	var act SpeakerAct
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&act); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&act); err != nil {
 		httpjson.Error(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
@@ -736,10 +739,56 @@ func APISpeakersAct(w http.ResponseWriter, r *http.Request, _ httprouter.Params)
 		return
 	}
 	out := map[string]interface{}{"ok": true}
+	if act.Level != nil {
+		if level, known := appliedLevel(device); known {
+			out["level"] = level // an output at its limit holds the set back
+		}
+	}
 	if act.Select && missedADI(device) {
 		out["note"] = "The ADI-2 does not answer, so its outputs were not muted"
 	}
 	httpjson.Write(w, http.StatusOK, out)
+}
+
+// appliedLevel is the listening level the last change came to.
+func appliedLevel(s *totalmix.Service) (float64, bool) {
+	speakerMu.Lock()
+	defer speakerMu.Unlock()
+	c, _ := loadSpeakers(s.ID())
+	set, ok := c.set(c.Selected)
+	was := speakerBalances[s.ID()]
+	if !ok || was == nil || was.Set != set.ID {
+		return 0, false
+	}
+	lead := set.leadAt(was.Ideal)
+	v, known := was.Ideal[lead.Target]
+	return speakerFit(lead.Target, v) - lead.Trim, known
+}
+
+// APISpeakerTrims says what restoring the saved trims of the chosen set would do.
+func APISpeakerTrims(w http.ResponseWriter, r *http.Request, _ httprouter.Params) {
+	device := sceneDevice(w, r)
+	if device == nil {
+		return
+	}
+	speakerMu.Lock()
+	defer speakerMu.Unlock()
+	c, err := loadSpeakers(device.ID())
+	if err != nil {
+		httpjson.Error(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	set, ok := c.set(c.Selected)
+	if !ok {
+		httpjson.Error(w, http.StatusNotFound, "no speaker set is chosen")
+		return
+	}
+	plan, err := planTrims(device, c, set)
+	if err != nil {
+		httpjson.Error(w, http.StatusConflict, err.Error())
+		return
+	}
+	httpjson.Write(w, http.StatusOK, map[string]interface{}{"set": set.ID, "outputs": plan})
 }
 
 // missedADI says whether a set that is not chosen has an output on a silent ADI-2.

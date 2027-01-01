@@ -65,6 +65,8 @@ function mountCurve(host, o) {
     curveCards.set(canvas, c);
     const there = c.frozen || (audioIsFresh() && cell.keys.every((key) => state.audio.fine?.[key]));
     dashPlaceholder(canvas, !there && audioLeftOut(cell.keys) ? AUDIO_FULL : null);
+    // An old curve must not pass for a live one. The kept one is a reference and stays.
+    if (!there) Object.assign(c, { power: [], shown: [], noted: 0, tones: [], tone: null, was: null, steady: 0 });
     drawCurves(canvas, c, o, now);
     if (!textFrame) return;
     for (const [act, on] of [["freeze", c.frozen], ["hold", c.holding], ["keep", c.kept]]) {
@@ -73,7 +75,7 @@ function mountCurve(host, o) {
     }
     button("keep").disabled = !c.kept && !c.shown.length;
     button("all").hidden = c.view === CURVE_WHOLE;
-    setText(note, `${cell.label}. ${there ? curveSays(c) : "No measurement arrives."}`);
+    setText(note, `${cell.label}. ${!there ? "No measurement arrives." : `${c.frozen ? "Frozen. " : ""}${curveSays(c)}`}`);
   };
   update.everyFrame = true;
   return update;

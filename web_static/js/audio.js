@@ -24,15 +24,27 @@ function spectrumShown(now) {
 }
 whatShows("bands", spectrumShown);
 
+/* What the two ways to listen mean, beside the choice. */
+const AUDIO_WAYS = {
+  false: "Everything comes through Windows. Inputs need a recording device in Windows, switched on in the RME driver under WDM Devices.",
+  true: "Uses both, each where it is better. ASIO has every input of a UFX+, all on one clock and without a Windows device. Other programs cannot change the sample rate meanwhile. If the driver does not open, Windows is used for the inputs too.",
+};
+function renderAudioWay() {
+  $("#audio-way-says").textContent = AUDIO_WAYS[$('[name="audio.asio"]').value] || "";
+}
+const AUDIO_THROUGH = { "playback wasapi": "playback through Windows (WASAPI)", "inputs wasapi": "inputs through Windows (WASAPI)", "inputs asio": "inputs through ASIO",
+  "playback coreaudio": "playback through macOS", "inputs coreaudio": "inputs through macOS" };
 /* What Setup says about it. */
 function renderAudioState(audio) {
   if (!audio) return;
   const n = audio.channels.length;
   const why = audioTrouble();
   $("#audio-mac").hidden = audio.system !== "macOS";
+  $("#audio-way").hidden = $("#audio-way-says").hidden = !audio.asio;
+  renderAudioWay();
   $("#audio-state").textContent = why && (audio.enabled || !audio.built) ? why
     : !audio.enabled ? "Off."
-    : `${n} channel${n === 1 ? "" : "s"} can be measured. ${audio.running ? "Listening now." : "Not listening: no open page shows one."}${audio.problem ? ` ${audio.problem}.` : ""}`;
+    : `${n} channel${n === 1 ? "" : "s"} can be measured. ${audio.running ? `Listening now${audio.through?.length ? `: ${audio.through.map((t) => AUDIO_THROUGH[t] || t).join(", ")}` : ""}.` : "Not listening: no open page shows one."}${audio.problem ? ` ${audio.problem}.` : ""}`;
 }
 
 /* Why there is nothing to draw, or "" when there is. */

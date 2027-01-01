@@ -170,6 +170,7 @@ function patchControls(changed) {
 }
 function sendsChanged() {
   buildSubmixOptions();
+  settleFollow();
   applySubmixHighlight();
   if (state.view === "device") renderDevice();
 }

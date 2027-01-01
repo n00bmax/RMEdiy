@@ -223,6 +223,7 @@ func initRmediator() {
 	router.GET("/api/scenes/:id", auth.ReadGate(desk.APIScene))
 	router.GET("/api/scenes/:id/changes", auth.ReadGate(desk.APISceneChanges))
 	router.GET("/api/speakers", auth.ReadGate(desk.APISpeakers))
+	router.GET("/api/speakers/trims", auth.ReadGate(desk.APISpeakerTrims))
 	router.PUT("/api/speakers", desk.APISpeakersSave)
 	router.POST("/api/speakers/act", desk.APISpeakersAct)
 	router.GET("/api/protected", auth.ReadGate(desk.APIProtected))

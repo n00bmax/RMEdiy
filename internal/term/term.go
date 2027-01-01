@@ -56,8 +56,11 @@ type view struct {
 
 	client *client
 	out    *writer
-	asking *sheet
-	sent   map[string]sent
+	asking *sheet // only the event loop touches it
+	// What a worker wants to ask comes through here.
+	questions chan louder
+	switches  int // how many switches of sets were asked for
+	sent      map[string]sent
 
 	mix, mixRow int // the output whose mix is shown, or -1, and the row
 	mixAt       [3]int
@@ -105,7 +108,7 @@ func newView(f *feed) *view {
 	b.tidy()
 	return &view{feed: f, bars: map[string]float64{}, peaks: map[string]held{}, bands: map[string][]float64{},
 		mixed: map[string]sides{}, active: map[string]time.Time{}, first: map[string]string{}, sent: map[string]sent{},
-		out: newWriter(), mix: -1, cursor: -1, most: map[string][]float64{}, boards: b}
+		out: newWriter(), mix: -1, cursor: -1, most: map[string][]float64{}, boards: b, questions: make(chan louder, 1)}
 }
 
 // Options say what to show. Log is there when the server runs under this terminal.
@@ -157,6 +160,9 @@ func Run(o Options) error {
 			case *tcell.EventResize:
 				screen.Sync()
 			}
+		case q := <-v.questions:
+			v.askLouder(q)
+			pressed = true
 		case now := <-tick.C:
 			if v.calm && now.Sub(v.last) < time.Second/8 && !pressed {
 				continue

@@ -67,6 +67,7 @@ var apiRoutes = []apiRoute{
 	{"POST", "/api/scenes", "Saves the desk as a scene. parts are outputs and mix. With values, saves those instead", `{"name":"Evening","parts":["outputs"]}`, true},
 	{"POST", "/api/scenes/:id/recall", "Recalls a scene. What it replaces is saved first. skip leaves out kinds (level, mute, mix, eq, roomeq, dynamics, other) and outputs", `{"skip":{"kinds":["level"],"outputs":[6]}}`, true},
 	{"GET", "/api/speakers", "The speaker sets, which one is chosen, and whether it is dimmed", "", false},
+	{"GET", "/api/speakers/trims", "Where restoring the saved trims would put each output of the chosen set. Nothing changes", "", false},
 	{"PUT", "/api/speakers", "Replaces the speaker sets. The desk does not change", `{"sets":[{"name":"Studio","speakers":[{"target":"ch:out/6","trim":0},{"target":"adi:3","trim":-3}]}],"match":false,"dim_db":20}`, true},
 	{"POST", "/api/speakers/act", "Chooses a set, or changes the chosen one: level, dim, mute or sub", `{"select":true,"set":"p1"}`, true},
 	{"GET", "/api/protected", "The outputs no scene recall changes", "", false},

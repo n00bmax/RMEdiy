@@ -137,6 +137,9 @@ const Built = true
 // System is whose audio it is.
 const System = "Windows"
 
+// Through is the way sound is read here, but for ASIO inputs.
+const Through = "wasapi"
+
 const maxEndpoints = 256
 
 func failed(what string, hr C.HRESULT) error {

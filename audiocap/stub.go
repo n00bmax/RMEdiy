@@ -10,6 +10,9 @@ const Built = false
 // System is whose audio it is.
 const System = ""
 
+// Through is the way sound is read here.
+const Through = ""
+
 var errNotBuilt = errors.New("this build cannot measure audio: it needs Windows or macOS and a build with -tags audiocapture")
 
 func Endpoints() ([]Endpoint, error) { return nil, errNotBuilt }

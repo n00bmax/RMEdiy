@@ -242,13 +242,13 @@ func TestTheLevelFollowsWhatWasMovedSince(t *testing.T) {
 	u.act(`{"select":true,"set":"c"}`, 200)
 	u.act(`{"set":"c","level":-30}`, 200)
 	u.s.TestFeed("/output/3/volume", []interface{}{float32(-40)})
-	speakerBalances[u.s.ID()].At = time.Now().Add(-time.Minute)
+	settled(u)
 	u.act(`{"set":"c","level":-31}`, 200)
 	u.want("/output/3/volume", -41)
 
 	// A speaker at its lowest level is off. It stays off and does not hold the others.
 	u.s.TestFeed("/output/3/volume", []interface{}{float32(-65)})
-	speakerBalances[u.s.ID()].At = time.Now().Add(-time.Minute)
+	settled(u)
 	u.act(`{"set":"c","level":-20}`, 200)
 	u.want("/output/3/volume", -65)
 	u.want("/output/0/volume", -20)
@@ -281,4 +281,62 @@ func TestSpeakersAreNotSwitchedWhileMutesDoNothing(t *testing.T) {
 	u.act(`{"select":true,"set":"a"}`, 200)
 	u.want("/globalmute", 1)
 	u.want("/output/6/mute", 1)
+}
+
+// settled makes the last change of the level an old one.
+func settled(u undoRig) {
+	for _, path := range speakerBalances[u.s.ID()].Path {
+		for i := range path {
+			path[i].At = time.Now().Add(-time.Minute)
+		}
+	}
+}
+
+// A fader that somebody moves during a drag stays where it was put, and the others go on.
+func TestAFaderMovedDuringADragIsNotPutBack(t *testing.T) {
+	u := speakerRig(t, true)
+	at := func(address string, v float32) { u.s.TestFeed(address, []interface{}{v}) }
+	u.act(`{"select":true,"set":"c"}`, 200)
+	at("/output/0/volume", -30)
+	at("/output/3/volume", -20)
+	u.act(`{"set":"c","level":-29}`, 200)
+	u.want("/output/3/volume", -19)
+	at("/output/3/volume", -45)
+	u.act(`{"set":"c","level":-28}`, 200)
+	u.want("/output/0/volume", -28)
+	u.want("/output/3/volume", -44)
+
+	// The lead itself: a step that still counts from before must not raise the others.
+	at("/output/0/volume", -50)
+	u.act(`{"set":"c","level":-29}`, 200)
+	u.want("/output/0/volume", -51)
+	u.want("/output/3/volume", -45)
+	// Nor one that counts from after it.
+	at("/output/0/volume", -20)
+	u.act(`{"set":"c","level":-19}`, 200)
+	u.want("/output/0/volume", -19)
+	u.want("/output/3/volume", -44)
+}
+
+// What is shown before the trims are restored is what is done, also at the top.
+func TestTheTrimsDoWhatTheirPlanSays(t *testing.T) {
+	u := speakerRig(t, true)
+	at := func(address string, v float32) { u.s.TestFeed(address, []interface{}{v}) }
+	u.act(`{"select":true,"set":"c"}`, 200)
+	at("/output/0/volume", 5)
+	at("/output/3/volume", 0)
+	_, out := u.call(APISpeakerTrims, http.MethodGet, "")
+	to := map[string]float64{}
+	for _, one := range out["outputs"].([]interface{}) {
+		row := one.(map[string]interface{})
+		to[row["target"].(string)] = row["to"].(float64)
+	}
+	if to["ch:out/0"] != 4 || to["ch:out/3"] != 6 {
+		t.Fatalf("the plan is %v", to)
+	}
+	u.act(`{"trims":true,"confirm":true,"plan":{"ch:out/0":5,"ch:out/3":7}}`, 409)
+	u.want("/output/3/volume", 0)
+	u.act(`{"trims":true,"confirm":true,"plan":{"ch:out/0":4,"ch:out/3":6}}`, 200)
+	u.want("/output/0/volume", 4)
+	u.want("/output/3/volume", 6)
 }

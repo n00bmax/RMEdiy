@@ -2,6 +2,7 @@ package term
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -87,6 +88,25 @@ func listening(list []speaker) (float64, bool) {
 	return list[at].level - list[at].trim, true
 }
 
+// reach is the lowest and highest listening level a set can take as it stands. The server
+// stops all speakers together where the first of them ends, half a dB above its bottom.
+func reach(list []speaker) (low, high float64) {
+	at, known := listening(list)
+	if !known {
+		return faderLow, faderHigh
+	}
+	down, up := math.Inf(-1), math.Inf(1)
+	for _, o := range list {
+		if o.known && o.level > o.low {
+			down, up = max(down, o.low+0.5-o.level), min(up, faderHigh-o.level)
+		}
+	}
+	if math.IsInf(down, 0) { // every speaker is off
+		return at, faderHigh
+	}
+	return math.Round((at+min(down, 0))*10) / 10, math.Round((at+max(up, 0))*10) / 10
+}
+
 func allMuted(list []speaker, sub bool) bool {
 	seen := false
 	for _, o := range list {
@@ -114,33 +134,98 @@ func (v *view) dimmed(at int) bool {
 	return true
 }
 
+// louder is a switch of sets that has to be confirmed.
+type louder struct {
+	id, name string
+	rise     float64
+	playing  string // the set that was chosen when it was asked for
+	asked    int
+}
+
+// askLouder asks it, in the event loop. One that is out of date by now is dropped.
+func (v *view) askLouder(q louder) {
+	v.feed.mu.Lock()
+	defer v.feed.mu.Unlock()
+	if q.asked != v.switches || q.playing != v.feed.speakers.Selected {
+		return
+	}
+	if v.asking != nil {
+		v.out.say(fmt.Sprintf("%s was not chosen: it is %.0f dB louder. Choose it again to confirm.", q.name, q.rise))
+		return
+	}
+	v.asking = &sheet{title: fmt.Sprintf("%s: %.0f dB louder than it was", q.name, q.rise), list: []string{"Leave it", "Play it"}, pick: func(i int) {
+		if i == 1 && q.playing == v.feed.speakers.Selected {
+			v.act(q.id, map[string]interface{}{"select": true, "confirm": true})
+		}
+	}}
+}
+
+// speakersID names the level that was sent to a set. Another set, or a dim, is another level.
+func (v *view) speakersID() string {
+	return fmt.Sprintf("speakers %s %v %v", v.feed.speakers.Selected, v.feed.speakers.Dim != nil, v.feed.online)
+}
+
+// forgetLevels drops the levels sent to a set that is not as it was then.
+func (v *view) forgetLevels(all bool) {
+	for id := range v.sent {
+		if strings.HasPrefix(id, "speakers ") && (all || id != v.speakersID()) {
+			delete(v.sent, id)
+		}
+	}
+}
+
 // act sends one change to a set. A switch that would be much louder is asked about.
+// The feed is locked.
 func (v *view) act(id string, body map[string]interface{}) {
 	what := "speakers"
-	for key := range body {
+	for _, key := range slices.Sorted(maps.Keys(body)) {
 		what += " " + key
+	}
+	level, moves := body["level"].(float64)
+	sentTo := v.speakersID()
+	if !moves {
+		v.forgetLevels(true)
+	}
+	question := louder{id: id, playing: v.feed.speakers.Selected}
+	if body["select"] == true {
+		v.switches++
+		question.asked = v.switches
+		for _, set := range v.feed.speakers.Sets {
+			if set.ID == id {
+				question.name = set.Name
+			}
+		}
 	}
 	body["set"] = id
 	v.out.put(what, func() error {
 		var said struct {
-			OK   *bool   `json:"ok"`
-			Rise float64 `json:"rise"`
-			Note string  `json:"note"`
+			OK    *bool    `json:"ok"`
+			Rise  float64  `json:"rise"`
+			Note  string   `json:"note"`
+			Level *float64 `json:"level"`
 		}
-		if err := v.client.call("POST", "/api/speakers/act", body, &said); err != nil {
+		err := v.client.call("POST", "/api/speakers/act", body, &said)
+		if moves {
+			v.feed.mu.Lock()
+			if was, ok := v.sent[sentTo]; ok && err != nil {
+				delete(v.sent, sentTo)
+			} else if ok && said.Level != nil && was.value == level { // no later step yet
+				v.sent[sentTo] = sent{*said.Level, was.at}
+			}
+			v.feed.mu.Unlock()
+		}
+		if err != nil {
 			return err
 		}
 		if said.Note != "" {
 			v.out.say(said.Note)
 		}
 		if said.OK != nil && !*said.OK {
-			v.feed.mu.Lock()
-			defer v.feed.mu.Unlock()
-			v.asking = &sheet{title: fmt.Sprintf("%.0f dB louder than it was", said.Rise), list: []string{"Leave it", "Play it"}, pick: func(i int) {
-				if i == 1 {
-					v.act(id, map[string]interface{}{"select": true, "confirm": true})
-				}
-			}}
+			question.rise = said.Rise
+			select {
+			case v.questions <- question:
+			default: // one is waiting already
+			}
 		}
 		return nil
 	})
@@ -171,8 +256,9 @@ func (v *view) speakerKey(e *tcell.EventKey, now time.Time) {
 		return
 	}
 	id := sets[at].ID
+	v.forgetLevels(false)
 	level := func() float64 {
-		if s, ok := v.sent["speakers"]; ok && time.Since(s.at) < keepSent {
+		if s, ok := v.sent[v.speakersID()]; ok && time.Since(s.at) < keepSent {
 			return s.value
 		}
 		if i := v.playing(); i >= 0 {
@@ -183,18 +269,31 @@ func (v *view) speakerKey(e *tcell.EventKey, now time.Time) {
 		return faderLow
 	}
 	set := func(db float64) {
-		v.sent["speakers"] = sent{db, now}
+		if v.feed.speakers.Selected != id { // changed while a level was typed
+			v.out.say(sets[at].Name + " is not the chosen set any more. Nothing was changed.")
+			return
+		}
+		v.sent[v.speakersID()] = sent{db, time.Now()}
 		v.act(id, map[string]interface{}{"level": db})
 	}
 	list := v.speakersOf(at)
 	_, known := listening(list)
+	low, high := reach(list)
 	switch r := e.Rune(); {
 	case (r == '+' || r == '=') && known:
-		set(min(faderHigh, level()+1))
+		if to := min(high, level()+1); to > level() {
+			set(to)
+		} else {
+			v.out.say(sets[at].Name + " is at the top of its range.")
+		}
 	case r == '-' && known:
-		set(max(faderLow, level()-1))
+		if to := max(low, level()-1); to < level() {
+			set(to)
+		} else {
+			v.out.say(sets[at].Name + " is at the bottom of its range.")
+		}
 	case r == 'l' && known:
-		v.asking = typeLevel(sets[at].Name+", dB", level, faderLow, faderHigh, set)
+		v.asking = typeLevel(sets[at].Name+", dB", level, low, high, set)
 	case r == 'm':
 		v.act(id, map[string]interface{}{"mute": !allMuted(list, false)})
 	case r == 'd':
@@ -271,6 +370,11 @@ func (v *view) speakerPage(s tcell.Screen, room area, now time.Time, dt float64)
 	if v.spatial && v.around(s, area{room.x, y, room.w, room.y + room.h - y}, list, sets[v.setAt].Layout, now, dt) {
 		return
 	}
+	most := faderHigh // restoring keeps every speaker below its top, as the server does
+	for _, o := range list {
+		most = min(most, faderHigh-o.trim)
+	}
+	base = min(base, most)
 	bar := 48
 	run := max(0, room.w-bar-15)
 	text(s, 2, y, 20, dim, "Speaker")

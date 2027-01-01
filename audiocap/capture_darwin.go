@@ -24,6 +24,9 @@ const Built = true
 // System is whose audio it is.
 const System = "macOS"
 
+// Through is the way sound is read here.
+const Through = "coreaudio"
+
 const maxEndpoints = 256
 
 func failed(what string, code C.int) error {
