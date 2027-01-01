@@ -281,7 +281,7 @@ async function main() {
     const { contentSize } = await cdp.send("Page.getLayoutMetrics");
     // One part of a page, with a little room around it.
     const part = shot.clip && (await cdp.send("Runtime.evaluate", { returnByValue: true,
-      expression: `(() => { const r = document.querySelector(${JSON.stringify(shot.clip)}).getBoundingClientRect(); return { x: r.x - 8, y: r.y + scrollY - 8, width: r.width + 16, height: r.height + 16 }; })()` })).result.value;
+      expression: `(() => { const r = document.querySelector(${JSON.stringify(shot.clip)}).getBoundingClientRect(); return { x: r.x - 8, y: r.y + scrollY, width: r.width + 16, height: r.height + 8 }; })()` })).result.value;
     const { data } = await cdp.send("Page.captureScreenshot", {
       format: "png",
       captureBeyondViewport: true,

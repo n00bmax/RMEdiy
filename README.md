@@ -291,7 +291,7 @@ Use the [local integration](./home_assistant_rmediy/) to adjust volume, mute or 
 
 Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./signalrgb/). A dashboard card changes the effect and brightness, and shows SignalRGB's layout with all your devices, where you drag the ADI-2 to the part of the picture it should follow. Our own effect does the reverse: it puts the levels of your interface on every light of the PC. Install both in Setup under Integrations or use the [standalone plugin](https://github.com/n00bmax/rmediy-signalrgb).
 
-![SignalRGB's layout in RMEdiy, with the colours the ADI-2's lights see](./docs/img/console-lighting.png)
+![SignalRGB's layout in RMEdiy, with a colour for each kind of device](./docs/img/console-lighting.png)
 
 ### Terminal
 
