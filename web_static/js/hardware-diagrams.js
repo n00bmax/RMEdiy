@@ -40,7 +40,7 @@ function diagramSocket(device, slug, madi, ports) {
     const open = ports.find((id) => rigSocketKnown(slug, id));
     const loud = level !== null && level > PATH_QUIET;
     return {
-      level: keys.length ? level : undefined,
+      level: keys.length ? level : undefined, sides: diagramSides(keys),
       state: loud || best?.state === "live" ? "live" : { candidate: "ok", noted: "noted", idle: "off" }[best?.state] || "unknown",
       // The ADI-8 QS reports a band and no level.
       says: level === null ? (keys.length ? "no level yet" : best?.why || "not reported") : madiSocketKeys(slug, ports[0]).length && slug === "adi8qs" ? "metered by the unit" : loud ? `${formatLevel(level)} dBFS` : "silent",
@@ -221,7 +221,7 @@ function diagramInterface(p, spec) {
   draw(spec.out, "output");
   // What the computer plays arrives here; that the cable is in says nothing about sound.
   const host = diagramSocket(p.device, p.slug, null, ["usb"]), played = diagramBus("playback");
-  p.socket("usb", 0, spec.into.length, "USB, software playback", p.slug ? "usb" : [], played.state === "live" ? { level: played.level, says: played.says, state: "live" }
+  p.socket("usb", 0, spec.into.length, "USB, software playback", p.slug ? "usb" : [], played.state === "live" ? { level: played.level, sides: played.sides, says: played.says, state: "live" }
     : { says: host.state === "live" ? "connected, silent" : host.says, state: host.state === "live" ? "ok" : host.state });
   p.wire("usb>tm");
   spec.hosts.forEach(([label, ports], i) => { p.socket(`h${i}`, 0, spec.into.length + 1 + i, label, ports); p.wire(`h${i}>tm`); });
@@ -237,7 +237,7 @@ function diagramInterface(p, spec) {
 /* All channels of one of TotalMix's rows together. */
 function diagramBus(type) {
   const levels = (state.channels || []).filter((ch) => ch.type === type).map(pathLoudest), loud = levels.filter((v) => v > PATH_QUIET);
-  return { kind: "socket", level: levels.length ? Math.max(-120, ...levels) : null, state: loud.length ? "live" : "ok",
+  return { kind: "socket", sides: diagramSides((state.channels || []).filter((ch) => ch.type === type).map((ch) => ch.key)), level: levels.length ? Math.max(-120, ...levels) : null, state: loud.length ? "live" : "ok",
     says: loud.length ? `${loud.length} with signal` : "silent", go: () => { switchView("mixer"); markFound($(`#mix-rows .mix-row[data-bus="${type}"]`)); } };
 }
 /* The way through TotalMix: the mixer overview in chapter 24.1 of the UFX+ manual, and
@@ -518,7 +518,7 @@ function mountUnitDiagram(host, find) {
     if (!draw) return;
     const p = diagramPlan(device);
     kind.draw(p, mode);
-    if (!device.online) for (const n of p.nodes) Object.assign(n, { state: "off", says: n.says && "not answering", level: n.level === undefined ? undefined : null });
+    if (!device.online) for (const n of p.nodes) Object.assign(n, { state: "off", says: n.says && "not answering", level: n.level === undefined ? undefined : null, sides: undefined });
     if (kind !== UNIT_DIAGRAMS.adi2 || modeIsSet(mode)) lightDiagram(p);
     for (const n of p.nodes) n.tone = toneOf(n);
     const legend = diagramLegend(p.nodes), key = host.children[2];

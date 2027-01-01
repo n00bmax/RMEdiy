@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app } = makeSandbox(["state", "usePanelMap", "RIG_PHOTOS", "RIG_PORTS", "UNIT_DIAGRAMS", "unitDiagram", "diagramPlan", "lightDiagram",
-  "diagramGrid", "diagramBox", "diagramLine", "diagramChain", "pathDiagram", "diagramTotalMix"]);
+  "diagramSides", "diagramGrid", "diagramBox", "diagramLine", "diagramChain", "pathDiagram", "diagramTotalMix"]);
 const fail = (text) => failures.push(text);
 const mapOf = (slug, face) => readFileSync(new URL(`../web_static/img/${slug}-${face}.svg`, import.meta.url), "utf8");
 for (const { slug } of app.RIG_PHOTOS) app.usePanelMap(slug, mapOf(slug, "front"), mapOf(slug, "back"));
@@ -94,5 +94,16 @@ for (const n of [7, 9, 13]) {
     }
   }
 }
+// The outline of a socket: the loudest left channel over the top, the loudest right one below.
+{
+  const had = app.state.meters;
+  app.state.meters = { "out/2": -30, "out/3": -12, "out/4": -20, "out/5": -40, "madi/a/ad/33": -5 };
+  const sides = (...keys) => JSON.stringify(app.diagramSides(keys));
+  if (sides("out/2", "out/3", "out/4", "out/5") !== "[-20,-12]") fail(`left and right of four outputs are ${sides("out/2", "out/3", "out/4", "out/5")}`);
+  if (sides("madi/a/ad/33", "madi/a/ad/34") !== "[-5,null]") fail("a converter's first channel is not the left one");
+  if (app.diagramSides(["out/2"]) !== undefined) fail("a single channel has sides");
+  app.state.meters = had;
+}
+
 if (failures.length) { console.error(`diagram check FAILED:\n  ${[...new Set(failures)].join("\n  ")}`); process.exit(1); }
 console.log(`diagram check passed: ${drawn} drawings of units, and the signal path at every width`);

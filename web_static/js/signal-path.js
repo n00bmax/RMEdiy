@@ -26,7 +26,7 @@ function pathSignal(ch, name) {
   if (!keys.length) return { name, state: "unknown", says: "no level reported", level: null };
   const level = Math.max(...keys.map((k) => state.meters[k]));
   const db = level > PATH_QUIET, average = db ? rmsReading(keys, performance.now())?.avg : undefined;
-  return { name, level, state: db ? "ok" : "warn", says: db ? `${formatDB(level)} dBFS now${average > PATH_QUIET ? `, average ${formatDB(average)}` : ""}` : "silent now", cause: db ? "" : `Nothing is playing on ${ch.name} right now` };
+  return { name, level, sides: diagramSides(keys), state: db ? "ok" : "warn", says: db ? `${formatDB(level)} dBFS now${average > PATH_QUIET ? `, average ${formatDB(average)}` : ""}` : "silent now", cause: db ? "" : `Nothing is playing on ${ch.name} right now` };
 }
 function pathMute(ch, name, groups) {
   const held = groups?.mute.find((n) => ctlOn(`/mutegroup/${n}`));
@@ -35,6 +35,16 @@ function pathMute(ch, name, groups) {
   if (ch.mute) return { name, state: "bad", says: "muted", cause: `${ch.name} is muted`, go };
   if (held) return { name, state: "bad", says: `muted by mute group ${held}`, cause: `Mute group ${held} mutes ${ch.name}`, go };
   return { name, state: "ok", says: "not muted" };
+}
+/* The loudest left and the loudest right channel of a box. The keys are in order and begin
+ * with a left one. A single channel has no sides. */
+function diagramSides(keys) {
+  if (keys.length < 2) return undefined;
+  const number = (key) => Number(key.slice(key.lastIndexOf("/") + 1)), first = Math.min(...keys.map(number));
+  return [0, 1].map((side) => {
+    const got = keys.filter((k) => Math.abs(number(k) - first) % 2 === side).map((k) => state.meters[k]).filter((v) => Number.isFinite(v));
+    return got.length ? Math.max(...got) : null;
+  });
 }
 function pathLevel(name, level, cause, go) {
   if (level === undefined || level === null) return { name, state: "unknown", says: "not reported" };
@@ -133,7 +143,7 @@ const pathCause = (steps) => steps.find((s) => s.state === "bad") || steps.find(
 function pathDiagram(steps, cause, others, room, leave) {
   const made = steps.map((s, i) => ({
     id: `s${i}`, label: s.label || s.name, says: s.short || s.says.replace(" now", "").replace(/, with other sources$/, ""),
-    title: [s.label ? `${s.name}, ${s.says}` : s.says, s.noted].filter(Boolean).join(", "), at: s.at, level: s.level, go: s.go && (() => { leave?.(); s.go(); }), cause: s === cause,
+    title: [s.label ? `${s.name}, ${s.says}` : s.says, s.noted].filter(Boolean).join(", "), at: s.at, level: s.level, sides: s.sides, go: s.go && (() => { leave?.(); s.go(); }), cause: s === cause,
     kind: s.at === "submix" ? "hub" : i === 0 || ["output", "cable", "end"].includes(s.at) ? "socket" : "block",
     state: s.state === "ok" ? "live" : s.state,
     tone: { Effects: "effects", Mute: "level", Send: "level", Level: "level" }[s.label] || (s.at === "submix" ? "routing" : s.at === "cable" ? "digital" : s.at === "end" ? "analog" : i === 0 && s.kind === "playback" ? "computer" : s.at ? "analog" : i ? "routing" : "analog"),
@@ -165,7 +175,7 @@ function pathOthers(src, out, pick) {
   const sends = sendLookup(out.index);
   const list = pathFeeding(out).filter((ch) => ch.key !== src.key).map((ch) => {
     const level = pathLoudest(ch);
-    return { label: ch.name, tone: ch.type === "playback" ? "computer" : "analog", level: Number.isFinite(level) ? level : null, state: level > PATH_QUIET ? "live" : "off",
+    return { label: ch.name, tone: ch.type === "playback" ? "computer" : "analog", level: Number.isFinite(level) ? level : null, sides: diagramSides(stripKeys(ch)), state: level > PATH_QUIET ? "live" : "off",
       says: `send ${formatDB(sends.get(ch.key).level)} dB`, go: pick && (() => pick(ch)) };
   });
   const back = ctlValue(`/output/${out.index}/fxreturn`);

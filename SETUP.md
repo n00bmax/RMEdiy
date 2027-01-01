@@ -1684,7 +1684,8 @@ topics are sent whole, at most every two seconds.
 drawing in its manual. Each box says what the unit reports about it, and a socket shows
 its level where there is one. A lit line has a signal in it. What no unit reports says
 "not reported". The colours say what a box is for: analog, digital, computer, effects,
-level, routing, or clock and control.
+level, routing, or clock and control. A socket's outline is its meter, from -60 to 0 dBFS: the
+loudest left channel over the top and the loudest right one along the bottom.
 
 Press a socket for its meters and readings, or a part for its setting in the mixer, the
 EQ or the ADI-2 page. An ADI-2 Pro is joined differently in each Basic Mode, so there is

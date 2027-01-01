@@ -2,13 +2,19 @@
  *
  * It knows nothing about audio. What it draws is a list: nodes {id, c, r, span, label}
  * with c and r as column and row, and wires {a, b} between two of them. What a box says
- * comes with it (says, title, state, level, go, and tone, which is its colour), and the boxes are only built again when
+ * comes with it (says, title, state, level, sides, go, and tone, which is its colour), and the boxes are only built again when
  * the drawing itself has changed. */
 const BD_BOX = 46;
 const BD_ROW = 62;
 const BD_GAP = 32;
 const BD_MIN = 108;
 const BD_MAX = 360;
+/* A box's level is its outline, from the middle of the left end to the middle of the right
+ * one: over the top for left, along the bottom for right. */
+function diagramOutline(w, h, r) {
+  const e = 2.5, m = h / 2, k = Math.min(r, m) - e, half = (y, turn) => `M${e} ${m}V${y > m ? h - e - k : e + k}A${k} ${k} 0 0 ${turn} ${e + k} ${y}H${w - e - k}A${k} ${k} 0 0 ${turn} ${w - e} ${y > m ? h - e - k : e + k}V${m}`;
+  return `<svg class="bd-meter" width="${w}" height="${h}" aria-hidden="true">${[half(e, 1), half(h - e, 0)].map((d, i) => `<path d="${d}"/><path class="bd-lit" data-side="${i}" pathLength="100" d="${d}"/>`).join("")}</svg>`;
+}
 /* Where the boxes are for a given width: {w, gap, x(c), y(r), width}. */
 function diagramGrid(cols, room, { min = BD_MIN, max = BD_MAX } = {}) {
   // A wide page gives some of its room to the lines and the rest to the texts.
@@ -74,8 +80,8 @@ function mountDiagram(host, name = "Block diagram") {
         + `<svg width="${grid.width}" height="${low}" aria-hidden="true">${paths}</svg>`
         + nodes.map((n) => {
           const b = diagramBox(grid, n), tag = n.go ? "button" : "div";
-          return `<${tag}${n.go ? ' type="button"' : ""} class="bd-box" data-kind="${n.kind || "block"}" data-tone="${n.tone || ""}"${n.cause ? ' aria-current="step"' : ""} style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">`
-            + `<b>${esc(n.label)}</b><span></span>${n.level === undefined ? "" : "<i></i>"}</${tag}>`;
+          return `<${tag}${n.go ? ' type="button"' : ""} class="bd-box" data-kind="${n.kind || "block"}" data-tone="${n.tone || ""}"${n.cause ? ' aria-current="step"' : ""}${n.level === undefined ? "" : ' data-metered="1"'} style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">`
+            + `<b>${esc(n.label)}</b><span></span>${n.level === undefined ? "" : diagramOutline(b.w, b.h, n.kind === "socket" ? BD_BOX / 2 : 4)}</${tag}>`;
         }).join("") + "</div>";
       boxes = $$(".bd-box", host);
       lines = $$("svg g", host);
@@ -86,9 +92,12 @@ function mountDiagram(host, name = "Block diagram") {
       if (!box) return;
       if (box.dataset.state !== n.state) box.dataset.state = n.state || "ok";
       setText($("span", box), n.says || "");
-      const title = `${n.label}: ${n.title || n.says || ""}`;
+      const title = `${n.label}: ${n.title || n.says || ""}${n.level !== undefined && n.sides ? ". Top: left channels, bottom: right channels" : ""}`;
       if (box.title !== title) box.title = title;
-      if (n.level !== undefined) box.style.setProperty("--level", `${n.level === null ? 0 : meterPercent(n.level, 60).toFixed(1)}%`);
+      if (n.level !== undefined) ["--left", "--right"].forEach((name, side) => {
+        const level = n.sides ? n.sides[side] : n.level;
+        box.style.setProperty(name, level === null ? "0" : meterPercent(level, 60).toFixed(1));
+      });
     });
     def.wires.forEach((w, i) => {
       const line = lines[i], live = w.live ? "1" : "0";

@@ -1,7 +1,7 @@
 /* Block diagrams: the signal path and the units on the Hardware page. */
 .bd { overflow-x: auto; padding: 1px; }
 .bd-sheet { position: relative; }
-.bd-sheet svg { position: absolute; inset: 0; overflow: visible; }
+.bd-sheet > svg { position: absolute; inset: 0; overflow: visible; }
 /* One colour for each kind of block, from the theme's set of colours far apart. */
 .bd-box, .bd-sheet g, .bd-legend span { --tone: var(--text-faint); }
 .bd [data-tone="analog"], .bd-legend [data-tone="analog"] { --tone: var(--bd-analog); }
@@ -31,7 +31,12 @@ button.bd-box:hover { background: color-mix(in srgb, var(--tone) 24%, var(--sunk
 .bd-box b { font-weight: 600; }
 .bd-box span { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .bd-box span:empty { display: none; }
-.bd-box i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--tone); clip-path: inset(0 calc(100% - var(--level, 0%)) 0 0); }
+/* The outline of a box with a level is its meter. */
+.bd-box[data-metered] { border-left-width: 1px; padding-left: 19px; }
+.bd-meter { position: absolute; left: -1px; top: -1px; pointer-events: none; }
+.bd-meter path { fill: none; stroke: color-mix(in srgb, var(--tone) 22%, transparent); stroke-width: 3; }
+.bd-meter .bd-lit { stroke: var(--tone); stroke-dasharray: var(--left, 0) 200; }
+.bd-meter .bd-lit[data-side="1"] { stroke-dasharray: var(--right, 0) 200; }
 .bd-box[data-state="bad"] { border-color: var(--bad); }
 .bd-box[data-state="bad"] span { color: var(--bad); }
 .bd-box[data-state="warn"] { border-color: var(--warn); }
