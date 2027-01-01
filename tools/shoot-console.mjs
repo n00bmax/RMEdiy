@@ -50,6 +50,13 @@ const helpOver = (find) => `(() => {
   setTimeout(() => part.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })), 300);
   return "help on " + (part.getAttribute("aria-label") || part.textContent.trim().slice(0, 40));
 })()`;
+/* The ADI-2's display needs a source, which each browser chooses for itself. */
+const feedDisplay = `(() => {
+  const feed = overviewMonitor.feeds().find((f) => /Spotify/.test(f.name));
+  if (!feed) return "nothing to feed the ADI-2's display";
+  overviewMonitor.setFeed("adi:3", feed.id);
+  return "display fed";
+})()`;
 /* Trim on the channel that feeds the most outputs. A choice of this browser: the desk
  * is not touched. */
 const trimBusiest = `() => {
@@ -99,8 +106,9 @@ const SHOTS = [
      which is the one state of it that shows nothing RMEdiy knows - the
      panels then display whatever RME's press shot had lit. The toggle is
      what the page is for, so the screenshot takes it on. */
-  { file: "console-hardware.png", view: "hardware", opts: {}, w: 1600, h: 1220,
+  { file: "console-hardware.png", view: "hardware", opts: {}, w: 1600, h: 1220, settle: 6000,
     action: `(() => {
+      ${feedDisplay};
       const t = document.querySelector("#rig-conns");
       if (!t) return "no connections toggle";
       if (!t.classList.contains("is-on")) t.click();
@@ -120,13 +128,7 @@ const SHOTS = [
   { file: "console-meters-dorrough.png", view: "overview", opts: {}, w: 1600, h: 1100,
     face: "dorrough", action: clickFace("dorrough") },
   { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, board: BOARD, wait: 45000,
-    action: `(() => {
-      // Its display needs a source, which each browser chooses for itself.
-      const feed = overviewMonitor.feeds().find((f) => /Spotify/.test(f.name));
-      if (!feed) return "nothing to feed the ADI-2's display";
-      overviewMonitor.setFeed("adi:3", feed.id);
-      return "display fed";
-    })()` },
+    action: feedDisplay },
   /* The editor is per channel, so the shot picks an output: it is the only
    * bus that carries a room EQ, which is the half of the sheet a picture of
    * an input would not show at all. */
@@ -270,7 +272,7 @@ async function main() {
       const r = await cdp.send("Runtime.evaluate", { expression: shot.action, returnByValue: true });
       if (r.exceptionDetails) throw new Error(`${shot.file}: ${r.exceptionDetails.text}`);
       shot.note = r.result?.value;
-      await sleep(shot.clip ? 5000 : 1200);
+      await sleep(shot.settle || (shot.clip ? 5000 : 1200));
     }
 
     // Navigating to #view scrolls that element into position, which cuts the
