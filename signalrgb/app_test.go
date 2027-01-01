@@ -2,6 +2,7 @@ package signalrgb
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 
 // fake answers as SignalRGB 2.5 did, with the texts taken from a running one.
 type fake struct {
+	ours bool // our effect runs
 	sync.Mutex
 	leds  string
 	calls []string
@@ -26,6 +28,10 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/api/v1/lighting":
+		if f.ours {
+			io.WriteString(w, `{"data":{"attributes":{"enabled":true,"name":"RMEdiy Meters"},"id":"RMEdiy Meters.html"}}`)
+			return
+		}
 		io.WriteString(w, `{"data":{"attributes":{"enabled":true,"global_brightness":80,"name":"Screen Ambience"},"id":"Screen Ambience.html"}}`)
 	case "/api/v1/lighting/effects":
 		io.WriteString(w, `{"data":{"items":[{"attributes":{"name":"Aurora"},"id":"-M6"},{"attributes":{"name":"RMEdiy Meters.html"},"id":"RMEdiy Meters.html"}]}}`)
@@ -59,6 +65,13 @@ func (f *fake) tool(w http.ResponseWriter, body []byte) {
 			"1b1c:1b2d:11": "device position: [77, 154], rotation: 0, size: [24, 8], scale: [6.66667, 5.625], visible canvas size: [320, 200]",
 			"RMEdiyADI2":   "device position: [32, 55], rotation: 0, size: [4, 4], scale: [12.75, 10.75], visible canvas size: [320, 200]",
 		}[id]}
+	case "read_effectsettings":
+		lines = []string{"default: 127.0.0.1,label: RMEdiy host,order: 0,property: rmediy_host,type: textfield,value: 127.0.0.1,",
+			"default: Meter Wall,label: Look,order: 0,property: look,type: combobox,value: Pools,values: Meter Wall|Pools|,",
+			"default: 4,label: Rows,live: true,max: 8,min: 1,order: 0,property: rows,step: 1,type: number,value: 3,"}
+	case "effect_setproperties":
+		f.calls = append(f.calls, fmt.Sprint("look ", in.Params.Arguments))
+		lines = []string{"ok"}
 	case "device_settings":
 		lines = []string{"name: RMEdiy ADI-2, led_count: " + f.leds}
 	case "device_writeposition":
@@ -142,6 +155,26 @@ func TestAChangeIsSentAsDocumented(t *testing.T) {
 	over := 101
 	if a.set(change{Brightness: &over}) == nil || a.set(change{}) == nil || len(f.calls) != 3 {
 		t.Error("a bad change was sent")
+	}
+}
+
+func TestOnlyOurEffectIsSetUp(t *testing.T) {
+	f, a := started(t, "16")
+	if len(a.read().Look) != 0 || a.set(change{Look: map[string]interface{}{"rows": 2.0}}) == nil || len(f.calls) != 0 {
+		t.Fatal("another effect was given our settings")
+	}
+	f, a = started(t, "16")
+	f.ours = true
+	if look := a.read().Look; len(look) != 2 || look[0].Value != "Pools" || len(look[0].Values) != 2 || look[1].Max != 8 || look[1].Label != "Rows" {
+		t.Fatalf("the look is %+v", look)
+	}
+	for _, bad := range []map[string]interface{}{{"look": "Nothing"}, {"rows": 9.0}, {"rows": "2"}, {"rmediy_host": "x"}} {
+		if a.set(change{Look: bad}) == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+	if err := a.set(change{Look: map[string]interface{}{"look": "Meter Wall", "rows": 2.0}}); err != nil || len(f.calls) != 1 || f.calls[0] != "look map[look:Meter Wall rows:2]" {
+		t.Errorf("sent %v, %v", f.calls, err)
 	}
 }
 

@@ -5,11 +5,17 @@
 
   <meta property="rmediy_host" label="RMEdiy host" type="textfield" default="127.0.0.1" />
   <meta property="rmediy_port" label="RMEdiy port" type="number" min="1" max="65535" default="3333" />
-  <meta property="bus" label="Bus" type="combobox" values="Outputs,Inputs,Playback,All" default="Outputs" />
+  <meta property="look" label="Look" type="combobox" values="Meter Wall,Centre Out,Pools,One Colour" default="Meter Wall" />
+  <meta property="colours" label="Colours" type="combobox" values="Meter,Neon,Ice,Amber,Own Colour" default="Meter" />
+  <meta property="colour_by" label="Colour by" type="combobox" values="Height,Level" default="Height" />
+  <meta property="own_colour" label="Own Colour" type="color" min="0" max="360" default="#00e5ff" />
+  <meta property="bus" label="Channels" type="combobox" values="Outputs,Inputs,Playback,All" default="Outputs" />
+  <meta property="rows" label="Rows" type="number" min="1" max="8" default="4" />
+  <meta property="across" label="Meters in a Row" type="number" min="1" max="16" default="8" />
+  <meta property="peaks" label="Held Peaks" type="boolean" default="1" />
+  <meta property="unlit" label="Unlit Glow" type="number" min="0" max="40" default="8" />
+  <meta property="fall" label="Fall Speed" type="number" min="1" max="10" default="5" />
   <meta property="floor_db" label="Floor (-dB)" type="number" min="20" max="90" default="60" />
-  <meta property="mode" label="Mode" type="combobox" values="Spectrum,Level Colour,VU Bars" default="Spectrum" />
-  <meta property="smoothing" label="Smoothing" type="number" min="0" max="95" default="55" />
-  <meta property="saturation" label="Saturation" type="number" min="0" max="100" default="100" />
 </head>
 
 <body style="margin: 0; padding: 0; background: #000; overflow: hidden;">
@@ -36,11 +42,17 @@
     const settings = {
       host: () => (typeof rmediy_host === "undefined" ? "127.0.0.1" : rmediy_host),
       port: () => (typeof rmediy_port === "undefined" ? 3333 : rmediy_port),
+      look: () => (typeof look === "undefined" ? "Meter Wall" : look),
+      colours: () => (typeof colours === "undefined" ? "Meter" : colours),
+      byLevel: () => (typeof colour_by === "undefined" ? false : colour_by === "Level"),
+      own: () => (typeof own_colour === "undefined" ? "#00e5ff" : own_colour),
       bus: () => (typeof bus === "undefined" ? "Outputs" : bus),
+      rows: () => (typeof rows === "undefined" ? 4 : Number(rows)),
+      across: () => (typeof across === "undefined" ? 8 : Number(across)),
+      peaks: () => (typeof peaks === "undefined" ? true : peaks === true || Number(peaks) === 1 || peaks === "true"),
+      unlit: () => (typeof unlit === "undefined" ? 8 : Number(unlit)) / 100,
+      fall: () => (typeof fall === "undefined" ? 5 : Number(fall)),
       floor: () => (typeof floor_db === "undefined" ? 60 : Number(floor_db)),
-      mode: () => (typeof mode === "undefined" ? "Spectrum" : mode),
-      smoothing: () => (typeof smoothing === "undefined" ? 55 : Number(smoothing)),
-      saturation: () => (typeof saturation === "undefined" ? 100 : Number(saturation)),
     };
 
     // Written in by RMEdiy when it installs this file. It opens the levels and nothing else.
@@ -74,8 +86,7 @@
 
     let meters = {};
     let heardAt = 0;
-    const smoothed = new Map();
-    const heard = new Map();
+    const channels = new Map(); // what is drawn of each: its bar, its held peak, when it was last heard
 
     const ROWS = { 1: "out/", 2: "in/", 3: "pb/" };
     const sheet = document.createElement("canvas");
@@ -95,96 +106,170 @@
     }
 
     /* Each loader asks for the next picture when it has one. Without RMEdiy, or while its
-     * computer sleeps, the effect goes dark and tries again every three seconds. */
+     * computer sleeps, the effect goes dark and asks less and less often, down to every
+     * three seconds. A single picture that fails is not seen. */
     let asked = 0;
+    let failed = 0;
     function load() {
       const picture = new Image();
       picture.crossOrigin = "anonymous";
       const mine = ++asked;
       picture.onload = () => {
+        failed = 0;
         if (mine > shown) { shown = mine; read(picture); }
-        setTimeout(load, 10);
+        setTimeout(load, 40); // the two together keep up with the 20 levels a second
       };
-      picture.onerror = () => setTimeout(load, 3000);
+      picture.onerror = () => { failed += 1; setTimeout(load, Math.min(3000, 100 * failed)); };
       picture.src = `http://${settings.host()}:${settings.port()}/api/signalrgb/levels.png?pass=${PASS}&n=${mine}`;
     }
     let shown = 0;
     load();
     setTimeout(load, 35);
 
-    function activeLevels() {
+    /* The channels heard in the last half minute, in the order of the desk. A bar jumps up
+     * and falls at its own speed. A desk has dozens of silent channels: they get no place. */
+    function step(seconds) {
       const prefix = BUS_PREFIX[settings.bus()];
+      const now = Date.now();
+      const falls = settings.fall() * 0.25 * seconds;
       const out = [];
       for (const key of Object.keys(meters)) {
-        if (prefix ? !key.startsWith(prefix) : !/^(out|in|pb)\//.test(key)) continue;
-        const db = meters[key];
-        if (typeof db !== "number") continue;
-        // Smooth per channel so the lights do not strobe on every packet.
-        const alpha = 1 - Math.min(0.95, settings.smoothing() / 100);
-        const previous = smoothed.get(key);
-        const value = level(db);
-        const next = previous === undefined ? value : previous + (value - previous) * alpha;
-        smoothed.set(key, next);
-        // A desk has dozens of silent channels. Only those heard lately get a place.
-        if (next > 0.02) heard.set(key, Date.now());
-        if (Date.now() - (heard.get(key) || 0) < 10000) out.push({ key, value: next });
+        if (prefix && !key.startsWith(prefix)) continue;
+        const value = level(meters[key]);
+        const c = channels.get(key) || { key, bar: 0, peak: 0, peakAt: 0, heard: 0, top: 0, near: false };
+        channels.set(key, c);
+        c.bar = value > c.bar ? c.bar + (value - c.bar) * Math.min(1, seconds * 30) : Math.max(value, c.bar - falls);
+        if (c.bar >= c.peak) { c.peak = c.bar; c.peakAt = now; }
+        else if (now - c.peakAt > 1200) c.peak = Math.max(c.bar, c.peak - seconds * 0.6);
+        c.top = Math.max(c.bar, c.top - seconds * 0.01);
+        if (value > 0.02) c.heard = now;
+        if (now - c.heard < 30000) out.push(c);
       }
-      out.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
-      return out;
+      // A mix often reaches other outputs faintly, and a whole row would hardly move. Once
+      // in, a channel stays a little longer, or the places would change all the time.
+      const top = Math.max(0, ...out.map((c) => c.top));
+      for (const c of out) c.near = c.top > top * (c.near ? 0.55 : 0.7);
+      return out.filter((c) => c.near).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
     }
 
-    function hsl(hue, lightness) {
-      const sat = Math.max(0, Math.min(100, settings.saturation()));
-      return `hsl(${hue}, ${sat}%, ${Math.round(lightness * 100)}%)`;
+    // Where a colour begins on the scale: -12 and -3 dBFS, as on a meter.
+    const PALETTES = {
+      Meter: () => [[0, "#00b336"], [0.6, "#2fd000"], [0.72, "#ffc400"], [0.88, "#ff7a00"], [0.95, "#ff1010"]],
+      Neon: () => [[0, "#00b8ff"], [0.45, "#3a5bff"], [0.72, "#a020ff"], [1, "#ff1fa8"]],
+      Ice: () => [[0, "#003cff"], [0.6, "#00c8ff"], [1, "#ffffff"]],
+      Amber: () => [[0, "#b34700"], [0.7, "#ff8c00"], [1, "#ffe08a"]],
+      "Own Colour": () => [[0, settings.own()], [0.85, settings.own()], [1, "#ffffff"]],
+    };
+    const palette = () => (PALETTES[settings.colours()] || PALETTES.Meter)();
+
+    /* The scale's colours along a line, so that every bar there takes the colour of its height. */
+    function scale(x0, y0, x1, y1) {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      for (const [at, colour] of palette()) g.addColorStop(at, colour);
+      return g;
+    }
+    function colourAt(value) {
+      const stops = palette();
+      const at = Math.max(0, stops.findIndex(([from]) => from >= value));
+      const [b, a] = [value > stops[stops.length - 1][0] ? stops[stops.length - 1] : stops[at], stops[Math.max(0, at - 1)]];
+      const share = b[0] > a[0] ? Math.min(1, (value - a[0]) / (b[0] - a[0])) : 1;
+      const part = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+      return [0, 1, 2].map((i) => Math.round(part(a[1], i) + (part(b[1], i) - part(a[1], i)) * share));
     }
 
-    function render() {
-      const w = canvas.width;
-      const h = canvas.height;
-      const levels = activeLevels();
-      const mode = settings.mode();
+    /* Rows of whole meters. A device covers only a part of the picture, such as a keyboard
+     * along the bottom, and so still shows meters from end to end. */
+    function drawWall(list, w, h) {
+      const down = Math.round(settings.rows());
+      const wide = Math.min(Math.round(settings.across()), list.length);
+      const tall = h / down, each = w / wide, gap = Math.min(4, each * 0.14);
+      for (let r = 0; r < down; r += 1) {
+        const foot = Math.round((r + 1) * tall) - 1, top = Math.round(r * tall) + 1, full = foot - top;
+        const colours = scale(0, foot, 0, top);
+        for (let c = 0; c < wide; c += 1) {
+          // With fewer channels than places they begin again.
+          const one = list[(r * wide + c) % list.length];
+          const x = c * each + gap / 2, width = each - gap, bar = full * one.bar;
+          ctx.fillStyle = colours;
+          ctx.globalAlpha = settings.unlit();
+          ctx.fillRect(x, top, width, full);
+          ctx.globalAlpha = 1;
+          if (settings.byLevel()) ctx.fillStyle = `rgb(${colourAt(one.bar).join(",")})`;
+          ctx.fillRect(x, foot - bar, width, bar);
+          if (settings.peaks() && one.peak > 0.03) {
+            const thick = Math.max(3, full * 0.07);
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(x, Math.max(top, foot - full * one.peak), width, thick);
+          }
+        }
+      }
+    }
 
-      ctx.fillStyle = "#000";
+    /* A pair in each row, left and right from the middle outwards. */
+    function drawCentre(list, w, h) {
+      const pairs = new Map();
+      for (const c of list) {
+        const [row, number] = c.key.split("/");
+        const name = `${row}/${Math.floor(number / 2)}`;
+        const pair = pairs.get(name) || [null, null];
+        pair[number % 2] = c;
+        pairs.set(name, pair);
+      }
+      const all = [...pairs.values()];
+      const down = Math.round(settings.rows()), tall = h / down, half = w / 2;
+      const sides = [scale(half, 0, 0, 0), scale(half, 0, w, 0)];
+      for (let r = 0; r < down; r += 1) {
+        const pair = all[r % all.length], y = r * tall + 2, height = tall - 4;
+        sides.forEach((colours, side) => {
+          const one = pair[side] || pair[1 - side];
+          const at = (length) => (side ? half : half - length);
+          ctx.fillStyle = colours;
+          ctx.globalAlpha = settings.unlit();
+          ctx.fillRect(at(half), y, half, height);
+          ctx.globalAlpha = 1;
+          if (settings.byLevel()) ctx.fillStyle = `rgb(${colourAt(one.bar).join(",")})`;
+          ctx.fillRect(at(half * one.bar), y, half * one.bar, height);
+          if (settings.peaks() && one.peak > 0.03) {
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(side ? half + half * one.peak - 6 : half - half * one.peak, y, 6, height);
+          }
+        });
+      }
+    }
+
+    /* A soft pool of light for each channel, for fans and strips, where bars cannot be made
+     * out. Where pools meet the brighter one shows, without a dark rim around each. */
+    function drawPools(list, w, h) {
+      ctx.globalCompositeOperation = "lighten";
+      list.forEach((one, i) => {
+        const x = list.length === 1 ? w / 2 : (i / (list.length - 1)) * w;
+        const radius = w * (0.12 + one.bar * 0.5);
+        const light = colourAt(one.bar).map((v) => Math.round(v * (0.2 + one.bar * 0.8))).join(",");
+        const pool = ctx.createRadialGradient(x, h / 2, 0, x, h / 2, radius);
+        pool.addColorStop(0, `rgb(${light})`);
+        pool.addColorStop(1, "#000");
+        ctx.fillStyle = pool;
+        ctx.fillRect(x - radius, 0, radius * 2, h);
+      });
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    // Everything in one colour, that of the loudest channel.
+    function drawOne(list, w, h) {
+      const loudest = Math.max(...list.map((one) => one.bar));
+      ctx.fillStyle = `rgb(${colourAt(loudest).map((v) => Math.round(v * (0.1 + loudest * 0.9))).join(",")})`;
       ctx.fillRect(0, 0, w, h);
+    }
 
-      if (Date.now() - heardAt > 3000 || levels.length === 0) {
-        requestAnimationFrame(render);
-        return;
-      }
-
-      if (mode === "Level Colour") {
-        // One colour across everything, hue following the loudest channel:
-        // green when quiet, red as it approaches clipping.
-        const peak = levels.reduce((m, x) => Math.max(m, x.value), 0);
-        ctx.fillStyle = hsl((1 - peak) * 120, 0.08 + peak * 0.42);
-        ctx.fillRect(0, 0, w, h);
-      } else if (mode === "VU Bars") {
-        // A bar per channel, lit from the bottom.
-        const width = w / levels.length;
-        levels.forEach((channel, i) => {
-          const barHeight = channel.value * h;
-          ctx.fillStyle = hsl((1 - channel.value) * 120, 0.1 + channel.value * 0.4);
-          ctx.fillRect(i * width, h - barHeight, Math.ceil(width), barHeight);
-        });
-      } else {
-        // Spectrum: channels spread across the canvas, each a soft pool of
-        // light whose size and brightness follow its level. Reads well on
-        // strips and fans, where hard bars do not.
-        // Where pools meet, the brighter one shows, without a dark rim around each.
-        ctx.globalCompositeOperation = "lighten";
-        levels.forEach((channel, i) => {
-          const x = levels.length === 1 ? w / 2 : (i / (levels.length - 1)) * w;
-          const radius = Math.max(w, h) * (0.12 + channel.value * 0.5);
-          const gradient = ctx.createRadialGradient(x, h / 2, 0, x, h / 2, radius);
-          const hue = (1 - channel.value) * 120, light = 0.12 + channel.value * 0.42;
-          gradient.addColorStop(0, hsl(hue, light));
-          gradient.addColorStop(1, hsl(hue, 0));
-          ctx.fillStyle = gradient;
-          ctx.fillRect(x - radius, 0, radius * 2, h);
-        });
-        ctx.globalCompositeOperation = "source-over";
-      }
-
+    const LOOKS = { "Meter Wall": drawWall, "Centre Out": drawCentre, Pools: drawPools, "One Colour": drawOne };
+    let drawnAt = Date.now();
+    function render() {
+      const now = Date.now();
+      const list = step(Math.min(0.1, (now - drawnAt) / 1000));
+      drawnAt = now;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (now - heardAt < 3000 && list.length) (LOOKS[settings.look()] || drawWall)(list, canvas.width, canvas.height);
       requestAnimationFrame(render);
     }
 

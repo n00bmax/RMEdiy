@@ -73,11 +73,13 @@ type State struct {
 	Effects    []Effect `json:"effects"`
 	OurEffect  string   `json:"our_effect,omitempty"`
 	// EffectUnread: it is installed, but SignalRGB needs a restart to read it.
-	EffectUnread bool       `json:"effect_unread,omitempty"`
-	Layout       string     `json:"layout,omitempty"`
-	Layouts      []string   `json:"layouts"`
-	Canvas       [2]float64 `json:"canvas"`
-	Devices      []Device   `json:"devices"`
+	EffectUnread bool `json:"effect_unread,omitempty"`
+	// Look is our effect's settings, while it runs.
+	Look    []Setting  `json:"look,omitempty"`
+	Layout  string     `json:"layout,omitempty"`
+	Layouts []string   `json:"layouts"`
+	Canvas  [2]float64 `json:"canvas"`
+	Devices []Device   `json:"devices"`
 	// CanMove says that our own device can be moved from here.
 	CanMove  bool   `json:"can_move"`
 	MoveNote string `json:"move_note,omitempty"`
@@ -260,7 +262,8 @@ func (a *app) read() State {
 	s.Effect = Effect{now.Data.ID, strings.TrimSuffix(now.Data.Attributes.Name, ".html")}
 
 	var wait sync.WaitGroup
-	wait.Add(2)
+	wait.Add(3)
+	go func() { defer wait.Done(); a.readLook(&s) }()
 	go func() { defer wait.Done(); a.readLists(&s) }()
 	go func() { defer wait.Done(); a.readDevices(&s) }()
 	wait.Wait()
@@ -374,6 +377,8 @@ type change struct {
 	Brightness *int    `json:"brightness"`
 	Effect     *string `json:"effect"`
 	Layout     *string `json:"layout"`
+	// Look changes our effect's own settings.
+	Look map[string]interface{} `json:"look"`
 }
 
 func (a *app) set(c change) error {
@@ -398,13 +403,22 @@ func (a *app) set(c change) error {
 	if c.Effect != nil {
 		steps = append(steps, step{http.MethodPost, "/lighting/effects/" + url.PathEscape(*c.Effect) + "/apply", nil})
 	}
-	if len(steps) == 0 {
-		return errors.New("give one of enabled, brightness, effect or layout")
+	if len(steps) == 0 && len(c.Look) == 0 {
+		return errors.New("give one of enabled, brightness, effect, layout or look")
+	}
+	if len(c.Look) > 0 {
+		if err := checkLook(a.read().Look, c.Look); err != nil {
+			return err
+		}
 	}
 	for _, s := range steps {
 		if err := a.send(s.method, a.api+s.path, s.body, nil); err != nil {
 			return err
 		}
+	}
+	if len(c.Look) > 0 {
+		_, err := a.tool("effect_setproperties", c.Look)
+		return err
 	}
 	return nil
 }

@@ -2238,6 +2238,11 @@ every 5 seconds, so "silent" genuinely means it is not running.
   it starts, and enable the device there. RMEdiy reads the folder from SignalRGB's settings,
   because it can be anywhere. If it finds none, run SignalRGB once, or copy the files
   in by hand from the plugin repo: the `.js` into `Plugins`, the `.html` into `Effects`.
+- **Our lighting effect has four looks.** Meter Wall repeats rows of whole meters, so that a
+  keyboard along the bottom shows some from end to end. Centre Out has a pair in each row, from
+  the middle outwards. Pools suits fans and strips. One Colour follows the loudest channel. The
+  settings stand beside the effect in RMEdiy while it runs, and in SignalRGB. For the ADI-2
+  choose Colour by: Level. Channels far quieter than the loudest are left out.
 - **The lights do not follow the meters.** Press **Update** or **Install** in Setup and restart
   SignalRGB. Where reading RMEdiy needs a login, the effect gets in with a pass that Install
   writes into it. It opens the levels only, and a new API key needs a new install. A copy put

@@ -22,3 +22,5 @@
 .integrations p { margin: 6px 0; font-size: var(--fs-small); color: var(--text-dim); }
 .intg-run { display: flex; align-items: center; gap: 8px; }
 .intg-run code { flex: 1; min-width: 0; padding: 6px 8px; overflow-x: auto; white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+.srgb-look input[type="number"] { width: 58px; }
+.srgb-look input[type="color"] { width: 34px; height: 26px; padding: 2px; }

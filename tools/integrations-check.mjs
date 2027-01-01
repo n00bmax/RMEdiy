@@ -2,7 +2,7 @@
  * stands somewhere is drawn, and a command names an address the other computer can use. */
 import { makeSandbox, sandboxFailures } from "./lib/sandbox.mjs";
 
-const { app } = makeSandbox(["canvasDrag", "canvasBoxes", "signalRGBCard", "homeAssistantCard"]);
+const { app } = makeSandbox(["canvasDrag", "canvasBoxes", "signalRGBCard", "homeAssistantCard", "lookMarkup", "lookChange"]);
 let failures = 0;
 const check = (ok, says) => { if (!ok) { failures++; console.error(`  FAIL  ${says}`); } };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -17,6 +17,11 @@ const shown = app.canvasBoxes({ devices: [
   { id: "c", placed: true, enabled: false, box }, { id: "d", placed: true, enabled: true, box: { ...box, w: 9 } }, { id: "e", placed: true, enabled: true, box },
 ] }).map((d) => d.id).join("");
 check(shown === "eda", `drawn are ${shown}, not e, d and ours on top`);
+
+const field = (more) => ({ dataset: { look: "x" }, ...more });
+check(same(app.lookChange(field({ type: "number", value: "20", min: "1", max: "8" })), { look: { x: 8 } }), "a number outside its range is sent");
+check(same(app.lookChange(field({ type: "checkbox", checked: false, value: "on" })), { look: { x: false } }), "a switch is not sent as on or off");
+check(app.lookMarkup({ property: "look", label: "Look", type: "combobox", values: ["A", "B"] }).includes("<option>B</option>"), "a choice is missing");
 
 const about = { address: "192.0.2.9", port: "3333", homeassistant_version: "1.0", key_needed: false };
 const at = (more, hostname, host) => app.homeAssistantCard({ about: { ...about, ...more } }, { hostname, host });

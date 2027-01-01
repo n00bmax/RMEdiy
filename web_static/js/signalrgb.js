@@ -39,6 +39,19 @@ function canvasBoxes(data) {
   return (data.devices || []).filter((d) => d.ours || (d.enabled && d.placed))
     .sort((a, b) => Number(Boolean(a.ours)) - Number(Boolean(b.ours)) || b.box?.w * b.box?.h - a.box?.w * a.box?.h);
 }
+/* Our effect's own settings, as SignalRGB lists them. */
+function lookMarkup(one) {
+  const at = `data-look="${esc(one.property)}"`, name = esc(one.label);
+  if (one.values) return `<label><span>${name}</span><select ${at}>${one.values.map((v) => `<option>${esc(v)}</option>`).join("")}</select></label>`;
+  if (one.type === "boolean") return `<label><span>${name}</span><input type="checkbox" ${at}></label>`;
+  if (one.type === "color") return `<label><span>${name}</span><input type="color" ${at}></label>`;
+  return one.type === "number" ? `<label><span>${name}</span><input type="number" min="${one.min}" max="${one.max}" ${at}></label>` : "";
+}
+const lookOn = (value) => value === "1" || value === "true";
+function lookChange(el) {
+  const value = el.type === "checkbox" ? el.checked : el.type === "number" ? clamp(Number(el.value), Number(el.min), Number(el.max)) : el.value;
+  return { look: { [el.dataset.look]: value } };
+}
 const lightingMarkup = `<p class="empty" data-say></p>
   <div class="srgb-body" hidden>
     <div class="srgb-bar">
@@ -48,6 +61,7 @@ const lightingMarkup = `<p class="empty" data-say></p>
       <label class="srgb-bright"><span>Brightness</span><input type="range" min="0" max="100" data-srgb="brightness"><output></output></label>
       <button type="button" class="chip" data-srgb="meters" title="Our own effect: your lights follow the levels of the interface">Lights follow the meters</button>
     </div>
+    <div class="srgb-bar srgb-look" hidden></div>
     <div class="srgb-room"><div class="srgb-stage" aria-label="SignalRGB's layout"></div></div>
     <p class="hint" data-note></p>
   </div>`;
@@ -56,7 +70,8 @@ function mountLighting(host) {
   host.innerHTML = lightingMarkup;
   const part = (name) => host.querySelector(`[data-srgb="${name}"]`);
   const stage = host.querySelector(".srgb-stage");
-  let drag = null, shown = "", lists = "";
+  const look = host.querySelector(".srgb-look");
+  let drag = null, shown = "", lists = "", looks = "";
   const ours = () => srgb?.devices?.find((d) => d.ours);
   const put = (el, box, [w, h]) => {
     const style = { left: box.x / w, top: box.y / h, width: box.w / w, height: box.h / h };
@@ -68,6 +83,7 @@ function mountLighting(host) {
   part("brightness").addEventListener("change", (e) => setSignalRGB({ brightness: Number(e.target.value) }, "Brightness"));
   part("brightness").addEventListener("input", (e) => setText(host.querySelector("output"), `${e.target.value} %`));
   part("meters").addEventListener("click", () => setSignalRGB({ effect: srgb.our_effect }, "Effect"));
+  look.addEventListener("change", (e) => setSignalRGB(lookChange(e.target), "Effect"));
   stage.addEventListener("pointerdown", (event) => {
     const box = event.target.closest('[data-ours="1"]');
     if (!box || !srgb.can_move || !state.canWrite) return;
@@ -112,7 +128,17 @@ function mountLighting(host) {
       host.querySelector(".srgb-layout").hidden = srgb.layouts.length < 2;
       part("meters").hidden = !srgb.our_effect || srgb.effect_unread || srgb.our_effect === srgb.effect.id;
     }
-    for (const el of host.querySelectorAll("[data-srgb]")) el.disabled = locked;
+    const has = srgb.look || [];
+    const names = JSON.stringify(has.map((one) => [one.property, one.values]));
+    if (names !== looks) { looks = names; look.innerHTML = has.map(lookMarkup).join(""); look.hidden = !has.length; }
+    for (const one of has) {
+      const el = look.querySelector(`[data-look="${one.property}"]`);
+      if (!el || el === document.activeElement) continue;
+      if (el.type === "checkbox") el.checked = lookOn(one.value); else el.value = one.value;
+      // Its own colour is only of use when it is chosen.
+      if (el.type === "color") el.closest("label").hidden = !has.some((o) => o.value === "Own Colour");
+    }
+    for (const el of host.querySelectorAll("[data-srgb], [data-look]")) el.disabled = locked;
     part("enabled").classList.toggle("is-on", srgb.enabled);
     part("enabled").setAttribute("aria-pressed", String(srgb.enabled));
     if (document.activeElement !== part("brightness")) {

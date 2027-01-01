@@ -452,6 +452,8 @@ is listed under its file name (`effect_unread`). It runs with the address
 `https://signalrgbmarketplace.pages.dev`, so websockets, fetch and XHR to `http://127.0.0.1` are blocked
 as mixed content. Pictures are not, and with `crossOrigin` and CORS they can be read. So
 `/api/signalrgb/levels.png` has the levels in its pixels. It takes a pass that Install writes into the file.
+Its settings are read and set with the MCP server's `read_effectsettings` and
+`effect_setproperties`, which act on whatever effect runs, so `checkLook` refuses them for another.
 
 **A network plugin needs a `DiscoveryService`.** SignalRGB loads plugins by
 matching VID and PID against the USB bus; a `Type() "network"` plugin has
