@@ -3004,7 +3004,8 @@ lines. Selectors that take many sources are drawn as one tall box, or the lines 
 cross. A line is lit only from a source with a signal to a sink with one, and an ADI-2
 mode that is not set is drawn without any. A drawing is for units that are mostly not
 here, so `diagram-check` measures each one: it found sockets that were left out, and a
-line through a box. Put a new unit in `UNIT_DIAGRAMS` with the manual's chapter; an interface
+line through a box. Put a new unit in `UNIT_DIAGRAMS` with the manual's
+chapter, its PDF and the page, which the line under the drawing links to; an interface
 with TotalMix is a table in `INTERFACES`. A box's colour says what it is for (`toneOf`, the
 themes' `--bd-` colours), and never good or bad.
 

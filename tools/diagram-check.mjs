@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { makeSandbox, sandboxFailures as failures } from "./lib/sandbox.mjs";
 
 const { app } = makeSandbox(["state", "usePanelMap", "RIG_PHOTOS", "RIG_PORTS", "UNIT_DIAGRAMS", "unitDiagram", "diagramPlan", "lightDiagram",
-  "diagramSides", "diagramGrid", "diagramBox", "diagramLine", "diagramChain", "pathDiagram", "diagramTotalMix"]);
+  "diagramSides", "diagramSource", "diagramGrid", "diagramBox", "diagramLine", "diagramChain", "pathDiagram", "diagramTotalMix"]);
 const fail = (text) => failures.push(text);
 const mapOf = (slug, face) => readFileSync(new URL(`../web_static/img/${slug}-${face}.svg`, import.meta.url), "utf8");
 for (const { slug } of app.RIG_PHOTOS) app.usePanelMap(slug, mapOf(slug, "front"), mapOf(slug, "back"));
@@ -56,6 +56,8 @@ for (const [slug, kind] of Object.entries(app.UNIT_DIAGRAMS)) {
     for (const room of [360, 900, 1500, 2400]) measure(name, def, room);
     const known = new Set((app.RIG_PORTS[slug] || []).map((port) => port.id));
     if (app.unitDiagram(unit) !== kind) fail(`${name}: the unit is not recognised by its name`);
+    const source = app.diagramSource(kind, mode || "");
+    if (!/href="https:\/\/rme-audio\.de\/downloads\/\w+\.pdf#page=\d+"/.test(source)) fail(`${name}: no link to the manual: ${source}`);
     for (const n of p.nodes) {
       if (!n.says && n.state === "unknown") fail(`${name}: ${n.id} neither says something nor that it is not reported`);
       if (n.ports && !n.ports.length && known.size) fail(`${name}: ${n.id} has no socket`);

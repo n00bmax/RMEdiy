@@ -53,6 +53,7 @@ function diagramSocket(device, slug, madi, ports) {
 /* ---- The ADI-2s ------------------------------------------------------- */
 
 /* What each of its modes feeds, by chapter 17 of the manual. */
+const ADI2_PAGES = { Preamp: 39, "AD/DA": 40, USB: 41, "USB multichannel": 42, "Dig Thru": 44, DAC: 45 };
 const ADI2_MODES = {
   "AD/DA": { main: "AES, SPDIF, analog", phones: "analog, AES, SPDIF, USB", dig: "analog input" },
   Preamp: { main: "analog input", phones: "analog, AES, SPDIF, USB", dig: "analog input" },
@@ -162,24 +163,24 @@ const MIDI_2 = [["MIDI in 1 and 2", ["midi1-in", "midi2-in"]], ["MIDI out 1 and 
 const SHARED_ADAT = "ADAT 2";
 const INTERFACES = {
   ufx: {
-    from: "Fireface UFX+ manual, chapter 41.1", shared: SHARED_ADAT,
+    from: ["Fireface UFX+ manual, chapter 41.1", "fface_ufxplus_e", 124], shared: SHARED_ADAT,
     into: [LINE_IN_8, ...MICS_9_12, ...digital8("in"), ["MADI optical in", "madi-opt-in"], ["Word / MADI coaxial in", "word-madi-in"]],
     out: [...XLR_TRS, ...PHONES_9_12, ...digital8("out"), ["MADI optical out", "madi-opt-out"], ["Word / MADI coaxial out", "word-madi-out"]],
     hosts: [["Thunderbolt", "tb"]], control: [MIDI_2[0], MIDI_2[1], null, ["ARC USB, remote", "remote"]],
   },
   ufx2: {
-    from: "Fireface UFX II manual, chapter 41.1", shared: SHARED_ADAT,
+    from: ["Fireface UFX II manual, chapter 41.1", "fface_ufx2_e", 120], shared: SHARED_ADAT,
     into: [LINE_IN_8, ...MICS_9_12, ...digital8("in")], out: [...XLR_TRS, ...PHONES_9_12, ...digital8("out")],
     hosts: [], control: [["Word clock in", "word-in"], ["Word clock out", "word-out"], MIDI_2[0], MIDI_2[1], ["DURec USB", "memory"], ["ARC USB, remote", "remote"]],
   },
   ff802: {
-    from: "Fireface 802 FS manual, chapter 39.1", shared: SHARED_ADAT,
+    from: ["Fireface 802 FS manual, chapter 39.1", "fface_802_e", 109], shared: SHARED_ADAT,
     into: [LINE_IN_8, ...MICS_9_12, ...digital8("in")],
     out: [["Line out 1–8", numbered("out", 1, 8), "DAC 1–8, ref level", "ref", range(0, 7)], ...PHONES_9_12, ...digital8("out")],
     hosts: [["FireWire", ["fw800", "fw400"]]], control: [["Word clock in", "word-in"], ["Word clock out", "word-out"], ["MIDI in", "midi1-in"], ["MIDI out", "midi1-out"], null, ["Remote", "remote"]],
   },
   ucx: {
-    from: "Fireface UCX manual, chapter 40.1", shared: "ADAT",
+    from: ["Fireface UCX manual, chapter 40.1", "fface_ucx_e", 109], shared: "ADAT",
     into: [["Mic / line 1–2", numbered("in", 1, 2), "Preamps, ADC 1/2", "pre", [0, 1]], ["Instrument / line 3–4", numbered("in", 3, 4), "Instrument, ADC 3/4", "ref", [2, 3]],
       ["Line in 5–8", numbered("in", 5, 8), "Ref level, ADC 5–8", "ref", range(4, 7)], ["SPDIF coaxial in 9/10", "spdif-in"], ["ADAT in 11–18", "adat1-in"]],
     out: [["Line out 1–6", numbered("out", 1, 6), "DAC 1–6, ref level", "ref", range(0, 5)], ["Phones 7/8", "phones1", "DAC 7/8", "ref", [6]], ["SPDIF coaxial out 9/10", "spdif-out"], ["ADAT out 11–18", "adat1-out"]],
@@ -187,7 +188,7 @@ const INTERFACES = {
   },
   // No picture of it yet, so its sockets have no marks.
   ucx2: {
-    from: "Fireface UCX II manual, chapter 41.1",
+    from: ["Fireface UCX II manual, chapter 41.1", "fface_ucx2_e", 119],
     into: [["Mic / line 1–2", [], "Preamps, ADC 1/2", "pre", [0, 1]], ["Instrument / line 3–4", [], "Instrument, ADC 3/4", "ref", [2, 3]], ["Line in 5–8", [], "Ref level, ADC 5–8", "ref", range(4, 7)],
       ["SPDIF coaxial in 9/10", []], ["AES in 11/12", []], ["ADAT in 13–20", []]],
     out: [["Line out 1–6", [], "DAC 1–6, ref level", "ref", range(0, 5)], ["Phones 7/8", [], "DAC 7/8", "ref", [6]], ["SPDIF coaxial out 9/10", []], ["AES out 11/12", []], ["ADAT out 13–20", []]],
@@ -427,25 +428,30 @@ function diagramMDA(p) {
 
 /* ---- Which unit has which ---------------------------------------------- */
 
+/* `from` is where RME drew it: the manual and chapter, its PDF and the page in that. */
 const UNIT_DIAGRAMS = {
-  adi2: { from: "ADI-2 Pro manual, chapter 17", modes: Object.keys(ADI2_MODES), draw: diagramADI2 },
-  adi2dac: { from: "ADI-2 DAC manual, chapter 31.16", draw: diagramADI2DAC },
-  adi24: { from: "ADI-2/4 Pro SE manual, chapter 34.29", draw: diagramSE },
+  adi2: { from: (mode) => ["ADI-2 Pro manual, chapter 17", "adi2profsr_e", ADI2_PAGES[mode]], modes: Object.keys(ADI2_MODES), draw: diagramADI2 },
+  adi2dac: { from: ["ADI-2 DAC manual, chapter 31.16", "adi2dacr_e", 72], draw: diagramADI2DAC },
+  adi24: { from: ["ADI-2/4 Pro SE manual, chapter 34.29", "adi24pro_e", 110], draw: diagramSE },
   ...Object.fromEntries(Object.entries(INTERFACES).map(([slug, spec]) => [slug, {
     from: spec.from, modes: ["The unit", "TotalMix"], draw: (p, mode) => (mode === "TotalMix" ? diagramTotalMix(p) : diagramInterface(p, spec)),
   }])),
-  adi8qs: { from: "ADI-8 QS manual, chapter 18", draw: diagramADI8QS },
-  adi6432: { from: "ADI-6432 manual, chapter 16", draw: diagramADI6432 },
-  adi642: { from: "ADI-642 manual", draw: diagramADI642 },
-  adi648: { from: "ADI-648 manual", draw: diagramADI648 },
-  micstasy: { from: "Micstasy manual", draw: diagramMicstasy },
-  octamicxtc: { from: "OctaMic XTC manual", draw: diagramOctaMic },
-  dmc842: { from: "DMC-842 manual", draw: diagramDMC },
-  m32ad: { from: "M-32 AD manual", draw: diagramMAD }, m16ad: { from: "M-32 AD manual", draw: diagramMAD },
-  m32da: { from: "M-32 DA manual, chapter 17", draw: diagramMDA }, m16da: { from: "M-32 DA manual, chapter 17", draw: diagramMDA },
+  adi8qs: { from: ["ADI-8 QS manual, chapter 18", "adi8qs_e", 56], draw: diagramADI8QS },
+  adi6432: { from: ["ADI-6432 manual, chapter 16", "adi6432_e", 39], draw: diagramADI6432 },
+  adi642: { from: ["ADI-642 manual, chapter 15", "adi642_e", 38], draw: diagramADI642 },
+  adi648: { from: ["ADI-648 manual, chapter 14", "adi648_2_e", 27], draw: diagramADI648 },
+  micstasy: { from: ["Micstasy manual, chapter 19", "micstasy_e", 55], draw: diagramMicstasy },
+  octamicxtc: { from: ["OctaMic XTC manual, chapter 28", "octamicxtc_e", 71], draw: diagramOctaMic },
+  dmc842: { from: ["DMC-842 manual, chapter 20", "dmc842_e", 51], draw: diagramDMC },
+  m32ad: { from: ["M-32 AD manual, chapter 17", "m32ad_e", 40], draw: diagramMAD }, m16ad: { from: ["M-16 AD manual, chapter 18", "m32ad_e", 41], draw: diagramMAD },
+  m32da: { from: ["M-32 DA manual, chapter 17", "m32da_e", 40], draw: diagramMDA }, m16da: { from: ["M-16 DA manual, chapter 18", "m32da_e", 41], draw: diagramMDA },
 };
 /* Any other interface with TotalMix has TotalMix's own. */
-const TOTALMIX_FROM = "RME's TotalMix diagrams of 2016 and 2024";
+const TOTALMIX_FROM = ["Fireface UFX+ manual, chapter 25, and RME's TotalMix diagram of 2024", "fface_ufxplus_e", 57];
+function diagramSource(kind, mode) {
+  const [name, file, page] = mode === "TotalMix" ? TOTALMIX_FROM : typeof kind.from === "function" ? kind.from(mode) : kind.from;
+  return `Drawn after: <a href="https://rme-audio.de/downloads/${file}.pdf#page=${page}" target="_blank" rel="noopener noreferrer">${esc(name)}, page ${page}</a>. `;
+}
 const DIAGRAM_NAMES = [[/adi-?2\/4/i, "adi24"], [/ucx ?(ii|2)/i, "ucx2"]];
 const unitDiagram = (device) => UNIT_DIAGRAMS[rigPhoto(device)?.slug || DIAGRAM_NAMES.find(([test]) => test.test(`${device.model || ""} ${device.name || ""}`))?.[1]]
   || (device.kind === "totalmix" ? { from: TOTALMIX_FROM, draw: diagramTotalMix } : null);
@@ -460,7 +466,7 @@ function diagramMode(kind) {
 const modeIsSet = (mode) => adi2Setting("Basic Mode").value === mode.split(" ")[0];
 function diagramNote(kind, mode) {
   const set = kind === UNIT_DIAGRAMS.adi2 ? adi2Setting("Basic Mode").value : null;
-  const says = [`Drawn after: ${mode === "TotalMix" ? TOTALMIX_FROM : kind.from}.`];
+  const says = [];
   if (set === "Auto") says.push("The unit is set to Auto and does not report which mode it chose.");
   else if (set && !modeIsSet(mode)) says.push(`The unit is set to ${set}, so no signal is shown here.`);
   if (mode.startsWith("USB")) says.push("Whether USB runs with two channels or more is not reported.");
@@ -512,7 +518,7 @@ function mountUnitDiagram(host, find) {
       const pick = kind?.modes ? `<div class="segmented" role="group" aria-label="Drawing">${kind.modes.map((m) =>
         `<button type="button" data-diagram="${esc(m)}" class="${m === mode ? "is-active" : ""}" aria-pressed="${m === mode}">${esc(m)}</button>`).join("")}</div>` : "";
       host.innerHTML = device ? `<header class="bd-head"><h3>${esc(device.name || device.model)}</h3><span class="hint">${device.online ? "answering" : "not answering"}</span>${pick}</header>`
-        + `<div></div><div class="bd-legend"></div><p class="hint bd-note">${kind ? "" : "There is no drawing for this unit."}</p>` : '<p class="hint">No device yet.</p>';
+        + `<div></div><div class="bd-legend"></div><p class="hint bd-note">${kind ? diagramSource(kind, mode) : "There is no drawing for this unit."}<span></span></p>` : '<p class="hint">No device yet.</p>';
       draw = kind ? mountDiagram(host.children[1], `Block diagram of ${device.name || device.model}`) : null;
     }
     if (!draw) return;
@@ -524,7 +530,7 @@ function mountUnitDiagram(host, find) {
     const legend = diagramLegend(p.nodes), key = host.children[2];
     if (key.dataset.for !== legend) { key.dataset.for = legend; key.innerHTML = legend; }
     draw({ cols: Math.max(...p.nodes.map((n) => n.c)) + 1, nodes: p.nodes, wires: p.wires, min: 96 });
-    setText(host.lastElementChild, diagramNote(kind, mode));
+    setText(host.lastElementChild.lastElementChild, diagramNote(kind, mode));
   }
   return update;
 }
