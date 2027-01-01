@@ -3004,11 +3004,14 @@ lines. Selectors that take many sources are drawn as one tall box, or the lines 
 cross. A line is lit only from a source with a signal to a sink with one, and an ADI-2
 mode that is not set is drawn without any. A drawing is for units that are mostly not
 here, so `diagram-check` measures each one: it found sockets that were left out, and a
-line through a box. Put a new unit in `UNIT_DIAGRAMS` with the manual's chapter.
+line through a box. Put a new unit in `UNIT_DIAGRAMS` with the manual's chapter; an interface
+with TotalMix is a table in `INTERFACES`. A box's colour says what it is for (`toneOf`, the
+themes' `--bd-` colours), and never good or bad.
 
 **Cards fill their room with figures, unless told not to** (`card-extra.js`,
 `meterOpts.extraFigures`). They are readings the page already has. The ADI-2's display
-follows its "Hor. Meter" setting: Pre, Post or both, as smooth bars with RME's scale
+follows its "Hor. Meter" setting: Pre, Post or both (in Dual the bar is Pre and the thin lines are Post, as the owner sees it on the
+unit, although the manual words it the other way round), as smooth bars with RME's scale
 lines, and the spectrum is left as it was. Post is worked out from the source and the
 output's settings, because the unit sends no levels.
 

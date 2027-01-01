@@ -177,8 +177,8 @@ window.addEventListener("resize", () => {
   state.dirty.adi = true;
   state.dirty.eq = true;
 });
-function hidpi(canvas, cssWidth, cssHeight) {
-  const dpr = screenScale();
+function hidpi(canvas, cssWidth, cssHeight, least = 0) {
+  const dpr = Math.max(least, screenScale());
   const w = Math.max(1, Math.round(cssWidth));
   const h = Math.max(1, Math.round(cssHeight));
   // Whole pixels, or at 125% scaling the sizes never match and every frame

@@ -106,7 +106,7 @@ function pathSteps(src, out) {
   const soloOn = (ch) => ctlOn(`/mix/${ch.type === "input" ? "in" : "pb"}/${ch.index}/${out.index}/solo`);
   const solo = soloOn(src) || flags?.solo.some((n) => ctlOn(`/sologroup/${n}`)) ? null : pathSources().find((ch) => ch.key !== src.key && soloOn(ch));
   const steps = [
-    { ...pathSignal(src, src.name), go: () => goToStrip(src) },
+    { ...pathSignal(src, src.name), kind: src.type, go: () => goToStrip(src) },
     ...pathEffects(src, `${src.name} effects`),
     { ...pathMute(src, `${src.name} mute`, flags), label: "Mute" },
     { ...pathLevel(`Send into ${out.name}`, send ? send.level : MIN_DB, `The send from ${src.name} into ${out.name}`, show), label: "Send", go: show },
@@ -136,6 +136,7 @@ function pathDiagram(steps, cause, others, room, leave) {
     title: [s.label ? `${s.name}, ${s.says}` : s.says, s.noted].filter(Boolean).join(", "), at: s.at, level: s.level, go: s.go && (() => { leave?.(); s.go(); }), cause: s === cause,
     kind: s.at === "submix" ? "hub" : i === 0 || ["output", "cable", "end"].includes(s.at) ? "socket" : "block",
     state: s.state === "ok" ? "live" : s.state,
+    tone: { Effects: "effects", Mute: "level", Send: "level", Level: "level" }[s.label] || (s.at === "submix" ? "routing" : s.at === "cable" ? "digital" : s.at === "end" ? "analog" : i === 0 && s.kind === "playback" ? "computer" : s.at ? "analog" : i ? "routing" : "analog"),
   }));
   // Several ADI-2 outputs hang on the same cable: under each other, not one after the other.
   const end = made.findIndex((n) => n.at === "end"), ends = end < 0 ? [] : made.splice(end + 1);
@@ -164,12 +165,12 @@ function pathOthers(src, out, pick) {
   const sends = sendLookup(out.index);
   const list = pathFeeding(out).filter((ch) => ch.key !== src.key).map((ch) => {
     const level = pathLoudest(ch);
-    return { label: ch.name, level: Number.isFinite(level) ? level : null, state: level > PATH_QUIET ? "live" : "off",
+    return { label: ch.name, tone: ch.type === "playback" ? "computer" : "analog", level: Number.isFinite(level) ? level : null, state: level > PATH_QUIET ? "live" : "off",
       says: `send ${formatDB(sends.get(ch.key).level)} dB`, go: pick && (() => pick(ch)) };
   });
   const back = ctlValue(`/output/${out.index}/fxreturn`);
   const fx = ["reverb", "echo"].filter((n) => ctlOn(`/${n}/enable`));
-  if (fx.length && back > MIN_DB) list.unshift({ label: "Reverb and echo", state: "live", says: `${fx.join(", ")}, return ${formatDB(back)} dB` });
+  if (fx.length && back > MIN_DB) list.unshift({ label: "Reverb and echo", tone: "effects", state: "live", says: `${fx.join(", ")}, return ${formatDB(back)} dB` });
   return list;
 }
 function drawPath() {

@@ -41,8 +41,8 @@ function measure(name, def, room) {
 }
 
 const device = (slug) => {
-  const of = app.RIG_PHOTOS.find((p) => p.slug === slug).of;
-  return { id: `test-${slug}`, name: of, model: of, online: true, kind: slug.startsWith("adi2") ? "adi2" : slug === "ufx" ? "totalmix" : "madi" };
+  const of = app.RIG_PHOTOS.find((p) => p.slug === slug)?.of || { adi24: "ADI-2/4 Pro SE", ucx2: "Fireface UCX II" }[slug];
+  return { id: `test-${slug}`, name: of, model: of, online: true, kind: slug.startsWith("adi2") ? "adi2" : /^(uf|uc|ff)/.test(slug) ? "totalmix" : "madi" };
 };
 let drawn = 0;
 for (const [slug, kind] of Object.entries(app.UNIT_DIAGRAMS)) {
@@ -54,10 +54,11 @@ for (const [slug, kind] of Object.entries(app.UNIT_DIAGRAMS)) {
     app.lightDiagram(p);
     const def = { cols: Math.max(...p.nodes.map((n) => n.c)) + 1, nodes: p.nodes, wires: p.wires };
     for (const room of [360, 900, 1500, 2400]) measure(name, def, room);
-    const known = new Set(app.RIG_PORTS[slug].map((port) => port.id));
+    const known = new Set((app.RIG_PORTS[slug] || []).map((port) => port.id));
+    if (app.unitDiagram(unit) !== kind) fail(`${name}: the unit is not recognised by its name`);
     for (const n of p.nodes) {
       if (!n.says && n.state === "unknown") fail(`${name}: ${n.id} neither says something nor that it is not reported`);
-      if (n.ports && !n.ports.length) fail(`${name}: ${n.id} has no socket`);
+      if (n.ports && !n.ports.length && known.size) fail(`${name}: ${n.id} has no socket`);
       for (const id of n.ports || []) if (!known.has(id)) fail(`${name}: ${id} is not on the unit's picture`);
     }
     // Every socket of the unit is somewhere in the drawing, except those that carry no sound.
@@ -69,7 +70,7 @@ for (const [slug, kind] of Object.entries(app.UNIT_DIAGRAMS)) {
     drawn += 1;
   }
 }
-const other = { id: "x", name: "Fireface 802", model: "Fireface 802", kind: "totalmix", online: true };
+const other = { id: "x", name: "MADIface XT", model: "MADIface XT", kind: "totalmix", online: true };
 if (app.unitDiagram(other)?.draw !== app.diagramTotalMix) fail("an interface without a drawing of its own does not get TotalMix's");
 if (app.unitDiagram({ id: "n", name: "12Mic", kind: "network" })) fail("a unit without a drawing got one");
 

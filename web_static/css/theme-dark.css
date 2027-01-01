@@ -34,6 +34,14 @@
   --band-7: #ff8ac0;
   --band-8: #7c7cff;
   --band-9: #8fd3ff;
+  /* Block diagrams: what a block is for. */
+  --bd-analog: #ff8ac0;
+  --bd-digital: #00e5ff;
+  --bd-computer: #8fd3ff;
+  --bd-effects: #a78bfa;
+  --bd-level: #2dd4bf;
+  --bd-routing: #4d9fff;
+  --bd-clock: #afc1d5;
 
   /* Groups. None is a colour of the meters, or a lit fader looks like a full meter. */
   --group-def-1: #2ee88a;

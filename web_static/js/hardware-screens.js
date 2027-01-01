@@ -145,7 +145,7 @@ function paintRigScreens(now = performance.now(), screens = rigScreens) {
     watchSize(frame);
     const size = screenSize(frame), w = size.w * spec.w, h = size.h * spec.h;
     if (w < 4 || h < 4) continue;
-    const ctx = hidpi(canvas, w, h);
+    const ctx = hidpi(canvas, w, h, 2);   // small, with fine lines: always two dots for a pixel
     forRigUnit(unit, () => RIG_SCREENS[spec.draw](ctx, w, h, now, spec, rigScanFor(slug)));
   }
 }

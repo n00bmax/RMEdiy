@@ -2,33 +2,42 @@
 .bd { overflow-x: auto; padding: 1px; }
 .bd-sheet { position: relative; }
 .bd-sheet svg { position: absolute; inset: 0; overflow: visible; }
-.bd-sheet g path { fill: none; stroke: var(--line-hot); stroke-width: 1.5; }
-.bd-sheet g .bd-arrow { fill: var(--line-hot); stroke: none; }
-.bd-sheet g[data-kind="clock"] path { stroke-width: 1; opacity: 0.6; }
-.bd-sheet g[data-kind="clock"] .bd-arrow { opacity: 0.6; }
-.bd-sheet g[data-live="1"] path { stroke: var(--neon); stroke-width: 2; }
-.bd-sheet g[data-live="1"] .bd-arrow { fill: var(--neon); }
+/* One colour for each kind of block, from the theme's set of colours far apart. */
+.bd-box, .bd-sheet g, .bd-legend span { --tone: var(--text-faint); }
+.bd [data-tone="analog"], .bd-legend [data-tone="analog"] { --tone: var(--bd-analog); }
+.bd [data-tone="digital"], .bd-legend [data-tone="digital"] { --tone: var(--bd-digital); }
+.bd [data-tone="computer"], .bd-legend [data-tone="computer"] { --tone: var(--bd-computer); }
+.bd [data-tone="effects"], .bd-legend [data-tone="effects"] { --tone: var(--bd-effects); }
+.bd [data-tone="level"], .bd-legend [data-tone="level"] { --tone: var(--bd-level); }
+.bd [data-tone="routing"], .bd-legend [data-tone="routing"] { --tone: var(--bd-routing); }
+.bd [data-tone="clock"], .bd-legend [data-tone="clock"] { --tone: var(--bd-clock); }
+.bd-sheet g path { fill: none; stroke: color-mix(in srgb, var(--tone) 38%, var(--line)); stroke-width: 1.5; }
+.bd-sheet g .bd-arrow { fill: color-mix(in srgb, var(--tone) 55%, var(--line)); stroke: none; }
+.bd-sheet g[data-kind="clock"] path { stroke-width: 1; }
+.bd-sheet g[data-live="1"] path { stroke: var(--tone); stroke-width: 2.5; }
+.bd-sheet g[data-live="1"] .bd-arrow { fill: var(--tone); stroke: none; }
+.bd-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; font-size: var(--fs-small); color: var(--text-dim); }
+.bd-legend:empty { display: none; }
+.bd-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--tone); vertical-align: -1px; }
 .bd-box {
   position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 1px;
   min-width: 0; min-height: 0; margin: 0; padding: 3px 9px; text-align: left; font: inherit; font-size: var(--fs-small); line-height: 1.3;
-  color: var(--text); background: var(--sunken); border: 1px solid var(--line-hot); border-radius: var(--radius); overflow: hidden;
+  color: var(--text); background: color-mix(in srgb, var(--tone) 12%, var(--sunken)); border: 1px solid color-mix(in srgb, var(--tone) 60%, var(--line)); border-left-width: 4px; border-left-color: var(--tone); border-radius: var(--radius); overflow: hidden;
 }
 .bd-box[data-kind="socket"] { border-radius: 23px; padding-inline: 16px; }
-.bd-box[data-kind="hub"] { background: var(--panel); }
 button.bd-box { cursor: pointer; }
-button.bd-box:hover { border-color: var(--neon); }
+button.bd-box:hover { background: color-mix(in srgb, var(--tone) 24%, var(--sunken)); }
 .bd-box b, .bd-box span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-box b { font-weight: 600; }
 .bd-box span { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .bd-box span:empty { display: none; }
-.bd-box i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--neon); clip-path: inset(0 calc(100% - var(--level, 0%)) 0 0); }
-.bd-box[data-state="live"] { border-color: color-mix(in srgb, var(--neon) 65%, var(--line)); }
+.bd-box i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--tone); clip-path: inset(0 calc(100% - var(--level, 0%)) 0 0); }
 .bd-box[data-state="bad"] { border-color: var(--bad); }
 .bd-box[data-state="bad"] span { color: var(--bad); }
 .bd-box[data-state="warn"] { border-color: var(--warn); }
 .bd-box[data-state="warn"] span { color: var(--warn); }
 .bd-box[data-state="noted"] { border-color: var(--rig-noted, var(--neon-2)); }
-.bd-box:is([data-state="off"], [data-state="unknown"]) { border-color: var(--line); }
+.bd-box:is([data-state="off"], [data-state="unknown"]) { background: var(--sunken); border-color: color-mix(in srgb, var(--tone) 30%, var(--line)); }
 .bd-box:is([data-state="off"], [data-state="unknown"]) b { color: var(--text-dim); font-weight: 500; }
 .bd-box[aria-current] { box-shadow: 0 0 0 2px color-mix(in srgb, currentcolor 18%, transparent); }
 .bd-note { margin: 10px 0 0; }

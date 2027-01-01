@@ -1683,7 +1683,8 @@ topics are sent whole, at most every two seconds.
 **Block diagrams** on the Hardware page shows what is inside each unit, after the
 drawing in its manual. Each box says what the unit reports about it, and a socket shows
 its level where there is one. A lit line has a signal in it. What no unit reports says
-"not reported".
+"not reported". The colours say what a box is for: analog, digital, computer, effects,
+level, routing, or clock and control.
 
 Press a socket for its meters and readings, or a part for its setting in the mixer, the
 EQ or the ADI-2 page. An ADI-2 Pro is joined differently in each Basic Mode, so there is
@@ -1691,9 +1692,10 @@ a drawing for each; signals are shown only in the one that is set. An interface 
 drawing for its sockets and one for the way through TotalMix, with the effects in their
 order, EQ+D for Record and Loopback.
 
-There are drawings for the ADI-2 Pro and DAC, Fireface UFX+, ADI-8 QS, ADI-6432, ADI-642,
-ADI-648, Micstasy, OctaMic XTC, DMC-842 and the M-16 and M-32. Other interfaces show
-TotalMix's. **Block diagram** is also a card for the dashboards.
+There are drawings for the ADI-2 Pro, DAC and 2/4 Pro SE, the Fireface UFX+, UFX II, UCX,
+UCX II and 802, the ADI-8 QS, ADI-6432, ADI-642, ADI-648, Micstasy, OctaMic XTC, DMC-842
+and the M-16 and M-32. Other interfaces show TotalMix's. Only the ADI-2 Pro, UFX+, ADI-8 QS
+and ADI-6432 were compared with a real unit. **Block diagram** is also a card for the dashboards.
 
 ## Connections and cables
 

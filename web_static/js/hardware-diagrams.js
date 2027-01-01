@@ -119,57 +119,120 @@ function diagramADI2DAC(p) {
   p.wire("coax>sel", "opt>sel", "sel>dsp", "usb>dsp", "dsp>dac", "dac>ref", "dac>amp", "ref>rca", "ref>xlr", "amp>ph", "amp>iem");
 }
 
+/* The ADI-2/4 Pro SE, chapter 34.29. There is no picture of it yet, so its sockets have no marks. */
+function diagramSE(p) {
+  const ref = adi2Setting("Ref Level", 0), input = adi2Setting("SPDIF Input"), src = adi2Setting("SRC Mode");
+  [["aes", "AES in"], ["coax", "SPDIF coaxial in"], ["opt", "SPDIF optical in"], ["usb", "USB 2.0"], ["an", "Analog in 1/2"]].forEach(([id, label], r) => p.socket(id, 0, r, label, []));
+  p.part("sel", 1, 1, "SPDIF input", input.text, { go: input.go });
+  p.part("adc", 1, 4, "Ref level, ADC 1/2", ref.text, { go: ref.go });
+  p.plain("riaa", 1, 5, "RIAA EQ, gain, mono bass", "", { state: "ok" });
+  p.hub("dsp", 2, 0, 8, "FPGA and DSP", "routing, EQ, loudness, crossfeed");
+  p.part("src", 2, 8, "Sample rate converter", src.text, { go: src.go });
+  const dac = (id, r, label, address) => {
+    const volume = adi2Setting("Volume", address), source = adi2Setting("Source", address);
+    p.part(id, 3, r, label, volume.text && [volume.text, source.text].filter(Boolean).join(", from "), { go: volume.go });
+  };
+  dac("d1", 0, "DAC 1/2, filter", 3);
+  dac("d3", 3, "DAC 3/4, filter", 9);
+  const line = adi2Setting("Ref Level", 3), ph1 = adi2Setting("Ref Level", 6), ph3 = adi2Setting("Ref Level", 9), balanced = adi2Setting("Bal. TRS Phones Mode", 12);
+  p.part("r1", 4, 0, "Ref level, line driver", line.text, { go: line.go });
+  p.plain("r2", 4, 1, "Ref level, line driver", "from DAC 1/2 or 3/4", { state: "ok" });
+  p.part("r3", 4, 2, "Phones amplifier 1/2", ph1.text, { go: ph1.go, title: `${ph1.text}. Balanced mode: ${balanced.text || "not reported"}` });
+  p.part("r4", 4, 3, "Phones amplifier 3/4", ph3.text, { go: ph3.go });
+  [["xlr", "XLR 1/2"], ["trs", "TRS 1/2 (3/4)"], ["ph1", "Phones 1/2, Pentaconn"], ["ph3", "Phones 3/4, Pentaconn"], ["aeso", "AES out"], ["coaxo", "SPDIF coaxial out"], ["opto", "SPDIF optical out"]]
+    .forEach(([id, label], r) => p.socket(id, 5, r, label, []));
+  p.socket("trig", 5, 7, "Trigger out", [], { tone: "clock" });
+  p.wire("aes>dsp", "coax>sel", "opt>sel", "sel>dsp", "usb>dsp", "an>adc>dsp", "~riaa>adc", "~dsp>src", "dsp>d1>r1>xlr", "d1>r2>trs", "d1>r3>ph1", "dsp>d3>r4>ph3", "dsp>aeso", "dsp>coaxo", "dsp>opto", "~dsp>trig");
+  p.wires.push({ a: "d3", b: "r3", kind: "audio", at: 0.8 }, { a: "d3", b: "r2", kind: "audio", at: 0.8 });
+}
+
 /* ---- Interfaces with TotalMix ----------------------------------------- */
 
-/* Chapter 41.1 of the manual. */
-function diagramUFX(p) {
+/* What is behind each socket of the interfaces, from the first section of the chapter
+ * "Diagrams" in their manuals. A row is a name, its sockets and, where there is one, the
+ * part before the mixer or behind it: its name, what it reports and its channels. */
+const range = (from, last) => Array.from({ length: last - from + 1 }, (_, i) => from + i);
+const numbered = (side, from, last) => range(from, last).map((n) => `${side}-${n}`);
+const MICS_9_12 = [["Mic / line 9–10", numbered("in", 9, 10), "Preamps, ADC 9/10", "pre", [8, 9]], ["Mic / line 11–12", numbered("in", 11, 12), "Preamps, ADC 11/12", "pre", [10, 11]]];
+const PHONES_9_12 = [["Phones 9/10", "phones1", "DAC 9/10", "ref", [8]], ["Phones 11/12", "phones2", "DAC 11/12", "ref", [10]]];
+const LINE_IN_8 = ["Line in 1–8", numbered("in", 1, 8), "Ref level, ADC 1–8", "ref", range(0, 7)];
+const XLR_TRS = [["XLR out 1/2", numbered("out", 1, 2), "DAC 1/2, ref level", "ref", [0, 1]], ["Line out 3–8", numbered("out", 3, 8), "DAC 3–8, ref level", "ref", range(2, 7)]];
+const digital8 = (way) => [[`AES ${way} 13/14`, `aes-${way}`], [`ADAT 1 ${way} 15–22`, `adat1-${way}`], [`ADAT 2 ${way} 23–30`, `adat2-${way}`]];
+const MIDI_2 = [["MIDI in 1 and 2", ["midi1-in", "midi2-in"]], ["MIDI out 1 and 2", ["midi1-out", "midi2-out"]]];
+const SHARED_ADAT = "ADAT 2";
+const INTERFACES = {
+  ufx: {
+    from: "Fireface UFX+ manual, chapter 41.1", shared: SHARED_ADAT,
+    into: [LINE_IN_8, ...MICS_9_12, ...digital8("in"), ["MADI optical in", "madi-opt-in"], ["Word / MADI coaxial in", "word-madi-in"]],
+    out: [...XLR_TRS, ...PHONES_9_12, ...digital8("out"), ["MADI optical out", "madi-opt-out"], ["Word / MADI coaxial out", "word-madi-out"]],
+    hosts: [["Thunderbolt", "tb"]], control: [MIDI_2[0], MIDI_2[1], null, ["ARC USB, remote", "remote"]],
+  },
+  ufx2: {
+    from: "Fireface UFX II manual, chapter 41.1", shared: SHARED_ADAT,
+    into: [LINE_IN_8, ...MICS_9_12, ...digital8("in")], out: [...XLR_TRS, ...PHONES_9_12, ...digital8("out")],
+    hosts: [], control: [["Word clock in", "word-in"], ["Word clock out", "word-out"], MIDI_2[0], MIDI_2[1], ["DURec USB", "memory"], ["ARC USB, remote", "remote"]],
+  },
+  ff802: {
+    from: "Fireface 802 FS manual, chapter 39.1", shared: SHARED_ADAT,
+    into: [LINE_IN_8, ...MICS_9_12, ...digital8("in")],
+    out: [["Line out 1–8", numbered("out", 1, 8), "DAC 1–8, ref level", "ref", range(0, 7)], ...PHONES_9_12, ...digital8("out")],
+    hosts: [["FireWire", ["fw800", "fw400"]]], control: [["Word clock in", "word-in"], ["Word clock out", "word-out"], ["MIDI in", "midi1-in"], ["MIDI out", "midi1-out"], null, ["Remote", "remote"]],
+  },
+  ucx: {
+    from: "Fireface UCX manual, chapter 40.1", shared: "ADAT",
+    into: [["Mic / line 1–2", numbered("in", 1, 2), "Preamps, ADC 1/2", "pre", [0, 1]], ["Instrument / line 3–4", numbered("in", 3, 4), "Instrument, ADC 3/4", "ref", [2, 3]],
+      ["Line in 5–8", numbered("in", 5, 8), "Ref level, ADC 5–8", "ref", range(4, 7)], ["SPDIF coaxial in 9/10", "spdif-in"], ["ADAT in 11–18", "adat1-in"]],
+    out: [["Line out 1–6", numbered("out", 1, 6), "DAC 1–6, ref level", "ref", range(0, 5)], ["Phones 7/8", "phones1", "DAC 7/8", "ref", [6]], ["SPDIF coaxial out 9/10", "spdif-out"], ["ADAT out 11–18", "adat1-out"]],
+    hosts: [["FireWire 400", "fw400"]], control: [["Word clock in", "word-in"], ["Word clock out", "word-out"], null, ["MIDI in and out", "midi-io"], null, ["Remote", "remote"]],
+  },
+  // No picture of it yet, so its sockets have no marks.
+  ucx2: {
+    from: "Fireface UCX II manual, chapter 41.1",
+    into: [["Mic / line 1–2", [], "Preamps, ADC 1/2", "pre", [0, 1]], ["Instrument / line 3–4", [], "Instrument, ADC 3/4", "ref", [2, 3]], ["Line in 5–8", [], "Ref level, ADC 5–8", "ref", range(4, 7)],
+      ["SPDIF coaxial in 9/10", []], ["AES in 11/12", []], ["ADAT in 13–20", []]],
+    out: [["Line out 1–6", [], "DAC 1–6, ref level", "ref", range(0, 5)], ["Phones 7/8", [], "DAC 7/8", "ref", [6]], ["SPDIF coaxial out 9/10", []], ["AES out 11/12", []], ["ADAT out 13–20", []]],
+    hosts: [], control: [["MIDI in", []], ["MIDI out", []], ["Word clock in or out", []], ["DURec and ARC USB", []]],
+  },
+};
+function diagramInterface(p, spec) {
   const find = (type, index) => (state.channels || []).find((ch) => ch.type === type && ch.index === index);
-  const to = (type, index) => () => { const ch = find(type, index); if (ch) goToStrip(ch); };
-  const ref = (type, index) => { const ch = find(type, index); return ch && refLevelNames(ch)?.[Number(ctlValue(`/${type}/${index}/reflevel`))]; };
-  const same = (type, list) => {
-    const all = list.map((i) => ref(type, i));
-    return all.some((v) => !v) ? undefined : new Set(all).size === 1 ? all[0] : `${all[0]}, others differ`;
+  const go = (type, index) => () => { const ch = find(type, index); if (ch) goToStrip(ch); };
+  const reads = {
+    ref: (type, list) => {
+      const all = list.map((i) => { const ch = find(type, i); return ch && refLevelNames(ch)?.[Number(ctlValue(`/${type}/${i}/reflevel`))]; });
+      return all.some((v) => !v) ? undefined : new Set(all).size === 1 ? all[0] : `${all[0]}, others differ`;
+    },
+    pre: (type, list) => {
+      const got = list.filter((i) => (ctlValue(`/input/${i}/48v`) ?? null) !== null), on = got.filter((i) => ctlOn(`/input/${i}/48v`));
+      return got.length ? (on.length ? `48 V on ${on.map((i) => i + 1).join(" and ")}` : "48 V off") : undefined;
+    },
   };
-  const seq = (from, last, step = 1) => Array.from({ length: Math.floor((last - from) / step) + 1 }, (_, i) => from + i * step);
-  const ports = (side, from, last) => seq(from, last).map((n) => `${side}-${n}`);
-  const preamps = (list) => {
-    const got = list.map((i) => find("input", i)).filter(Boolean), phantom = got.filter((ch) => ctlOn(`/input/${ch.index}/48v`)).map((ch) => ch.index + 1);
-    return got.length ? (phantom.length ? `48 V on ${phantom.join(" and ")}` : "48 V off") : undefined;
-  };
-  const host = diagramSocket(p.device, p.slug, null, ["usb"]), played = diagramBus("playback");
-  p.hub("tm", 2, 0, 11, "TotalMix", "digital inputs and outputs, SteadyClock, data processing");
-  const into = [
-    ["line", "Line in 1–8", ports("in", 1, 8), ["Ref level, ADC 1–8", same("input", seq(0, 7)), to("input", 0)]],
-    ["mic1", "Mic / line 9–10", ports("in", 9, 10), ["Preamps, ADC 9/10", preamps([8, 9]), to("input", 8)]],
-    ["mic2", "Mic / line 11–12", ports("in", 11, 12), ["Preamps, ADC 11/12", preamps([10, 11]), to("input", 10)]],
-    ["aesi", "AES in 13/14", "aes-in"], ["ad1i", "ADAT 1 in 15–22", "adat1-in"], ["ad2i", "ADAT 2 in 23–30", "adat2-in"],
-    ["madi", "MADI optical in", "madi-opt-in"], ["coax", "Word / MADI coaxial in", "word-madi-in"],
-  ];
-  const out = [
-    ["xlr", "XLR out 1/2", ports("out", 1, 2), ["DAC 1/2, ref level", same("output", [0, 1]), to("output", 0)]],
-    ["trs", "Line out 3–8", ports("out", 3, 8), ["DAC 3–8, ref level", same("output", seq(2, 7)), to("output", 2)]],
-    ["ph1", "Phones 9/10", "phones1", ["DAC 9/10", ref("output", 8), to("output", 8)]],
-    ["ph2", "Phones 11/12", "phones2", ["DAC 11/12", ref("output", 10), to("output", 10)]],
-    ["aeso", "AES out 13/14", "aes-out"], ["ad1o", "ADAT 1 out 15–22", "adat1-out"], ["ad2o", "ADAT 2 out 23–30", "adat2-out"],
-    ["mado", "MADI optical out", "madi-opt-out"], ["coxo", "Word / MADI coaxial out", "word-madi-out"], ["arc", "ARC USB, remote", "remote"],
-  ];
-  const draw = (list, c, mid) => list.forEach(([id, label, at, part], r) => {
-    p.socket(id, c, r, label, at);
-    if (part) p.part(`${id}p`, mid, r, part[0], part[1], { go: part[2] });
+  const rows = Math.max(spec.into.length + spec.hosts.length + 1, spec.out.length) + Math.ceil(spec.control.length / 2);
+  p.hub("tm", 2, 0, rows, "TotalMix", "digital inputs and outputs, SteadyClock, data processing");
+  const draw = (list, type) => list.forEach(([label, ports, part, kind, channels], r) => {
+    const id = `${type}${r}`, side = type === "input" ? 0 : 4;
+    p.socket(id, side, r, label, ports);
+    if (spec.shared && label.startsWith(spec.shared)) p.nodes.at(-1).title += `; this socket can carry ${spec.shared === "ADAT" ? "SPDIF" : "AES 13/14"} instead`;
+    if (part) p.part(`${id}p`, side ? 3 : 1, r, part, reads[kind](type, channels), { go: go(type, channels[0]), tone: "analog" });
     const way = [id, ...(part ? [`${id}p`] : []), "tm"];
-    p.wire((c ? way.reverse() : way).join(">"));
+    p.wire((side ? way.reverse() : way).join(">"));
   });
-  draw(into, 0, 1);
-  draw(out, 4, 3);
-  for (const n of p.nodes) if (/^ad2/.test(n.id)) n.title += "; this socket can carry AES 13/14 instead";
+  draw(spec.into, "input");
+  draw(spec.out, "output");
   // What the computer plays arrives here; that the cable is in says nothing about sound.
-  p.socket("usb", 0, 8, "USB, software playback", "usb", played.state === "live" ? { level: played.level, says: played.says, state: "live" }
+  const host = diagramSocket(p.device, p.slug, null, ["usb"]), played = diagramBus("playback");
+  p.socket("usb", 0, spec.into.length, "USB, software playback", p.slug ? "usb" : [], played.state === "live" ? { level: played.level, says: played.says, state: "live" }
     : { says: host.state === "live" ? "connected, silent" : host.says, state: host.state === "live" ? "ok" : host.state });
-  p.socket("tb", 0, 9, "Thunderbolt", "tb");
-  p.socket("mi", 0, 10, "MIDI in 1 and 2", ["midi1-in", "midi2-in"]);
-  p.socket("mo", 4, 10, "MIDI out 1 and 2", ["midi1-out", "midi2-out"]);
-  p.part("fx", 2, 11, "FX DSP", p.fact("DSP load") === undefined ? undefined : `load ${p.fact("DSP load")} %`, { go: () => switchView("mixer") });
-  p.wire("usb>tm", "tb>tm", "~mi>tm", "~tm>mo", "~tm>fx");
+  p.wire("usb>tm");
+  spec.hosts.forEach(([label, ports], i) => { p.socket(`h${i}`, 0, spec.into.length + 1 + i, label, ports); p.wire(`h${i}>tm`); });
+  const from = rows - Math.ceil(spec.control.length / 2);
+  spec.control.forEach((row, i) => {
+    if (!row) return;
+    p.socket(`c${i}`, i % 2 ? 4 : 0, from + (i >> 1), row[0], row[1], { tone: "clock" });
+    p.wire(i % 2 ? `~tm>c${i}` : `~c${i}>tm`);
+  });
+  p.part("fx", 2, rows, "FX DSP", p.fact("DSP load") === undefined ? undefined : `load ${p.fact("DSP load")} %`, { go: () => switchView("mixer") });
+  p.wire("~tm>fx");
 }
 /* All channels of one of TotalMix's rows together. */
 function diagramBus(type) {
@@ -367,7 +430,10 @@ function diagramMDA(p) {
 const UNIT_DIAGRAMS = {
   adi2: { from: "ADI-2 Pro manual, chapter 17", modes: Object.keys(ADI2_MODES), draw: diagramADI2 },
   adi2dac: { from: "ADI-2 DAC manual, chapter 31.16", draw: diagramADI2DAC },
-  ufx: { from: "Fireface UFX+ manual, chapter 41.1, and RME's TotalMix diagrams of 2016 and 2024", modes: ["The unit", "TotalMix"], draw: (p, mode) => (mode === "TotalMix" ? diagramTotalMix(p) : diagramUFX(p)) },
+  adi24: { from: "ADI-2/4 Pro SE manual, chapter 34.29", draw: diagramSE },
+  ...Object.fromEntries(Object.entries(INTERFACES).map(([slug, spec]) => [slug, {
+    from: spec.from, modes: ["The unit", "TotalMix"], draw: (p, mode) => (mode === "TotalMix" ? diagramTotalMix(p) : diagramInterface(p, spec)),
+  }])),
   adi8qs: { from: "ADI-8 QS manual, chapter 18", draw: diagramADI8QS },
   adi6432: { from: "ADI-6432 manual, chapter 16", draw: diagramADI6432 },
   adi642: { from: "ADI-642 manual", draw: diagramADI642 },
@@ -379,8 +445,10 @@ const UNIT_DIAGRAMS = {
   m32da: { from: "M-32 DA manual, chapter 17", draw: diagramMDA }, m16da: { from: "M-32 DA manual, chapter 17", draw: diagramMDA },
 };
 /* Any other interface with TotalMix has TotalMix's own. */
-const unitDiagram = (device) => UNIT_DIAGRAMS[rigPhoto(device)?.slug]
-  || (device.kind === "totalmix" ? { from: "RME's TotalMix diagrams of 2016 and 2024", draw: diagramTotalMix } : null);
+const TOTALMIX_FROM = "RME's TotalMix diagrams of 2016 and 2024";
+const DIAGRAM_NAMES = [[/adi-?2\/4/i, "adi24"], [/ucx ?(ii|2)/i, "ucx2"]];
+const unitDiagram = (device) => UNIT_DIAGRAMS[rigPhoto(device)?.slug || DIAGRAM_NAMES.find(([test]) => test.test(`${device.model || ""} ${device.name || ""}`))?.[1]]
+  || (device.kind === "totalmix" ? { from: TOTALMIX_FROM, draw: diagramTotalMix } : null);
 /* The mode an ADI-2 reports. With Auto it does not say which one it chose. */
 function diagramMode(kind) {
   if (!kind.modes) return "";
@@ -392,7 +460,7 @@ function diagramMode(kind) {
 const modeIsSet = (mode) => adi2Setting("Basic Mode").value === mode.split(" ")[0];
 function diagramNote(kind, mode) {
   const set = kind === UNIT_DIAGRAMS.adi2 ? adi2Setting("Basic Mode").value : null;
-  const says = [`Drawn after: ${kind.from}.`];
+  const says = [`Drawn after: ${mode === "TotalMix" ? TOTALMIX_FROM : kind.from}.`];
   if (set === "Auto") says.push("The unit is set to Auto and does not report which mode it chose.");
   else if (set && !modeIsSet(mode)) says.push(`The unit is set to ${set}, so no signal is shown here.`);
   if (mode.startsWith("USB")) says.push("Whether USB runs with two channels or more is not reported.");
@@ -411,6 +479,23 @@ function lightDiagram({ nodes, wires, quiet }) {
   };
   for (const w of wires) w.live = w.kind !== "clock" && runs(w.a, "b", "a") && runs(w.b, "a", "b");
 }
+/* What a box is for, which is its colour. Only the sockets and parts that say so. */
+const DIAGRAM_TONES = [["analog", "Analog"], ["digital", "Digital"], ["computer", "Computer"], ["effects", "Effects"], ["level", "Mute and level"], ["routing", "Routing"], ["clock", "Clock and control"]];
+function toneOf(n) {
+  if (n.tone) return n.tone;
+  const name = n.label;
+  if (n.kind === "hub" || /source|matrix|^sends?$|SPDIF input|MADI input|record$|loopback/i.test(name)) return /^USB/.test(name) ? "computer" : "routing";
+  if (/USB|Thunderbolt|FireWire|software|record/i.test(name)) return "computer";
+  if (/word|clock|MIDI|remote|trigger/i.test(name)) return "clock";
+  if (/^EQ|, EQ|low cut|dynamics|reverb|FX|delay|DSP|effects|SRC|RIAA|sample rate|trim/i.test(name)) return "effects";
+  if (/mute|send|^level|output level/i.test(name)) return "level";
+  if (/AES|ADAT|MADI|SPDIF|digital/i.test(name)) return "digital";
+  return /hardware (in|out)puts/i.test(name) ? "" : "analog";
+}
+function diagramLegend(nodes) {
+  const used = new Set(nodes.map((n) => n.tone));
+  return DIAGRAM_TONES.filter(([tone]) => used.has(tone)).map(([tone, name]) => `<span data-tone="${tone}">${name}</span>`).join("");
+}
 /* One unit's diagram with its choice of drawing. Gives back what updates it. */
 function mountUnitDiagram(host, find) {
   let chosen = null, shown = "", draw = null;
@@ -427,7 +512,7 @@ function mountUnitDiagram(host, find) {
       const pick = kind?.modes ? `<div class="segmented" role="group" aria-label="Drawing">${kind.modes.map((m) =>
         `<button type="button" data-diagram="${esc(m)}" class="${m === mode ? "is-active" : ""}" aria-pressed="${m === mode}">${esc(m)}</button>`).join("")}</div>` : "";
       host.innerHTML = device ? `<header class="bd-head"><h3>${esc(device.name || device.model)}</h3><span class="hint">${device.online ? "answering" : "not answering"}</span>${pick}</header>`
-        + `<div></div><p class="hint bd-note">${kind ? "" : "There is no drawing for this unit."}</p>` : '<p class="hint">No device yet.</p>';
+        + `<div></div><div class="bd-legend"></div><p class="hint bd-note">${kind ? "" : "There is no drawing for this unit."}</p>` : '<p class="hint">No device yet.</p>';
       draw = kind ? mountDiagram(host.children[1], `Block diagram of ${device.name || device.model}`) : null;
     }
     if (!draw) return;
@@ -435,6 +520,9 @@ function mountUnitDiagram(host, find) {
     kind.draw(p, mode);
     if (!device.online) for (const n of p.nodes) Object.assign(n, { state: "off", says: n.says && "not answering", level: n.level === undefined ? undefined : null });
     if (kind !== UNIT_DIAGRAMS.adi2 || modeIsSet(mode)) lightDiagram(p);
+    for (const n of p.nodes) n.tone = toneOf(n);
+    const legend = diagramLegend(p.nodes), key = host.children[2];
+    if (key.dataset.for !== legend) { key.dataset.for = legend; key.innerHTML = legend; }
     draw({ cols: Math.max(...p.nodes.map((n) => n.c)) + 1, nodes: p.nodes, wires: p.wires, min: 96 });
     setText(host.lastElementChild, diagramNote(kind, mode));
   }

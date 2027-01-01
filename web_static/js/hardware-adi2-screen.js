@@ -114,23 +114,21 @@ function drawADI2Analyser(ctx, w, h, now, name, keys, cell, address) {
   for (let i = 0; i < 30; i += 1) bar(i, low - top, 0.38);
   const ups = Array.from({ length: 30 }, (_, i) => clamp(1 + (levels[i] ?? -Infinity) / 60, 0, 1) * (low - top));
   ups.forEach((up, i) => bar(i, up, 1));
-  // As many lines for every 10 dB as there is room for, so that one always falls on the ten.
-  const ten = (low - top) / 6, rows = [10, 5, 4, 3, 2].find((n) => ten / n >= 3 / screenScale()) || 2, step = ten / rows, dark = Math.max(step / 2, 1 / screenScale());
-  ctx.fillStyle = "#050607";
-  for (let i = 0; i < rows * 6; i += 1) ctx.fillRect(left, top + i * step + (step - dark) / 2, right - left, dark);
+  // Smooth bars. The unit's own rows of dots turn into coarse blocks at this size.
+  const ten = (low - top) / 6, line = Math.max(0.5, h * 0.008);
   const lines = (alpha) => {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = "#f2f228";
-    for (let i = 0; i <= 6; i += 1) ctx.fillRect(left, top + ten * i - (step - dark) / 2, right - left, step - dark);
+    for (let i = 0; i <= 6; i += 1) ctx.fillRect(left, top + ten * i - line / 2, right - left, line);
     ctx.globalAlpha = 1;
   };
   ctx.save(); // the yellow lines are interrupted like the bars, and bright where they cross one
   ctx.beginPath();
-  for (let i = 0; i < 30; i += 1) ctx.rect(left + i * each, top - step, each * 0.78, low - top + 2 * step);
+  for (let i = 0; i < 30; i += 1) ctx.rect(left + i * each, top - line, each * 0.78, low - top + 2 * line);
   ctx.clip();
   lines(0.42);
   ctx.beginPath();
-  ups.forEach((up, i) => ctx.rect(left + i * each, low - up, each * 0.78, up + step));
+  ups.forEach((up, i) => ctx.rect(left + i * each, low - up, each * 0.78, up + line));
   ctx.clip();
   lines(1);
   ctx.restore();
@@ -173,8 +171,9 @@ function adi2Bar(ctx, x, y, w, h, level, ink) {
   }
 }
 /* The two meters under the analyser, by the unit's own setting "Hor. Meter": what comes in
- * (Pre), what goes out (Post), or both. In Dual the thin outer line is Pre, and the bar
- * inside it and the figures are Post. */
+ * (Pre), what goes out (Post), or both. In Dual the bar is Pre, the thin lines above and
+ * below it are Post, and so are the figures. The manual words it the other way round; this
+ * is how it looks on a unit. */
 function drawADI2Meters(ctx, w, h, now, keys, ink, path) {
   const x = w * 0.075, wide = w * 0.755, high = h * 0.06;
   keys.slice(0, 2).forEach((key, i) => {
@@ -185,8 +184,8 @@ function drawADI2Meters(ctx, w, h, now, keys, ink, path) {
     if (!went) return;
     const after = (db) => (path.pre || !path.known || db <= NO_LEVEL ? db : db + path.gain), held = after(went.held);
     const inner = path.dual ? edge + Math.max(high * 0.06, 0.5 / screenScale()) : 0;
-    adi2Bar(ctx, x, y + inner, wide, high - 2 * inner, after(went.db), ink);
-    if (path.dual) for (const at of [y, y + high - edge]) adi2Bar(ctx, x, at, wide, edge, went.db, ink);
+    adi2Bar(ctx, x, y + inner, wide, high - 2 * inner, path.dual ? went.db : after(went.db), ink);
+    if (path.dual) for (const at of [y, y + high - edge]) adi2Bar(ctx, x, at, wide, edge, after(went.db), ink);
     const mark = adi2Along(held) * wide;
     if (mark > 0) {
       ctx.fillStyle = mark > 0.78 * wide ? "#e01818" : mark > 0.7 * wide ? "#d8d014" : ink;
@@ -211,7 +210,7 @@ function adi2SourceNote() {
   if (!measured) return `The ADI-2 sends no levels, and its spectrum cannot be measured on that channel: ${why || "the computer does not hear it."}`;
   const path = adi2Path(address);
   if (path.pre || !path.known) return "The ADI-2 sends no levels, so its meters are measured on that channel.";
-  return `The ADI-2 sends no levels. ${path.dual ? "The thin outer lines are that channel (Pre), and the bars are" : "Its meters are"} the same with the unit's volume (Post)`
+  return `The ADI-2 sends no levels. ${path.dual ? "The bars are that channel (Pre), and the thin lines are" : "Its meters are"} the same with the unit's volume (Post)`
     + `${path.effects.length ? `, without what its ${path.effects.join(" and ")} adds` : ""}.`;
 }
 function drawADI2Screen(ctx, w, h, now) {

@@ -2,7 +2,7 @@
  *
  * It knows nothing about audio. What it draws is a list: nodes {id, c, r, span, label}
  * with c and r as column and row, and wires {a, b} between two of them. What a box says
- * comes with it (says, title, state, level, go), and the boxes are only built again when
+ * comes with it (says, title, state, level, go, and tone, which is its colour), and the boxes are only built again when
  * the drawing itself has changed. */
 const BD_BOX = 46;
 const BD_ROW = 62;
@@ -54,7 +54,7 @@ function mountDiagram(host, name = "Block diagram") {
   });
   return (def) => {
     const grid = diagramGrid(def.cols, Math.max(0, host.clientWidth - 2), def);
-    const next = JSON.stringify([grid.w, grid.gap, def.nodes.map((n) => [n.id, n.c, n.r, n.span, n.label, n.kind, Boolean(n.go), Boolean(n.cause), n.level !== undefined]), def.wires.map(({ live, ...w }) => w)]);
+    const next = JSON.stringify([grid.w, grid.gap, def.nodes.map((n) => [n.id, n.c, n.r, n.span, n.label, n.kind, n.tone, Boolean(n.go), Boolean(n.cause), n.level !== undefined]), def.wires.map(({ live, ...w }) => w)]);
     nodes = def.nodes;
     if (next !== shape) {
       shape = next;
@@ -62,7 +62,8 @@ function mountDiagram(host, name = "Block diagram") {
       const low = Math.max(...nodes.map((n) => grid.y(n.r + (n.span || 1) - 1) + BD_BOX), ...def.wires.map((w) => (w.under === undefined ? 0 : grid.y(w.under) + BD_BOX / 2 + 2)));
       const paths = def.wires.map((w) => {
         const points = diagramLine(grid, byID.get(w.a), byID.get(w.b), w);
-        return `<g data-kind="${w.kind || "audio"}"><path d="M${points.map((p) => p.join(" ")).join("L")}"/><path class="bd-arrow" d="${diagramArrow(points)}"/></g>`;
+        const from = byID.get(w.a), tone = from.kind === "hub" ? byID.get(w.b).tone : from.tone;
+        return `<g data-kind="${w.kind || "audio"}" data-tone="${tone || ""}"><path d="M${points.map((p) => p.join(" ")).join("L")}"/><path class="bd-arrow" d="${diagramArrow(points)}"/></g>`;
       }).join("");
       // The cause keeps the focus through a change, since the boxes are made anew.
       const kept = boxes.indexOf(document.activeElement);
@@ -70,7 +71,7 @@ function mountDiagram(host, name = "Block diagram") {
         + `<svg width="${grid.width}" height="${low}" aria-hidden="true">${paths}</svg>`
         + nodes.map((n) => {
           const b = diagramBox(grid, n), tag = n.go ? "button" : "div";
-          return `<${tag}${n.go ? ' type="button"' : ""} class="bd-box" data-kind="${n.kind || "block"}"${n.cause ? ' aria-current="step"' : ""} style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">`
+          return `<${tag}${n.go ? ' type="button"' : ""} class="bd-box" data-kind="${n.kind || "block"}" data-tone="${n.tone || ""}"${n.cause ? ' aria-current="step"' : ""} style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">`
             + `<b>${esc(n.label)}</b><span></span>${n.level === undefined ? "" : "<i></i>"}</${tag}>`;
         }).join("") + "</div>";
       boxes = $$(".bd-box", host);
