@@ -1542,12 +1542,12 @@ themselves. **Add element** puts something on the current one:
 | ADI-2 status | clock, settings read, last reply and last change |
 | Note | a heading and a line of text |
 
-**Monitor control** has three layouts. Compact puts an output's volume, mute, meter and figures in
-one column, Grouped has all controls beside all meters, and By output gives each a large card.
-
 All of these can go on the Overview too. **Customise** at the top of that page opens
 the same **Add element**, dragging and Options, and hides the parts you do not use, such
 as the lighting. These cards are not one of the dashboards.
+
+**Monitor control** has three layouts. Compact puts an output's volume, mute, meter and figures in
+one column, Grouped has all controls beside all meters, and By output gives each a large card.
 
 The server keeps the levels of the last 30 minutes in memory, one value a second, so
 Analyser, Stereo balance and Activity show the past as soon as they are opened. A
