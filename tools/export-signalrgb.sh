@@ -16,9 +16,9 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${1:-$REPO/../rmediy-signalrgb}"
 
-mkdir -p "$OUT/Plugins"
+mkdir -p "$OUT/Plugins" "$OUT/Effects"
 cp "$REPO/signalrgb/RMEdiy ADI-2.js"    "$OUT/Plugins/"
-cp "$REPO/signalrgb/RMEdiy Meters.html" "$OUT/Plugins/"
+cp "$REPO/signalrgb/RMEdiy Meters.html" "$OUT/Effects/"
 [ -f "$REPO/LICENSE" ] && cp "$REPO/LICENSE" "$OUT/"
 
 cat > "$OUT/README.md" <<'MD'
@@ -42,17 +42,16 @@ JavaScript.
 
 ## Install
 
-**Easiest:** open RMEdiy's console, go to the ADI-2 meter colour panel, choose
-the **SignalRGB** source, and press **Install plugin**. RMEdiy carries a copy
-and knows where SignalRGB keeps its plugins.
+**Easiest:** open RMEdiy's console, go to **Setup**, and press **Install** under
+Integrations. RMEdiy carries a copy and knows where SignalRGB keeps its plugins.
 
-**By hand:** copy `Plugins/` into your SignalRGB user directory, then restart
+**By hand:** copy `Plugins/` and `Effects/` into your SignalRGB user directory, then restart
 SignalRGB and enable the **RMEdiy ADI-2** device.
 
 That directory is a *setting*, so do not assume `Documents\WhirlwindFX` - a
-OneDrive-redirected Documents moves it and it can be pointed anywhere. The
-only reliable answer is SignalRGB's own log under
-`%LOCALAPPDATA%\WhirlwindFX\SignalRgb\Logs`, which prints the path it loaded
+OneDrive-redirected Documents moves it and it can be pointed anywhere. It is
+`UserDirectory` under `HKCU\Software\WhirlwindFX\SignalRgb`, and SignalRGB's log under
+`%LOCALAPPDATA%\WhirlwindFX\SignalRgb\Logs`, also prints the path it loaded
 from:
 
 ```
@@ -60,8 +59,7 @@ Custom Plugin File Loaded for Path: C:/SRGB/WhirlwindFX/Plugins/....js
 ```
 
 A plugin in the wrong folder is ignored in silence - no error, the device
-simply never appears. And `GET /api/v1/lighting/effects` is not a test of
-whether a local plugin loaded: it returns the cloud library only.
+simply never appears.
 
 ## Settings
 

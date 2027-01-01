@@ -29,10 +29,10 @@ const setCanvas = (rgb) => {
 };
 
 const device = {
-  setName() {}, createSubdevice() {}, setSubdeviceName() {},
-  setSubdeviceLeds() {}, setSubdeviceSize() {}, removeSubdevice() {},
+  setName() {}, setSize(size) { this.size = size; },
+  setControllableLeds(names, places) { this.leds = [names, places]; },
   log: (m) => logs.push(String(m)),
-  subdeviceColor: (_id, x, y) => canvas.get(`${x},${y}`) ?? [0, 0, 0],
+  color: (x, y) => canvas.get(`${x},${y}`) ?? [0, 0, 0],
 };
 
 const service = {
@@ -84,7 +84,7 @@ try {
 
 // --- the exports SignalRGB calls -------------------------------------------
 for (const name of ["Name", "Version", "Type", "Publisher", "Size",
-                    "DefaultPosition", "DefaultScale", "ControllableParameters",
+                    "DefaultPosition", "DefaultScale", "LedNames", "LedPositions", "ControllableParameters",
                     "Initialize", "Render", "Shutdown",
                     // Validate() is for USB HID endpoints; a network plugin
                     // is created by its DiscoveryService instead.
@@ -109,6 +109,8 @@ for (const p of params || []) {
 }
 
 run("Initialize()", () => mod.Initialize());
+// SignalRGB can only move a device that has lights of its own.
+if (device.leds?.[0].length !== 16 || device.leds[1].length !== 16) fail("the device has no lights of its own, so it cannot be moved from RMEdiy");
 
 // A plain colour must reach the server.
 setCanvas([0, 200, 220]);

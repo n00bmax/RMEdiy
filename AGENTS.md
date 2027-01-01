@@ -431,9 +431,18 @@ SignalRGB's own log, under
 
     Custom Plugin File Loaded for Path: C:/SRGB/WhirlwindFX/Plugins/....js
 
-Nor is `GET /api/v1/lighting/effects` a test of whether a local effect loaded:
-it returns the cloud library only, so a locally installed effect is absent
-from it even when the app has it.
+That line is gone from the newest logs after a few days, and the installer then offered
+the wrong folder. `UserDirectory` under `HKCU\Software\WhirlwindFX\SignalRgb` is read
+first now. The effect belongs in `Effects`, not in `Plugins`.
+
+**SignalRGB has two local interfaces** (`signalrgb/app.go`). The documented one, port 16038,
+has effect, brightness and layouts. Only its MCP server on 127.0.0.1:16037, which its
+documentation does not mention, has the places of the devices: `read_devices`,
+`device_position` and `device_writeposition`. Its canvas is 320 by 200, and a device takes its
+size in lights times its scale. Only whole devices are reported, so our plugin has its
+lights on the device and not on a subdevice, and fans and strips cannot be drawn. The layout
+in the registry is never written. Nothing but `RMEdiyADI2` is ever moved. A changed
+plugin is loaded by SignalRGB 2.5 without a restart.
 
 **A network plugin needs a `DiscoveryService`.** SignalRGB loads plugins by
 matching VID and PID against the USB bus; a `Type() "network"` plugin has
@@ -578,6 +587,7 @@ use a higher one, not the other way round.
 | `api` | the REST calls for the ADI-2, the converters and the screen |
 | `metercolor`, `screen` | the ADI-2's meter colour and where it comes from |
 | `adibackup`, `cables` | named ADI-2 backups; cables the user noted |
+| `integrations` | the Home Assistant integration as a download, and the address for the command in Setup |
 | `console` | serves `web_static`, and keeps what open pages report about themselves |
 | `pkg/mcp` | the MCP protocol itself: tools, documents, HTTP, standard input and output. Knows no audio |
 | `pkg/oscmcp`, `cmd/osc-mcp` | search, checks and TotalMix's rules for any OSC device, and a program with only those. `internal/mcp` uses the same ones |
@@ -656,6 +666,7 @@ node tools/undo-check.mjs         # undo names, asks and takes back the right st
 node tools/scene-check.mjs        # the recall window leaves out what it is told
 node tools/speaker-check.mjs      # a speaker set says what its outputs really do
 node tools/signal-path-check.mjs  # the no-sound view names the first thing in the way
+node tools/integrations-check.mjs # the lighting layout and the installation cards
 node tools/diagram-check.mjs      # every unit's block diagram: no line through a box, no socket missing
 node tools/analysis-check.mjs     # the kept levels, their gaps and averages, and the scope's scale
 node tools/help-check.mjs         # the hover help knows every setting and its paragraph

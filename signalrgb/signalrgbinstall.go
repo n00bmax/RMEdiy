@@ -25,10 +25,16 @@ import (
 //go:embed RMEdiy*.js RMEdiy*.html
 var signalRGBPlugin embed.FS
 
-// pluginFiles maps the embedded name to the name SignalRGB expects on disk.
+// pluginFiles has the folder of each file, next to one another in SignalRGB's user
+// directory. An effect in Plugins is ignored without a word.
 var pluginFiles = map[string]string{
-	"RMEdiy ADI-2.js":    "RMEdiy ADI-2.js",
-	"RMEdiy Meters.html": "RMEdiy Meters.html",
+	"RMEdiy ADI-2.js":    "Plugins",
+	"RMEdiy Meters.html": "Effects",
+}
+
+// fileTarget is where a file goes, given the Plugins folder that was found.
+func fileTarget(plugins, name string) string {
+	return filepath.Join(filepath.Dir(plugins), pluginFiles[name], name)
 }
 
 // isPluginsFolder reports whether dir's last element is SignalRGB's Plugins
@@ -58,12 +64,12 @@ func isPluginsFolder(dir string) bool {
 // silence - no error, the device simply never appears - so guessing wrong
 // produces the most confusing possible outcome.
 //
-// SignalRGB's own log is the only authority, because it prints the path it
+// SignalRGB keeps the folder in its settings, and its log prints the path it
 // actually loaded from:
 //
 //	Custom Plugin File Loaded for Path: C:/SRGB/WhirlwindFX/Plugins/....js
 //
-// So the log is read first and the conventional locations are only fallbacks.
+// So those come first and the conventional locations are only fallbacks.
 func signalRGBPluginDirs() []string {
 	if runtime.GOOS != "windows" {
 		return nil
@@ -81,6 +87,11 @@ func signalRGBPluginDirs() []string {
 		}
 	}
 
+	// Its own setting first. The log names the folder too, but only when a plugin was
+	// loaded, and after a few days that line has gone from the newest logs.
+	if dir := userDirectory(); filepath.IsAbs(dir) {
+		add(filepath.Join(dir, "Plugins"))
+	}
 	for _, dir := range pluginDirsFromLog() {
 		add(dir)
 	}
@@ -193,6 +204,10 @@ func APISignalRGBPlugin(w http.ResponseWriter, r *http.Request, _ httprouter.Par
 		payload["installed"] = true
 		payload["path"] = target
 		payload["up_to_date"] = string(got) == string(want)
+		effect, _ := signalRGBPlugin.ReadFile("RMEdiy Meters.html")
+		have, err := os.ReadFile(fileTarget(dir, "RMEdiy Meters.html"))
+		payload["effect_installed"] = err == nil
+		payload["effect_up_to_date"] = err == nil && string(have) == string(effect)
 		break
 	}
 	httpjson.Write(w, http.StatusOK, payload)
@@ -218,18 +233,18 @@ func APISignalRGBPluginInstall(w http.ResponseWriter, r *http.Request, _ httprou
 	}
 
 	dir := dirs[0]
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		httpjson.Error(w, http.StatusInternalServerError, err.Error())
-		return
-	}
 	written := make([]string, 0, len(pluginFiles))
-	for embedded, name := range pluginFiles {
-		data, err := signalRGBPlugin.ReadFile(embedded)
+	for name := range pluginFiles {
+		data, err := signalRGBPlugin.ReadFile(name)
 		if err != nil {
 			httpjson.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		target := filepath.Join(dir, name)
+		target := fileTarget(dir, name)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			httpjson.Error(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		if err := os.WriteFile(target, data, 0o644); err != nil {
 			httpjson.Error(w, http.StatusInternalServerError,
 				fmt.Sprintf("could not write %s: %v", target, err))
@@ -242,7 +257,8 @@ func APISignalRGBPluginInstall(w http.ResponseWriter, r *http.Request, _ httprou
 		"installed": true,
 		"dir":       dir,
 		"files":     written,
-		// SignalRGB loads plugins at start; it will not pick this up live.
-		"next": "Restart SignalRGB, then enable the \"RMEdiy ADI-2\" device in its Devices list.",
+		// SignalRGB 2.5 loaded a changed plugin within seconds. Older ones read the
+		// folder only when they start.
+		"next": "If the \"RMEdiy ADI-2\" device does not appear in SignalRGB within a minute, restart SignalRGB.",
 	})
 }

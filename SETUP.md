@@ -199,7 +199,9 @@ address and the outgoing port.
 
 ### 5. Connect Home Assistant
 
-Copy `home_assistant_rmediy` to `config/custom_components/rmediy`, restart Home
+In RMEdiy's console, **Setup** has a command under **Integrations** that downloads the
+integration from RMEdiy into `config/custom_components/rmediy`. Paste it in Home
+Assistant's Terminal app. Or copy the folder `home_assistant_rmediy` there yourself. Then restart Home
 Assistant, add **RMEdiY** from Settings › Devices & services, and give it the
 host, port and API key.
 
@@ -1498,6 +1500,7 @@ themselves. **Add element** puts something on the current one:
 | Hardware picture | a unit's front, back or both, with its lamps and displays live. An ADI-2 sends no levels, so its display shows the channel that feeds it, which you choose under the picture |
 | Control room | mute all, dim, mono, speaker B, talkback, external in and mute FX, as far as TotalMix reports them |
 | Snapshots and scenes | loads a TotalMix snapshot or recalls a saved scene |
+| PC lighting | SignalRGB: effect, brightness, on and off, and its layout. Drag ADI-2 to choose which part of the picture colours its meters. The other devices are shown to aim by and are moved in SignalRGB. Needs SignalRGB on the same computer, and its local API, which needs a Pro account |
 | Equipment | which devices answer, and what dropped out or came back |
 | Surround meters | the surround bed as meter faces |
 | EQ curve | one channel's EQ |
@@ -2047,8 +2050,10 @@ table, for a screen reader or for copying.
 
 ## Home Assistant
 
-Copy `home_assistant_rmediy` to `config/custom_components/rmediy`, restart Home
-Assistant, then add RMEdiY from Settings › Devices & services. Enter the host,
+In RMEdiy's console, **Setup** has a command under **Integrations** that downloads the
+integration from RMEdiy into `config/custom_components/rmediy`. Paste it in Home
+Assistant's Terminal app. Or copy the folder `home_assistant_rmediy` there yourself. Then restart Home
+Assistant and add RMEdiY from Settings › Devices & services. Enter the host,
 the RMEdiator port and the same API key as `device.server.api_key`.
 
 The integration is local push: it keeps the RMEdiy websocket open and only polls
@@ -2228,20 +2233,14 @@ for N**, or **never pushed**. The plugin re-sends even an unchanged colour
 every 5 seconds, so "silent" genuinely means it is not running.
 
 - *Never pushed* - the "RMEdiy ADI-2" device is not enabled in SignalRGB, or
-  the plugin is in the wrong folder. In this state the console shows an
-  **Install plugin** button, which writes the plugin for you; press it, then
-  restart SignalRGB and enable the device. It finds the folder by reading
-  SignalRGB's own log rather than guessing, because SignalRGB's user directory
-  is a setting - `Documents\WhirlwindFX` is only the default, OneDrive moves
-  it, and it can be pointed anywhere. If the button says it could not find the
-  folder, run SignalRGB once so it writes a log, or copy `Plugins/` in by hand
-  from the plugin repo. The log lives under
-  `%LOCALAPPDATA%\WhirlwindFX\SignalRgb\Logs` and prints
-  `Custom Plugin File Loaded for Path: ...`, which is the path to use.
+  the plugin is not installed. **Setup** has **Install** or **Update** for it under
+  Integrations. Then enable the device in SignalRGB. If it is not listed within a
+  minute, restart SignalRGB. RMEdiy reads the folder from SignalRGB's settings,
+  because it can be anywhere. If it finds none, run SignalRGB once, or copy the files
+  in by hand from the plugin repo: the `.js` into `Plugins`, the `.html` into `Effects`.
 
   A plugin in the wrong folder is ignored in silence - no error, the device
-  simply never appears. And `GET /api/v1/lighting/effects` is not a test of
-  whether a local plugin loaded: it returns the cloud library only.
+  simply never appears.
 - *Refused* counts rising - `sync.rgb.source` is not `signalrgb`, so pushes
   are rejected with 409. Only one source may own the colour.
 

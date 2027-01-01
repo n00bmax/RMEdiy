@@ -110,6 +110,11 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/displays/preview", "A small picture of a screen, for choosing the region", "", false},
 	{"GET", "/api/signalrgb/plugin", "Whether the SignalRGB plugin is installed and up to date", "", false},
 	{"POST", "/api/signalrgb/plugin/install", "Installs the SignalRGB plugin on this computer", "{}", true},
+	{"GET", "/api/signalrgb", "What SignalRGB is doing: effect, brightness, layouts, and where its devices are", "", false},
+	{"POST", "/api/signalrgb", "Changes SignalRGB's effect, layout or brightness, or turns the lighting on or off", `{"brightness":60}`, true},
+	{"PUT", "/api/signalrgb/position", "Moves the ADI-2's device on SignalRGB's canvas. No other device can be moved", `{"x":32,"y":55,"w":48,"h":42}`, true},
+	{"GET", "/api/integrations", "What installing an integration needs: this computer's address and the versions", "", false},
+	{"GET", "/api/integrations/homeassistant", "The Home Assistant integration as a tar.gz for custom_components", "", false},
 
 	{"GET", "/api/console/stats", "How the open pages are doing: frame rate, version and dropped updates", "", false},
 	{"POST", "/api/console/stats", "Where a page reports that", "{}", false},

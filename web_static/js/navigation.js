@@ -44,7 +44,7 @@ function switchView(view) {
   // A hidden panel measures 0, so every cached width is stale after a switch.
   invalidateWidths();
   Object.keys(state.dirty).forEach((k) => { state.dirty[k] = true; });
-  if (view === "setup") { showPageHealth(); renderAudioState(state.status?.audio); loadConfig(); runChecks(); }
+  if (view === "setup") { showPageHealth(); renderAudioState(state.status?.audio); loadConfig(); runChecks(); loadIntegrations(); }
   if (view === "device") renderDevice();
   setDashEdit(false);
   if (view === "dash") { invalidateWidths(); buildDash(); }

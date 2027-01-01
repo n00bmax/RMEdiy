@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="/css/report.css">
     <link rel="stylesheet" href="/css/surround.css">
     <link rel="stylesheet" href="/css/lighting.css">
+    <link rel="stylesheet" href="/css/signalrgb.css">
     <link rel="stylesheet" href="/css/devices.css">
     <link rel="stylesheet" href="/css/mixer.css">
     <link rel="stylesheet" href="/css/channel.css">
@@ -924,6 +925,10 @@
             <input id="event-find" type="search" placeholder="Find, such as mute main" aria-label="Find an event" autocomplete="off"></header>
           <ul id="event-list" class="event-list"></ul>
         </section>
+        <section class="panel integrations">
+          <header><h2>Integrations</h2></header>
+          <div id="intg-list" class="check-groups"></div>
+        </section>
         <details class="panel hidden-routes" id="hidden-routes">
           <summary>Open sends that OSC does not show <span class="hint" id="hidden-count"></span></summary>
           <p class="hint">A channel hidden in TotalMix keeps its routing and still plays, but the mixer here does not get it. To change one, show the channel in TotalMix.</p>
@@ -1663,6 +1668,8 @@
   <script src="/js/hardware-card.js" defer></script>
   <script src="/js/hardware-diagrams.js" defer></script>
   <script src="/js/card-extra.js" defer></script>
+  <script src="/js/signalrgb.js" defer></script>
+  <script src="/js/integrations.js" defer></script>
   <script src="/js/dash-controls.js" defer></script>
   <script src="/js/dash-surround.js" defer></script>
   <script src="/js/dash-elements.js" defer></script>

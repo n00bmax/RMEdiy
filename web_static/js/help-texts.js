@@ -17,6 +17,8 @@ const HELP_PARTS = [
   [".dock-tools", "Control room", "Channels that stay at the right of the outputs. It starts with those TotalMix has assigned. Tick others in the list, or drag them in by their names. The button beside it narrows this block only."],
   ["[data-fixed-open]", "Always in view", "Channels that stay at the left of this row while the others scroll. Tick them in the list, or drag them in by their names."],
   ["#picked-bar", "Selected channels", "Ctrl+click on a channel's name adds it, Shift+click adds all up to it, Esc clears. Change opens one menu for all of them."],
+  [".srgb-stage", "Lighting layout", "SignalRGB's picture and where its devices stand in it. The ADI-2 takes the average colour of its box. Only that one can be moved here."],
+  ["#intg-list", "Integrations", "Other programs that work with RMEdiy, and how to install each."],
   ["#path-steps", "Signal path", "The way from this source to this output, in the order TotalMix has it. A lit line has sound in it. Press a box to go to its setting."],
   ['#rig-view [data-view="diagrams"]', "Block diagrams", "What is inside each unit and how it is joined, after the drawing in its manual. Press a socket for its levels, or a part for its setting."],
   [".strip-mono", "Mono", "This output is a single socket, so there is nothing to pan."],

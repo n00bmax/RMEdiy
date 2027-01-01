@@ -47,12 +47,16 @@ for (let y = 0; y < GRID; y++) {
 }
 
 export function Name() { return "RMEdiy ADI-2"; }
-export function Version() { return "2.0.0"; }
+export function Version() { return "2.1.0"; }
 export function Type() { return "network"; }
 export function Publisher() { return "n00bmax"; }
 export function Size() { return [GRID, GRID]; }
 export function DefaultPosition() { return [75, 70]; }
-export function DefaultScale() { return 1.0; }
+export function DefaultScale() { return 10.0; }
+/* The lights are the device's own and not a subdevice's: SignalRGB reports and moves
+ * only whole devices, so RMEdiy's layout editor could not reach them there. */
+export function LedNames() { return vLedNames; }
+export function LedPositions() { return vLedPositions; }
 
 /* global controller:readonly device:readonly service:readonly */
 /* global shutdownColor:readonly apiKey:readonly minInterval:readonly */
@@ -85,11 +89,8 @@ export function Initialize() {
 	lastKey = "";
 	lastSentAt = 0;
 	device.setName(controller.name);
-	device.createSubdevice("Primary");
-	// Without a name SignalRGB lists this as "Unknown Subdevice".
-	device.setSubdeviceName("Primary", "ADI-2 Meters");
-	device.setSubdeviceLeds("Primary", vLedNames, vLedPositions);
-	device.setSubdeviceSize("Primary", GRID, GRID);
+	device.setSize([GRID, GRID]);
+	device.setControllableLeds(vLedNames, vLedPositions);
 	device.log(`[RMEdiy] ready, talking to ${endpoint()}`);
 }
 
@@ -155,7 +156,7 @@ function identifying(rgb) {
 function averageCanvas() {
 	let r = 0, g = 0, b = 0, n = 0;
 	for (const [x, y] of vLedPositions) {
-		const c = device.subdeviceColor("Primary", x, y);
+		const c = device.color(x, y);
 		if (!c || c.length < 3) continue;
 		r += c[0]; g += c[1]; b += c[2]; n++;
 	}

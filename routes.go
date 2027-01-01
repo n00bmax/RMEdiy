@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"github.com/n00bmax/RMEdiy/internal/hub"
+	"github.com/n00bmax/RMEdiy/internal/integrations"
 	"github.com/n00bmax/RMEdiy/internal/rmenet"
 	"net/http"
 	"strings"
@@ -236,6 +237,11 @@ func initRmediator() {
 	router.GET("/api/adi/metercolor", auth.ReadGate(api.APIMeterColor))
 	router.GET("/api/signalrgb/plugin", auth.ReadGate(signalrgb.APISignalRGBPlugin))
 	router.POST("/api/signalrgb/plugin/install", signalrgb.APISignalRGBPluginInstall)
+	router.GET("/api/signalrgb", auth.ReadGate(signalrgb.APIState))
+	router.POST("/api/signalrgb", signalrgb.APISet)
+	router.PUT("/api/signalrgb/position", signalrgb.APIMove)
+	router.GET("/api/integrations", auth.ReadGate(integrations.APIIntegrations))
+	router.GET("/api/integrations/homeassistant", auth.ReadGate(integrations.APIHomeAssistant))
 	router.POST("/api/adi/metercolor/sync", api.APIMeterColorSync)
 	router.POST("/api/adi/metercolor/push", api.APIMeterColorPush)
 	router.POST("/api/adi/value", api.APIADISetValue)

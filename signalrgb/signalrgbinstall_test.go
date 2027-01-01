@@ -10,7 +10,7 @@ import (
 // SignalRGB loads. A missing file is a silent failure: the install reports
 // success and the device never appears.
 func TestTheEmbeddedPluginIsComplete(t *testing.T) {
-	for embedded, name := range pluginFiles {
+	for embedded, folder := range pluginFiles {
 		data, err := signalRGBPlugin.ReadFile(embedded)
 		if err != nil {
 			t.Fatalf("%s is not embedded: %v", embedded, err)
@@ -18,8 +18,8 @@ func TestTheEmbeddedPluginIsComplete(t *testing.T) {
 		if len(data) == 0 {
 			t.Fatalf("%s is embedded but empty", embedded)
 		}
-		if filepath.Base(embedded) != name {
-			t.Fatalf("%s would install as %q, which is not its own name", embedded, name)
+		if want := map[string]string{".js": "Plugins", ".html": "Effects"}[filepath.Ext(embedded)]; folder != want {
+			t.Fatalf("%s would go to %s, where SignalRGB does not look for it", embedded, folder)
 		}
 	}
 	if len(pluginFiles) < 2 {

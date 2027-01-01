@@ -39,6 +39,7 @@ function wire() {
   wireCables();
   wireChecks();
   wireEvents();
+  wireIntegrations();
   wireGuide();
   wireAPIDocs();
   wireMeterText();

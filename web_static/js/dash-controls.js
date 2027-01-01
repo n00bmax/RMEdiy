@@ -124,6 +124,10 @@ const DASH_CONTROLS = {
     },
   },
   adi: { name: "ADI-2 status", w: 4, h: 7, opts: [], mount: (host) => mountMarkup(host, dashAdiMarkup) },
+  lighting: {
+    name: "PC lighting", w: 6, h: 7, opts: [],
+    mount: (host) => mountLighting(host),
+  },
   equipment: {
     name: "Equipment", w: 4, h: 7, opts: [],
     mount: (host) => mountMarkup(host, dashEquipmentMarkup),

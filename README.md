@@ -288,7 +288,7 @@ Use the [local integration](./home_assistant_rmediy/) to adjust volume, mute or 
 
 ### SignalRGB
 
-Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./signalrgb/). Install it from the console or use the [standalone plugin](https://github.com/n00bmax/rmediy-signalrgb).
+Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./signalrgb/). A dashboard card changes the effect and brightness, and shows SignalRGB's layout, where you drag the ADI-2 to the part of the picture it should follow. Install it in Setup under Integrations or use the [standalone plugin](https://github.com/n00bmax/rmediy-signalrgb).
 
 ### Terminal
 
