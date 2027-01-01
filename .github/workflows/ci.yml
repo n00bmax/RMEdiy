@@ -61,7 +61,15 @@ jobs:
       # The race detector is the reason this job exists on more than one OS.
       # It only reports races on paths a test drives concurrently, so the
       # tests that matter here are the ones that drive them deliberately.
-      - run: go test -race -count=1 -timeout 300s ./...
+      # The log can only be read when signed in, an annotation by anybody.
+      - name: Race detector
+        shell: bash
+        run: |
+          go test -race -count=1 -timeout 300s ./... > race.log 2>&1 || {
+            cat race.log
+            grep -E -A6 -- '--- FAIL|^panic|_test.go:|DATA RACE' race.log | head -40 | sed 's/^/::error::/'
+            exit 1
+          }
         env:
           CGO_ENABLED: 1
 

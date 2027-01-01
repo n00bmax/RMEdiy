@@ -16,6 +16,11 @@ import (
 // A local fake mixer. Verify the request sequence and heartbeat, including
 // the shared port on distinct IPs, and that the only setting sent is Post FX.
 func TestRemoteSubscription(t *testing.T) {
+	if c, err := net.ListenPacket("udp4", PostFX.ip()+":0"); err != nil {
+		t.Skipf("this computer has no %s: %v", PostFX.ip(), err) // a Mac, unless somebody added it
+	} else {
+		c.Close()
+	}
 	host, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.ParseIP(hostIP)})
 	if err != nil {
 		t.Fatal(err)

@@ -47,12 +47,12 @@ function peakAt(power, i) {
   return { step, hz: stepHz(step), db: fineDB(sum) };
 }
 /* How clean a test tone is. Only where one tone is nearly everything there is: in music
- * the overtones belong to the sound. Overtones are counted up to the tenth and 20 kHz. */
+ * the overtones belong to the sound. A tenth of its level may be something else. Overtones are counted up to the tenth and 20 kHz. */
 function toneQuality(power) {
   const all = power.reduce((sum, p) => sum + p, 0), tone = finePeaks(power, 1, -80)[0];
   if (!tone || !(all > 0)) return null;
   const around = (step) => finePower(power, step - 3.5, step + 3.5), main = around(tone.step);
-  if (main < 0.8 * all) return null;
+  if (main < 0.99 * all) return null;
   let over = 0, n = 0;
   for (let k = 2; k <= 10; k++) {
     const step = tone.step + hzStep(k * FINE.from);

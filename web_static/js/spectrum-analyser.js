@@ -236,7 +236,11 @@ function drawTones(ctx, c, o, now, { x, y, from, to, right, top, t, floor }) {
     const power = louderOf(c.power);
     c.tonesAt = now;
     c.tones = finePeaks(power, FINE.steps, floor);
-    c.tone = toneQuality(power);
+    // A bass note can be as pure for a moment. A test tone stays as it is.
+    const tone = toneQuality(power), same = tone && c.was && Math.abs(hzStep(tone.hz) - hzStep(c.was.hz)) < 0.5 && Math.abs(tone.db - c.was.db) < 0.5;
+    c.steady = same ? (c.steady || 0) + 1 : 0;
+    c.was = tone;
+    c.tone = c.steady >= 8 ? tone : null;
   }
   const taken = [];
   for (const tone of c.tones.filter((p) => p.step >= from && p.step <= to).slice(0, most)) {

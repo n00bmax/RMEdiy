@@ -99,7 +99,7 @@ func TestFineSpectrumIsQuickEnough(t *testing.T) {
 	}
 	each := time.Since(begun) / 20
 	t.Logf("one slice takes %v", each)
-	if each > 12*time.Millisecond {
+	if each > 12*time.Millisecond && !withRaceDetector {
 		t.Errorf("one slice takes %v of the 50 ms there are", each)
 	}
 }

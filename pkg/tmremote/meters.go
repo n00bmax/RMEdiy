@@ -15,6 +15,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -181,6 +182,9 @@ func Listen(ctx context.Context, from Point, port int, device string, link *Link
 	lc := listenConfig()
 	c, err := lc.ListenPacket(ctx, "udp4", net.JoinHostPort(from.ip(), fmt.Sprint(port)))
 	if err != nil {
+		if runtime.GOOS == "darwin" {
+			return fmt.Errorf("%w: a Mac has this address only after: sudo ifconfig lo0 alias %s", err, from.ip())
+		}
 		return err
 	}
 	defer c.Close()
