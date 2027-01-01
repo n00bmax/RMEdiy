@@ -918,6 +918,11 @@ check for it in `settings-check` was vacuous at first: the sandbox's frame
 clock was 0, so every step was zero and both calls agreed. It drives
 `frame()` now and fails if the step is zero.
 
+**Stopping a MIDI listener does not close its port.** gomidi's stop only takes the reader away.
+The unit goes on sending into the open port, and from the 1024th message on rtmidi prints
+"message queue limit reached" for each one. The ADI-2's listener was restarted that way, so
+whoever calls stop has to call `Close` as well.
+
 **A SysEx listener's buffer is a crash, not a tuning knob.** gomidi copies
 SysEx into a fixed buffer without a bounds check, so a message one byte past
 it panics on the MIDI callback thread, where nothing can recover, and the

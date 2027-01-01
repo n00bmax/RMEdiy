@@ -93,9 +93,12 @@ func RestartSysExListener() error {
 func listenOn(in drivers.In) error {
 	stop, err := midi.ListenTo(in, sysExHandler, midi.UseSysEx(), midi.SysExBufferSize(midiport.SysExBuffer))
 	if err != nil {
+		_ = in.Close()
 		return fmt.Errorf("listening on %s: %w", in.String(), err)
 	}
-	stopListen = stop
+	// Stopping only takes the reader away. The port has to be closed as well, or the unit's
+	// messages pile up in it and rtmidi prints a line for each one from the 1024th on.
+	stopListen = func() { stop(); _ = in.Close() }
 	klog.InfoS("listening for ADI-2 SysEx", "port", in.String())
 	return nil
 }
