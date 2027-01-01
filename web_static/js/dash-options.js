@@ -8,6 +8,7 @@ function dashOptField(kind, item) {
   if (kind === "target") return dashTargetField(o);
   if (kind === "quick") return quickField(o);
   if (kind === "hardware") return hardwareField(o);
+  if (kind === "diagram") return diagramField(o);
   if (kind === "measured") return measuredField(o, audioCells());
   if (kind === "measuredpair") return measuredField(o, phaseCells());
   if (kind === "reference") return referenceField(o);

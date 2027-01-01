@@ -243,6 +243,7 @@ function frame(now) {
       openTextWindow(now);
       paintRigScreens(now);
       paintRigMeters(now);
+      paintRigDiagrams();
       /* A socket's tone is lock and routing state, which changes on a
        * scale of seconds. It was recomputed on every paint - every socket
        * of every unit, plus a DOM query - which is work in the same frame

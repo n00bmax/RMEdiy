@@ -211,6 +211,10 @@ const ELEMENTS = {
     name: "Highest levels", w: 4, h: 7, opts: ["bus"],
     mount: (host, o) => mountHighest(host, o),
   },
+  diagram: {
+    name: "Block diagram", w: 12, h: 10, opts: ["diagram"],
+    mount: (host, o) => mountDiagramCard(host, o),
+  },
   path: {
     name: "Signal path", w: 6, h: 8, opts: ["path"],
     mount: (host, o) => mountPath(host, o),

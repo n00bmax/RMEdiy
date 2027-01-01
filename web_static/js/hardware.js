@@ -775,13 +775,18 @@ function renderRig() {
   host.dataset.faces = state.rigFace === "both" ? "2" : "1";
   const scanFor = (d) => madiUnitByID(d.id);
 
-  host.replaceChildren();
   if (!devices.length) {
     host.innerHTML = `<p class="hint">No devices yet. RMEdiy looks for them at startup.</p>`;
     return;
   }
 
   const converters = inMadiOrder(devices.filter((d) => d.kind === "madi"), scanFor);
+  if (rigView() === "diagrams") {
+    showRigDiagrams(host, [...devices.filter((d) => d.kind !== "madi"), ...converters]);
+    showRigHint(devices);
+    return;
+  }
+  host.replaceChildren();
   const direct = devices.filter((d) => d.kind !== "madi");
   const carrier = new Map();
   for (const c of converters) {

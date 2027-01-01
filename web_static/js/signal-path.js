@@ -1,10 +1,12 @@
-/* One source to one output, step by step, and the first thing that stops it.
+/* One source to one output, step by step, and the first thing that stops it. The order
+ * is that of RME's own diagram of a TotalMix channel (UFX+ manual, chapter 38.3).
  *
  * It only reads. Each step says where it is known from: the devices report most
  * of it, a cable or what feeds an ADI-2 is what the user noted. Nothing after the
  * last output is known, and the text says so. */
 const pathChoice = { source: "", output: null };
 let pathTimer = 0;
+let pathDraw = null;
 const PATH_QUIET = -80; // below this a meter shows nothing but noise
 const pathLoudest = (ch) => Math.max(-Infinity, ...stripKeys(ch).map((k) => state.meters[k] ?? -Infinity));
 const pathOutputs = () => stripLeaders((state.channels || []).filter((c) => c.type === "output"));
@@ -21,7 +23,7 @@ function pathFedBy(src) {
 }
 function pathSignal(ch, name) {
   const keys = stripKeys(ch).filter((k) => state.meters[k] !== undefined);
-  if (!keys.length) return { name, state: "unknown", says: "no level reported" };
+  if (!keys.length) return { name, state: "unknown", says: "no level reported", level: null };
   const level = Math.max(...keys.map((k) => state.meters[k]));
   const db = level > PATH_QUIET, average = db ? rmsReading(keys, performance.now())?.avg : undefined;
   return { name, level, state: db ? "ok" : "warn", says: db ? `${formatDB(level)} dBFS now${average > PATH_QUIET ? `, average ${formatDB(average)}` : ""}` : "silent now", cause: db ? "" : `Nothing is playing on ${ch.name} right now` };
@@ -39,6 +41,15 @@ function pathLevel(name, level, cause, go) {
   if (level <= MIN_DB) return { name, state: "bad", says: "all the way down", cause: `${cause} is all the way down`, go };
   return level < -50 ? { name, state: "warn", says: `${formatDB(level)} dB, very low`, cause: `${cause} is very low`, go }
     : { name, state: "ok", says: `${formatDB(level)} dB` };
+}
+/* The effects of a channel: low cut, EQ, dynamics, auto level. A playback has none. */
+function pathEffects(ch, name) {
+  const base = `/${ch.type}/${ch.index}`;
+  if ((ctlValue(`${base}/eq/enable`) ?? null) === null) return [];
+  const delay = Number(ctlValue(`${base}/delay`) || 0);
+  const on = [["lowcut", "low cut"], ["eq", "EQ"], ["dynamics", "dynamics"], ["autolevel", "auto level"], ["roomeq", "Room EQ"]]
+    .filter(([part]) => ctlOn(`${base}/${part}/enable`)).map(([, text]) => text).concat(delay > 0 ? [`delay ${delay} ms`] : []);
+  return [{ name, label: "Effects", state: on.length ? "ok" : "off", says: on.join(", ") || "none on", go: () => goToChannelPage(ch, "eq") }];
 }
 /* What the control room does to the Main and Main B outputs. */
 function pathRoom(out) {
@@ -63,12 +74,12 @@ function pathADI(out) {
     if (!id.startsWith("adi:") || !(feed === `ch:${out.key}` || (feed === main?.id && main.output?.index === out.index))) continue;
     const now = speakerReading(id);
     const go = () => switchView("adi");
-    const add = (step) => steps.push({ ...step, name: now.name, noted: "fed by this output, noted by you" });
+    const add = (step) => steps.push({ ...step, name: now.name, at: "end", noted: "fed by this output, noted by you" });
     if (now.level === undefined && now.mute === undefined) add({ state: "bad", says: "not answering", cause: `${now.name} does not answer`, go });
     else if (now.mute) add({ state: "bad", says: "muted", cause: `${now.name} is muted`, go });
     // A headphone or line volume of -50 dB is ordinary on an ADI-2.
     else add(now.level <= now.min ? { state: "bad", says: "all the way down", cause: `${now.name} is all the way down`, go }
-      : { state: "ok", says: `${formatDB(now.level)} dB` });
+      : { state: "ok", says: `${formatDB(now.level)} dB`, go });
   }
   return steps;
 }
@@ -79,7 +90,7 @@ function pathCables(out) {
     for (const port of RIG_PORTS[slug]) {
       if (!rigSocketChannels(slug, port.id).some((c) => keys.has(c.key))) continue;
       const to = cablesAt(slug, port.id).filter((text) => text.startsWith("to "));
-      if (to.length) steps.push({ name: port.label, state: "noted", says: to.join(", "), noted: "noted by you" });
+      if (to.length) steps.push({ name: port.label, at: "cable", state: "noted", says: to.join(", "), noted: "noted by you" });
     }
   }
   return steps;
@@ -95,13 +106,15 @@ function pathSteps(src, out) {
   const soloOn = (ch) => ctlOn(`/mix/${ch.type === "input" ? "in" : "pb"}/${ch.index}/${out.index}/solo`);
   const solo = soloOn(src) || flags?.solo.some((n) => ctlOn(`/sologroup/${n}`)) ? null : pathSources().find((ch) => ch.key !== src.key && soloOn(ch));
   const steps = [
-    pathSignal(src, src.name),
-    pathMute(src, `${src.name} mute`, flags),
-    pathLevel(`Send into ${out.name}`, send ? send.level : MIN_DB, `The send from ${src.name} into ${out.name}`, show),
-    solo ? { name: "Solo", state: "bad", says: `${solo.name} is soloed`, cause: `${solo.name} is soloed in this submix`, go: show }
-      : { name: "Solo", state: "ok", says: "no other source is soloed" },
-    pathMute(out, `${out.name} mute`, channelGroups_mask(out)),
-    pathLevel(`${out.name} level`, out.level, `The level of ${out.name}`, () => goToStrip(out)),
+    { ...pathSignal(src, src.name), go: () => goToStrip(src) },
+    ...pathEffects(src, `${src.name} effects`),
+    { ...pathMute(src, `${src.name} mute`, flags), label: "Mute" },
+    { ...pathLevel(`Send into ${out.name}`, send ? send.level : MIN_DB, `The send from ${src.name} into ${out.name}`, show), label: "Send", go: show },
+    { name: "Solo", label: `${out.name} submix`, at: "submix", go: show, ...(solo ? { state: "bad", says: `${solo.name} is soloed`, cause: `${solo.name} is soloed in this submix` }
+      : { state: "ok", says: "no other source is soloed", short: "no solo" }) },
+    ...pathEffects(out, `${out.name} effects`),
+    { ...pathMute(out, `${out.name} mute`, channelGroups_mask(out)), label: "Mute" },
+    { ...pathLevel(`${out.name} level`, out.level, `The level of ${out.name}`, () => goToStrip(out)), label: "Level", go: () => goToStrip(out) },
     ...pathRoom(out),
   ];
   const plays = pathSignal(out, `${out.name} signal`);
@@ -109,34 +122,61 @@ function pathSteps(src, out) {
   const others = pathFeeding(out).some((ch) => ch.key !== src.key && pathLoudest(ch) > PATH_QUIET);
   if (plays.state === "ok" && others) plays.says += ", with other sources";
   if (plays.cause) plays.cause = `${out.name} is silent, and nothing reported here explains it`;
-  steps.push(plays);
-  const extra = [ctlOn(`/output/${out.index}/roomeq/enable`) && "Room EQ on",
-    ctlValue(`/output/${out.index}/delay`) > 0 && `delay ${Number(ctlValue(`/output/${out.index}/delay`))} ms`].filter(Boolean);
-  if (extra.length) steps.push({ name: "On the way out", state: "ok", says: extra.join(", ") });
+  steps.push({ ...plays, label: out.name, at: "output", go: () => goToStrip(out) });
   return [...steps, ...pathCables(out), ...pathADI(out)];
 }
 /* The first thing that stops the sound, or else the first that makes it faint. */
 const pathCause = (steps) => steps.find((s) => s.state === "bad") || steps.find((s) => s.state === "warn") || null;
 
-/* Rebuilt only when a step changes its state, so a button keeps the focus. A step
- * with a level has it as a bar too. */
-function renderPathSteps(list, steps, cause) {
-  const shape = JSON.stringify(steps.map((s) => [s.name, s.state, s.noted, Boolean(s.go), s === cause]));
-  if (list.dataset.shape !== shape) {
-    list.dataset.shape = shape;
-    list.innerHTML = steps.map((s, i) => `<li data-state="${s.state}"${s === cause ? ' aria-current="step"' : ""}><b>${esc(s.name)}</b><span></span>`
-      + `${s.go ? `<button type="button" class="chip" data-path-go="${i}">Show</button>` : ""}${s.noted ? `<p>${esc(s.noted)}</p>` : ""}</li>`).join("");
+/* The steps as a diagram. What else feeds the submix stands below it, where the first
+ * line of the chain is long enough to reach the submix. */
+function pathDiagram(steps, cause, others, room, leave) {
+  const made = steps.map((s, i) => ({
+    id: `s${i}`, label: s.label || s.name, says: s.short || s.says.replace(" now", "").replace(/, with other sources$/, ""),
+    title: [s.label ? `${s.name}, ${s.says}` : s.says, s.noted].filter(Boolean).join(", "), at: s.at, level: s.level, go: s.go && (() => { leave?.(); s.go(); }), cause: s === cause,
+    kind: s.at === "submix" ? "hub" : i === 0 || ["output", "cable", "end"].includes(s.at) ? "socket" : "block",
+    state: s.state === "ok" ? "live" : s.state,
+  }));
+  // Several ADI-2 outputs hang on the same cable: under each other, not one after the other.
+  const end = made.findIndex((n) => n.at === "end"), ends = end < 0 ? [] : made.splice(end + 1);
+  const sub = made.findIndex((n) => n.at === "submix");
+  const shown = others.length > 3 ? others.slice(0, 2) : others;
+  let def = diagramChain(made, room, { beside: end });
+  // The place below the submix has to be free, so it cannot be where the chain turns.
+  if (sub > 0 && shown.length && def.nodes[sub].r === 0 && def.nodes[sub].c < def.cols - 1) {
+    const rest = others.slice(shown.length);
+    def = diagramChain(made, room, { beside: end, after: shown.length + (rest.length ? 1 : 0) });
+    const add = (n, r) => { def.nodes.push({ kind: "socket", state: "live", ...n, c: 0, r }); def.wires.push({ a: n.id, b: made[sub].id, into: "bottom", live: n.state !== "off" }); };
+    shown.forEach((o, i) => add({ id: `o${i}`, ...o }, i + 1));
+    if (rest.length) add({ id: "more", label: `${rest.length} more`, says: rest.map((o) => o.label).join(", "), state: "off" }, shown.length + 1);
   }
-  $$("li", list).forEach((li, i) => {
-    setText($("span", li), steps[i].says);
-    li.style.setProperty("--level", `${steps[i].level === undefined ? 0 : meterPercent(steps[i].level, 60).toFixed(1)}%`);
+  ends.forEach((n, i) => {
+    def.nodes.push({ ...n, c: def.nodes[end].c, r: def.nodes[end].r + i + 1 });
+    def.wires.push({ a: made[end - 1].id, b: n.id });
   });
+  // A lit line has sound in it: none without a signal, and none after what stops it.
+  const stop = made.findIndex((n) => n.state === "bad" && n.at !== "end");
+  def.wires.forEach((w) => { if (!w.into) w.live = made[0].state === "live" && (stop < 0 || Number(w.b.slice(1)) <= stop); });
+  return def;
+}
+/* What else is heard in this submix: other sources, and the reverb and echo. */
+function pathOthers(src, out, pick) {
+  const sends = sendLookup(out.index);
+  const list = pathFeeding(out).filter((ch) => ch.key !== src.key).map((ch) => {
+    const level = pathLoudest(ch);
+    return { label: ch.name, level: Number.isFinite(level) ? level : null, state: level > PATH_QUIET ? "live" : "off",
+      says: `send ${formatDB(sends.get(ch.key).level)} dB`, go: pick && (() => pick(ch)) };
+  });
+  const back = ctlValue(`/output/${out.index}/fxreturn`);
+  const fx = ["reverb", "echo"].filter((n) => ctlOn(`/${n}/enable`));
+  if (fx.length && back > MIN_DB) list.unshift({ label: "Reverb and echo", state: "live", says: `${fx.join(", ")}, return ${formatDB(back)} dB` });
+  return list;
 }
 function drawPath() {
   const sheet = $("#path-sheet");
   const outputs = pathOutputs();
   const sources = pathSources();
-  if (!outputs.length || !sources.length) { $("#path-cause").textContent = "TotalMix has not reported its channels yet."; $("#path-steps").innerHTML = ""; return; }
+  if (!outputs.length || !sources.length) { $("#path-cause").textContent = "TotalMix has not reported its channels yet."; return; }
   const out = outputs.find((c) => c.index === pathChoice.output) || outputs[0];
   const src = sources.find((c) => c.key === pathChoice.source) || sources[0];
   const pick = (el, rows, value) => {
@@ -148,11 +188,12 @@ function drawPath() {
   pick($("#path-output"), outputs.map((c) => [c.index, c.name]), out.index);
   const steps = pathSteps(src, out);
   const cause = pathCause(steps);
-  sheet.pathSteps = steps;
   $("#path-cause").dataset.state = cause ? cause.state : "ok";
   setText($("#path-cause"), cause ? `Likely cause: ${cause.cause}.`
     : `Nothing reported stops the sound at ${out.name}. After that come the cable, the amplifier and the speakers, which report nothing.`);
-  renderPathSteps($("#path-steps"), steps, cause);
+  const host = $("#path-steps");
+  pathDraw = pathDraw || mountDiagram(host, "Signal path");
+  pathDraw(pathDiagram(steps, cause, pathOthers(src, out, (ch) => { pathChoice.source = ch.key; drawPath(); }), host.clientWidth, () => sheet.close()));
   const also = pathFedBy(src).filter((c) => c.index !== out.index);
   const chips = also.map((c) => `<button type="button" class="chip" data-path-out="${c.index}">${esc(c.name)}</button>`).join("");
   const box = $("#path-also");
@@ -163,10 +204,9 @@ function drawPath() {
 /* The same as a dashboard card. What is not chosen is the main output, and the source
  * that was loudest there when the card was opened. */
 function mountPath(host, o) {
-  host.innerHTML = '<p class="path-cause"></p><ol class="check-list path-steps"></ol>';
-  const says = $("p", host), list = $("ol", host);
-  let found = null, steps = [], at = -Infinity;
-  host.addEventListener("click", (event) => { if (!isEmbedded()) steps[event.target.closest("[data-path-go]")?.dataset.pathGo]?.go?.(); });
+  host.innerHTML = '<p class="path-cause"></p><div class="path-flow"></div>';
+  const says = $("p", host), flow = $(".path-flow", host), draw = mountDiagram(flow, "Signal path");
+  let found = null, at = -Infinity;
   return () => {
     if (performance.now() - at < 250) return;
     at = performance.now();
@@ -174,11 +214,12 @@ function mountPath(host, o) {
     const out = outputs.find((c) => (o.output ? c.key === o.output : c.key === mainOutKeys()[0]));
     const src = sources.find((c) => c.key === (o.source || found)) || (o.source || !out ? null : pathFeeding(out)[0]);
     found = src?.key;
-    steps = src && out ? pathSteps(src, out) : [];
+    const steps = src && out ? pathSteps(src, out) : [];
     const cause = pathCause(steps);
     says.dataset.state = cause?.state || "ok";
     setText(says, !out || !src ? "Choose a source and an output in Options." : `${src.name} to ${out.name}: ${cause ? cause.cause : "nothing reported stops the sound"}.`);
-    renderPathSteps(list, steps, cause);
+    setHidden(flow, !steps.length);
+    if (steps.length) draw(pathDiagram(steps, cause, pathOthers(src, out, o.source ? null : (ch) => { found = ch.key; at = -Infinity; }), flow.clientWidth));
   };
 }
 function pathFields(o) {
@@ -213,8 +254,6 @@ function wirePath() {
   sheet.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (button?.dataset.pathOut) { pathChoice.output = Number(button.dataset.pathOut); drawPath(); }
-    const go = sheet.pathSteps?.[button?.dataset.pathGo]?.go;
-    if (go) { sheet.close(); go(); }
   });
   $("#path-open").addEventListener("click", () => openPath());
 }

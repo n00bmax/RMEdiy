@@ -86,8 +86,8 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 @media (max-width: 760px) {
   .checks > header h2, .events header input { flex: 1 1 100%; min-width: 0; }
   .checks header button { flex: 1 0 auto; min-height: 36px; }
-  .check-list:not(.path-steps) li { grid-template-columns: 8px minmax(86px, 32%) minmax(0, 1fr); gap: 4px 8px; }
-  .check-list:not(.path-steps) p { grid-column: 2 / -1; }
+  .check-list li { grid-template-columns: 8px minmax(86px, 32%) minmax(0, 1fr); gap: 4px 8px; }
+  .check-list p { grid-column: 2 / -1; }
   .setup-grid fieldset, .setup-grid select { min-width: 0; max-width: 100%; }
   .guide-steps summary span { float: none; display: block; margin-left: 16px; }
 }
@@ -116,12 +116,6 @@ textarea { width: 100%; min-height: 220px; font-size: var(--fs-small); resize: v
 .path-cause { margin: 14px 0 6px; font-size: var(--fs-base); font-weight: 600; }
 .path-cause[data-state="bad"] { color: var(--bad); }
 .path-cause[data-state="warn"] { color: var(--warn); }
-.check-list.path-steps { grid-template-columns: minmax(0, 1fr); }
-.check-list.path-steps li { grid-template-columns: 8px minmax(110px, 38%) minmax(0, 1fr) auto; min-height: 32px; align-items: center; }
-.path-steps li[data-state="warn"]::before { background: var(--warn); }
-.path-steps li[data-state="noted"]::before { background: var(--rig-noted, var(--neon-2)); }
-.path-steps li > span { background: linear-gradient(var(--neon), var(--neon)) left bottom / var(--level, 0%) 2px no-repeat; padding-bottom: 2px; }
-.path-steps li[aria-current] { background: var(--sunken); border-radius: 4px; }
 .path-also { margin-top: 12px; }
 .path-also summary { cursor: pointer; font-size: var(--fs-small); color: var(--text-dim); }
 .path-also div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

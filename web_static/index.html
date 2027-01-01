@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="/css/meters.css">
     <link rel="stylesheet" href="/css/overview.css">
     <link rel="stylesheet" href="/css/speakers.css">
+    <link rel="stylesheet" href="/css/block-diagram.css">
     <link rel="stylesheet" href="/css/card-extra.css">
     <link rel="stylesheet" href="/css/report.css">
     <link rel="stylesheet" href="/css/surround.css">
@@ -762,7 +763,7 @@
         </form>
       </dialog>
 
-      <dialog id="path-sheet" class="sheet" aria-label="Why is there no sound?">
+      <dialog id="path-sheet" class="sheet sheet--wide" aria-label="Why is there no sound?">
         <form method="dialog" novalidate>
           <header><h2>Why is there no sound?</h2><button class="chip" value="">Close</button></header>
           <div class="path-pick">
@@ -770,7 +771,7 @@
             <label>To <select id="path-output"></select></label>
           </div>
           <p id="path-cause" class="path-cause" role="status"></p>
-          <ol id="path-steps" class="check-list path-steps"></ol>
+          <div id="path-steps" class="path-flow"></div>
           <details id="path-also" class="path-also" hidden><summary></summary><div></div></details>
         </form>
       </dialog>
@@ -867,7 +868,7 @@
       <section id="hardware" class="view">
         <div class="toolbar">
           <div class="segmented" id="rig-view" aria-label="View">
-            <button data-view="details">Details</button><button data-view="rack">Rack</button><button data-view="connections">Connections</button>
+            <button data-view="details">Details</button><button data-view="rack">Rack</button><button data-view="connections">Connections</button><button data-view="diagrams">Block diagrams</button>
           </div>
           <span class="hint" id="rig-hint"></span>
           <span class="spacer"></span>
@@ -1654,6 +1655,7 @@
   <script src="/js/spectrum-analyser.js" defer></script>
   <script src="/js/quick-mix.js" defer></script>
   <script src="/js/hardware-card.js" defer></script>
+  <script src="/js/hardware-diagrams.js" defer></script>
   <script src="/js/card-extra.js" defer></script>
   <script src="/js/dash-controls.js" defer></script>
   <script src="/js/dash-surround.js" defer></script>
@@ -1702,6 +1704,7 @@
   <script src="/js/monitor.js" defer></script>
   <script src="/js/speakers.js" defer></script>
   <script src="/js/speaker-editor.js" defer></script>
+  <script src="/js/block-diagram.js" defer></script>
   <script src="/js/signal-path.js" defer></script>
   <script src="/js/lighting.js" defer></script>
   <script src="/js/osc.js" defer></script>

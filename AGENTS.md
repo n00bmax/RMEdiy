@@ -656,6 +656,7 @@ node tools/undo-check.mjs         # undo names, asks and takes back the right st
 node tools/scene-check.mjs        # the recall window leaves out what it is told
 node tools/speaker-check.mjs      # a speaker set says what its outputs really do
 node tools/signal-path-check.mjs  # the no-sound view names the first thing in the way
+node tools/diagram-check.mjs      # every unit's block diagram: no line through a box, no socket missing
 node tools/analysis-check.mjs     # the kept levels, their gaps and averages, and the scope's scale
 node tools/help-check.mjs         # the hover help knows every setting and its paragraph
 node tools/eq-compare-check.mjs   # A/B writes only what differs
@@ -2995,6 +2996,21 @@ the members of a fader group together, so writing one member would also move a
 protected output: such a recall is refused, not done halfway. The automatic
 "Before ..." scene holds only what the recall replaced and ignores the protection,
 or an output protected afterwards would stay as the recall left it.
+
+**Block diagrams are a list of boxes and lines** (`block-diagram.js`), used by the signal
+path and by the units (`hardware-diagrams.js`). The renderer knows nothing about audio.
+RME's own drawings were read from the manuals as pictures, because their text has no
+lines. Selectors that take many sources are drawn as one tall box, or the lines would
+cross. A line is lit only from a source with a signal to a sink with one, and an ADI-2
+mode that is not set is drawn without any. A drawing is for units that are mostly not
+here, so `diagram-check` measures each one: it found sockets that were left out, and a
+line through a box. Put a new unit in `UNIT_DIAGRAMS` with the manual's chapter.
+
+**Cards fill their room with figures, unless told not to** (`card-extra.js`,
+`meterOpts.extraFigures`). They are readings the page already has. The ADI-2's display
+follows its "Hor. Meter" setting: Pre, Post or both, as smooth bars with RME's scale
+lines, and the spectrum is left as it was. Post is worked out from the source and the
+output's settings, because the unit sends no levels.
 
 **Speaker sets are mutes, in an order** (`internal/desk/speakers.go`): the other sets first, then
 levels, then the chosen set opens, so for a moment nothing plays and never both. What

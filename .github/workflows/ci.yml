@@ -88,7 +88,7 @@ jobs:
         run: |
           for harness in module-check theme-check console-smoke settings-check rig-check reliability-check layout-check \
                          scope-check ballistics-check soak-check mixer-check \
-                         mixer-controls-check eq-import-check eq-compare-check diagnostics-check adi-backup-check undo-check scene-check speaker-check signal-path-check analysis-check help-check signalrgb-smoke config-path-smoke; do
+                         mixer-controls-check eq-import-check eq-compare-check diagnostics-check adi-backup-check undo-check scene-check speaker-check signal-path-check diagram-check analysis-check help-check signalrgb-smoke config-path-smoke; do
             echo "== $harness"
             node "tools/$harness.mjs"
           done

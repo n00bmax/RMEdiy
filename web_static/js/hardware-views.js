@@ -1,7 +1,7 @@
-/* The Hardware page's three views: every reading, the units as they sit in a
- * rack, and what is connected to what with the clock each one runs on. */
+/* The Hardware page's views: every reading, the units as they sit in a rack, what is
+ * connected to what with the clock each one runs on, and the units' block diagrams. */
 const RIG_VIEW_KEY = "rmediy.rigView";
-const RIG_VIEWS = ["details", "rack", "connections"];
+const RIG_VIEWS = ["details", "rack", "connections", "diagrams"];
 function rigView() {
   try {
     const saved = localStorage.getItem(RIG_VIEW_KEY);
@@ -143,14 +143,17 @@ function rigConnections(branches) {
 function showRigView() {
   const view = rigView();
   for (const button of $$("#rig-view button")) button.classList.toggle("is-active", button.dataset.view === view);
-  for (const id of ["#rig-face", "#rig-conns"]) $(id).hidden = view === "connections";
+  for (const id of ["#rig-face", "#rig-conns"]) $(id).hidden = view === "connections" || view === "diagrams";
+}
+function setRigView(view) {
+  try { localStorage.setItem(RIG_VIEW_KEY, view); } catch { /* private mode */ }
+  showRigView();
 }
 function wireRigViews() {
   for (const button of $$("#rig-view button")) {
     button.addEventListener("click", () => {
-      try { localStorage.setItem(RIG_VIEW_KEY, button.dataset.view); } catch { /* private mode */ }
       state.rigPort = null;
-      showRigView();
+      setRigView(button.dataset.view);
       renderRig();
     });
   }

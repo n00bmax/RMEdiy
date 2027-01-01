@@ -243,7 +243,8 @@ The Overview takes the same cards. Use **Customise** at its top. Two that are us
 **The Hardware page** draws every unit front and back from its own photograph, with
 the front-panel lamps and the display driven by what the device reports rather
 than by whatever RME's press shot had lit. Show sockets in use marks the sockets
-RMEdiy has a reading for; click one to see what comes out of it.
+RMEdiy has a reading for; click one to see what comes out of it. [Block diagrams](./SETUP.md#block-diagrams)
+shows what is inside each unit, after the drawing in its manual, with its settings and levels on it.
 
 For room correction, [connect Room EQ Wizard](./SETUP.md#correcting-a-speaker-with-rew), measure a
 speaker, look at the proposed filters and compare the response after writing them to TotalMix.

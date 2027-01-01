@@ -1506,7 +1506,8 @@ themselves. **Add element** puts something on the current one:
 | Activity | every channel's level over the last minutes, as colours. Hold it, point at it, or save it as CSV |
 | Global level meter | every channel of the desk at once |
 | Highest levels | the highest level of each channel since the page was opened |
-| Signal path | each step from a source to an output, with the level that arrives |
+| Signal path | the way from a source to an output as a block diagram |
+| Block diagram | what is inside one of your units, with its settings and levels |
 | Spectrum, Spectrum analyser, Spectrogram, Phase | from the [audio measurement](#audio-measurement) |
 | ADI-2 status | clock, settings read, last reply and last change |
 | Note | a heading and a line of text |
@@ -1677,6 +1678,22 @@ merged by `bus/source/destination` and by `address`. A complete frame replaces
 what you hold whenever one arrives. Without the parameter, changes to those two
 topics are sent whole, at most every two seconds.
 
+## Block diagrams
+
+**Block diagrams** on the Hardware page shows what is inside each unit, after the
+drawing in its manual. Each box says what the unit reports about it, and a socket shows
+its level where there is one. A lit line has a signal in it. What no unit reports says
+"not reported".
+
+Press a socket for its meters and readings, or a part for its setting in the mixer, the
+EQ or the ADI-2 page. An ADI-2 Pro is joined differently in each Basic Mode, so there is
+a drawing for each; signals are shown only in the one that is set. An interface has one
+drawing for its sockets and one for the way through TotalMix.
+
+There are drawings for the ADI-2 Pro and DAC, Fireface UFX+, ADI-8 QS, ADI-6432, ADI-642,
+ADI-648, Micstasy, OctaMic XTC, DMC-842 and the M-16 and M-32. Other interfaces show
+TotalMix's. **Block diagram** is also a card for the dashboards.
+
 ## Connections and cables
 
 **Connections** on the Hardware page draws what RMEdiy found, and says under each
@@ -1723,7 +1740,8 @@ to the same model.
 Open it from a channel's menu in the mixer, from the connection check on Setup, or
 with Ctrl+K. Choose a source and an output. It goes through the signal, mutes, the
 send, solo, the output's level, the control room and, where you noted what feeds it,
-the ADI-2. The first thing in the way is named, and **Show** goes to it. It changes
+the ADI-2. They are drawn as a block diagram, with what else feeds the same output
+below it. The first thing in the way is named, and pressing a box goes to it. It changes
 nothing. It cannot see past the last output, so cables and amplifiers are yours to check.
 
 ## Help while you point
