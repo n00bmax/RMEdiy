@@ -103,9 +103,9 @@ function paintPhase(canvas, o = {}) {
   phaseAt.set(id, now);
   const d = phaseData.get(id);
   dashPlaceholder(canvas, !d && audioLeftOut([id]) ? AUDIO_FULL : null);
-  drawPhase(canvas, d && now - d.at < AUDIO_STALE_MS ? d : null);
+  drawPhase(canvas, d && now - d.at < AUDIO_STALE_MS ? d : null, o.axes === "xy");
 }
-function drawPhase(canvas, d) {
+function drawPhase(canvas, d, xy = false) {
   const width = hostWidth(canvas, 260), height = hostHeight(canvas, 260);
   const ctx = hidpi(canvas, width, height), t = theme();
   const foot = 40, r = Math.max(20, Math.min(width / 2 - 20, (height - foot) / 2 - 12));
@@ -125,8 +125,8 @@ function drawPhase(canvas, d) {
   ctx.textAlign = "center";
   ctx.fillStyle = t["--text-dim"];
   const rim = (r + 9) * Math.SQRT1_2;
-  ctx.fillText("L", cx - rim, cy - rim);
-  ctx.fillText("R", cx + rim, cy - rim);
+  ctx.fillText("L", xy ? cx + r + 10 : cx - rim, xy ? cy : cy - rim);
+  ctx.fillText("R", xy ? cx : cx + rim, xy ? cy - r - 7 : cy - rim);
   const now = performance.now();
   if (d) {
     // The picture fills the circle whatever the level: it is about the shape.
@@ -139,7 +139,8 @@ function drawPhase(canvas, d) {
     d.trail.forEach((points, age) => {
       ctx.globalAlpha = 0.75 * (1 - age / PHASE_TRAIL);
       for (let i = 0; i + 1 < points.length; i += 2) {
-        const x = (points[i + 1] - points[i]) * Math.SQRT1_2 * d.gain, y = (points[i + 1] + points[i]) * Math.SQRT1_2 * d.gain;
+        const [a, b] = [points[i] * d.gain, points[i + 1] * d.gain];
+        const x = xy ? a : (b - a) * Math.SQRT1_2, y = xy ? b : (b + a) * Math.SQRT1_2;
         ctx.fillRect(cx + x * r - 0.75, cy - y * r - 0.75, 1.5, 1.5);
       }
     });

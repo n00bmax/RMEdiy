@@ -5,7 +5,7 @@ import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
 const { app, sandbox } = makeSandbox(["state", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
-  "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "newBandMean", "bandLevels", "noteBands", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
+  "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "curveCards", "noteCurves", "curveSays", "finePeaks", "toneQuality", "widen", "finePower", "fineDB", "hzStep", "stepHz", "noteText", "wireCurve", "newBandMean", "bandLevels", "noteBands", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
   "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble", "afterEffects", "fineColumn", "fineClear", "fineAt", "noteFine", "fineCards", "currentTheme", "invalidateTheme", "ballistic", "peakFor", "overLately", "forgetPeaks", "noteArrivals", "passes", "FULL_SCALE_DB"]);
 await new Promise((r) => setTimeout(r, 80));
 
@@ -280,6 +280,61 @@ for (const type of ["stereo", "spectrum"]) {
   if (app.overLately("t:lamp", -30, now + 10)) failures.push("Reset leaves the lamp on");
   sandbox.performance.now = clock;
   Object.assign(state, was);
+}
+
+// The Spectrum analyser: a tone is named where it is and as loud as it is, at any width.
+{
+  const power = new Float64Array(480), put = (hz, db) => {
+    const at = app.hzStep(hz), i = Math.floor(at - 0.5), part = at - 0.5 - i;   // between two steps
+    power[i] += 10 ** (db / 10) * (1 - part);
+    power[i + 1] += 10 ** (db / 10) * part;
+  };
+  put(440, -20);
+  put(880, -60);
+  put(1320, -80);
+  for (const wide of [4, 8, 16]) near(`a tone at ${wide} steps`, app.fineDB(Math.max(...app.widen(power, wide))), -20, 0.02);
+  near("noise over twice the width", app.fineDB(app.widen(new Float64Array(480).fill(1e-6), 8)[200]) - app.fineDB(app.widen(new Float64Array(480).fill(1e-6), 4)[200]), 3.01, 0.01);
+  const [a, b] = app.finePeaks(power, 5, -90);
+  near("the strongest tone", a.hz, 440, 0.5);
+  near("its level", a.db, -20, 0.02);
+  near("the second", b.hz, 880, 1);
+  if (app.noteText(440) !== "A4" || app.noteText(27.5) !== "A0" || app.noteText(61.7) !== "B1") failures.push(`notes: ${app.noteText(440)} ${app.noteText(27.5)} ${app.noteText(61.7)}`);
+  near("overtones", 100 * app.toneQuality(power).overtones, 1.005, 0.01);
+  if (app.finePeaks(new Float64Array(480).fill(1e-6), 5, -90).length) failures.push("an even noise has tones with names");
+  put(700, -18);
+  if (app.toneQuality(power) !== null) failures.push("two tones are taken for a test tone");
+
+  // Each slice counts, frozen stays as it is, and half a pair is no pair.
+  const canvas = { isConnected: true }, c = { at: 2000, keys: ["pb/0", "pb/1"], tau: 0.5, wide: 1, power: [], shown: [], cursors: [], holding: true };
+  const side = (v) => ({ v: Buffer.from(new Uint8Array(480).fill(v)).toString("base64") });
+  app.curveCards.clear();
+  app.curveCards.set(canvas, c);
+  app.noteCurves({ fine: { "pb/0": side(200), "pb/1": side(100) } }, 2000);
+  near("left at once", app.fineDB(c.shown[0][5]), -27, 0.01);
+  app.noteCurves({ fine: { "pb/0": side(0), "pb/1": side(100) } }, 2500);
+  near("left after one time constant", app.fineDB(c.shown[0][5]), -27 - 4.34, 0.02);
+  near("the highest is kept", app.fineDB(c.top[0][5]), -27, 0.01);
+  app.noteCurves({ fine: { "pb/0": side(200) } }, 2550);
+  c.frozen = true;
+  app.noteCurves({ fine: { "pb/0": side(200), "pb/1": side(200) } }, 2600);
+  near("frozen", app.fineDB(c.shown[1][5]), -77, 0.02);
+  c.cursors = [48, 96];
+  if (!/^40\.0 Hz .* 80\.0 Hz .*1\.00 octaves$/.test(app.curveSays(c))) failures.push(`two cursors read: ${app.curveSays(c)}`);
+  app.curveCards.clear();
+
+  // A click sets a cursor, a third one begins anew, and a drag looks closer.
+  const on = {}, sheet = Object.assign(makeElement(), { addEventListener: (what, run) => { on[what] = run; } });
+  Object.assign(c, { view: [0, 480], cursors: [], drag: null });
+  app.wireCurve(sheet, c);
+  const go = (from, to = from) => { on.pointerdown({ button: 0, offsetX: from }); on.pointermove({ offsetX: to, offsetY: 5 }); on.pointerup({}); };
+  go(100); go(200);
+  if (c.cursors.length !== 2 || !(c.cursors[0] < c.cursors[1])) failures.push(`cursors ${c.cursors}`);
+  go(150);
+  if (c.cursors.length !== 1) failures.push("a third click does not begin anew");
+  go(220, 120);
+  if (!(c.view[0] > 0 && c.view[1] < 480 && c.view[0] < c.view[1])) failures.push(`zoomed to ${c.view}`);
+  on.dblclick();
+  if (c.view[0] !== 0 || c.cursors.length) failures.push("a double click does not show all of it");
 }
 
 if (failures.length) { console.error(failures.join("\n")); process.exit(1); }

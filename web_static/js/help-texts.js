@@ -81,6 +81,8 @@ const HELP_PARTS = [
   ["#room-corr-graph", "Measurement", "How loud each tone is at your seat. Peaks boom, dips are missing."],
   // Dashboard cards.
   ['.dash-card[data-t="scope"]', "Surround scope", "Your speakers around you. The further the shape reaches towards one, the louder it plays."],
+  ['.dash-card[data-t="curve"]', "Spectrum analyser", "How loud each tone is. Click for a cursor, and again to compare two places. Drag to look closer, double click for all of it. Freeze stops the picture."],
+  ['.dash-card[data-t="phase"]', "Phase", "Both sides against each other. A narrow upright line is mono, a round cloud is wide stereo. Lying flat, one side is turned round."],
   // Setup.
   ["#over-edit", "Customise", "Adds any dashboard card to this page, such as Quick mix, a spectrum or a picture of a device, and hides what you do not need."],
   ['.dash-card[data-t="quickmix"]', "Quick mix", "The channels you choose, with their level in one output's mix. It does not change which mix the mixer page shows."],

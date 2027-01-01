@@ -1,7 +1,6 @@
 /* The spectrogram in 48 steps an octave (pkg/measure/fine.go). Low tones are listened to for
  * longer than high ones. A long window tells what was in its middle, so each range is
  * drawn at that moment: the bass at the right edge comes a little after the treble. */
-const FINE = { from: 20, per: 48, steps: 480 };
 const FINE_GAP_MS = 500;        // longer without a slice is a gap in the picture
 const fineShownAt = new Map();
 const fineCards = new Map();    // canvas -> its picture
@@ -91,7 +90,7 @@ function paintFineSpectrogram(now, canvas, o = {}) {
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(s.sheet, cut, 0, SPECTRO_COLUMNS - cut, FINE.steps, left, 0, plot * first, run);
   if (cut) ctx.drawImage(s.sheet, 0, 0, cut, FINE.steps, left + plot * first, 0, plot * (1 - first), run);
-  const y = (hz) => run * (1 - (FINE.per * Math.log2(hz / FINE.from)) / FINE.steps);
+  const y = (hz) => run * (1 - hzStep(hz) / FINE.steps);
   ctx.font = `10px ${CANVAS_FONT}`;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
@@ -108,7 +107,6 @@ function paintFineSpectrogram(now, canvas, o = {}) {
 }
 /* Under the mouse: the frequency, and the note. */
 const fineMouse = new WeakMap();
-const FINE_NOTES = ["C", "C\u266f", "D", "D\u266f", "E", "F", "F\u266f", "G", "G\u266f", "A", "A\u266f", "B"];
 function finePointer(ctx, canvas, s, column, { left, plot, run }) {
   if (!fineMouse.has(canvas)) {
     fineMouse.set(canvas, null);
@@ -117,8 +115,7 @@ function finePointer(ctx, canvas, s, column, { left, plot, run }) {
   }
   const at = fineMouse.get(canvas);
   if (!at || at[0] < left || at[1] >= run) return;
-  const hz = FINE.from * 2 ** (((1 - at[1] / run) * FINE.steps) / FINE.per), midi = Math.round(69 + 12 * Math.log2(hz / 440));
-  const text = `${hz < 1000 ? hz.toFixed(hz < 100 ? 1 : 0) + " Hz" : (hz / 1000).toFixed(2) + " kHz"} \u00b7 ${FINE_NOTES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+  const hz = stepHz((1 - at[1] / run) * FINE.steps), text = `${hzText(hz)} \u00b7 ${noteText(hz)}`;
   const t = theme();
   ctx.fillStyle = t["--text"];
   ctx.globalAlpha = 0.45;

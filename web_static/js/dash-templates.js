@@ -30,6 +30,8 @@ const DASH_TEMPLATES = [
     { t: "path", x: 0, y: 0, w: 6, h: 9 }, { t: "equipment", x: 6, y: 0, w: 6, h: 9 }, { t: "activity", x: 0, y: 9, w: 12, h: 8 }] },
   { name: "Loudness", note: "Compare channels, with the spectrum and phase of one", items: [
     { t: "loudness", x: 0, y: 0, w: 12, h: 7 }, { t: "spectrum", x: 0, y: 7, w: 8, h: 8 }, { t: "phase", x: 8, y: 7, w: 4, h: 8 }, { t: "spectrogram", x: 0, y: 15, w: 12, h: 6, o: { minutes: "1" } }] },
+  { name: "Look into a sound", note: "Its tones with cursors and zoom, where they were over time, and its phase", items: [
+    { t: "curve", x: 0, y: 0, w: 12, h: 9 }, { t: "spectrogram", x: 0, y: 9, w: 8, h: 8, o: { minutes: "1" } }, { t: "phase", x: 8, y: 9, w: 4, h: 8 }] },
   { name: "Equipment", note: "What is connected, what dropped out, and the ADI-2", items: [
     { t: "equipment", x: 0, y: 0, w: 6, h: 9 }, { t: "adi", x: 6, y: 0, w: 6, h: 5 }, { t: "main", x: 6, y: 5, w: 6, h: 4 }] },
   { name: "Home Assistant", note: "Small enough for a webpage card", items: [

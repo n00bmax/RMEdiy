@@ -157,7 +157,7 @@ for (const { file, at, tree } of trees) {
 }
 
 // Calculations that can be tried without a page.
-for (const f of ["js/detectors.js"]) {
+for (const f of ["js/detectors.js", "js/fine-math.js"]) {
   for (const used of uses.get(f) ?? []) problems.push(`${f} is for calculations only and uses ${used}`);
   walk(trees.find((t) => t.file === f).tree, [], false, (name, _, __, node) => {
     if (/^(document|window|performance|localStorage|fetch|WebSocket|requestAnimationFrame)$/.test(name)) problems.push(`${f}:${node.loc.start.line} is for calculations only and uses ${name}`);

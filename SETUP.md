@@ -699,7 +699,7 @@ RMEdiy only reads: it sends nothing that changes the mixer. Tested with TotalMix
 #### Audio measurement
 
 On Windows and macOS, RMEdiy can listen to what the computer plays to the interface and
-to its hardware inputs. Four elements for dashboards use it, and the EQ curve of a channel
+to its hardware inputs. Five elements for dashboards use it, and the EQ curve of a channel
 that can be measured shows its spectrum behind the curve:
 
 - **Spectrum**: 31 bands from 20 Hz to 20 kHz, with a line for the average since you
@@ -707,8 +707,17 @@ that can be measured shows its spectrum behind the curve:
   and the ADI-2, and not an FFT, so the bass is resolved as well as the treble. A pair shows
   the louder side of each band. **Keep as reference** saves that average, and a second line then
   compares whatever plays with it, moved to the same loudness.
-- **Spectrogram**: the sound over the last minutes, in 48 steps an octave, so two bass notes beside each other stay two lines. Bass is listened to for longer and comes 0.7 s after the treble at the right edge. The mouse shows the frequency and the note. Options has the 31 bands instead. It starts empty, and four channels can have one at a time.
-- **Phase**: a picture of both sides of a pair, mono upright, and their correlation.
+- **Spectrum analyser**: the same fine measurement as the Spectrogram, as a curve to look into.
+  It names the strongest tones with their frequency, note and level. Click for a cursor and again
+  for a second one, which shows the difference between them. Drag to look closer, and double click
+  for all of it. **Freeze** stops the picture, **Keep highest** draws the highest level of each
+  tone, and **Keep curve** leaves the present one behind what comes next. Options has left and
+  right apart with their difference, the resolution from 1/3 to 1/48 octave, and the speed. When a
+  single test tone plays, it says how strong the overtones are and everything else together. That
+  is measured on digital audio with about half a dB of accuracy per step, so it is a check and not
+  a laboratory figure.
+- **Spectrogram**: the sound over the last minutes, in 48 steps an octave, so two bass notes beside each other stay two lines. Bass is listened to for longer and comes 0.7 s after the treble at the right edge. The mouse shows the frequency and the note. Options has the 31 bands instead. It starts empty, and four channels can have one or a Spectrum analyser at a time.
+- **Phase**: a picture of both sides of a pair, mono upright, and their correlation. Options has X/Y instead, with left across and right up.
   Below 0, one side is turned round and mono loses sound.
 - **Loudness**: LUFS (0.4 s, 3 s and whole), loudness range after EBU Tech 3342 and true peak after ITU-R BS.1770, beside the average and the
   dynamics that come from TotalMix's own RMS. The card works with either source. The
@@ -1491,7 +1500,7 @@ themselves. **Add element** puts something on the current one:
 | Global level meter | every channel of the desk at once |
 | Highest levels | the highest level of each channel since the page was opened |
 | Signal path | each step from a source to an output, with the level that arrives |
-| Spectrum, Spectrogram, Phase | from the [audio measurement](#audio-measurement) |
+| Spectrum, Spectrum analyser, Spectrogram, Phase | from the [audio measurement](#audio-measurement) |
 | ADI-2 status | clock, settings read, last reply and last change |
 | Note | a heading and a line of text |
 

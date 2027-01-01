@@ -176,6 +176,10 @@ const ELEMENTS = {
     name: "Spectrum", w: 6, h: 7, opts: ["measured", "reference"],
     mount: (host, o) => mountSpectrum(host, o),
   },
+  curve: {
+    name: "Spectrum analyser", w: 8, h: 9, opts: ["measured", "curve"],
+    mount: (host, o) => mountCurve(host, o),
+  },
   spectrogram: {
     name: "Spectrogram", w: 6, h: 6, o: { minutes: "1" }, opts: ["measured", "minutes", "resolution"],
     paint: (now, canvas, o) => (o?.res === "bands" ? paintSpectrogram : paintFineSpectrogram)(now, canvas, o),
@@ -205,7 +209,7 @@ const ELEMENTS = {
     mount: (host, o) => mountPath(host, o),
   },
   phase: {
-    name: "Phase", w: 4, h: 8, opts: ["measuredpair"],
+    name: "Phase", w: 4, h: 8, opts: ["measuredpair", "axes"],
     paint: (now, canvas, o) => paintPhase(canvas, o),
   },
   loudness: {
