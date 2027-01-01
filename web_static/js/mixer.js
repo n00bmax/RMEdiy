@@ -163,6 +163,37 @@ function stripCount(bus, shown) {
   if (shown === all) return all ? `${all}` : "none";
   return `${shown} of ${all}`;
 }
+/* The parts of one channel on the page, wherever it stands. */
+function stripParts(root, ch) {
+  const meter = $(".strip-meter", root);
+  return {
+    root,
+    fader: $(".fader", root),
+    readout: $(".strip-readout", root),
+    meter,
+    peakBox: $(".strip-peaks", root),
+    texts: [],
+    lanes: stripIsStereo(ch) ? 2 : 1,
+    loops: meter?.dataset.loopin ? (stripIsStereo(ch) ? 2 : 1) : 0,
+    narrow: stripIsNarrow(ch),
+    bus: ch.type,
+    levels: [],
+    mute: $('button[data-control="mute"]', root),
+    solo: $('button[data-control="solo"]', root),
+    cue: $('button[data-control="cue"]', root),
+    trim: $("button[data-trim]", root),
+    trimMarks: $(".trim-marks", root),
+    fx: $(".strip-fxsend", root),
+    pan: $(".strip-pan input", root),
+    panKnob: $(".strip-pan", root),
+    panLabel: $(".strip-pan span", root),
+    chips: $$(".strip-chips button", root),
+    send: $(".strip-send", root),
+    width: $(".strip-width", root),
+    rail: $(".fader-rail", root),
+    keys: stripKeys(ch),
+  };
+}
 function buildStrips() {
   if (stripsMustWait()) return;
   renderMixRail();
@@ -219,38 +250,9 @@ function buildStrips() {
   const before = new Map(stripNodes);
   stripNodes.clear();
   for (const ch of channels) {
-    const root = $(`.strip[data-key="${CSS.escape(ch.key)}"]`);
+    const root = $(`#mix-rows .strip[data-key="${CSS.escape(ch.key)}"]`);
     if (!root) continue;
-    const meter = $(".strip-meter", root);
-    stripNodes.set(ch.key, {
-      root,
-      fader: $(".fader", root),
-      readout: $(".strip-readout", root),
-      meter,
-      peakBox: $(".strip-peaks", root),
-      texts: [],
-      lanes: stripIsStereo(ch) ? 2 : 1,
-      loops: meter?.dataset.loopin ? (stripIsStereo(ch) ? 2 : 1) : 0,
-      narrow: stripIsNarrow(ch),
-      dock: docked.has(ch.key),
-      pinned: isPinned(ch) && !docked.has(ch.key),
-      bus: ch.type,
-      levels: [],
-      mute: $('button[data-control="mute"]', root),
-      solo: $('button[data-control="solo"]', root),
-      cue: $('button[data-control="cue"]', root),
-      trim: $("button[data-trim]", root),
-      trimMarks: $(".trim-marks", root),
-      fx: $(".strip-fxsend", root),
-      pan: $(".strip-pan input", root),
-      panKnob: $(".strip-pan", root),
-      panLabel: $(".strip-pan span", root),
-      chips: $$(".strip-chips button", root),
-      send: $(".strip-send", root),
-      width: $(".strip-width", root),
-      rail: $(".fader-rail", root),
-      keys: stripKeys(ch),
-    });
+    stripNodes.set(ch.key, { ...stripParts(root, ch), dock: docked.has(ch.key), pinned: isPinned(ch) && !docked.has(ch.key) });
   }
   /* Size the strips to the window now that they exist. Doing it before
      this point measures three empty rows - about a hundred pixels of
@@ -591,70 +593,75 @@ function setPanAngle(knob, pan) {
 }
 const panLabel = (pan) =>
   panSide(pan) + (panSide(pan) === "C" ? "" : Math.round(Math.abs(pan) * 100));
+/* One channel's values, in the mix that is on screen or that inMix has set. */
+function paintStripValues(ch, nodes, rejectedKey) {
+  const key = ch.key;
+  // The chips' dots are read back from the mirror rather than left on
+  // whatever the last click set, so a block switched on in TotalMix
+  // itself lights here too.
+  for (const chip of nodes.chips || []) {
+    const page = chip.dataset.edit;
+    if (page !== "eq" && page !== "dyn") continue;
+    const on = chipBlockOn(ch, page) ? "1" : "";
+    if ((chip.dataset.on || "") !== on) chip.dataset.on = on;
+    setPressed(chip, on === "1");
+  }
+  const busy = state.pending.has(key);
+  // With a submix chosen an input or playback fader is that send, as it
+  // is in TotalMix; with none it is the main destination's.
+  const send = submixSendFor(ch);
+  const level = trimOn(ch) ? trimTop(ch.key) : send ? send.level : ch.level;
+  paintTrim(ch, nodes);
+  paintFxSend(ch, nodes.fx);
+  paintFaderGroup(ch, nodes.rail);
+  const panKey = `${key}:pan`;
+  const pan = state.pending.get(panKey) ?? (send ? send.pan : ch.pan);
+  if (!busy && (document.activeElement !== nodes.fader || key === rejectedKey)) setFader(nodes.fader, level);
+  const going = state.pending.get(key);   // where a drag is, before the desk reports it
+  if (!busy || Number.isFinite(going)) setText(nodes.readout, formatDB(busy ? going : level));
+  // A click is in flight: the frame that carries it back may not have
+  // been built yet, and an older one must not undo it.
+  if (!state.pending.has(`${key}:mute`)) {
+    nodes.root.classList.toggle("is-muted", setStripSwitch(nodes.mute, ch, "mute"));
+  }
+  /* An output has no solo button - it has CUE, which is exclusive and
+   * lives in one control-room address rather than per channel. The
+   * node is therefore null on every output strip, and the
+   * unguarded read threw "Cannot read properties of null (reading
+   * 'classList')" out of updateStripValues - which runs from the
+   * group-mute path, so the symptom was the rail's mute buttons
+   * having stopped working. */
+  if (nodes.solo && !state.pending.has(`${key}:solo`)) {
+    setStripSwitch(nodes.solo, ch, "solo");
+  }
+  if (nodes.cue) {
+    const cued = ctlValue("/controlroom/cuechan") === ch.index;
+    nodes.cue.classList.toggle("is-on", cued);
+    setPressed(nodes.cue, cued);
+  }
+  // A mono output has no knob at all, so every read of it is guarded.
+  const noPan = !!nodes.pan && ch.type !== "output" && panIsMoot(ch);
+  if (nodes.pan) {
+    const flag = noPan ? "1" : "0";
+    if (nodes.panKnob.dataset.nopan !== flag) {
+      nodes.panKnob.dataset.nopan = flag;
+      nodes.pan.disabled = noPan;
+    }
+  }
+  if (noPan) setText(nodes.panLabel, "MONO");
+  else if (nodes.pan && !state.pending.has(panKey) && (document.activeElement !== nodes.pan || panKey === rejectedKey)) {
+    nodes.pan.value = pan;
+    setText(nodes.panLabel, panLabel(pan));
+  }
+  // The knob's arc is CSS, driven from the value: a conic gradient needs
+  // a turn fraction, and the pointer angle is the same number.
+  setPanAngle(nodes.panKnob, pan);
+}
 function updateStripValues(rejectedKey) {
   if (meterOpts.mixerMatrix) { refreshMatrix(); return; }
   for (const [key, nodes] of stripNodes) {
     const ch = state.channelsByKey.get(key);
-    if (!ch) continue;
-    // The chips' dots are read back from the mirror rather than left on
-    // whatever the last click set, so a block switched on in TotalMix
-    // itself lights here too.
-    for (const chip of nodes.chips || []) {
-      const page = chip.dataset.edit;
-      if (page !== "eq" && page !== "dyn") continue;
-      const on = chipBlockOn(ch, page) ? "1" : "";
-      if ((chip.dataset.on || "") !== on) chip.dataset.on = on;
-      setPressed(chip, on === "1");
-    }
-    const busy = state.pending.has(key);
-    // With a submix chosen an input or playback fader is that send, as it
-    // is in TotalMix; with none it is the main destination's.
-    const send = submixSendFor(ch);
-    const level = trimOn(ch) ? trimTop(ch.key) : send ? send.level : ch.level;
-    paintTrim(ch, nodes);
-    paintFxSend(ch, nodes.fx);
-    paintFaderGroup(ch, nodes.rail);
-    const panKey = `${key}:pan`;
-    const pan = state.pending.get(panKey) ?? (send ? send.pan : ch.pan);
-    if (!busy && (document.activeElement !== nodes.fader || key === rejectedKey)) setFader(nodes.fader, level);
-    if (!busy) setText(nodes.readout, formatDB(level));
-    // A click is in flight: the frame that carries it back may not have
-    // been built yet, and an older one must not undo it.
-    if (!state.pending.has(`${key}:mute`)) {
-      nodes.root.classList.toggle("is-muted", setStripSwitch(nodes.mute, ch, "mute"));
-    }
-    /* An output has no solo button - it has CUE, which is exclusive and
-     * lives in one control-room address rather than per channel. The
-     * node is therefore null on every output strip, and the
-     * unguarded read threw "Cannot read properties of null (reading
-     * 'classList')" out of updateStripValues - which runs from the
-     * group-mute path, so the symptom was the rail's mute buttons
-     * having stopped working. */
-    if (nodes.solo && !state.pending.has(`${key}:solo`)) {
-      setStripSwitch(nodes.solo, ch, "solo");
-    }
-    if (nodes.cue) {
-      const cued = ctlValue("/controlroom/cuechan") === ch.index;
-      nodes.cue.classList.toggle("is-on", cued);
-      setPressed(nodes.cue, cued);
-    }
-    // A mono output has no knob at all, so every read of it is guarded.
-    const noPan = !!nodes.pan && ch.type !== "output" && panIsMoot(ch);
-    if (nodes.pan) {
-      const flag = noPan ? "1" : "0";
-      if (nodes.panKnob.dataset.nopan !== flag) {
-        nodes.panKnob.dataset.nopan = flag;
-        nodes.pan.disabled = noPan;
-      }
-    }
-    if (noPan) setText(nodes.panLabel, "MONO");
-    else if (nodes.pan && !state.pending.has(panKey) && (document.activeElement !== nodes.pan || panKey === rejectedKey)) {
-      nodes.pan.value = pan;
-      setText(nodes.panLabel, panLabel(pan));
-    }
-    // The knob's arc is CSS, driven from the value: a conic gradient needs
-    // a turn fraction, and the pointer angle is the same number.
-    setPanAngle(nodes.panKnob, pan);
+    if (ch) paintStripValues(ch, nodes, rejectedKey);
   }
   paintTrimmedOutputs();
   paintGang();

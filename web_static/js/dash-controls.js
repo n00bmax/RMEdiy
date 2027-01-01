@@ -93,7 +93,7 @@ const DASH_CONTROLS = {
     },
   },
   quickmix: {
-    name: "Quick mix", w: 12, h: 7, opts: ["quick", "chans"],
+    name: "Quick mix", w: 12, h: 8, opts: ["quick", "chans"],
     mount: (host, o) => mountQuickMix(host, o),
   },
   hardware: {

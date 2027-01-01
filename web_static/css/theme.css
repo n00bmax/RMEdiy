@@ -26,4 +26,4 @@
 
 /* Larger text, a choice kept in this browser. The mixer's strips keep theirs. */
 :root[data-text="large"] { --fs-tiny: 11.5px; --fs-small: 12.5px; --fs-base: 13.5px; --fs-body: 14.5px; --fs-title: 16px; --fs-heading: 19px; }
-:root[data-text="large"] #mix-rows { --fs-tiny: 10px; --fs-small: 11px; --fs-base: 12px; --fs-body: 13px; --fs-title: 14px; }
+:root[data-text="large"] :is(#mix-rows, .quick-mix) { --fs-tiny: 10px; --fs-small: 11px; --fs-base: 12px; --fs-body: 13px; --fs-title: 14px; }

@@ -33,7 +33,7 @@
 
 /* On the row as well as the root: a row changes the parts, and a sum is worked
    out where it is declared. */
-:root, .mix-row {
+:root, .mix-row, .quick-mix .strips {
   /* What a whole strip occupies, for contain-intrinsic-size. Derived from
      the parts rather than copied, since a copied number goes out of true the
      first time a header grows a line: head + knob + switches + peaks +

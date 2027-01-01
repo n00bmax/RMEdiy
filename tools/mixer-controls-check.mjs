@@ -89,7 +89,7 @@ function stripFor(key) {
 }
 const lookup = document.querySelector;
 document.querySelector = (sel) => {
-  const m = typeof sel === "string" && sel.match(/^\.strip\[data-key="(.+)"\]$/);
+  const m = typeof sel === "string" && sel.match(/^(?:#mix-rows )?\.strip\[data-key="(.+)"\]$/);
   return m ? stripFor(m[1].replace(/\\(.)/g, "$1")) : lookup(sel);
 };
 // A rebuild is a write of a row's markup.
@@ -426,7 +426,7 @@ for (const [pan, side] of [[-0.4, "L"], [0.4, "R"], [0, "C"]]) {
     return taken;
   };
   const under = strip("in/0").fader, page = makeElement();
-  under.closest = ((base) => (q) => (q.startsWith("#mix-rows") ? under : base(q)))(under.closest);
+  under.closest = ((base) => (q) => (q.includes("#mix-rows") ? under : base(q)))(under.closest);
   page.closest = () => null;
   under.value = String(app.faderPos(-10));
   app.state.canWrite = true;

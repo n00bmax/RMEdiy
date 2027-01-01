@@ -3,7 +3,8 @@
 
 /* Double click or Ctrl+click on a fader: 0 dB, and from 0 dB off. On Trim it only goes
  * to 0: off would close every send of the channel, and their differences with it. */
-function resetFader(root) {
+function resetFader(root) { atStrip(root, () => resetFaderHere(root)); }
+function resetFaderHere(root) {
   const fader = $(".fader", root), ch = state.channelsByKey.get(root.dataset.key);
   if (!ch || fader.disabled) return;
   const now = faderDb(Number(fader.value)), atZero = Number(fader.value) === faderPos(0);
@@ -54,7 +55,8 @@ function gangWith(ch) {
     return true;
   });
 }
-function moveFader(root, db, now = performance.now()) {
+function moveFader(root, db, now = performance.now()) { atStrip(root, () => moveFaderHere(root, db, now)); }
+function moveFaderHere(root, db, now) {
   const ch = state.channelsByKey.get(root.dataset.key);
   if (!ch) return;
   const same = gangDrag.key === ch.key && now - gangDrag.at < 1000;
@@ -82,7 +84,7 @@ function moveFader(root, db, now = performance.now()) {
 let wheelRun = { over: null, at: -Infinity, sum: 0 };
 function wheelOver(event, now = performance.now()) {
   const input = meterOpts.mouseWheel && !event.ctrlKey && !event.metaKey
-    ? event.target.closest?.("#mix-rows :is(.fader, .strip-pan input, .strip-fxsend input, .chan-panel .knob input)") || null : null;
+    ? event.target.closest?.(":is(#mix-rows, .quick-mix) :is(.fader, .strip-pan input, .strip-fxsend input, .chan-panel .knob input)") || null : null;
   if (now - wheelRun.at > 300) wheelRun = { over: input, at: now, sum: 0 };
   wheelRun.at = now;
   if (!input || input !== wheelRun.over || input.disabled || !state.canWrite) return;

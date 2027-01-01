@@ -27,7 +27,7 @@ const EXPORTS = ["state", "meterOpts", "wire", "ballisticPresetName", "BALLISTIC
   "surroundLevels", "setSurroundPatch", "clearSurroundPatch",
   "setMeterStyle", "activeFloor", "meterFloor",
   "paintStepRow", "meterPercent", "dashLayout", "dashLink", "loadDash", "saveDash", "DASH_DEFAULT", "DASH_ELEMENTS", "DASH_TEMPLATES", "findMatches", "shortcutFor", "SHORTCUTS", "settingName", "settingValue", "addDashFromTemplate",
-  "dashBoards", "dashBoard", "quickChannels", "soloAddress", "newBoard", "dashItem", "normaliseItem", "dashChannels",
+  "dashBoards", "dashBoard", "quickChannels", "soloAddress", "atStrip", "inMix", "submixSendFor", "newBoard", "dashItem", "normaliseItem", "dashChannels",
   "loopbackRows", "openLoopbacks", "delayFor", "suggestedLoopbacks", "loopbackRemark", "measuredElsewhere",
   "dashPack", "dashOverlaps", "DASH_COLS", "DASH_FACES",
   "reportError", "captureFocus", "restoreFocus", "dashOptField", "resetChanOrder",
@@ -772,6 +772,11 @@ if (fire("opt-reset", "click")) {
   state.submix = 4;
   const names = quickChannels({ into: "2" }).map((c) => c.key).join();
   if (names !== "in/0") fail(`quick mix: shows ${names || "nothing"} for a mix that only in/0 feeds`);
+  // A card's channels work in the card's mix, and the mixer's stays as it is.
+  const shown = state.submix, card = { closest: () => ({ dataset: { mix: "2" } }) };
+  if (app.atStrip(card, () => app.submixSendFor(state.channels[0]).destination) !== 2 || state.submix !== shown) fail("quick mix: a fader works in the mixer's mix");
+  try { app.inMix(2, () => { throw new Error("x"); }); } catch { /* wanted */ }
+  if (state.submix !== shown) fail("quick mix: an error left the mixer on another mix");
   if (soloAddress(state.channels[0], 2) !== "/mix/in/0/2/solo") fail("quick mix: solo goes to another mix");
   if (quickChannels({ into: "2", chans: "out/4,in/2" }).map((c) => c.key).join() !== "out/4,in/2") fail("quick mix: chosen channels must keep their order");
   [state.channels, state.channelsByKey, state.sends, state.submix] = kept;

@@ -48,16 +48,28 @@ function queueSendLevel(key, send, db, query = "", step) {
  * when the fader is the channel's own. Cached per sends frame and choice,
  * because updateStripValues asks once per strip and the matrix on a UFX+
  * is thousands of cells. */
-let submixSendCache = { sends: null, destination: null, map: null };
+let submixSendCache = { sends: null, maps: new Map() };
 function submixSendFor(ch) {
   if (!ch || ch.type === "output") return null;
   const destination = state.submix;
   if (destination === null || destination === undefined) return null;
-  if (submixSendCache.sends !== state.sends || submixSendCache.destination !== destination) {
-    submixSendCache = { sends: state.sends, destination, map: sendLookup(destination) };
-  }
-  return submixSendCache.map.get(ch.key)
+  if (submixSendCache.sends !== state.sends) submixSendCache = { sends: state.sends, maps: new Map() };
+  const { maps } = submixSendCache;
+  if (!maps.has(destination)) maps.set(destination, sendLookup(destination));
+  return maps.get(destination).get(ch.key)
     ?? { bus: ch.bus, source: ch.index, destination, level: MIN_DB, pan: 0, missing: true };
+}
+/* Runs something as if this output's mix were the one on screen. Only for as long as the
+ * function takes: whatever it starts for later has to come here again. */
+function inMix(index, run) {
+  const was = state.submix;
+  state.submix = index;
+  try { return run(); } finally { state.submix = was; }
+}
+/* The same for a channel that stands outside the mixer and has a mix of its own. */
+function atStrip(el, run) {
+  const mix = el.closest?.("[data-mix]")?.dataset.mix;
+  return mix === undefined ? run() : inMix(mix === "" ? null : Number(mix), run);
 }
 /* Copy one output's whole mix into another.
  *

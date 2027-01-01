@@ -47,6 +47,24 @@ function stripMenuMarkup(ch) {
     <button class="chip" data-act="rename"${state.canWrite ? "" : " disabled"}>Rename</button>`;
 }
 let openStripMenu = () => {};
+/* What opens the menu, for every place that shows channels. */
+function wireStripMore(rows) {
+  rows.addEventListener("click", (event) => {
+    const button = event.target.closest(".strip-more");
+    if (!button) return;
+    // The rows also listen for a click on an output, to choose its submix.
+    event.stopImmediatePropagation();
+    openStripMenu(button.closest(".strip").dataset.key, button);
+  });
+  rows.addEventListener("contextmenu", stripMenuByRight);
+}
+function stripMenuByRight(event) {
+  // Anywhere on a channel, as in TotalMix. A field keeps the browser's own menu.
+  const strip = event.target.closest(".strip, .matrix th[data-key]");
+  if (!strip || event.target.closest('input[type="text"]')) return;
+  event.preventDefault();
+  openStripMenu(strip.dataset.key, { x: event.clientX, y: event.clientY });
+}
 function wireStripMenu(rows) {
   const menu = $("#strip-menu");
   let ch = null;
@@ -61,22 +79,7 @@ function wireStripMenu(rows) {
     draw();
     openMenuAt(menu, at);
   }
-  rows.addEventListener("click", (event) => {
-    const button = event.target.closest(".strip-more");
-    if (!button) return;
-    // The rows also listen for a click on an output, to choose its submix.
-    event.stopImmediatePropagation();
-    open(button.closest(".strip").dataset.key, button);
-  });
-  const byRight = (event) => {
-    // Anywhere on a channel, as in TotalMix. A field keeps the browser's own menu.
-    const strip = event.target.closest(".strip, .matrix th[data-key]");
-    if (!strip || event.target.closest('input[type="text"]')) return;
-    event.preventDefault();
-    open(strip.dataset.key, { x: event.clientX, y: event.clientY });
-  };
-  rows.addEventListener("contextmenu", byRight);
-  $("#matrix-body").addEventListener("contextmenu", byRight);
+  $("#matrix-body").addEventListener("contextmenu", stripMenuByRight);
   menu.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button || !ch) return;
@@ -96,7 +99,7 @@ function wireStripMenu(rows) {
     else if (button.dataset.act === "desk-colour") setOwnColour(ch, "");
     else {
       menu.hidePopover();
-      const name = $(`.strip[data-key="${CSS.escape(ch.key)}"] .strip-name`);
+      const names = $$(`.strip[data-key="${CSS.escape(ch.key)}"] .strip-name`), name = names.find((el) => el.getClientRects?.().length) || names[0];
       if (name) startRename(name, ch);
       return;
     }

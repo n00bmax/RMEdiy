@@ -34,6 +34,7 @@ const SCREEN_TITLES = {
   leds: "levels, from the unit",
   digits: "gain, from the unit",
   xt: "every input above, every output below, from TotalMix",
+  adi2: "An ADI-2 does not send its display. The volumes are its own. The analyser is measured by RMEdiy on the channel you chose as its source",
   blank: "display: not reported",
 };
 /* A block of meter LEDs: one column a channel, one row a threshold. A row
@@ -139,7 +140,10 @@ const boxSize = screenSize;
 function paintRigScreens(now = performance.now(), screens = rigScreens) {
   for (const { canvas, spec, slug, unit } of screens) {
     if (!canvas.isConnected) continue;
-    const { w, h } = screenSize(canvas);
+    // From the picture and not from the canvas, which keeps the size it was last given.
+    const frame = canvas.parentElement;
+    watchSize(frame);
+    const size = screenSize(frame), w = size.w * spec.w, h = size.h * spec.h;
     if (w < 4 || h < 4) continue;
     const ctx = hidpi(canvas, w, h);
     forRigUnit(unit, () => RIG_SCREENS[spec.draw](ctx, w, h, now, spec, rigScanFor(slug)));
