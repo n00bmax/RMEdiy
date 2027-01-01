@@ -35,6 +35,8 @@ type ConsoleStats struct {
 	AssetVersion string `json:"asset_version,omitempty"`
 	View         string `json:"view"`
 	Agent        string `json:"user_agent,omitempty"`
+	// DrawnBy is the graphics card, or the software that stands in for one.
+	DrawnBy string `json:"drawn_by,omitempty"`
 
 	// Frame cadence, measured across the reporting window.
 	Frames        int     `json:"frames"`

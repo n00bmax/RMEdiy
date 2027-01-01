@@ -90,6 +90,20 @@ function percentile(sorted, p) {
   const i = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
   return sorted[i];
 }
+/* What draws the page. The browser gives its canvases to the graphics card by itself, unless
+ * that is switched off in its settings, and then everything here costs several times as much. */
+let drawnByKept;
+function drawnBy() {
+  if (drawnByKept !== undefined) return drawnByKept;
+  drawnByKept = "";
+  try {
+    const gl = document.createElement("canvas").getContext("webgl"), info = gl?.getExtension("WEBGL_debug_renderer_info");
+    drawnByKept = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 120) : "software";
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch { /* not worth an error */ }
+  return drawnByKept;
+}
+const drawnBySoftware = () => /software|swiftshader|basic render|llvmpipe/i.test(drawnBy());
 function reportPerf(now) {
   const windowMS = now - perf.windowStart;
   if (windowMS <= 0) return;
@@ -102,6 +116,7 @@ function reportPerf(now) {
     client: perf.client,
     asset_version: assetVersion,
     view: state.view,
+    drawn_by: drawnBy(),
     frames: perf.frames,
     window_ms: Math.round(windowMS),
     fps: +(perf.frames / (windowMS / 1000)).toFixed(1),

@@ -104,9 +104,9 @@ function drawADI2Strip(ctx, w, h, dac) {
 const ADI2_BANDS = [["25", 1], ["40", 0], ["63", 1], ["100", 0], ["160", 1], ["250", 0], ["400", 1], ["630", 0], ["1k", 1], ["1k6", 0], ["2k5", 1], ["4k", 0], ["6k3", 1], ["10k", 0], ["16k", 1]];
 function drawADI2Analyser(ctx, w, h, now, name, keys, cell) {
   const raw = bandLevels(cell), all = state.status.audio.bands, skip = all.length - 30;
-  const live = raw ? liveBands(cell, raw, now) : [], levels = live.slice(skip);
-  // Its lowest band takes everything up to 30 Hz, by the manual (15.2).
-  if (raw) levels[0] = dbOf(live.slice(0, skip + 1).reduce((sum, db) => sum + powerOf(db), 0));
+  // Its three lowest bands are filters of their own (pkg/measure/lowest.go).
+  const lowest = raw && louderBands(cell.keys, state.audio.low);
+  const levels = raw ? liveBands({ key: `adi2:${cell.key}`, keys: cell.keys }, [...(lowest || raw.slice(skip, skip + 3)), ...raw.slice(skip + 3)], now) : [];
   const ink = ADI2_METER[adiNamed("Meter Color", 12)?.value ?? adiNamed("Meter Color")?.value] || ADI2_METER.Cyan;
   const left = w * 0.1, right = w * 0.93, top = h * 0.11, low = h * 0.6, each = (right - left) / 30;
   lcdText(ctx, name, w * 0.5, h * 0.05, h * 0.085, "#f4f4f4", "center");

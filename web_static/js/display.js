@@ -55,6 +55,12 @@ function wireOverviewParts() {
   }
   apply();
 }
+function showDrawnBy() {
+  const by = drawnBy(), card = by.match(/^ANGLE \([^,]+, ([^,(]+?)(?: Direct3D| \(|,|$)/)?.[1] || by;
+  setText($("#drawn-by"), !by ? "" : drawnBySoftware()
+    ? "This browser draws without the graphics card, so meters can stutter. Turn on hardware acceleration in the browser's settings."
+    : `Drawn with the graphics card: ${card}.`);
+}
 function wireDisplay() {
   wireStatusDetails();
   wireThemes();

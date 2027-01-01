@@ -3436,7 +3436,12 @@ The other faces have a bar and a dot, so that one is not taken for the other.
 the 31 band filters on the channel the user named as its source, and the card says so and has the
 choice on it. It must be quick: `liveBands` and `lcdPeak` rise at once and fall 60 dB a second (RME
 gives no figures), without the jitter delay and the RMS. Audio frames go out about 30 times a second by
-`hub.FeedNow`, which sends that one feed and leaves the others on the 50 ms tick.
+`hub.FeedNow`, which sends that one feed and leaves the others on the 50 ms tick. Its three lowest bars
+have filters of their own (`pkg/measure/lowest.go`): with the strict row they stayed empty under a drum
+at 50 Hz. The Spectrum card keeps the strict ones.
+
+**The browser gives the canvases to the graphics card by itself.** `drawn_by` in `/api/console/stats` and a
+line in Setup say what draws the page. Headless Chrome is software, so its frame times are a worst case.
 
 **Quick mix is the mixer's own channel** (`stripParts`, `paintStripValues`, `wireStrips`, `readStripMeter`,
 `drawLaneRow`). A card stands in its own mix: `inMix(index, run)` sets it for as long as `run` takes,

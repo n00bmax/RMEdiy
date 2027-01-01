@@ -33,10 +33,13 @@ type BandBank struct {
 	quiet   int // frames of silence in a row
 	ring    int // frames after which nothing rings any more
 	Last    []float64
+	low     lowestBank
+	lowest  []float64
 }
 
 func NewBandBank(rate int) *BandBank {
-	b := &BandBank{Filters: make([]BandFilter, len(BandCentres)), Last: make([]float64, len(BandCentres)), ring: 4 * rate}
+	b := &BandBank{Filters: make([]BandFilter, len(BandCentres)), Last: make([]float64, len(BandCentres)), ring: 4 * rate,
+		low: newLowestBank(float64(rate)), lowest: []float64{Silence, Silence, Silence}}
 	for i, hz := range BandCentres {
 		b.Last[i] = Silence
 		if hz >= float64(rate)/2 {
@@ -85,6 +88,7 @@ func (b *BandBank) Reset() {
 			b.Filters[i].Stage[n].z1, b.Filters[i].Stage[n].z2 = 0, 0
 		}
 	}
+	b.low.reset()
 }
 
 func (b *BandBank) Add(v float64) {
@@ -94,6 +98,7 @@ func (b *BandBank) Add(v float64) {
 	} else if b.quiet++; b.quiet == b.ring {
 		b.Reset() // or it goes on with numbers too small to be quick
 	}
+	b.low.add(v)
 	for i := range b.Filters {
 		f := &b.Filters[i]
 		x := v
@@ -122,13 +127,20 @@ func (b *BandBank) Read(late bool) []float64 {
 		for i := range b.Filters {
 			b.Last[i] = meanDB(b.Filters[i].sum, b.frames)
 		}
+		for i, sum := range b.low.sum {
+			b.lowest[i] = meanDB(sum, b.frames)
+		}
 	}
 	for i := range b.Filters {
 		b.Filters[i].sum = 0
 	}
+	b.low.sum = [LowestBands]float64{}
 	b.frames = 0
 	return append([]float64(nil), b.Last...)
 }
+
+// Lowest is the three lowest bars as an ADI-2 would have them, from the last Read.
+func (b *BandBank) Lowest() []float64 { return append([]float64(nil), b.lowest...) }
 
 // Silence is what a level reads when there is none.
 const Silence = -120.0

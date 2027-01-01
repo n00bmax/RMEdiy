@@ -40,6 +40,7 @@ func AddUpTo(most int, list, more []string) []string {
 // band, in dBFS where a full scale sine reads 0.
 type Reading struct {
 	Bands map[string][]float64    `json:"bands"`
+	Low   map[string][]float64    `json:"low"` // BandBank.Lowest, for the same cells
 	Fine  map[string]FineReading  `json:"fine"`
 	Loud  map[string]LoudReading  `json:"loud"`
 	Phase map[string]PhaseReading `json:"phase"`
@@ -48,13 +49,13 @@ type Reading struct {
 
 // NewReading is one that Add can fill.
 func NewReading() Reading {
-	return Reading{Bands: map[string][]float64{}, Fine: map[string]FineReading{}, Loud: map[string]LoudReading{}, Phase: map[string]PhaseReading{}, Sides: map[string]SidesReading{}}
+	return Reading{Bands: map[string][]float64{}, Low: map[string][]float64{}, Fine: map[string]FineReading{}, Loud: map[string]LoudReading{}, Phase: map[string]PhaseReading{}, Sides: map[string]SidesReading{}}
 }
 
 // For is the reading for some cells. Where a cell is measured under another name,
 // from gives that name.
 func (r Reading) For(c Cells, from func(string) string) Reading {
-	return Reading{Bands: pick(r.Bands, c.Bands, from), Fine: pick(r.Fine, c.Fine, from), Loud: pick(r.Loud, c.Loud, from),
+	return Reading{Bands: pick(r.Bands, c.Bands, from), Low: pick(r.Low, c.Bands, from), Fine: pick(r.Fine, c.Fine, from), Loud: pick(r.Loud, c.Loud, from),
 		Phase: pick(r.Phase, c.Phase, from), Sides: pick(r.Sides, c.Sides, from)}
 }
 
@@ -71,6 +72,7 @@ func pick[T any](got map[string]T, cells []string, from func(string) string) map
 // Add takes over the cells of another reading that are wanted from it.
 func (r Reading) Add(more Reading, wanted func(cell string) bool) {
 	add(r.Bands, more.Bands, wanted)
+	add(r.Low, more.Low, wanted)
 	add(r.Fine, more.Fine, wanted)
 	add(r.Loud, more.Loud, wanted)
 	add(r.Phase, more.Phase, wanted)
@@ -248,6 +250,7 @@ func (e *Engine) Read(now time.Time) Reading {
 	for c, bank := range e.bands {
 		if bank != nil {
 			r.Bands[e.keys[c]] = bank.Read(wait)
+			r.Low[e.keys[c]] = bank.Lowest()
 		}
 	}
 	for cell, bank := range e.fine {
