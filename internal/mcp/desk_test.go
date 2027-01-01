@@ -13,9 +13,10 @@ import (
 // mcpScenes keeps a test's scenes out of the real file.
 func mcpScenes(t *testing.T) {
 	t.Helper()
+	store.Settle()
 	was := store.StatePath
 	store.StatePath = filepath.Join(t.TempDir(), "state.json")
-	t.Cleanup(func() { store.StatePath = was })
+	t.Cleanup(func() { store.Settle(); store.StatePath = was })
 }
 
 func TestMCPDeskToolsWrite(t *testing.T) {

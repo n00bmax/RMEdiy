@@ -31,9 +31,13 @@ func WithAuth(t *testing.T, cfg config.AuthConfig, apiKey string) func() {
 // WithStateFile gives a test an empty folder for whatever is saved.
 func WithStateFile(t *testing.T) func() {
 	t.Helper()
+	store.Settle()
 	old := store.StatePath
 	store.StatePath = filepath.Join(t.TempDir(), "state.json")
-	return func() { store.StatePath = old }
+	return func() {
+		store.Settle()
+		store.StatePath = old
+	}
 }
 
 // WithLimits runs a test with these volume limits.

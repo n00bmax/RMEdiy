@@ -277,6 +277,7 @@ func initRmediator() {
 	if len(cfg.Auth.FrameAncestors) > 0 {
 		klog.Infof("console may be framed by: %s", strings.Join(cfg.Auth.FrameAncestors, " "))
 	}
+	mcp.Router = auth.SameSiteWrites(router)
 	go func() {
 		server := &http.Server{Addr: addr, Handler: auth.FramePolicy(auth.SameSiteWrites(router)), ReadHeaderTimeout: 10 * time.Second}
 		if err := server.ListenAndServe(); err != nil {

@@ -3,6 +3,7 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/pkg/mcp"
 	"math"
 	"sort"
 	"strings"
@@ -25,7 +26,7 @@ import (
 // mustAsk separates "this needs a yes" from "this cannot be done", so a batch
 // can check everything first and ask once.
 func mustAsk(err error) (string, error) {
-	var ask needsConfirm
+	var ask mcp.NeedsConfirm
 	if errors.As(err, &ask) {
 		return string(ask), nil
 	}
@@ -36,32 +37,9 @@ func mcpInteger(description string, low, high int) map[string]interface{} {
 	return map[string]interface{}{"type": "integer", "minimum": low, "maximum": high, "description": description}
 }
 
-func mcpList(description string, properties map[string]interface{}, required ...string) map[string]interface{} {
-	return map[string]interface{}{"type": "array", "minItems": 1, "maxItems": mcpMaxChanges, "description": description,
-		"items": map[string]interface{}{"type": "object", "properties": properties, "required": required}}
-}
-
-const mcpMaxChanges = 200
-
-func (a mcpArgs) list(name string) ([]mcpArgs, error) {
-	raw, _ := a[name].([]interface{})
-	if len(raw) == 0 || len(raw) > mcpMaxChanges {
-		return nil, fmt.Errorf("%s must be a list of 1 to %d", name, mcpMaxChanges)
-	}
-	out := make([]mcpArgs, len(raw))
-	for i, one := range raw {
-		m, ok := one.(map[string]interface{})
-		if !ok {
-			return nil, fmt.Errorf("%s must be a list of objects", name)
-		}
-		out[i] = mcpArgs(m)
-	}
-	return out, nil
-}
-
 // whole is a whole number within bounds. 1.7 is a mistake, not a 1.
-func (a mcpArgs) whole(name string, low, high int) (int, error) {
-	v, ok := a.number(name)
+func whole(a mcp.Args, name string, low, high int) (int, error) {
+	v, ok := a.Number(name)
 	if !ok || v != math.Trunc(v) || v < float64(low) || v > float64(high) {
 		return 0, fmt.Errorf("%s must be a whole number from %d to %d", name, low, high)
 	}
@@ -90,9 +68,9 @@ type controlChange struct {
 
 // planControl checks a write to a mirrored address. The change is usable when
 // the error only asks for confirmation.
-func planControl(s *totalmix.Service, a, one mcpArgs) (controlChange, error) {
-	address := one.text("address")
-	value, ok := one.number("value")
+func planControl(s *totalmix.Service, a, one mcp.Args) (controlChange, error) {
+	address := one.Text("address")
+	value, ok := one.Number("value")
 	if !ok {
 		return controlChange{}, fmt.Errorf("value must be a number")
 	}
@@ -110,12 +88,12 @@ func planControl(s *totalmix.Service, a, one mcpArgs) (controlChange, error) {
 	case (address == "/controlroom/mainout" || address == "/controlroom/mainoutb") && value != before:
 		return controlChange{}, fmt.Errorf("use assign_output for %s", address)
 	case last == "48v" && value > 0.5:
-		return change, confirmed(a, "This puts 48 V phantom power on a microphone input. It can damage equipment that is not made for it.")
+		return change, mcp.Confirmed(a, "This puts 48 V phantom power on a microphone input. It can damage equipment that is not made for it.")
 	case last == "reflevel" && value != before:
-		return change, confirmed(a, fmt.Sprintf("Changing %s can make this channel much louder.", address))
+		return change, mcp.Confirmed(a, fmt.Sprintf("Changing %s can make this channel much louder.", address))
 	case last == "gain" && value > before,
 		(strings.HasSuffix(last, "gain") || last == "volume" || last == "recallvolume" || last == "dimreduction") && value > before+6:
-		return change, confirmed(a, fmt.Sprintf("This raises %s from %v to %v dB.", address, before, value))
+		return change, mcp.Confirmed(a, fmt.Sprintf("This raises %s from %v to %v dB.", address, before, value))
 	}
 	return change, nil
 }
@@ -189,19 +167,19 @@ func findSceneNamed(s *totalmix.Service, name string) (desk.Scene, error) {
 }
 
 // deskTools are the mixer's tools beyond the everyday ones in mixerTools.
-func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) bool, channel, kind map[string]interface{}) []mcpTool {
-	tools := []mcpTool{{
+func deskTools(pick func(mcp.Args) (*totalmix.Service, error), has func(string) bool, channel, kind map[string]interface{}) []mcp.Tool {
+	tools := []mcp.Tool{{
 		Name:        "set_controls",
 		Description: "Set several mixer settings at once, such as a whole EQ. Everything is checked first; nothing is written if one is wrong. Same limits as set_control.",
-		Properties: map[string]interface{}{"confirm": mcpConfirm, "changes": mcpList("",
-			map[string]interface{}{"address": mcpString("From find_controls."), "value": mcpNumber("")}, "address", "value")},
+		Properties: map[string]interface{}{"confirm": mcp.Confirm(), "changes": mcp.List("",
+			map[string]interface{}{"address": mcp.String("From find_controls."), "value": mcp.Number("")}, "address", "value")},
 		Required: []string{"changes"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
-			list, err := a.list("changes")
+			list, err := a.List("changes")
 			if err != nil {
 				return nil, err
 			}
@@ -218,7 +196,7 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 				writes = append(writes, w)
 			}
 			if len(asks) > 0 {
-				return nil, needsConfirm(strings.Join(asks, " "))
+				return nil, mcp.NeedsConfirm(strings.Join(asks, " "))
 			}
 			if _, err := desk.WriteAll(s, asWrites(writes)); err != nil {
 				return nil, err
@@ -232,18 +210,18 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 	}, {
 		Name:        "rename_channel",
 		Description: "Change a channel's name in TotalMix.",
-		Properties:  map[string]interface{}{"channel": channel, "type": kind, "name": mcpString("The new name.")},
+		Properties:  map[string]interface{}{"channel": channel, "type": kind, "name": mcp.String("The new name.")},
 		Required:    []string{"channel", "name"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
-			ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
+			ch, err := mcpChannel(s, a.Text("channel"), a.Text("type"))
 			if err != nil {
 				return nil, err
 			}
-			name := a.text("name")
+			name := a.Text("name")
 			if name == "" || len(name) > 40 {
 				return nil, fmt.Errorf("a name needs 1 to 40 characters")
 			}
@@ -253,18 +231,18 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 		Name: "copy_submix",
 		Description: "Make one output hear the same mix as another: copies the level and pan of everything routed to it. " +
 			"The mix it replaces is kept as a scene called \"Before ...\".",
-		Properties: map[string]interface{}{"from": mcpString("Output to copy."), "to": mcpString("Output that is overwritten."), "confirm": mcpConfirm},
+		Properties: map[string]interface{}{"from": mcp.String("Output to copy."), "to": mcp.String("Output that is overwritten."), "confirm": mcp.Confirm()},
 		Required:   []string{"from", "to"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
-			from, err := mcpChannel(s, a.text("from"), "output")
+			from, err := mcpChannel(s, a.Text("from"), "output")
 			if err != nil {
 				return nil, err
 			}
-			to, err := mcpChannel(s, a.text("to"), "output")
+			to, err := mcpChannel(s, a.Text("to"), "output")
 			if err != nil {
 				return nil, err
 			}
@@ -272,7 +250,7 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 			if from.Index == to.Index || len(writes) == 0 {
 				return fmt.Sprintf("%s already has the same mix as %s.", to.Name, from.Name), nil
 			}
-			if err := confirmed(a, fmt.Sprintf("This replaces what is heard on %s with the mix of %s, %d values.", to.Name, from.Name, len(writes))); err != nil {
+			if err := mcp.Confirmed(a, fmt.Sprintf("This replaces what is heard on %s with the mix of %s, %d values.", to.Name, from.Name, len(writes))); err != nil {
 				return nil, err
 			}
 			desk.RecallMu.Lock()
@@ -295,19 +273,19 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 	}, {
 		Name:        "save_scene",
 		Description: "Save the desk as it is now as an RMEdiy scene.",
-		Properties: map[string]interface{}{"name": mcpString(""),
-			"include": mcpString("outputs: level, mute, EQ and so on of every output. mix: every send. Left out, both.", "outputs", "mix")},
+		Properties: map[string]interface{}{"name": mcp.String(""),
+			"include": mcp.String("outputs: level, mute, EQ and so on of every output. mix: every send. Left out, both.", "outputs", "mix")},
 		Required: []string{"name"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
 			parts := []string{desk.SceneOutputs, desk.SceneMix}
-			if one := a.text("include"); one != "" {
+			if one := a.Text("include"); one != "" {
 				parts = []string{one}
 			}
-			scene, _, err := desk.SaveScene(s, desk.Scene{Name: a.text("name"), Parts: parts})
+			scene, _, err := desk.SaveScene(s, desk.Scene{Name: a.Text("name"), Parts: parts})
 			if err != nil {
 				return nil, err
 			}
@@ -316,18 +294,18 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 	}, {
 		Name:        "delete_scene",
 		Description: "Delete one of RMEdiy's scenes. The desk does not change.",
-		Properties:  map[string]interface{}{"name": mcpString(""), "confirm": mcpConfirm},
+		Properties:  map[string]interface{}{"name": mcp.String(""), "confirm": mcp.Confirm()},
 		Required:    []string{"name"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
-			scene, err := findSceneNamed(s, a.text("name"))
+			scene, err := findSceneNamed(s, a.Text("name"))
 			if err != nil {
 				return nil, err
 			}
-			if err := confirmed(a, fmt.Sprintf("The scene %q from %s cannot be brought back.", scene.Name, scene.Saved.Format("2 Jan 2006 15:04"))); err != nil {
+			if err := mcp.Confirmed(a, fmt.Sprintf("The scene %q from %s cannot be brought back.", scene.Name, scene.Saved.Format("2 Jan 2006 15:04"))); err != nil {
 				return nil, err
 			}
 			if _, err := desk.DeleteScene(s.ID(), scene.ID); err != nil {
@@ -340,16 +318,16 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 		Description: "undo or redo TotalMix's last change; recall_volume sets the main out to its stored level; save_snapshot stores " +
 			"the mix in the active snapshot; refresh reads every setting again; show_window and hide_window are TotalMix's own window. " +
 			"Needs TotalMix FX 2.1.",
-		Properties: map[string]interface{}{"confirm": mcpConfirm,
-			"action": mcpString("", "undo", "redo", "recall_volume", "save_snapshot", "refresh", "show_window", "hide_window")},
+		Properties: map[string]interface{}{"confirm": mcp.Confirm(),
+			"action": mcp.String("", "undo", "redo", "recall_volume", "save_snapshot", "refresh", "show_window", "hide_window")},
 		Required: []string{"action"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
 			address, value, ask := "", float32(1), ""
-			switch action := a.text("action"); action {
+			switch action := a.Text("action"); action {
 			case "undo", "redo":
 				address, ask = "/"+action, "TotalMix does not say what "+action+" will change; it can change levels."
 			case "recall_volume":
@@ -370,27 +348,27 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 				return nil, fmt.Errorf("no action called %q", action)
 			}
 			if ask != "" {
-				if err := confirmed(a, ask); err != nil {
+				if err := mcp.Confirmed(a, ask); err != nil {
 					return nil, err
 				}
 			}
-			return "Sent " + a.text("action") + ". TotalMix does not confirm it.", s.Send(address, value)
+			return "Sent " + a.Text("action") + ". TotalMix does not confirm it.", s.Send(address, value)
 		},
 	}, {
 		Name:        "load_layout",
 		Description: "Load one of TotalMix's channel layout presets, which decide which channels are shown." + slotNote("The user's names", "layout"),
-		Properties:  map[string]interface{}{"number": mcpInteger("", 1, 8), "confirm": mcpConfirm},
+		Properties:  map[string]interface{}{"number": mcpInteger("", 1, 8), "confirm": mcp.Confirm()},
 		Required:    []string{"number"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
-			n, err := a.whole("number", 1, 8)
+			n, err := whole(a, "number", 1, 8)
 			if err != nil {
 				return nil, err
 			}
-			if err := confirmed(a, "Channels the layout hides may no longer be controlled from here."); err != nil {
+			if err := mcp.Confirmed(a, "Channels the layout hides may no longer be controlled from here."); err != nil {
 				return nil, err
 			}
 			return fmt.Sprintf("Sent layout %s. TotalMix does not confirm it.", s.SlotNamed("layout", n)), s.Send(fmt.Sprintf("/layout/load/%d", n), float32(1))
@@ -405,35 +383,35 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 	}
 	sort.Strings(roles)
 	if len(roles) > 0 {
-		tools = append(tools, mcpTool{
+		tools = append(tools, mcp.Tool{
 			Name:        "assign_output",
 			Description: "Choose which channel the control room uses as main, main B, phones, cue, talkback or external input.",
-			Properties: map[string]interface{}{"role": mcpString("", roles...),
-				"channel": mcpString("An output, or an input for talkback and external_input. \"none\" to clear."), "confirm": mcpConfirm},
+			Properties: map[string]interface{}{"role": mcp.String("", roles...),
+				"channel": mcp.String("An output, or an input for talkback and external_input. \"none\" to clear."), "confirm": mcp.Confirm()},
 			Required: []string{"role", "channel"},
-			Run: func(a mcpArgs) (interface{}, error) {
+			Run: func(a mcp.Args) (interface{}, error) {
 				s, err := pick(a)
 				if err != nil {
 					return nil, err
 				}
-				role := roomRoles[a.text("role")]
+				role := roomRoles[a.Text("role")]
 				if _, ok := s.ControlValue(role[0]); !ok {
-					return nil, fmt.Errorf("no control room assignment called %q", a.text("role"))
+					return nil, fmt.Errorf("no control room assignment called %q", a.Text("role"))
 				}
 				index, name := -1, "none"
-				if !strings.EqualFold(a.text("channel"), "none") {
-					ch, err := mcpChannel(s, a.text("channel"), role[1])
+				if !strings.EqualFold(a.Text("channel"), "none") {
+					ch, err := mcpChannel(s, a.Text("channel"), role[1])
 					if err != nil {
 						return nil, err
 					}
 					index, name = ch.Index, ch.Name
 				}
-				if strings.HasPrefix(a.text("role"), "main") {
-					if err := confirmed(a, fmt.Sprintf("Volume, dim and mono will then act on %s instead.", name)); err != nil {
+				if strings.HasPrefix(a.Text("role"), "main") {
+					if err := mcp.Confirmed(a, fmt.Sprintf("Volume, dim and mono will then act on %s instead.", name)); err != nil {
 						return nil, err
 					}
 				}
-				return fmt.Sprintf("%s: %s.", a.text("role"), name), s.SetControl(role[0], float64(index))
+				return fmt.Sprintf("%s: %s.", a.Text("role"), name), s.SetControl(role[0], float64(index))
 			},
 		})
 	}
@@ -448,26 +426,26 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 		presets = append(presets, name)
 	}
 	sort.Strings(presets)
-	return append(tools, mcpTool{
+	return append(tools, mcp.Tool{
 		Name: "load_preset",
 		Description: "Load a numbered preset from TotalMix's own preset lists. eq, dynamics and room_eq need a channel." +
 			slotNote("EQ", "eq") + slotNote("Dynamics", "dynamics") + slotNote("Room EQ", "roomeq") + slotNote("Reverb", "reverb") + slotNote("Echo", "echo"),
-		Properties: map[string]interface{}{"what": mcpString("", presets...), "number": mcpInteger("As counted in TotalMix's list.", 1, 128),
-			"channel": channel, "type": kind, "confirm": mcpConfirm},
+		Properties: map[string]interface{}{"what": mcp.String("", presets...), "number": mcpInteger("As counted in TotalMix's list.", 1, 128),
+			"channel": channel, "type": kind, "confirm": mcp.Confirm()},
 		Required: []string{"what", "number"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
-			n, err := a.whole("number", 1, 128)
+			n, err := whole(a, "number", 1, 128)
 			if err != nil {
 				return nil, err
 			}
-			what, on := a.text("what"), ""
+			what, on := a.Text("what"), ""
 			base, slot := "/"+what, what
 			if block, ok := channelPresets[what]; ok {
-				ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
+				ch, err := mcpChannel(s, a.Text("channel"), a.Text("type"))
 				if err != nil {
 					return nil, err
 				}
@@ -476,7 +454,7 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 			if _, ok := s.ControlValue(base + "/enable"); !ok {
 				return nil, fmt.Errorf("there is no %s%s", what, on)
 			}
-			if err := confirmed(a, fmt.Sprintf("Preset %s replaces the %s settings%s.", s.SlotNamed(slot, n), what, on)); err != nil {
+			if err := mcp.Confirmed(a, fmt.Sprintf("Preset %s replaces the %s settings%s.", s.SlotNamed(slot, n), what, on)); err != nil {
 				return nil, err
 			}
 			return fmt.Sprintf("Sent %s preset %s%s. TotalMix does not say whether it exists.", what, s.SlotNamed(slot, n), on), s.Send(base+"/loadpreset", float32(n))
@@ -486,15 +464,15 @@ func deskTools(pick func(mcpArgs) (*totalmix.Service, error), has func(string) b
 
 /* ---- the ADI-2 ----------------------------------------------------------- */
 
-func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
-	return []mcpTool{{
+func adiMoreTools(plan func(a, one mcp.Args) (adiChange, error)) []mcp.Tool {
+	return []mcp.Tool{{
 		Name:        "set_adi_many",
 		Description: "Change several ADI-2 settings at once, such as an EQ. Everything is checked first; nothing is written if one is wrong.",
-		Properties: map[string]interface{}{"confirm": mcpConfirm, "changes": mcpList("", map[string]interface{}{
-			"section": mcpString(""), "setting": mcpString("As adi_settings names it."), "value": adiValueSchema}, "section", "setting", "value")},
+		Properties: map[string]interface{}{"confirm": mcp.Confirm(), "changes": mcp.List("", map[string]interface{}{
+			"section": mcp.String(""), "setting": mcp.String("As adi_settings names it."), "value": adiValueSchema}, "section", "setting", "value")},
 		Required: []string{"changes"},
-		Run: func(a mcpArgs) (interface{}, error) {
-			list, err := a.list("changes")
+		Run: func(a mcp.Args) (interface{}, error) {
+			list, err := a.List("changes")
 			if err != nil {
 				return nil, err
 			}
@@ -511,7 +489,7 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 				changes = append(changes, c)
 			}
 			if len(asks) > 0 {
-				return nil, needsConfirm(strings.Join(asks, " "))
+				return nil, mcp.NeedsConfirm(strings.Join(asks, " "))
 			}
 			out := []string{}
 			for i, c := range changes {
@@ -527,14 +505,14 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 		Name: "meter_colour",
 		Description: "The ADI-2's meter colour and what controls it. Without arguments, reports both. " +
 			"Source: manual keeps the chosen colour, screen follows the display, signalrgb follows SignalRGB, pulse cycles.",
-		Properties: map[string]interface{}{"colour": mcpString("Also switches the source to manual.", metercolor.Names...),
-			"source": mcpString("", config.RGBSourceManual, config.RGBSourceScreen, config.RGBSourceSignalRGB, config.RGBSourcePulse)},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Properties: map[string]interface{}{"colour": mcp.String("Also switches the source to manual.", metercolor.Names...),
+			"source": mcp.String("", config.RGBSourceManual, config.RGBSourceScreen, config.RGBSourceSignalRGB, config.RGBSourcePulse)},
+		Run: func(a mcp.Args) (interface{}, error) {
 			raw, ok := adi.StatusValue(12, 33)
 			if !ok {
 				return nil, fmt.Errorf("this ADI-2 does not report a meter colour")
 			}
-			colour, source := a.text("colour"), a.text("source")
+			colour, source := a.Text("colour"), a.Text("source")
 			if colour == "" && source == "" {
 				return map[string]interface{}{"colour": metercolor.Name(raw), "source": config.Current().Sync.RGB.ColourSource()}, nil
 			}
@@ -573,11 +551,11 @@ func adiMoreTools(plan func(a, one mcpArgs) (adiChange, error)) []mcpTool {
 
 /* ---- everything else ------------------------------------------------------ */
 
-func deviceTools() []mcpTool {
-	tools := []mcpTool{{
+func deviceTools() []mcp.Tool {
+	tools := []mcp.Tool{{
 		Name:        "detect_devices",
 		Description: "Look again for an ADI-2 and for converters on MADI. Takes a few seconds. Changes no settings.",
-		Run: func(mcpArgs) (interface{}, error) {
+		Run: func(mcp.Args) (interface{}, error) {
 			adi := adi.Discover(true)
 			madi.Rescan()
 			return map[string]interface{}{"adi_2": adi.Detail, "madi": madi.LastMADIScan().Detail, "devices": devices.List()}, nil
@@ -586,10 +564,10 @@ func deviceTools() []mcpTool {
 	if len(madi.LastMADIScan().Devices) == 0 && len(rmenet.List()) == 0 {
 		return tools
 	}
-	return append(tools, mcpTool{
+	return append(tools, mcp.Tool{
 		Name: "converters", ReadOnly: true,
 		Description: "The RME converters reached over MADI or the network: their settings, clock and lock state, and levels where the model sends them. Read only.",
-		Run: func(mcpArgs) (interface{}, error) {
+		Run: func(mcp.Args) (interface{}, error) {
 			out := []map[string]interface{}{}
 			for _, d := range madi.LastMADIScan().Devices {
 				row := map[string]interface{}{"model": d.Model, "port": d.PortName}

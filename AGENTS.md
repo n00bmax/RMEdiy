@@ -555,8 +555,8 @@ accepts any origin; it is meant for a trusted LAN.
 
 The main package has the start-up, the list of routes and the embedded page. All else
 is a package under `internal/` or `pkg/`, and a package never imports the main one. What is in
-`pkg/` (`osc`, `measure`, `converters`, `tmremote`, `adi/model`) can be used by other projects. It
-imports nothing else of RMEdiy, and no type without a capital may stand in its exported names. A lower row may
+`pkg/` (`osc`, `mcp`, `oscmcp`, `measure`, `converters`, `tmremote`, `adi/model`) can be used by other
+projects. It imports nothing of RMEdiy outside `pkg/`, and no type without a capital may stand in its exported names. A lower row may
 use a higher one, not the other way round.
 
 | Package | Role |
@@ -579,7 +579,9 @@ use a higher one, not the other way round.
 | `metercolor`, `screen` | the ADI-2's meter colour and where it comes from |
 | `adibackup`, `cables` | named ADI-2 backups; cables the user noted |
 | `console` | serves `web_static`, and keeps what open pages report about themselves |
-| `mcp` | the MCP server at `POST /mcp`, and `rmediy mcp` for clients that start a program |
+| `pkg/mcp` | the MCP protocol itself: tools, documents, HTTP, standard input and output. Knows no audio |
+| `pkg/oscmcp`, `cmd/osc-mcp` | tools for any OSC device, and a program with only those. RMEdiy does not use it |
+| `mcp` | RMEdiy's tools at `POST /mcp`, and `rmediy mcp` for clients that start a program |
 | `term` | the terminal version: a client of the websocket and the REST API that opens no device. `StartTUI` is gone: without `-headless` it runs in the same process, with the log on a page because stderr would spoil the screen (`logs.go`). `tag` keeps two cards with one channel from stepping its ballistics twice. `RMEDIY_LOOK=127.0.0.1:3333 go test -v -run Look ./internal/term` prints its pages The mixer remembers its channel by id (`chosenAt`), since a search or a filter shortens the list under the keys. |
 | `testkit`, `testkit/rig` | settings for tests; pretended mixers |
 
@@ -2538,6 +2540,10 @@ today. Under forward auth the proxy covers it; under native OIDC it would check
 the session cookie on upgrade. And machine access should stay on bearer tokens
 rather than being forced through an interactive flow.
 
+---
+
+## 14. Notes on the console, MCP and metering
+
 **A channel's processing opens beside its strip, not over the desk.** A
 sheet covering the mixer hides the one thing you are editing against -
 the neighbouring channels' meters - so the panel is a grid item in the
@@ -3065,6 +3071,12 @@ choices and ranges from the connected model. `set_control` refuses an address
 the device has not reported, so an assistant cannot invent one. A risky change
 answers "needs confirmation" and does nothing until it is repeated with
 `confirm`. `rmediy mcp` must return from `init()` before any port is opened.
+
+**MCP reaches every endpoint, but not past its checks** (`internal/mcp/knowledge.go`). `call_endpoint`
+runs a request through the router with the caller's own key and address, so an endpoint's own checks
+still apply. Only what is in `apiRoutes` can be called, and whatever changes something needs
+confirmation. `closed` lists what stays shut: logins, writing the configuration, the screen's picture.
+`read_docs` cuts the embedded guides at their headings, so a new chapter is found without doing anything.
 
 **A batch is checked whole before any of it is written.** `internal/mcp/desk.go` holds the
 tools beyond levels and mutes. `planControl` and the ADI-2's `plan` return the

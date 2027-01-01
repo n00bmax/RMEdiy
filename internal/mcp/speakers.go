@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"github.com/n00bmax/RMEdiy/pkg/mcp"
 	"strings"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 )
 
 // speakerTools are there once the user has made speaker sets.
-func speakerTools(pick func(mcpArgs) (*totalmix.Service, error), mixer *totalmix.Service) []mcpTool {
+func speakerTools(pick func(mcp.Args) (*totalmix.Service, error), mixer *totalmix.Service) []mcp.Tool {
 	sets, err := desk.SpeakersNow(mixer)
 	if err != nil || len(sets) == 0 {
 		return nil
@@ -20,21 +21,21 @@ func speakerTools(pick func(mcpArgs) (*totalmix.Service, error), mixer *totalmix
 	for i, set := range sets {
 		names[i] = set.Name
 	}
-	return []mcpTool{{
+	return []mcp.Tool{{
 		Name: "speaker_sets",
 		Description: "The user's speaker sets, such as main speakers and headphones amplifier: " + strings.Join(names, ", ") +
 			". Without anything to change, says what each does now. This is the listening volume of the room: prefer it to set_level for \"turn it down\". " +
 			"The level moves all speakers of a set together and keeps their balance.",
 		Properties: map[string]interface{}{
-			"play":      mcpString("Name of the set to switch to. The others are muted."),
-			"level":     mcpNumber("Listening level of the set that plays, in dB."),
-			"change":    mcpNumber("Or how much to move it by, such as -3."),
-			"dim":       mcpBool("Lower it for a moment, or end that."),
-			"mute":      mcpBool("Mute or open the set that plays."),
-			"subwoofer": mcpBool("Its subwoofer on or off."),
-			"confirm":   mcpConfirm,
+			"play":      mcp.String("Name of the set to switch to. The others are muted."),
+			"level":     mcp.Number("Listening level of the set that plays, in dB."),
+			"change":    mcp.Number("Or how much to move it by, such as -3."),
+			"dim":       mcp.Bool("Lower it for a moment, or end that."),
+			"mute":      mcp.Bool("Mute or open the set that plays."),
+			"subwoofer": mcp.Bool("Its subwoofer on or off."),
+			"confirm":   mcp.Confirm(),
 		},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
@@ -47,7 +48,7 @@ func speakerTools(pick func(mcpArgs) (*totalmix.Service, error), mixer *totalmix
 	}}
 }
 
-func changeSpeakers(s *totalmix.Service, a mcpArgs) error {
+func changeSpeakers(s *totalmix.Service, a mcp.Args) error {
 	sets, err := desk.SpeakersNow(s)
 	if err != nil {
 		return err
@@ -72,7 +73,7 @@ func changeSpeakers(s *totalmix.Service, a mcpArgs) error {
 			playing = &sets[i]
 		}
 	}
-	if want := a.text("play"); want != "" {
+	if want := a.Text("play"); want != "" {
 		for _, set := range sets {
 			if strings.EqualFold(set.Name, want) {
 				if act.Set != "" {
@@ -96,8 +97,8 @@ func changeSpeakers(s *totalmix.Service, a mcpArgs) error {
 			*to = &on
 		}
 	}
-	level, exact := a.number("level")
-	by, moved := a.number("change")
+	level, exact := a.Number("level")
+	by, moved := a.Number("change")
 	if !act.Select && act.Dim == nil && act.Mute == nil && act.Sub == nil {
 		if !exact && !moved {
 			return fmt.Errorf("level and change must be numbers")
@@ -115,7 +116,7 @@ func changeSpeakers(s *totalmix.Service, a mcpArgs) error {
 	}
 	rise, err := desk.ActSpeakers(s, act)
 	if rise > 0 {
-		return needsConfirm(fmt.Sprintf("That would be %.0f dB louder.", rise))
+		return mcp.NeedsConfirm(fmt.Sprintf("That would be %.0f dB louder.", rise))
 	}
 	return err
 }
@@ -155,23 +156,23 @@ func saySpeakers(s *totalmix.Service) (interface{}, error) {
 
 // trimTool moves all open sends of a channel. TotalMix does the moving, so it is only there
 // with its Network Remote.
-func trimTool(pick func(mcpArgs) (*totalmix.Service, error), channel, kind map[string]interface{}) mcpTool {
-	return mcpTool{
+func trimTool(pick func(mcp.Args) (*totalmix.Service, error), channel, kind map[string]interface{}) mcp.Tool {
+	return mcp.Tool{
 		Name:        "trim",
 		Description: "Make an input or playback channel louder or quieter in every mix it plays in, by the same amount. Outputs set to No Trim in TotalMix stay as they are.",
 		Properties: map[string]interface{}{"channel": channel, "type": kind,
-			"change": mcpNumber("How much to move it by in dB, such as -3."), "confirm": mcpConfirm},
+			"change": mcp.Number("How much to move it by in dB, such as -3."), "confirm": mcp.Confirm()},
 		Required: []string{"channel", "change"},
-		Run: func(a mcpArgs) (interface{}, error) {
+		Run: func(a mcp.Args) (interface{}, error) {
 			s, err := pick(a)
 			if err != nil {
 				return nil, err
 			}
-			ch, err := mcpChannel(s, a.text("channel"), a.text("type"))
+			ch, err := mcpChannel(s, a.Text("channel"), a.Text("type"))
 			if err != nil {
 				return nil, err
 			}
-			by, ok := a.number("change")
+			by, ok := a.Number("change")
 			if !ok || by < -71 || by > 71 || by == 0 {
 				return nil, fmt.Errorf("change must be a number of dB up to 71")
 			}
@@ -179,7 +180,7 @@ func trimTool(pick func(mcpArgs) (*totalmix.Service, error), channel, kind map[s
 				return nil, fmt.Errorf("%s is an output. Trim is for inputs and playback", ch.Name)
 			}
 			if by > 6 {
-				if err := confirmed(a, fmt.Sprintf("This raises %s by %.1f dB in every mix.", ch.Name, by)); err != nil {
+				if err := mcp.Confirmed(a, fmt.Sprintf("This raises %s by %.1f dB in every mix.", ch.Name, by)); err != nil {
 					return nil, err
 				}
 			}

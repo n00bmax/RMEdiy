@@ -80,6 +80,18 @@ Then ask in your own words, with the names your channels have in TotalMix:
 | **ADI-2** | "Turn the line output down by 3 dB." · "Show me the filter choices and pick the slow one." | `adi_settings`, `set_adi` |
 | **Converters** | "Which converter has lost its lock?" · "What is the ADI-8 QS clocked from?" | `converters` |
 
+**It is not limited to TotalMix.** One request can reach all of your units, whichever way each is connected:
+
+| You could say | What it takes |
+| --- | --- |
+| "Turn everything down by 6 dB: the ADI-2 and the main output." | the ADI-2 over MIDI, and TotalMix over OSC |
+| "Is the ADI-8 QS locked? If it is, send its channels to Phones 1." | the converter over MADI, then TotalMix |
+| "I hear nothing from the ADI-2. Find out why." | its source, mute and volume, the mixer channel that feeds it, and the converters' clocks |
+| "Get ready for a late evening: nearfields, dimmed, Loudness on, and the meters in red." | speaker sets, TotalMix and the ADI-2 |
+
+It can also look things up. The guides, RME's MIDI table for the ADI-2 and the notes on every protocol
+are built in, and so is the list of all of RMEdiy's own endpoints, which it can call when no tool fits.
+
 One sentence can need several steps, such as "Give Phones 1 the main mix, but with the vocals
 3 dB louder and without the click". A copied mix keeps the old one as a scene, so "put it back" works.
 
@@ -339,8 +351,19 @@ outputs and `2000` for classic-mode submixes.
 
 ### Go packages
 
-The OSC codec, the converter decoders, the audio measurements and the TotalMix Remote reader can be
-used in other Go programs: see [pkg/](pkg).
+These can be used in other Go programs, without the rest of RMEdiy:
+
+| Package | For |
+| --- | --- |
+| [`pkg/mcp`](pkg/mcp) | an MCP server of your own, over HTTP or standard input and output. Standard library only |
+| [`pkg/oscmcp`](pkg/oscmcp) | letting an assistant control any device that speaks OSC |
+| [`pkg/osc`](pkg/osc) | reading and writing OSC messages |
+| [`pkg/converters`](pkg/converters), [`pkg/adi/model`](pkg/adi/model) | what the MIDI messages of RME's converters mean, and the ADI-2 models |
+| [`pkg/measure`](pkg/measure) | spectrum, loudness, true peak and phase from samples |
+| [`pkg/tmremote`](pkg/tmremote) | TotalMix's Network Remote |
+
+[`cmd/osc-mcp`](cmd/osc-mcp) is `pkg/oscmcp` as a small program, for using an OSC device with an assistant
+without RMEdiy. [SETUP.md](./SETUP.md#an-mcp-server-for-another-osc-device) shows how to start it.
 
 ## Install and build
 

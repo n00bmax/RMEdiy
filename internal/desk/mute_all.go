@@ -135,7 +135,7 @@ func SetMuteAll(s *totalmix.Service, on bool) (int, error) {
 // forgetMuteAll is for a snapshot, which sets every mute itself. It is called for
 // messages from TotalMix, so it does not wait for the file.
 func forgetMuteAll(device string) {
-	go func() {
+	store.Later(func() {
 		muteAll.Lock()
 		defer muteAll.Unlock()
 		if len(mutedFor(device).Keys) == 0 {
@@ -145,7 +145,7 @@ func forgetMuteAll(device string) {
 			klog.Warningf("mute all: %v", err)
 		}
 		hub.Invalidate(hub.Status)
-	}()
+	})
 }
 
 // APIMuteAll mutes every output, or brings back those it muted: {"on": true}.

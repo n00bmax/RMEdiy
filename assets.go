@@ -4,6 +4,7 @@ import (
 	"embed"
 
 	"github.com/n00bmax/RMEdiy/internal/console"
+	"github.com/n00bmax/RMEdiy/internal/mcp"
 )
 
 // The console's page, scripts, styles and pictures.
@@ -11,4 +12,15 @@ import (
 //go:embed web_static/*
 var webAssets embed.FS
 
-func init() { console.Files = webAssets }
+// What an assistant can look things up in: the guides, and RME's MIDI table for the ADI-2.
+//
+//go:embed README.md SETUP.md AGENTS.md docs/totalmix-remote.md docs/ufx-metering.md static/ods_sheets/*.csv
+var guides embed.FS
+
+func init() {
+	console.Files = webAssets
+	mcp.Guides = guides
+	for _, r := range apiRoutes {
+		mcp.Endpoints = append(mcp.Endpoints, mcp.Endpoint(r))
+	}
+}

@@ -98,7 +98,7 @@ func TestMCPToolsFollowTheDevices(t *testing.T) {
 	}
 	s.TestConfig().Enabled = false
 	adi.Available.Store(false)
-	if names := toolNames(); names != " get_status detect_devices " {
+	if names := toolNames(); names != " get_status detect_devices read_docs list_endpoints " {
 		t.Errorf("with nothing connected the tools are%s", names)
 	}
 }

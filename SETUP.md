@@ -1945,6 +1945,10 @@ The tools depend on what is connected and what it reports:
 | `meter_colour` | the ADI-2's meter colour and what drives it | ADI-2 |
 | `converters` | settings, lock state and levels of converters on MADI, read only | a converter answered |
 | `detect_devices` | look for an ADI-2 and converters again | always |
+| `read_docs` | search and read these guides, the protocol notes and the ADI-2's MIDI table | always |
+| `list_endpoints`, `call_endpoint` | every endpoint of the [API](#finding-out-what-is-wrong), for what no other tool does | always |
+
+The guides are also there as MCP resources, for clients that let you attach them.
 
 It asks before raising a level by more than 6 dB or above 0 dB, raising a
 preamp, switching 48 V on, changing the main output, and anything that replaces
@@ -1953,9 +1957,33 @@ says what would happen, and the assistant has to repeat it with `confirm`. That
 is a guard against mistakes, not a lock: an assistant could confirm by itself,
 so leave your client's own approval of tool calls on.
 
+`call_endpoint` asks before every call that changes something. It does not know names
+or check levels as the other tools do, so those come first.
+
 It cannot put channels into groups, because TotalMix does not accept that over
-OSC here, and it does not control DURec, change converter settings, or touch
-RMEdiy's own configuration and login.
+OSC here, and it does not control DURec or change converter settings. It can read
+RMEdiy's configuration, without the key, but not change it, and the login and the
+picture of your screen are closed to it.
+
+### An MCP server for another OSC device
+
+`osc-mcp` is a program of its own for people who do not run RMEdiy, or who have another device that
+speaks OSC and reports its state. With Go and a clone of this repository:
+
+```bash
+go build -o osc-mcp ./cmd/osc-mcp
+claude mcp add my-desk -- /path/to/osc-mcp -send 127.0.0.1:7004 -listen 127.0.0.1:9004 -totalmix
+```
+
+| Option | Means |
+| --- | --- |
+| `-send`, `-listen` | where the device listens, and where it sends to |
+| `-totalmix` | the device is TotalMix FX in Global OSC mode. It is asked for its whole state, and loud changes, 48 V and snapshots need confirmation |
+| `-read-only` | look, change nothing |
+| `-any-address` | allow addresses the device has not reported. Without it an invented one is refused |
+
+In TotalMix it needs a remote controller slot of its own: two programs cannot listen on one port.
+Without `-totalmix` it knows nothing about the device, so it does not ask before loud changes.
 
 ## Finding out what is wrong
 
