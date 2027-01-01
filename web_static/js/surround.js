@@ -185,10 +185,18 @@ function surroundFigures(spokes, floor) {
 }
 /* The figures stand in the corners, which a round field leaves empty. */
 const scopeFigures = new WeakMap();
-function drawScopeCorners(ctx, canvas, spokes, floor, w, h, t) {
+/* All speakers together: their powers added, or null when none plays. The sub is left
+ * out, as in loudness measurement, because it carries a band and not a mix. */
+function overallLevel(spokes, floor) {
+  const heard = spokes.filter((sp) => !sp.lfe && sp.present && balanceLevel(sp) > -floor);
+  return heard.length ? 10 * Math.log10(heard.reduce((sum, sp) => sum + 10 ** (balanceLevel(sp) / 10), 0)) : null;
+}
+function drawScopeCorners(ctx, canvas, spokes, floor, w, h, t, overall) {
   let list = scopeFigures.get(canvas);
-  if (!list || textFrame) scopeFigures.set(canvas, list = surroundFigures(spokes, floor));
-  if (meterOpts.extraFigures !== "off") drawCorners(ctx, [list[0], list[1], null, list[2]], w, h, t);
+  if (!list || textFrame) scopeFigures.set(canvas, list = [...surroundFigures(spokes, floor),
+    overall === null ? null : ["Overall", `${formatLevel(overall)} dB`]]);
+  const extra = meterOpts.extraFigures !== "off";
+  if (extra || list[3]) drawCorners(ctx, [extra && list[0], extra && list[1], list[3], extra && list[2]], w, h, t);
 }
 /* Up to four figures with their names: top left, top right, bottom left, bottom right. */
 function drawCorners(ctx, list, w, h, t) {
@@ -477,7 +485,8 @@ function paintSurroundScope(now, levels, target) {
   const tops = new Map(spokes.map((sp) => [sp, sp.peak ?? (sp.raw === undefined || String(sp.key).startsWith("madi/")
     ? sp.db : ballistic(`pk:${sp.key}`, sp.raw, now) ?? NO_LEVEL)]));
   const heldPeaks = new Map(spokes.map((sp) => [sp, state.peakHold ? peakFor(`scope:${sp.key ? holdKey(sp) : sp.id}`, Math.max(tops.get(sp), sp.top ?? -Infinity), now) : tops.get(sp)]));
-  const rim = scopeRim(canvas, Math.max(-floor, ...heldPeaks.values()), floor, now);
+  const overall = meterOpts.scopeOverall ? overallLevel(spokes, floor) : null;
+  const rim = scopeRim(canvas, Math.max(-floor, overall ?? -floor, ...heldPeaks.values()), floor, now);
   const reach = (db) => (radius * Math.min(1, meterPercent(db, floor) / meterPercent(rim, floor)));
   // Rings at round levels, wherever the scale puts them.
   const rings = [];
@@ -585,6 +594,13 @@ function paintSurroundScope(now, levels, target) {
     ctx.stroke();
   }
 
+  if (overall !== null) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, reach(overall), fan ? edge(-widest) : 0, fan ? edge(widest) : Math.PI * 2);
+    ctx.strokeStyle = t["--bad"];
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
   const lfe = levels.find((sp) => sp.lfe);
   const lfeR = lfe ? 6 + 0.3 * reach(lfe.db) : 0;
   // The levels of the rings, in the widest gap between two speakers.
@@ -654,7 +670,7 @@ function paintSurroundScope(now, levels, target) {
     ctx.lineWidth = 2;
     ctx.stroke();
   }
-  if (boxW >= 340 && boxH >= 260) drawScopeCorners(ctx, canvas, spokes, floor, boxW, boxH, t);
+  if (boxW >= 340 && boxH >= 260) drawScopeCorners(ctx, canvas, spokes, floor, boxW, boxH, t, overall);
   canvas.title = !meterOpts.scopeDot ? "" : "The dot shows where the levels lean: in the centre when all speakers are equal, towards a speaker when it is louder. It is worked out from the levels, not from phase" + (spokes.some((sp) => sp.mean !== undefined) ? ", and from TotalMix's RMS." : ", and from peaks.");
 
   const note = [];
@@ -669,6 +685,7 @@ function paintSurroundScope(now, levels, target) {
   note.push(surroundIsPatched() ? "speakers patched"
     : `${{ in: "inputs", pb: "playback", out: "outputs" }[surroundState.bus]} from channel ${surroundState.base + 1}`);
   if (meterOpts.scopeDot) note.push("dot: where the levels lean");
+  if (meterOpts.scopeOverall) note.push("red circle: all speakers together, without the sub");
   const noteEl = $("#surround-note");
   if (noteEl) noteEl.textContent = note.join(" · ");
 }

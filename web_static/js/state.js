@@ -129,6 +129,7 @@ const meterOpts = {
   scopeFit: true,            // its scale follows the level
   scopeTrail: true,          // and where it was in the last six seconds
   scopeDot: true,            // the surround scope's dot, where the levels lean
+  scopeOverall: false,       // a red circle at the level of all speakers together
   lfeTrim: 10,               // dB added to the LFE before it is displayed
   foldedRows: [],            // mixer rows collapsed to their header
 

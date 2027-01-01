@@ -187,7 +187,7 @@ for (const [layout, speakers] of Object.entries(api.SURROUND_LAYOUTS)) {
 }
 
 // The mark names a speaker only when it clearly leads.
-const { app } = makeSandbox(["loudestSpeaker", "levelLean", "differenceText", "SURROUND_LAYOUTS"]);
+const { app } = makeSandbox(["loudestSpeaker", "levelLean", "overallLevel", "differenceText", "SURROUND_LAYOUTS"]);
 const scope = {};
 const mark = (levels) => app.loudestSpeaker(scope, Object.entries(levels).map(([id, db]) => ({ id, db, present: true })), 60)?.id ?? null;
 for (const [levels, want, why] of [
@@ -216,6 +216,19 @@ for (const [name, layout] of Object.entries(app.SURROUND_LAYOUTS)) {
     if (Math.hypot(one.x - want[0], one.y - want[1]) > 1e-9) { failures++; console.error(`  FAIL  ${name}: ${sp.id} alone puts the dot at ${one.x}, ${one.y}`); }
   }
   if (lean(() => -90) !== null) { failures++; console.error(`  FAIL  ${name}: silence has a direction`); }
+}
+
+// The overall level adds powers: two equal speakers are 3 dB more, and the sub does not count.
+{
+  const sp = (db, lfe = false, present = true) => ({ db, lfe, present });
+  for (const [list, want, why] of [
+    [[sp(-20), sp(-90)], -20, "one speaker alone"], [[sp(-20), sp(-20)], -16.99, "two equal speakers"],
+    [[sp(-20), sp(-3, true)], -20, "a loud sub"], [[sp(-20), sp(-3, false, false)], -20, "a speaker without a level"],
+    [[sp(-90), sp(-90)], null, "silence"],
+  ]) {
+    const got = app.overallLevel(list, 60);
+    if (want === null ? got !== null : !(Math.abs(got - want) < 0.01)) { failures++; console.error(`  FAIL  ${why}: overall ${got}, not ${want}`); }
+  }
 }
 
 if (failures) {

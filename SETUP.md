@@ -1388,7 +1388,8 @@ are in AGENTS.md if you want the numbers.
   where the levels lean: in the centre when all speakers are equal, with a trail of
   the last six seconds. With TotalMix's RMS the filled area is the average and the
   line the peaks. The scale follows the level, and the rings carry their dB. The
-  meter settings can turn off the dot, the trail and the moving scale. Stereo and mono are
+  meter settings can turn off the dot, the trail and the moving scale, and turn on a red
+  circle for the level of all speakers together, without the sub. Stereo and mono are
   told apart from how TotalMix addresses the channel in the send matrix, not from
   its name; each channel carries an ST badge that overrides the guess. The LFE has
   its own display offset, since it carries a band rather than a full-range mix.

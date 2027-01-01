@@ -133,6 +133,7 @@ const CHECKS = [
   ["opt-balance-marks", false, () => app.meterOpts.balanceMarks === false],
   ["opt-phase-dots", true, () => app.meterOpts.phaseDots === true],
   ["opt-scope-dot", false, () => app.meterOpts.scopeDot === false],
+  ["opt-scope-overall", true, () => app.meterOpts.scopeOverall === true],
   ["opt-scope-fit", false, () => app.meterOpts.scopeFit === false],
   ["opt-scope-trail", false, () => app.meterOpts.scopeTrail === false],
   ["opt-readout", false, () => app.meterOpts.readout === false],

@@ -3566,6 +3566,8 @@ one late report made every later step look refused, although TotalMix had follow
 speakers' directions weighted with their power. A plain sum would lean to the front
 with equal levels, because more speakers stand there, so the rear ones are weighted up
 until equal levels give the centre. Its text says that it comes from levels, not phase.
+The red circle (`overallLevel`, off at first) adds the powers of all speakers but the sub. DIGICheck has
+one too, but RME does not say what it counts, so ours is not claimed to be the same.
 
 **Questions are asked with `ask.js`**: a name, one of a list, or yes and no. It gives a
 promise. `module-check` refuses the browser's own boxes. When something is deleted or

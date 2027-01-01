@@ -277,6 +277,7 @@ function wire() {
     setText($("#phase-dots-note"), audioTrouble());
     check("#opt-scope-dot", meterOpts.scopeDot);
     check("#opt-scope-trail", meterOpts.scopeTrail);
+    check("#opt-scope-overall", meterOpts.scopeOverall);
     $("#opt-extra").value = meterOpts.extraFigures;
     check("#opt-scope-fit", meterOpts.scopeFit);
     // Auto scale owns the floor while it is on, so the manual control says so
@@ -429,6 +430,7 @@ function wire() {
     bindCheck("#opt-balance-marks", (on) => { meterOpts.balanceMarks = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-phase-dots", (on) => { meterOpts.phaseDots = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-scope-dot", (on) => { meterOpts.scopeDot = on; applyMeterOpts({ rebuild: false }); });
+    bindCheck("#opt-scope-overall", (on) => { meterOpts.scopeOverall = on; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-scope-fit", (on) => { meterOpts.scopeFit = on; applyMeterOpts({ rebuild: false }); });
     $("#opt-extra").addEventListener("change", (event) => { meterOpts.extraFigures = event.target.value; applyMeterOpts({ rebuild: false }); });
     bindCheck("#opt-scope-trail", (on) => { meterOpts.scopeTrail = on; applyMeterOpts({ rebuild: false }); });
@@ -477,7 +479,7 @@ function wire() {
       reset.addEventListener("click", () => {
         Object.assign(meterOpts, {
           orientation: "horizontal", autoScale: false, activeHold: 8, paintFps: 60, delayDigital: 60, delayAnalogue: 100, delayDorrough: 100, dorroughGap: 5, dorroughMode: "level", meterPoint: "post", holdSource: "device", holdColour: "peak", vuDial: "studio", reference: -18,
-          holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true, scopeDot: true, scopeTrail: true, scopeFit: true, balanceMarks: true, phaseDots: false, phaseLinks: {},
+          holdMs: PEAK_HOLD_MS_DEFAULT, columns: 0, readout: true, scopeDot: true, scopeTrail: true, scopeFit: true, scopeOverall: false, balanceMarks: true, phaseDots: false, phaseLinks: {},
           stereo: true, pairOverrides: {}, lfeTrim: 10, floorPerFace: false, floorBy: {},
           ...BALLISTIC_DEFAULTS,
         });
