@@ -8,11 +8,13 @@ const BD_BOX = 46;
 const BD_ROW = 62;
 const BD_GAP = 32;
 const BD_MIN = 108;
-const BD_MAX = 210;
+const BD_MAX = 360;
 /* Where the boxes are for a given width: {w, gap, x(c), y(r), width}. */
 function diagramGrid(cols, room, { min = BD_MIN, max = BD_MAX } = {}) {
-  const w = Math.max(min, Math.min(max, Math.floor((room - BD_GAP * (cols - 1)) / cols)));
-  const gap = cols > 1 ? Math.max(BD_GAP, Math.min(160, Math.floor((room - w * cols) / (cols - 1)))) : BD_GAP;
+  // A wide page gives some of its room to the lines and the rest to the texts.
+  const want = Math.max(BD_GAP, Math.min(100, room / cols / 5));
+  const w = Math.max(min, Math.min(max, Math.floor((room - want * (cols - 1)) / cols)));
+  const gap = cols > 1 ? Math.max(BD_GAP, Math.min(240, Math.floor((room - w * cols) / (cols - 1)))) : BD_GAP;
   return { w, gap, x: (c) => c * (w + gap), y: (r) => r * BD_ROW, width: cols * w + (cols - 1) * gap };
 }
 const diagramBox = (grid, n) => ({ x: grid.x(n.c), y: grid.y(n.r), w: grid.w, h: ((n.span || 1) - 1) * BD_ROW + BD_BOX });
@@ -53,7 +55,8 @@ function mountDiagram(host, name = "Block diagram") {
     if (box && host.contains(box) && !isEmbedded()) nodes[boxes.indexOf(box)]?.go?.();
   });
   return (def) => {
-    const grid = diagramGrid(def.cols, Math.max(0, host.clientWidth - 2), def);
+    // clientWidth is rounded up, and half a pixel too much is a scrollbar.
+    const grid = diagramGrid(def.cols, Math.max(0, host.clientWidth - 4), def);
     const next = JSON.stringify([grid.w, grid.gap, def.nodes.map((n) => [n.id, n.c, n.r, n.span, n.label, n.kind, n.tone, Boolean(n.go), Boolean(n.cause), n.level !== undefined]), def.wires.map(({ live, ...w }) => w)]);
     nodes = def.nodes;
     if (next !== shape) {

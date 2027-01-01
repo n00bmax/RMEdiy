@@ -170,9 +170,16 @@ function adi2Bar(ctx, x, y, w, h, level, ink) {
     ctx.fillRect(x + from * w, y, Math.min(to, until * w) - from * w, h);
   }
 }
+/* The held peak of a bar. */
+function adi2Mark(ctx, x, y, w, h, level, ink) {
+  const at = adi2Along(level) * w, thick = Math.max(1.5, w * 0.012);
+  if (at <= 0) return;
+  ctx.fillStyle = at > 0.78 * w ? "#e01818" : at > 0.7 * w ? "#d8d014" : ink;
+  ctx.fillRect(x + Math.min(at, w) - thick, y, thick, h);
+}
 /* The two meters under the analyser, by the unit's own setting "Hor. Meter": what comes in
  * (Pre), what goes out (Post), or both. In Dual the bar is Pre, the thin lines above and
- * below it are Post, and so are the figures. The manual words it the other way round; this
+ * below it are Post, and so are the figures. Each has its own held peak. The manual words it the other way round; this
  * is how it looks on a unit. */
 function drawADI2Meters(ctx, w, h, now, keys, ink, path) {
   const x = w * 0.075, wide = w * 0.755, high = h * 0.06;
@@ -186,11 +193,8 @@ function drawADI2Meters(ctx, w, h, now, keys, ink, path) {
     const inner = path.dual ? edge + Math.max(high * 0.06, 0.5 / screenScale()) : 0;
     adi2Bar(ctx, x, y + inner, wide, high - 2 * inner, path.dual ? went.db : after(went.db), ink);
     if (path.dual) for (const at of [y, y + high - edge]) adi2Bar(ctx, x, at, wide, edge, after(went.db), ink);
-    const mark = adi2Along(held) * wide;
-    if (mark > 0) {
-      ctx.fillStyle = mark > 0.78 * wide ? "#e01818" : mark > 0.7 * wide ? "#d8d014" : ink;
-      ctx.fillRect(x + Math.min(mark, wide) - Math.max(1.5, w * 0.009), y + inner, Math.max(1.5, w * 0.009), high - 2 * inner);
-    }
+    adi2Mark(ctx, x, y + inner, wide, high - 2 * inner, path.dual ? went.held : held, ink);
+    if (path.dual) for (const at of [y, y + high - edge]) adi2Mark(ctx, x, at, wide, edge, held, ink);
     lcdText(ctx, held > -119 ? (held + path.dbu).toFixed(1) : "UFL", w * 0.965, y + h * 0.032, h * 0.065, "#f0f0f0", "right");
   });
 }

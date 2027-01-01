@@ -4,7 +4,7 @@ import { makeElement, makeSandbox } from "./lib/sandbox.mjs";
 
 const failures = [];
 const near = (what, got, want, by = 0.06) => { if (!(Math.abs(got - want) <= by)) failures.push(`${what}: ${got}, want ${want}`); };
-const { app, sandbox } = makeSandbox(["state", "extraForm", "extraColumns", "phaseFigures", "adi2Along", "adi2Path", "adi2SourceNote", "eqExtra", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
+const { app, sandbox } = makeSandbox(["state", "extraForm", "extraColumns", "phaseFigures", "adi2Along", "adi2Path", "drawADI2Meters", "adi2SourceNote", "eqExtra", "askForPast", "meterPercent", "levelNow", "levelPast", "keepPast", "pastOf", "pastColumns", "pastFigures", "pastBalance", "activityCells", "activityCSV", "activityLayout",
   "surroundFigures", "scopeRim", "resolveLevel", "meterOpts", "curveCards", "noteCurves", "liveBands", "curveSays", "finePeaks", "toneQuality", "widen", "finePower", "fineDB", "hzStep", "stepHz", "noteText", "wireCurve", "newBandMean", "bandLevels", "noteBands", "bandMean", "bandsLoudness", "heatRGB", "DASH_ELEMENTS", "DASH_TEMPLATES", "normaliseItem", "dashPack", "dashOverlaps", "dashOptField",
   "integratedLoudness", "addToBin", "levelsAt", "meterLevel", "rmsReading", "deviceHold", "notePreArrivals", "preTrouble", "afterEffects", "fineColumn", "fineClear", "fineAt", "noteFine", "fineCards", "currentTheme", "invalidateTheme", "ballistic", "peakFor", "overLately", "forgetPeaks", "noteArrivals", "passes", "FULL_SCALE_DB"]);
 await new Promise((r) => setTimeout(r, 80));
@@ -370,6 +370,16 @@ for (const type of ["stereo", "spectrum"]) {
   set({ "3.2": 1, "3.12": -12, "3.15": 0, "3.16": 0, "4.2": 0, "12.34": 2 });
   const dual = adi2Path(3);
   if (!dual.dual || dual.pre || dual.gain !== -12 || dual.dbu !== 0 || dual.effects.length) failures.push(`Dual gives ${JSON.stringify(dual)}`);
+  // In Dual the bar with its held peak is what comes in, the thin lines with theirs what goes out.
+  const rects = [], ctx = new Proxy({}, { get: (o, k) => o[k] ?? (k === "fillRect" ? (x, y, w, h) => rects.push({ x, y, w, h }) : k === "measureText" ? () => ({ width: 5 }) : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+  const meters = state.meters;
+  state.meters = { "out/99": -20 };
+  for (const now of [5000, 5050]) { rects.length = 0; app.drawADI2Meters(ctx, 1000, 1000, now, ["out/99"], "#fff", dual); }
+  state.meters = meters;
+  const ends = (test) => [...new Set(rects.filter((r) => r.w < 700 && test(r.h)).map((r) => ((r.x + r.w - 75) / 755).toFixed(2)))].join();
+  if (ends((h) => h > 20) !== adi2Along(-20).toFixed(2)) failures.push(`Dual: the bar and its held peak end at ${ends((h) => h > 20)}, want ${adi2Along(-20).toFixed(2)}`);
+  if (ends((h) => h < 20) !== adi2Along(-32).toFixed(2)) failures.push(`Dual: the thin lines and their held peaks end at ${ends((h) => h < 20)}, want ${adi2Along(-32).toFixed(2)}`);
+  if (rects.filter((r) => r.w < 20).length !== 3) failures.push("Dual: not one held peak on the bar and one on each thin line");
   set({ "12.34": 1 });
   if (!adi2Path(3).pre) failures.push("Pre-FX is not followed");
   set({ "12.34": 3, "3.16": 1, "4.2": 1 });

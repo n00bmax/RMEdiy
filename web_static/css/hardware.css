@@ -23,7 +23,7 @@
    * long label wraps. */
   max-width: 860px;
 }
-#rig-chain[data-faces="2"] { max-width: 1678px; }
+#rig-chain[data-faces="2"]:not([data-view="diagrams"]) { max-width: 1678px; }
 .rig-link-label { min-width: 0; text-align: center; }
 /* Each panel keeps the size it has on its own; the card simply becomes wide
    enough for two of them. 860 each, plus the 10px column gap, plus the
