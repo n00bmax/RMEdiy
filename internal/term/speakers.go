@@ -21,6 +21,7 @@ type speakerSets struct {
 			Target string  `json:"target"`
 			Role   string  `json:"role"`
 			Trim   float64 `json:"trim"`
+			Swap   bool    `json:"swap"`
 		} `json:"speakers"`
 	} `json:"sets"`
 	Selected string `json:"selected"`
@@ -35,6 +36,7 @@ type speaker struct {
 	name, role  string
 	trim, level float64
 	mute, known bool
+	swap        bool
 	low         float64
 	cell        *cell
 }
@@ -63,7 +65,7 @@ func (v *view) output(target string) speaker {
 func (v *view) speakersOf(at int) (list []speaker) {
 	for _, sp := range v.feed.speakers.Sets[at].Speakers {
 		one := v.output(sp.Target)
-		one.role, one.trim = sp.Role, sp.Trim
+		one.role, one.trim, one.swap = sp.Role, sp.Trim, sp.Swap
 		list = append(list, one)
 	}
 	return list
@@ -264,6 +266,9 @@ func (v *view) speakerPage(s tcell.Screen, room area, now time.Time, dt float64)
 	base, known := listening(list)
 	y++
 	if y >= room.y+room.h {
+		return
+	}
+	if v.spatial && v.around(s, area{room.x, y, room.w, room.y + room.h - y}, list, sets[v.setAt].Layout, now, dt) {
 		return
 	}
 	bar := 48

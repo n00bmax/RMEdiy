@@ -23,7 +23,7 @@ func TestDetailReadingsAndFallback(t *testing.T) {
 	v.feed.levels["pb/0"] = -18.1
 	v.feed.levels["pb/1"] = -24.2
 	got := draw(now.Add(50 * time.Millisecond))
-	for _, part := range []string{"RMS   Peak   Hold", "-20.4  -18.1  -12.3", "-22.0  -24.2  -15.0", "v compact"} {
+	for _, part := range []string{"RMS   Peak   Hold", "-20.4  -18.1  -12.3", "-22.0  -24.2  -15.0", "v bridge"} {
 		if !strings.Contains(got, part) {
 			t.Fatalf("missing %q in\n%s", part, got)
 		}
@@ -36,9 +36,10 @@ func TestDetailReadingsAndFallback(t *testing.T) {
 		t.Fatal(got)
 	}
 	s.SetSize(80, 12)
-	if got = draw(now); !strings.Contains(got, "v compact") {
+	if got = draw(now); !strings.Contains(got, "v bridge") {
 		t.Fatal(got)
 	}
+	v.key(toggle) // the bridge
 	v.key(toggle)
 	if got = draw(now); !strings.Contains(got, "v detail") {
 		t.Fatal(got)

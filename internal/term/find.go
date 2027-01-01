@@ -127,11 +127,11 @@ var helpAll = []helpLine{{"1 to 7, Tab", "another page"}, {"f", "meter scale: 60
 	{"z", "fewer pictures a second, for a slow line"}, {"mouse", "click selects, the wheel scrolls; again to change"}, {"q", "quit"}}
 
 var helpFor = map[int][]helpLine{
-	pageMeters:   {{"←→", "row"}, {"↑↓ PgUp PgDn", "scroll"}, {"/", "search a channel"}, {"v", "compact or detailed"}},
-	pageAnalyser: {{"↑↓", "channel"}, {"←→", "cursor along the spectrum"}, {"Space", "freeze the spectrum"}, {"p", "held peaks fall, or stay until r"}},
+	pageMeters:   {{"←→", "row"}, {"↑↓ PgUp PgDn", "scroll"}, {"/", "search a channel"}, {"v", "compact, detailed, or a bridge of upright meters"}},
+	pageAnalyser: {{"↑↓", "channel"}, {"←→", "cursor along the spectrum"}, {"Space", "freeze the spectrum"}, {"p", "held peaks fall, or stay until r"}, {"v", "the spectrum alone, or with the other cards"}},
 	pageMixer: {{"↑↓ PgUp PgDn", "channel"}, {"←→", "inputs, playback, outputs"}, {"o", "the output whose mix is shown"}, {"/", "search a channel"},
-		{"a", "all channels, active ones, or those in this mix"}, {"+ -", "1 dB"}, {"Enter", "type a level"}, {"m", "mute"}, {"s", "solo, or cue for an output"}, {"v", "compact or detailed"}},
-	pageSpeakers: {{"↑↓", "speaker set"}, {"Enter", "play this set"}, {"+ -", "1 dB for all its speakers"}, {"l", "type a level"}, {"m", "mute"}, {"d", "dim"}, {"s", "subwoofer"}},
+		{"a", "all channels, active ones, or those in this mix"}, {"+ -", "1 dB"}, {"Enter", "type a level"}, {"m", "mute"}, {"s", "solo, or cue for an output"}, {"i", "look at this channel in the analyser"}, {"v", "compact or detailed"}},
+	pageSpeakers: {{"↑↓", "speaker set"}, {"Enter", "play this set"}, {"+ -", "1 dB for all its speakers"}, {"l", "type a level"}, {"m", "mute"}, {"d", "dim"}, {"s", "subwoofer"}, {"v", "a list, or the speakers as they stand in the room"}},
 	pageADI:      {{"←→", "part"}, {"↑↓", "setting"}, {"Enter", "change"}, {"+ -", "one step"}},
 	pageBoards: {{"↑↓", "element"}, {"a", "add an element"}, {"c", "its channel"}, {"w t", "wider, taller"}, {"< >", "move"}, {"x", "remove"},
 		{"n b", "new or next dashboard"}, {"X", "delete the dashboard"}},

@@ -248,14 +248,15 @@ asks for a key, put it in the environment variable `RMEDIY_KEY`.
 | Page | What it does | Keys |
 | --- | --- | --- |
 | Meters | every channel with its RMS and peak, converters too | left and right for the row |
-| Analyser | spectrum, loudness, phase and balance of one channel | up and down for the channel, with a list that closes by itself; left and right for a cursor, Space to freeze, `p` to keep the peaks |
-| Mixer | levels, mutes, solo and cue, for the output you choose | `+` `-` 1 dB, Enter to type a level, `m`, `s`, `o` for the output, `a` for all, active or routed channels |
-| Speakers | your speaker sets, and each speaker of one with its level and meter | Enter to play a set, `+` `-` for its level, `l` to type it, `m`, `d` dim, `s` sub |
+| Analyser | spectrum, loudness, phase and balance of one channel | up and down for the channel, with a list that closes by itself; left and right for a cursor, Space to freeze, `p` to keep the peaks, `v` for the spectrum alone |
+| Mixer | levels, mutes, solo and cue, for the output you choose | `+` `-` 1 dB, Enter to type a level, `m`, `s`, `o` for the output, `a` for all, active or routed channels, `i` to look at the channel in the analyser |
+| Speakers | your speaker sets, and each speaker of one with its level and meter | Enter to play a set, `+` `-` for its level, `l` to type it, `m`, `d` dim, `s` sub, `v` to see the speakers as they stand in the room |
 | ADI-2 | every setting the unit has reported | Enter to change, `+` `-` one step |
 | Dashboards | your own pages of meters and analysers | `a` add, `c` channel, `w` `t` size, `n` new dashboard |
 | Log | the server's messages, only without `tui` | |
 
-On Meters and Mixer, press `v` to switch between compact and detailed layouts.
+On Meters and Mixer, press `v` to switch between compact and detailed layouts. Meters has a third one,
+a bridge of upright meters with all channels side by side.
 Detail needs at least 60 columns and 8 rows. It stacks left and right on the same
 scale, with separate RMS, incoming peak and held peak values in dBFS. The bar
 shows RMS when available and otherwise follows the peak. The white mark shows

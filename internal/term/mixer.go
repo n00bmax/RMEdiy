@@ -194,6 +194,12 @@ func (v *view) mixerKey(e *tcell.EventKey, now time.Time) {
 		if known {
 			v.setFader(c, max(faderLow, from-1))
 		}
+	case 'i':
+		if !slices.ContainsFunc(v.measurable(), func(m cell) bool { return m.id() == c.id() }) {
+			v.out.say(c.name + " is not measured: its sound does not reach this computer.")
+			return
+		}
+		v.chosen, v.page = c.id(), pageAnalyser
 	case 'm':
 		on := !c.ch.Mute
 		v.out.put(c.keys[0]+" mute", func() error {

@@ -189,8 +189,8 @@ func TestLook(t *testing.T) {
 		page int
 		set  func()
 	}{
-		{"meters", pageMeters, func() {}}, {"meters-detail", pageMeters, func() { v.detail = true }},
-		{"analyser", pageAnalyser, func() { v.stay, v.cursor = true, 9 }}, {"analyser-list", pageAnalyser, func() { v.listed = time.Now().Add(time.Minute) }},
+		{"meters", pageMeters, func() {}}, {"meters-detail", pageMeters, func() { v.detail = true }}, {"meters-bridge", pageMeters, func() { v.detail, v.tall = false, true }}, {"speakers-room", pageSpeakers, func() { v.tall, v.detail, v.spatial = false, true, true }},
+		{"analyser", pageAnalyser, func() { v.stay, v.cursor = true, 9 }}, {"analyser-wide", pageAnalyser, func() { v.wide = true }}, {"analyser-list", pageAnalyser, func() { v.wide = false; v.listed = time.Now().Add(time.Minute) }},
 		{"mixer", pageMixer, func() { v.listed = time.Time{} }}, {"mixer-keys", pageMixer, func() { v.detail, v.helping = false, true }},
 		{"speakers", pageSpeakers, func() { v.helping = false }}, {"adi-2", pageADI, func() {}}, {"dashboards", pageBoards, func() {}},
 	} {

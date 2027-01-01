@@ -3410,6 +3410,10 @@ up out of the foot. Two linked channels with a dial each show both on both (`lea
 lights a pair, so there is no seam. Without a reading there is a scale and no pointer.
 The other faces have a bar and a dot, so that one is not taken for the other.
 
+**The Spectrum analyser card uses that fine spectrum too** (`spectrum-analyser.js`, its sums in
+`fine-math.js`). Overtones and THD are printed only while one tone has 99% of the power and has
+stood still for two seconds; music would otherwise get a distortion figure.
+
 **The spectrogram has its own spectrum** (`pkg/measure/fine.go`, `spectrogram-fine.js`): four
 windows from 1.4 s for the bass to 85 ms for the treble, 48 steps an octave, with the power
 of each bin moved to the frequency its phase tells (reassignment). Power is moved and never

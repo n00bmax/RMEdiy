@@ -37,7 +37,7 @@ over MIDI, a Fireface UFX+ over OSC, and an ADI-8 QS and ADI-6432 over MIDI insi
   echo, groups, snapshots and Trim, on any computer, tablet or phone.
 - **Meters worth looking at.** Digital, VU and Dorrough faces with TotalMix's own RMS, balance
   and phase on pairs, and a surround scope.
-- **An analyser.** Spectrum, a fine spectrogram, phase, LUFS and true peak on Windows, and the
+- **An analyser.** Spectrum, a detailed spectrum with cursors and named tones, a fine spectrogram, phase, LUFS and true peak on Windows, and the
   last 30 minutes of every channel.
 - **Room correction with REW.** Measure, work out the filters and write them to TotalMix's
   Room EQ.
@@ -154,7 +154,7 @@ control room and every setting of the ADI-2.
 | --- | --- | --- |
 | TotalMix OSC | Peak levels, peak hold, meter bridge and activity history | [OSC level feedback](./SETUP.md#totalmix-fx) |
 | TotalMix Network Remote | TotalMix's own RMS alongside peaks, plus Pre FX and Post FX options | [Network Remote](./SETUP.md#totalmixs-own-rms) on the same computer as RMEdiy, with Global OSC |
-| Audio samples | 31-band spectrum, fine spectrogram, phase scope, correlation, LUFS and true peak | [Audio measurement](./SETUP.md#audio-measurement) on a supported Windows or macOS build |
+| Audio samples | 31-band spectrum, a detailed spectrum with cursors, named tones and overtones, fine spectrogram, phase scope, correlation, LUFS and true peak | [Audio measurement](./SETUP.md#audio-measurement) on a supported Windows or macOS build |
 
 Without Remote RMS, the VU needle and Dorrough average can follow smoothed peaks. Look for the **RMS** label when comparing average levels. In Dorrough settings, choose **Bar and peak dot** to see both readings.
 
@@ -257,7 +257,7 @@ Make the ADI-2 meter LEDs follow your lighting with the [SignalRGB plugin](./sig
 
 ### Terminal
 
-Run `rmediy tui` alongside the server or `rmediy tui 192.0.2.10:3333` to view a remote instance. It has pages for the meters, the mixer, an analyser, your own dashboards and the ADI-2, and opens no second connection to the hardware.
+Run `rmediy tui` alongside the server or `rmediy tui 192.0.2.10:3333` to view a remote instance. It has pages for the meters (as rows or as a bridge of upright meters), the mixer, your speaker sets (as a list or as they stand in the room), an analyser, your own dashboards and the ADI-2, and opens no second connection to the hardware.
 
 | | |
 | --- | --- |

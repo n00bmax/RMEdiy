@@ -68,6 +68,9 @@ type view struct {
 	finding bool // the search is being typed
 	helping bool
 
+	tall    bool // upright meters on Meters
+	wide    bool // the analyser is all spectrum
+	spatial bool // the speaker set as it stands in the room
 	zones   []zone
 	pressed bool // the mouse button is down
 
@@ -219,8 +222,18 @@ func (v *view) key(e *tcell.EventKey) {
 	case r == 'f':
 		v.floorAt = (v.floorAt + 1) % len(floors)
 		return
-	case r == 'v' && (v.page == pageMeters || v.page == pageMixer):
+	case r == 'v' && v.page == pageMeters:
+		v.detail, v.tall = !v.detail && !v.tall, v.detail && !v.tall
+		v.scroll = 0
+		return
+	case r == 'v' && v.page == pageAnalyser:
+		v.wide = !v.wide
+		return
+	case r == 'v' && v.page == pageMixer:
 		v.detail = !v.detail
+		return
+	case r == 'v' && v.page == pageSpeakers:
+		v.spatial = !v.spatial
 		return
 	case r == '?':
 		v.helping = true
@@ -383,13 +396,21 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 		if compactKeys {
 			keys = viewKey + "  / search  ←→ bus  ↑↓ scroll"
 		}
-		if detailed {
+		switch {
+		case v.tall && room.h >= bridgeLeast && room.w >= 40:
+			keys = strings.Replace(keys, viewKey, "v compact", 1)
+			v.bridge(s, room, now, dt)
+		case v.tall:
+			keys = strings.Replace(keys, viewKey, "the bridge needs more room", 1)
+			v.meters(s, room, now, dt)
+		case detailed:
+			keys = strings.Replace(keys, viewKey, "v bridge", 1)
 			v.detailRows(s, room, now, dt)
-		} else {
+		default:
 			v.meters(s, room, now, dt)
 		}
 	case pageAnalyser:
-		keys = "↑↓ channel  ←→ cursor  Space freeze  p peaks stay  r reset peaks  R restart loudness"
+		keys = "v " + map[bool]string{false: "spectrum only", true: "all cards"}[v.wide] + "  ↑↓ channel  ←→ cursor  Space freeze  p peaks stay  r reset peaks  R restart loudness"
 		if compactKeys {
 			keys = "↑↓ channel  ←→ cursor  Space freeze  R loudness"
 		}
@@ -405,7 +426,7 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 			v.mixer(s, room, now, dt)
 		}
 	case pageSpeakers:
-		keys = "↑↓ set   Enter play it   ± level   l type   m mute   d dim   s sub"
+		keys = "v " + map[bool]string{false: "in the room", true: "as a list"}[v.spatial] + "   ↑↓ set   Enter play it   ± level   l type   m mute   d dim   s sub"
 		v.speakerPage(s, room, now, dt)
 	case pageADI:
 		keys = "←→ part   ↑↓ setting   Enter change   +- step"
@@ -450,6 +471,19 @@ func (v *view) draw(s tcell.Screen, now time.Time) {
 }
 
 func (v *view) meters(s tcell.Screen, room area, now time.Time, dt float64) {
+	x := v.rowTabs(s, room)
+	head := "hold"
+	if v.hasRMS(now) {
+		head = "RMS   hold"
+	}
+	textRight(s, x, room.y, room.w-x-1, dim, head+" dBFS")
+	list, visible := v.matching(v.withSignal(buses[v.busOf], now)), max(0, room.h-1)
+	v.scroll = max(0, min(v.scroll, len(list)-visible))
+	v.meterRows(s, area{room.x + 1, room.y + 1, room.w - 2, visible}, list[v.scroll:], now, dt)
+}
+
+// rowTabs are the names of the rows over the meters. It returns where they end.
+func (v *view) rowTabs(s tcell.Screen, room area) int {
 	x := room.x + 1
 	v.scrolls(room)
 	for i, name := range rows {
@@ -461,14 +495,7 @@ func (v *view) meters(s tcell.Screen, room area, now time.Time, dt float64) {
 		v.takes(area{x, room.y, wide, 1}, func(int, int) { v.busOf, v.scroll = i, 0 }, nil)
 		x += wide + 3
 	}
-	head := "hold"
-	if v.hasRMS(now) {
-		head = "RMS   hold"
-	}
-	textRight(s, x, room.y, room.w-x-1, dim, head+" dBFS")
-	list, visible := v.matching(v.withSignal(buses[v.busOf], now)), max(0, room.h-1)
-	v.scroll = max(0, min(v.scroll, len(list)-visible))
-	v.meterRows(s, area{room.x + 1, room.y + 1, room.w - 2, visible}, list[v.scroll:], now, dt)
+	return x
 }
 
 // scrolls makes the wheel move the list on Meters.
@@ -578,6 +605,11 @@ func (v *view) analyser(s tcell.Screen, room area, now time.Time, dt float64) sh
 	lower := 8
 	if room.h < 20 {
 		lower = 6
+	}
+	if v.wide {
+		v.spectrum(s, frame(s, room, fmt.Sprintf("Spectrum · %s (%s)%s%s", c.name, places[c.bus], v.inShort(c, now), v.atCursor(c))), c, f.fresh(now, "bands", c.keys...), now, dt)
+		v.channelList(s, room, list, at, now)
+		return want
 	}
 	v.spectrum(s, frame(s, area{room.x, room.y, room.w, room.h - lower}, fmt.Sprintf("Spectrum · %s (%s)%s", c.name, places[c.bus], v.atCursor(c))), c, f.fresh(now, "bands", c.keys...), now, dt)
 	half := room.w / 2
@@ -690,6 +722,15 @@ func (v *view) bandTop(c cell, i, n int, db float64, still bool, now time.Time) 
 }
 
 // atCursor is what the marked band reads, for the title.
+// inShort is the loudness in the title, for when the spectrum has the page to itself.
+func (v *view) inShort(c cell, now time.Time) string {
+	l := v.feed.loudness[c.id()]
+	if l == nil || !v.feed.fresh(now, "loud", c.id()) {
+		return ""
+	}
+	return fmt.Sprintf(" · %s LUFS, peak %s dBTP", figure(decibels(l.mean(4))), figure(l.peak))
+}
+
 func (v *view) atCursor(c cell) string {
 	line := ""
 	if at := v.cursor; at >= 0 && at < len(v.feed.audio.Bands) && at < len(v.bands[c.id()]) && at < len(v.most[c.id()]) {
