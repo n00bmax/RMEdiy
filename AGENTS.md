@@ -3291,8 +3291,7 @@ mixer shows TotalMix's names.
 can be placed, `dash-layout.js` packs and saves, `dash-options.js` and `dash-editor.js`
 change it, `dashboard.js` builds and paints. `dashBoard()` and `dashHost()` give the board and
 the place of the page on screen; the Overview's is `state.overBoard`, saved beside the list and
-never in it. Quick mix (`quick-mix.js`) works in its own mix, so it passes the output to
-`soloAddress` and `setStripSwitch` and does not use the submix the mixer shows.
+never in it.
 
 **A dashboard card is drawn or mounted.** A drawn one has `paint` and gets a canvas
 every frame. A mounted one (`dash-controls.js`) builds its nodes once and returns a
@@ -3432,6 +3431,16 @@ printed on the face (`studioEdgewise`), its pointer coming
 up out of the foot. Two linked channels with a dial each share them in the same way (`shareVuMarks`); one whose partner is not in sight shows both. One lamp
 lights a pair, so there is no seam. Without a reading there is a scale and no pointer.
 The other faces have a bar and a dot, so that one is not taken for the other.
+
+**An ADI-2's display is ours, not its own.** The unit sends no levels. The picture's analyser is
+the 31 band filters on the channel the user named as its source, and the card says so and has the
+choice on it. It must be quick: `liveBands` and `lcdPeak` rise at once and fall 120 dB a second (RME
+gives no figures), without the jitter delay and the RMS. Audio frames go out about 30 times a second by
+`hub.FeedNow`, which sends that one feed and leaves the others on the 50 ms tick.
+
+**Quick mix is the mixer's own channel** (`stripParts`, `paintStripValues`, `wireStrips`, `readStripMeter`,
+`drawLaneRow`). A card stands in its own mix: `inMix(index, run)` sets it for as long as `run` takes,
+and `atStrip(el, run)` finds it from `data-mix`. The mixer looks for its channels only in `#mix-rows`.
 
 **The Spectrum analyser card uses that fine spectrum too** (`spectrum-analyser.js`, its sums in
 `fine-math.js`). Overtones and THD are printed only while one tone has 99% of the power and has

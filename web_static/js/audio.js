@@ -87,11 +87,11 @@ function measuredField(o, cells) {
 }
 /* An empty picture has two reasons, and they need different things done. */
 const measuredSays = (bands) => (!bands ? "No measurement arrives. " : Math.max(...bands) < -100 ? "Silent now. " : "");
-const SPECTRUM_SPEEDS = { fast: 0.15, medium: 0.5, slow: 2 };     // seconds
-const spectrumSpeed = (o, usual) => SPECTRUM_SPEEDS[o.speed] || SPECTRUM_SPEEDS[usual];
+const SPECTRUM_SPEEDS = { live: 0, fast: 0.15, medium: 0.5, slow: 2 };     // seconds
+const spectrumSpeed = (o, usual) => SPECTRUM_SPEEDS[o.speed] ?? SPECTRUM_SPEEDS[usual];
 const pickField = (name, key, list, chosen) => `<label class="field"><span>${esc(name)}</span><select data-dopt="${key}">`
   + list.map(([v, n]) => `<option value="${esc(v)}"${String(chosen) === String(v) ? " selected" : ""}>${esc(n)}</option>`).join("") + `</select></label>`;
-const speedField = (o, usual) => pickField("Speed", "speed", [["fast", "Fast, 0.15 s"], ["medium", "Medium, 0.5 s"], ["slow", "Slow, 2 s"]], SPECTRUM_SPEEDS[o.speed] ? o.speed : usual);
+const speedField = (o, usual) => pickField("Speed", "speed", [["live", "Live: up at once, down fast"], ["fast", "Fast, 0.15 s"], ["medium", "Medium, 0.5 s"], ["slow", "Slow, 2 s"]], SPECTRUM_SPEEDS[o.speed] !== undefined ? o.speed : usual);
 const spectrumLabel = (hz) => (hz >= 1000 ? `${+(hz / 1000).toFixed(2)}k` : String(hz));
 /* The bands of a cell as they arrived last, or null while there are none. Asking is
  * also what makes the server measure them. A pair is one picture: in each band the
@@ -106,7 +106,17 @@ function louderBands(keys, bands) {
   const sides = keys.map((key) => bands?.[key]);
   return sides.length && sides.every(Boolean) ? sides[0].map((_, i) => Math.max(...sides.map((s) => s[i]))) : null;
 }
-const smoothBands = (cell, levels, now, tau = SPECTRUM_SPEEDS.fast) => levels.map((db, i) => powerAverage(`band:${measuredKey(cell)}:${tau}:${i}`, db, tau, now));
+/* As on an ADI-2: a band goes up at once, and comes down quickly enough to show each beat.
+ * RME gives no figures for it, so the fall is ours. */
+const BAND_FALL = 120; // dB a second
+const liveShown = new Map();
+function liveBands(cell, levels, now) {
+  const id = measuredKey(cell), had = liveShown.get(id), dt = had ? (now - had.at) / 1000 : 1;
+  const shown = dt >= 1 ? levels : levels.map((db, i) => Math.max(db, had.shown[i] - BAND_FALL * dt));
+  liveShown.set(id, { at: now, shown });
+  return shown;
+}
+const smoothBands = (cell, levels, now, tau = SPECTRUM_SPEEDS.fast) => (tau === 0 ? liveBands(cell, levels, now) : levels.map((db, i) => powerAverage(`band:${measuredKey(cell)}:${tau}:${i}`, db, tau, now)));
 
 /* The long average of a card, and the one reference that all cards share. The
  * reference stays in this browser, so a sound can be compared with yesterday's. */
@@ -183,7 +193,7 @@ function mountSpectrum(host, o) {
     if (mean?.key !== measuredKey(cell)) mean = newBandMean(cell);
     const average = bandMean(mean), ref = spectrumReference()?.levels.length === centres.length ? spectrumReference() : null;
     const shift = ref && average && o.ref !== "as" ? bandsLoudness(average) - bandsLoudness(ref.levels) : 0;
-    drawSpectrum(canvas, raw ? smoothBands(cell, raw, now, spectrumSpeed(o, "fast")) : centres.map(() => -Infinity), centres, cell.key, now,
+    drawSpectrum(canvas, raw ? smoothBands(cell, raw, now, spectrumSpeed(o, "live")) : centres.map(() => -Infinity), centres, cell.key, now,
       [ref && { levels: ref.levels.map((db) => db + shift), colour: "--neon-2" }, average && { levels: average, colour: "--text" }]);
     if (!textFrame) return;
     setText(refButton, ref ? "Remove the reference" : "Keep as reference");
@@ -193,7 +203,7 @@ function mountSpectrum(host, o) {
   update.everyFrame = true;
   return update;
 }
-const referenceField = (o) => `${speedField(o, "fast")}<label class="field"><span>Reference</span><select data-dopt="ref"><option value="">At the same overall level</option><option value="as"${o.ref === "as" ? " selected" : ""}>As it was measured</option></select></label>`;
+const referenceField = (o) => `${speedField(o, "live")}<label class="field"><span>Reference</span><select data-dopt="ref"><option value="">At the same overall level</option><option value="as"${o.ref === "as" ? " selected" : ""}>As it was measured</option></select></label>`;
 /* The spectrum of a TotalMix channel, to stand behind its EQ curve. Null where it
  * cannot be measured. */
 function spectrumBehind(ch, now) {

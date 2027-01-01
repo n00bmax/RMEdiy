@@ -33,8 +33,8 @@ const (
 	maxLoud       = 16
 	audioMaxPhase = 4
 	audioMaxSides = 48
-	audioFrameGap = 50 * time.Millisecond
-	audioIdle     = 3 * time.Second // kept open while a page changes its mind
+	audioFrameGap = 25 * time.Millisecond // the loop makes it about 30
+	audioIdle     = 3 * time.Second       // kept open while a page changes its mind
 	// How long a source may be silent before another one with the same channel is
 	// taken instead.
 	audioPinned = 2 * time.Second
@@ -437,4 +437,5 @@ func (m *AudioMeter) publish(f audioFrame) {
 	m.frame = f
 	m.mu.Unlock()
 	hub.Invalidate(hub.Audio)
+	hub.FeedNow(hub.Audio)
 }

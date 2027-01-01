@@ -103,6 +103,16 @@
       </section>
       <!-- Overview ------------------------------------------------------ -->
       <section id="overview" class="view is-active">
+        <div class="toolbar" id="over-tools" hidden>
+          <button class="chip primary" id="over-add">+ Add element</button>
+          <div class="overview-parts" role="group" aria-label="Shown on the Overview">
+            <span>Shown</span>
+            <label><input type="checkbox" value="devices"> Devices</label>
+            <label><input type="checkbox" value="monitor"> Monitor control</label>
+            <label><input type="checkbox" value="signals"> Active signals</label>
+            <label><input type="checkbox" value="tools"> Lighting and status</label>
+          </div>
+        </div>
         <div class="device-rail" id="device-rail" data-part="devices"></div>
 
         <section class="panel speaker-bar" id="speaker-bar" data-part="monitor" aria-label="Speaker sets" hidden>
@@ -137,6 +147,7 @@
             <button data-style="analogue">Analogue</button>
             <button data-style="dorrough">Dorrough</button>
           </div>
+          <button class="chip" id="over-edit" aria-pressed="false" title="Add cards to this page and hide what you do not need">Customise</button>
         </div>
         <div class="monitor-workspace">
           <div class="over-grid" id="monitor-grid" data-part="monitor"></div>
@@ -183,16 +194,6 @@
         </template>
 
         <div class="over-custom">
-          <div class="toolbar" id="over-tools" hidden>
-            <button class="chip primary" id="over-add">+ Add element</button>
-            <div class="overview-parts" role="group" aria-label="Shown on the Overview">
-              <span>Shown</span>
-              <label><input type="checkbox" value="devices"> Devices</label>
-              <label><input type="checkbox" value="monitor"> Monitor control</label>
-              <label><input type="checkbox" value="signals"> Active signals</label>
-              <label><input type="checkbox" value="tools"> Lighting and status</label>
-            </div>
-          </div>
           <div id="over-cards" class="dash-grid"></div>
         </div>
 
@@ -225,7 +226,6 @@
         </section>
         </div>
 
-        <div class="over-foot"><button class="chip" id="over-edit" aria-pressed="false" title="Add cards to this page and hide what you do not need">Customise</button></div>
         <div class="overview-tools" data-part="tools">
           <details class="panel over-colour">
             <summary>Lighting</summary>

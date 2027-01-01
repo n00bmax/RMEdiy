@@ -39,6 +39,7 @@ function wireOverviewParts() {
   const off = new Set(savedChoice("rmediy.overviewOff").split(" ").filter(Boolean));
   const apply = () => {
     for (const part of $$("#overview [data-part]")) part.classList.toggle("is-off", off.has(part.dataset.part));
+    placeOverEdit();
     invalidateWidths();
     state.dirty.overview = true;
   };

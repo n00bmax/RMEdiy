@@ -103,6 +103,16 @@ function wireDashDrag(host) {
   host.addEventListener("pointerup", release);
   host.addEventListener("pointercancel", release);
 }
+/* Customise stands in the monitor bar. While the page is edited, or without that bar, it is
+ * in the tools at the top, so everything for editing is in one place. */
+function placeOverEdit() {
+  const on = document.body.dataset.dashEdit === "1", bar = $(".monitor-bar"), tools = $("#over-tools");
+  const alone = on || bar.classList.contains("is-off");
+  (alone ? tools : bar).append($("#over-edit"));
+  tools.hidden = !alone;
+  tools.style.top = `${$(".topbar").offsetHeight}px`;
+  tools.dataset.editing = on ? "1" : "";
+}
 function setDashEdit(on) {
   if (on) document.body.dataset.dashEdit = "1";
   else delete document.body.dataset.dashEdit;
@@ -112,7 +122,7 @@ function setDashEdit(on) {
     setPressed(button, on);
     button.textContent = on ? "Done editing" : label;
   }
-  $("#over-tools").hidden = !on;
+  placeOverEdit();
   invalidateWidths();
 }
 function wireCardTools(grid) {
@@ -138,6 +148,7 @@ function wireCardTools(grid) {
 }
 function wireDash() {
   wireDashPresent();
+  wireFeedFields();
   wireCardOptions();
   for (const grid of [$("#dash-grid"), $("#over-cards")]) {
     wireDashDrag(grid);

@@ -46,6 +46,7 @@ type Hub struct {
 	changed  map[string]map[string]struct{}
 	interval time.Duration
 	now      chan struct{} // FlushNow
+	feedNow  chan string   // FeedNow
 	stopCh   chan struct{}
 	once     sync.Once
 
@@ -209,6 +210,7 @@ var Default = New(50 * time.Millisecond)
 func Invalidate(topic string)         { Default.Invalidate(topic) }
 func InvalidateKey(topic, key string) { Default.InvalidateKey(topic, key) }
 func FlushNow()                       { Default.FlushNow() }
+func FeedNow(name string)             { Default.FeedNow(name) }
 func Counters() Stats                 { return Default.Stats() }
 func Asked() Shown                    { return Default.Asked() }
 
@@ -270,6 +272,7 @@ func New(interval time.Duration) *Hub {
 		interval: interval,
 		stopCh:   make(chan struct{}),
 		now:      make(chan struct{}, 1),
+		feedNow:  make(chan string, 4),
 	}
 }
 
@@ -331,6 +334,32 @@ func (h *Hub) FlushNow() {
 	}
 }
 
+// FeedNow sends one feed without waiting for the tick, and leaves the rest to it. For a
+// feed that comes faster than the tick.
+func (h *Hub) FeedNow(name string) {
+	select {
+	case h.feedNow <- name:
+	default:
+	}
+}
+
+// flushOne sends a feed if it is waiting.
+func (h *Hub) flushOne(name string, now time.Time) {
+	h.mu.Lock()
+	_, waiting := h.dirty[name]
+	delete(h.dirty, name)
+	clients := make([]*Client, 0, len(h.clients))
+	for c := range h.clients {
+		clients = append(clients, c)
+	}
+	h.mu.Unlock()
+	for _, f := range h.feeds {
+		if waiting && f.Name == name {
+			h.flushFeed(clients, f, now)
+		}
+	}
+}
+
 // flushLoop emits whatever is dirty, at most once per interval, and at FlushNow.
 //
 // The interval is a ceiling on how often a frame goes out, not a pace: a tick
@@ -350,6 +379,8 @@ func (h *Hub) flushLoop() {
 		case <-h.now:
 			h.Flush(time.Now())
 			ticker.Reset(h.interval)
+		case name := <-h.feedNow:
+			h.flushOne(name, time.Now())
 		}
 	}
 }

@@ -1,11 +1,13 @@
 /* The Overview's own cards, Quick mix and the hardware picture card. */
 
 .over-custom { margin: 12px 0; }
-.over-custom:has(#over-tools[hidden]):has(#over-cards > .empty) { display: none; }
-.over-custom .toolbar { margin-bottom: 10px; }
-.over-custom .overview-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: var(--fs-body); }
-.over-custom .overview-parts label { display: flex; align-items: center; gap: 6px; }
-.over-foot { display: flex; justify-content: flex-end; margin: 10px 0; }
+body:not([data-dash-edit="1"]) .over-custom:has(#over-cards > .empty) { display: none; }
+#over-tools .overview-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: var(--fs-body); }
+#over-tools .overview-parts label { display: flex; align-items: center; gap: 6px; }
+#over-tools { position: sticky; z-index: 15; margin-bottom: 10px; }
+#over-tools #over-edit { margin-left: auto; }
+#over-tools:not([data-editing="1"]) { position: static; border: 0; padding: 0; background: none; }
+#over-tools:not([data-editing="1"]) > :not(#over-edit) { display: none; }
 
 .dash-body:has(> .quick-mix) { display: flex; flex-direction: column; align-items: stretch; }
 .quick-filter { width: fit-content; margin: 0 0 8px; }
@@ -24,5 +26,9 @@
 
 .dash-body:has(> .hardware-card) { container-type: size; }
 .hardware-card { display: grid; gap: 8px; place-content: center; justify-items: center; height: 100%; cursor: pointer; }
-.hardware-card .rig-frame { width: min(100cqw, (100cqh - 8px * (var(--faces, 1) - 1)) / var(--faces, 1) * var(--shape, 8)); }
+.hardware-card .rig-frame { width: min(100cqw, (100cqh - var(--note, 0px) - 8px * (var(--faces, 1) - 1)) / var(--faces, 1) * var(--shape, 8)); }
+.hardware-feed { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: center; cursor: default; }
+.hardware-feed .field { flex-direction: row; align-items: center; margin: 0; }
+.hardware-feed select { max-width: 220px; }
+.hardware-feed .hint { margin: 0; }
 .hardware-card[data-online="0"] { opacity: 0.4; filter: grayscale(1); }

@@ -104,7 +104,7 @@ function drawADI2Strip(ctx, w, h, dac) {
 const ADI2_BANDS = [["25", 1], ["40", 0], ["63", 1], ["100", 0], ["160", 1], ["250", 0], ["400", 1], ["630", 0], ["1k", 1], ["1k6", 0], ["2k5", 1], ["4k", 0], ["6k3", 1], ["10k", 0], ["16k", 1]];
 function drawADI2Analyser(ctx, w, h, now, name, keys, cell) {
   const raw = bandLevels(cell), all = state.status.audio.bands, skip = all.length - 30;
-  const levels = raw ? smoothBands(cell, raw, now).slice(skip) : [];
+  const levels = raw ? liveBands(cell, raw, now).slice(skip) : [];
   const ink = ADI2_METER[adiNamed("Meter Color", 12)?.value ?? adiNamed("Meter Color")?.value] || ADI2_METER.Cyan;
   const left = w * 0.1, right = w * 0.93, top = h * 0.11, low = h * 0.6, each = (right - left) / 30;
   lcdText(ctx, name, w * 0.5, h * 0.05, h * 0.085, "#f4f4f4", "center");
@@ -128,13 +128,28 @@ function drawADI2Analyser(ctx, w, h, now, name, keys, cell) {
   for (let i = 0; i <= 6; i += 1) lcdText(ctx, String(-10 * i || 0), left - 2, top + ((low - top) * i) / 6, h * 0.05, "#b9b9b9", "right");
   ADI2_BANDS.forEach(([label, row], i) => lcdText(ctx, label, left + (i * 2 + 0.45) * each, h * (0.645 + row * 0.055), h * 0.05, "#9a9a9a", "center"));
   keys.slice(0, 2).forEach((key, i) => {
-    const y = h * (0.735 + i * 0.075), level = lcdLevel(key, now);
+    const y = h * (0.735 + i * 0.075), level = lcdPeak(key, now);
     lcdText(ctx, keys.length > 1 ? "LR"[i] : "M", w * 0.025, y + h * 0.032, h * 0.065, "#f0f0f0");
     lcdBar(ctx, w * 0.075, y, w * 0.76, h * 0.06, level, ink);
     if (level) lcdText(ctx, level.held > NO_LEVEL ? level.held.toFixed(1) : "UFL", w * 0.965, y + h * 0.032, h * 0.065, "#f0f0f0", "right");
   });
 }
 const ADI2_METER = { Green: "#3fae3a", Cyan: "#4a9aa8", Amber: "#c79a1c", Monochrome: "#b4b4b4", Red: "#c23a30", Orange: "#d0752a" };
+/* The two outputs the display can show, the headphones being those in use. */
+function adi2Outputs() {
+  const phones = state.status?.adi?.device_status?.phones_34 ? 9 : 6;
+  return [[3, rigDeviceFor("adi2dac") ? "Line Out" : "Main Output 1/2"], [phones, adi2PhonesName(phones)]];
+}
+/* The output whose source is shown: the one with a source, else the main one. */
+const adi2Fed = () => adi2Outputs().find(([address]) => overviewMonitor.feedKeys(`adi:${address}`).length) || adi2Outputs()[0];
+/* Where the picture on the display comes from, in words: the unit sends no levels. */
+function adi2SourceNote() {
+  const [address] = adi2Fed(), keys = overviewMonitor.feedKeys(`adi:${address}`);
+  if (!keys.length) return "The ADI-2 sends no levels. Choose what feeds it, and its meters are measured there.";
+  const why = audioTrouble(), measured = !why && audioCells().some((c) => keys.every((k) => c.keys.includes(k)));
+  return measured ? "The ADI-2 sends no levels, so its meters are measured on that channel."
+    : `The ADI-2 sends no levels, and its spectrum cannot be measured on that channel: ${why || "the computer does not hear it."}`;
+}
 function drawADI2Screen(ctx, w, h, now) {
   ctx.fillStyle = "#050607";
   ctx.fillRect(0, 0, w, h);
@@ -144,8 +159,7 @@ function drawADI2Screen(ctx, w, h, now) {
     return;
   }
   drawADI2Strip(ctx, w, h, dac);
-  const phones = state.status.adi.device_status?.phones_34 ? 9 : 6;
-  for (const [address, name] of [[3, dac ? "Line Out" : "Main Output 1/2"], [phones, adi2PhonesName(phones)]]) {
+  for (const [address, name] of adi2Outputs()) {
     const keys = audioTrouble() ? [] : overviewMonitor.feedKeys(`adi:${address}`);
     const cell = keys.length && audioCells().find((c) => keys.every((k) => c.keys.includes(k)));
     if (cell) return drawADI2Analyser(ctx, w, h, now, name, keys, cell);

@@ -92,6 +92,13 @@ const overviewMonitor = (() => {
     if (!chose || (chose.startsWith("ch:") && feedOnID(id) !== feedDevice())) return [];
     return knownFeeds.find((f) => f.id === chose)?.keys || [];
   }
+  function setFeed(id, feed) {
+    monitor.feeds[id] = feed;
+    monitor.feedOn[id] = feedDevice();
+    keep("rmediy.feeds", monitor.feeds);
+    keep("rmediy.feedOn", monitor.feedOn);
+    updateMonitor();
+  }
   /* The meters of a desk's main out: one for a mono output, two for a pair. */
   function mainMeters(device, output, online) {
     if (!online || !output) return [];
@@ -229,13 +236,7 @@ const overviewMonitor = (() => {
     $("summary", presets).setAttribute("aria-label", target.name + " volume presets");
     card.input.addEventListener("input", () => writeMonitor(card, "volume", Number(card.input.value)));
     card.select.setAttribute("aria-label", target.name + " meter source");
-    card.select.addEventListener("change", () => {
-      monitor.feeds[target.id] = card.select.value;
-      monitor.feedOn[target.id] = feedDevice();
-      keep("rmediy.feeds", monitor.feeds);
-      keep("rmediy.feedOn", monitor.feedOn);
-      updateMonitor();
-    });
+    card.select.addEventListener("change", () => setFeed(target.id, card.select.value));
     for (const field of ["mute", "dim"]) {
       const button = card[field];
       button.setAttribute("aria-label", field + " " + target.name);
@@ -503,6 +504,6 @@ const overviewMonitor = (() => {
     return pair?.online && pair.output?.index === Number(index) ? pair[side] : undefined;
   }
 
-  return { feedKeys, update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known, follow, following: () => Boolean(monitor.follow),
+  return { feedKeys, setFeed, feeds: () => knownFeeds, chosenFeed: (id) => monitor.feeds[id] || "", update: updateMonitor, updateContext, wire: wireMonitor, paint, setPairs, level, mount, targets: () => known, follow, following: () => Boolean(monitor.follow),
     model: monitor, value: monitorValue, key: monitorKey, write: writeMonitor, send: sendMonitor };
 })();

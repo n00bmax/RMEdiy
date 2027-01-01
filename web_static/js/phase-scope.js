@@ -4,7 +4,7 @@
 
 const phaseAt = new Map();    // cell -> when a card drew it
 const phaseData = new Map();  // cell -> { at, ll, rr, lr, f, mix, trail: [points, ...], gain }
-const PHASE_TRAIL = 4;
+const PHASE_TRAIL = 6;
 const PHASE_TAU = 0.2;
 function phaseWanted(now) {
   for (const [id, at] of phaseAt) if (now - at > SHOWN_MS) { phaseAt.delete(id); phaseData.delete(id); }

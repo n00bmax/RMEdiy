@@ -706,7 +706,8 @@ that can be measured shows its spectrum behind the curve:
 - **Spectrum**: 31 bands from 20 Hz to 20 kHz, with a line for the average since you
   pressed Start again. These are real band-pass filters, as in RME's DIGICheck for Windows
   and the ADI-2, and not an FFT, so the bass is resolved as well as the treble. A pair shows
-  the louder side of each band. **Keep as reference** saves that average, and a second line then
+  the louder side of each band. Bars rise at once and fall fast, as on an ADI-2. The card's options
+  have slower speeds. **Keep as reference** saves that average, and a second line then
   compares whatever plays with it, moved to the same loudness.
 - **Spectrum analyser**: the same fine measurement as the Spectrogram, as a curve to look into.
   It names the strongest tones with their frequency, note and level. Click for a cursor and again

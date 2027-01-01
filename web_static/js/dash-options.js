@@ -210,7 +210,7 @@ function wireCardOptions() {
     }
     // A new layout has different speakers, so their rows have to be redrawn.
     // Another bus numbers its channels anew.
-    if (["lay", "src", "from", "link"].includes(event.target.dataset.dopt)) openCardOptions(optsIndex);
+    if (["lay", "src", "from", "link", "unit"].includes(event.target.dataset.dopt)) openCardOptions(optsIndex);
   });
   sheet.addEventListener("input", (event) => {
     if (event.target.id === "dash-chan-filter") filterChanRows(event.target.value);

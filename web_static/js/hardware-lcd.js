@@ -12,6 +12,17 @@ function lcdLevel(key, now) {
   const db = rmsReading([key], now)?.avg ?? ballistic(`screen:${key}`, peak, now);
   return { db, held: Math.max(db, heldPeak({ key, db: peak }, {}, now)) };
 }
+/* As an ADI-2 draws it: the peak itself, as it came, and a fast fall. No average, and not
+ * the short delay that evens out the other meters. */
+function lcdPeak(key, now) {
+  const db = state.meters[key];
+  if (db === undefined) return null;
+  const had = lcdPeaks.get(key), dt = had ? Math.max(0, now - had.at) / 1000 : 1;
+  const shown = dt >= 1 ? db : Math.max(db, had.db - BAND_FALL * dt);
+  lcdPeaks.set(key, { at: now, db: shown });
+  return { db: shown, held: Math.max(shown, heldPeak({ key, db }, {}, now)) };
+}
+const lcdPeaks = new Map();
 const lcdColour = (held) => (held >= FULL_SCALE_DB ? LCD_RED : held > -3 ? LCD_YELLOW : LCD_GREEN);
 /* 0, -6, -18 and -42 stand equally far apart: every step is twice as many dB. */
 const LCD_STEPS = [0, -6, -18, -42, -90];

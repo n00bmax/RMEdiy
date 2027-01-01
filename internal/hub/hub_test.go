@@ -141,3 +141,21 @@ func TestFeedsAreWantedOnlyWhileAPageShowsThem(t *testing.T) {
 		t.Error("still wanted after the pages stopped")
 	}
 }
+
+// A quick feed goes out alone: the rest keeps to the tick.
+func TestFeedNowSendsOnlyThatFeed(t *testing.T) {
+	h := hubWithMirror()
+	c := &Client{sendCh: make(chan []byte, 8), stale: map[string]struct{}{}, wholeAt: map[string]time.Time{}}
+	h.clients[c] = struct{}{}
+	h.Feed(Feed{Name: "quick", Data: func(Shown) any { return 1 }, Wants: func(Options, Shown) bool { return true }})
+	h.Invalidate("quick")
+	h.Invalidate(Controls)
+	h.flushOne("quick", time.Now())
+	h.flushOne("quick", time.Now()) // nothing new
+	if len(c.sendCh) != 1 {
+		t.Fatalf("%d frames, want the feed once", len(c.sendCh))
+	}
+	if _, waits := h.dirty[Controls]; !waits {
+		t.Error("the rest no longer waits for its tick")
+	}
+}
