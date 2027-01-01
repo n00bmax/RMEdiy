@@ -188,12 +188,12 @@ the same cards. Two examples:
 
 [Build a dashboard](./SETUP.md#dashboards-build-a-page-per-job)
 
-![A dashboard in the Classic theme](./docs/img/classic-dash.png)
+![A dashboard for analysing what plays, in the Classic theme](./docs/img/classic-dash.png)
 
 <details>
-<summary>A dashboard in the Neon theme</summary>
+<summary>A dashboard for a home theatre, in the Neon theme</summary>
 
-![A dashboard in the Neon theme](./docs/img/console-dash.png)
+![A dashboard for a home theatre, in the Neon theme](./docs/img/console-dash.png)
 
 </details>
 

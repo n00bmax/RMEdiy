@@ -207,7 +207,7 @@ function loudnessMarkup(rows, card) {
       + `<td><b>${signedText(diff)}</b></td></tr>`;
   }).join("");
   const on = rows.filter((r) => r.measured && r.on).map((r) => `${r.name} on ${r.on}`);
-  return `<div class="session-list loud-list"><table><thead><tr>${head.map(([name, title]) => `<th title="${esc(title)}">${name}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>${on.length ? `<p class="hint">* LUFS and true peak measured on another channel, with its volume: ${esc(on.join(", "))}.</p>` : ""}</div>`;
+  return `<div class="session-list loud-list"><table><thead><tr>${head.map(([name, title]) => `<th title="${esc(title)}">${name}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>${on.length ? `<p class="hint">* LUFS and true peak measured on another channel and with that channel's volume: ${esc(on.join(", "))}.</p>` : ""}</div>`;
 }
 /* Why there are no figures, or "". */
 function loudTrouble() {

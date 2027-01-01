@@ -22,8 +22,8 @@ function shownFigures(speaker, now, style) {
   const rms = read === undefined ? null : Math.max(NO_LEVEL, read);
   if (style === "dorrough") {
     const v = dorroughValues(speaker, now);
-    // The marks stop at the bottom of the scale, and a figure does not.
-    const hold = v.hold === null ? null : v.hold > v.lo ? printed(v.hold) : NO_LEVEL;
+    // The marks stop at the bottom of the scale, and a figure does not: below it the hold is read for itself.
+    const hold = v.hold === null ? null : printed(v.hold > v.lo ? v.hold : Math.max(...sides.map((side) => heldPeak(side, speaker, now))));
     return { peak: printed(dorroughIsLevel() ? speaker.db : speaker.peak ?? speaker.raw), rms, hold };
   }
   // A needle has no peak of its own, so its figure is the reading it was drawn from.

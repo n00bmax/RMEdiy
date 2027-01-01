@@ -57,6 +57,15 @@ const feedDisplay = `(() => {
   overviewMonitor.setFeed("adi:3", feed.id);
   return "display fed";
 })()`;
+/* Monitor control with the ADI-2, which has its source, and the first outputs. Each browser
+ * chooses those for itself as well. */
+const withOutputs = (face) => `(() => {
+  ${feedDisplay};
+  const outputs = overviewMonitor.targets().filter((t) => t.group === "Outputs").slice(0, 6).map((t) => t.id);
+  overviewMonitor.model.selected = ["adi:3", ...outputs];
+  overviewMonitor.update();
+  return ${clickFace(face)};
+})()`;
 /* Trim on the channel that feeds the most outputs. A choice of this browser: the desk
  * is not touched. */
 const trimBusiest = `() => {
@@ -73,15 +82,25 @@ const trimBusiest = `() => {
  * different face is a different picture. */
 // Every picture shows peak and RMS together, measured after the effects.
 const METERS = { mixerMeters: "both", mixerBalance: true, mixerPoint: "post", meterPoint: "post", dorroughMode: "loudness" };
-/* A dashboard with one card of most kinds, on the source that plays. */
-const BOARD = [
-  { t: "scope", x: 0, y: 0, w: 4, h: 9 }, { t: "spectrogram", x: 4, y: 0, w: 8, h: 5, o: { minutes: "1" } },
-  { t: "loudness", x: 4, y: 5, w: 4, h: 4 }, { t: "phase", x: 8, y: 5, w: 4, h: 4 },
-  { t: "quickmix", x: 0, y: 9, w: 6, h: 8 }, { t: "hardware", x: 6, y: 9, w: 6, h: 4 }, { t: "highest", x: 6, y: 13, w: 6, h: 4 },
-];
+/* Two dashboards, each for one job, with the channels of the rig the pictures are taken on.
+ * A channel that is not there is left out. */
+const SPEAKERS = { lay: "7.1", spk: "L:out/0,R:out/1,C:out/2,LFE:out/3,SL:out/4,SR:out/5,RL:out/6,RR:out/7" };
+const SOURCE = "pb/62";
+const THEATRE = { name: "Home theatre", items: [
+  { t: "scope", x: 0, y: 0, w: 4, h: 9, o: SPEAKERS },
+  { t: "faces", x: 4, y: 0, w: 8, h: 9, o: { ...SPEAKERS, face: "analogue", title: "Speakers" } },
+  { t: "quickmix", x: 0, y: 9, w: 8, h: 8, o: { chans: "out/0,out/1,out/2,out/3,out/4,out/6" } },
+  { t: "hardware", x: 8, y: 9, w: 4, h: 4 }, { t: "spectrogram", x: 8, y: 13, w: 4, h: 4, o: { minutes: "1" } },
+] };
+const ANALYSER = { name: "Analyser", items: [
+  { t: "meters", x: 0, y: 0, w: 8, h: 6, o: { chans: SOURCE, face: "analogue", title: "Playing" } },
+  { t: "phase", x: 8, y: 0, w: 4, h: 6 },
+  { t: "curve", x: 0, y: 6, w: 8, h: 6 }, { t: "stereo", x: 8, y: 6, w: 4, h: 6, o: { chan: SOURCE, minutes: "1" } },
+  { t: "loudness", x: 0, y: 12, w: 5, h: 5, o: { chans: `${SOURCE},out/0,out/1,out/6` } }, { t: "spectrogram", x: 5, y: 12, w: 7, h: 5, o: { minutes: "1" } },
+] };
 const SHOTS = [
   { file: "console-overview.png", view: "overview", opts: {}, w: 1600, h: 1000,
-    face: "analogue", action: clickFace("analogue") },
+    face: "analogue", action: withOutputs("analogue") },
   { file: "console-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300 },
   {
     file: "console-submix.png", view: "mixer", opts: {}, w: 1600, h: 1300,
@@ -126,8 +145,8 @@ const SHOTS = [
   /* The meter face is state.meterStyle, held in memory rather than in
    * localStorage, so it cannot be seeded - the button has to be clicked. */
   { file: "console-meters-dorrough.png", view: "overview", opts: {}, w: 1600, h: 1100,
-    face: "dorrough", action: clickFace("dorrough") },
-  { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, board: BOARD, wait: 45000,
+    face: "dorrough", action: withOutputs("dorrough") },
+  { file: "console-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, board: THEATRE, wait: 62000,
     action: feedDisplay },
   /* The editor is per channel, so the shot picks an output: it is the only
    * bus that carries a room EQ, which is the half of the sheet a picture of
@@ -152,7 +171,7 @@ const SHOTS = [
     action: `(() => { document.querySelector(".over-colour").open = true; return "lighting open"; })()` },
   { file: "console-adi.png", view: "adi", opts: {}, w: 1600, h: 1100 },
   { file: "classic-overview.png", view: "overview", opts: {}, w: 1600, h: 1000, theme: "classic",
-    face: "dorrough", action: clickFace("dorrough") },
+    face: "dorrough", action: withOutputs("dorrough") },
   { file: "classic-mixer.png", view: "mixer", opts: {}, w: 1600, h: 1300, theme: "classic" },
   { file: "console-help.png", view: "mixer", opts: {}, w: 1600, h: 1300, action: helpOver(trimBusiest) },
   { file: "classic-mixer-help.png", view: "mixer", opts: {}, w: 1600, h: 1300, theme: "classic",
@@ -163,9 +182,9 @@ const SHOTS = [
       .find((row) => /crossfeed/i.test(row.dataset.setting) && row.offsetParent && row.getBoundingClientRect().bottom < 900)
       || [...document.querySelectorAll("#adi [data-setting]")].find((row) => row.offsetParent)`) },
   { file: "classic-meters.png", view: "overview", opts: {}, w: 1600, h: 1100, theme: "classic",
-    face: "analogue", action: clickFace("analogue") },
+    face: "analogue", action: withOutputs("analogue") },
   { file: "classic-surround.png", view: "surround", opts: {}, w: 1600, h: 900, theme: "classic" },
-  { file: "classic-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, theme: "classic", face: "dorrough" },
+  { file: "classic-dash.png", view: "dash", opts: {}, w: 1600, h: 1000, board: ANALYSER, wait: 62000, theme: "classic", face: "dorrough" },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -247,7 +266,7 @@ async function main() {
         // dash came out showing a Dorrough wall. Set it for every shot.
         localStorage.setItem("rmediy.meterStyle", ${JSON.stringify(shot.face || "digital")});
         const board = ${JSON.stringify(shot.board || null)};
-        if (board) localStorage.setItem("rmediy.dashboards", JSON.stringify({ active: "shot", list: [{ id: "shot", name: "Listening", items: board }] }));
+        if (board) localStorage.setItem("rmediy.dashboards", JSON.stringify({ active: "shot", list: [{ id: "shot", ...board }] }));
         else localStorage.removeItem("rmediy.dashboards");
         localStorage.setItem("rmediy.theme", ${JSON.stringify(shot.theme || "dark")});
       })()`,
