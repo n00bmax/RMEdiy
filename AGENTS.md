@@ -3127,6 +3127,11 @@ typed values that raise a volume by more than 12 dB ask for a second press
 count as online only while they keep answering. `main_destination` comes with every
 status frame and is absent until TotalMix has sent a routing.
 
+**A second RMEdiy opens no device** (`running.go`). Started beside a running one, it shows that
+one in the terminal, or stops with a message when `-headless`. Two of them polled one MADI line
+and the ADI-6432 seemed to come and go: `status_replies` counted six answers a second from a
+unit asked once.
+
 **A scan asks twice.** Two units on one line talk over each other, and one lost answer
 removed a working ADI-6432 from the page for five minutes. After the sweep, whoever did not
 answer is asked again, and a known unit once more by itself, before it counts as gone.

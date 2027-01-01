@@ -81,6 +81,13 @@ func main() {
 	if *headless {
 		initHeadlessLogging()
 	}
+	if alreadyRunning != "" {
+		if err := besideAnother(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	klog.Info("out ports: \n" + midi.GetOutPorts().String())
 	klog.Info("in ports: \n" + midi.GetInPorts().String())
@@ -180,5 +187,7 @@ func init() {
 	}
 	// initialize klog early so any init-time logs are configured
 	initKlog()
-	adi.Open()
+	if alreadyRunning == "" {
+		adi.Open()
+	}
 }

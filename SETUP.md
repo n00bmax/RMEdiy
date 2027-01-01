@@ -241,7 +241,7 @@ downloads that toolchain on first build.
 
 ### The terminal version
 
-`rmediy` without `-headless` shows it for its own server. `rmediy tui` connects to one that is
+`rmediy` without `-headless` shows it for its own server. If RMEdiy already runs on this computer, `rmediy` opens no device and shows the running one. `rmediy tui` connects to one that is
 already running, and `rmediy tui 192.0.2.10:3333` to one on another computer. If that server
 asks for a key, put it in the environment variable `RMEDIY_KEY`.
 

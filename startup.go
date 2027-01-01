@@ -13,6 +13,10 @@ func startConfig() error {
 	if err := config.Load(); err != nil {
 		return err
 	}
+	if at := localAddress(config.Running.Rmediator.IP, config.Running.Rmediator.Port); rmediyAt(at) {
+		alreadyRunning = at
+		return nil
+	}
 	adi.Identify()
 
 	klog.Infof("RMEdiator port: %v", config.Running.Rmediator.Port)
